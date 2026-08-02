@@ -43,7 +43,7 @@ from pathlib import Path
 
 from platformdirs import user_cache_dir
 
-from stablemate_core.layout import is_library_dir
+from .layout import is_library_dir
 
 logger = logging.getLogger(__name__)
 

@@ -11,9 +11,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from stablemate_core import base_cache
-from stablemate_core.config import get_config_value
-from stablemate_core.layout import is_library_dir
+from . import base_cache
+from .config import get_config_value
+from .layout import is_library_dir
 
 __all__ = ["BASE_DIR_ENV", "CHECKOUT_SUBPATH", "base_library_dir", "is_library_dir"]
 
