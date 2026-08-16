@@ -18,30 +18,25 @@ on one OS only, or that a file left open blocks a delete on Windows. It knows th
 that have gone wrong. The only proof is running the suite on the platform, and nothing
 here does that yet.
 
+This script installs beside the `portability` skill, so it runs in any repo that publishes
+a package. Which import roots are tier 1, and which sites genuinely need POSIX, are that
+repo's to state — see `[check-portability]` in `.agent-checks.toml`.
+
 Run:
-    uv run python scripts/check_portability.py
+    uv run python <this script> [--root DIR]
 """
 
 from __future__ import annotations
 
+import argparse
 import ast
 import sys
+import tomllib
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
-
-#: Tier 1 — shipped to PyPI, so a user's platform is not ours to choose. Each entry is
-#: the package's import root; tests are excluded (a test for a tier-2 module is
-#: legitimately POSIX, and skipping them keeps this a source rule).
-TIER1_SOURCE = (
-    "core/stablemate_core",
-    "farrier/farrier",
-    "ostler/ostler",
-    "groom/groom",
-    "saddlebag/saddlebag",
-    "workhorse/workhorse",
-    "workflows/src/workhorse_workflows",
-)
+#: Repo-local declarations, read from the root of whatever repo is being checked.
+CONFIG = ".agent-checks.toml"
+TABLE = "check-portability"
 
 #: `os.<name>` calls that do not exist on Windows.
 POSIX_OS_CALLS = frozenset({
@@ -71,45 +66,23 @@ POSIX_SUBPROCESS_KWARGS = frozenset({"start_new_session", "preexec_fn", "restore
 #: left to the `shell=` rule, which is where an actual `2>/dev/null` lives.
 UNIX_PATH_PREFIXES = ("/tmp", "/var/", "/etc/", "/usr/", "/opt/", "/proc/")
 
-#: Declared tier-2 (POSIX process supervision) and tier-3 (Linux container harness)
-#: sites. Keyed by repo-relative path; the reason prints on any failure so the next
-#: person sees why these are exempt and the one they just wrote is not.
-ALLOWED: dict[str, str] = {
-    "workhorse/workhorse/runner/process.py":
-        "tier 2 — spawns each agent-CLI turn in its own process group so a wedged turn "
-        "can be killed as a tree. Windows has no process groups to kill.",
-    "workhorse/workhorse/stack.py":
-        "tier 2 — owns a long-lived dev stack across nodes; bringing one up detached and "
-        "reaping it later is killpg by construction.",
-    "workhorse/workhorse/config_run.py":
-        "tier 2 — names SIGKILL as the watchdog's last resort for the turn supervisor above.",
-    "groom/groom/alerts.py":
-        "tier 2 — reports how a watched run died, which includes the signal that killed it.",
-    "workflows/src/workhorse_workflows/okf_builder/walkthrough_web/nodes/stack.py":
-        "tier 2 — the walkthrough's browser/server stack, same lifecycle as workhorse.stack.",
-    "ostler/ostler/qa/session.py":
-        "tier 2 — QA daemons are spawned detached and torn down by group; this is the "
-        "module whose Linux/macOS killpg difference the portability skill uses as its example.",
-    "ostler/ostler/qa/drivers.py":
-        "tier 2 — runs one scenario per subprocess in its own group, so a scenario that "
-        "wedges is killed as a tree and cannot leave a browser or a server behind. Same "
-        "lifecycle as session.py above, on the executing side of it.",
-    "ostler/ostler/qa/sandbox.py":
-        "tier 3 — the sandbox drives Linux containers, so its /tmp paths name locations "
-        "*inside* the image (the tmpfs home, the X socket dir) whatever the host is, and "
-        "getuid/getgid map the invoking user into `docker run --user` so bind-mounted "
-        "artifacts stay deletable — a mapping only the Linux docker daemon needs.",
-}
+def declarations(root: Path) -> dict:
+    """What *root*'s repo declares to this check, from its `.agent-checks.toml`.
+
+    The script travels with its skill, so which import roots ship to users and which
+    supervision sites earned their POSIX call belong to the repo rather than to the rule.
+    A repo that declares no tier 1 publishes nothing, which is a pass and not a finding.
+    """
+    config = root / CONFIG
+    if not config.is_file():
+        return {}
+    return tomllib.loads(config.read_text(encoding="utf-8")).get(TABLE, {})
 
 
-def _rel(path: Path) -> str:
-    return path.relative_to(REPO).as_posix()
-
-
-def _tier1_modules() -> list[Path]:
+def _tier1_modules(root: Path, tier1: list[str]) -> list[Path]:
     modules: list[Path] = []
-    for root in TIER1_SOURCE:
-        base = REPO / root
+    for relative in tier1:
+        base = root / relative
         if not base.is_dir():
             continue
         for path in sorted(base.rglob("*.py")):
@@ -159,12 +132,19 @@ def _findings(tree: ast.AST, rel: str) -> list[str]:
     return problems
 
 
-def check_portability() -> list[str]:
+def check_portability(root: Path) -> list[str]:
+    declared = declarations(root)
+    tier1: list[str] = declared.get("tier1", [])
+    if not tier1:
+        print(f"ok: no [{TABLE}] tier1 declared in {CONFIG} — nothing ships, nothing to scan")
+        return []
+
+    allowed: dict[str, str] = declared.get("allow", {})
     problems: list[str] = []
     scanned = 0
-    for path in _tier1_modules():
-        rel = _rel(path)
-        if rel in ALLOWED:
+    for path in _tier1_modules(root, tier1):
+        rel = path.relative_to(root).as_posix()
+        if rel in allowed:
             continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -173,16 +153,35 @@ def check_portability() -> list[str]:
         scanned += 1
         problems.extend(_findings(tree, rel))
 
+    # An exemption over a module that is gone, or that no longer makes a POSIX-only call,
+    # excuses nothing while reading as though it still does.
+    for rel, _why in allowed.items():
+        path = root / rel
+        if not path.is_file():
+            problems.append(f"{rel}: excused in {CONFIG}, but the module no longer exists")
+        elif not _findings(ast.parse(path.read_text(encoding="utf-8")), rel):
+            problems.append(
+                f"{rel}: excused in {CONFIG}, but it makes no POSIX-only call any more — "
+                f"delete the entry"
+            )
+
     if not problems:
         print(
             f"ok: no POSIX-only API in {scanned} shipped modules "
-            f"({len(ALLOWED)} declared process-supervision sites)"
+            f"({len(allowed)} declared process-supervision sites)"
         )
     return problems
 
 
 def main() -> int:
-    problems = check_portability()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--root", type=Path, default=Path.cwd(), help=f"repo holding {CONFIG} (default: cwd)"
+    )
+    args = parser.parse_args()
+
+    allowed: dict[str, str] = declarations(args.root).get("allow", {})
+    problems = check_portability(args.root)
     if not problems:
         return 0
     print("\nFAIL check_portability:", file=sys.stderr)
@@ -195,10 +194,10 @@ def main() -> int:
         "declare a site that genuinely needs POSIX.",
         file=sys.stderr,
     )
-    if ALLOWED:
+    if allowed:
         print("\nAlready declared:", file=sys.stderr)
-        for path, why in sorted(ALLOWED.items()):
-            print(f"  {path} — {why}", file=sys.stderr)
+        for path, why in sorted(allowed.items()):
+            print(f"  {path} — {why.strip()}", file=sys.stderr)
     return 1
 
 

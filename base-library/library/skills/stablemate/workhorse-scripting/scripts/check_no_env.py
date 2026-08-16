@@ -12,31 +12,31 @@ Everything a workflow needs is therefore an argument or a workflow parameter. Th
 process boundary is where the environment legitimately lives: `workhorse/cli/run.py` and
 `workhorse/supervisor.py` translate `$FOO` into `--params` once, on the way in.
 
-One allowlist entry, and it is a security property rather than an exemption:
-`kit/credentials.py` resolves tokens from the environment **because** a secret must never
-become a `--param` — params are checkpointed to disk and echoed in logs and telemetry,
-which is precisely what a token must not be. Keeping that in one auditable module is the
-point; a second module doing it quietly is the thing this check exists to catch.
+The one allowlist entry this repo declares is a security property rather than an
+exemption: `kit/credentials.py` resolves tokens from the environment **because** a secret
+must never become a `--param` — params are checkpointed to disk and echoed in logs and
+telemetry, which is precisely what a token must not be. Keeping that in one auditable
+module is the point; a second module doing it quietly is what this check exists to catch.
+
+This script installs beside the `workhorse-scripting` skill, so it runs in any repo that
+authors workflows. Which package holds them, and which module may read the environment,
+are that repo's to state — see `[check-no-env]` in `.agent-checks.toml`.
 
 Run:
-    uv run python scripts/check_no_env.py
+    uv run python <this script> [--root DIR]
 """
 
 from __future__ import annotations
 
+import argparse
 import ast
 import sys
+import tomllib
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
-PACKAGE = REPO / "workflows" / "src" / "workhorse_workflows"
-
-#: The one module allowed to read the environment, and why (printed on a violation).
-ALLOWED = {
-    PACKAGE / "kit" / "credentials.py": (
-        "the single credential seam: a token must not become a checkpointed --param"
-    ),
-}
+#: Repo-local declarations, read from the root of whatever repo is being checked.
+CONFIG = ".agent-checks.toml"
+TABLE = "check-no-env"
 
 #: `os.<name>` calls and attributes that read or write the process environment.
 OS_MEMBERS = frozenset(
@@ -79,31 +79,66 @@ class _EnvVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def check_no_env() -> list[str]:
-    """No environment read or write anywhere in `workhorse_workflows`, bar the allowlist."""
-    if not PACKAGE.is_dir():
-        return [f"{PACKAGE} does not exist — the check would pass vacuously"]
+def declarations(root: Path) -> dict:
+    """What *root*'s repo declares to this check, from its `.agent-checks.toml`.
 
+    The script travels with its skill, so the workflow package's location and the module
+    excused from the rule belong to the repo rather than to the rule. A repo that declares
+    nothing has no workflow package for this to scan, which is a pass and not a finding.
+    """
+    config = root / CONFIG
+    if not config.is_file():
+        return {}
+    return tomllib.loads(config.read_text(encoding="utf-8")).get(TABLE, {})
+
+
+def check_no_env(root: Path) -> list[str]:
+    """No environment read or write anywhere in the workflow package, bar the allowlist."""
+    declared = declarations(root)
+    if not (relative := declared.get("package")):
+        print(f"ok: no [{TABLE}] package declared in {CONFIG} — nothing to scan")
+        return []
+
+    package = root / relative
+    if not package.is_dir():
+        return [f"{relative} does not exist — the check would pass vacuously"]
+
+    allowed: dict[str, str] = declared.get("allow", {})
     offenders: list[str] = []
     scanned = 0
-    for path in sorted(PACKAGE.rglob("*.py")):
-        if path in ALLOWED:
+    for path in sorted(package.rglob("*.py")):
+        if path.relative_to(package).as_posix() in allowed:
             continue
         scanned += 1
         visitor = _EnvVisitor()
         visitor.visit(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
-        rel = path.relative_to(REPO).as_posix()
+        rel = path.relative_to(root).as_posix()
         # De-duplicate per (line, spelling): `from os import environ` reports the import
         # and then every use of the name it bound, which is one finding, not five.
         for lineno, spelling in dict.fromkeys(visitor.hits):
             offenders.append(f"{rel}:{lineno}: {spelling}")
+
+    # An exemption whose module is gone excuses nothing and reads as though it still does.
+    offenders += [
+        f"{relative}/{name}: excused in {CONFIG}, but the module no longer exists"
+        for name in allowed
+        if not (package / name).is_file()
+    ]
+
     if not offenders:
         print(f"ok: no environment access in {scanned} workflow modules")
     return offenders
 
 
 def main() -> int:
-    problems = check_no_env()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--root", type=Path, default=Path.cwd(), help=f"repo holding {CONFIG} (default: cwd)"
+    )
+    args = parser.parse_args()
+
+    declared = declarations(args.root)
+    problems = check_no_env(args.root)
     if not problems:
         return 0
     print("\nFAIL check_no_env:", file=sys.stderr)
@@ -115,8 +150,8 @@ def main() -> int:
         "the process boundary (workhorse/cli/run.py, workhorse/entrypoint.sh) instead.",
         file=sys.stderr,
     )
-    for path, why in ALLOWED.items():
-        print(f"Allowed: {path.relative_to(REPO).as_posix()} — {why}", file=sys.stderr)
+    for name, why in declared.get("allow", {}).items():
+        print(f"Allowed: {name} — {why.strip()}", file=sys.stderr)
     return 1
 
 

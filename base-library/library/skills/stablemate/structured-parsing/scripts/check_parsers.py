@@ -22,21 +22,29 @@ Regex remains the right tool for text that has no grammar — an agent CLI's log
 cap-reset message, a token counter — and for identifier validators and slugifiers, which
 constrain a string rather than parse one. Those shapes are not flagged at all. Where a
 format genuinely has no parser available (Go, TypeScript, PHP, Twig, Makefile) the site is
-declared in `ALLOWED` with the reason, and the reason is printed on any failure.
+declared with its reason, and the reason is printed on any failure.
+
+This script installs beside the `structured-parsing` skill, so it runs in any repo writing
+Python. Which paths are excluded from the sweep, and which sites have no parser to reach
+for, are that repo's to state — see `[check-parsers]` in `.agent-checks.toml`.
 
 Run:
-    uv run python scripts/check_parsers.py
+    uv run python <this script> [--root DIR]
 """
 
 from __future__ import annotations
 
+import argparse
 import ast
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+#: Repo-local declarations, read from the root of whatever repo is being checked.
+CONFIG = ".agent-checks.toml"
+TABLE = "check-parsers"
 
 #: `re` functions that take a pattern as their first argument.
 RE_FUNCS = frozenset(
@@ -110,34 +118,6 @@ DETECTORS: dict[str, tuple[str, str]] = {
     ),
 }
 
-#: `(path relative to the repo, shape)` → why that shape is right there. Printed on failure,
-#: and checked for staleness: an entry that no longer matches anything fails too, so a reason
-#: cannot outlive the code it excuses and the list stays readable as a list of real exceptions.
-ALLOWED: dict[tuple[str, str], str] = {
-    ("ostler/ostler/qa/context.py", "lang-decl"): (
-        "the last-resort line scan for a language *no* grammar reads — `.rb`, `.java`, `.rs`. "
-        "Every language `ostler.syntax` knows is parsed (`inventory.extents`) and never reaches "
-        "this; attributing a changed hunk to the nearest declaration-shaped line above it is "
-        "worse than a parse and better than reporting the diff touched nothing"
-    ),
-    ("ostler/ostler/qa/context.py", "html-comment"): (
-        "`<!--` here is one of five comment syntaxes (`//`, `#`, `/*`, `--`, `<!--`) in the "
-        "generated-file marker every code generator copies from Go. That is a sentence to find "
-        "in a source file of any language, not an HTML block in a markdown document"
-    ),
-    ("workhorse/workhorse/gates.py", "key-line"): (
-        "the `STATUS:` / `SCOPE:` gate header — our own two-line protocol, not a format with a "
-        "grammar, so regex is right. This module exists so there is exactly one copy of it: the "
-        "pattern used to be retyped on both sides of the same file (a workflow writes the "
-        "header, groom's UI reads and rewrites it), where a divergence is a gate that never opens"
-    ),
-    ("groom/groom/gates.py", "md-heading"): (
-        "locating the `## Questions from the agent` section of a gate file for a *preview* in "
-        "the UI. Best-effort by construction — it falls back to a truncated dump of the whole "
-        "file — and it reads a file this codebase wrote, not a document a user authored"
-    ),
-}
-
 
 def _normalise(pattern: str) -> str:
     """Regex punctuation that would otherwise read as the document's punctuation.
@@ -153,8 +133,22 @@ def _normalise(pattern: str) -> str:
 # --------------------------------------------------------------------------------------
 # The scan
 # --------------------------------------------------------------------------------------
-def _python_files() -> list[Path]:
-    """Every `.py` the repo would ship, minus tests, frozen artifacts, and this file.
+def declarations(root: Path) -> dict:
+    """What *root*'s repo declares to this check, from its `.agent-checks.toml`.
+
+    The script travels with its skill, so the paths a repo treats as history and the sites
+    it has no parser for belong to the repo rather than to the rule. A repo that declares
+    nothing still gets the full sweep — the rule needs no configuration to hold, only the
+    exceptions do.
+    """
+    config = root / CONFIG
+    if not config.is_file():
+        return {}
+    return tomllib.loads(config.read_text(encoding="utf-8")).get(TABLE, {})
+
+
+def _python_files(root: Path, exclude: list[str]) -> list[Path]:
+    """Every `.py` the repo would ship, minus tests, declared exclusions, and this file.
 
     Tracked **and** not-yet-added (`--others --exclude-standard`), unlike `check_public.py`,
     which asks a different question: that one is about what ships, and an unadded file does
@@ -164,26 +158,29 @@ def _python_files() -> list[Path]:
 
     - **Tests** name the shapes they test, so scanning them would flag the very fixtures
       that pin the parsers' behaviour.
-    - **`docs/plans/**`** is history: those modules declare themselves superseded and nothing
-      imports or runs them. Rewriting a frozen artifact to satisfy a check would make it a
-      worse record of what was actually built.
+    - **Declared exclusions** are whatever the repo treats as a frozen record. Rewriting a
+      frozen artifact to satisfy a check would make it a worse record of what was built.
     - **This file** spells out every shape it looks for, so it matches itself on all of them.
+      Matched by name, since a skill's script is installed to a path no repo agrees on.
     """
     out = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
-        cwd=REPO,
+        cwd=root,
         capture_output=True,
         text=True,
         check=True,
     )
+    excluded = tuple(Path(entry).parts for entry in exclude)
     paths = []
     for rel in out.stdout.split():
         parts = Path(rel).parts
         if "tests" in parts or Path(rel).name.startswith("test_"):
             continue
-        if parts[:2] == ("docs", "plans") or rel == "scripts/check_parsers.py":
+        if Path(rel).name == Path(__file__).name:
             continue
-        paths.append(REPO / rel)
+        if any(parts[: len(prefix)] == prefix for prefix in excluded):
+            continue
+        paths.append(root / rel)
     return sorted(paths)
 
 
@@ -242,15 +239,26 @@ def _patterns(tree: ast.AST):
             yield node.lineno, text
 
 
-def check_parsers() -> list[str]:
+def _allowed(declared: dict) -> dict[tuple[str, str], str]:
+    """The declared exemptions as `(path, shape) → why`, from the nested TOML tables."""
+    return {
+        (path, shape): why
+        for path, shapes in declared.get("allow", {}).items()
+        for shape, why in shapes.items()
+    }
+
+
+def check_parsers(root: Path) -> list[str]:
     """Every format-shaped regex is either gone or declared, and every declaration is live."""
+    declared = declarations(root)
+    allowed = _allowed(declared)
     detectors = {shape: re.compile(rx) for shape, (rx, _) in DETECTORS.items()}
     problems: list[str] = []
     used: set[tuple[str, str]] = set()
     scanned = 0
 
-    for path in _python_files():
-        rel = path.relative_to(REPO).as_posix()
+    for path in _python_files(root, declared.get("exclude", [])):
+        rel = path.relative_to(root).as_posix()
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         except (SyntaxError, UnicodeDecodeError):
@@ -261,7 +269,7 @@ def check_parsers() -> list[str]:
             for shape, detector in detectors.items():
                 if not detector.search(normalised):
                     continue
-                if (rel, shape) in ALLOWED:
+                if (rel, shape) in allowed:
                     used.add((rel, shape))
                     continue
                 problems.append(
@@ -269,21 +277,28 @@ def check_parsers() -> list[str]:
                     f"      use instead: {DETECTORS[shape][1]}"
                 )
 
-    for key in ALLOWED:
+    for key in allowed:
         if key not in used:
             problems.append(
                 f"{key[0]}: the [{key[1]}] exemption no longer matches anything — delete it "
-                f"from ALLOWED in scripts/check_parsers.py"
+                f"from [{TABLE}.allow] in {CONFIG}"
             )
 
     if not problems:
-        print(f"ok: no format-shaped regex outside the {len(ALLOWED)} declared sites "
+        print(f"ok: no format-shaped regex outside the {len(allowed)} declared sites "
               f"({scanned} modules scanned)")
     return problems
 
 
 def main() -> int:
-    problems = check_parsers()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--root", type=Path, default=Path.cwd(), help=f"repo holding {CONFIG} (default: cwd)"
+    )
+    args = parser.parse_args()
+
+    allowed = _allowed(declarations(args.root))
+    problems = check_parsers(args.root)
     if not problems:
         return 0
     print("\nFAIL check_parsers:", file=sys.stderr)
@@ -296,10 +311,10 @@ def main() -> int:
         "how to declare an exemption when no parser exists.",
         file=sys.stderr,
     )
-    if ALLOWED:
+    if allowed:
         print("\nAlready declared:", file=sys.stderr)
-        for (path, shape), why in sorted(ALLOWED.items()):
-            print(f"  {path} [{shape}] — {why}", file=sys.stderr)
+        for (path, shape), why in sorted(allowed.items()):
+            print(f"  {path} [{shape}] — {why.strip()}", file=sys.stderr)
     return 1
 
 

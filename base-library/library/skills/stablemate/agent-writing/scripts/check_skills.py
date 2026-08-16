@@ -26,22 +26,28 @@ silent failures, not a proof. The prompt rule reads `SKILL.md` bodies only, sinc
 `references/` file may legitimately quote the form it forbids (the `agent-writing`
 mechanics reference does exactly that).
 
-The rule and the vocabulary live in the `agent-writing` skill (base-library).
+The rule and the vocabulary live in the `agent-writing` skill, which is what this script
+installs beside — so it runs in any repo that authors skills. Where that repo keeps them
+is its own to state, in `[check-skills]` of `.agent-checks.toml`; a repo that states
+nothing is swept whole, which is the right answer for a library repo whose skills are the
+tree.
 
 Run:
-    uv run python scripts/check_skills.py
+    uv run python <this script> [--root DIR]
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
+import tomllib
 from pathlib import Path
 
 from ostler import markdown
 
-REPO = Path(__file__).resolve().parents[1]
-SKILLS = REPO / "base-library" / "library" / "skills"
-PROMPTS = REPO / "base-library" / "library" / "prompts"
+#: Repo-local declarations, read from the root of whatever repo is being checked.
+CONFIG = ".agent-checks.toml"
+TABLE = "check-skills"
 
 #: Body lines of a `SKILL.md` past which a skill must be disclosing something. Set above the
 #: library's median so it flags the genuinely sprawling, not the merely thorough.
@@ -53,10 +59,18 @@ ASSET_DIRS = ("references", "scripts")
 #: Characters that continue a word, so `/commit` is told from `stablemate/commit.md`.
 _WORDISH = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./"
 
-#: `skill name` → why it carries its length with nothing disclosed. Printed on failure, and
-#: checked for staleness: an entry whose skill is now under budget (or now discloses) fails
-#: too, so a reason cannot outlive the file it excuses.
-ALLOWED: dict[str, str] = {}
+def declarations(root: Path) -> dict:
+    """What *root*'s repo declares to this check, from its `.agent-checks.toml`.
+
+    Two keys, both optional: `skills` and `prompts`, each a path relative to the root. The
+    `allow` table is `skill name` → why it carries its length with nothing disclosed; it is
+    printed on failure and checked for staleness, so a reason cannot outlive the file it
+    excuses.
+    """
+    config = root / CONFIG
+    if not config.is_file():
+        return {}
+    return tomllib.loads(config.read_text(encoding="utf-8")).get(TABLE, {})
 
 
 def _assets(skill_dir: Path) -> list[str]:
@@ -104,16 +118,21 @@ def _names_prompt(body: str, prompt: str) -> bool:
     return False
 
 
-def check_skills() -> list[str]:
+def check_skills(root: Path) -> list[str]:
     """Every skill is under budget or discloses, every asset is reachable, no skill drives a
     prompt — and every declared exemption is still live."""
+    declared = declarations(root)
+    allowed: dict[str, str] = declared.get("allow", {})
+    skills_dir = root / declared.get("skills", ".")
+    prompts_dir = root / declared["prompts"] if "prompts" in declared else None
+
     problems: list[str] = []
-    prompts = sorted(path.stem for path in PROMPTS.rglob("*.md"))
+    prompts = sorted(path.stem for path in prompts_dir.rglob("*.md")) if prompts_dir else []
     used: set[str] = set()
-    skills = sorted(SKILLS.rglob("SKILL.md"))
+    skills = sorted(skills_dir.rglob("SKILL.md"))
 
     for path in skills:
-        rel = path.relative_to(REPO).as_posix()
+        rel = path.relative_to(root).as_posix()
         name = path.parent.name
         doc = markdown.split(path.read_text(encoding="utf-8"))
         assets = _assets(path.parent)
@@ -121,7 +140,7 @@ def check_skills() -> list[str]:
         # 1. Sprawl — long, with nothing pushed down the hierarchy.
         lines = len(doc.body.strip().splitlines())
         if lines > BUDGET and not assets:
-            if name in ALLOWED:
+            if name in allowed:
                 used.add(name)
             else:
                 problems.append(
@@ -149,23 +168,30 @@ def check_skills() -> list[str]:
                     f"at a skill, or inline what this skill actually needs."
                 )
 
-    for name in ALLOWED:
+    for name in allowed:
         if name not in used:
             problems.append(
                 f"{name}: the exemption no longer applies — the skill is under budget or now "
-                f"discloses. Delete it from ALLOWED in scripts/check_skills.py"
+                f"discloses. Delete it from [{TABLE}.allow] in {CONFIG}"
             )
 
     if not problems:
         print(
             f"ok: {len(skills)} skills under the writing doctrine "
-            f"(budget {BUDGET} body lines, {len(ALLOWED)} declared)"
+            f"(budget {BUDGET} body lines, {len(allowed)} declared)"
         )
     return problems
 
 
 def main() -> int:
-    problems = check_skills()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--root", type=Path, default=Path.cwd(), help=f"repo holding {CONFIG} (default: cwd)"
+    )
+    args = parser.parse_args()
+
+    allowed: dict[str, str] = declarations(args.root).get("allow", {})
+    problems = check_skills(args.root)
     if not problems:
         return 0
     print("\nFAIL check_skills:", file=sys.stderr)
@@ -177,10 +203,10 @@ def main() -> int:
         "makes disclosed material reachable, and the skill/prompt direction.",
         file=sys.stderr,
     )
-    if ALLOWED:
+    if allowed:
         print("\nAlready declared:", file=sys.stderr)
-        for name, why in sorted(ALLOWED.items()):
-            print(f"  {name} — {why}", file=sys.stderr)
+        for name, why in sorted(allowed.items()):
+            print(f"  {name} — {why.strip()}", file=sys.stderr)
     return 1
 
 
