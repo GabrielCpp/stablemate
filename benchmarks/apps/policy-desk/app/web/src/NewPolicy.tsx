@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, coverageTypes, createPolicy, type FieldErrors } from "./api";
+import { FieldError } from "./FieldError";
 
 // The underwriting form. It mirrors the service's field keys exactly, so a refusal the
 // service makes about `end_date` lands under the `end_date` input rather than in a blob.
@@ -68,7 +69,7 @@ export function NewPolicy() {
             value={policyNumber}
             onChange={(event) => setPolicyNumber(event.target.value)}
           />
-          {errors.policy_number ? <span className="field-error">{errors.policy_number}</span> : null}
+          <FieldError message={errors.policy_number} />
         </p>
         <p>
           <label htmlFor="holder_email">Holder email</label>
@@ -78,7 +79,7 @@ export function NewPolicy() {
             value={holderEmail}
             onChange={(event) => setHolderEmail(event.target.value)}
           />
-          {errors.holder_email ? <span className="field-error">{errors.holder_email}</span> : null}
+          <FieldError message={errors.holder_email} />
         </p>
         <p>
           <label htmlFor="coverage_type">Coverage type</label>
@@ -94,7 +95,7 @@ export function NewPolicy() {
               </option>
             ))}
           </select>
-          {errors.coverage_type ? <span className="field-error">{errors.coverage_type}</span> : null}
+          <FieldError message={errors.coverage_type} />
         </p>
         {coverageType === "auto" ? (
           <p>
@@ -105,7 +106,7 @@ export function NewPolicy() {
               value={vehicleVin}
               onChange={(event) => setVehicleVin(event.target.value)}
             />
-            {errors.vehicle_vin ? <span className="field-error">{errors.vehicle_vin}</span> : null}
+            <FieldError message={errors.vehicle_vin} />
           </p>
         ) : null}
         {coverageType === "home" ? (
@@ -117,9 +118,7 @@ export function NewPolicy() {
               value={propertyAddress}
               onChange={(event) => setPropertyAddress(event.target.value)}
             />
-            {errors.property_address ? (
-              <span className="field-error">{errors.property_address}</span>
-            ) : null}
+            <FieldError message={errors.property_address} />
           </p>
         ) : null}
         <p>
@@ -130,7 +129,7 @@ export function NewPolicy() {
             value={startDate}
             onChange={(event) => setStartDate(event.target.value)}
           />
-          {errors.start_date ? <span className="field-error">{errors.start_date}</span> : null}
+          <FieldError message={errors.start_date} />
         </p>
         <p>
           <label htmlFor="end_date">End date</label>
@@ -140,7 +139,7 @@ export function NewPolicy() {
             value={endDate}
             onChange={(event) => setEndDate(event.target.value)}
           />
-          {errors.end_date ? <span className="field-error">{errors.end_date}</span> : null}
+          <FieldError message={errors.end_date} />
         </p>
         <p>
           <label htmlFor="premium">Premium</label>
@@ -150,7 +149,7 @@ export function NewPolicy() {
             value={premium}
             onChange={(event) => setPremium(event.target.value)}
           />
-          {errors.premium ? <span className="field-error">{errors.premium}</span> : null}
+          <FieldError message={errors.premium} />
         </p>
         <button type="submit" disabled={saving}>
           Create policy

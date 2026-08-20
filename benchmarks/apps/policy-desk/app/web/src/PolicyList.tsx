@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listPolicies, money, type Policy } from "./api";
+import { RegisterError } from "./RegisterError";
 
 // The register. It is the entry screen of both documented journeys, so it is also the one
 // screen that has to survive a reload of the ledger underneath it: the refresh below runs
@@ -30,7 +31,7 @@ export function PolicyList() {
   return (
     <>
       <h1>Policies</h1>
-      {error ? <p role="alert">{error}</p> : null}
+      <RegisterError message={error} />
       {policies === null && error === null ? <p>Loading policies…</p> : null}
       {policies !== null && policies.length === 0 ? (
         <p>No policies are on file yet. Start with New policy.</p>
