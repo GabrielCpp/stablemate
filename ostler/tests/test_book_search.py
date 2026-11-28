@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from dataclasses import replace
 from types import SimpleNamespace
@@ -192,7 +193,7 @@ def test_actions_of_excludes_sibling_packages_sharing_a_module_name_prefix(
 ):
     sibling_mod_name = f"{module}-retention.model.actions"
     sibling_mod = SimpleNamespace()
-    monkeypatch.setitem(os.sys.modules, sibling_mod_name, sibling_mod)
+    monkeypatch.setitem(sys.modules, sibling_mod_name, sibling_mod)
     sibling_action = type("SweepRetention", (Action,), {"__module__": sibling_mod_name})
     setattr(sibling_mod, "SweepRetention", sibling_action)
     assert sibling_action not in actions_of(_book(languages=("en",)), module)
