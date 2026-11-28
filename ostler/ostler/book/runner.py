@@ -17,6 +17,7 @@ from ostler.book.delivery import faults as detail_faults
 from ostler.book.domain import Action, State
 from ostler.book.entries import says
 from ostler.book.errors import BookError, Unhealthy
+from ostler.book.event import Event
 from ostler.book.http import Client, Endpoint, Identities, OffShape, Undeclared
 from ostler.book.journey import (Check, Given, Journey, JourneyResult, Listed, OwnerRefused, Refused, Relates, Same, Seen, Shows,
                                  StepResult, Undo, difference, masked)
