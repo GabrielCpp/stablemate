@@ -84,7 +84,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "groom/groom/alerts.py" = 530
 "groom/groom/archive.py" = 532
 "groom/groom/attend.py" = 481
-"groom/groom/cli.py" = 1483
+"groom/groom/cli.py" = 1422
 "groom/groom/history.py" = 508
 "groom/groom/projection.py" = 892
 "groom/groom/sidecar.py" = 556

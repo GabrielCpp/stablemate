@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -228,3 +229,119 @@ def test_recent_cli_empty_db_prints_diagnostic() -> None:
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
+
+
+def _run(run_id: str, *, ts: float, terminal: str, cause: str = "", error_class: str = "") -> list[dict]:
+    """A finished run: one working span and a closed root span carrying the terminal and what the run recorded of it."""
+    root = _span(run_id, ts=ts + 1, name="run:coder")
+    root["span_id"] = f"root_{run_id}"
+    root["attrs"] = {"workhorse.terminal": terminal}
+    if cause:
+        root["attrs"]["interrupt.cause"] = cause
+    if error_class:
+        root["attrs"]["error.class"] = error_class
+    return [_span(run_id, ts=ts), root]
+
+
+def _endings(**kwargs) -> dict[str, str]:
+    rows = json.loads(_capture_recent(limit=0, as_json=True, **kwargs))
+    return {row["run"]: row["ending"] for row in rows}
+
+
+def _column(out: str, run_id: str) -> str:
+    line = next(line for line in out.splitlines() if line.startswith(run_id))
+    return re.sub(r"^.*?\d{4}-\d\d-\d\d \d\d:\d\d\s+\d+\s+", "", line).strip()
+
+
+def test_recent_cli_prints_each_runs_ending_in_words() -> None:
+    with _temp_db():
+        now = time.time() - 3600
+        store.insert_spans(
+            _run("won", ts=now, terminal="terminal")
+            + _run("lost", ts=now, terminal="fail", error_class="ValueError")
+            + _run("broke", ts=now, terminal="aborted", error_class="OSError")
+            + _run("ctrlc", ts=now, terminal="interrupted", cause="ctrl-c")
+            + _run("killed", ts=now, terminal="interrupted", cause="SIGTERM")
+            + _run("stopped", ts=now, terminal="interrupted", cause="stop command")
+            + _run("old", ts=now, terminal="interrupted", cause="KeyboardInterrupt")
+        )
+        out = _capture_recent(limit=0)
+    assert "ending" in out.splitlines()[0]
+    assert {run: _column(out, run) for run in ("won", "lost", "broke", "ctrlc", "killed", "stopped", "old")} == {
+        "won": "success",
+        "lost": "failed",
+        "broke": "crashed: OSError",
+        "ctrlc": "interrupted: Ctrl-C",
+        "killed": "interrupted: killed (SIGTERM)",
+        "stopped": "interrupted: stop command",
+        "old": "interrupted",
+    }
+
+
+def test_recent_cli_json_carries_the_ending_name_and_the_cause() -> None:
+    with _temp_db():
+        now = time.time() - 3600
+        store.insert_spans(_run("killed", ts=now, terminal="interrupted", cause="SIGTERM") + _run("won", ts=now, terminal="terminal"))
+        rows = {row["run"]: row for row in json.loads(_capture_recent(limit=0, as_json=True))}
+    assert (rows["killed"]["ending"], rows["killed"]["cause"]) == ("interrupted", "SIGTERM")
+    assert (rows["won"]["ending"], rows["won"]["cause"]) == ("success", "")
+
+
+def test_recent_cli_says_how_long_a_run_with_no_ending_has_been_silent() -> None:
+    with _temp_db():
+        now = time.time()
+        store.insert_spans([_span("lost", ts=now - 7200)])
+        out = _capture_recent(limit=0)
+        rows = json.loads(_capture_recent(limit=0, as_json=True))
+    assert "no ending, silent 2.0h" in out
+    assert rows[0]["ending"] == "none"
+
+
+def test_recent_cli_prints_a_dash_for_a_run_that_is_alive() -> None:
+    with _temp_db():
+        now = time.time()
+        store.insert_spans([_span("busy", ts=now - 1800)])
+        store.insert_metrics([_metric("busy", ts=now - 30)])
+        out = _capture_recent(limit=0)
+        rows = json.loads(_capture_recent(limit=0, as_json=True))
+    assert _column(out, "busy") == "-"
+    assert (rows[0]["ending"], rows[0]["cause"]) == ("", "")
+
+
+def test_recent_cli_ending_filter_keeps_only_that_ending_before_the_limit() -> None:
+    with _temp_db():
+        now = time.time() - 3600
+        store.insert_spans(
+            _run("a", ts=now, terminal="interrupted", cause="ctrl-c")
+            + _run("b", ts=now - 10, terminal="terminal")
+            + _run("c", ts=now - 20, terminal="terminal")
+            + _run("d", ts=now - 30, terminal="interrupted", cause="SIGTERM")
+        )
+        shown = json.loads(_capture_recent(limit=2, as_json=True, ending="interrupted"))
+        lost = _endings(ending="none")
+    assert [row["run"] for row in shown] == ["a", "d"]
+    assert lost == {}
+
+
+def test_recent_cli_ending_filter_none_lists_the_silent_runs() -> None:
+    with _temp_db():
+        now = time.time()
+        store.insert_spans([_span("lost", ts=now - 7200)] + _run("won", ts=now - 3600, terminal="terminal"))
+        shown = _endings(ending="none")
+    assert shown == {"lost": "none"}
+
+
+def test_recent_cli_refuses_an_ending_it_does_not_know(capsys: pytest.CaptureFixture[str]) -> None:
+    with _temp_db(), pytest.raises(SystemExit) as stopped:
+        recent(ending="exploded")
+    assert stopped.value.code == 2
+    assert "gave-up" in capsys.readouterr().err
+
+
+def test_recent_command_passes_the_ending_option_through(monkeypatch: pytest.MonkeyPatch) -> None:
+    from groom import cli
+
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(cli, "recent", lambda **kwargs: seen.update(kwargs))
+    cli.main(["recent", "--ending", "interrupted"])
+    assert seen["ending"] == "interrupted"
