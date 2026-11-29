@@ -165,6 +165,7 @@ def park_on(path: Path, env: RunEnv, *, kind: str) -> None:
                 f"reload requested while parked on {path}",
                 core=cut.core,
                 cli=cut.cli,
+                params=cut.params,
             )
 
 

@@ -27,11 +27,17 @@ class ReloadRequested(Exception):
     workhorse_control_unwind = True
 
     def __init__(
-        self, message: str = "reload requested", *, core: bool = False, cli: str = ""
+        self,
+        message: str = "reload requested",
+        *,
+        core: bool = False,
+        cli: str = "",
+        params: dict[str, object] | None = None,
     ) -> None:
         super().__init__(message)
         self.core = core
         self.cli = cli
+        self.params: dict[str, object] = dict(params or {})
 
 
 def cut_requested() -> Request | None:

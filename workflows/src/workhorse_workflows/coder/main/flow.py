@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Literal
 
-from pydantic import PositiveInt
+from pydantic import NonNegativeInt, PositiveInt
 from workhorse import worklist as wl
 from workhorse.pyflow import (
     Continue,
@@ -71,7 +71,7 @@ class Coder(Workflow):
     target_env: Literal["local", "dev"] = "local"
     delivery: Literal["pr", "commit"] = "pr"
     book_play_minutes: int = 15
-    review_minutes: PositiveInt = REVIEW_MINUTES
+    review_minutes: NonNegativeInt = REVIEW_MINUTES
     turn_minutes: PositiveInt = TURN_MINUTES
 
     injects: ClassVar[tuple[str, ...]] = paths.AMBIENT

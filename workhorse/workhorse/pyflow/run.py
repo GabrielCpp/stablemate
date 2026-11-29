@@ -21,7 +21,7 @@ from pydantic import ValidationError
 
 from workhorse._vendor.stablemate_core.config import CONFIG_PATH_ENV, resolve_worktree_dir
 from workhorse import control, gitstate, inbox, logsetup, otel, reload
-from workhorse.artifacts import ArtifactWriter
+from workhorse.artifacts import ArtifactWriter, flow_finished
 from workhorse.config_run import RunConfig
 from workhorse.manifest import ManifestContext
 from workhorse.pyflow.driver import Resume, drive, read_resume
@@ -470,6 +470,16 @@ def _drive_reloadable(
         except reload.ReloadRequested as exc:
             core = exc.core or bool(exc.cli)
             if core:
+                if exc.params:
+                    target_registry = registry
+                    if registry.entry is not None:
+                        try:
+                            target_registry, _ = _reimport(registry)
+                        except WorkflowFailed:
+                            target_registry = registry
+                    _apply_reload_params(
+                        writer.run_dir, target_registry, exc.params, env.log
+                    )
                 pending_resume = _read_resume(writer.run_dir)
                 otel.turn_event(
                     "reload",
@@ -492,6 +502,8 @@ def _drive_reloadable(
             registry, replaced = _reimport(registry)
             env.workflow_dir = registry.directory()
             env.nodes = registry.nodes
+            if exc.params:
+                _apply_reload_params(writer.run_dir, registry, exc.params, env.log)
             resume = _read_resume(writer.run_dir)
             workflow_cls = registry.class_named(resume.flow) or registry.flow(None)
             inputs, retired = _drop_retired_inputs(workflow_cls, resume.inputs)
@@ -648,6 +660,93 @@ def _read_resume(run_dir: Path) -> Resume:
     except (OSError, ValidationError) as exc:
         raise WorkflowFailed(f"cannot read checkpoint {path}: {exc}") from exc
     return read_resume(checkpoint)
+
+
+def validate_reload_params(
+    run_dir: Path, registry: Registry, overrides: dict[str, Any]
+) -> tuple[PyflowCheckpoint, type[Workflow], dict[str, Any], dict[str, Any]]:
+    """Validate workflow input overrides against the run's checkpoint and registry."""
+    path = run_dir / ArtifactWriter.CHECKPOINT_FILE
+    try:
+        checkpoint = parse_checkpoint(path.read_text())
+    except (OSError, ValidationError) as exc:
+        raise ValueError(f"reload refused: cannot read {path}: {exc}") from exc
+    if not isinstance(checkpoint, PyflowCheckpoint):
+        raise ValueError(f"reload refused: {path} is from the retired YAML engine")
+    workflow_cls = registry.class_named(checkpoint.flow) or registry.flow(None)
+    unknown = sorted(set(overrides) - set(workflow_cls.model_fields))
+    if unknown:
+        known = ", ".join(sorted(workflow_cls.model_fields)) or "none"
+        raise ValueError(
+            f"reload refused: {workflow_cls.__name__} has no parameter(s) "
+            f"{', '.join(unknown)} (known: {known})"
+        )
+    kept, _ = _drop_retired_inputs(workflow_cls, checkpoint.inputs)
+    merged = {**kept, **overrides}
+    try:
+        wf = workflow_cls(**merged)
+    except ValidationError as exc:
+        raise ValueError(
+            f"reload refused: {workflow_cls.__name__} rejected the parameters:\n{exc}"
+        ) from exc
+    return checkpoint, workflow_cls, kept, wf.model_dump(mode="json")
+
+
+def _write_checkpoint_atomic(path: Path, checkpoint: PyflowCheckpoint) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(checkpoint.model_dump_json(indent=2))
+    tmp.replace(path)
+
+
+def _apply_reload_params(
+    run_dir: Path, registry: Registry, overrides: dict[str, Any], log: Any = None
+) -> None:
+    """Persist validated input overrides onto the root and unfinished subflow checkpoints."""
+    try:
+        checkpoint, _, kept, dumped = validate_reload_params(run_dir, registry, overrides)
+    except ValueError as exc:
+        if log is not None:
+            log.error("[workhorse] %s", exc)
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    updated_inputs = {**kept, **{k: dumped[k] for k in overrides}}
+    root_path = run_dir / ArtifactWriter.CHECKPOINT_FILE
+    _write_checkpoint_atomic(
+        root_path,
+        checkpoint.model_copy(update={"inputs": updated_inputs, "updated_at": now}),
+    )
+    for sub_path in sorted(run_dir.rglob(f"_flow/{ArtifactWriter.CHECKPOINT_FILE}")):
+        if flow_finished(sub_path.parent):
+            continue
+        try:
+            sub_cp = parse_checkpoint(sub_path.read_text())
+        except (OSError, ValidationError):
+            continue
+        if not isinstance(sub_cp, PyflowCheckpoint):
+            continue
+        sub_cls = registry.class_named(sub_cp.flow) if sub_cp.flow else None
+        sub_keys = [
+            k
+            for k in overrides
+            if k in sub_cp.inputs or (sub_cls is not None and k in sub_cls.model_fields)
+        ]
+        if not sub_keys:
+            continue
+        sub_inputs = {**sub_cp.inputs, **{k: dumped[k] for k in sub_keys}}
+        if sub_cls is not None:
+            sub_kept, _ = _drop_retired_inputs(sub_cls, sub_inputs)
+            try:
+                sub_dumped = sub_cls(**sub_kept).model_dump(mode="json")
+            except ValidationError:
+                continue
+            sub_inputs = {**sub_kept, **{k: sub_dumped[k] for k in sub_keys}}
+        _write_checkpoint_atomic(
+            sub_path,
+            sub_cp.model_copy(update={"inputs": sub_inputs, "updated_at": now}),
+        )
+    if log is not None:
+        summary = ", ".join(f"{k}={dumped[k]!r}" for k in sorted(overrides))
+        log.info("[workhorse] reload: updated parameters (%s)", summary)
 
 
 def _instantiate(workflow_cls: type[Workflow], inputs: dict[str, Any]) -> Workflow:

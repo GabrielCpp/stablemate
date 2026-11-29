@@ -12,6 +12,8 @@ from workhorse import control, reload
 from workhorse.artifacts import ArtifactWriter
 from workhorse.cli import offline
 from workhorse.cli.target import resolve_args_target
+from workhorse.pyflow.registry import Registry
+from workhorse.pyflow.run import validate_reload_params
 from workhorse.records import PyflowCheckpoint, parse_checkpoint, parse_run_record
 
 NAME = "control"
@@ -107,8 +109,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         action="append",
         default=[],
         metavar="NAME=VALUE",
-        help="For rewind: set one param of the target state. VALUE is JSON when it "
-        "parses as JSON, else the text as typed. Repeatable.",
+        help="For reload: override a workflow parameter on the live run. For rewind: "
+        "set one param of the target state. VALUE is JSON when it parses as JSON, else "
+        "the text as typed. Repeatable.",
     )
     parser.add_argument(
         "--param-from-turn",
@@ -167,6 +170,11 @@ def run(args: argparse.Namespace) -> None:
     if args.action == control.STOP and (args.core or args.at_boundary):
         print("error: stop takes no --core or --at-boundary", file=sys.stderr)
         raise SystemExit(1)
+    reload_params = (
+        _reload_params(run_dir, args.registry, args.param)
+        if args.action == reload.ACTION and args.param
+        else {}
+    )
     request = control.Request(
         action=reload.ACTION if cli else args.action,
         core=args.core or bool(cli),
@@ -175,6 +183,7 @@ def run(args: argparse.Namespace) -> None:
         profile=profile,
         path=gate,
         body=text,
+        params=reload_params,
     )
     try:
         reply = control.send(run_dir, request)
@@ -233,15 +242,33 @@ def run(args: argparse.Namespace) -> None:
 
 def _refuse_misplaced_flags(args: argparse.Namespace) -> None:
     """A flag typed after the wrong verb is an error, not dropped — for the same reason `_switch_target` refuses a stray name: silence reads as a request that worked."""
-    rewind_flags = args.to is not None or args.param or args.param_from_turn or args.keep
-    if rewind_flags and args.action != REWIND:
-        offline.fail(f"{args.action} takes no --to, --param, --param-from-turn or --keep")
+    rewind_only = args.to is not None or args.param_from_turn or args.keep
+    if rewind_only and args.action != REWIND:
+        offline.fail(f"{args.action} takes no --to, --param-from-turn or --keep")
+    if args.param and args.action not in (REWIND, reload.ACTION):
+        offline.fail(f"{args.action} takes no --param")
     if args.params and args.action != control.STATUS:
         offline.fail(f"{args.action} takes no --params (it is `status --params`)")
     if (args.core or args.at_boundary) and args.action in (REWIND, RESUME):
         offline.fail(f"{args.action} takes no --core or --at-boundary")
     if args.wait and args.action != control.STOP:
         offline.fail(f"{args.action} takes no --wait (it is `stop --wait`)")
+
+
+def _reload_params(
+    run_dir: Path, registry: Registry, specs: list[str]
+) -> dict[str, object]:
+    """Parse `--param NAME=VALUE` overrides for `reload`, validating when flows are registered."""
+    parsed: dict[str, object] = {}
+    for spec in specs:
+        key, raw_value = offline.parse_param(spec, "--param")
+        parsed[key] = offline.json_or_text(raw_value)
+    if registry.flows and (run_dir / ArtifactWriter.CHECKPOINT_FILE).is_file():
+        try:
+            validate_reload_params(run_dir, registry, parsed)
+        except ValueError as exc:
+            offline.fail(str(exc))
+    return parsed
 
 
 def _switch_target(action: str, name: str | None) -> tuple[str, str]:

@@ -452,7 +452,10 @@ class ProcessSupervisor:
                 proc.stdout.close()
         if reloading is not None:
             raise reload.ReloadRequested(
-                f"reload requested during {node_id}", core=reloading.core, cli=reloading.cli
+                f"reload requested during {node_id}",
+                core=reloading.core,
+                cli=reloading.cli,
+                params=reloading.params,
             )
         if deadline_cut:
             assert deadline is not None

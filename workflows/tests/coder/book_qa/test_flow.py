@@ -2231,6 +2231,9 @@ def test_a_cut_end_review_asks_the_operator_and_runs_again_on_its_session(
     assert first["session_chain"] != agent.kwargs[0]["session_chain"]
     assert second["resume_session"] is True
     assert "Keep the covered services" in str(agent.review_args[1]["operator_context"]), agent.review_args[1]
+    assert agent.review_nodes[0].deadline == 1200.0
+    assert agent.review_nodes[1].deadline is None
+    assert agent.review_nodes[1].timeout == float("inf")
 
 
 def test_a_review_that_leaves_a_criterion_out_laps_once_then_asks(
@@ -2280,9 +2283,12 @@ def test_the_review_deadline_is_review_minutes(
 
     drive_flow(_flow(), env(), agent)
     drive_flow(_flow(review_minutes=9), env(), agent)
+    drive_flow(_flow(review_minutes=0), env(), agent)
 
     assert agent.review_nodes[0].deadline == agent.review_nodes[0].timeout == 1200.0
     assert agent.review_nodes[1].deadline == agent.review_nodes[1].timeout == 540.0
+    assert agent.review_nodes[2].deadline is None
+    assert agent.review_nodes[2].timeout == float("inf")
 
 
 def test_the_seats_unreached_claims_and_the_plan_reach_the_review(

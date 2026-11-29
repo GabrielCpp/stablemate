@@ -10,7 +10,7 @@ import select
 import socket
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
@@ -64,6 +64,7 @@ class Request:
     path: str = ""
     body: str = ""
     requested_at: str = ""
+    params: dict[str, object] = field(default_factory=dict)
 
     @property
     def cuts_the_turn(self) -> bool:
@@ -71,24 +72,31 @@ class Request:
         return not self.at_boundary
 
     def to_json(self) -> str:
-        return json.dumps(
-            {
-                "action": self.action,
-                "core": self.core,
-                "at_boundary": self.at_boundary,
-                "cli": self.cli,
-                "profile": self.profile,
-                "path": self.path,
-                "body": self.body,
-                "requested_at": self.requested_at or datetime.now(UTC).isoformat(),
-            }
-        )
+        payload: dict[str, object] = {
+            "action": self.action,
+            "core": self.core,
+            "at_boundary": self.at_boundary,
+            "cli": self.cli,
+            "profile": self.profile,
+            "path": self.path,
+            "body": self.body,
+            "requested_at": self.requested_at or datetime.now(UTC).isoformat(),
+        }
+        if self.params:
+            payload["params"] = dict(self.params)
+        return json.dumps(payload)
 
     @classmethod
     def from_raw(cls, raw: object) -> "Request | None":
         """A request from a decoded JSON payload, or None when it is not one."""
         if not isinstance(raw, dict):
             return None
+        raw_params = raw.get("params")
+        params = (
+            {str(k): v for k, v in raw_params.items()}
+            if isinstance(raw_params, dict)
+            else {}
+        )
         return cls(
             action=str(raw.get("action", "reload")),
             core=bool(raw.get("core", False)),
@@ -98,6 +106,7 @@ class Request:
             path=str(raw.get("path", "")),
             body=str(raw.get("body", "")),
             requested_at=str(raw.get("requested_at", "")),
+            params=params,
         )
 
 
