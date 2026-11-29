@@ -111,6 +111,14 @@ def test_the_overview_marks_waiting_in_words_and_never_prints_a_blank_cost():
     assert "reports no cost" in src
 
 
+def test_an_interrupted_step_has_a_mark_a_class_and_a_spoken_word():
+    src = CLIENT.read_text()
+    for table in ("ENTRY_MARKS", "ENTRY_CLASS", "ENTRY_WORDS"):
+        line = next(row for row in src.splitlines() if row.startswith(f"const {table} ="))
+        assert "interrupted:" in line, table
+    assert '"step interrupted"' in src
+
+
 def test_a_gate_block_shows_questions_without_a_context_disclosure():
     src = CLIENT.read_text()
     gate_block = src[src.index("function GateBlock") : src.index("function GateStrip")]

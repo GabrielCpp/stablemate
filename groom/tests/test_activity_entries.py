@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from test_activity_groups import BASE, RETRIED, _attrs, _bare_states, _seed
+from test_activity_groups import BASE, RETRIED, _attrs, _bare_states, _items, _seed
 from test_run_clock import RUN, _DB, span
 
 from groom import activity, store
@@ -242,3 +242,48 @@ def test_a_failed_state_step_reads_its_error() -> None:
         _bare_states()
         reading = _read("failed:vf")
     assert reading["error"] == "stack unreachable" and reading["head"]["state"] == "failed"
+
+
+CUT = "the direct calls of api did not finish within 15 min"
+
+
+def _entries_of(work_id: str) -> list[dict]:
+    return [entry for one in _items()[work_id]["passes"] for entry in one["entries"]]
+
+
+def test_a_step_cut_short_by_its_own_body_is_an_interrupted_entry_with_the_reason() -> None:
+    with _DB():
+        _seed()
+        store.insert_spans([span("z1", "t1", "r1", "wrap", "wrap", BASE + 3000, 2, _attrs("reset") | {"workhorse.cut": CUT}, 1)])
+        entries = _entries_of("reset")
+    cut = [entry for entry in entries if entry["kind"] == "interrupted"]
+    assert [(entry["key"], entry["name"], entry["result"]) for entry in cut] == [("interrupted:z1", "wrap", CUT)]
+    assert not any(step["name"] == "wrap" for entry in entries if entry["kind"] == "steps" for step in entry["steps"])
+
+
+def test_a_step_without_the_cut_attribute_stays_a_passed_step() -> None:
+    with _DB():
+        _seed()
+        store.insert_spans([span("z1", "t1", "r1", "wrap", "wrap", BASE + 3000, 2, _attrs("reset"), 1)])
+        entries = _entries_of("reset")
+    assert not any(entry["kind"] == "interrupted" for entry in entries)
+    assert "wrap" in {step["name"] for entry in entries if entry["kind"] == "steps" for step in entry["steps"]}
+
+
+def test_an_interrupted_step_reads_with_its_reason_and_state() -> None:
+    with _DB():
+        _seed()
+        store.insert_spans([span("z1", "t1", "r1", "wrap", "wrap", BASE + 3000, 2, _attrs("reset") | {"workhorse.cut": CUT}, 1)])
+        reading = _read("interrupted:z1")
+    assert reading["head"]["state"] == "interrupted" and reading["error"] == CUT
+
+
+def test_the_step_before_an_interrupted_one_says_it_was_interrupted() -> None:
+    with _DB():
+        _seed()
+        store.insert_spans([
+            span("y1", "t1", "r1", "prep", "prep", BASE + 2990, 2, _attrs("reset"), 1),
+            span("z1", "t1", "r1", "wrap", "wrap", BASE + 3000, 2, _attrs("reset") | {"workhorse.cut": CUT}, 1),
+        ])
+        after = _read("step:y1")["next"]
+    assert after["key"] == "interrupted:z1" and after["noun"] == "step" and "wrap ran next and was interrupted" in after["text"]

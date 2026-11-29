@@ -405,7 +405,11 @@ def _groups(spans: list[dict[str, Any]], rows: list[dict[str, Any]], placed: dic
             continue
         flow, number, _ = placed.get(span["span_id"], nowhere)
         one = group(_work_id(span), flow, number)
-        one.entries.append(_span_entry("step", span, _plain(str(span["attrs"].get("workhorse.out.reason") or ""))))
+        cut = _plain(str(span["attrs"].get("workhorse.cut") or ""))
+        if cut:
+            one.entries.append(_span_entry("interrupted", span, cut))
+        else:
+            one.entries.append(_span_entry("step", span, _plain(str(span["attrs"].get("workhorse.out.reason") or ""))))
         one.see(float(span["start_ts"]))
 
     def home(span: dict[str, Any], ts: float) -> _Group:
@@ -720,7 +724,7 @@ def _flat(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(found, key=lambda entry: (entry["ts"], entry["key"]))
 
 
-NOUNS = {"turn": "turn", "running": "turn", "gate": "gate", "step": "step", "failed": "step", "doing": "step"}
+NOUNS = {"turn": "turn", "running": "turn", "gate": "gate", "step": "step", "failed": "step", "interrupted": "step", "doing": "step"}
 
 
 def _next(key: str, flat: list[dict[str, Any]], names: dict[str, str], going: bool) -> dict[str, Any]:
@@ -736,6 +740,7 @@ def _next(key: str, flat: list[dict[str, Any]], names: dict[str, str], going: bo
         "gate": f"The run stopped at {name} next.",
         "step": f"{name} ran next and passed.",
         "failed": f"{name} ran next and failed.",
+        "interrupted": f"{name} ran next and was interrupted.",
         "doing": f"{name} is running next.",
         "retry": f"{name} followed.",
         "churn": f"{name} followed.",
@@ -770,12 +775,13 @@ def _step_reading(run_id: str, key: str, span: dict[str, Any] | None, standing: 
         attrs = span["attrs"]
         node, started, ended = _name(span), float(span["start_ts"]), float(span["end_ts"])
         failed = key.startswith("failed:")
+        cut = _plain(str(attrs.get("workhorse.cut") or "")) if key.startswith("interrupted:") else ""
         flow, number, _ = context["placed"].get(span["span_id"], ("", 0, False))
         head = {
-            "name": node, "work_id": _work_id(span), "flow": flow, "pass": number, "state": "failed" if failed else "passed",
+            "name": node, "work_id": _work_id(span), "flow": flow, "pass": number, "state": "failed" if failed else "interrupted" if cut else "passed",
             "started_ts": started, "duration_s": _seconds_of(span), "error_class": str(attrs.get("error.class") or ""),
         }
-        error = (str(attrs.get("status_message") or attrs.get("workhorse.out.reason") or "").strip() or "failed") if failed else None
+        error = (str(attrs.get("status_message") or attrs.get("workhorse.out.reason") or "").strip() or "failed") if failed else cut or None
     logs, cut = _lines(run_id, node, started, ended)
     turn = str(next((one for one in context["flat"] if one["key"] == key), {}).get("turn") or "")
     return {
@@ -873,7 +879,7 @@ def entry(
     }
     by_id = {span["span_id"]: span for span in spans}
     kind, _, rest = key.partition(":")
-    if kind in ("step", "failed") and not key.startswith(RUNNING_STEP):
+    if kind in ("step", "failed", "interrupted") and not key.startswith(RUNNING_STEP):
         span = by_id.get(rest)
         if span is None:
             raise EntryNotFound(key)
