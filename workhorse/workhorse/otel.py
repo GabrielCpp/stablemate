@@ -697,6 +697,8 @@ class _Telemetry(Telemetry):
         self._turn_started: float | None = None
         self._turn_node = ""
         self._turn_has_duration = False
+        self._active_node_attrs: dict[str, str] | None = None
+        self._active_turn_attrs: dict[str, str] | None = None
         self._labels: dict[str, str] = {}
         self._stop = threading.Event()
         self._beat_thread: threading.Thread | None = None
@@ -819,10 +821,15 @@ class _Telemetry(Telemetry):
             wait = next(reversed(self._wait_live.values()), None)
             node = top[0][1] if top else ""
             attrs = self._live_attrs(node)
+            beat_attrs = dict(attrs)
+            if wait is not None:
+                for key in ("wait_kind", "wait_id", "gate_path", "gate_question"):
+                    if key in wait.attributes:
+                        beat_attrs[key] = wait.attributes[key]
             if self._run_beats is not None:
-                self._run_beats.add(1, attrs)
-            if top is not None and self._node_active is not None:
-                self._node_active.set(1, attrs)
+                self._run_beats.add(1, beat_attrs)
+            if top is not None:
+                self._activate_node(attrs)
             if top is not None and self._node_elapsed is not None:
                 self._node_elapsed.set(time.monotonic() - top[2], attrs)
             if wait is not None and self._wait_active is not None:
@@ -964,7 +971,7 @@ class _Telemetry(Telemetry):
             )
             if live is not None:
                 if self._wait_elapsed is not None:
-                    self._wait_elapsed.set(time.monotonic() - live.started, live.attributes)
+                    self._wait_elapsed.set(0.0, live.attributes)
                 if self._wait_active is not None:
                     self._wait_active.set(0, live.attributes)
 
@@ -1099,6 +1106,7 @@ class _Telemetry(Telemetry):
         """Close every span opened above ``depth`` because the body raised."""
         control = _is_control_unwind(error)
         with self._lock:
+            unwound = len(self._stack) > depth
             innermost = True
             while len(self._stack) > depth:
                 _, span, _ = self._stack.pop()
@@ -1116,6 +1124,8 @@ class _Telemetry(Telemetry):
                     )
                 innermost = False
                 span.end()
+            if unwound:
+                self._deactivate_node()
 
     @_failsoft(None)
     def end_run(
@@ -1138,6 +1148,7 @@ class _Telemetry(Telemetry):
             for token in list(self._wait_live):
                 self.wait_end(token, "interrupted")
             self.turn_end(error if failed else None)
+            self._deactivate_node()
             while self._stack:
                 _, span, _ = self._stack.pop()
                 span.set_attribute("workhorse.outcome", "abandoned")
@@ -1204,8 +1215,7 @@ class _Telemetry(Telemetry):
             )
             self._turn_repository = (cwd, add_dirs, snapshot)
             attrs = self._live_attrs(node_id)
-            if self._turn_active is not None:
-                self._turn_active.set(1, attrs)
+            self._activate_turn(attrs)
             if self._turn_idle is not None:
                 self._turn_idle.set(0.0, attrs)
             if self._turn_compactions is not None:
@@ -1239,15 +1249,7 @@ class _Telemetry(Telemetry):
                     turn.set_attribute("error.kind", error_kind)
                 turn.set_status(self._trace.Status(self._trace.StatusCode.ERROR, error))
             turn.end()
-            attrs = self._live_attrs(node_id)
-            if self._turn_active is not None:
-                self._turn_active.set(0, attrs)
-            if self._turn_idle is not None:
-                self._turn_idle.set(0.0, attrs)
-            if self._turn_compactions is not None:
-                self._turn_compactions.set(0, attrs)
-            if self._turn_elapsed is not None:
-                self._turn_elapsed.set(0.0, attrs)
+            self._deactivate_turn(self._live_attrs(node_id))
 
     @_failsoft(None)
     def turn_result(self, usage: TurnUsage) -> None:
@@ -1304,9 +1306,51 @@ class _Telemetry(Telemetry):
             self._heartbeats.add(1, {"node": node_id})
             self._cap_remaining.set(max(0.0, remaining_s), {"node": node_id})
 
+    def _activate_node(self, attrs: dict[str, str]) -> None:
+        if self._node_active is None:
+            return
+        if self._active_node_attrs is not None and self._active_node_attrs != attrs:
+            self._node_active.set(0, self._active_node_attrs)
+        self._active_node_attrs = dict(attrs)
+        self._node_active.set(1, attrs)
+
+    def _deactivate_node(self, node_id: str | None = None) -> None:
+        if self._node_active is None:
+            return
+        prev, self._active_node_attrs = self._active_node_attrs, None
+        if prev is not None:
+            self._node_active.set(0, prev)
+        elif node_id is not None:
+            self._node_active.set(0, self._live_attrs(node_id))
+
+    def _activate_turn(self, attrs: dict[str, str]) -> None:
+        if self._active_turn_attrs is not None and self._active_turn_attrs != attrs:
+            self._zero_turn_attrs(self._active_turn_attrs)
+        self._active_turn_attrs = dict(attrs)
+        if self._turn_active is not None:
+            self._turn_active.set(1, attrs)
+
+    def _deactivate_turn(self, fallback_attrs: dict[str, str]) -> None:
+        prev, self._active_turn_attrs = self._active_turn_attrs, None
+        if prev is not None and prev != fallback_attrs:
+            self._zero_turn_attrs(prev)
+        self._zero_turn_attrs(fallback_attrs)
+
+    def _zero_turn_attrs(self, attrs: dict[str, str]) -> None:
+        if self._turn_active is not None:
+            self._turn_active.set(0, attrs)
+        if self._turn_idle is not None:
+            self._turn_idle.set(0.0, attrs)
+        if self._turn_compactions is not None:
+            self._turn_compactions.set(0, attrs)
+        if self._turn_elapsed is not None:
+            self._turn_elapsed.set(0.0, attrs)
+
     def _set_node_active(self, node_id: str, value: int) -> None:
-        if self._node_active is not None:
-            self._node_active.set(value, self._live_attrs(node_id))
+        if value:
+            self._activate_node(self._live_attrs(node_id))
+        else:
+            self._deactivate_node(node_id)
 
     @_failsoft(None)
     def turn_compactions(self, node_id: str, count: int) -> None:
@@ -1322,7 +1366,6 @@ class _Telemetry(Telemetry):
         ):
             attrs = self._live_attrs(node_id)
             self._turn_beats.add(1, attrs)
-            if self._turn_active is not None:
-                self._turn_active.set(1, attrs)
+            self._activate_turn(attrs)
             self._turn_idle.set(max(0.0, idle_s), attrs)
             self._turn_elapsed.set(max(0.0, elapsed_s), attrs)
