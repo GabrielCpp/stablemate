@@ -124,6 +124,7 @@ class RunTelemetry:
     terminal_ts: float = 0.0
     error_kind: str = ""
     error_class: str = ""
+    interrupt_cause: str = ""
     worktree: str = ""
     node_counts: dict[str, int] = field(default_factory=dict)
     node_labels: dict[str, tuple[tuple[str, str], ...]] = field(default_factory=dict)

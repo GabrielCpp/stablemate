@@ -145,7 +145,7 @@ def liveness(wf: WorkflowContainer, tel: RunTelemetry | None, now: float) -> tup
 
 def ended_of(tel: RunTelemetry | None) -> dict[str, Any] | None:
     """How a run just ended, read through the one ending mapping History uses, or None while it runs or when its terminal records no ending. ``failed`` is what raises the History badge: a stop the operator asked for and a clean finish do not."""
-    from groom import history
+    from groom import causes, history
 
     if tel is None or not tel.terminal:
         return None
@@ -155,7 +155,7 @@ def ended_of(tel: RunTelemetry | None) -> dict[str, Any] | None:
     failed = ending != "success" and not (ending == "interrupted" and tel.error_kind != "fatal")
     return {
         "ending": ending,
-        "ending_label": history.LABELS[ending],
+        "ending_label": causes.label(history.LABELS[ending], tel.interrupt_cause),
         "ended_ts": tel.terminal_ts,
         "node": tel.current_node,
         "error_class": tel.error_class,
