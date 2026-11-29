@@ -50,7 +50,7 @@ class Gated(Resolving):
 
     if TYPE_CHECKING:
 
-        def read_operator(self, blocks: int = 0) -> Continue | Done: ...
+        def read_operator(self, blocks: int = 0) -> Continue | Await | Done: ...
 
     def _block(self, result: object, notes: str, where: str, blocks: int) -> Continue | Await:
         if self.operator_mode in HUMAN_MODES or blocks >= MAX_BLOCKS:

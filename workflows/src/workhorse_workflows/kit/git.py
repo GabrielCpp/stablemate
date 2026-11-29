@@ -288,10 +288,11 @@ TRUNK_CANDIDATES = ("origin/master", "origin/main", "master", "main")
 
 def trunk_base(path: str | Path) -> str:
     """The ref a branch's own work starts after: its nearest merge base with trunk, else ``HEAD~1``."""
-    nearest = None
-    for base in filter(None, (merge_base(path, "HEAD", b) for b in TRUNK_CANDIDATES)):
-        if nearest is None or is_ancestor(path, nearest, base):
-            nearest = base
+    default = default_branch(path)
+    candidates = dict.fromkeys((*((f"origin/{default}", default) if default else ()), *TRUNK_CANDIDATES))
+    nearest: str | None = None
+    for base in filter(None, (merge_base(path, "HEAD", b) for b in candidates)):
+        nearest = base if nearest is None or is_ancestor(path, nearest, base) else nearest
     return nearest or "HEAD~1"
 
 

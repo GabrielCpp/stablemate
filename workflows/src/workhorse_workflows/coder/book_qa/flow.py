@@ -8,7 +8,7 @@ from pydantic import NonNegativeInt
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import AgentTimeout, Await, Continue, Done
 
-from workhorse_workflows.coder.book_qa.apps import service_app
+from workhorse_workflows.coder.book_qa.apps import module_name, service_app
 from workhorse_workflows.coder.book_qa.nodes import (
     BOOK_OUT,
     OUTSIDE_SYSTEM,
@@ -148,7 +148,7 @@ class BookQa(QaOwner):
         for name in self.output(covered_services).services:
             sa = service_app(self.repo_dir, self.workspace, name)
             if sa is not None:
-                found.append({"name": name, "module": f"{sa.package}.{name}", "app": str(sa.app), "base": bases.get(name, "")})
+                found.append({"name": name, "module": module_name(sa.package, name), "app": str(sa.app), "base": bases.get(name, "")})
         return found
 
     def work(
@@ -209,15 +209,15 @@ class BookQa(QaOwner):
         played = False
         for name in services:
             sa = service_app(self.repo_dir, self.workspace, name)
-            package = sa.package if sa is not None else find_book_package(self.repo_dir)
+            label = module_name(sa.package if sa is not None else find_book_package(self.repo_dir), name)
             checked = self.call(book_check, name)
             if checked.exit_code:
-                return self._lap(checked, [_gate(f"ostler book check {package}.{name}", checked.output)], laps, blocks)
+                return self._lap(checked, [_gate(f"ostler book check {label}", checked.output)], laps, blocks)
             plan = self.call(book_plan, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
             plans.append(plan)
             if plan.exit_code == AFFECTED_USAGE_EXIT:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
-                return self._lap(plan, [_gate(f"ostler book affected {package}.{name}", plan.output)], laps, blocks)
+                return self._lap(plan, [_gate(f"ostler book affected {label}", plan.output)], laps, blocks)
             if plan.uncovered:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
                 listing = "\n".join(f"- `{entry}`" for entry in plan.uncovered)
@@ -226,7 +226,7 @@ class BookQa(QaOwner):
                     "Each changed file or function the story touched must be named by an element's `source=` or by an "
                     "ignore pattern of the book. The plays cannot be selected until it is."
                 )
-                return self._lap(plan, [_gate(f"ostler book affected {package}.{name}", text)], laps, blocks)
+                return self._lap(plan, [_gate(f"ostler book affected {label}", text)], laps, blocks)
             scope = self.call(book_scope, name, list(self.preexisting))
             owed = [*(plan.owed_reasons if plan.plan == "whole" else []), *([", ".join(scope.shared)] if scope.shared else [])]
             if plan.plan == "whole" and not owed:
@@ -256,9 +256,9 @@ class BookQa(QaOwner):
                 self.logger.warning("the play of %s was cut: %s", name, play.owed)
             self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
             if play.exit_code == ENVIRONMENT_EXIT:
-                return self._ask(_gate(f"ostler book run {package}.{name}", play.output), "the QA environment", blocks)
+                return self._ask(_gate(f"ostler book run {label}", play.output), "the QA environment", blocks)
             if play.exit_code:
-                return self._lap(play, [_gate(f"ostler book run {package}.{name}", play.output)], laps, blocks)
+                return self._lap(play, [_gate(f"ostler book run {label}", play.output)], laps, blocks)
         self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
         total = sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason)
         owed_reasons = [f"- `{plan.service}`: {plan.owed}" for plan in plans if plan.owed and OUTSIDE_SYSTEM not in plan.reason]

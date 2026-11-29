@@ -16,7 +16,7 @@ from ostler.book.index import parse as parse_index
 from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import cut_short
-from workhorse_workflows.coder.book_qa.apps import ServiceApp, book_dir, book_modules, booked_services, service_app
+from workhorse_workflows.coder.book_qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
 from workhorse_workflows.coder.book_qa.review import by_criterion, owed_claims
 from workhorse_workflows.coder.shared import commits, paths
 from workhorse_workflows.coder.shared.blueprint import blueprint
@@ -227,8 +227,7 @@ def covered_services(
     workspace: str = "",
 ) -> CoveredServices:
     """The story's services that have an executable book under the book root, then every other service with a book whose app source the story's commits changed."""
-    booked = booked_services(repo_dir, workspace)
-    covered = [name for name in services or [] if name in booked]
+    covered = match_booked(booked_services(repo_dir, workspace), services)
     declared = len(covered)
     seen: dict[Path, tuple[str, str]] = {}
 
@@ -440,7 +439,7 @@ def book_scope(
         for rel in uncommitted_paths(root)
         if rel.startswith(prefix) and rel not in excused
     }
-    base = f"{package}.{service}"
+    base = module_name(package, service)
     surfaces = frozenset(_surface(module, base) for module in book_modules(root, package, service)) - {""}
     shared = shared_book_paths(folder, changed, surfaces)
     logger.info(
@@ -533,8 +532,8 @@ def book_plan(
             "no commit carries 'Story: %s'; the selection of %s reads the range since %s",
             story_id or story_slug, service, since or "the verified commit",
         )
-    package = sa.package
-    modules = book_modules(root, package, service) or (f"{package}.{service}",)
+    package, leaf = sa.package, leaf_service(service)
+    modules = book_modules(root, package, service) or (module_name(package, service),)
     multi = len(modules) > 1
     out = Path(spec_dir) / BOOK_OUT
     kind: Literal["none", "empty", "partial", "whole"] = "none"
@@ -554,7 +553,7 @@ def book_plan(
     outputs: list[str] = []
     for module in modules:
         folder = out / module if multi else out
-        for stale in folder.glob("*-affected.json") if multi else [folder / f"{service}-affected.json"]:
+        for stale in folder.glob("*-affected.json") if multi else [folder / f"{leaf}-affected.json"]:
             stale.unlink(missing_ok=True)
         play = _play(_affected_argv(module, app, since, str(folder), story), sa.cwd)
         logger.info("book affected of %s exited %d", module, play.exit_code)
@@ -562,7 +561,7 @@ def book_plan(
         if play.exit_code == 2:
             exit_code = 2
             continue
-        report = _affected_report(folder, service, multi)
+        report = _affected_report(folder, leaf, multi)
         if report is None and play.exit_code == 0 and OUTSIDE_SYSTEM in play.output:
             reason = f"{module} describes an outside system: the story's QA turn plays it against the stack, and a play against the live system after shipping shows whether the stack still holds"
             if reason not in reasons:
@@ -697,7 +696,7 @@ def book_run(
         return BookPlay(exit_code=2, output=NO_HOLDER.format(name=service))
     package = sa.package
     where = sa.cwd if books.namespaced(find_repo_root(repo_dir)) else sa.app
-    modules = book_modules(root, package, service) or (f"{package}.{service}",)
+    modules = book_modules(root, package, service) or (module_name(package, service),)
     wanted = list(journeys or [])
     if not only and not wanted:
         return BookPlay(exit_code=0, output="nothing selected to play")
@@ -876,7 +875,7 @@ def commit_service_book(
     packages = {name: sa.package if sa is not None else find_book_package(repo_dir) for name, sa in held.items()}
     code = [sa.app for sa in held.values() if sa is not None] or [find_repo_root(repo_dir)]
     folders = [(book / book_dir(packages[name], name)).resolve() for name in services]
-    imported = {path for name in services for path in outside_paths(book, f"{packages[name]}.{name}")}
+    imported = {path for name in services for path in outside_paths(book, module_name(packages[name], name))}
     excluded = not_product_roots(repo_dir)
     inside: list[str] = []
     stray: list[str] = []

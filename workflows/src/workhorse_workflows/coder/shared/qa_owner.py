@@ -124,11 +124,17 @@ class QaOwner(Gated):
         self._release()
         return Done(QaFlowResult(status="replan", operator_notes=answer.content))
 
-    def read_operator(self, blocks: int = 0) -> Continue | Done:
-        """Log the answer, then resume the owner's session with it in hand."""
+    def read_operator(self, blocks: int = 0) -> Continue | Await | Done:
+        """Log the answer, re-check a failed stack copy, then resume the owner's session."""
         answer = self._take_answer()
         if answer.scope == "epic":
             return self._replan(answer)
+        if self.output(ensure_stack).ready == "no":
+            target = self.output(stack_target)
+            stack = self.call(ensure_stack, near=target.near, lease=target.lease)
+            if stack.ready == "no":
+                detail = f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}".strip()
+                return self._ask(f"Check: the QA stack\n\n{detail}", "the QA environment", blocks)
         return Continue(answer, self.work, operator_context=answer.content, blocks=blocks)
 
 

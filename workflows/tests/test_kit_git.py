@@ -266,3 +266,23 @@ def test_trunk_base_is_the_nearest_trunk_a_branch_left(tmp_path: Path) -> None:
     _git(root, "commit", "-qm", "the story")
 
     assert trunk_base(root) == local
+
+
+def test_trunk_base_uses_the_origin_default_branch_when_main_lags(tmp_path: Path) -> None:
+    root = make_git_repo(tmp_path / "acme")
+    _git(root, "branch", "-M", "main")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "checkout", "-qb", "develop")
+    _write(root, "develop.txt")
+    _git(root, "add", "develop.txt")
+    _git(root, "commit", "-qm", "develop trunk")
+    develop = _git(root, "rev-parse", "HEAD")
+    _git(root, "update-ref", "refs/remotes/origin/develop", develop)
+    _git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
+    _git(root, "checkout", "-qb", "story")
+    _write(root, "story.txt")
+    _git(root, "add", "story.txt")
+    _git(root, "commit", "-qm", "the story")
+
+    assert trunk_base(root) == develop
+

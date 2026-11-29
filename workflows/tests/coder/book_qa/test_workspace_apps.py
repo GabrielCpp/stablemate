@@ -131,3 +131,46 @@ def test_a_lone_repo_keeps_its_own_root_and_package(repo: Path, git: Git) -> Non
     assert found is not None
     assert found.app == found.cwd == repo.resolve()
     assert found.package == find_book_package(str(repo))
+
+
+def test_colliding_service_names_across_workspace_repos_are_qualified_by_repo(
+    workspace: Workspace, git: Git, write: Callable[[Path, str], Path], logger: logging.Logger, tmp_path: Path
+) -> None:
+    artifacts, api, web = workspace.artifacts, workspace.api, workspace.web
+    write(artifacts / "services/__init__.py", "")
+    for name, repo_root in (("api", api), ("web", web)):
+        write(repo_root / "src/api/x.py", "one\n")
+        git(repo_root, "add", "src")
+        git(repo_root, "commit", "-qm", "chore: base")
+        base = git(repo_root, "rev-parse", "HEAD").stdout.strip()
+        write(artifacts / f"services/{name}/__init__.py", "")
+        write(artifacts / f"services/{name}/discover/__init__.py", "")
+        write(artifacts / f"services/{name}/discover/service.py", SERVICE.replace('name="api"', 'name="discover"'))
+        write(artifacts / f"services/{name}/discover/VERIFIED", base + "\n")
+    git(artifacts, "add", "services")
+    git(artifacts, "commit", "-qm", "docs: add colliding discover books")
+    write(web / "src/api/x.py", "two\n")
+    git(web, "add", "src")
+    git(web, "commit", "-qm", "feat(discover): change\n\nStory: S-1")
+
+    covered = book_nodes.covered_services(
+        logger, None, str(api), "s-1", "S-1", workspace="acme"
+    )
+    assert covered.services == ["web/discover"], covered
+
+    checked = book_nodes.book_check(logger, "web/discover", str(api), workspace="acme")
+    assert checked.exit_code == 0, checked
+
+    plan = book_nodes.book_plan(
+        logger, "web/discover", str(tmp_path / "spec"), "s-1", "S-1", str(api), workspace="acme"
+    )
+    assert plan.exit_code == 0, plan.output
+    assert plan.changed == 1, plan
+
+    stamped = book_nodes.stamp_books_verified(
+        logger, ["web/discover"], "s-1", "S-1", str(api), workspace="acme"
+    )
+    assert stamped.exit_code == 0, stamped
+    ver = (artifacts / "services/web/discover/VERIFIED").read_text(encoding="utf-8").strip()
+    assert git(web, "rev-parse", "HEAD").stdout.strip().startswith(ver)
+

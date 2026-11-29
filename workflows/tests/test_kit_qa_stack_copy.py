@@ -216,6 +216,23 @@ def test_a_namespaced_package_looks_for_the_stack_under_its_repository_folder(tm
     assert runner.story_near(tmp_path, ["api"]) == ""
 
 
+def test_services_under_a_shared_repository_stack_file_pick_that_repository_folder(tmp_path: Path) -> None:
+    stack = tmp_path / "services" / "acme" / "ops" / "stack.yml"
+    stack.parent.mkdir(parents=True)
+    stack.write_text("services: {}\n", encoding="utf-8")
+
+    assert runner.story_near(tmp_path, ["users", "cases"], "services.acme") == str(tmp_path / "services" / "acme")
+
+
+def test_a_repo_qualified_service_picks_its_own_repository_stack(tmp_path: Path) -> None:
+    stack = tmp_path / "services" / "web" / "discover" / "ops" / "stack.yml"
+    stack.parent.mkdir(parents=True)
+    stack.write_text("services: {}\n", encoding="utf-8")
+
+    assert runner.story_near(tmp_path, ["web/discover"], "services.api") == str(tmp_path / "services" / "web" / "discover")
+
+
+
 def test_two_named_services_with_stack_files_pick_no_book(tmp_path: Path) -> None:
     _stack_beside(tmp_path, "api", "web")
 
