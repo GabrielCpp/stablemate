@@ -103,6 +103,7 @@ def test_native_gate_context_reads_only_the_reported_absolute_path(tmp_path):
     gate.write_text("STATUS: AWAITING\n\nQuestion", encoding="utf-8")
     tel = RunTelemetry(run_id="r", native=True, workspace=str(workspace),
                        wait_kind="operator", wait_gate_path=str(gate))
+    state.RUNS["r"] = tel
     app._sync_native_row(tel)
     async def read(path):
         return await app.file_content.fn("r", path=path)
@@ -119,6 +120,7 @@ def test_native_gate_question_change_triggers_update_and_attendance(tmp_path):
     tel = RunTelemetry(run_id="r", native=True, workspace=str(tmp_path),
                        wait_kind="operator", wait_gate_path=str(tmp_path / "gate.md"),
                        wait_gate_question="first")
+    state.RUNS["r"] = tel
     with patch.object(app.attend, "attend_gate") as attend_gate:
         assert app._sync_native_row(tel)
         tel.wait_gate_question = "second"

@@ -1105,6 +1105,58 @@ def test_exported_node_active_leaves_no_stale_series_after_label_change_or_unwin
         traces.shutdown()
 
 
+def test_delta_counter_heartbeats_only_export_the_current_block_state():
+    from opentelemetry.sdk.metrics import Counter
+    from opentelemetry.sdk.metrics.export import AggregationTemporality
+
+    reader = InMemoryMetricReader(
+        preferred_temporality={Counter: AggregationTemporality.DELTA}
+    )
+    meters = MeterProvider(metric_readers=[reader])
+    traces = TracerProvider()
+    telemetry = otel._Telemetry(
+        trace, traces.get_tracer("test"), meters.get_meter("test"), lambda: None, 30
+    )
+    try:
+        telemetry.state_start("review", 1)
+        token = telemetry.wait_start("operator", "review", "/run/gate.md", "Continue?")
+        telemetry._beat_once()
+        first = encode_metrics(reader.get_metrics_data())
+        blocked_beats = [
+            {a.key: a.value.string_value for a in p.attributes}
+            for resource in first.resource_metrics
+            for scope in resource.scope_metrics
+            for metric in scope.metrics
+            if metric.name == "workhorse.run.heartbeat"
+            for p in metric.sum.data_points
+        ]
+        assert blocked_beats == [
+            {
+                "node": "review",
+                "wait_kind": "operator",
+                "wait_id": str(token),
+                "gate_path": "/run/gate.md",
+                "gate_question": "Continue?",
+            }
+        ]
+        telemetry.wait_end(token)
+        telemetry._beat_once()
+        second = encode_metrics(reader.get_metrics_data())
+        unblocked_beats = [
+            {a.key: a.value.string_value for a in p.attributes}
+            for resource in second.resource_metrics
+            for scope in resource.scope_metrics
+            for metric in scope.metrics
+            if metric.name == "workhorse.run.heartbeat"
+            for p in metric.sum.data_points
+        ]
+        assert unblocked_beats == [{"node": "review"}]
+    finally:
+        telemetry.end_run("terminal")
+        meters.shutdown()
+        traces.shutdown()
+
+
 def test_beat_survives_an_instrument_that_raises():
     """A telemetry bug must degrade to 'no heartbeat', never kill the thread and with it every later liveness signal."""
     t, _, _, _ = _telemetry()

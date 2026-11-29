@@ -10,7 +10,9 @@ from litestar.params import QueryParameter
 from groom import (
     alerting,
     alerts,
+    gates,
     otlp,
+    state,
     store,
 )
 from groom.native import _project_native_rows
@@ -109,4 +111,6 @@ async def otlp_logs(request: Request) -> Response:
 @get("/api/live", include_in_schema=False)
 async def api_live(run: Annotated[str, QueryParameter()] = "") -> list[dict]:
     """Where each live run is right now — the rows behind ``groom status``."""
-    return alerts.live_status(run=run)
+    blocks = await gates.probe_sidecar_blocks(state.WORKFLOWS.values())
+    with gates.bind_sidecar_blocks(blocks):
+        return alerts.live_status(run=run)

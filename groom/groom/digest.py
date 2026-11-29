@@ -5,7 +5,7 @@ import json
 import time
 from collections import Counter
 
-from groom import alerts, state, store
+from groom import alerts, gates, state, store
 from groom.attention import (
     DigestFrame,
     Gate,
@@ -35,11 +35,19 @@ def _standing(run_id: str, now: float) -> Standing:
         )
     } if rows else {}
     telemetry = state.RUNS.get(run_id)
+    wf = alerts._run_workflow_for(run_id)
+    wait_kind, wait_elapsed_s, found_gates = gates.resolve_block(wf, telemetry, now=now)
     if telemetry is not None:
         fields.update(
             terminal=telemetry.terminal,
-            wait_gate_question=telemetry.wait_gate_question,
-            wait_gate_path=telemetry.wait_gate_path,
+            wait_kind=wait_kind,
+            wait_elapsed_s=wait_elapsed_s if wait_kind else 0.0,
+            wait_gate_question=(
+                found_gates[0].question if found_gates else ""
+            ),
+            wait_gate_path=(
+                found_gates[0].file_path if found_gates else ""
+            ),
         )
     return Standing(**fields)
 

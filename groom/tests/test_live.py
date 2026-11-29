@@ -292,33 +292,27 @@ def test_a_mark_from_another_thread_before_bind_does_nothing():
     worker.join()
 
 
-def test_the_gate_backfill_retries_on_failure_and_marks_the_fleet_on_success(dirs):
-    run = RunTelemetry(run_id="run-g", native=True, run_dir=dirs[0], workspace=dirs[1], wait_kind="operator")
+def test_fleet_projection_reads_block_state_live_from_control_socket(dirs):
+    run = RunTelemetry(run_id="run-g", native=True, run_dir=dirs[0], workspace=dirs[1])
     state.RUNS["run-g"] = run
-    answers = [None, None, {"ok": True, "questions": [{"path": "docs/a.md", "question": "Which?", "kind": "operator"}]}]
-    calls = []
+    groom_app._sync_native_row(run)
+    answers = [
+        {"ok": True, "questions": [{"path": "docs/a.md", "question": "Which?", "kind": "operator"}]},
+        {"ok": True, "questions": []},
+    ]
+    idx = 0
 
     def reply(*args, **kwargs):
-        calls.append(1)
-        return answers[len(calls) - 1]
+        return answers[idx]
 
-    async def drive():
-        live.bind(asyncio.get_running_loop())
-        queue = _tab()
-        live.snapshot()
-        groom_app._ensure_gate_backfill(run)
-        await asyncio.wait_for(groom_app._BACKFILLS["run-g"], timeout=30)
-        await settled()
-        return _drain(queue)
-
-    with patch("groom.gate_backfill.GATE_BACKFILL_RETRY_S", (0.02, 0.02, 0.02)), \
-         patch.object(control, "send", reply):
-        frames = asyncio.run(drive())
-
-    assert len(calls) == 3
-    assert run.wait_gate_path == "docs/a.md"
-    assert any(f["type"] == "run" and f["run"]["gate_path"] == "docs/a.md" for f in frames)
-    assert groom_app._BACKFILLS == {}
+    with patch.object(control, "send", reply):
+        rows = projection.fleet_rows([state.WORKFLOWS["run-g"]])
+        assert rows[0]["state"] == "blocked"
+        assert rows[0]["gate_path"] == "docs/a.md"
+        idx = 1
+        rows_after = projection.fleet_rows([state.WORKFLOWS["run-g"]])
+        assert rows_after[0]["state"] == "running"
+        assert rows_after[0]["gate_path"] == ""
 
 
 def test_a_connected_tab_receives_a_ping_each_heartbeat_and_a_feed_does_not(monkeypatch):

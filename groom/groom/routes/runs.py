@@ -30,7 +30,7 @@ from groom import (
     records,
     state,
 )
-from groom.gates import extract_question
+from groom.gates import bind_sidecar_blocks, extract_question, probe_sidecar_blocks
 from groom.native import _tail_transcript
 from groom.routes.gates import _workflow_by_run_id
 from groom.summaries import _wake_summaries
@@ -42,7 +42,12 @@ async def outbox_get(run_id: Annotated[str, PathParameter()]) -> dict:
     wf = _workflow_by_run_id(run_id)
     if wf is None:
         return {"found": False}
-    gate = next(iter(projection.reported_gates(wf, projection.telemetry_for(wf))), None)
+    blocks = await probe_sidecar_blocks([wf])
+    with bind_sidecar_blocks(blocks):
+        gate = next(
+            iter(projection.reported_gates(wf, projection.telemetry_for(wf))),
+            None,
+        )
     if gate is None:
         return {"found": False}
     return {
@@ -216,7 +221,11 @@ async def _turn(read: Callable, run_id: str, slug: str, live: activity.LiveRows,
 @get("/api/run/{run_id:str}/activity", include_in_schema=False)
 async def run_activity(run_id: Annotated[str, PathParameter()], logs: Annotated[int, QueryParameter()] = 0, items: Annotated[int, QueryParameter()] = 0, skip: Annotated[int, QueryParameter()] = 0) -> dict:
     """One run's agent turns, oldest first, with the one still running read from its live transcript. `logs=1` adds the run's info logs at their place in the timeline. `skip=K` leaves out the oldest K work items and `items=N` keeps the newest N of the rest, each with their turns."""
-    return await _timeline(pools.QUERY.run, run_id, await _live_turns(run_id), _standing(run_id), logs, items, skip)
+    wf = _workflow_by_run_id(run_id)
+    blocks = await probe_sidecar_blocks([wf] if wf is not None else ())
+    with bind_sidecar_blocks(blocks):
+        standing = _standing(run_id)
+    return await _timeline(pools.QUERY.run, run_id, await _live_turns(run_id), standing, logs, items, skip)
 
 
 @get("/api/archive/{run_id:str}/activity", include_in_schema=False)

@@ -18,7 +18,7 @@ from _settle import settled, until
 
 from _sql_trace import traced_statements
 from groom import app as groom_app
-from groom import discovery, live, sidecar_hub, state, store
+from groom import discovery, gates, live, sidecar_hub, state, store
 from groom.models import AnswerResult, GateInfo, RunTelemetry, WorkflowContainer, WorkflowState
 from workhorse import control, inbox
 from workhorse import gates as gate_file
@@ -438,6 +438,8 @@ class _TranscriptConn(_FakeConn):
         self.calls: list[tuple[str, dict]] = []
 
     async def rpc(self, method: str, params: dict, *, timeout: float = 0.0):
+        if method == "getQuestions":
+            return {"ok": True, "questions": []}
         self.calls.append((method, params))
         if method == "listTurns":
             return {"run": "run-1", "files": [{"path": p, "size": len(b)} for p, b in self.files.items()]}
@@ -663,26 +665,34 @@ def test_api_state_and_the_socket_push_the_same_payload():
     assert _stable(json.loads(json.dumps(pushed))) == _stable(body)
 
 
-def test_backfill_wait_gate_fills_path_and_question_from_the_socket(tmp_path):
+def test_resolve_block_reads_path_and_question_live_from_the_socket(tmp_path):
     run = RunTelemetry(run_id="r", native=True, run_dir=str(tmp_path), wait_kind="operator")
     reply = {"ok": True, "questions": [
         {"path": "docs/a.md", "question": "Which backend?", "kind": "operator", "since": 1.0},
     ]}
     with patch.object(control, "send", return_value=reply) as send:
-        asyncio.run(groom_app._backfill_wait_gate(run))
-    assert run.wait_gate_path == "docs/a.md"
-    assert run.wait_gate_question == "Which backend?"
+        wait_kind, _, found = gates.resolve_block(None, run, now=11.0)
+    assert wait_kind == "operator"
+    assert len(found) == 1
+    assert found[0].file_path == "docs/a.md"
+    assert found[0].question == "Which backend?"
+    assert run.wait_gate_path == ""
+    assert run.wait_gate_question == ""
     assert send.call_args.args[0] == str(tmp_path)
 
 
-def test_backfill_wait_gate_leaves_the_row_blocked_when_nothing_is_listening(tmp_path):
+def test_resolve_block_falls_back_to_heartbeat_when_nothing_is_listening(tmp_path):
     run = RunTelemetry(run_id="r", native=True, run_dir=str(tmp_path), wait_kind="operator")
 
     def _boom(*args, **kwargs):
         raise FileNotFoundError("no such socket")
 
     with patch.object(control, "send", _boom):
-        asyncio.run(groom_app._backfill_wait_gate(run))
+        wait_kind, _, found = gates.resolve_block(None, run)
+    assert wait_kind == "operator"
+    assert len(found) == 1
+    assert found[0].file_path == ""
+    assert found[0].question == ""
     assert run.wait_gate_path == ""
     assert run.wait_gate_question == ""
 

@@ -3,8 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import datetime
 import logging
+from pathlib import Path
 import re
+import time
 from typing import Any
 
 from markdown_it import MarkdownIt
@@ -12,8 +19,8 @@ from markdown_it import MarkdownIt
 from workhorse import control
 from workhorse import gates as gate_file
 
-from groom import docker_io, localfs, state
-from groom.models import AnswerResult
+from groom import docker_io, localfs, sidecar_hub, state
+from groom.models import AnswerResult, GateInfo, RunTelemetry, WorkflowContainer, WorkflowState
 
 AWAITING = "AWAITING_OPERATOR"
 ANSWERED = "ANSWERED"
@@ -22,8 +29,36 @@ CONSUMED = "CONSUMED"
 _MARKDOWN = MarkdownIt("commonmark")
 _QUESTION_HEADINGS = {"question from the agent", "questions from the agent"}
 _NEXT_QUESTION = re.compile(r"^#{1,2}\s+questions?\s+from\s+the\s+agent\s*$", re.IGNORECASE | re.MULTILINE)
+_DEFAULT_CONTROL_SEND = control.send
+_SOCKET_TIMEOUT_S = 0.25
+_SIDECAR_TIMEOUT_S = 0.5
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class LiveBlock:
+    """Block state read live over a run's control socket."""
+
+    gates: tuple[GateInfo, ...]
+    wait_elapsed_s: float = 0.0
+
+    @property
+    def wait_kind(self) -> str:
+        return (self.gates[0].kind or "operator") if self.gates else ""
+
+    @property
+    def gate_path(self) -> str:
+        return self.gates[0].file_path if self.gates else ""
+
+    @property
+    def gate_question(self) -> str:
+        return self.gates[0].question if self.gates else ""
+
+
+_SIDECAR_BLOCKS: ContextVar[dict[str, LiveBlock] | None] = ContextVar(
+    "_SIDECAR_BLOCKS", default=None
+)
 
 
 def status_of(text: str) -> str:
@@ -143,8 +178,13 @@ async def answer_gate(
 async def native_questions(run_dir: str, caller: str, run: str) -> dict | None:
     """A native run's `questions` reply over its control socket, or ``None`` when nothing listens there or the reply is unreadable."""
     try:
-        reply = await asyncio.to_thread(control.send, run_dir, control.Request(action=control.QUESTIONS))
-    except FileNotFoundError:
+        reply = await asyncio.to_thread(
+            control.send,
+            run_dir,
+            control.Request(action=control.QUESTIONS),
+            timeout=_SOCKET_TIMEOUT_S,
+        )
+    except (FileNotFoundError, OSError):
         return None
     except control.Unanswered:
         return {}
@@ -152,3 +192,174 @@ async def native_questions(run_dir: str, caller: str, run: str) -> dict | None:
         logger.warning("%s: %s answered unreadably: %s", caller, run, exc)
         return None
     return dict(reply)
+
+
+def _has_control_socket(run_dir: str) -> bool:
+    if not run_dir or not localfs.is_local_dir(run_dir):
+        return False
+    if control.send is not _DEFAULT_CONTROL_SEND:
+        return True
+    root = Path(run_dir)
+    return (root / control.SOCKET_FILE).exists() or (root / control.POINTER_FILE).exists()
+
+
+def _parse_questions_reply(
+    reply: dict[str, Any], workflow_id: str, now: float | None = None
+) -> LiveBlock | None:
+    if reply.get("ok") is not True:
+        return None
+    raw = [q for q in (reply.get("questions") or []) if isinstance(q, dict)]
+    found = tuple(
+        GateInfo(
+            workflow_id=workflow_id,
+            file_path=str(q.get("path", "")),
+            question=str(q.get("question", "")),
+            kind=str(q.get("kind") or "operator"),
+        )
+        for q in raw
+    )
+    elapsed_s = 0.0
+    if raw:
+        since = str(raw[0].get("since") or "")
+        if since:
+            try:
+                started_ts = datetime.fromisoformat(since).timestamp()
+                wall = now if now is not None else time.time()
+                elapsed_s = max(0.0, wall - started_ts)
+            except ValueError:
+                elapsed_s = 0.0
+    return LiveBlock(gates=found, wait_elapsed_s=elapsed_s)
+
+
+def probe_socket_block_sync(
+    run_dir: str, workflow_id: str, now: float | None = None
+) -> LiveBlock | None:
+    """Query a native run's live control socket without a cache."""
+    if not _has_control_socket(run_dir):
+        return None
+    try:
+        reply = control.send(
+            run_dir,
+            control.Request(action=control.QUESTIONS),
+            timeout=_SOCKET_TIMEOUT_S,
+        )
+    except (FileNotFoundError, control.ControlProtocolError, OSError):
+        return None
+    except control.Unanswered:
+        return LiveBlock(gates=(), wait_elapsed_s=0.0)
+    if not isinstance(reply, dict):
+        return None
+    return _parse_questions_reply(reply, workflow_id, now=now)
+
+
+async def probe_sidecar_blocks(
+    workflows: Iterable[WorkflowContainer], now: float | None = None
+) -> dict[str, LiveBlock]:
+    """Query connected container sidecars over their control sockets for one render."""
+    targets = [
+        wf
+        for wf in workflows
+        if not wf.native and sidecar_hub.get(wf.container_id) is not None
+    ]
+    if not targets:
+        return {}
+
+    async def _one(wf: WorkflowContainer) -> tuple[str, LiveBlock | None]:
+        try:
+            reply = await asyncio.wait_for(
+                sidecar_hub.ask_questions(wf.container_id, wf.run_id or ""),
+                timeout=_SIDECAR_TIMEOUT_S,
+            )
+        except (sidecar_hub.SidecarError, TimeoutError):
+            return wf.container_id, None
+        if not isinstance(reply, dict) or reply.get("error") == "no listener":
+            return wf.container_id, None
+        return wf.container_id, _parse_questions_reply(
+            reply, wf.container_id, now=now
+        )
+
+    pairs = await asyncio.gather(*(_one(wf) for wf in targets))
+    return {cid: block for cid, block in pairs if block is not None}
+
+
+@contextmanager
+def bind_sidecar_blocks(blocks: dict[str, LiveBlock]) -> Iterator[None]:
+    token = _SIDECAR_BLOCKS.set(blocks)
+    try:
+        yield
+    finally:
+        _SIDECAR_BLOCKS.reset(token)
+
+
+def resolve_block(
+    wf: WorkflowContainer | None,
+    tel: RunTelemetry | None,
+    now: float | None = None,
+) -> tuple[str, float, list[GateInfo]]:
+    """Return ``(wait_kind, wait_elapsed_s, gates)`` live over the control socket, falling back to latest heartbeat or legacy push when no socket listens."""
+    if tel is not None and tel.terminal:
+        return "", 0.0, []
+
+    wid = (wf.container_id if wf else "") or (tel.run_id if tel else "")
+    sidecar_blocks = _SIDECAR_BLOCKS.get()
+    live_block = sidecar_blocks.get(wid) if (sidecar_blocks and wid) else None
+    if live_block is None:
+        run_dir = (wf.runs_volume if wf and wf.native else "") or (
+            tel.run_dir if tel else ""
+        )
+        live_block = probe_socket_block_sync(run_dir, wid, now=now)
+
+    if live_block is not None:
+        if live_block.gates:
+            elapsed = live_block.wait_elapsed_s or (
+                tel.wait_elapsed_s if tel else 0.0
+            )
+            return live_block.wait_kind, elapsed, list(live_block.gates)
+        if tel is not None and tel.wait_kind not in ("", "operator"):
+            machine_gates = (
+                [
+                    GateInfo(
+                        workflow_id=wid,
+                        file_path=tel.wait_gate_path,
+                        question=tel.wait_gate_question,
+                        kind=tel.wait_kind,
+                    )
+                ]
+                if tel.wait_kind == "machine"
+                else []
+            )
+            return tel.wait_kind, tel.wait_elapsed_s, machine_gates
+        return "", 0.0, []
+
+    if tel is not None:
+        if tel.wait_kind in ("operator", "machine"):
+            return (
+                tel.wait_kind,
+                tel.wait_elapsed_s,
+                [
+                    GateInfo(
+                        workflow_id=wid,
+                        file_path=tel.wait_gate_path,
+                        question=tel.wait_gate_question,
+                        kind=tel.wait_kind,
+                    )
+                ],
+            )
+        if tel.wait_kind:
+            return tel.wait_kind, tel.wait_elapsed_s, []
+        if wf is not None and sidecar_hub.get(wf.container_id) is not None:
+            pushed = sorted(
+                (g for g in wf.gates.values() if not g.kind),
+                key=lambda g: g.file_path,
+            )
+            if pushed:
+                return "operator", 0.0, pushed
+        return "", 0.0, []
+
+    if wf is not None:
+        legacy = sorted(wf.gates.values(), key=lambda g: g.file_path)
+        if legacy:
+            return legacy[0].kind or "operator", 0.0, legacy
+        if wf.state == WorkflowState.BLOCKED:
+            return "operator", 0.0, []
+    return "", 0.0, []

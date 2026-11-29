@@ -103,7 +103,7 @@ async def _answer(wf: WorkflowContainer | None, container_id: str, file_path: st
             state.clear_gate(container_id, file_path)
     else:
         answer_path = file_path
-        if wf and wf.native and gate and Path(file_path).is_absolute():
+        if wf and wf.native and Path(file_path).is_absolute():
             workspace_volume = str(Path(file_path).parent)
             answer_path = Path(file_path).name
         result = await answer_gate(

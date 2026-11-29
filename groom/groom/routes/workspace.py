@@ -13,6 +13,7 @@ from litestar.params import PathParameter, QueryParameter
 
 from groom import (
     docker_io,
+    gates,
     gitdiff,
     live,
     localfs,
@@ -72,7 +73,10 @@ async def index() -> Response:
 @get("/api/state", include_in_schema=False)
 async def api_state(q: Annotated[str, QueryParameter()] = "") -> dict:
     """The whole fleet as JSON — **the same payload the websocket pushes**."""
-    return projection.state_message(_all_workflows(), q)
+    workflows = _all_workflows()
+    blocks = await gates.probe_sidecar_blocks(workflows)
+    with gates.bind_sidecar_blocks(blocks):
+        return projection.state_message(workflows, q)
 
 
 @get("/repos", include_in_schema=False)
@@ -170,8 +174,8 @@ async def file_content(
     volume = wf.workspace_volume if wf else ""
     rel = f"{repo}/{path}".lstrip("/") if repo else path
     if wf and wf.native and not repo:
-        gates = projection.reported_gates(wf, projection.telemetry_for(wf))
-        gate = next((gate for gate in gates if gate.file_path == path), None)
+        reported = projection.reported_gates(wf, projection.telemetry_for(wf))
+        gate = next((gate for gate in reported if gate.file_path == path), None)
         if gate is not None:
             absolute = Path(_gate_abs_path(wf, gate))
             if absolute.is_absolute():
@@ -227,7 +231,9 @@ async def worker_detail(container_id: Annotated[str, PathParameter()]) -> dict:
         return {"found": False, "id": container_id}
     tel, facts, logs, history = await _run_facts(wf)
     _queue_norms(wf, tel)
-    detail = projection.run_detail(wf, tel, facts, logs, history=history)
+    blocks = await gates.probe_sidecar_blocks([wf])
+    with gates.bind_sidecar_blocks(blocks):
+        detail = projection.run_detail(wf, tel, facts, logs, history=history)
     _stamp_revisions(detail, wf)
     return detail
 

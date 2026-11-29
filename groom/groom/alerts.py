@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from groom import churn, projection, state
+from groom import churn, gates, projection, state
 from groom.models import ELAPSED_GAUGES, LIVENESS_METRICS, RunTelemetry
 
 
@@ -113,11 +113,9 @@ def _note_alive(run: RunTelemetry) -> None:
 
 
 def _close_wait(run: RunTelemetry) -> None:
-    """The wait this run was in is over: remember its series and retire the pages it raised."""
-    if run.wait_series is not None:
-        run.closed_wait_series.add(run.wait_series)
+    """Clear current block state and retire the pages it raised."""
     run.wait_kind = ""
-    run.wait_series = None
+    run.wait_id = ""
     run.wait_elapsed_s = 0.0
     run.wait_gate_path = ""
     run.wait_gate_question = ""
@@ -202,11 +200,10 @@ def _accept_session(run: RunTelemetry, record: dict[str, Any]) -> bool:
     run.turn_idle_s = 0.0
     run.turn_elapsed_s = 0.0
     run.wait_kind = ""
+    run.wait_id = ""
     run.wait_elapsed_s = 0.0
     run.wait_gate_path = ""
     run.wait_gate_question = ""
-    run.wait_series = None
-    run.closed_wait_series = set()
     run.terminal = ""
     run.terminal_ts = 0.0
     run.error_kind = ""
@@ -222,13 +219,49 @@ def _accept_session(run: RunTelemetry, record: dict[str, Any]) -> bool:
     return True
 
 
-def _wait_series(attrs: dict[str, Any]) -> tuple[tuple[str, str], ...]:
-    """OTel series identity includes every attribute, including question and labels."""
-    return tuple(sorted((key, str(value)) for key, value in attrs.items()))
-
-
-def _wait_series_node(series: tuple[tuple[str, str], ...] | None) -> str:
-    return dict(series).get("node", "") if series is not None else ""
+def _apply_wait(
+    run: RunTelemetry,
+    kind: str,
+    attrs: dict[str, Any],
+    alerts: list[Alert],
+) -> None:
+    incoming_id = str(attrs.get("wait_id") or "")
+    incoming_path = (
+        str(attrs.get("gate_path") or "") if kind in ("operator", "machine") else ""
+    )
+    incoming_question = (
+        str(attrs.get("gate_question") or "") if kind in ("operator", "machine") else ""
+    )
+    if run.wait_kind and (
+        (incoming_id and run.wait_id and incoming_id != run.wait_id)
+        or (incoming_path and run.wait_gate_path and incoming_path != run.wait_gate_path)
+        or (
+            incoming_question
+            and run.wait_gate_question
+            and incoming_question != run.wait_gate_question
+        )
+    ):
+        run.fired.discard("BLOCKED")
+        run.fired.discard("WAITING")
+    run.wait_kind = kind
+    if incoming_id:
+        run.wait_id = incoming_id
+    if kind in ("operator", "machine"):
+        run.wait_gate_path = incoming_path
+        run.wait_gate_question = incoming_question
+    else:
+        run.wait_gate_path = ""
+        run.wait_gate_question = ""
+    run.fired.discard("STUCK")
+    if kind == "operator":
+        _fire(
+            run,
+            "BLOCKED",
+            f"{run.workflow or 'run'} {run.run_id}: parked on an operator gate"
+            + (f" in '{run.current_node}'" if run.current_node else "")
+            + " — it will not move until someone answers it",
+            alerts,
+        )
 
 
 def ingest_spans(spans: list[dict[str, Any]], now: float | None = None) -> list[Alert]:
@@ -309,10 +342,33 @@ def ingest_spans(spans: list[dict[str, Any]], now: float | None = None) -> list[
     return alerts
 
 
+def _run_workflow_for(run_id: str):
+    wf = state.WORKFLOWS.get(run_id)
+    if wf is not None:
+        return wf
+    for candidate in state.WORKFLOWS.values():
+        if candidate.run_id == run_id:
+            return candidate
+    return None
+
+
 def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> list[Alert]:
-    """Fold decoded metric points into the hot cache, and evaluate BLOCKED."""
+    """Fold decoded metric points into run telemetry, reading block state per heartbeat without a wait cache."""
     now = now if now is not None else time.time()
     alerts: list[Alert] = []
+    batch_has_active_wait: set[str] = set()
+    for point in points:
+        run_id = point.get("run_id") or ""
+        if not run_id:
+            continue
+        name = point.get("name") or ""
+        attrs = point.get("attrs") or {}
+        value = float(point.get("value") or 0.0)
+        if (name == "workhorse.wait.active" and value >= 1 and attrs.get("wait_kind")) or (
+            name == "workhorse.run.heartbeat" and attrs.get("wait_kind")
+        ):
+            batch_has_active_wait.add(run_id)
+
     for point in points:
         run_id = point.get("run_id") or ""
         if not run_id:
@@ -334,25 +390,22 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
         attrs = point.get("attrs") or {}
         node = str(attrs.get("node", ""))
         value = float(point.get("value") or 0.0)
-        if (run.wait_series is not None and attrs.get("wait_kind")
-                and _wait_series(attrs) != run.wait_series
-                and (name == "workhorse.wait.elapsed_s"
-                     or (name == "workhorse.wait.active" and value < 1))):
-            continue
-        if ((name == "workhorse.wait.active" and value >= 1
-                or name == "workhorse.wait.elapsed_s")
-                and attrs.get("wait_kind")
-                and _wait_series(attrs) in run.closed_wait_series):
-            continue
-        if name in ELAPSED_GAUGES:
+        if name in ELAPSED_GAUGES and (name != "workhorse.wait.elapsed_s" or value > 0):
             run.gauge_ts[name] = now
         if activity := _activity(attrs):
             run.activity = activity
         if name in LIVENESS_METRICS:
             run.last_heartbeat_ts = now
             run.last_beat_ts = max(run.last_beat_ts, float(point.get("ts") or 0.0))
-            if name == "workhorse.run.heartbeat" and node:
-                run.current_node = node
+            if name == "workhorse.run.heartbeat":
+                if node:
+                    if run.current_node != node:
+                        run.fired.discard("STUCK")
+                    run.current_node = node
+                if hb_wait := str(attrs.get("wait_kind") or ""):
+                    _apply_wait(run, hb_wait, attrs, alerts)
+                elif run_id not in batch_has_active_wait:
+                    _close_wait(run)
         elif name == "workhorse.gas":
             run.gas = value
         elif name == "workhorse.gas.refuels":
@@ -362,8 +415,6 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
             if value >= 1:
                 if run.current_node != node:
                     run.fired.discard("STUCK")
-                    if run.wait_kind and _wait_series_node(run.wait_series) not in ("", node):
-                        _close_wait(run)
                 run.current_node = node
             elif run.current_node == node:
                 run.current_node = ""
@@ -374,44 +425,29 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
                 run.node_elapsed_s = value
         elif name == "workhorse.wait.active":
             if value >= 1:
-                run.wait_series = _wait_series(attrs)
-                run.wait_kind = str(attrs.get("wait_kind") or "unknown")
-                if run.wait_kind in ("operator", "machine"):
-                    run.wait_gate_path = str(attrs.get("gate_path") or "")
-                    run.wait_gate_question = str(attrs.get("gate_question") or "")
-                else:
-                    run.wait_gate_path = ""
-                    run.wait_gate_question = ""
-                run.fired.discard("STUCK")
-                if run.wait_kind == "operator":
-                    _fire(
-                        run,
-                        "BLOCKED",
-                        f"{run.workflow or 'run'} {run_id}: parked on an operator gate"
-                        + (f" in '{run.current_node}'" if run.current_node else "")
-                        + " — it will not move until someone answers it",
-                        alerts,
-                    )
-            else:
+                _apply_wait(
+                    run,
+                    str(attrs.get("wait_kind") or "unknown"),
+                    attrs,
+                    alerts,
+                )
+            elif run_id not in batch_has_active_wait:
                 _close_wait(run)
         elif name == "workhorse.wait.elapsed_s":
-            if not run.wait_kind and (incoming_kind := str(attrs.get("wait_kind") or "")):
-                run.wait_series = _wait_series(attrs)
-                run.wait_kind = incoming_kind
-                if run.wait_kind in ("operator", "machine"):
-                    run.wait_gate_path = str(attrs.get("gate_path") or "")
-                    run.wait_gate_question = str(attrs.get("gate_question") or "")
-                run.fired.discard("STUCK")
-                if run.wait_kind == "operator":
-                    _fire(
-                        run,
-                        "BLOCKED",
-                        f"{run.workflow or 'run'} {run_id}: parked on an operator gate"
-                        + (f" in '{run.current_node}'" if run.current_node else "")
-                        + " — it will not move until someone answers it",
-                        alerts,
-                    )
-            if run.wait_kind:
+            incoming_kind = str(attrs.get("wait_kind") or "")
+            incoming_path = str(attrs.get("gate_path") or "")
+            incoming_question = str(attrs.get("gate_question") or "")
+            if (
+                value > 0
+                and run.wait_kind
+                and (not incoming_kind or incoming_kind == run.wait_kind)
+                and (not incoming_path or not run.wait_gate_path or incoming_path == run.wait_gate_path)
+                and (
+                    not incoming_question
+                    or not run.wait_gate_question
+                    or incoming_question == run.wait_gate_question
+                )
+            ):
                 run.wait_elapsed_s = value
         elif name == "workhorse.turn.active":
             run.turn_active = value >= 1
@@ -441,13 +477,14 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
 
 
 def live_status(run: str = "", now: float | None = None) -> list[dict[str, Any]]:
-    """Where each run is *right now*, newest heartbeat first — from the hot cache."""
+    """Where each run is *right now*, newest heartbeat first — resolving block state live over the control socket when available."""
     now = now if now is not None else time.time()
     rows: list[dict[str, Any]] = []
     for tel in state.RUNS.values():
         if not tel.last_beat_ts or (run and tel.run_id != run):
             continue
-        wait_kind = tel.wait_kind
+        wf = _run_workflow_for(tel.run_id)
+        wait_kind, wait_elapsed_s, _ = gates.resolve_block(wf, tel, now=now)
         turn_active = tel.turn_active
         rows.append(
             {
@@ -460,7 +497,7 @@ def live_status(run: str = "", now: float | None = None) -> list[dict[str, Any]]
                 "turn_elapsed_s": 0.0 if turn_active is False else tel.turn_elapsed_s,
                 "turn_idle_s": 0.0 if turn_active is False else tel.turn_idle_s,
                 "wait_kind": wait_kind,
-                "wait_elapsed_s": tel.wait_elapsed_s if wait_kind else 0.0,
+                "wait_elapsed_s": wait_elapsed_s if wait_kind else 0.0,
                 "gas": tel.gas,
                 "last_beat_ts": tel.last_beat_ts,
                 "alive": projection.is_live(tel, now),
@@ -484,6 +521,8 @@ def check_time_rules(now: float | None = None) -> list[Alert]:
         label = f"{run.workflow or 'run'} {run.run_id}"
         last_alive = max(run.last_span_ts, run.last_heartbeat_ts, run.first_seen_ts)
         silence = now - last_alive
+        wf = _run_workflow_for(run.run_id)
+        wait_kind, wait_elapsed_s, _ = gates.resolve_block(wf, run, now=now)
         if silence > _stall_after_s():
             _fire(
                 run,
@@ -494,14 +533,14 @@ def check_time_rules(now: float | None = None) -> list[Alert]:
                 + (f" (last seen in '{run.current_node}')" if run.current_node else ""),
                 alerts,
             )
-        elif run.wait_kind:
-            if run.wait_kind == "operator" and run.wait_elapsed_s > _wait_after_s():
+        elif wait_kind:
+            if wait_kind == "operator" and wait_elapsed_s > _wait_after_s():
                 _fire(
                     run,
                     "WAITING",
                     f"{label}: still parked on an operator gate"
                     + (f" in '{run.current_node}'" if run.current_node else "")
-                    + f" after {int(run.wait_elapsed_s / 60)} min — nothing is running "
+                    + f" after {int(wait_elapsed_s / 60)} min — nothing is running "
                     f"for it, and nothing will until it is answered",
                     alerts,
                 )

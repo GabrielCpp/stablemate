@@ -11,6 +11,7 @@ from groom import (
     alerts,
     discovery,
     docker_io,
+    gates,
     live,
     live_transcript,
     localfs,
@@ -22,10 +23,8 @@ from groom import (
     store,
     tasks,
 )
-from groom.gate_backfill import _ensure_gate_backfill
 from groom.live_history import LiveHistory
 from groom.models import (
-    GateInfo,
     RunTelemetry,
     WorkflowContainer,
     WorkflowState,
@@ -85,7 +84,9 @@ async def _detail_message(wf: WorkflowContainer) -> dict:
     """One run's detail pane, addressed to the tabs watching that run."""
     tel, facts, logs, history = await _run_facts(wf)
     _queue_norms(wf, tel)
-    message = projection.detail_message(wf, tel, facts, logs, history=history)
+    blocks = await gates.probe_sidecar_blocks([wf])
+    with gates.bind_sidecar_blocks(blocks):
+        message = projection.detail_message(wf, tel, facts, logs, history=history)
     _stamp_revisions(message["detail"], wf)
     return message
 
@@ -120,12 +121,19 @@ async def _follow_transcript(wf: WorkflowContainer) -> None:
     run_dir = _native_run_dir(wf)
     marker = f"{os.sep}transcripts{os.sep}"
     try:
-        async for changes in awatch(run_dir, watch_filter=_TRANSCRIPT_FILTER, debounce=100, step=50):
+        async for changes in awatch(
+            run_dir, watch_filter=_TRANSCRIPT_FILTER, debounce=100, step=50
+        ):
             if not any(marker in path for _, path in changes):
                 continue
             await _tail_transcript(wf)
     except Exception:  # noqa: BLE001 - a run whose files cannot be watched is still followed by reading them
-        logger.error("groom: no file watch for %s, reading its transcript every %s s", wf.container_id, TRANSCRIPT_POLL_S, exc_info=True)
+        logger.error(
+            "groom: no file watch for %s, reading its transcript every %s s",
+            wf.container_id,
+            TRANSCRIPT_POLL_S,
+            exc_info=True,
+        )
     while True:
         await asyncio.sleep(TRANSCRIPT_POLL_S)
         try:
@@ -141,7 +149,9 @@ def _watch_transcript(wf: WorkflowContainer) -> None:
         return
     if not _native_run_dir(wf):
         return
-    state.TRANSCRIPT_TASKS[key] = tasks.spawn(_follow_transcript(wf), name="follow-transcript")
+    state.TRANSCRIPT_TASKS[key] = tasks.spawn(
+        _follow_transcript(wf), name="follow-transcript"
+    )
 
 
 _TAILS: dict[str, dict[str, bool]] = {}
@@ -160,9 +170,15 @@ async def _tail_until_quiet(container_id: str) -> None:
         while True:
             wf = state.WORKFLOWS.get(container_id)
             conn = sidecar_hub.get(container_id)
-            history = state.HISTORIES.get(projection.run_id_of(wf)) if wf is not None else None
+            history = (
+                state.HISTORIES.get(projection.run_id_of(wf))
+                if wf is not None
+                else None
+            )
             if conn is not None and history is not None and history.loaded:
-                await live_transcript.tail(conn, history, _TAIL_RUNS.get(container_id, ""))
+                await live_transcript.tail(
+                    conn, history, _TAIL_RUNS.get(container_id, "")
+                )
             live.mark_run(container_id)
             if not flags["again"]:
                 return
@@ -206,8 +222,10 @@ async def _ensure_volumes(container_id: str) -> None:
     )
 
 
-def _sync_native_row(run: RunTelemetry, fired: list[alerts.Alert] | None = None) -> bool:
-    """Project a run's telemetry hot-cache entry onto a dashboard row when the run is **native** — i.e."""
+def _sync_native_row(
+    run: RunTelemetry, fired: list[alerts.Alert] | None = None
+) -> bool:
+    """Project a native run onto a dashboard row using live control-socket block state without caching gates."""
     if run.native is None:
         run.native = localfs.is_local_dir(run.run_dir) or localfs.is_local_dir(
             run.workspace
@@ -216,26 +234,28 @@ def _sync_native_row(run: RunTelemetry, fired: list[alerts.Alert] | None = None)
         return False
     before = state.WORKFLOWS.get(run.run_id)
     prev = (
-        (before.state, before.current_node, before.activity, before.last_session,
-         tuple((g.file_path, g.question, g.kind) for g in before.gates.values()))
+        (
+            before.state,
+            before.current_node,
+            before.activity,
+            before.last_session,
+            before.last_gate_sig,
+        )
         if before
         else None
     )
-    if not run.terminal and run.wait_kind in ("operator", "machine"):
-        gate = GateInfo(
-            workflow_id=run.run_id,
-            file_path=run.wait_gate_path,
-            question=run.wait_gate_question,
-            kind=run.wait_kind,
-        )
-    else:
-        gate = None
-    gates = {gate.file_path: gate} if gate is not None else {}
-    if before is not None and not run.terminal and sidecar_hub.get(run.run_id) is not None:
-        gates = {**{path: held for path, held in before.gates.items() if not held.kind}, **gates}
+    sidecar_gates = (
+        {path: held for path, held in before.gates.items() if not held.kind}
+        if before is not None
+        and not run.terminal
+        and sidecar_hub.get(run.run_id) is not None
+        else {}
+    )
+    wait_kind, _, found_gates = gates.resolve_block(before, run)
+    gate_sig = tuple((g.file_path, g.question) for g in found_gates)
     if run.terminal:
         new_state = WorkflowState.FINISHED
-    elif gates:
+    elif wait_kind in ("operator", "machine"):
         new_state = WorkflowState.BLOCKED
     else:
         new_state = WorkflowState.RUNNING
@@ -254,15 +274,16 @@ def _sync_native_row(run: RunTelemetry, fired: list[alerts.Alert] | None = None)
         pid=run.pid,
         state=new_state,
     )
-    wf.gates = dict(gates)
+    wf.gates = sidecar_gates if found_gates else {}
     wf.last_session = run.last_session
-    _attend_gates(wf, list(wf.gates.values()))
+    wf.last_gate_sig = gate_sig
+    _attend_gates(wf, found_gates)
     return prev is None or prev != (
         wf.state,
         wf.current_node,
         wf.activity,
         wf.last_session,
-        tuple((g.file_path, g.question, g.kind) for g in wf.gates.values()),
+        wf.last_gate_sig,
     )
 
 
@@ -270,7 +291,7 @@ async def _project_native_rows(records: list) -> None:
     """After an OTLP ingest, refresh the dashboard rows of the native runs it touched and broadcast once if any changed."""
     run_ids = {r.get("run_id") for r in records if r.get("run_id")}
     changed = []
-    newly_blocked = []
+    newly_blocked: list[tuple[WorkflowContainer, list]] = []
     fired: list[alerts.Alert] = []
     for run_id in run_ids:
         run = state.RUNS.get(run_id)
@@ -285,19 +306,18 @@ async def _project_native_rows(records: list) -> None:
         changed.append(_sync_native_row(run, fired))
         wf = state.WORKFLOWS.get(run_id)
         if wf is not None and wf.state == WorkflowState.BLOCKED and not was_blocked:
-            newly_blocked.append(wf)
+            newly_blocked.append((wf, projection.reported_gates(wf, run)))
     await alerting._dispatch_alerts(fired)
     for run_id in run_ids:
         run = state.RUNS.get(run_id)
         if run is not None:
             live.schedule_liveness(run)
-            _ensure_gate_backfill(run)
     live.mark_fleet()
     for run_id in run_ids:
         live.mark_run(run_id)
-    for wf in newly_blocked:
-        if wf.gates:
-            gate = next(iter(wf.gates.values()))
+    for wf, found_gates in newly_blocked:
+        if found_gates:
+            gate = found_gates[0]
             await alerting._broadcast_notify(
                 f"{wf.workflow_type or wf.name} is waiting on {gate.file_path}"
             )
