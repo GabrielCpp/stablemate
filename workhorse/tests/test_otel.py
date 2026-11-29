@@ -1041,6 +1041,70 @@ def test_run_heartbeat_beats_between_nodes_with_an_empty_stack():
     assert meter.instruments["workhorse.node.elapsed_s"].records == []
 
 
+def test_run_heartbeat_carries_the_current_block_state_and_drops_it_when_answered():
+    t, _, meter, _ = _telemetry()
+    t.state_start("review", 1)
+    token = t.wait_start("operator", "review", "/run/gate.md", "Proceed?")
+    t._beat_once()
+    assert meter.instruments["workhorse.run.heartbeat"].records[-1] == (
+        "add",
+        1,
+        {
+            "node": "review",
+            "wait_kind": "operator",
+            "wait_id": str(token),
+            "gate_path": "/run/gate.md",
+            "gate_question": "Proceed?",
+        },
+    )
+    t.wait_end(token)
+    t._beat_once()
+    assert meter.instruments["workhorse.run.heartbeat"].records[-1] == (
+        "add",
+        1,
+        {"node": "review"},
+    )
+    assert meter.instruments["workhorse.wait.elapsed_s"].records[-1][1] == 0.0
+
+
+def test_exported_node_active_leaves_no_stale_series_after_label_change_or_unwind():
+    reader = InMemoryMetricReader()
+    meters = MeterProvider(metric_readers=[reader])
+    traces = TracerProvider()
+    telemetry = otel._Telemetry(
+        trace, traces.get_tracer("test"), meters.get_meter("test"), lambda: None, 30
+    )
+    try:
+        telemetry.set_labels({"activity": "planning"})
+        telemetry.state_start("qa", 1)
+        depth = telemetry.open_depth()
+        telemetry.set_labels({"activity": "reviewing"})
+        telemetry.record_event(_event("qa-review", 2, "enter"))
+        telemetry._beat_once()
+        telemetry.unwind_to(depth, RuntimeError("deadline"))
+        telemetry.set_labels({"activity": "waiting"})
+        token = telemetry.wait_start("operator", "review", "/run/gate.md", "Continue?")
+        telemetry._beat_once()
+        data = reader.get_metrics_data()
+        assert data is not None
+        exported = encode_metrics(data)
+        active = [
+            ({a.key: a.value.string_value for a in p.attributes}, p.as_int)
+            for resource in exported.resource_metrics
+            for scope in resource.scope_metrics
+            for metric in scope.metrics
+            if metric.name == "workhorse.node.active"
+            for p in metric.gauge.data_points
+            if p.as_int >= 1
+        ]
+        assert active == [({"node": "review", "activity": "waiting"}, 1)]
+        telemetry.wait_end(token)
+    finally:
+        telemetry.end_run("terminal")
+        meters.shutdown()
+        traces.shutdown()
+
+
 def test_beat_survives_an_instrument_that_raises():
     """A telemetry bug must degrade to 'no heartbeat', never kill the thread and with it every later liveness signal."""
     t, _, _, _ = _telemetry()
