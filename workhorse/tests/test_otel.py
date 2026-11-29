@@ -783,6 +783,20 @@ def test_a_fatal_end_run_stamps_no_interrupt_cause() -> None:
     assert "interrupt.cause" not in tracer.by_name("run:wf").attrs
 
 
+def test_a_stop_unwinds_open_spans_as_cut_short_without_error_status():
+    t, tracer, _, _ = _telemetry()
+    depth = t.open_depth()
+    t.record_event(_event("run", 1, "enter"))
+
+    t.unwind_to(depth, KeyboardInterrupt("stop requested"))
+
+    run = tracer.by_name("run")
+    assert run.ended
+    assert run.status is None or run.status.code != "ERROR"
+    assert run.attrs["workhorse.outcome"] == "interrupted"
+    assert run.attrs["workhorse.cut"] == "stop requested"
+
+
 def test_aborted_end_run_remains_an_error() -> None:
     t, tracer, _, _ = _telemetry()
     t.record_event(_event("stuck", 1, "enter"))
