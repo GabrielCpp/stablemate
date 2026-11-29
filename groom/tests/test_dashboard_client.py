@@ -119,6 +119,14 @@ def test_an_interrupted_step_has_a_mark_a_class_and_a_spoken_word():
     assert '"step interrupted"' in src
 
 
+def test_an_interrupted_turn_reads_interrupted_in_its_label_row_and_head():
+    src = CLIENT.read_text()
+    label = next(row for row in src.splitlines() if row.strip().startswith("const state = row.status"))
+    assert '"interrupted"' in label
+    assert 'row.status === "interrupted" ? "warn"' in src
+    assert 'chip warn" style="margin-left:auto">interrupted<' in src
+
+
 def test_a_gate_block_shows_questions_without_a_context_disclosure():
     src = CLIENT.read_text()
     gate_block = src[src.index("function GateBlock") : src.index("function GateStrip")]

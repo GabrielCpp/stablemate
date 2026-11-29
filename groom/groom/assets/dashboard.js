@@ -2170,7 +2170,7 @@ function turnMeta(row) {
 }
 
 function turnLabel(row, broke = false) {
-  const state = row.status === "running" ? "running" : row.status === "unrecorded" ? "ended with no record" : row.status === "failed" || broke ? "failed" : "finished";
+  const state = row.status === "running" ? "running" : row.status === "unrecorded" ? "ended with no record" : row.status === "failed" || broke ? "failed" : row.status === "interrupted" ? "interrupted" : "finished";
   const meta = turnMeta(row);
   return row.node + ", " + state + ", started " + turnWhen(row) + (meta ? ", " + meta : "") + (row.result && row.status !== "unrecorded" ? ", " + row.result : "");
 }
@@ -2179,7 +2179,7 @@ function TurnRow({ row, selected, pick, query, hit, broke }) {
   const running = row.status === "running";
   return html`<button
     type="button"
-    class=${"ev " + (running ? "live" : row.status === "failed" || broke ? "bad" : "turn") + (selected ? " sel" : "")}
+    class=${"ev " + (running ? "live" : row.status === "failed" || broke ? "bad" : row.status === "interrupted" ? "warn" : "turn") + (selected ? " sel" : "")}
     data-slug=${row.slug}
     aria-current=${selected ? "true" : null}
     aria-label=${turnLabel(row, broke)}
@@ -2350,6 +2350,7 @@ function TurnHead({ row }) {
   const chip = running ? html`<span class="chip ok" style="margin-left:auto">running</span>`
     : unrecorded ? html`<span class="chip warn" style="margin-left:auto">no record</span>`
     : row.status === "failed" ? html`<span class="chip bad" style="margin-left:auto">failed</span>`
+    : row.status === "interrupted" ? html`<span class="chip warn" style="margin-left:auto">interrupted</span>`
     : html`<span class="chip ok" style="margin-left:auto">finished</span>`;
   return html`<div class="rd-head">
     <div class="l1">

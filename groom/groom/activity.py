@@ -159,6 +159,7 @@ def _finished_row(
     slug: str,
     attempts: list[dict[str, Any]],
     passes: dict[str, tuple[str, int, bool]],
+    cuts: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     ordered = sorted(attempts, key=lambda span: float(span["start_ts"]))
     last = max(ordered, key=lambda span: float(span["end_ts"]))
@@ -179,11 +180,19 @@ def _finished_row(
         "cost_usd": sum(costs) if costs else None,
         "output_tokens": sum(int(span["profile_output_tokens"] or 0) for span in ordered),
         "cache_read_tokens": sum(int(span["profile_cache_read_tokens"] or 0) for span in ordered),
-        "status": "failed" if last["status"] == "ERROR" else "done",
+        "status": "failed" if last["status"] == "ERROR" else "interrupted" if _cut_of(last, cuts or {}) else "done",
         "result": _first_line(str(attrs.get("activity") or "")),
         "session_id": str(attrs.get("session.id") or ""),
         "matched": not slug.startswith(UNMATCHED_PREFIX),
     }
+
+
+def _cuts(spans: list[dict[str, Any]]) -> dict[str, str]:
+    return {span["span_id"]: str(span["attrs"]["workhorse.cut"]) for span in spans if span["attrs"].get("workhorse.cut")}
+
+
+def _cut_of(turn: dict[str, Any], cuts: dict[str, str]) -> str:
+    return str(turn["attrs"].get("workhorse.cut") or "") or cuts.get(str(turn.get("parent_id") or ""), "")
 
 
 def _result_of(rows: list[dict[str, Any]]) -> str:
@@ -563,9 +572,10 @@ def _timeline(run_id: str, live: LiveRows | None, standing: dict[str, Any] | Non
     archived = _archived(run_id)
     attempts = _attempts(spans, archived)
     repeated = _repeated(attempts)
+    cuts = _cuts(spans)
     rows = []
     for key, found in attempts.items():
-        row = _finished_row(key, found, placed)
+        row = _finished_row(key, found, placed, cuts)
         directory = None if key.startswith(UNMATCHED_PREFIX) else _record_directory(archived, row, _base(key) in repeated)
         row = row | {"result": _recorded_result(directory) or row["result"]}
         if directory is None and _base(key) in repeated and not _record_files(run_id, row, archived, True):
@@ -687,10 +697,10 @@ def _read_turn(
         entries: list[dict[str, Any]] | None = transcript_parse.from_updates(_stamped(held))
         cut = _cut(slug, held)
     elif slug.startswith(UNMATCHED_PREFIX):
-        head = _finished_row(slug, attempts, placed)
+        head = _finished_row(slug, attempts, placed, _cuts(spans))
         return _blank(run_id, head)
     else:
-        head = _finished_row(slug, attempts, placed)
+        head = _finished_row(slug, attempts, placed, _cuts(spans))
         window = (head["started_ts"] - WINDOW_SLACK_S, head["ended_ts"] + WINDOW_SLACK_S)
         if strict:
             held = [row for row in held if window[0] <= float(row["ts"]) <= window[1]]

@@ -184,7 +184,7 @@ def test_a_turn_is_numbered_by_the_runs_of_its_flow_node() -> None:
     assert "lost" not in passes
 
 
-def _seed_run(tmp_path: Path) -> None:
+def _seed_run(tmp_path: Path, node_attrs: dict | None = None) -> None:
     attrs = {
         "workhorse.visit.slug": SLUG, "session.id": SESSION, "work_id": "sign-in", "model": "claude-sonnet-5",
         "activity": "Stack up on a free port.\nSecond line.", "usage.output_tokens": 21400, "total_cost_usd": 6.12,
@@ -194,7 +194,7 @@ def _seed_run(tmp_path: Path) -> None:
         span("r1", "t1", "", "coder", "run:coder", BASE, 500, {}, 1),
         span("f1", "t1", "r1", "qa", "qa", BASE + 1, 400, {"workhorse.depth": 0}, 1),
         span("s1", "t1", "f1", "work", "work", BASE + 2, 300, STATE, 1),
-        span("n1", "t1", "s1", "qa-story", "qa-story", BASE + 3, 200, {"workhorse.depth": 2}, 1),
+        span("n1", "t1", "s1", "qa-story", "qa-story", BASE + 3, 200, {"workhorse.depth": 2} | (node_attrs or {}), 1),
         span("a1", "t1", "n1", "qa-story", "agent_turn", BASE + 100, 60, attrs, 1),
     ])
     root = turns.transcripts_root() / RUN / f"{SLUG}__{SESSION}"
@@ -207,6 +207,13 @@ def _seed_run(tmp_path: Path) -> None:
         "run_id": RUN, "node": "qa-story", "session_id": SESSION, "generation": 1, "seq": 2, "ts": BASE + 100,
         "path": f"{RUN}/{SLUG}__{SESSION}",
     }])
+
+
+def test_a_turn_whose_step_was_stopped_is_listed_as_interrupted(tmp_path: Path) -> None:
+    with _DB():
+        _seed_run(tmp_path, {"workhorse.outcome": "interrupted", "workhorse.cut": "stop requested"})
+        rows = activity.timeline(RUN)["rows"]
+    assert [row["status"] for row in rows] == ["interrupted"]
 
 
 def test_the_timeline_lists_a_finished_turn_with_its_figures_and_pass(tmp_path: Path) -> None:
