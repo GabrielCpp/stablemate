@@ -1125,12 +1125,18 @@ class _Telemetry(Telemetry):
     def unwind_to(self, depth: int, error: BaseException) -> None:
         """Close every span opened above ``depth`` because the body raised."""
         control = _is_control_unwind(error)
+        interrupted = isinstance(error, KeyboardInterrupt)
         with self._lock:
             unwound = len(self._stack) > depth
             innermost = True
             while len(self._stack) > depth:
                 _, span, _ = self._stack.pop()
                 self._stamp_span_end(span)
+                if interrupted:
+                    span.set_attribute("workhorse.outcome", "interrupted")
+                    span.set_attribute("workhorse.cut", str(error) or "interrupted")
+                    span.end()
+                    continue
                 span.set_attribute(
                     "workhorse.outcome", "control" if control else "error"
                 )
