@@ -85,7 +85,6 @@ def _reset_module_state() -> None:
     app._TAIL_RUNS.clear()
     app._FIGURES_RUNNING.clear()
     app._FIGURES_DIRTY.clear()
-    app._BACKFILLS.clear()
     live.reset()
 
 

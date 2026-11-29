@@ -78,6 +78,7 @@ class WorkflowContainer:
     activity: str = ""
     pid: int | None = None
     last_session: tuple[int, str] | None = None
+    last_gate_sig: tuple[tuple[str, str], ...] = ()
     workspace_rev: int = 0
 
 
@@ -112,9 +113,8 @@ class RunTelemetry:
     turn_active: bool | None = None
     turn_elapsed_s: float = 0.0
     wait_kind: str = ""
+    wait_id: str = ""
     wait_elapsed_s: float = 0.0
-    wait_series: tuple[tuple[str, str], ...] | None = None
-    closed_wait_series: set[tuple[tuple[str, str], ...]] = field(default_factory=set)
     wait_gate_path: str = ""
     wait_gate_question: str = ""
     last_telemetry_ts: float = 0.0

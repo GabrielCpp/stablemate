@@ -60,8 +60,81 @@ def test_wait_kind_alone_blocks_even_without_a_gate_path(tmp_path):
     assert groom_app._sync_native_row(run) is True
     wf = state.WORKFLOWS["R1"]
     assert wf.state == WorkflowState.BLOCKED
-    assert list(wf.gates.values()) == [GateInfo(workflow_id="R1", file_path="", question="",
-                                                 kind="operator")]
+    assert wf.gates == {}
+    assert projection.reported_gates(wf, run) == [
+        GateInfo(workflow_id="R1", file_path="", question="", kind="operator")
+    ]
+
+
+def test_live_control_socket_is_authoritative_without_a_wait_cache():
+    import tempfile
+    from workhorse import control
+
+    _reset()
+    with tempfile.TemporaryDirectory() as raw_dir:
+        run_dir = Path(raw_dir)
+        alerts.ingest_metrics([
+            _metric("R-live", "workhorse.run.heartbeat", 1,
+                    run_dir=str(run_dir), workspace=str(run_dir), node="review"),
+        ])
+        run = state.RUNS["R-live"]
+        assert run.wait_kind == ""
+
+        parked = True
+
+        def handle_questions(_req):
+            if parked:
+                return {
+                    "ok": True,
+                    "questions": [
+                        {
+                            "path": str(run_dir / "context.md"),
+                            "question": "Continue review?",
+                            "kind": "operator",
+                            "since": "2026-04-20T00:00:00+00:00",
+                        }
+                    ],
+                }
+            return {"ok": True, "questions": []}
+
+        ch = control.SocketChannel.open(run_dir)
+        stop = False
+        import threading
+
+        def serve():
+            while not stop:
+                req = ch.take()
+                if req is not None:
+                    ch.reply(handle_questions(req))
+                else:
+                    time.sleep(0.005)
+
+        worker = threading.Thread(target=serve, daemon=True)
+        worker.start()
+        try:
+            groom_app._sync_native_row(run)
+            wf = state.WORKFLOWS["R-live"]
+            assert wf.state == WorkflowState.BLOCKED
+            assert wf.gates == {}
+            row = projection.run_row(wf, run)
+            assert row["state"] == "blocked"
+            assert row["wait_kind"] == "operator"
+            assert row["gate_path"] == str(run_dir / "context.md")
+            assert alerts.live_status(run="R-live")[0]["wait_kind"] == "operator"
+
+            run.wait_kind = "operator"
+            run.wait_gate_path = str(run_dir / "context.md")
+            parked = False
+
+            row_after = projection.run_row(wf, run)
+            assert row_after["state"] == "running"
+            assert row_after["wait_kind"] == ""
+            assert row_after["gate_count"] == 0
+            assert alerts.live_status(run="R-live")[0]["wait_kind"] == ""
+        finally:
+            stop = True
+            worker.join(timeout=1.0)
+            ch.close()
 
 
 def test_containerized_run_is_not_materialized():

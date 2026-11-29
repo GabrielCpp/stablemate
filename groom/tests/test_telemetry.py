@@ -1193,18 +1193,31 @@ def test_an_operator_gate_pages_the_moment_it_opens() -> None:
         assert "review_plan" in fired[0].message
 
 
-def test_a_restart_rehydrates_an_already_open_wait_from_the_elapsed_tick() -> None:
-    """wait_kind lives only in the hot cache, set by the edge-triggered workhorse.wait.active point."""
+def test_a_restart_rehydrates_an_already_open_wait_from_the_heartbeat() -> None:
+    """Every heartbeat carries the current block state so a collector joining mid-wait needs no cache."""
+    attrs = {
+        "wait_kind": "operator",
+        "wait_id": "1",
+        "gate_path": "docs/gate.md",
+        "gate_question": "Proceed?",
+    }
     with _TelemetryEnv():
         fired = alerts.ingest_metrics(
             otlp.parse_metrics(
+                metrics_request(
+                    "workhorse.run.heartbeat",
+                    value=1,
+                    node="review_plan",
+                    attrs=attrs,
+                )
+            )
+            + otlp.parse_metrics(
                 metrics_request(
                     "workhorse.wait.elapsed_s",
                     value=180 * 60,
                     node="review_plan",
                     gauge=True,
-                    attrs={"wait_kind": "operator", "gate_path": "docs/gate.md",
-                           "gate_question": "Proceed?"},
+                    attrs=attrs,
                 )
             ),
             now=1000.0,
@@ -1359,36 +1372,38 @@ def test_answering_the_gate_retires_both_pages() -> None:
         assert not {"BLOCKED", "WAITING"} & state.RUNS["run-1"].fired
 
 
-def test_a_stale_replay_of_an_already_answered_gate_does_not_reopen_it() -> None:
-    """The SDK retains zero-valued series for every earlier gate and can replay an old workhorse.wait.active=1 point for a gate that has since been answered and superseded by a later one."""
+def test_parent_subflow_node_active_does_not_clear_an_open_wait() -> None:
+    """Subflows keep parent node.active=1 series alongside child waits in the same OTLP export."""
     with _TelemetryEnv():
         now = 1000.0
-
-        def wait_point(value: float, question: str) -> bytes:
-            return metrics_request(
-                "workhorse.wait.active",
-                value=value,
-                node="program_review",
-                gauge=True,
-                attrs={"wait_kind": "operator", "gate_path": "docs/BLOCKED.md",
-                       "gate_question": question},
+        fired = alerts.ingest_metrics(
+            otlp.parse_metrics(
+                metrics_request("workhorse.node.active", value=1, node="qa", gauge=True)
             )
-
-        alerts.ingest_metrics(otlp.parse_metrics(wait_point(1, "13 reviews?")), now=now)
-        alerts.ingest_metrics(otlp.parse_metrics(wait_point(0, "13 reviews?")), now=now)
-        alerts.ingest_metrics(otlp.parse_metrics(wait_point(1, "14 reviews?")), now=now)
-        alerts.ingest_metrics(otlp.parse_metrics(wait_point(0, "14 reviews?")), now=now)
-        assert state.RUNS["run-1"].wait_kind == ""
-
-        alerts.ingest_metrics(otlp.parse_metrics(wait_point(1, "13 reviews?")), now=now)
-
+            + otlp.parse_metrics(
+                metrics_request(
+                    "workhorse.run.heartbeat",
+                    value=1,
+                    node="review",
+                    attrs={
+                        "wait_kind": "operator",
+                        "wait_id": "1",
+                        "gate_path": "docs/context.md",
+                        "gate_question": "qa-review hit 20m limit",
+                    },
+                )
+            ),
+            now=now,
+        )
         run = state.RUNS["run-1"]
-        assert run.wait_kind == "", "a replay of an answered gate must not reopen a wait"
-        assert run.wait_gate_question != "13 reviews?"
+        assert [alert.rule for alert in fired] == ["BLOCKED"]
+        assert run.wait_kind == "operator"
+        assert run.wait_gate_path == "docs/context.md"
+        assert run.wait_gate_question == "qa-review hit 20m limit"
 
 
-def test_a_wait_never_explicitly_closed_clears_once_the_run_moves_to_another_node() -> None:
-    """A resume that finds its gate already answered while the process was down skips its own otel.wait() block entirely, so nobody ever emits the workhorse.wait.active=0 point for the wait the earlier (crashed) session opened."""
+def test_a_wait_never_explicitly_closed_clears_on_the_next_unblocked_heartbeat() -> None:
+    """An unblocked heartbeat omits wait_kind and clears any prior open wait."""
     with _TelemetryEnv():
         now = 1000.0
         alerts.ingest_metrics(
@@ -1409,14 +1424,14 @@ def test_a_wait_never_explicitly_closed_clears_once_the_run_moves_to_another_nod
         alerts.ingest_metrics(
             otlp.parse_metrics(
                 metrics_request(
-                    "workhorse.node.active", value=1, node="define-new-direction", gauge=True
+                    "workhorse.run.heartbeat", value=1, node="define-new-direction"
                 )
             ),
             now=now + 60,
         )
 
         run = state.RUNS["run-1"]
-        assert run.wait_kind == "", "running a different node proves the wait is over"
+        assert run.wait_kind == ""
         assert run.wait_gate_path == ""
         assert not {"BLOCKED", "WAITING"} & run.fired
 
@@ -2424,26 +2439,36 @@ def test_a_second_park_with_identical_gate_text_and_a_new_wait_id_fires_blocked(
     with _TelemetryEnv():
         now = 1000.0
 
-        def wait_point(value: float, wait_id: str) -> bytes:
+        def beat(wait_id: str | None) -> bytes:
+            attrs = (
+                {
+                    "wait_kind": "operator",
+                    "gate_path": "docs/BLOCKED.md",
+                    "gate_question": "Proceed?",
+                    "wait_id": wait_id,
+                }
+                if wait_id is not None
+                else None
+            )
             return metrics_request(
-                "workhorse.wait.active",
-                value=value,
+                "workhorse.run.heartbeat",
+                value=1,
                 node="resume",
-                gauge=True,
-                attrs={"wait_kind": "operator", "gate_path": "docs/BLOCKED.md",
-                       "gate_question": "Proceed?", "wait_id": wait_id},
+                attrs=attrs,
             )
 
-        fired = alerts.ingest_metrics(otlp.parse_metrics(wait_point(1, "1")), now=now)
+        fired = alerts.ingest_metrics(otlp.parse_metrics(beat("1")), now=now)
         assert [alert.rule for alert in fired] == ["BLOCKED"]
-        alerts.ingest_metrics(otlp.parse_metrics(wait_point(0, "1")), now=now)
-        assert state.RUNS["run-1"].wait_kind == ""
-
-        fired = alerts.ingest_metrics(otlp.parse_metrics(wait_point(1, "1")), now=now)
+        fired = alerts.ingest_metrics(otlp.parse_metrics(beat("1")), now=now + 10)
         assert fired == []
+
+        fired = alerts.ingest_metrics(otlp.parse_metrics(beat("2")), now=now + 20)
+        assert [alert.rule for alert in fired] == ["BLOCKED"]
+
+        alerts.ingest_metrics(otlp.parse_metrics(beat(None)), now=now + 30)
         assert state.RUNS["run-1"].wait_kind == ""
 
-        fired = alerts.ingest_metrics(otlp.parse_metrics(wait_point(1, "2")), now=now)
+        fired = alerts.ingest_metrics(otlp.parse_metrics(beat("3")), now=now + 40)
         run = state.RUNS["run-1"]
         assert [alert.rule for alert in fired] == ["BLOCKED"]
         assert run.wait_kind == "operator"

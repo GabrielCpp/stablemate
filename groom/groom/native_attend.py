@@ -20,7 +20,7 @@ def _attend_gates(wf: WorkflowContainer, gates: list[GateInfo]) -> None:
     if not wf.native:
         return
     try:
-        if not wf.gates:
+        if not gates:
             attend.release(wf.container_id)
             return
         for gate in gates:
