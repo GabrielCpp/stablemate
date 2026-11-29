@@ -101,3 +101,6 @@ change by path with a `test` subject and the `Epic:` and `Story:` trailers. Run
 
 A story no book covers, each criterion no book claim can state and each criterion the
 review judged unobserved goes to the coder-qa command on `$ARGUMENTS`.
+
+When book QA finishes the story’s proof, run `coder-human-docs $ARGUMENTS` after
+any product repairs have passed QA. Scenario QA owns this handoff when it runs.
