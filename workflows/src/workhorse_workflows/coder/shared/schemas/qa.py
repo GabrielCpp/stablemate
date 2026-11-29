@@ -72,6 +72,12 @@ class StackTarget(CoderResult):
     env: dict[str, str] = Field(default_factory=dict)
 
 
+class StackBuilds(CoderResult):
+    """`stack_builds`: the services whose `build` names a path the code checkout lacks, one line each."""
+
+    problems: list[str] = Field(default_factory=list)
+
+
 class BacklogDrain(CoderResult):
     """`append-backlog-item.py` — the coder→author edge, drained onto the register."""
 

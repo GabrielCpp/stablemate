@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ostler import Ostler
-from ostler.environments import leases, runtime, spec
+from ostler.environments import commands, leases, runtime, spec
 from ostler.environments.render import SHARED
 from ostler.qa import devices, stack
 from ostler.qa.outcome import QaOutcome
@@ -63,6 +63,12 @@ def story_near(root: Path, services: Sequence[str] = (), package: str = spec.BOO
         if (found := _service_stack_dir(root, package, name)) is not None
     ))
     return str(beside[0]) if len(beside) == 1 else ""
+
+
+def stack_build_problems(repo_dir: str = "") -> list[str]:
+    """Each service of the books' stacks that builds from a path the code checkout lacks, by `ostler env check`."""
+    outcome = commands.cmd_check(find_book_root(repo_dir), code=find_repo_root(repo_dir))
+    return list(outcome.data.get("build_problems", []))
 
 
 def copy_lease(*parts: str) -> str:

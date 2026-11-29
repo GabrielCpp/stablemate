@@ -82,6 +82,7 @@ from workhorse_workflows.coder.shared.stack import (
     ensure_stack,
     release_copy,
     run_qa_plan,
+    stack_builds,
     stack_target,
 )
 from workhorse_workflows.coder.shared.story import (
@@ -478,6 +479,16 @@ class Dev(Resolving):
                 self.ctx.spec_dir,
                 story_id=self.ctx.story_id,
             )
+            builds = self.call(stack_builds).problems
+            if builds:
+                notes = "\n".join(
+                    [
+                        *(f"- {problem}" for problem in builds),
+                        "",
+                        "The story's book delta must remove or repoint this stack entry; rewind to specify.",
+                    ]
+                )
+                return self._block(recorded, notes, "the stack builds", blocks, phase="review")
             failures = self._gate_failures(laps) + self._settle() + self._leftovers()
             failures += self._walk_failures()
             if not failures:

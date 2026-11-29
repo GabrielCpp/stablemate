@@ -30,6 +30,7 @@ from workhorse_workflows.coder.shared.owner import CUT_CONTINUE_NOTE, MAX_LAPS
 from workhorse_workflows.coder.shared import work
 from workhorse_workflows.coder.shared.schemas.dev import DispatchEntry
 from workhorse_workflows.coder.shared.schemas.dev_story import DevOutcome
+from workhorse_workflows.kit.qa import runner as qa_runner
 from _epics import epics_root
 from coder.dev.fake_agent import BLOCK_NOTE, OPERATOR_ANSWER, FakeAgent, git_head
 
@@ -567,6 +568,32 @@ def test_checks_that_stay_red_past_the_lap_budget_park_instead_of_failing(
     turns = agent.args_for("dev-review")
     assert all(t["report"] for t in turns[1 : MAX_LAPS + 1]), turns
     assert OPERATOR_ANSWER in str(turns[-1]["operator_context"]), turns[-1]
+
+
+def test_a_stack_building_from_a_path_the_checkout_lacks_blocks_at_once_with_no_repair_lap(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Dev may not edit books, so a missing build path goes to the operator, not to a review lap."""
+    problem = "`web:web` builds from `/code/acme/web-app/Dockerfile`, which the code checkout lacks"
+    found = iter([[problem]])
+    monkeypatch.setattr(qa_runner, "stack_build_problems", lambda repo_dir="": next(found, []))
+    agent = FakeAgent(workspace)
+    seen: list[str] = []
+
+    with patch.object(pyflow_park, "wait_for_answer", _answers(seen)):
+        result = drive_flow(make_dev(docs, operator_mode="human"), env(), agent)
+
+    assert result.status == "ready", result
+    (gate,) = seen
+    assert problem in gate, gate
+    assert "the story's book delta must remove or repoint this stack entry; rewind to specify" in gate.lower(), gate
+    first, second = agent.args_for("dev-review")
+    assert first["report"] == "", first
+    assert OPERATOR_ANSWER in str(second["operator_context"]), second
 
 
 def test_work_the_turn_left_uncommitted_comes_back_named_in_the_report(

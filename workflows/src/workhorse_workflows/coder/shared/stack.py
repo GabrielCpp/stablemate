@@ -7,6 +7,7 @@ from typing import Literal
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.schemas.qa import (
     QaPlanRun,
+    StackBuilds,
     StackStatus,
     StackTarget,
     StackTornDown,
@@ -35,6 +36,14 @@ def stack_target(
     env = _qa_runner.stack_env(root, near=near, lease=lease, repo_dir=repo_dir)
     logger.info("QA stack for %s: near=%s lease=%s", story, near or "(none)", lease or "(none)")
     return StackTarget(near=near, lease=lease, env=env)
+
+
+@blueprint.node
+def stack_builds(logger: logging.Logger, repo_dir: str = "") -> StackBuilds:
+    """The services of the books' stacks that build from a path the code checkout lacks."""
+    problems = _qa_runner.stack_build_problems(repo_dir)
+    logger.info("stack builds: %d problem(s)", len(problems))
+    return StackBuilds(problems=problems)
 
 
 @blueprint.node
