@@ -9,7 +9,7 @@ description: >
   signing in and running commands with secrets the agent never sees. The coder-* commands run
   story development and QA by hand: coder-docs, coder-dev, coder-review, coder-qa,
   coder-book-qa, coder-fix and coder-fix-ci. coder-human-docs writes the README
-  and feature instructions for the person using what shipped. book-write
+  overview, the commands that manage the product and the guide page of each task. book-write
   and book-catch-up run the okf-book flows.
 # The `stablemate/` segment is the library namespace and is stripped from the
 # installed name; the skill names themselves no longer repeat it. Each one says
