@@ -2192,10 +2192,10 @@ function TurnRow({ row, selected, pick, query, hit, broke }) {
   </button>`;
 }
 
-const ENTRY_MARKS = { failed: "✕", gate: "?", retry: "!", churn: "!", step: "✓", doing: "●", log: "·" };
-const ENTRY_CLASS = { failed: "bad", gate: "gate", retry: "warn", churn: "warn", step: "step", doing: "step", log: "log" };
+const ENTRY_MARKS = { failed: "✕", gate: "?", retry: "!", churn: "!", interrupted: "!", step: "✓", doing: "●", log: "·" };
+const ENTRY_CLASS = { failed: "bad", gate: "gate", retry: "warn", churn: "warn", interrupted: "warn", step: "step", doing: "step", log: "log" };
 const LOG_TONE = { ERROR: " bad", FATAL: " bad", WARNING: " warn" };
-const ENTRY_WORDS = { failed: "failed step", gate: "operator gate", retry: "backend retry", churn: "churn alert", step: "step passed", doing: "step running", log: "log line" };
+const ENTRY_WORDS = { failed: "failed step", gate: "operator gate", retry: "backend retry", churn: "churn alert", interrupted: "step interrupted", step: "step passed", doing: "step running", log: "log line" };
 
 function entrySpan(seconds) {
   if (seconds > 0 && seconds < 1) return "<1s";
@@ -2505,7 +2505,9 @@ function StepReading({ data, runId }) {
   const head = data.head;
   const failed = head.state === "failed";
   const running = head.state === "running";
+  const interrupted = head.state === "interrupted";
   const chip = failed ? html`<span class="chip bad" style="margin-left:auto">failed</span>`
+    : interrupted ? html`<span class="chip warn" style="margin-left:auto">interrupted</span>`
     : running ? html`<span class="chip ok" style="margin-left:auto">running</span>`
     : html`<span class="chip ok" style="margin-left:auto">passed</span>`;
   const flowText = ordinalPass(head);
@@ -2517,6 +2519,7 @@ function StepReading({ data, runId }) {
     </div>
     <div class="rd-body" tabindex="0" aria-label=${"Step " + head.name}>
       ${failed ? html`<div class="at-role err-role"><span aria-hidden="true">✕ </span>Error</div><pre class="err-box" aria-label="Error">${data.error}</pre>` : null}
+      ${interrupted ? html`<div class="at-role"><span aria-hidden="true">! </span>Interrupted</div><pre class="err-box" aria-label="Interrupted">${data.error}</pre>` : null}
       <${StepLogs} logs=${data.logs} cut=${data.cut} />
       <${StepNext} next=${data.next} />
     </div>
