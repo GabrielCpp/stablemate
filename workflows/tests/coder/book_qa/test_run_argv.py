@@ -73,3 +73,58 @@ def test_the_run_play_starts_in_the_code_checkout(monkeypatch, tmp_path) -> None
 
     assert play.exit_code == 0
     assert seen == [code.resolve()]
+
+
+def _direct_plays(monkeypatch, tmp_path, codes):
+    from workhorse_workflows.coder.book_qa import nodes
+
+    code = tmp_path / "acme"
+    (code / ".git").mkdir(parents=True)
+    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(tmp_path / "book-home"))
+    plays: list[tuple[list[str], float | None]] = []
+    clock = iter(range(0, 100000, 600))
+    answers = iter(codes)
+
+    def run(argv, cwd=None, env=None, timeout=None):
+        plays.append((argv, timeout))
+        return type("Done", (), {"returncode": next(answers), "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(nodes, "run_tool", run)
+    monkeypatch.setattr(nodes, "_now", lambda: float(next(clock)))
+    play = nodes.book_run(
+        logging.getLogger("t"), "api", ["AddTodo"], "copy", str(tmp_path / "out"), 15,
+        journeys=["First", "Second words"], repo_dir=str(code), direct=True,
+    )
+    return play, plays
+
+
+def test_the_calls_play_skips_the_direct_journeys_that_just_passed(monkeypatch, tmp_path) -> None:
+    play, plays = _direct_plays(monkeypatch, tmp_path, [0, 0])
+
+    assert play.exit_code == 0
+    journeys_argv, calls_argv = plays[0][0], plays[1][0]
+    assert "--only" not in journeys_argv and "--skip-journey" not in journeys_argv
+    assert calls_argv[calls_argv.index("--only") + 1] == "AddTodo"
+    assert [calls_argv[i + 1] for i, arg in enumerate(calls_argv) if arg == "--skip-journey"] == ["First", "Second words"]
+
+
+def test_the_calls_play_has_the_whole_budget_not_what_the_journeys_left(monkeypatch, tmp_path) -> None:
+    _, plays = _direct_plays(monkeypatch, tmp_path, [0, 0])
+
+    assert plays[0][1] is not None and plays[0][1] <= 15 * 60
+    assert plays[1][1] == 15 * 60
+
+
+def test_a_failed_journeys_play_leaves_no_calls_play_and_no_skips(monkeypatch, tmp_path) -> None:
+    play, plays = _direct_plays(monkeypatch, tmp_path, [1, 0])
+
+    assert play.exit_code == 1
+    assert len(plays) == 1
+    assert "--skip-journey" not in plays[0][0]
+
+
+def test_a_calls_play_with_no_journeys_before_it_carries_no_skips(monkeypatch, tmp_path) -> None:
+    from workhorse_workflows.coder.book_qa import nodes
+
+    argv = nodes._run_argv("services.api", ["AddTodo"], "copy", "out")
+    assert "--skip-journey" not in argv

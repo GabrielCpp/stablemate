@@ -1985,7 +1985,7 @@ def test_a_direct_plan_plays_its_journeys_first_on_fresh_data_then_its_calls(
     assert not any("BuildX" in arg or "Other" in arg for argv in scripted.argv["run"] for arg in argv)
 
 
-def test_the_two_direct_plays_share_one_limit(
+def test_each_direct_play_has_the_whole_limit(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -1997,7 +1997,7 @@ def test_the_two_direct_plays_share_one_limit(
 
     drive_flow(_flow(book_play_minutes=7), env(), _Agent(lane))
 
-    assert scripted.timeouts == [420, 120]
+    assert scripted.timeouts == [420, 420]
 
 
 class _Cuts(otel._NullTelemetry):

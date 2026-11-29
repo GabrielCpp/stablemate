@@ -689,7 +689,7 @@ def book_run(
     direct: bool = False,
     workspace: str = "",
 ) -> BookPlay:
-    """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. One budget of `limit_minutes` minutes covers every play of the service, and a play still running when it is spent is killed and exits 3. The first play of the service reloads the data when `fresh`. A direct calls play cut at the limit after green journeys comes back green with the cut in `owed`."""
+    """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. One budget of `limit_minutes` minutes covers the plays of the service, and a direct calls play that follows green journeys gets the whole budget again and skips the journeys that passed, and a play still running when it is spent is killed and exits 3. The first play of the service reloads the data when `fresh`. A direct calls play cut at the limit after green journeys comes back green with the cut in `owed`."""
     root = find_book_root(repo_dir)
     sa = service_app(repo_dir, workspace, service)
     if sa is None:
@@ -712,6 +712,9 @@ def book_run(
     reload = fresh
     outputs: list[str] = []
     for named_calls, titles in laps:
+        skip = wanted if direct and named_calls and journeys_green else []
+        if skip:
+            spent = 0.0
         for module in modules:
             if len(modules) == 1:
                 named, target = named_calls, out_dir
@@ -723,7 +726,7 @@ def book_run(
                 target = str(Path(out_dir) / module)
             if titles:
                 target = str(Path(target) / "journeys")
-            argv = _run_argv(module, named, copy, target, journeys=titles, fresh=reload)
+            argv = _run_argv(module, named, copy, target, journeys=titles, fresh=reload, skip=skip)
             reload = False
             left = budget - spent
             if left <= 0:
@@ -757,12 +760,15 @@ def _run_argv(
     out_dir: str,
     journeys: list[str] | None = None,
     fresh: bool = False,
+    skip: list[str] | None = None,
 ) -> list[str]:
     argv = [sys.executable, "-m", "ostler.book", "run", module]
     if fresh:
         argv += ["--fresh-data"]
     if only:
         argv += ["--only", ",".join(only)]
+        for title in skip or []:
+            argv += ["--skip-journey", title]
     elif journeys:
         argv += ["--partial"]
         for title in journeys:
