@@ -21,15 +21,35 @@ class ServiceApp:
     cwd: Path
 
 
+def leaf_service(service: str) -> str:
+    """The service's bare folder name, stripped of any `<repo>/` prefix."""
+    return service.rpartition("/")[2]
+
+
+def module_name(package: str, service: str) -> str:
+    """The service book's base Python module name."""
+    return f"{package}.{leaf_service(service)}"
+
+
+def match_booked(booked: list[str], services: list[str] | None) -> list[str]:
+    """The booked service keys matching *services*, accepting bare or `<repo>/<service>` names."""
+    covered: list[str] = []
+    for wanted in services or []:
+        matches = [name for name in booked if name == wanted or ("/" not in wanted and leaf_service(name) == wanted)]
+        covered += [name for name in matches if name not in covered]
+    return covered
+
+
 def book_dir(package: str, service: str) -> str:
     """The folder a service's executable book lives in, relative to the book root."""
-    return f"{books.package_folder(package)}/{service}"
+    return f"{books.package_folder(package)}/{leaf_service(service)}"
 
 
 def book_modules(root: Path, package: str, service: str) -> tuple[str, ...]:
     """The modules of a service's book: its package when one surface reaches it, one per surface when several do."""
-    folder = root / book_dir(package, service)
-    base = f"{package}.{service}"
+    leaf = leaf_service(service)
+    folder = root / book_dir(package, leaf)
+    base = f"{package}.{leaf}"
     if (folder / "service.py").is_file():
         return (base,)
     return tuple(sorted(f"{base}.{found.parent.name}" for found in folder.glob("*/service.py")))
@@ -62,13 +82,24 @@ def _flat(home: Path, name: str, repos: set[str]) -> bool:
     return bool(book_modules(home, "services", name))
 
 
+def _is_multi_repo(root: Path, home: Path, workspace: str) -> bool:
+    return books.namespaced(root) or (bool(workspace) and books.namespaced(home))
+
+
 def service_app(repo_dir: str, workspace: str, service: str) -> ServiceApp | None:
     """The package, code checkout and working directory of the service's book, or None when no code repository holds it."""
     root = find_repo_root(repo_dir)
-    if not books.namespaced(root):
-        return ServiceApp(find_book_package(repo_dir), root, find_book_root(repo_dir))
     home = find_book_root(repo_dir)
+    if not _is_multi_repo(root, home, workspace):
+        return ServiceApp(find_book_package(repo_dir), root, home)
     found = members(repo_dir, workspace)
+    namespaced_root = books.namespaced(root)
+    if "/" in service:
+        repo_name, _, leaf = service.partition("/")
+        for name, path in found:
+            if name == repo_name and book_modules(home, f"services.{name}", leaf):
+                return ServiceApp(f"services.{name}", path, path if namespaced_root else home)
+        return None
     holders = [(name, path) for name, path in found if book_modules(home, f"services.{name}", service)]
     if holders:
         declaring = [holder for holder in holders if _declares(holder[1], service)]
@@ -78,7 +109,7 @@ def service_app(repo_dir: str, workspace: str, service: str) -> ServiceApp | Non
                 "the book of %s sits under %s; the code is read from %s",
                 service, ", ".join(f"services/{held}" for held, _ in holders), name,
             )
-        return ServiceApp(f"services.{name}", path, path)
+        return ServiceApp(f"services.{name}", path, path if namespaced_root else home)
     if _flat(home, service, {name for name, _ in found}):
         holding = [path for _, path in found if _declares(path, service)]
         holding = holding or [path for _, path in found if path.resolve() == home.resolve()]
@@ -88,14 +119,25 @@ def service_app(repo_dir: str, workspace: str, service: str) -> ServiceApp | Non
 
 
 def booked_services(repo_dir: str, workspace: str) -> list[str]:
-    """The bare names of the services that have an executable book under the book root."""
+    """The names of the services that have an executable book under the book root, qualified as `<repo>/<service>` when names collide."""
     root = find_repo_root(repo_dir)
     home = find_book_root(repo_dir)
-    if not books.namespaced(root):
+    if not _is_multi_repo(root, home, workspace):
         return _booked(home, find_book_package(repo_dir))
     names = {name for name, _ in members(repo_dir, workspace)}
     folder = home / "services"
-    found = [found.name for found in sorted(folder.iterdir()) if found.is_dir() and _flat(home, found.name, names)] if folder.is_dir() else []
-    for name in sorted(names):
-        found += [service for service in _booked(home, f"services.{name}") if service not in found]
+    flat = [found.name for found in sorted(folder.iterdir()) if found.is_dir() and _flat(home, found.name, names)] if folder.is_dir() else []
+    by_repo = {name: _booked(home, f"services.{name}") for name in sorted(names)}
+    counts: dict[str, int] = {}
+    for item in flat:
+        counts[item] = counts.get(item, 0) + 1
+    for items in by_repo.values():
+        for item in items:
+            counts[item] = counts.get(item, 0) + 1
+    found = list(flat)
+    for name, items in by_repo.items():
+        for service in items:
+            key = f"{name}/{service}" if counts[service] > 1 else service
+            if key not in found:
+                found.append(key)
     return found

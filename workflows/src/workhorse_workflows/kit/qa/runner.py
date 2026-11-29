@@ -28,15 +28,41 @@ RUN_STATUSES: dict[str, QaStatus] = {
     "invalid": "invalid",
 }
 
+def _stack_beside_or_above(base: Path, target: Path, books_root: Path) -> Path | None:
+    if (target / spec.OPS_DIR / spec.STACK_FILE).is_file():
+        return target
+    if base != books_root and (base / spec.OPS_DIR / spec.STACK_FILE).is_file():
+        return base
+    return None
+
+
+def _service_stack_dir(root: Path, package: str, service: str) -> Path | None:
+    books_root = root / spec.BOOKS_DIR
+    if "/" in service:
+        repo_name, _, leaf = service.partition("/")
+        base = books_root / repo_name
+        return _stack_beside_or_above(base, base / leaf, books_root)
+    base = root / books.package_folder(package)
+    target = base / service
+    if not target.is_dir() and base != books_root and books_root.is_dir():
+        holders = [
+            child
+            for child in sorted(books_root.iterdir())
+            if child.is_dir() and (child / service).is_dir()
+        ]
+        if len(holders) == 1:
+            return _stack_beside_or_above(holders[0], holders[0] / service, books_root)
+    return _stack_beside_or_above(base, target, books_root)
+
+
 def story_near(root: Path, services: Sequence[str] = (), package: str = spec.BOOKS_DIR) -> str:
-    """The one named service whose book has a stack file beside it, else nothing."""
-    folder = root / books.package_folder(package)
-    beside = [
-        name
+    """The one stack book folder covering the named services, else nothing."""
+    beside = list(dict.fromkeys(
+        found
         for name in dict.fromkeys(services)
-        if (folder / name / spec.OPS_DIR / spec.STACK_FILE).is_file()
-    ]
-    return str(folder / beside[0]) if len(beside) == 1 else ""
+        if (found := _service_stack_dir(root, package, name)) is not None
+    ))
+    return str(beside[0]) if len(beside) == 1 else ""
 
 
 def copy_lease(*parts: str) -> str:
