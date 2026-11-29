@@ -99,9 +99,16 @@ Write the story's claims into each covered service's book as intent, before any 
   Where nothing names it, choose the name and state it in the book. Dev builds to that name.
 - A claim no call or backstage step can observe stays in the model and out of the book. Say so in
   `notes`.
+- A story can delete, move or rename a file or directory of the code. Search every book's `ops/`
+  folder under `{{ workhorse_var('service_books') }}` for each such path. A stack entry or
+  template that builds from that path, mounts it or needs a service built from it changes in this
+  delta. It changes even when the story leaves stack work to a later story, because no stack can
+  start once the path is gone. That stack file may sit in a book the story does not cover. Name
+  each such change in `notes`.
 
 You do not run the app, and you do not play the book. The new claims are expected to fail against
-the current app until the build. Edit only under `{{ workhorse_var('service_books') }}/<name>/` and the spec dir.
+the current app until the build. Edit only under `{{ workhorse_var('service_books') }}/<name>/`, the
+stack files the bullet above names, and the spec dir.
 
 Run every `ostler book` and `ostler env` command from `{{ workhorse_var('book_root') }}`.
 Run `ostler book check {{ workhorse_var('service_package') }}.<name>` for each service until it exits 0. It builds
