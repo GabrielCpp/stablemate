@@ -146,11 +146,21 @@ def test_the_session_rows_are_the_sessions_the_tile_counts() -> None:
     assert len(empty["sessions"]) == empty["figures"]["sessions"] == 0
 
 
+def test_a_session_that_recorded_an_interrupt_cause_carries_it_in_words() -> None:
+    spans = three_sessions(1000.0)
+    spans[0]["attrs"] = {"workhorse.terminal": "interrupted", "interrupt.cause": "SIGTERM"}
+    with _DB():
+        store.insert_spans(spans)
+        rows = overview.run_overview(RUN)["sessions"]
+    assert rows[0]["ended"]["cause"] == "SIGTERM"
+    assert rows[0]["ended"]["cause_words"] == "killed (SIGTERM)"
+
+
 def test_a_session_with_no_root_span_has_no_recorded_ending_and_each_gap_is_measured() -> None:
     with _DB():
         store.insert_spans(three_sessions(1000.0))
         rows = overview.run_overview(RUN)["sessions"]
-    assert rows[0]["ended"] == {"terminal": "interrupted", "error_class": "", "error_kind": "", "message": ""}
+    assert rows[0]["ended"] == {"terminal": "interrupted", "error_class": "", "error_kind": "", "message": "", "cause": "", "cause_words": ""}
     assert rows[1]["ended"] is None
     assert rows[2]["ended"] is None
     assert [row["gap_s"] for row in rows] == [500, 300, None]

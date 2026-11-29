@@ -1414,7 +1414,7 @@ const ENDINGS = {
 function sessionEnding(row, last, live) {
   if (row.ended) {
     const word = ENDINGS[row.ended.terminal] || row.ended.terminal;
-    const why = row.ended.message || row.ended.error_class;
+    const why = row.ended.cause_words || (row.ended.error_kind === "interrupt" ? "" : row.ended.message || row.ended.error_class);
     return why ? word + ": " + why : word;
   }
   return last && live ? "running" : "no recorded ending";

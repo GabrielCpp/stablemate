@@ -15,9 +15,11 @@ from groom.models import RunTelemetry
 DAY = 86400.0
 
 
-def seed(run: str, base: float, terminal: str | None = "terminal", costs: tuple[float | None, ...] = (2.0, 1.0), node: str = "dev", extra: list[dict] | None = None) -> None:
+def seed(run: str, base: float, terminal: str | None = "terminal", costs: tuple[float | None, ...] = (2.0, 1.0), node: str = "dev", extra: list[dict] | None = None, cause: str = "") -> None:
     pre = f"{run}-"
     attrs = {"workhorse.terminal": terminal} if terminal else {}
+    if cause:
+        attrs["interrupt.cause"] = cause
     rows = [
         span(pre + "r", pre + "t", "", "coder", "run:coder", base, 1000, attrs, 1, run),
         span(pre + "s", pre + "t", pre + "r", "work", "work", base + 5, 900, STATE, 1, run),
@@ -58,6 +60,19 @@ def test_the_ending_is_written_in_words_for_each_recorded_terminal() -> None:
         refresh(now)
         items = listed()
     assert {terminal: items[f"run-{terminal}"]["ending_label"] for terminal in words} == words
+
+
+def test_an_interrupted_run_reads_what_stopped_it_and_an_old_one_reads_plain_interrupted() -> None:
+    now = time.time()
+    causes = {"ctrl-c": "interrupted: Ctrl-C", "SIGTERM": "interrupted: killed (SIGTERM)", "stop command": "interrupted: stop command", "KeyboardInterrupt": "interrupted", "": "interrupted"}
+    with _DB():
+        for index, cause in enumerate(causes):
+            seed(f"run-cause-{index}", now - 3600, "interrupted", cause=cause)
+        refresh(now)
+        items = listed()
+    assert [items[f"run-cause-{index}"]["ending_label"] for index in range(len(causes))] == list(causes.values())
+    assert {items[f"run-cause-{index}"]["ending"] for index in range(len(causes))} == {"interrupted"}
+    assert [items[f"run-cause-{index}"]["cause"] for index in range(len(causes))] == list(causes)
 
 
 def test_a_run_that_reached_a_give_up_node_reads_gave_up(monkeypatch: pytest.MonkeyPatch) -> None:
