@@ -4,7 +4,7 @@ import logging
 from collections import defaultdict
 from typing import Any
 
-from groom import problems
+from groom import causes, problems
 from groom.flows import build_flows
 
 from groom.store.connection import read_connection, reading
@@ -115,11 +115,14 @@ def _session_ending(spans: list[dict[str, Any]]) -> dict[str, str] | None:
     if not roots:
         return None
     attrs = max(roots, key=lambda span: span["end_ts"])["attrs"]
+    cause = str(attrs.get("interrupt.cause") or "")
     return {
         "terminal": str(attrs["workhorse.terminal"]),
         "error_class": str(attrs.get("error.class") or ""),
         "error_kind": str(attrs.get("error.kind") or ""),
         "message": str(attrs.get("status_message") or ""),
+        "cause": cause,
+        "cause_words": causes.words(cause),
     }
 
 
