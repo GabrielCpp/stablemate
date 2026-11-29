@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import os
-import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+import psutil
 import pytest
 
 from paddock import reap
@@ -25,9 +25,9 @@ def _sleeper(cwd: Path, *, trap: bool = False) -> subprocess.Popen[bytes]:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         try:
-            if Path(f"/proc/{proc.pid}/cwd").resolve() == cwd.resolve():
+            if Path(psutil.Process(proc.pid).cwd()).resolve() == cwd.resolve():
                 return proc
-        except OSError:
+        except (OSError, psutil.Error):
             pass
         time.sleep(0.05)
     proc.kill()
@@ -126,7 +126,7 @@ def test_excludes_the_pids_the_caller_names(tmp_path: Path) -> None:
     try:
         assert reap.survivors(stage, exclude=frozenset({proc.pid})) == []
     finally:
-        proc.send_signal(signal.SIGKILL)
+        proc.kill()
         proc.wait(timeout=10)
 
 

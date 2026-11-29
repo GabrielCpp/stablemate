@@ -173,17 +173,18 @@ class Sandbox:
                 )
         return tuple(found)
 
-    def docker_run_argv(self, command: Sequence[str], *, uid: int, gid: int, name: str = "") -> list[str]:
-        """The `docker run` line that runs *command* in the app, as *uid*, seeing nothing but the mounts."""
+    def docker_run_argv(self, command: Sequence[str], *, user: str = "", name: str = "") -> list[str]:
+        """The `docker run` line that runs *command* in the app, as *user* when one is named, seeing nothing but the mounts."""
         volume_flags = [
             f"--volume={mount.source.resolve()}:{mount.target}{':ro' if mount.read_only else ''}"
             for mount in self.mounts()
         ]
         name_flag = [f"--name={name}"] if name else []
+        user_flag = [f"--user={user}"] if user else []
         base_library_env = [] if self.base_library is None else [f"--env=STABLEMATE_BASE_DIR={BASE_LIBRARY}"]
         return [
             "docker", "run", "--rm", "--init",
-            f"--user={uid}:{gid}",
+            *user_flag,
             f"--workdir={self.app_dir()}",
             f"--env=STABLEMATE_CONFIG={CONFIG}",
             *base_library_env,

@@ -24,7 +24,7 @@ def _box(tmp_path: Path) -> Sandbox:
 
 def test_the_run_sees_the_four_mounts_and_nothing_else(tmp_path: Path) -> None:
     box = _box(tmp_path)
-    argv = box.docker_run_argv(["workhorse-okf-book", "run"], uid=1000, gid=1000)
+    argv = box.docker_run_argv(["workhorse-okf-book", "run"], user="1000:1000")
 
     volumes = [arg.removeprefix("--volume=") for arg in argv if arg.startswith("--volume=")]
     assert volumes == [
@@ -52,7 +52,7 @@ def _two_apps(tmp_path: Path, **kwargs: str) -> Sandbox:
 
 def test_two_apps_are_mounted_under_their_own_names(tmp_path: Path) -> None:
     box = _two_apps(tmp_path, workdir="web-app")
-    argv = box.docker_run_argv(["true"], uid=1000, gid=1000)
+    argv = box.docker_run_argv(["true"], user="1000:1000")
 
     volumes = [arg.removeprefix("--volume=") for arg in argv if arg.startswith("--volume=")]
     assert volumes[:2] == [f"{box.apps[0]}:/work/web-app", f"{box.apps[1]}:/work/api-service"]
@@ -62,7 +62,7 @@ def test_the_chosen_workdir_is_the_workdir_flag(tmp_path: Path) -> None:
     box = _two_apps(tmp_path, workdir="api-service")
 
     assert box.app_dir() == "/work/api-service"
-    assert "--workdir=/work/api-service" in box.docker_run_argv(["true"], uid=1000, gid=1000)
+    assert "--workdir=/work/api-service" in box.docker_run_argv(["true"], user="1000:1000")
 
 
 def test_several_apps_without_a_workdir_are_refused(tmp_path: Path) -> None:
@@ -129,7 +129,7 @@ def test_an_opencode_login_is_mounted_where_opencode_reads_it(tmp_path: Path) ->
     auth.write_text("{}")
     box = replace(_box(tmp_path), logins={"opencode": auth})
 
-    argv = box.docker_run_argv(["opencode"], uid=1000, gid=1000)
+    argv = box.docker_run_argv(["opencode"], user="1000:1000")
 
     assert f"--volume={auth}:{sandbox.HOME}/.local/share/opencode/auth.json" in argv
     assert not [arg for arg in argv if ".claude" in arg]
@@ -191,14 +191,14 @@ def test_a_named_base_library_is_mounted_read_only_and_farrier_is_pointed_at_it(
     library.mkdir()
     box = replace(_box(tmp_path), base_library=library)
 
-    argv = box.docker_run_argv(["farrier", "--repo", "."], uid=1000, gid=1000)
+    argv = box.docker_run_argv(["farrier", "--repo", "."], user="1000:1000")
 
     assert f"--volume={library}:{sandbox.BASE_LIBRARY}:ro" in argv
     assert f"--env=STABLEMATE_BASE_DIR={sandbox.BASE_LIBRARY}" in argv
 
 
 def test_with_no_base_library_farrier_fetches_the_published_one(tmp_path: Path) -> None:
-    argv = _box(tmp_path).docker_run_argv(["farrier"], uid=1000, gid=1000)
+    argv = _box(tmp_path).docker_run_argv(["farrier"], user="1000:1000")
 
     assert not [arg for arg in argv if "STABLEMATE_BASE_DIR" in arg or sandbox.BASE_LIBRARY in arg]
 
@@ -219,7 +219,7 @@ def test_the_home_skill_folders_are_mounted_read_only_under_the_container_home(t
     agents.mkdir(parents=True)
     box = replace(_box(tmp_path), home_skills=sandbox.home_skills(home))
 
-    argv = box.docker_run_argv(["claude"], uid=1000, gid=1000)
+    argv = box.docker_run_argv(["claude"], user="1000:1000")
 
     assert f"--volume={claude}:{sandbox.HOME}/.claude/skills:ro" in argv
     assert f"--volume={agents}:{sandbox.HOME}/.agents/skills:ro" in argv
@@ -232,3 +232,8 @@ def test_a_home_skill_folder_that_does_not_exist_is_left_out_rather_than_refused
 
     assert box.home_skills == {".claude/skills": home / ".claude" / "skills"}
     assert box.refusals(tmp_path / "elsewhere") == ()
+
+
+def test_a_host_with_no_user_ids_names_no_container_user(tmp_path: Path) -> None:
+    argv = _box(tmp_path).docker_run_argv(["farrier"])
+    assert not [flag for flag in argv if flag.startswith("--user")]

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import os
 import threading
 from collections.abc import Callable
@@ -10,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from paddock import filelock
 from paddock.loader import Benchmark
 from paddock.locks import hold_lock
 from paddock.runner import execute
@@ -58,4 +58,5 @@ def test_a_locked_task_releases_its_lock_when_a_step_raises(
     result = execute(benchmark, benchmark.task("smoke"), root=root, checkout=repo)
     assert not result.ok
     with (lock_home / "stack.lock").open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert filelock.try_lock(handle)
+        filelock.unlock(handle)

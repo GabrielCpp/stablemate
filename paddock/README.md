@@ -78,7 +78,7 @@ def caught(run) -> Score:
 ```
 
 - `task()` opens a task and may be called several times in one module. Each call opens a new task, and a repeated name is an error. `config` and `inputs` are optional. A benchmark that wants two budgets declares two tasks.
-- `task(lock="name")` makes the round hold an exclusive `flock` on `~/.cache/paddock/locks/<name>.lock` (under `$XDG_CACHE_HOME` when set) for all its steps and the score. A second round waits, after printing one line, until the first ends, even if a step failed. The path is in `PADDOCK_LOCK_FILE`, so a helper or a person can `flock` the same file.
+- `task(lock="name")` makes the round hold an exclusive lock on `<name>.lock` in the user cache folder (`~/.cache/paddock/locks/` on Linux, under `$XDG_CACHE_HOME` when set) for all its steps and the score. A second round waits, after printing one line, until the first ends, even if a step failed. The path is in `PADDOCK_LOCK_FILE`, so a helper or a person can lock the same file. The lock is a `flock` on Linux and macOS, and a lock on the file's first byte on Windows.
 - `@step()` and `@score()` bind to the most recently opened task. A task with no `@score()` is unscored. A module-level function called `score` is not picked up.
 - `@step()` marks functions that run in declaration order. They are functions so that setup which is not a workflow invocation needs no schema escape hatch.
 - A task swaps models by overriding the config tables. The harness has no model vocabulary of its own.
@@ -248,11 +248,12 @@ in the stage. That case is manual. After killing a round, and before `paddock re
 brings it back, list the survivors and finish the job:
 
 ```bash
-for d in /proc/[0-9]*; do
-  cwd=$(readlink "$d/cwd" 2>/dev/null) || continue
-  case "$cwd" in */workspace/<benchmark>/<task>/*) echo "${d#/proc/} $cwd";; esac
-done
+python -c "import sys, pathlib; from paddock import reap; print(*reap.survivors(pathlib.Path(sys.argv[1])), sep='\n')" workspace/<benchmark>/<task>
 ```
+
+The reaper reads each process's working directory through `psutil`, so it works the same on
+Linux, macOS and Windows. A process another user owns hides its working directory and is
+left alone.
 
 Skipping it costs the *next* round on that task, not this one, which is why it is easy to
 forget and expensive to have forgotten.

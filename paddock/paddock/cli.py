@@ -194,6 +194,13 @@ def _command_after_separator(given: list[str]) -> list[str]:
     return command
 
 
+def _host_user() -> str:
+    """The `uid:gid` the container runs as, or nothing on a system that has no such ids."""
+    if not hasattr(os, "getuid"):
+        return ""
+    return f"{os.getuid()}:{os.getgid()}"
+
+
 def cmd_sandbox_run(args: argparse.Namespace) -> int:
     command = _command_after_separator(args.command)
     args.runs_dir.mkdir(parents=True, exist_ok=True)
@@ -210,7 +217,7 @@ def cmd_sandbox_run(args: argparse.Namespace) -> int:
     refused = box.refusals(paths.checkout_root())
     if refused:
         raise SandboxError("the sandbox would not be isolated:\n" + "\n".join(refused))
-    argv = box.docker_run_argv(command, uid=os.getuid(), gid=os.getgid(), name=args.name)
+    argv = box.docker_run_argv(command, user=_host_user(), name=args.name)
     return subprocess.run(argv, check=False).returncode
 
 
