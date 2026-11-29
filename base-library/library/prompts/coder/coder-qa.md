@@ -131,3 +131,6 @@ result. Commit the plan and `qa.md` by path with a `test` subject and the `Epic:
 
 **Done when** `qa.md` is committed. Report `passed`, or each product finding with its
 criterion, what you observed and the evidence path.
+
+After QA passes, run `coder-human-docs $ARGUMENTS` to update the instructions
+people follow in the product checkout.
