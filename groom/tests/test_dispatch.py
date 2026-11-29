@@ -248,7 +248,7 @@ def test_stop_prevails_over_the_killed_process_own_exit_code(
 def test_boot_recovery_leaves_an_alive_item_running_and_fails_a_dead_one(
     dispatching: Configure,
 ):
-    """Alive → the row is still true, groom just isn't watching it anymore."""
+    """Alive → the row stays `running` under an orphan watcher; dead without a receipt → `failed`."""
     dispatching()
     alive = _sleeper()
     dead = subprocess.Popen([sys.executable, "-c", ""])

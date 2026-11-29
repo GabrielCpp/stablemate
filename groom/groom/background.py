@@ -167,14 +167,14 @@ async def _recover_attend() -> None:
 
 
 async def _recover_dispatch() -> None:
-    """on_startup hook: mark every `running` dispatch row dead pids own as `failed`."""
+    """on_startup hook: reconcile orphaned dispatch items, re-attach watchers, and resume pending queues."""
     try:
         closed = await asyncio.to_thread(dispatch.recover_orphans)
     except Exception:
         logger.exception("dispatch: boot recovery failed")
         return
     if closed:
-        logger.info("dispatch: marked %d orphaned item(s) failed after a dead groom", closed)
+        logger.info("dispatch: reconciled %d orphaned item(s) after a groom restart", closed)
 
 
 async def _spawn_scan() -> None:
