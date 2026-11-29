@@ -72,6 +72,8 @@ def _repo(tmp_path: Path) -> Path:
                     "needs": ["db", "provision"], "address": "api", "port": 8080},
         },
     }))
+    _file(root, "api-service/Dockerfile", "FROM scratch\n")
+    _file(root, "web-app/Dockerfile", "FROM scratch\n")
     web = f"{SERVICES}/web"
     _file(root, f"{web}/ops/services/web.yml.j2", "build: {{ repo }}/web-app\n")
     _file(root, f"{web}/ops/services/gateway.yml.j2",
@@ -274,6 +276,7 @@ def test_env_from_a_member_worktree_reads_the_stacks_of_the_artifacts_worktree(
 ) -> None:
     _, book, member = _run_trees(tmp_path, monkeypatch)
     _api_stack(book)
+    _file(tmp_path / "code" / "todo-api", "Dockerfile", "FROM scratch\n")
     from ostler import cli as ostler_cli
     assert ostler_cli.main(["-C", str(member), "env", "check", "--json"]) == 0
     assert "api:api" in json.loads(capsys.readouterr().out)["services"]
@@ -997,6 +1000,35 @@ def test_a_name_no_source_defines_fails_up_before_docker_and_check_by_name(tmp_p
     assert "`TOKEN` is required by web:web" in checked.message
     _file(root, ".env", "TOKEN=1\n")
     assert commands.cmd_check(root).ok
+
+
+def test_a_service_building_from_a_dockerfile_the_code_checkout_lacks_fails_check_by_name(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2",
+          'build:\n  context: "{{ repo }}"\n  dockerfile: report/Dockerfile\n')
+    checked = commands.cmd_check(root)
+    assert not checked.ok
+    assert checked.data["build_problems"] == [
+        f"`web:web` builds from `{root / 'report' / 'Dockerfile'}`, which the code checkout lacks"]
+    _file(root, "report/Dockerfile", "FROM scratch\n")
+    assert commands.cmd_check(root).ok
+
+
+def test_a_service_building_from_a_context_directory_the_code_checkout_lacks_fails_check(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2", "build: {{ repo }}/gone\n")
+    checked = commands.cmd_check(root)
+    assert checked.data["build_problems"] == [f"`web:web` builds from `{root / 'gone'}`, which the code checkout lacks"]
+
+
+def test_a_build_problem_leaves_the_secret_name_problem_in_the_same_check(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _needs_token(root)
+    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2",
+          "build: {{ repo }}/gone\nenvironment:\n  TOKEN: ${TOKEN}\n")
+    checked = commands.cmd_check(root)
+    assert "`TOKEN` is required by web:web" in checked.message
+    assert len(checked.data["build_problems"]) == 1
 
 
 def test_a_template_name_with_no_secret_source_at_all_is_missing(tmp_path: Path) -> None:

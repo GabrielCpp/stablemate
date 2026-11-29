@@ -106,10 +106,13 @@ def _fixture_sets(
 def cmd_check(root: Path, *, runner: Runner = run_command, code: Path | None = None) -> EnvOutcome:
     """Every reason the books' stack files do not fit together, and every `${NAME}` no source defines."""
     catalog = spec.load(root, code)
+    builds: list[str] = []
     if not catalog.errors and catalog.books:
-        catalog.errors += _name_problems(root, catalog, runner, code)
+        names, builds = _check_problems(root, catalog, runner, code)
+        catalog.errors += [*names, *builds]
     data = {"ok": not catalog.errors, "books": sorted(catalog.books),
-            "services": sorted(catalog.services), "errors": catalog.errors}
+            "services": sorted(catalog.services), "errors": catalog.errors,
+            "build_problems": builds}
     if catalog.errors:
         return EnvOutcome(False, "\n".join(catalog.errors), data)
     return EnvOutcome(True, f"{len(catalog.services)} services in {len(catalog.books)} books fit "
@@ -649,19 +652,56 @@ def _missing_message(problems: list[str]) -> str:
             + "\n- ".join(problems))
 
 
-def _name_problems(root: Path, catalog: spec.Catalog, runner: Runner,
-                   code: Path | None = None) -> list[str]:
+def _check_problems(root: Path, catalog: spec.Catalog, runner: Runner,
+                    code: Path | None = None) -> tuple[list[str], list[str]]:
     services = spec.closure(catalog, sorted(catalog.books))
     copy = runtime.copy_for(root, SHARED, code)
     try:
         rendered = render_mod.render(catalog, services, copy, repo=root,
                                      fixtures=render_mod.fixture_sets(catalog, services, []), code=code)
+    except RenderError as exc:
+        return [str(exc)], []
+    return _name_problems(root, catalog, services, rendered, runner), _build_problems(rendered)
+
+
+def _name_problems(root: Path, catalog: spec.Catalog, services: list[spec.Service],
+                   rendered: render_mod.Rendered, runner: Runner) -> list[str]:
+    try:
         problems = secrets.missing_names(
             rendered, catalog, services, secrets.source_for(catalog, root, runner))
-    except (RenderError, secrets.SecretError) as exc:
+    except secrets.SecretError as exc:
         return [str(exc)]
     return [f"a `${{NAME}}` the templates require is in no secret source: {line}"
             for line in problems]
+
+
+def _build_problems(rendered: render_mod.Rendered) -> list[str]:
+    """One line per compose service whose `build` names a context or Dockerfile the code checkout lacks."""
+    base = next((path.parent for path in rendered.files if path.name == render_mod.COMPOSE_FILE), Path())
+    services = rendered.compose.get("services", {})
+    problems: list[str] = []
+    for block in services.values():
+        build = block.get("build")
+        if not build:
+            continue
+        labels = block.get("labels")
+        ref = labels.get("stablemate.ostler.service", "") if isinstance(labels, dict) else ""
+        if isinstance(build, str):
+            context, dockerfile, inline = build, "Dockerfile", False
+        elif isinstance(build, dict):
+            context = str(build.get("context", "."))
+            dockerfile = str(build.get("dockerfile") or "Dockerfile")
+            inline = bool(build.get("dockerfile_inline"))
+        else:
+            continue
+        if "://" in context or context.startswith("git@"):
+            continue
+        folder = base / context
+        missing = folder if not folder.is_dir() else None if inline or (folder / dockerfile).is_file() \
+            else folder / dockerfile
+        if missing is not None:
+            problems.append(f"`{ref}` builds from `{missing}`, which the code checkout lacks")
+    return problems
 
 
 def _write(
