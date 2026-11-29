@@ -848,6 +848,8 @@ The keys live on the node visit span, not on the `agent_turn` span. The stamp co
 `agent` and `handoff` visits alike and needs no code in the workflow. Name an output field
 for the question you want a query to ask, because the field name is the attribute name.
 
+A node body that stops its own work early calls `workhorse.pyflow.cut_short(reason)`, which stamps `workhorse.cut` on the innermost open node span so groom shows the step as interrupted with that reason.
+
 ### Nodes that wait on infrastructure
 
 Not every node span is work. `ensure_stack` brings an app stack up and health-gates it,

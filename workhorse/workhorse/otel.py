@@ -228,6 +228,7 @@ class Telemetry:
     def record_event(self, event: NodeEvent) -> None: ...
     def run_attribute(self, name: str, value: str) -> None: ...
     def stamp_output(self, node_id: str, seq: int, output: object) -> None: ...
+    def cut_short(self, reason: str) -> None: ...
     def state_start(self, state: str, seq: int) -> None: ...
     def state_end(
         self, state: str, seq: int, next_state: str | None = None, cut: str = ""
@@ -544,6 +545,11 @@ def run_attribute(name: str, value: str) -> None:
 def stamp_output(node_id: str, seq: int, output: object) -> None:
     """Stamp a node output's scalars and list sizes on the visit's open span."""
     _host.active.stamp_output(node_id, seq, output)
+
+
+def cut_short(reason: str) -> None:
+    """Mark the innermost open node span as cut short by its own body, with the reason."""
+    _host.active.cut_short(reason)
 
 
 def state_start(state: str, seq: int) -> None:
@@ -907,6 +913,14 @@ class _Telemetry(Telemetry):
                 if key == ("node", node_id, seq):
                     for name, value in attributes.items():
                         span.set_attribute(name, value)
+                    return
+
+    @_failsoft(None)
+    def cut_short(self, reason: str) -> None:
+        with self._lock:
+            for key, span, _ in reversed(self._stack):
+                if key[0] == "node":
+                    span.set_attribute("workhorse.cut", reason)
                     return
 
     @_failsoft(None)
