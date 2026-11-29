@@ -27,6 +27,7 @@ from workhorse.records import (
     run_worktrees,
 )
 from workhorse.runner.usage import TurnUsage, as_record, from_record
+from workhorse.wait_totals import WaitTotals
 
 
 def _observe_repo() -> RepoObservation | None:
@@ -74,7 +75,7 @@ def write_unlinked(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-class ArtifactWriter:
+class ArtifactWriter(WaitTotals):
     CHECKPOINT_FILE = "checkpoint.json"
     EVENTS_FILE = "events.jsonl"
     TURNS_DIR = "turns"
@@ -102,8 +103,7 @@ class ArtifactWriter:
         self._repo_start = _observe_repo()
         self._profile = ""
         self._profile_config: dict[str, Any] = {}
-        self.cap_waited_s = 0.0
-        self.operator_waited_s = 0.0
+        self._init_waits()
         self._worktree_path = ""
         self._worktree_branch = ""
         self._worktree_repo = ""
@@ -176,8 +176,7 @@ class ArtifactWriter:
         self._repo_start = record.repo_start or _observe_repo()
         self._profile = record.profile
         self._profile_config = dict(record.profile_config)
-        self.cap_waited_s = record.cap_waited_s
-        self.operator_waited_s = record.operator_waited_s
+        self._init_waits(record.cap_waited_s, record.operator_waited_s)
         self._worktree_path = record.worktree_path
         self._worktree_branch = record.worktree_branch
         self._worktree_repo = record.worktree_repo
@@ -213,6 +212,7 @@ class ArtifactWriter:
         else:
             child = ArtifactWriter.at(sub_dir, flow_name, node_id)
         child._turns_root = self._turns_root
+        child._wait_owner = self._wait_owner
         return child
 
     def write_state_checkpoint(
@@ -427,16 +427,6 @@ class ArtifactWriter:
         """Record which config profile this run's models come from, and what it held."""
         self._profile = profile
         self._profile_config = dict(tables or {})
-        self._write_run_json(terminal=None)
-
-    def record_cap_wait(self, seconds: float) -> None:
-        """Add ``seconds`` of usage-cap sleep to the run's total, so the wall-clock budget leaves it out."""
-        self.cap_waited_s += seconds
-        self._write_run_json(terminal=None)
-
-    def record_operator_wait(self, seconds: float) -> None:
-        """Add ``seconds`` parked on an answered operator gate to the run's total, so the wall-clock budget leaves it out."""
-        self.operator_waited_s += seconds
         self._write_run_json(terminal=None)
 
     def record_worktree(self, path: str, branch: str, *, repo: str = "", base: str = "") -> None:
