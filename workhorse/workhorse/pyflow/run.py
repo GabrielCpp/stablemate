@@ -21,6 +21,7 @@ from pydantic import ValidationError
 
 from workhorse._vendor.stablemate_core.config import CONFIG_PATH_ENV, resolve_worktree_dir
 from workhorse import control, gitstate, inbox, logsetup, otel, reload
+from workhorse.interrupt import cause_of
 from workhorse.artifacts import ArtifactWriter, flow_finished
 from workhorse.config_run import RunConfig
 from workhorse.manifest import ManifestContext
@@ -393,14 +394,15 @@ def run_pyflow(invocation: RunInvocation) -> int:
             core_reload_cli = exc.cli
             core_reload_profile = exc.profile
             otel.end_run("reload")
-        except KeyboardInterrupt:
+        except KeyboardInterrupt as interrupt:
+            cause = cause_of(interrupt)
             agent_process.terminate_active()
-            _record_interrupt(writer)
+            _record_interrupt(writer, cause)
             _keep_worktree(writer, "was interrupted")
             print("\n[workhorse] interrupted — run paused.")
             print(f"[workhorse] resume with: workhorse-{name} run "
                   f"--resume-run {writer.run_dir}")
-            otel.end_run("interrupted", error="KeyboardInterrupt",
+            otel.end_run("interrupted", error=cause,
                          error_class="KeyboardInterrupt", error_kind="interrupt")
             raise SystemExit(130) from None
         except PyflowError as exc:
@@ -778,9 +780,9 @@ def _state_of(writer: ArtifactWriter) -> str:
     return checkpoint.state if isinstance(checkpoint, PyflowCheckpoint) else "<run>"
 
 
-def _record_interrupt(writer: ArtifactWriter) -> None:
-    """Stamp an operator interrupt onto the run, attributed to the state in flight."""
-    writer.record_interrupt(_state_of(writer), "KeyboardInterrupt")
+def _record_interrupt(writer: ArtifactWriter, cause: str) -> None:
+    """Stamp an interrupt and what caused it onto the run, attributed to the state in flight."""
+    writer.record_interrupt(_state_of(writer), cause)
 
 
 def _record_failure_handoff(writer: ArtifactWriter, exc: PyflowError) -> None:

@@ -1184,6 +1184,8 @@ class _Telemetry(Telemetry):
                     self._root.set_attribute("error.class", error_class)
                 if error_kind:
                     self._root.set_attribute("error.kind", error_kind)
+                if status == "interrupted" and error:
+                    self._root.set_attribute("interrupt.cause", error)
                 if failed and not self._error_reported:
                     self._error_reported = True
                     self._root.set_status(
