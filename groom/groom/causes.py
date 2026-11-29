@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 CTRL_C = "ctrl-c"
 STOP_COMMAND = "stop command"
 SIGNAL_PREFIX = "SIG"
@@ -22,3 +24,8 @@ def label(ending: str, cause: str) -> str:
     """The ending word followed by the cause words when the ending is an interrupt that recorded one."""
     said = words(cause) if ending == "interrupted" else ""
     return f"{ending}: {said}" if said else ending
+
+
+def recorded(attrs: dict[str, Any]) -> tuple[str, str, str]:
+    """The error kind, error class and interrupt cause a root span recorded, each empty when absent."""
+    return (str(attrs.get("error.kind") or ""), str(attrs.get("error.class") or ""), str(attrs.get("interrupt.cause") or ""))

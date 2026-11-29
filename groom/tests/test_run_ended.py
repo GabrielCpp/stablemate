@@ -34,6 +34,32 @@ def test_a_runs_ending_reads_through_the_history_mapping_and_only_a_failure_is_f
     }
 
 
+@pytest.mark.parametrize(
+    ("cause", "label"),
+    [
+        ("ctrl-c", "interrupted: Ctrl-C"),
+        ("SIGTERM", "interrupted: killed (SIGTERM)"),
+        ("stop command", "interrupted: stop command"),
+        ("KeyboardInterrupt", "interrupted"),
+        ("", "interrupted"),
+    ],
+)
+def test_an_interrupted_runs_ending_label_says_what_stopped_it(cause, label):
+    tel = _ended("interrupted", "interrupt")
+    tel.interrupt_cause = cause
+    ended = projection.ended_of(tel)
+    assert ended is not None
+    assert (ended["ending"], ended["ending_label"]) == ("interrupted", label)
+
+
+def test_a_cause_does_not_reword_an_ending_that_is_not_an_interrupt():
+    tel = _ended("fail", "fatal")
+    tel.interrupt_cause = "ctrl-c"
+    ended = projection.ended_of(tel)
+    assert ended is not None
+    assert ended["ending_label"] == "failed"
+
+
 def test_a_run_that_is_running_or_continues_through_a_reload_has_no_ending():
     assert projection.ended_of(None) is None
     assert projection.ended_of(RunTelemetry(run_id="r1")) is None
@@ -70,6 +96,20 @@ def test_the_root_span_records_why_the_run_ended_and_a_newer_signal_forgets_it()
         cleared = (run.terminal, run.error_kind, run.error_class)
     assert recorded == ("fatal", "RunBudgetExceeded")
     assert cleared == ("", "", "")
+
+
+def test_the_root_span_records_what_interrupted_the_run_and_a_newer_signal_forgets_it():
+    now = time.time()
+    with _runs_are({}):
+        alerts.ingest_spans([_root("r8", "interrupted", now, **{"error.kind": "interrupt", "error.class": "KeyboardInterrupt", "interrupt.cause": "SIGTERM"})], now=now)
+        run = state.RUNS["r8"]
+        recorded = run.interrupt_cause
+        later = _root("r8", "", now + 60)
+        later["name"] = "agent_turn"
+        alerts.ingest_spans([later], now=now + 60)
+        cleared = run.interrupt_cause
+    assert recorded == "SIGTERM"
+    assert cleared == ""
 
 
 def test_a_written_summary_is_announced_to_every_tab():
