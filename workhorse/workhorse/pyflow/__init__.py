@@ -1,6 +1,7 @@
 """Workflows written as Python state machines."""
 from __future__ import annotations
 
+from workhorse.otel import cut_short
 from workhorse.pyflow.blueprint import Blueprint, NodeSpec
 from workhorse.pyflow.errors import (
     AgentTimeout,
@@ -40,6 +41,7 @@ __all__ = [
     "WorkflowDefinitionError",
     "WorkflowFailed",
     "WorkflowFrozenError",
+    "cut_short",
     "dry_run",
     "resolves_prompt",
     "state",

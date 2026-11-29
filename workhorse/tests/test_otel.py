@@ -409,6 +409,26 @@ def test_stamp_output_lands_on_the_open_node_span_before_it_closes():
     assert span.ended and span.attrs["workhorse.out.status"] == "pass"
 
 
+def test_cut_short_stamps_the_reason_on_the_innermost_open_node_span():
+    t, tracer, _, _ = _telemetry()
+    t.record_event(_event("outer", 1, "enter"))
+    t.record_event(_event("inner", 1, "enter"))
+    t.cut_short("ran out of time")
+    assert tracer.by_name("inner").attrs["workhorse.cut"] == "ran out of time"
+    assert "workhorse.cut" not in tracer.by_name("outer").attrs
+
+
+def test_cut_short_with_no_open_node_span_is_a_no_op():
+    t, tracer, _, _ = _telemetry()
+    t.cut_short("nothing open")
+    assert not any("workhorse.cut" in span.attrs for span in tracer.spans)
+
+
+def test_cut_short_is_exported_from_pyflow():
+    from workhorse import pyflow
+    assert pyflow.cut_short is otel.cut_short
+
+
 def test_stamp_output_goes_to_the_span_of_its_own_visit():
     t, tracer, _, _ = _telemetry()
     t.record_event(_event("outer", 1, "enter"))
