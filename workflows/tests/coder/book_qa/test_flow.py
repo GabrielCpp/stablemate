@@ -17,6 +17,7 @@ from _epics import epics_root
 from _books import SHARED_FILES, TODO_BOOK, import_shared, write_todo_book
 from _workspace import Workspace, cut_run_worktrees
 from ostler.book.index import cache_path
+from workhorse import otel
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
@@ -1999,6 +2000,14 @@ def test_the_two_direct_plays_share_one_limit(
     assert scripted.timeouts == [420, 120]
 
 
+class _Cuts(otel._NullTelemetry):
+    def __init__(self) -> None:
+        self.reasons: list[str] = []
+
+    def cut_short(self, reason: str) -> None:
+        self.reasons.append(reason)
+
+
 def test_a_direct_calls_play_cut_at_the_limit_after_green_journeys_is_owed_and_the_check_passes(
     lane: Path,
     book: Callable[..., _Book],
@@ -2007,10 +2016,15 @@ def test_a_direct_calls_play_cut_at_the_limit_after_green_journeys_is_owed_and_t
     drive_flow: Callable[..., Any],
 ) -> None:
     book(plans={"services.api": _direct()}, hangs=(2,))
-
-    result = drive_flow(_flow(), env(), _Agent(lane))
+    cuts = _Cuts()
+    previous = otel.install(otel.TelemetryHost(active=cuts))
+    try:
+        result = drive_flow(_flow(), env(), _Agent(lane))
+    finally:
+        otel.install(previous)
 
     assert result.status == "passed", result
+    assert cuts.reasons == ["the direct calls of api did not finish within 15 min"]
     assert "- owed: the direct calls did not finish within 15 min" in _plan_md()
     assert "- play exit: 0" in _plan_md()
 

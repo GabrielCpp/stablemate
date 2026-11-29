@@ -15,6 +15,7 @@ from ostler.book.index import cache_path
 from ostler.book.index import parse as parse_index
 from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
+from workhorse.pyflow import cut_short
 from workhorse_workflows.coder.book_qa.apps import ServiceApp, book_dir, book_modules, booked_services, service_app
 from workhorse_workflows.coder.book_qa.review import by_criterion, owed_claims
 from workhorse_workflows.coder.shared import commits, paths
@@ -737,6 +738,7 @@ def book_run(
             if play.exit_code != 0:
                 if direct and named_calls and journeys_green and play.timed_out:
                     logger.warning("the direct calls of %s did not finish within %d minutes after green journeys", service, limit_minutes)
+                    cut_short(f"the direct calls of {service} did not finish within {limit_minutes} min")
                     return BookPlay(
                         exit_code=0,
                         output=_tail("\n".join([*outputs, play.output])),
