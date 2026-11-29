@@ -8,4 +8,4 @@ The book follows the code. With `pr`, the run opens a worktree of the artifacts 
 
 The `turn_minutes` parameter, 180 by default, bounds every owner turn and every resolver turn of every lane. A turn still running at that mark is cut and its session is kept. The dev lane continues a first cut once on its own. Every other cut asks the operator, and the answer starts the turn again on the same session. A value that is not a whole number above zero is refused at launch.
 
-The `review_minutes` parameter, 20 by default, bounds the end review of a story the service books judged. A review still running at that mark is cut, and the lane asks the operator.
+The `review_minutes` parameter bounds the end review of a story to 20 minutes by default. Setting `review_minutes` to `0` removes that wall-clock limit at launch or on a live run through `control reload --param review_minutes=0`. The lane cuts a review that reaches its limit. The lane then asks the operator. The operator's answer resumes the cut review on the same session without the wall-clock limit.

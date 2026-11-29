@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
+import json
 import sys
 import sysconfig
 import tempfile
@@ -805,6 +806,143 @@ def test_the_environment_is_kept_while_the_working_tree_is_replaced():
     assert "probe_namespace" not in roots
     assert "workhorse" not in roots
     assert not {"sys", "json", "pathlib", "__main__"} & set(roots)
+
+
+def test_a_reload_with_params_updates_root_and_unfinished_subflow_checkpoints():
+    class SubFlow(Workflow):
+        review_minutes: int = 20
+
+        def review(self) -> Transition:
+            return Done(self.review_minutes)
+
+    class MainFlow(Workflow):
+        review_minutes: int = 20
+        story: str = "S-1"
+
+        def start(self) -> Transition:
+            return Done(self.review_minutes)
+
+    registry = _Registry("stub")
+    registry.add_flows(main=MainFlow, sub=SubFlow)
+    registry.entry = MainFlow
+
+    seen_minutes: list[int] = []
+
+    def fake_drive(wf: Any, env: Any, resume: Any = None) -> Any:
+        seen_minutes.append(wf.review_minutes)
+        if len(seen_minutes) == 1:
+            env.writer.write_state_checkpoint(
+                "start",
+                {},
+                inputs={"review_minutes": 20, "story": "S-1"},
+                flow="MainFlow",
+                ctx={},
+            )
+            active_sub = env.writer.run_dir / "book_qa" / "_flow"
+            active_sub.mkdir(parents=True)
+            (active_sub / ArtifactWriter.CHECKPOINT_FILE).write_text(
+                run_mod.PyflowCheckpoint(
+                    workflow="stub",
+                    run_id="t",
+                    flow="SubFlow",
+                    state="review",
+                    inputs={"review_minutes": 20},
+                ).model_dump_json(indent=2),
+                encoding="utf-8",
+            )
+            done_sub = env.writer.run_dir / "old_qa" / "_flow"
+            done_sub.mkdir(parents=True)
+            (done_sub / "run.json").write_text(
+                json.dumps(
+                    {
+                        "workflow": "stub",
+                        "run_id": "t",
+                        "started_at": "2026-01-01T00:00:00+00:00",
+                        "terminal": "terminal",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (done_sub / ArtifactWriter.CHECKPOINT_FILE).write_text(
+                run_mod.PyflowCheckpoint(
+                    workflow="stub",
+                    run_id="t",
+                    flow="SubFlow",
+                    state="review",
+                    inputs={"review_minutes": 20},
+                ).model_dump_json(indent=2),
+                encoding="utf-8",
+            )
+            raise reload.ReloadRequested(
+                "lift review lock", params={"review_minutes": 0}
+            )
+        return None
+
+    with tempfile.TemporaryDirectory() as tmp:
+        invocation = dataclasses.replace(_invocation(tmp), registry=registry)
+        with (
+            patch.object(run_mod, "drive", fake_drive),
+            patch.object(run_mod, "_reimport", lambda reg: (reg, ["stub"])),
+        ):
+            assert run_pyflow(invocation) == 0
+
+        run_dir = Path(tmp) / "runs" / "stub-t"
+        root_cp = run_mod.parse_checkpoint(
+            (run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text(encoding="utf-8")
+        )
+        active_cp = run_mod.parse_checkpoint(
+            (run_dir / "book_qa" / "_flow" / ArtifactWriter.CHECKPOINT_FILE).read_text(
+                encoding="utf-8"
+            )
+        )
+        done_cp = run_mod.parse_checkpoint(
+            (run_dir / "old_qa" / "_flow" / ArtifactWriter.CHECKPOINT_FILE).read_text(
+                encoding="utf-8"
+            )
+        )
+        assert seen_minutes == [20, 0]
+        assert root_cp.inputs == {"review_minutes": 0, "story": "S-1"}
+        assert active_cp.inputs == {"review_minutes": 0}
+        assert done_cp.inputs == {"review_minutes": 20}
+
+
+def test_a_core_reload_with_params_writes_checkpoint_before_re_exec():
+    class MainFlow(Workflow):
+        review_minutes: int = 20
+
+        def start(self) -> Transition:
+            return Done(None)
+
+    registry = _Registry("stub")
+    registry.add_flows(main=MainFlow)
+    registry.entry = MainFlow
+    inputs_at_exec: list[dict[str, Any]] = []
+
+    def fake_drive(wf: Any, env: Any, resume: Any = None) -> Any:
+        env.writer.write_state_checkpoint(
+            "start", {}, inputs={"review_minutes": 20}, flow="MainFlow", ctx={}
+        )
+        raise reload.ReloadRequested(
+            "lift review lock", core=True, params={"review_minutes": 0}
+        )
+
+    def fake_exec(name: str, run_dir: Path, *, cli: str = "", profile: str = "") -> int:
+        cp = run_mod.parse_checkpoint(
+            (run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text(encoding="utf-8")
+        )
+        inputs_at_exec.append(dict(cp.inputs))
+        return reload.RELOAD_EXIT_CODE
+
+    with tempfile.TemporaryDirectory() as tmp:
+        invocation = dataclasses.replace(_invocation(tmp), registry=registry)
+        with (
+            patch.object(run_mod, "drive", fake_drive),
+            patch.object(run_mod, "_reimport", lambda reg: (reg, ["stub"])),
+            patch.object(run_mod, "_exec_reload", fake_exec),
+        ):
+            assert run_pyflow(invocation) == reload.RELOAD_EXIT_CODE
+
+    assert inputs_at_exec == [{"review_minutes": 0}]
 
 
 if __name__ == "__main__":

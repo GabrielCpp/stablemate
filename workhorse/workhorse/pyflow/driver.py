@@ -221,6 +221,7 @@ def drive(
                 f"reload requested at the boundary before {spec.name}",
                 core=boundary.core,
                 cli=boundary.cli,
+                params=boundary.params,
             )
         env.log.info("[workhorse] state  → %s%s", spec.name, _because(why))
         env.resume_pending = resuming

@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from pydantic import NonNegativeInt
 import pytest
 
 from _fakes import fake_groom
@@ -18,6 +19,8 @@ from workhorse.artifacts import ArtifactWriter
 from workhorse.cli import control as control_cmd
 from workhorse.cli import main as cli_main
 from workhorse.pyflow.registry import Registry
+from workhorse.pyflow.transitions import Done
+from workhorse.pyflow.workflow import Workflow
 from workhorse.records import PyflowCheckpoint, RunRecord
 from workhorse._vendor.stablemate_core.clock import SYSTEM_CLOCK
 
@@ -435,6 +438,89 @@ def test_the_answer_flags_are_refused_on_every_other_verb(capsys) -> None:
 
         assert excinfo.value.code == 1
         assert "takes no --gate or --text" in capsys.readouterr().err
+
+
+def test_reload_forwards_parsed_params_over_the_socket() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        runs = Path(tmp) / "runs"
+        run_dir = _run_dir(runs)
+
+        with _listening(run_dir) as listener:
+            _control(
+                runs,
+                "reload",
+                "--run",
+                "t",
+                "--runs-dir",
+                str(runs),
+                "--param",
+                "review_minutes=0",
+                "--param",
+                "delivery=commit",
+            )
+
+        assert [r.params for r in listener.taken] == [
+            {"review_minutes": 0, "delivery": "commit"}
+        ]
+
+
+def test_reload_refuses_unknown_or_invalid_params_before_touching_the_socket(
+    capsys,
+) -> None:
+    class DemoFlow(Workflow):
+        review_minutes: NonNegativeInt = 20
+
+        def plan_story(self) -> Done:
+            return Done(None)
+
+    registry = Registry("demo")
+    registry.add_flows(Qa=DemoFlow)
+    registry.entry = DemoFlow
+
+    with tempfile.TemporaryDirectory() as tmp:
+        runs = Path(tmp) / "runs"
+        run_dir = _run_dir(runs)
+
+        with _listening(run_dir) as listener:
+            for bad in ("bogus=1", "review_minutes=-5", "stop=nope"):
+                if bad == "stop=nope":
+                    with pytest.raises(SystemExit) as excinfo:
+                        cli_main(
+                            [
+                                "control",
+                                "stop",
+                                "--run",
+                                "t",
+                                "--runs-dir",
+                                str(runs),
+                                "--param",
+                                "review_minutes=0",
+                            ],
+                            workflow="demo",
+                            registry=registry,
+                        )
+                    assert excinfo.value.code == 1
+                    assert "stop takes no --param" in capsys.readouterr().err
+                    continue
+                with pytest.raises(SystemExit) as excinfo:
+                    cli_main(
+                        [
+                            "control",
+                            "reload",
+                            "--run",
+                            "t",
+                            "--runs-dir",
+                            str(runs),
+                            "--param",
+                            bad,
+                        ],
+                        workflow="demo",
+                        registry=registry,
+                    )
+                assert excinfo.value.code == 1
+                assert "reload refused" in capsys.readouterr().err
+
+            assert listener.taken == []
 
 
 if __name__ == "__main__":

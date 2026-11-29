@@ -448,7 +448,10 @@ class AgentRunner:
         print(f"[{node_id}] ⟳ reload requested during {where}", flush=True)
         otel.turn_event("reload_wait_cut", node=node_id, wait=where)
         raise reload.ReloadRequested(
-            f"reload requested during {where}", core=cut.core, cli=cut.cli
+            f"reload requested during {where}",
+            core=cut.core,
+            cli=cut.cli,
+            params=cut.params,
         )
 
     def _invoke_and_parse(

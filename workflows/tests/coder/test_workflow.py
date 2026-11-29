@@ -854,6 +854,14 @@ def test_turn_minutes_must_be_a_positive_whole_number(value: Any) -> None:
         _instantiate(Coder, {"turn_minutes": value})
 
 
+def test_review_minutes_accepts_zero_to_lift_deadline_and_rejects_negative() -> None:
+    wf = _instantiate(Coder, {"review_minutes": 0})
+    assert wf.review_minutes == 0
+    for bad in (-1, 1.5, "abc"):
+        with pytest.raises(WorkflowFailed, match="review_minutes"):
+            _instantiate(Coder, {"review_minutes": bad})
+
+
 def test_both_flows_that_diff_the_worktree_are_told_what_was_already_dirty(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
