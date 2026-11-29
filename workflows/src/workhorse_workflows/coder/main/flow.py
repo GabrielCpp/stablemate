@@ -5,13 +5,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import NonNegativeInt, PositiveInt
 from workhorse import worklist as wl
-from workhorse.pyflow import (
-    Continue,
-    Done,
-    NodeNotRunError,
-    Workflow,
-    WorkflowFailed,
-)
+from workhorse.pyflow import Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
 from workhorse_workflows.coder.shared import causes, paths, roles, work
 from workhorse_workflows.coder.docs import Docs
 from workhorse_workflows.coder.fix import Fix
@@ -37,11 +31,7 @@ from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.main.nodes.pr import open_run_prs
 from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
-from workhorse_workflows.coder.shared.queue import (
-    ALL_EPICS,
-    begin_run,
-    resolve_launch,
-)
+from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, resolve_launch
 from workhorse_workflows.coder.shared.story_commit import (
     check_repos_clean,
     commit_book_delta,
@@ -70,6 +60,7 @@ class Coder(Workflow):
     operator_mode: Literal["auto", "human", "operator"] = "auto"
     target_env: Literal["local", "dev"] = "local"
     delivery: Literal["pr", "commit"] = "pr"
+    base_branch: str = ""
     book_play_minutes: int = 15
     review_minutes: NonNegativeInt = REVIEW_MINUTES
     turn_minutes: PositiveInt = TURN_MINUTES
@@ -107,7 +98,8 @@ class Coder(Workflow):
         if self.delivery == "commit":
             self.logger.info("commit delivery: every item commits on the current branch")
             return Continue(launch, self.route)
-        branch = self.call(cut_run_branch, self._run_name(launch))
+        kwargs = {"base_branch": self.base_branch} if self.base_branch else {}
+        branch = self.call(cut_run_branch, self._run_name(launch), **kwargs)
         self.logger.info("pr delivery: %s off %s", branch.branch, branch.base_branch)
         return Continue(branch, self.route)
 
@@ -361,6 +353,7 @@ class Coder(Workflow):
     def deliver(self) -> Continue | Done:
         """Open the run branch's PR in every repo it changed."""
         story = self._launched_story()
+        kwargs = {"stack_base": self.base_branch} if self.base_branch else {}
         prs = self.call(
             open_run_prs,
             self._branch(),
@@ -369,6 +362,7 @@ class Coder(Workflow):
             story.story_path if story else "",
             story.story_slug if story else "",
             work.delivered(self._worklist),
+            **kwargs,
         )
         if not prs.pr_urls:
             self.logger.info("no PR opened for %s — nothing to wait on", self._branch())

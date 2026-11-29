@@ -62,14 +62,23 @@ def active_branch(path: str | Path) -> str | None:
     return name or None
 
 
-def checkout(path: str | Path, branch: str, *, create: bool = False, reset: bool = False) -> bool:
-    """Check out ``branch``."""
+def checkout(
+    path: str | Path,
+    branch: str,
+    *,
+    create: bool = False,
+    reset: bool = False,
+    start_point: str = "",
+) -> bool:
+    """Check out ``branch``, optionally creating or resetting it at ``start_point``."""
     if reset:
         args = ["-B", branch]
     elif create:
         args = ["-b", branch]
     else:
         args = [branch]
+    if (create or reset) and start_point:
+        args.append(start_point)
     try:
         open_repo(path).git.checkout(*args)
         return True

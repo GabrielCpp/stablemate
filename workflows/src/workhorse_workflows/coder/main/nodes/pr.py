@@ -45,6 +45,7 @@ def open_run_prs(
     stories: list[str] | None = None,
     repo_dir: str = "",
     workspace: str = "",
+    stack_base: str = "",
 ) -> RunPrs:
     """Push the run branch and open its PR in the docs repo and in every code repo it changed."""
     if not branch:
@@ -54,11 +55,11 @@ def open_run_prs(
     docs_root = find_docs_root(repo_dir)
     repos = resolve_workspace(workspace, repo_dir)
     description = _run_description(docs_root, branch, epic, story_path, story_slug)
-    body = _pr_body(stories or [])
+    default_body = _pr_body(stories or [])
 
     pr_urls: list[str] = []
     outcomes: list[str] = []
-    for name, path, base in _targets(docs_root, base_branch, repos):
+    for name, path, base, stacked_on in _targets(docs_root, base_branch, repos, stack_base=stack_base):
         if not local_branch_exists(path, branch):
             logger.info("%s: no %s, nothing to PR", name, branch)
             outcomes.append("none")
@@ -81,6 +82,7 @@ def open_run_prs(
             outcomes.append("pr")
             continue
         title = commits.subject("feat", commits.scope(name), description)
+        body = _pr_body(stories or [], stacked_on=stacked_on) if stacked_on else default_body
         result, url = _push_and_pr(logger, path, branch, base, title, body, token)
         if result == "skipped":
             outcomes.append("failed")
@@ -89,7 +91,7 @@ def open_run_prs(
         if url:
             pr_urls.append(url)
 
-    _deliver_book(logger, repo_dir, branch, outcomes, description, body)
+    _deliver_book(logger, repo_dir, branch, outcomes, description, default_body)
     return RunPrs(status="opened" if pr_urls else "skipped", pr_urls=pr_urls)
 
 
@@ -135,18 +137,37 @@ def _book_pr(
     _push_and_pr(logger, book, branch, base, title, body, token)
 
 
-def _targets(docs_root: Path, base_branch: str, repos: dict) -> list[tuple[str, Path, str]]:
+def _has_branch_or_remote(repo_path: Path, branch: str) -> bool:
+    return local_branch_exists(repo_path, branch) or branch_exists(repo_path, f"origin/{branch}")
+
+
+def _targets(
+    docs_root: Path,
+    base_branch: str,
+    repos: dict,
+    *,
+    stack_base: str = "",
+) -> list[tuple[str, Path, str, str]]:
     """The docs repo against the run's base unless it is the artifacts repo, then each code repo against its own base."""
-    targets = []
+    requested = stack_base.strip()
+    targets: list[tuple[str, Path, str, str]] = []
     if not is_artifacts_repo(docs_root):
-        targets.append((docs_root.name, docs_root, base_branch))
+        trunk = _repo_base_branch(docs_root, docs_root.name, repos, fallback=base_branch)
+        if requested and _has_branch_or_remote(docs_root, requested):
+            targets.append((docs_root.name, docs_root, requested, requested if requested != trunk else ""))
+        else:
+            targets.append((docs_root.name, docs_root, base_branch, ""))
     seen = {docs_root.resolve()}
     for name, info in repos.items():
         path = Path(info.get("path", ""))
         if not (path / ".git").exists() or path.resolve() in seen:
             continue
         seen.add(path.resolve())
-        targets.append((name, path, _repo_base_branch(path, name, repos)))
+        trunk = _repo_base_branch(path, name, repos)
+        if requested and _has_branch_or_remote(path, requested):
+            targets.append((name, path, requested, requested if requested != trunk else ""))
+        else:
+            targets.append((name, path, trunk, ""))
     return targets
 
 
@@ -164,11 +185,13 @@ def _run_description(root: Path, branch: str, epic: str, story_path: str, story_
     return commits.describe(epic_of_branch(branch))
 
 
-def _pr_body(stories: list[str]) -> str:
-    """The PR description: the stories the run delivered, and that the PR waits for review."""
+def _pr_body(stories: list[str], *, stacked_on: str = "") -> str:
+    """The PR description: the stories the run delivered, any parent branch it stacks on, and that the PR waits for review."""
     parts = []
     if stories:
         parts.append("## Stories\n\n" + "\n".join(f"- `{story}`" for story in stories))
+    if stacked_on:
+        parts.append(f"Stacked on `{stacked_on}`.")
     parts.append(
         "---\n*Opened by the coder workflow. It waits for CI to pass and leaves the merge "
         "to a reviewer.*"

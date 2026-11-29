@@ -81,3 +81,24 @@ def test_changed_files_on_trunk_leaves_out_other_work(repo: Path, commit_story: 
     commit_story(repo, {"web/b.ts": "b\n"}, "acme-2")
 
     assert changed_files(LOGGER, str(repo), "", "acme-1").paths == ["api/a.go"]
+
+
+def test_on_a_stacked_branch_the_change_excludes_ancestor_story_commits(
+    repo: Path, commit_story: Commit, git: Git
+) -> None:
+    git(repo, "checkout", "-q", "-b", "feat/acme-1")
+    commit_story(repo, {"api/parent.go": "p\n"}, "acme-1")
+    parent_tip = git(repo, "rev-parse", "HEAD").stdout.strip()
+    git(repo, "checkout", "-q", "-b", "feat/acme-2")
+
+    untouched = story_change(repo, ("acme-2",))
+    assert untouched.base == parent_tip
+    assert untouched.files == ()
+    assert changed_files(LOGGER, str(repo), "", "acme-2").paths == []
+
+    commit_story(repo, {"api/child.go": "c\n"}, "acme-2")
+    after = story_change(repo, ("acme-2",))
+    assert after.base == parent_tip
+    assert after.files == ("api/child.go",)
+    assert after.whole
+

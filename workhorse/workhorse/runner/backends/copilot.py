@@ -16,13 +16,20 @@ from workhorse.runner.backends.turn import TurnState, read_session_id
 
 
 def _on_event(event, state: TurnState, node_id):
-    """Copilot `-p --output-format json`: assistant.message.data.content → answer text (last non-empty wins); result → sessionId + exitCode."""
+    """Copilot `-p --output-format json`: session.start/resume → sessionId; assistant.message.data.content → answer text (clearing stale tool preambles when a terminal message is empty); result → sessionId + exitCode."""
     etype = event.get("type") or ""
-    if etype == "assistant.message":
-        content = (event.get("data") or {}).get("content") or ""
+    if etype in ("session.start", "session.resume"):
+        sid = (event.get("data") or {}).get("sessionId")
+        if sid:
+            state.session_id = sid
+    elif etype == "assistant.message":
+        data = event.get("data") or {}
+        content = data.get("content") or ""
         if content:
             state.result_text = content
             print(f"[{node_id}] {content.strip()[:500]}", flush=True)
+        elif not data.get("toolRequests"):
+            state.result_text = ""
     elif etype == "result":
         if event.get("sessionId"):
             state.session_id = event["sessionId"]
@@ -86,13 +93,18 @@ def session_usage(path: Path, skip_lines: int = 0) -> _usage.TurnUsage:
 
 
 def _with_session_usage(
-    on_event: Callable[..., None], home: str | None, baseline: int
+    on_event: Callable[..., None],
+    home: str | None,
+    baseline: int,
+    merged: list[bool] | None = None,
 ) -> Callable[..., None]:
     """``on_event``, adding this turn's usage from the session log once the ``result`` event names the session."""
 
     def handle(event, state: TurnState, node_id):
         on_event(event, state, node_id)
         if event.get("type") == "result" and state.session_id:
+            if merged is not None:
+                merged[0] = True
             path = _events_file(state.session_id, home)
             state.usage = state.usage.merge(session_usage(path, baseline))
 
@@ -130,6 +142,9 @@ class CopilotTranscript(acp.DiffTrackingMapper):
     def updates(self, event: dict[str, Any]) -> list[acp.MappedUpdate]:
         etype = event.get("type")
         data = event.get("data") or {}
+        if etype in ("session.start", "session.resume"):
+            self.session_id = data.get("sessionId") or self.session_id
+            return []
         if etype == "result":
             self.session_id = event.get("sessionId") or self.session_id
             return []
@@ -199,4 +214,17 @@ class CopilotBackend(JsonlBackend):
         home = self.harness_env().get("COPILOT_HOME") or os.environ.get("COPILOT_HOME")
         sid = read_session_id(turn.session_id_path)
         baseline = len(_event_lines(_events_file(sid, home))) if sid else 0
-        return self.execute_argv(turn, command, _with_session_usage(_on_event, home, baseline))
+        merged = [False]
+
+        def ensure_usage(state: TurnState) -> None:
+            if not merged[0] and state.session_id:
+                merged[0] = True
+                path = _events_file(state.session_id, home)
+                state.usage = state.usage.merge(session_usage(path, baseline))
+
+        return self.execute_argv(
+            turn,
+            command,
+            _with_session_usage(_on_event, home, baseline, merged),
+            after_stream=ensure_usage,
+        )

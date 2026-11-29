@@ -49,6 +49,8 @@ _TRANSIENT_MARKERS = (
     "socket hang up",
     "mid-response",
     "response above may be incomplete",
+    "returned an empty response",
+    "produced no answer",
     "failed to execute statement",
     "failed query:",
 )

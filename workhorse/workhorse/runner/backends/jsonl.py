@@ -120,6 +120,8 @@ class JsonlBackend(AgentBackend):
         turn: TurnRequest,
         command: Callable[[str, Path | None, str | None], list[str]],
         on_event: OnEvent,
+        *,
+        after_stream: Callable[[TurnState], None] | None = None,
     ) -> str:
         """Run a turn of a CLI that takes its prompt as an argument and runs without a confined box.
 
@@ -138,4 +140,6 @@ class JsonlBackend(AgentBackend):
             resilience=turn.resilience, cwd=turn.cwd,
             env_extra=self.harness_env(),
         )
+        if after_stream is not None:
+            after_stream(state)
         return finalize_turn(self.name, turn.node_id, state, turn.session_id_path, turn.timeout)

@@ -340,3 +340,42 @@ def test_a_lone_repository_run_that_fails_keeps_both_worktrees(world, tmp_path, 
     assert len(record["worktrees"]) == 2
     assert {e["outcome"]["action"] for e in record["worktrees"]} == {"kept"}
     assert all(Path(e["path"]).is_dir() for e in record["worktrees"])
+
+
+class ObserveFiles(Workflow):
+    """Record which workspace trees carry ``parent.txt`` when ``--worktree-base`` stacks on a parent branch."""
+
+    repo_dir: str = ""
+    workspace: str = ""
+
+    def start(self) -> Transition:
+        SEEN["has_parent"] = {
+            name: (core_config.checkout_on(Path(repo), BRANCH) / "parent.txt").is_file()
+            for name, repo in SEEN["repos"].items()
+        }
+        return Done(None)
+
+
+REGISTRY.add_flows(observe_files=ObserveFiles)
+
+
+def test_worktree_base_stacks_every_workspace_member_that_holds_the_ref(world):
+    for member in (world.api, world.web):
+        _git(member, "checkout", "-q", "-b", "feat/parent")
+        (member / "parent.txt").write_text("from parent\n")
+        _git(member, "add", "parent.txt")
+        _git(member, "commit", "-q", "-m", "parent work")
+        _git(member, "checkout", "-q", "main")
+
+    code = world.go(
+        {"repo_dir": str(world.api)},
+        flow="observe_files",
+        worktree_base="feat/parent",
+    )
+
+    assert code == 0
+    assert SEEN["has_parent"] == {"api": True, "web": True, "artifacts": False}
+    record = world.record()
+    bases = {e["name"]: e["base"] for e in record["worktrees"]}
+    assert bases == {"api": "feat/parent", "web": "feat/parent", "artifacts": "main"}
+
