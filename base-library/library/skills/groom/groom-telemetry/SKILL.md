@@ -54,7 +54,7 @@ Corollary: an empty `spans` result for a live run is not a broken exporter.
 |---|---|
 | Where is every live run right now? | `groom status` |
 | Is it wedged or just slow? | `groom status` — read the idle column, below |
-| What was alive recently (alive + dead, ordered by recency)? | `groom recent [-n N] [--workflow NAME] [--json]` |
+| What was alive recently, and how did each run end (alive + dead, ordered by recency)? | `groom recent [-n N] [--workflow NAME] [--ending ENDING] [--json]` |
 | What was it *doing* on the way here? | `groom logs --run RUN` |
 | What did this run cost, and where? | `groom cost --run RUN` |
 | What would it have cost (unpriced harness)? | `groom prices --reprice`, then `cost`'s `est$` |
@@ -108,6 +108,7 @@ groom recent                          # top 10, default liveness threshold = 180
 groom recent -n 20                    # more
 groom recent --workflow coder         # one workflow
 groom recent --alive-since-s 600      # widen "alive" for a slow node visit
+groom recent --ending interrupted     # one ending: success, gave-up, failed, interrupted, crashed, none
 groom recent --json                   # machine-readable
 ```
 

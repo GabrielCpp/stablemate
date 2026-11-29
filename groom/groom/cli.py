@@ -10,6 +10,7 @@ from typing import Any
 
 from groom.attention import DEFAULT_EVENTS
 from groom.cli_archive import format_bytes, archive_ls, archive_now, archive_show, archive_status
+from groom.cli_recent import recent
 from groom.wait import event_names, feed, wait
 from workhorse._vendor.stablemate_core.config import ConfigError
 
@@ -172,74 +173,6 @@ def _format_logs(rows: list[dict]) -> str:
             f"{stamp} {row['severity']:<7}{node} [{row['logger']}] {row['body']}"
         )
     return "\n".join(lines)
-
-
-def recent(
-    limit: int = 10,
-    workflow: str = "",
-    alive_since_s: float | None = None,
-    as_json: bool = False,
-) -> None:
-    """Print the most recent runs the database has telemetry for, alive or dead."""
-    import datetime as _dt
-    import json as _json
-    import time
-
-    from groom import projection, store
-    from groom.models import RunTelemetry
-
-    rows = store.recent_runs(limit=limit, workflow=workflow)
-
-    cutoff = float(alive_since_s) if alive_since_s is not None else projection.LIVE_AFTER_S
-    now = time.time()
-
-    def is_alive(row: store.RecentRun) -> bool:
-        tel = RunTelemetry(
-            run_id=row.run_id,
-            last_telemetry_ts=row.max_ts,
-            terminal="ended" if row.ended else "",
-        )
-        return projection.is_live(tel, now, within=cutoff)
-
-    if as_json:
-        out = []
-        for row in rows:
-            alive = is_alive(row)
-            out.append(
-                {
-                    "run": row.run_id,
-                    "workflow": row.workflow,
-                    "last_seen": row.max_ts,
-                    "alive": alive,
-                    "spans": row.spans,
-                }
-            )
-        print(_json.dumps(out, indent=2))
-        return
-
-    if not rows:
-        print(
-            f"no runs found in {store.db_path()}."
-            + (f" (workflow filter: {workflow!r})" if workflow else "")
-        )
-        return
-
-    header = f"{'run':<34} {'workflow':<20} {'lifecycle':<10} {'last':<17} {'spans':>7}"
-    lines = [header, "-" * len(header)]
-    for row in rows:
-        last_ts = (
-            _dt.datetime.fromtimestamp(row.max_ts).strftime("%Y-%m-%d %H:%M")
-            if row.max_ts
-            else "-"
-        )
-        alive = is_alive(row)
-        marker = "alive" if alive else "dead "
-        lines.append(
-            f"{str(row.run_id)[:34]:<34} {str(row.workflow or '-')[:20]:<20}"
-            f" {marker:<10} {last_ts:<17} {row.spans:>7}"
-        )
-    print("\n".join(lines))
-    print(f"\n{len(rows)} run(s); liveness threshold = {cutoff:g}s without telemetry.")
 
 
 def logs(
@@ -1060,6 +993,11 @@ def _main(argv: list[str] | None) -> None:
         help="Liveness threshold in seconds (default: ${GROOM_LIVE_AFTER_S} or 180).",
     )
     recent_parser.add_argument(
+        "--ending",
+        default="",
+        help="Limit to runs that ended this way: success, gave-up, failed, interrupted, crashed or none.",
+    )
+    recent_parser.add_argument(
         "--json", action="store_true", dest="as_json", help="Machine-readable output."
     )
 
@@ -1391,6 +1329,7 @@ def _main(argv: list[str] | None) -> None:
             workflow=args.workflow,
             alive_since_s=args.alive_since_s,
             as_json=args.as_json,
+            ending=args.ending,
         )
     elif args.command == "profile":
         profile(run=args.run, as_json=args.as_json)
