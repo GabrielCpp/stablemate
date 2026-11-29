@@ -41,7 +41,7 @@ def test_an_absolute_artifacts_dir_outside_the_stage_becomes_the_stages_sibling(
 
 
 def test_an_absolute_artifacts_dir_that_holds_the_stage_is_replaced(tmp_path: Path) -> None:
-    base = write_base(tmp_path, f'artifacts_dir = "{tmp_path}"\n')
+    base = write_base(tmp_path, f'artifacts_dir = "{tmp_path.as_posix()}"\n')
     stage = tmp_path / "round" / "stage"
 
     dest = homeconfig.materialize(base, {}, tmp_path / "config.toml", stage=stage)
@@ -60,16 +60,16 @@ def test_a_missing_artifacts_dir_becomes_the_stages_sibling(tmp_path: Path) -> N
 
 def test_an_absolute_artifacts_dir_inside_the_stage_is_kept(tmp_path: Path) -> None:
     stage = tmp_path / "stage"
-    base = write_base(tmp_path, f'artifacts_dir = "{stage}/books"\n')
+    base = write_base(tmp_path, f'artifacts_dir = "{stage.as_posix()}/books"\n')
 
     dest = homeconfig.materialize(base, {"other": 1}, tmp_path / "config.toml", stage=stage)
 
-    assert homeconfig.load(dest)["artifacts_dir"] == f"{stage}/books"
+    assert homeconfig.load(dest)["artifacts_dir"] == f"{stage.as_posix()}/books"
 
 
 def test_a_base_with_no_override_and_nothing_to_rewrite_is_copied_byte_for_byte(tmp_path: Path) -> None:
     stage = tmp_path / "stage"
-    base = write_base(tmp_path, f'# kept\nartifacts_dir   =   "{stage}/books"\n')
+    base = write_base(tmp_path, f'# kept\nartifacts_dir   =   "{stage.as_posix()}/books"\n')
 
     dest = homeconfig.materialize(base, {}, tmp_path / "config.toml", stage=stage)
 

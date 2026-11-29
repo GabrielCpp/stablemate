@@ -53,7 +53,7 @@ def test_the_milestone_finds_its_product_when_the_round_sits_inside_the_operator
 ) -> None:
     run = fake_run(tmp_path)
     base = tmp_path / "home-config.toml"
-    base.write_text(f'artifacts_dir = "{tmp_path}"\n', encoding="utf-8")
+    base.write_text(f'artifacts_dir = "{tmp_path.as_posix()}"\n', encoding="utf-8")
     run.config = homeconfig.materialize(base, {}, tmp_path / "config.toml", stage=run.stage)
     monkeypatch.setenv(core_config.ARTIFACTS_DIR_ENV, str(tmp_path))
     (run.stage / "docs").mkdir()

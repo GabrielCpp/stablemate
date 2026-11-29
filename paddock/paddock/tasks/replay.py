@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from paddock import fs
 from paddock.tasks import forensics as fx
 from paddock.tasks import stablemate as sm
 from paddock.tasks import tree
@@ -172,7 +173,7 @@ def clear_qa_outputs(spec: Path) -> None:
     for name in QA_OUTPUTS:
         target = spec / name
         if target.is_dir():
-            shutil.rmtree(target)
+            fs.remove_tree(target)
         elif target.exists():
             target.unlink()
 
@@ -379,7 +380,7 @@ def run_round(run: Run, fixture: Fixture) -> None:
                 "run_id": run_id, "story": pin.story, "flow": flow,
                 "commit": commits[""] if not member_names else commits,
                 "rc": result.returncode,
-                "witness": str(witness.relative_to(run.stage)),
+                "witness": witness.relative_to(run.stage).as_posix(),
                 "timing": fx.timing_of(run_id, wall, since),
                 "laps": fx.laps_of(run_id, since),
             })

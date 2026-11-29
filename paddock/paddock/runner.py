@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from paddock import homeconfig, locks, manifest, names, paths, project as project_mod, reap
+from paddock import fs, homeconfig, locks, manifest, names, paths, project as project_mod, reap
 from paddock.errors import RoundInterrupted, RunError
 from paddock.loader import Benchmark
 from paddock.names import RunName
@@ -160,7 +160,7 @@ class Run:
         """A fresh empty directory under `scratch/` — a per-trial tree, a temp checkout."""
         directory = self.scratch / name
         if directory.exists():
-            shutil.rmtree(directory)
+            fs.remove_tree(directory)
         directory.mkdir(parents=True)
         return directory
 
@@ -211,14 +211,14 @@ class Run:
         return _Echo(log, name) if self.echo else nullcontext()
 
     def read_json(self, path: Path) -> dict:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(fs.read_text(path))
 
     def write_json(self, path: Path, data: object) -> Path:
         """Write *data* to *path* as JSON, atomically."""
         path.parent.mkdir(parents=True, exist_ok=True)
         staged = path.with_name(f"{path.name}.{os.getpid()}.writing")
         staged.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        os.replace(staged, path)
+        fs.replace(staged, path)
         return path
 
 

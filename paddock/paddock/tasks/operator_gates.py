@@ -61,7 +61,7 @@ def watch_operator_gates(run: Run, stop: threading.Event) -> None:
     while not stop.wait(GATE_POLL_S):
         awaiting = set()
         for path in (p for repo in run.repos.values() for p in parked_gates(repo)):
-            gate = str(path.relative_to(run.stage))
+            gate = path.relative_to(run.stage).as_posix()
             awaiting.add(gate)
             if gate in parked:
                 continue

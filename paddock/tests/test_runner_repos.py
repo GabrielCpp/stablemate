@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
+import sys
 from pathlib import Path
 
 import pytest
 from smoke import git
 from test_runner import MakeBenchmark, run, smoke
 
-from paddock import names
+from paddock import fs, names
 from paddock.loader import Benchmark
 from paddock.names import RunName
 from paddock.runner import Run, RunError, execute
@@ -30,7 +30,7 @@ def add_repo(parent: Path, name: str) -> Path:
 def make_folder_of_repos(benchmark: Benchmark) -> tuple[Path, Path]:
     for entry in benchmark.data.iterdir():
         if entry.is_dir():
-            shutil.rmtree(entry)
+            fs.remove_tree(entry)
         else:
             entry.unlink()
     return add_repo(benchmark.data, "api"), add_repo(benchmark.data, "web")
@@ -144,7 +144,7 @@ def test_cli_without_a_cwd_on_a_folder_of_repos_raises(
     make_folder_of_repos(benchmark)
     handle = bare_run(benchmark, tmp_path / "ws")
     with pytest.raises(RunError, match="several repos"):
-        handle.cli("true")
+        handle.cli(sys.executable, "-c", "pass")
 
 
 def test_cli_in_one_repo_of_a_folder_of_repos_works(
@@ -155,7 +155,7 @@ def test_cli_in_one_repo_of_a_folder_of_repos_works(
     handle = bare_run(benchmark, tmp_path / "ws")
     handle.stage.mkdir(parents=True)
     (handle.stage / "api").mkdir()
-    assert handle.cli("true", cwd=handle.repos["api"]).ok
+    assert handle.cli(sys.executable, "-c", "pass", cwd=handle.repos["api"]).ok
 
 
 def test_data_commit_reads_a_repository_and_a_folder_of_repositories(tmp_path: Path) -> None:

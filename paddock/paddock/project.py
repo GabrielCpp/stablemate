@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+from paddock import fs
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +83,7 @@ def pin(
         )
 
     dest = work / "project"
-    shutil.rmtree(dest, ignore_errors=True)
+    fs.remove_tree(dest, ignore_errors=True)
     dest.parent.mkdir(parents=True, exist_ok=True)
     unpinned = Project(
         path=source, source=source, head=sha, pinned=False, dirty=dirty, remote_refs=refs
@@ -100,7 +101,7 @@ def pin(
                 "deleting the clone rather than leaving a round a route to the network",
                 remote, source,
             )
-            shutil.rmtree(dest, ignore_errors=True)
+            fs.remove_tree(dest, ignore_errors=True)
             return unpinned
     checked_out = _git("checkout", "--detach", sha, cwd=dest)
     if checked_out.returncode != 0:
@@ -108,13 +109,13 @@ def pin(
             "could not check %s out at %s (%s) — running unpinned",
             source, sha[:12], checked_out.stderr.strip(),
         )
-        shutil.rmtree(dest, ignore_errors=True)
+        fs.remove_tree(dest, ignore_errors=True)
         return unpinned
     if at is not None:
         _drop_history_past(dest, sha)
     pin_refs = _pairs(_git(*_REF_FORMAT, cwd=dest))
     stash = stashed_git_dir(dest)
-    shutil.rmtree(stash, ignore_errors=True)
+    fs.remove_tree(stash, ignore_errors=True)
     (dest / ".git").rename(stash)
     (dest / ".git").write_text(FENCE_GITFILE, encoding="utf-8")
     if dirty:
@@ -245,8 +246,8 @@ def release(project: Project | None) -> None:
     """Delete a pinned clone, and never let that failure end a run."""
     if project is None or not project.pinned:
         return
-    shutil.rmtree(project.path, ignore_errors=True)
+    fs.remove_tree(project.path, ignore_errors=True)
     if project.git_dir is not None:
-        shutil.rmtree(project.git_dir, ignore_errors=True)
+        fs.remove_tree(project.git_dir, ignore_errors=True)
     if project.path.exists():
         logger.warning("could not delete the pinned clone at %s", project.path)

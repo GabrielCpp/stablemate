@@ -21,7 +21,7 @@ from paddock.tasks import stablemate as sm
 def test_uv_run_names_the_member_environment() -> None:
     """The prefix must carry `--package`, or the tool comes off `$PATH` — the live tree."""
     assert sm.uv_run(Path("/x/checkout"), "workhorse-workflows") == [
-        "uv", "run", "--project", "/x/checkout", "--package", "workhorse-workflows",
+        "uv", "run", "--project", str(Path("/x/checkout")), "--package", "workhorse-workflows",
     ]
 
 
@@ -43,7 +43,7 @@ def test_pin_config_writes_the_pinned_checkout_as_stablemate_dir(
     sm.pin_config(run)
 
     text = sm.effective(run).read_text(encoding="utf-8")
-    assert f'stablemate_dir = "{worktree}"' in text
+    assert tomllib.loads(text)["stablemate_dir"] == str(worktree)
     assert "/live/tree" not in text
     assert 'library_dir = "/lib"' in text
 

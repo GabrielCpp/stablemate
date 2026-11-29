@@ -13,7 +13,7 @@ from pathlib import Path
 import tomli_w
 import yaml
 
-from paddock import CommandResult, Run, project
+from paddock import CommandResult, Run, fs, project
 from paddock._vendor.stablemate_core import config as core_config
 
 
@@ -188,7 +188,7 @@ def _front_matter(path: Path) -> dict[str, object]:
 
 def _stage(source: Path, target: Path) -> None:
     if target.is_dir():
-        shutil.rmtree(target)
+        fs.remove_tree(target)
     elif target.exists():
         target.unlink()
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -213,10 +213,10 @@ def upgrade_layout(repo: Path) -> None:
         staged.mkdir(parents=True, exist_ok=True)
         for entry in sorted(specs.iterdir()):
             _stage(entry, staged / entry.name)
-        shutil.rmtree(specs)
+        fs.remove_tree(specs)
     if epics.is_dir():
         for epic in sorted(epics.iterdir()):
             _stage(epic, trial_artifacts(repo) / "epics" / epic.name)
-        shutil.rmtree(epics)
+        fs.remove_tree(epics)
         if (repo / ".git").exists():
             _ = git("rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", "docs/epics", cwd=repo)

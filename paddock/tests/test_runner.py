@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import tomllib
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from paddock.registry import Task
 from paddock._vendor.stablemate_core.config import ARTIFACTS_DIR_ENV, CONFIG_PATH_ENV
 from paddock.runner import RoundInterrupted, Run, RunError, RunResult, execute, resume
 
-from smoke import INTERRUPTIBLE_TASKS, SMOKE_TASKS, git
+from smoke import HELLO, INTERRUPTIBLE_TASKS, SMOKE_TASKS, git
 
 MakeBenchmark = Callable[..., Benchmark]
 
@@ -82,7 +83,7 @@ def test_the_data_commit_is_recorded_in_the_ledger(
     assert ledger["stablemate"] == git(repo, "rev-parse", "HEAD")
     assert ledger["name"] == str(result.name)
     assert [step["name"] for step in ledger["steps"]] == ["touch"]
-    assert ledger["steps"][0]["commands"] == [["/bin/sh", "-c", "echo hello"]]
+    assert ledger["steps"][0]["commands"] == [[sys.executable, "-c", "print('hello')"]]
 
 
 def test_the_stage_is_the_data_at_head_with_no_remote(
@@ -129,7 +130,7 @@ def test_a_step_gets_the_merged_config_and_nothing_from_the_command_line(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     body = SMOKE_TASKS.replace(
-        '    run.cli("/bin/sh", "-c", "echo hello", check=True)\n',
+        HELLO,
         '    assert not hasattr(run, "params")\n'
         '    assert not hasattr(run, "param")\n'
         '    (run.artifacts / "config-path.txt").write_text(str(run.config), encoding="utf-8")\n',
@@ -150,7 +151,7 @@ def test_a_step_and_the_score_see_the_runs_config_and_no_operator_artifacts(
     )
     body = (
         SMOKE_TASKS.replace(
-            '    run.cli("/bin/sh", "-c", "echo hello", check=True)\n',
+            HELLO,
             '    (run.artifacts / "env.txt").write_text(seen(), encoding="utf-8")\n',
         )
         .replace("def grade(run):\n", 'def grade(run):\n    (run.artifacts / "env.txt").write_text(seen(), encoding="utf-8")\n')
@@ -172,7 +173,7 @@ def test_scratch_and_artifacts_stay_out_of_the_stage(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     body = SMOKE_TASKS.replace(
-        '    run.cli("/bin/sh", "-c", "echo hello", check=True)\n',
+        HELLO,
         '    (run.workdir("trial-1") / "scratch-only.txt").write_text("no", encoding="utf-8")\n'
         '    (run.artifacts / "kept.txt").write_text("yes", encoding="utf-8")\n',
     )
@@ -245,7 +246,7 @@ def test_a_failed_step_is_a_caveat_in_the_ledger(
 def test_a_nonzero_command_with_check_fails_its_step(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
-    body = SMOKE_TASKS.replace('"echo hello"', '"exit 3"')
+    body = SMOKE_TASKS.replace('"print(\'hello\')"', '"raise SystemExit(3)"')
     result = run(make_benchmark, root, repo, body)
     assert result.outcomes[0].status == "failed"
     assert "exited 3" in result.outcomes[0].error
@@ -279,7 +280,7 @@ def test_a_command_is_teed_to_stderr_while_it_runs(
     make_benchmark: MakeBenchmark, root: Path, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     run(make_benchmark, root, repo)
-    assert "00-sh| hello" in capsys.readouterr().err
+    assert f"00-{Path(sys.executable).name}| hello" in capsys.readouterr().err
 
 
 def test_quiet_suppresses_the_tee_without_touching_the_log(
@@ -287,7 +288,7 @@ def test_quiet_suppresses_the_tee_without_touching_the_log(
 ) -> None:
     result = run(make_benchmark, root, repo, echo=False)
     assert "hello" not in capsys.readouterr().err
-    log = result.workspace / "artifacts" / "touch" / "00-sh.log"
+    log = result.workspace / "artifacts" / "touch" / f"00-{Path(sys.executable).name}.log"
     assert "hello" in log.read_text(encoding="utf-8")
 
 
@@ -325,7 +326,7 @@ def test_a_json_file_is_never_readable_half_written(
     def poll() -> None:
         while not stop.is_set():
             try:
-                json.loads(path.read_text(encoding="utf-8"))
+                handle.read_json(path)
             except Exception as err:  # noqa: BLE001 - the failure is the assertion
                 torn.append(err)
                 return
@@ -377,8 +378,8 @@ def test_a_commands_environment_names_the_merged_config(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     body = SMOKE_TASKS.replace(
-        '    run.cli("/bin/sh", "-c", "echo hello", check=True)\n',
-        '    run.cli("/bin/sh", "-c", "echo $STABLEMATE_CONFIG > seen.txt", check=True)\n',
+        HELLO,
+        '    run.cli(sys.executable, "-c", "import os, pathlib; pathlib.Path(\'seen.txt\').write_text(os.environ[\'STABLEMATE_CONFIG\'])", check=True)\n',
     )
     result = run(make_benchmark, root, repo, body)
     seen = (result.stage / "seen.txt").read_text(encoding="utf-8").strip()
@@ -391,7 +392,7 @@ def test_a_step_reads_the_tasks_inputs_and_the_benchmark(
     body = SMOKE_TASKS.replace(
         'task(name="smoke")', 'task(name="smoke", inputs={"budget": 2.5, "only": ["a", "b"]})'
     ).replace(
-        '    run.cli("/bin/sh", "-c", "echo hello", check=True)\n',
+        HELLO,
         '    assert run.inputs["budget"] == 2.5\n'
         '    assert run.inputs["only"] == ["a", "b"]\n'
         '    assert run.benchmark.name == "smoke"\n'
@@ -406,11 +407,11 @@ def test_the_operators_artifacts_dir_stays_out_of_a_run(
 ) -> None:
     monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", "/operator/artifacts")
     body = SMOKE_TASKS.replace(
-        '    run.cli("/bin/sh", "-c", "echo hello", check=True)\n',
+        HELLO,
         '    import os\n'
         '    seen = [os.environ.get(name, "absent") for name in ("STABLEMATE_ARTIFACTS_DIR",)]\n'
         '    (run.repo / "in-process.txt").write_text(" ".join(seen), encoding="utf-8")\n'
-        '    run.cli("/bin/sh", "-c", "echo ${STABLEMATE_ARTIFACTS_DIR-absent} > child.txt", check=True)\n',
+        '    run.cli(sys.executable, "-c", "import os, pathlib; pathlib.Path(\'child.txt\').write_text(os.environ.get(\'STABLEMATE_ARTIFACTS_DIR\', \'absent\'))", check=True)\n',
     )
     result = run(make_benchmark, root, repo, body)
     assert (result.stage / "in-process.txt").read_text(encoding="utf-8") == "absent"

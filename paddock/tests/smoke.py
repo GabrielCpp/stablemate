@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+HELLO = '    run.cli(sys.executable, "-c", "print(\'hello\')", check=True)\n'
+
 BASE_CONFIG = """library_dir = "/nowhere"
 default_cli = "claude"
 
@@ -14,6 +16,8 @@ model = "base-model"
 """
 
 SMOKE_TASKS = '''"""A task that writes a file, and scores it."""
+import sys
+
 from paddock import Score, score, step, task
 
 task(name="smoke")
@@ -21,7 +25,7 @@ task(name="smoke")
 @step()
 def touch(run):
     (run.repo / "made-by-the-step.txt").write_text("yes", encoding="utf-8")
-    run.cli("/bin/sh", "-c", "echo hello", check=True)
+    run.cli(sys.executable, "-c", "print('hello')", check=True)
 
 @score()
 def grade(run):

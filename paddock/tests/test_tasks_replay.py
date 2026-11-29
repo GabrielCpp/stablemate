@@ -145,6 +145,6 @@ def test_the_flow_launch_of_a_folder_carries_the_workspace_and_a_config_into_the
     assert argv[argv.index("workhorse-coder") + 2] == "dev"
     assert argv[argv.index("--workspace") + 1] == "desk"
     config = Path(argv[argv.index("--config") + 1])
-    assert str(tree_root / "web-app") in config.read_text(encoding="utf-8")
+    assert str(tree_root / "web-app") in config.read_text(encoding="utf-8").replace("\\\\", "\\")
     assert kwargs["cwd"] == tree_root / DOCS
     assert kwargs["env"]["AGENT_REPO_DIR"] == str(tree_root / DOCS)

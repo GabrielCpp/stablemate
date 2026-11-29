@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
-from paddock import project as project_mod
+from paddock import fs, project as project_mod
 
-from smoke import SMOKE_TASKS
+from smoke import HELLO, SMOKE_TASKS
 from test_runner import MakeBenchmark, run
 
 
@@ -97,7 +96,7 @@ def test_a_run_drives_the_pinned_tree_and_records_it(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     body = SMOKE_TASKS.replace(
-        '    run.cli("/bin/sh", "-c", "echo hello", check=True)\n',
+        HELLO,
         '    (run.artifacts / "driven.txt").write_text(str(run.project), encoding="utf-8")\n',
     )
     result = run(make_benchmark, root, repo, body)
@@ -297,7 +296,7 @@ def test_a_stash_that_is_gone_is_reported_rather_than_read_as_clean(
 ) -> None:
     pinned = project_mod.pin(repo, work=tmp_path / "work")
     assert pinned is not None and pinned.git_dir is not None
-    shutil.rmtree(pinned.git_dir)
+    fs.remove_tree(pinned.git_dir)
 
     caveats = project_mod.escaped(pinned)
 

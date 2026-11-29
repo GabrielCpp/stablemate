@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +11,7 @@ from typing import cast
 import tomli_w
 from smoke import git
 
-from paddock import homeconfig
+from paddock import fs, homeconfig
 from paddock.names import RunName
 from paddock.registry import Input
 from paddock.runner import Run
@@ -110,7 +109,7 @@ def folder_run(tmp_path: Path) -> Run:
     stage = tmp_path / "stage"
     stage.mkdir(exist_ok=True)
     for name in (*PRODUCTS, DOCS):
-        shutil.rmtree(stage / name, ignore_errors=True)
+        fs.remove_tree(stage / name, ignore_errors=True)
         subprocess.run(
             ["git", "clone", "--quiet", str(data / name), str(stage / name)], check=True, capture_output=True
         )
@@ -139,7 +138,7 @@ def folder_run(tmp_path: Path) -> Run:
 
 
 def _fresh(path: Path) -> Path:
-    shutil.rmtree(path, ignore_errors=True)
+    fs.remove_tree(path, ignore_errors=True)
     path.mkdir(parents=True)
     return path
 
