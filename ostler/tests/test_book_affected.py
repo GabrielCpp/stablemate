@@ -547,6 +547,31 @@ def test_run_only_still_refuses_a_name_the_book_does_not_have(monkeypatch, tmp_p
         run_shelf(monkeypatch, shelf_book(), tmp_path, capsys, "--only", "Nobody")
 
 
+def test_run_only_with_skip_journey_does_not_play_a_skipped_journey_that_touches_the_call(monkeypatch, tmp_path, capsys):
+    book = sourced_book({})
+    code, out = run_shelf(monkeypatch, book, tmp_path, capsys, "--only", "PutItem", "--skip-journey", Shelving.title())
+    assert "only what calls PutItem: 1 of 3 journeys" in out
+    assert Clearing.title() in out
+    assert Shelving.title() not in out
+
+
+def test_run_only_without_skip_journey_plays_every_journey_that_touches_the_call(monkeypatch, tmp_path, capsys):
+    code, out = run_shelf(monkeypatch, sourced_book({}), tmp_path, capsys, "--only", "PutItem")
+    assert "only what calls PutItem: 2 of 3 journeys" in out
+    assert Shelving.title() in out
+    assert Clearing.title() in out
+
+
+def test_run_skip_journey_ignores_a_title_the_book_does_not_have(monkeypatch, tmp_path, capsys):
+    code, out = run_shelf(monkeypatch, sourced_book({}), tmp_path, capsys, "--only", "PutItem", "--skip-journey", "Nobody")
+    assert "only what calls PutItem: 2 of 3 journeys" in out
+
+
+def test_run_skip_journey_without_only_is_refused(monkeypatch, tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        run_shelf(monkeypatch, sourced_book({}), tmp_path, capsys, "--skip-journey", Shelving.title())
+
+
 IFACE = ("package shelf\n\ntype Repository interface {\n\tCreate(id string) error\n}\n\n"
          "func Use(r Repository) error {\n\treturn r.Get()\n}\n\n"
          "func (s *Service) Create(id string) error {\n\treturn nil\n}\n\n"

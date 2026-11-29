@@ -117,6 +117,8 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     run.add_argument("--only", action="append", default=[], metavar="CALL",
                      help="play only the journeys that call these endpoints, or these interactions in a screen book, or arrange "
                           "these outside happenings, their declared cells and their input classes; repeatable or comma-separated")
+    run.add_argument("--skip-journey", action="append", default=[], metavar="TITLE",
+                     help="with --only, leave out the journey of this title even when it calls a named call; repeatable")
     run.add_argument("--register", action="store_true",
                      help="add the underspecified findings the register lacks to the service's UNDERSPECIFIED.md, and do not fail on them")
     run.add_argument("--register-outside", action="append", default=[], metavar="CALL",
@@ -228,6 +230,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--unexplained cannot be combined with --story or --element")
     if args.command in ("run", "explore") and args.only and not any(n.strip() for item in args.only for n in item.split(",")):
         parser.error("--only is empty: name the calls to play, or leave --only out to play the whole book")
+    if args.command == "run" and args.skip_journey and not args.only:
+        parser.error("--skip-journey narrows what --only selects: name the calls with --only")
     if args.command == "move":
         return cmd_move(args, Path(os.getcwd()))
     try:
@@ -503,8 +507,10 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         record_to(os.path.join(args.out, "videos"))
         os.makedirs(os.path.join(args.out, "videos"), exist_ok=True)
     results: list[JourneyResult] = []
+    skipped = frozenset(args.skip_journey)
     journeys = [j for j in service.journeys
-                if (not args.journey or j.title() in args.journey) and (not names or touches(service, j, names))]
+                if (not args.journey or j.title() in args.journey) and j.title() not in skipped
+                and (not names or touches(service, j, names))]
     if names:
         print(f"only what calls {', '.join(sorted(names))}: {len(journeys)} of {len(service.journeys)} journeys")
     if args.order == "reversed":
