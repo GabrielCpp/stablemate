@@ -10,6 +10,7 @@ from pathlib import Path
 
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.common.metrics_encoder import encode_metrics
+from opentelemetry.sdk.metrics.export import MetricsData
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import TracerProvider
@@ -766,6 +767,22 @@ def test_interrupted_end_run_sweeps_open_spans_without_error_status():
     assert shutdown["called"] is True
 
 
+def test_interrupted_end_run_stamps_its_cause_on_the_root_span() -> None:
+    t, tracer, _, _ = _telemetry()
+
+    t.end_run("interrupted", "SIGTERM", error_class="KeyboardInterrupt", error_kind="interrupt")
+
+    assert tracer.by_name("run:wf").attrs["interrupt.cause"] == "SIGTERM"
+
+
+def test_a_fatal_end_run_stamps_no_interrupt_cause() -> None:
+    t, tracer, _, _ = _telemetry()
+
+    t.end_run("aborted", "boom", error_class="ValueError", error_kind="fatal")
+
+    assert "interrupt.cause" not in tracer.by_name("run:wf").attrs
+
+
 def test_aborted_end_run_remains_an_error() -> None:
     t, tracer, _, _ = _telemetry()
     t.record_event(_event("stuck", 1, "enter"))
@@ -1141,7 +1158,7 @@ def test_delta_counter_heartbeats_only_export_the_current_block_state():
         telemetry.state_start("review", 1)
         token = telemetry.wait_start("operator", "review", "/run/gate.md", "Continue?")
         telemetry._beat_once()
-        first = encode_metrics(reader.get_metrics_data())
+        first = encode_metrics(reader.get_metrics_data() or MetricsData(resource_metrics=[]))
         blocked_beats = [
             {a.key: a.value.string_value for a in p.attributes}
             for resource in first.resource_metrics
@@ -1161,7 +1178,7 @@ def test_delta_counter_heartbeats_only_export_the_current_block_state():
         ]
         telemetry.wait_end(token)
         telemetry._beat_once()
-        second = encode_metrics(reader.get_metrics_data())
+        second = encode_metrics(reader.get_metrics_data() or MetricsData(resource_metrics=[]))
         unblocked_beats = [
             {a.key: a.value.string_value for a in p.attributes}
             for resource in second.resource_metrics

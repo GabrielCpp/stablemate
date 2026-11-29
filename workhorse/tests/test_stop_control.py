@@ -149,7 +149,8 @@ def test_socket_stop_reaps_the_streaming_child_and_preserves_resume(tmp_path: Pa
         assert record.interrupted_at
         assert record.terminal is None
         assert find_latest_resumable(runs) == run_dir
-        assert "KeyboardInterrupt" in (run_dir / "events.jsonl").read_text()
+        assert record.error == "stop command"
+        assert "stop command" in (run_dir / "events.jsonl").read_text()
         assert control.armed().fileno() is None
     finally:
         otel.install(previous)
@@ -168,7 +169,7 @@ endings = []
 
 class Host(otel.TelemetryHost):
     def end_run(self, status, error=None, error_class="", error_kind=""):
-        endings.append(status)
+        endings.append((status, error, error_class, error_kind))
 
 class Terminated(Workflow):
     def start(self) -> Transition:
@@ -197,8 +198,43 @@ def test_a_terminated_run_ends_interrupted_and_stays_resumable(tmp_path: Path) -
         capture_output=True, text=True, timeout=60, cwd=tmp_path,
     )
     assert done.returncode == 130, done.stdout + done.stderr
-    assert "ENDINGS ['interrupted'" in done.stdout
+    assert "ENDINGS [('interrupted', 'SIGTERM', 'KeyboardInterrupt', 'interrupt')" in done.stdout
     run_dir = runs / "terminated-t"
     record = parse_run_record((run_dir / "run.json").read_text())
     assert record.interrupted_at
     assert find_latest_resumable(runs) == run_dir
+
+
+def test_a_terminated_run_records_sigterm_as_its_cause(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    subprocess.run(
+        [sys.executable, "-c", _TERMINATED_RUN, str(runs)],
+        capture_output=True, text=True, timeout=60, cwd=tmp_path,
+    )
+    record = parse_run_record((runs / "terminated-t" / "run.json").read_text())
+    assert record.error == "SIGTERM"
+
+
+def test_a_ctrl_c_run_records_ctrl_c_as_its_cause(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+
+    class Pressed(Workflow):
+        def start(self) -> Transition:
+            raise KeyboardInterrupt
+
+    registry = _Registry("pressed")
+    registry.add_flows(main=Pressed)
+    registry.entry = Pressed
+    ends: list[tuple[str, str | None, str, str]] = []
+
+    class Host(otel.TelemetryHost):
+        def end_run(self, status, error=None, error_class="", error_kind=""):
+            ends.append((status, error, error_class, error_kind))
+
+    with pytest.raises(SystemExit) as exc:
+        run_pyflow(RunInvocation(registry=registry, runs_dir=runs, run_id="t", telemetry=Host()))
+    assert exc.value.code == 130
+    assert ends[0] == ("interrupted", "ctrl-c", "KeyboardInterrupt", "interrupt")
+    record = parse_run_record((runs / "pressed-t" / "run.json").read_text())
+    assert record.error == "ctrl-c"
