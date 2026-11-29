@@ -57,15 +57,32 @@ def plan(
             Planned(artifacts.name, artifacts, worktree_dir / f"{artifacts.name}-{sanitized}", "HEAD", True),
         ], rel
     members = core_config.resolve_workspace(name)
+    member_folders = [
+        member.path.resolve()
+        for member in members
+        if (member.path.resolve() / ".git").exists()
+    ]
+    if base_ref != "HEAD":
+        candidates = [
+            folder
+            for folder in [identity.folder, *member_folders]
+            if folder != artifacts or not own
+        ]
+        if candidates and not any(_member_base(folder, base_ref) != "HEAD" for folder in candidates):
+            raise WorktreeError(
+                f"base ref '{base_ref}' does not exist in any workspace repository"
+            )
 
-    first_name = artifacts.name if identity.main_folder == artifacts else core_config.repository_name(repo_dir)
+    first_books = own and identity.main_folder == artifacts
+    first_name = artifacts.name if first_books else core_config.repository_name(repo_dir)
+    first_base = "HEAD" if first_books else _member_base(identity.folder, base_ref)
     entries = [
         Planned(
             first_name,
             identity.folder,
             worktree_dir / f"{first_name}-{sanitized}",
-            base_ref,
-            own and identity.main_folder == artifacts,
+            first_base,
+            first_books,
         )
     ]
     seen = {identity.main_folder}
@@ -80,8 +97,26 @@ def plan(
             print(f"[workhorse] worktree → skipped member '{member.name}': {folder} is not a git checkout")
             continue
         seen.add(folder)
-        entries.append(Planned(member.name, folder, worktree_dir / f"{member.name}-{sanitized}", "HEAD", False))
+        entries.append(
+            Planned(
+                member.name,
+                folder,
+                worktree_dir / f"{member.name}-{sanitized}",
+                _member_base(folder, base_ref),
+                False,
+            )
+        )
     return entries, rel
+
+
+def _member_base(repo: Path, base_ref: str) -> str:
+    if base_ref == "HEAD":
+        return "HEAD"
+    if _succeeds(repo, "rev-parse", "--verify", "--quiet", f"{base_ref}^{{commit}}"):
+        return base_ref
+    if _succeeds(repo, "rev-parse", "--verify", "--quiet", f"origin/{base_ref}^{{commit}}"):
+        return f"origin/{base_ref}"
+    return "HEAD"
 
 
 def cut(planned: list[Planned], branch: str) -> list[RunWorktree]:

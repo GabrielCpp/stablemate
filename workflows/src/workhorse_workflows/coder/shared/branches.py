@@ -19,6 +19,7 @@ from workhorse_workflows.kit import (
     default_branch,
     find_docs_root,
     find_repo_root,
+    get_repo_config,
     local_branch_exists,
     resolve_workspace,
 )
@@ -57,7 +58,14 @@ def _resolve_base(logger: logging.Logger, root: Path) -> str:
     return base
 
 
-def _branch_repo(repo_path: Path, repo_name: str, branch: str, logger: logging.Logger) -> str:
+def _branch_repo(
+    repo_path: Path,
+    repo_name: str,
+    branch: str,
+    logger: logging.Logger,
+    *,
+    start_point: str = "",
+) -> str:
     """Put one repo on `branch`: `branched`, `already_on_branch` or `skipped`."""
     if not (repo_path / ".git").exists():
         logger.warning("%s: not a git repo, skipping", repo_name)
@@ -69,9 +77,37 @@ def _branch_repo(repo_path: Path, repo_name: str, branch: str, logger: logging.L
         checkout(repo_path, branch)
         logger.info("%s: checked out existing %s", repo_name, branch)
     else:
-        checkout(repo_path, branch, create=True)
-        logger.info("%s: created %s", repo_name, branch)
+        if not checkout(repo_path, branch, create=True, start_point=start_point):
+            raise WorkflowFailed(
+                f"cannot cut {branch} in {repo_name} from {start_point or 'HEAD'}"
+            )
+        logger.info(
+            "%s: created %s%s",
+            repo_name,
+            branch,
+            f" from {start_point}" if start_point else "",
+        )
     return "branched"
+
+
+def _stack_start_ref(repo_path: Path, requested_base: str) -> str | None:
+    """The git ref in `repo_path` for `requested_base`, or None when the repo lacks that branch."""
+    if local_branch_exists(repo_path, requested_base):
+        return requested_base
+    remote_ref = f"origin/{requested_base}"
+    if branch_exists(repo_path, remote_ref):
+        return remote_ref
+    return None
+
+
+def _repo_trunk(repo_path: Path, repo_name: str, repos: dict[str, Any]) -> str:
+    declared = get_repo_config(repo_name, "base_branch", repos=repos)
+    if declared:
+        return declared
+    for candidate in ("develop", "main", "master"):
+        if branch_exists(repo_path, candidate):
+            return candidate
+    return _resolve_trunk(repo_path)
 
 
 def is_artifacts_repo(folder: Path) -> bool:
@@ -105,23 +141,63 @@ def cut_run_branch(
     logger: logging.Logger,
     name: str = "",
     repo_dir: str = "",
+    workspace: str = "",
+    base_branch: str = "",
 ) -> RunBranch:
     """Put the docs repo on `feat/<name>`, the one branch every item of the run lands on, and open the book branch beside it."""
     docs_root = find_docs_root(repo_dir)
     repo = find_repo_root(repo_dir)
     identity = core_config.repository_identity(repo)
+    requested = base_branch.strip()
+    if not requested:
+        if identity.folder != identity.main_folder:
+            branch = current_branch(repo)
+            logger.info("a worktree run keeps its branch %s; nothing is cut", branch)
+            book_branch.open_book_branch(repo, branch)
+            return RunBranch(base_branch=_resolve_base(logger, docs_root), branch=branch)
+        base = _resolve_base(logger, docs_root)
+        branch = epic_branch(name)
+        if not is_artifacts_repo(docs_root):
+            if _branch_repo(docs_root, docs_root.name, branch, logger) == "skipped":
+                raise WorkflowFailed(f"cannot cut {branch}: {docs_root} is not a git repo")
+        book_branch.open_book_branch(repo, branch)
+        return RunBranch(base_branch=base, branch=branch)
+
+    repos = resolve_workspace(workspace, repo_dir)
+    candidates: list[tuple[str, Path, str]] = []
+    if not is_artifacts_repo(docs_root):
+        if not (docs_root / ".git").exists():
+            raise WorkflowFailed(f"cannot cut {epic_branch(name)}: {docs_root} is not a git repo")
+        candidates.append((docs_root.name, docs_root, _resolve_trunk(docs_root)))
+    seen = {path.resolve() for _, path, _ in candidates}
+    for repo_name, info in repos.items():
+        repo_path = Path(info.get("path", ""))
+        if not (repo_path / ".git").exists() or repo_path.resolve() in seen:
+            continue
+        seen.add(repo_path.resolve())
+        candidates.append((repo_name, repo_path, _repo_trunk(repo_path, repo_name, repos)))
+
+    resolved_refs = {
+        path.resolve(): _stack_start_ref(path, requested) for _, path, _ in candidates
+    }
+    if not any(ref is not None for ref in resolved_refs.values()):
+        raise WorkflowFailed(
+            f"cannot stack on '{requested}': branch does not exist in any target repository"
+        )
     if identity.folder != identity.main_folder:
         branch = current_branch(repo)
-        logger.info("a worktree run keeps its branch %s; nothing is cut", branch)
+        logger.info("a worktree run keeps its branch %s stacked on %s", branch, requested)
         book_branch.open_book_branch(repo, branch)
-        return RunBranch(base_branch=_resolve_base(logger, docs_root), branch=branch)
-    base = _resolve_base(logger, docs_root)
+        return RunBranch(base_branch=requested, branch=branch)
+
     branch = epic_branch(name)
-    if not is_artifacts_repo(docs_root):
-        if _branch_repo(docs_root, docs_root.name, branch, logger) == "skipped":
-            raise WorkflowFailed(f"cannot cut {branch}: {docs_root} is not a git repo")
+    for repo_name, repo_path, fallback in candidates:
+        start_ref = resolved_refs[repo_path.resolve()]
+        if start_ref is None:
+            start_ref = fallback if branch_exists(repo_path, fallback) else ""
+        _branch_repo(repo_path, repo_name, branch, logger, start_point=start_ref)
     book_branch.open_book_branch(repo, branch)
-    return RunBranch(base_branch=base, branch=branch)
+    return RunBranch(base_branch=requested, branch=branch)
 
 
 @blueprint.node
@@ -132,6 +208,7 @@ def branch_code_repos(
     repo_dir: str = "",
     workspace: str = "",
     plan: dict[str, Any] | None = None,
+    base_branch: str = "",
 ) -> BranchOutcome:
     """Put every code repo the plan names onto the run branch."""
     docs_root = find_docs_root(repo_dir)
@@ -148,13 +225,20 @@ def branch_code_repos(
                 docs_root,
             )
 
+    requested = base_branch.strip()
     branched: list[str] = []
     already: list[str] = []
     for repo_name in get_affected_repos(plan_ctx, repos):
         repo_path = Path(repos[repo_name]["path"])
         if repo_path == docs_root:
             continue
-        result = _branch_repo(repo_path, repo_name, branch, logger)
+        start_ref = ""
+        if requested:
+            start_ref = _stack_start_ref(repo_path, requested) or ""
+            if not start_ref:
+                fallback = _repo_trunk(repo_path, repo_name, repos)
+                start_ref = fallback if branch_exists(repo_path, fallback) else ""
+        result = _branch_repo(repo_path, repo_name, branch, logger, start_point=start_ref)
         if result == "branched":
             branched.append(repo_name)
         elif result == "already_on_branch":
