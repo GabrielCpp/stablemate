@@ -6,17 +6,22 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import threading
 import uuid
+from pathlib import Path
 from typing import Any
 
 from workhorse.config_run import AgentResilience
 from workhorse.runner.process import ProcessSupervisor
 
-from groom import dispatch_ledger, live, procs
+from groom import dispatch_ledger, live, procs, store
 from groom.settings import DispatchQueueSettings, resolve_dispatch_queues
 
 logger = logging.getLogger(__name__)
+
+EXIT_DIR = "dispatch-exits"
+ORPHAN_POLL_S = 0.1
 
 
 class UnknownQueue(Exception):
@@ -24,13 +29,19 @@ class UnknownQueue(Exception):
 
 
 _SLOTS: dict[str, threading.Semaphore] = {}
+_OWNED: set[str] = set()
 _SLOTS_LOCK = threading.Lock()
+_WATCHER_STOP = threading.Event()
 
 
 def reset() -> None:
-    """Forget every queue's slot — for tests, and a fresh process."""
+    """Forget every queue's slot and stop any orphan watchers — for tests, and a fresh process."""
+    global _WATCHER_STOP
     with _SLOTS_LOCK:
+        _WATCHER_STOP.set()
+        _WATCHER_STOP = threading.Event()
         _SLOTS.clear()
+        _OWNED.clear()
 
 
 def _slot(queue: str, concurrency: int) -> threading.Semaphore:
@@ -53,11 +64,54 @@ def queues() -> dict[str, DispatchQueueSettings]:
         return {}
 
 
+def exit_dir() -> Path:
+    """Where detached dispatch runners write exit receipts across groom restarts."""
+    return store.db_path().parent / EXIT_DIR
+
+
+def _exit_receipt_path(item_id: str) -> Path:
+    return exit_dir() / f"{item_id}.json"
+
+
+def _consume_exit_receipt(item_id: str) -> tuple[int | None, float | None]:
+    path = _exit_receipt_path(item_id)
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, None
+    finally:
+        path.unlink(missing_ok=True)
+    if not isinstance(payload, dict):
+        return None, None
+    raw_code = payload.get("exit_code")
+    raw_ended = payload.get("ended_at")
+    code = raw_code if isinstance(raw_code, int) and not isinstance(raw_code, bool) else None
+    ended_at = (
+        float(raw_ended)
+        if isinstance(raw_ended, int | float) and not isinstance(raw_ended, bool)
+        else None
+    )
+    return code, ended_at
+
+
 def _launch(item_id: str, command: str, params: dict[str, Any]) -> subprocess.Popen[str]:
-    """Spawn ``<command> run --params <json> --run-id <item_id>``, as its own process group, exactly the way `attend._launch` spawns `claude -p`."""
+    """Spawn ``<command> run --params <json> --run-id <item_id>`` inside a co-grouped receipt wrapper so its exit code survives a groom restart."""
     launch_params = dict(params)
     cli = str(launch_params.pop("cli", "") or "").strip()
-    argv = [command, "run", "--params", json.dumps(launch_params), "--run-id", item_id]
+    receipt = _exit_receipt_path(item_id)
+    receipt.unlink(missing_ok=True)
+    argv = [
+        sys.executable,
+        "-m",
+        "groom.dispatch_runner",
+        str(receipt),
+        command,
+        "run",
+        "--params",
+        json.dumps(launch_params),
+        "--run-id",
+        item_id,
+    ]
     if cli:
         argv.extend(["--cli", cli])
     supervisor = ProcessSupervisor()
@@ -74,23 +128,80 @@ def _launch(item_id: str, command: str, params: dict[str, Any]) -> subprocess.Po
     )
 
 
+def _finish_owned(
+    item_id: str,
+    queue: str,
+    *,
+    code: int | None,
+    ended_at: float | None,
+    slot: threading.Semaphore | None,
+) -> None:
+    status = dispatch_ledger.DISPATCH_DONE if code == 0 else dispatch_ledger.DISPATCH_FAILED
+    if not dispatch_ledger.dispatch_finish(item_id, status=status, exit_code=code, ended_at=ended_at):
+        return
+    live.bump_threadsafe("dispatch")
+    if slot is not None:
+        slot.release()
+    _drain(queue)
+
+
+def _claim_owner(item_id: str) -> bool:
+    with _SLOTS_LOCK:
+        if item_id in _OWNED:
+            return False
+        _OWNED.add(item_id)
+        return True
+
+
+def _release_owner(item_id: str) -> None:
+    with _SLOTS_LOCK:
+        _OWNED.discard(item_id)
+
+
 def _own(item_id: str, queue: str, proc: subprocess.Popen[str], slot: threading.Semaphore) -> None:
     """Wait on the item's process, flip its row, and free the queue's slot."""
+    _claim_owner(item_id)
 
     def _wait() -> None:
-        code: int | None = None
         try:
-            code = proc.wait()
-        except Exception:
-            logger.exception("dispatch: lost the process for %s/%s", queue, item_id)
-        status = dispatch_ledger.DISPATCH_DONE if code == 0 else dispatch_ledger.DISPATCH_FAILED
-        if not dispatch_ledger.dispatch_finish(item_id, status=status, exit_code=code):
-            return
-        live.bump_threadsafe("dispatch")
-        slot.release()
-        _drain(queue)
+            waited_code: int | None = None
+            try:
+                waited_code = proc.wait()
+            except Exception:
+                logger.exception("dispatch: lost the process for %s/%s", queue, item_id)
+            receipt_code, ended_at = _consume_exit_receipt(item_id)
+            code = receipt_code if receipt_code is not None else waited_code
+            _finish_owned(item_id, queue, code=code, ended_at=ended_at, slot=slot)
+        finally:
+            _release_owner(item_id)
 
     threading.Thread(target=_wait, name=f"dispatch-own-{item_id}", daemon=True).start()
+
+
+def _own_orphan(
+    item_id: str,
+    queue: str,
+    pid: int,
+    slot: threading.Semaphore | None,
+    stop_event: threading.Event,
+) -> None:
+    """Poll an inherited pid across a groom restart until it exits, then reconcile its row and drain the queue."""
+    if not _claim_owner(item_id):
+        return
+
+    def _watch() -> None:
+        try:
+            while procs.alive(pid):
+                if stop_event.wait(ORPHAN_POLL_S):
+                    return
+            if stop_event.is_set():
+                return
+            code, ended_at = _consume_exit_receipt(item_id)
+            _finish_owned(item_id, queue, code=code, ended_at=ended_at, slot=slot)
+        finally:
+            _release_owner(item_id)
+
+    threading.Thread(target=_watch, name=f"dispatch-orphan-{item_id}", daemon=True).start()
 
 
 def enqueue(queue: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -157,30 +268,57 @@ def stop(item_id: str) -> bool:
     row = dispatch_ledger.dispatch_get(item_id)
     if row is None or row.get("status") != dispatch_ledger.DISPATCH_RUNNING:
         return False
+    queue = str(row.get("queue") or "")
+    settings = queues().get(queue)
+    slot = _slot(queue, settings.concurrency) if settings is not None else None
     procs.kill_group(row.get("pid"))
     won = dispatch_ledger.dispatch_finish(item_id, status=dispatch_ledger.DISPATCH_CANCELLED, exit_code=None)
+    _exit_receipt_path(item_id).unlink(missing_ok=True)
     if not won:
         return False
     live.bump_threadsafe("dispatch")
-    queue = str(row.get("queue") or "")
-    settings = queues().get(queue)
-    if settings is not None:
-        _slot(queue, settings.concurrency).release()
+    if settings is not None and slot is not None:
+        if len(dispatch_ledger.dispatch_running_for_queue(queue)) < settings.concurrency:
+            slot.release()
         _drain(queue)
     return True
 
 
 def recover_orphans() -> int:
-    """Reconcile every row still saying `running` after a groom restart."""
+    """Reconcile ended `running` rows, re-attach watchers to surviving ones, and drain configured queues."""
+    stop_event = _WATCHER_STOP
     closed = 0
+    alive_rows: list[dict[str, Any]] = []
     for row in dispatch_ledger.dispatch_orphans():
         item_id = str(row.get("item_id") or "")
-        if not item_id or procs.alive(row.get("pid")):
+        if not item_id:
             continue
-        dispatch_ledger.dispatch_finish(item_id, status=dispatch_ledger.DISPATCH_FAILED, exit_code=None)
-        closed += 1
+        if procs.alive(row.get("pid")):
+            alive_rows.append(row)
+            continue
+        code, ended_at = _consume_exit_receipt(item_id)
+        status = dispatch_ledger.DISPATCH_DONE if code == 0 else dispatch_ledger.DISPATCH_FAILED
+        if dispatch_ledger.dispatch_finish(item_id, status=status, exit_code=code, ended_at=ended_at):
+            closed += 1
     if closed:
         live.bump_threadsafe("dispatch")
+    configured = queues()
+    leased_per_queue: dict[str, int] = {}
+    for row in alive_rows:
+        item_id = str(row.get("item_id") or "")
+        queue = str(row.get("queue") or "")
+        pid = int(row["pid"])
+        settings = configured.get(queue)
+        slot: threading.Semaphore | None = None
+        if settings is not None:
+            candidate = _slot(queue, settings.concurrency)
+            taken = leased_per_queue.get(queue, 0)
+            if taken < settings.concurrency:
+                slot = candidate
+                leased_per_queue[queue] = taken + 1
+        _own_orphan(item_id, queue, pid, slot, stop_event)
+    for name in configured:
+        _drain(name)
     return closed
 
 

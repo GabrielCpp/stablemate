@@ -9,7 +9,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from groom import archive, attend_ledger, attend_transcript, dispatch_ledger, history, store, turns
+from groom import (
+    archive,
+    attend_ledger,
+    attend_transcript,
+    dispatch,
+    dispatch_ledger,
+    history,
+    store,
+    turns,
+)
 
 DAY_S = 86400.0
 
@@ -129,6 +138,17 @@ def _stale_attend_folders(cutoff: float) -> list[Path]:
     ]
 
 
+def _purge_dispatch_receipts(cutoff: float) -> None:
+    running = {str(row.get("item_id") or "") for row in dispatch_ledger.dispatch_orphans()}
+    try:
+        entries = list(dispatch.exit_dir().glob("*.json"))
+    except OSError:
+        return
+    for entry in entries:
+        if entry.stem not in running and _mtime(entry) < cutoff:
+            entry.unlink(missing_ok=True)
+
+
 def _move_out(folder: Path) -> None:
     target = trash_root() / folder.parent.name / folder.name
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -175,6 +195,7 @@ def purge(older_than_days: float, now: float | None = None, dry_run: bool = Fals
     result.summaries = history.forget(result.runs)
     result.attend_sessions = attend_ledger.attend_forget_ended(cutoff)
     result.dispatch_items = dispatch_ledger.dispatch_forget_ended(cutoff)
+    _purge_dispatch_receipts(cutoff)
     shutil.rmtree(trash_root(), ignore_errors=True)
     store.checkpoint()
     if vacuum and (result.rows or result.summaries or result.attend_sessions or result.dispatch_items):

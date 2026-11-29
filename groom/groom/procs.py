@@ -8,6 +8,9 @@ import time
 from typing import Any
 
 
+from workhorse._vendor.stablemate_core import proc as core_proc
+
+
 def kill_group(pid: Any) -> None:
     """Send the group TERM, then KILL, stopping at the first group that is gone."""
     if isinstance(pid, int) and pid > 0:
@@ -20,15 +23,5 @@ def kill_group(pid: Any) -> None:
 
 
 def alive(pid: Any) -> bool:
-    """Whether that pid is still a process."""
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
+    """Whether that pid is still a live, non-zombie process."""
+    return isinstance(pid, int) and not isinstance(pid, bool) and core_proc.pid_alive(pid)
