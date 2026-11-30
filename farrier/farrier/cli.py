@@ -92,6 +92,7 @@ from farrier.outputs import (
     write_text,
 )
 from farrier.renderer import LOCAL_TEXT_SOURCE, Renderer
+from farrier.repo_checks import print_repo_checks
 from farrier.scaffolds import (
     available_scaffold_ids,
     fetch_scaffold_url,
@@ -1012,7 +1013,7 @@ def _run_hooks_install(args: argparse.Namespace) -> int:
 def _run_checks(args: argparse.Namespace) -> int:
     """`farrier checks` — one `<command>\t<budget>` line per commit check.
 
-    A repo farrier cannot read lists nothing, so the commit guard lets its commits through.
+    A repo farrier cannot read lists only the checks its own `.agent-checks.toml` declares.
     """
     repo = args.repo.resolve()
     try:
@@ -1305,7 +1306,9 @@ def _main(argv: list[str] | None) -> int:
         return 2
 
     if args.command == "checks":
-        return _run_checks(args)
+        status = _run_checks(args)
+        print_repo_checks(args.repo.resolve())
+        return status
 
     if args.command == "sync":
         return _run_sync(args)
