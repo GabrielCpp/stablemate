@@ -40,7 +40,7 @@ FILES = {"services/api/lockout.py": BODY, "services/api/sign_in.py": "def sign_i
 class _Sidecar(_FilesSidecar):
     def __init__(self, live, container: str) -> None:
         self.diff_reads = 0
-        self.questions: list[str] = []
+        self.questions: dict[str, str] = {}
         self.answers: list[tuple[str, str]] = []
         super().__init__(live, container, _Checkout(files=dict(FILES)))
 
@@ -50,10 +50,11 @@ class _Sidecar(_FilesSidecar):
             self.diff_reads += 1
             return {"ok": True, "data": {"diff": DIFF, "untracked": [], "failed": False}}
         if method == "getQuestions":
-            return {"ok": True, "data": {"ok": True, "questions": [{"path": path, "kind": "operator"} for path in self.questions]}}
+            return {"ok": True, "data": {"ok": True, "questions": [{"path": path, "question": question, "kind": "operator"} for path, question in self.questions.items()]}}
         if method == "answerGate":
             params = message["params"]
             self.answers.append((params["path"], params["body"]))
+            self.questions.pop(params["path"], None)
             return {"ok": True, "data": {"ok": True, "path": params["path"]}}
         return super()._answer(message)
 
@@ -78,7 +79,7 @@ def _runs(*containers: str) -> Iterator[None]:
 
 def _open_gate(live, path: str, question: str, container: str = CONTAINER, sidecar: _Sidecar | None = None) -> None:
     if sidecar is not None:
-        sidecar.questions.append(path)
+        sidecar.questions[path] = question
     _push_gate(live, path, question, container)
 
 
