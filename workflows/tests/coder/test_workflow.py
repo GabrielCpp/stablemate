@@ -856,6 +856,7 @@ def test_turn_minutes_must_be_a_positive_whole_number(value: Any) -> None:
 
 def test_review_minutes_accepts_zero_to_lift_deadline_and_rejects_negative() -> None:
     wf = _instantiate(Coder, {"review_minutes": 0})
+    assert isinstance(wf, Coder), wf
     assert wf.review_minutes == 0
     for bad in (-1, 1.5, "abc"):
         with pytest.raises(WorkflowFailed, match="review_minutes"):
