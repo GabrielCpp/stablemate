@@ -41,7 +41,7 @@ services:
 | `about` | service | one line on what the service is, required. `ostler env ls` shows it |
 | `define` | service | the template that renders to this service's compose block |
 | `needs` | service | the services that must be up first. `name` is this book's, `book:name` another book's |
-| `once` | service | `true` for a job that runs to completion, such as a migration. What needs it waits for it to exit 0 |
+| `once` | service | `true` for a job that runs to completion, such as a migration. What needs it waits for it to exit 0, and so does `up` before it reports the copy up |
 | `outputs` | service | for a `once` job, the environment names it writes to `$STABLEMATE_OUTPUTS`. The services that need the job read them as `${NAME}` |
 | `files` | service | files placed in the service's folder of the copy, target to source. A `.j2` source is rendered, any other file is copied byte for byte, a folder is walked |
 | `fixtures` | service | fixture sets by name, each a list of files the service loads. A fixture file must exist only when its set is loaded, so a set no bring-up names may point at a file this checkout lacks, such as a database dump kept out of git. A path sits beside the book's `ops/` folder, or is `repo://<name>/<path>` for a file in the checkout of the code repository `<name>`, and an unknown name is an error that lists the known ones. In a git worktree, a fixture file absent there is read from the main checkout |
