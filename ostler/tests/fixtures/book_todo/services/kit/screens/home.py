@@ -1,6 +1,6 @@
 """The home page. A server load hands it the users, and a form action adds a todo."""
 
-from ostler.book import Field as Wire, Screen, Str, T
+from ostler.book import Field as Wire, Screen, Str, T, action
 from ostler.book.screen import Button, Field, Link, Select, Text
 
 from ...web.screens.labels import TITLE
@@ -13,6 +13,7 @@ class Home(Screen):
     route = "/"
     name = T(en="Todos", fr="Tâches")
     first = True
+    sends = (action("/", "add"),)
     form = Text("add-form", does="the form element, posted to the add action of the page")
     title = Field("title", TITLE, "the todo's title", takes="title", holds=Wire(Str(max_len=120)))
     owner = Select("owner", OWNER, "who the todo is for", lists=HANDED)

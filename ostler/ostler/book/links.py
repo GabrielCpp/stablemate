@@ -1,6 +1,7 @@
-"""Which endpoint of which book answers a request a screen declares. A screen's `sends` and the `given` of its lists name
-requests by verb and path. The page's own host is where a request starts, the surface's `calls` and a router of the
-product move it to the host that answers, and the endpoints of that host in the product's books are what answers it."""
+"""Which endpoint of which book answers a request a screen or a resource declares. A screen's `sends` and the `given` of its
+lists name requests by verb and path, and so does a resource's `sends`. The page's own host is where a screen's request starts
+and a resource's `to` is where its own starts, the surface's `calls` and a router of the product move it to the host that
+answers, and the endpoints of that host in the product's books are what answers it."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from typing import Any, Iterator
 from ostler.book.eventmap import Books, books as product_books
 from ostler.book.http import Endpoint
 from ostler.book.pagesurface import PageSurface
+from ostler.book.platform import Resource
 from ostler.book.routing import Route, Router
 from ostler.book.screen import Screen
 from ostler.book.service import Service
@@ -24,10 +26,10 @@ DECLARED = "declare the endpoint in that host's book or correct the request"
 
 @dataclass(frozen=True)
 class Ask:
-    """One request a screen declares: the book, the screen, the verb, the path and the text the book states it by."""
+    """One request a screen or a resource declares: the book, the asker, the verb, the path and the text the book states it by."""
 
     module: str
-    screen: type[Screen]
+    asker: type[Screen] | type[Resource]
     method: str
     path: str
     text: str
@@ -65,8 +67,14 @@ def default_host(service: Service[Any]) -> str:
 
 
 def asks(module: str, service: Service[Any]) -> Iterator[Ask]:
-    """One ask per request the screens of a book declare in `sends` or in a list's `given`, once per screen."""
-    for screen in service.screens:
+    """One ask per request the screens of a book declare in `sends` or in a list's `given`, once per screen, and one per request a
+    resource declares in `sends`."""
+    for resource in service.resources:
+        for wanted in resource.sends:
+            method, path = getattr(wanted, "method", None), getattr(wanted, "path", None)
+            if isinstance(method, str) and isinstance(path, str):
+                yield Ask(module, resource, method, path, getattr(wanted, "text", f"{method} {path}"))
+    for screen in service.screens if page_host(service) is not None else ():
         given = (component.lists.given for _, component in screen.attributes() if component.lists is not None)
         seen: dict[tuple[str, str], Ask] = {}
         for wanted in (*screen.sends, *given):
@@ -134,10 +142,13 @@ def links(found: Books) -> list[Link]:
     out: list[Link] = []
     for module, service in found.items():
         start = page_host(service)
-        if start is None:
-            continue
         calls = dict(getattr(service.surface, "calls", {}))
-        out += [resolve(found, ask, start, calls, routers) for ask in asks(module, service)]
+        for ask in asks(module, service):
+            if issubclass(ask.asker, Resource):
+                if ask.asker.to:
+                    out.append(resolve(found, ask, ask.asker.to, {}, routers))
+            elif start is not None:
+                out.append(resolve(found, ask, start, calls, routers))
     return out
 
 
@@ -160,7 +171,11 @@ def reaches(link: Link, unplaced: str = "") -> str:
 
 
 def _asking(link: Link) -> str:
-    return address(link.ask.module, link.ask.screen)
+    return address(link.ask.module, link.ask.asker)
+
+
+def _named(link: Link) -> str:
+    return f"{'resource' if issubclass(link.ask.asker, Resource) else 'screen'} {link.ask.asker.__name__}"
 
 
 def link_faults(service: Service[Any], module: str) -> list[Any]:
@@ -178,7 +193,7 @@ def link_faults(service: Service[Any], module: str) -> list[Any]:
             how = f", which goes to `{link.host}`" + (f" through {link.router.__name__} `{link.route.path}`" if link.router and link.route else "")
             problem = (f"asks `{link.ask.method} {link.ask.path}`{how}, and no endpoint at `{link.host}` answers "
                        f"`{link.ask.method} {link.path}`: {DECLARED}")
-            finding = Finding(f"screen {link.ask.screen.__name__}", problem)
+            finding = Finding(_named(link), problem)
             if finding not in out:
                 out.append(finding)
     open_hosts = sorted({link.host for link in mine if link.host not in held and link.host not in pages})
@@ -187,7 +202,7 @@ def link_faults(service: Service[Any], module: str) -> list[Any]:
         names = ", ".join(f"`{host}`" for host in open_hosts)
         out.append(Finding(f"book {module}", f"{count} ask{'s' if count != 1 else ''} go to {'a host' if len(open_hosts) == 1 else 'hosts'} no endpoint "
                            f"or page of any loaded book has: {names}. State `calls` on the surface or a Router at that host", told=True))
-    known = held | pages | set(routers)
+    known = held | pages | set(routers) | {runtime.host for loaded in found.values() for runtime in loaded.runtimes}
     for router in service.routers:
         for route in router.routes:
             if route.to not in known:
@@ -198,7 +213,31 @@ def link_faults(service: Service[Any], module: str) -> list[Any]:
         if len(claimed) > 1 and any(owner == module for owner, _ in claimed):
             names = " and ".join(address(owner, router) for owner, router in claimed)
             out.append(Finding(f"router host {host}", f"{names} both claim host `{host}`: keep one router for it"))
-    return out
+    return out + stays(module, service, mine) + quiet(module, service)
+
+
+def stays(module: str, service: Service[Any], mine: list[Link]) -> list[Any]:
+    """The note for the asks of a page that stay at its own host with no router there and no `calls` entry, where no endpoint answers."""
+    from ostler.book.check import Finding
+
+    own = page_host(service)
+    staying = [link for link in mine if link.router is None and link.host == own and not link.answers and issubclass(link.ask.asker, Screen)]
+    if own is None or not staying:
+        return []
+    count = len(staying)
+    return [Finding(f"book {module}", f"{count} ask{' stays' if count == 1 else 's stay'} at the page's own host {own}, where no endpoint answers: "
+                    "state a Router at that host or calls on the surface", told=True)]
+
+
+def quiet(module: str, service: Service[Any]) -> list[Any]:
+    """The note for each screen of a page book that states no request, in `sends` or as the `given` of a list."""
+    from ostler.book.check import Finding
+
+    if page_host(service) is None:
+        return []
+    asking = {ask.asker for ask in asks(module, service)}
+    return [Finding(f"screen {screen.__name__}", "states no request: state in sends each request the page sends, or decline the note when it sends none", told=True)
+            for screen in service.screens if not screen.sends and screen not in asking]
 
 
 def book_notes(found_in: dict[str, str]) -> list[str]:
@@ -209,7 +248,7 @@ def explain_screen(module: str, service: Service[Any], screen: type[Screen]) -> 
     found, skipped = product_books(module, service)
     for line in book_notes(skipped):
         print(line)
-    mine = [link for link in links(found) if link.ask.module == module and link.ask.screen is screen]
+    mine = [link for link in links(found) if link.ask.module == module and link.ask.asker is screen]
     if mine:
         print("asks:")
         for link in mine:
@@ -235,7 +274,7 @@ def system(module: str, service: Service[Any]) -> tuple[list[tuple[str, type[Rou
 
 
 def _link_fields(link: Link) -> dict[str, Any]:
-    return {"screen": _asking(link), "method": link.ask.method, "path": link.ask.path, "host": link.host, "resolved": link.path,
+    return {"asker": _asking(link), "method": link.ask.method, "path": link.ask.path, "host": link.host, "resolved": link.path,
             "answers": [address(module, endpoint) for module, endpoint in link.answers],
             "router": address(link.router_in, link.router) if link.router is not None else None,
             "route": link.route.path if link.route is not None else None}
@@ -243,20 +282,26 @@ def _link_fields(link: Link) -> dict[str, Any]:
 
 def cmd_system(service: Service[Any], args: argparse.Namespace) -> int:
     routers, placed, unplaced, skipped = system(args.service, service)
+    from ostler.book import platformread
+
+    found = product_books(args.service, service)[0]
     for line in book_notes(skipped):
         print(line, file=sys.stderr)
     if args.json:
         print(json.dumps({
             "routers": [{"router": address(module, router), "host": router.host,
                          "routes": [{"path": r.path, "to": r.to, "drops": r.drops} for r in router.routes]} for module, router in routers],
+            "runtimes": platformread.runtime_fields(found), "resources": platformread.resource_fields(found),
             "links": [_link_fields(link) for link in placed],
-            "open": [{"screen": _asking(link), "method": link.ask.method, "path": link.ask.path, "host": link.host} for link in unplaced],
+            "open": [{"asker": _asking(link), "method": link.ask.method, "path": link.ask.path, "host": link.host} for link in unplaced],
         }, indent=2))
         return 0
     for module, router in routers:
         print(f"router {address(module, router)} at {router.host}")
         for route in router.routes:
             print(f"  {route.line()}")
+    for line in platformread.lines(found):
+        print(line)
     for link in placed:
         print(f"link {_asking(link)} {reaches(link)}")
     for link in unplaced:

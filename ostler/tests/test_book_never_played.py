@@ -346,6 +346,6 @@ def test_an_action_left_from_an_earlier_import_of_the_book_is_not_stated(module:
         del sys.modules[name]
     gc.collect()
     current = importlib.import_module(f"{module}.actions")
-    found = actions_of(cast("Any", SimpleNamespace(endpoints=(), routers=(), interactions=())), module)
+    found = actions_of(cast("Any", SimpleNamespace(endpoints=(), routers=(), runtimes=(), resources=(), interactions=())), module)
     assert earlier.__subclasses__() == []
     assert found == [current.Shelving, current.Put]

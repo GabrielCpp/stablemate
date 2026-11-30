@@ -4,13 +4,13 @@ import os
 import shutil
 import sys
 
-from ostler.book import Environment, Process, Service, Stack
+from ostler.book import Because, Environment, Process, Service, Stack, Unseen
 
 from ..web.service import API, API_PORT, ROOT
 from .interactions import ALL as INTERACTIONS
 from .journeys import ALL as JOURNEYS
 from .model import KitApp
-from .routers import ALL as ROUTERS
+from .routers import ALL as ROUTERS, Edge
 from .screens import ALL as SCREENS
 from .surface import KitWeb
 
@@ -40,6 +40,7 @@ service = Service[KitApp](
     stack=stack,
     screens=SCREENS,
     routers=ROUTERS,
+    unseen=(Unseen(Edge, Because.NOT_DEPLOYED, "the kit app is served by its own dev server, so no front door hands it paths"),),
     interactions=INTERACTIONS,
     words={i.__name__: i for i in INTERACTIONS},
 )

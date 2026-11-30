@@ -14,6 +14,8 @@ from ostler.book.arrange import Arrange
 from ostler.book.domain import Action
 from ostler.book.errors import BookError
 from ostler.book.model import Rule
+from ostler.book.platform import Resource, Runtime
+from ostler.book.routing import Router
 from ostler.book.screen import Interaction
 from ostler.book.state import Scene
 from ostler.book.status import Status
@@ -34,6 +36,7 @@ class Because(Enum):
     OUTSIDE = "only a system outside the app sets it"
     NO_ACCOUNT = "no environment the book runs in provisions an account that draws it"
     TEST_HOOK = "the endpoint is a test hook only the book calls"
+    NOT_DEPLOYED = "no environment the book runs in deploys it"
 
 
 ENDPOINT = "endpoint"
@@ -41,21 +44,26 @@ OUTSIDE_HAPPENING = "outside happening"
 ACTION = "action"
 RULE = "rule"
 SCENE = "scene"
+ROUTER = "router"
+RUNTIME = "runtime"
+RESOURCE = "resource"
+PLATFORM = (ROUTER, RUNTIME, RESOURCE)
 
-ELEMENTS = {ENDPOINT: "an endpoint", OUTSIDE_HAPPENING: "an outside happening", ACTION: "an action", RULE: "a rule", SCENE: "a scene"}
+ELEMENTS = {ENDPOINT: "an endpoint", OUTSIDE_HAPPENING: "an outside happening", ACTION: "an action", RULE: "a rule", SCENE: "a scene",
+            ROUTER: "a router", RUNTIME: "a runtime", RESOURCE: "a resource"}
 ELSEWHERE = (Because.RUNTIME, Because.OUTSIDE, Because.NO_ACCOUNT)
 
 
 def kind_of(of: object) -> str:
     if isinstance(of, type):
-        for kind, base in ((ENDPOINT, (Endpoint, Interaction)), (OUTSIDE_HAPPENING, Arrange), (ACTION, Action)):
+        for kind, base in ((ENDPOINT, (Endpoint, Interaction)), (OUTSIDE_HAPPENING, Arrange), (ACTION, Action), (ROUTER, Router), (RUNTIME, Runtime), (RESOURCE, Resource)):
             if issubclass(of, base):
                 return kind
     if isinstance(of, Rule):
         return RULE
     if isinstance(of, Scene):
         return SCENE
-    raise BookError(f"Unseen {of!r}: name an endpoint, an outside happening, an action, a rule or a scene")
+    raise BookError(f"Unseen {of!r}: name an endpoint, an outside happening, an action, a rule, a scene, a router, a runtime or a resource")
 
 
 def name_of(of: Any, kind: str) -> str:
@@ -69,7 +77,8 @@ class Unseen:
     `"OK: path.to.field"`, and `"inputs"` is the endpoint's input classes, which no
     call the run saw succeed could carry: `Unseen(Endpoint, "401", Because.X, "why")`.
     An outside happening, an action, a rule or a scene has no answers and takes no
-    item: `Unseen(Ghost, Because.X, "why")`."""
+    item: `Unseen(Ghost, Because.X, "why")`. A router, a runtime or a resource of a platform book takes no item
+    and only `Because.NOT_DEPLOYED`: `Unseen(ApiRuntime, Because.NOT_DEPLOYED, "why")`."""
 
     of: Any
     item: str
@@ -79,7 +88,8 @@ class Unseen:
     @overload
     def __init__(self, of: type[Endpoint] | type[Interaction[Any]], item: str, because: Because, why: str) -> None: ...
     @overload
-    def __init__(self, of: type[Arrange[Any]] | type[Action[Any, Any]] | Rule[Any, Any] | Scene, because: Because, why: str) -> None: ...
+    def __init__(self, of: type[Arrange[Any]] | type[Action[Any, Any]] | type[Router] | type[Runtime] | type[Resource] | Rule[Any, Any] | Scene,
+                 because: Because, why: str) -> None: ...
 
     def __init__(self, of: Any, *args: Any, **named: Any) -> None:
         names = ("item", "because", "why") if len(args) + len(named) == 3 else ("because", "why")
@@ -103,7 +113,11 @@ class Unseen:
         if not isinstance(because, Because):
             raise BookError(f"Unseen {label} {item}".rstrip() + ": give a Because; a gap the book can close by "
                             "arranging a state, a caller or an input is closed, never declared")
-        if kind != ENDPOINT and because not in ELSEWHERE:
+        if kind in PLATFORM and because is not Because.NOT_DEPLOYED:
+            raise BookError(f"Unseen {label}: {ELEMENTS[kind]} is declared with Because.NOT_DEPLOYED, not {because.name}")
+        if kind not in PLATFORM and because is Because.NOT_DEPLOYED:
+            raise BookError(f"Unseen {label}: Because.NOT_DEPLOYED is for a router, a runtime or a resource, not {ELEMENTS[kind]}")
+        if kind not in (ENDPOINT, *PLATFORM) and because not in ELSEWHERE:
             raise BookError(f"Unseen {label}: {ELEMENTS[kind]} is declared with Because.RUNTIME, OUTSIDE or NO_ACCOUNT, not {because.name}")
         if not isinstance(why, str) or not why.strip():
             raise BookError(f"Unseen {label} {item}".rstrip() + ": say why it stays unseen")

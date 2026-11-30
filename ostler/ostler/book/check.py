@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator, cast
 
 from ostler._vendor.stablemate_core import books
-from ostler.book import decisions, links, questions
+from ostler.book import decisions, links, platformcheck, questions
 from ostler.book.arrange import Arrange
 from ostler.book.explore import _overrides, attempts, moves
 from ostler.book.graph import dot
@@ -236,8 +236,7 @@ def input_faults(service: Service[Any]) -> list[Finding]:
 
 
 def source_faults(service: Service[Any], app: str | None) -> list[Finding]:
-    found = [Finding(e.__name__, "no source pointer", blocks=False) for e in (*service.endpoints, *service.records, *service.screens, *service.interactions, *service.routers)
-             if not cast(Any, e).source and not (e in service.interactions and cast(Any, e).screen is None)]
+    found = [Finding(e.__name__, "no source pointer", blocks=False) for e in (*service.endpoints, *service.records, *service.screens, *service.interactions, *service.routers, *service.runtimes, *service.resources) if not cast(Any, e).source and not (e in service.interactions and cast(Any, e).screen is None)]
     members = books.book_checkouts(Path(app) if app else Path.cwd())
     for name, path in missing(service, app):
         member = path.removeprefix("repo://").partition("/")[0] if path.startswith("repo://") else ""
@@ -881,6 +880,7 @@ def check(service: Service[Any], module: str, app: str | None = None) -> list[Fi
     attempt(found, "events", lambda: found.extend(event_faults(service, module)) or "done")
     attempt(found, "boundary", lambda: found.extend(f for f in boundary_faults(service, module) if f not in found) or "done")
     attempt(found, "links", lambda: found.extend(links.link_faults(service, module)) or "done")
+    attempt(found, "platform", lambda: found.extend(platformcheck.platform_faults(service, module)) or "done")
     return found
 
 

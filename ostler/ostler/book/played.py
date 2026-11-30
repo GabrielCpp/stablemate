@@ -20,7 +20,7 @@ from ostler.book.outcome import Done, Flawed, Refusal
 from ostler.book.tapping import Deliveries
 from ostler.book.search import actions_of
 from ostler.book.service import Service
-from ostler.book.witness import ENDPOINT, Unseen
+from ostler.book.witness import ENDPOINT, PLATFORM, Unseen
 
 OUTSIDE = "outside happening"
 ACTION = "action"
@@ -179,7 +179,7 @@ def declared_as(service: Service[Any]) -> dict[tuple[str, str], Unseen]:
     scenes = {id(scene): f"{axes.record}:{scene.name}" for axes in service.matrices for scene in axes.scenes}
     out: dict[tuple[str, str], Unseen] = {}
     for unseen in service.unseen:
-        if unseen.kind == ENDPOINT:
+        if unseen.kind == ENDPOINT or unseen.kind in PLATFORM:
             continue
         name = scenes.get(id(unseen.of), f"?{unseen.name}") if unseen.kind == SCENE else unseen.name
         out[(unseen.kind, name)] = unseen

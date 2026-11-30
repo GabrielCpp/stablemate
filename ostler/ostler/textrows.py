@@ -25,7 +25,7 @@ PAGES = "pages"
 DOCS = "docs"
 BOOK_SOURCE = "book:"
 BOOK_KINDS = ("rule", "defect", "endpoint", "interaction", "action", "journey", "screen", "component", "scene",
-              "decision", "company", "team", "product", "question", "event", "outside", "router")
+              "decision", "company", "team", "product", "question", "event", "outside", "router", "runtime", "resource")
 
 
 @dataclass(frozen=True)

@@ -237,7 +237,7 @@ def test_the_calls_of_a_screen_are_the_interactions_on_it_and_the_arrivals_at_it
 
 def test_an_embedded_screen_with_no_interaction_and_no_arrival_reaches_no_call():
     assert calls_of(_book(*BOOK, interactions=MOVES), Dialog, "screen") == set()
-    service = cast("Any", SimpleNamespace(routers=(), interactions=(SimpleNamespace(__name__="Tap", screen=Home, leads_to=None),)))
+    service = cast("Any", SimpleNamespace(routers=(), runtimes=(), resources=(), interactions=(SimpleNamespace(__name__="Tap", screen=Home, leads_to=None),)))
     assert calls_of(service, Island, "screen") == set()
 
 

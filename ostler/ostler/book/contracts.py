@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 import yaml
 
@@ -12,6 +13,7 @@ HOLES = re.compile(r"\{[^}]*\}")
 SERVICE = re.compile(r"\bservice\s+(\w+)\s*\{")
 PACKAGE = re.compile(r"\bpackage\s+([\w.]+)\s*;")
 STREAMING = {"answer": "streams its answer", "request": "streams its request", "both": "streams its request and its answer"}
+PLAYED = {"answer": "one answer", "request": "one request", "both": "one request and one answer"}
 RPC = re.compile(r"\brpc\s+(\w+)\s*\(\s*(stream\s+)?[\w.]+\s*\)\s*returns\s*\(\s*(stream\s+)?[\w.]+\s*\)")
 
 
@@ -122,3 +124,9 @@ def openapi_calls(text: str) -> list[Call]:
 
 def parse(path: str, text: str) -> list[Call]:
     return proto_calls(text) if path.endswith(".proto") else openapi_calls(text)
+
+
+def unplayed_lines(service: Any) -> list[str]:
+    """One line per call of the book that streams, which a run never plays."""
+    return [f"not played: {rpc_of(e).rpartition('.')[2]} {STREAMING[e.streams]}, and a run plays calls with {PLAYED[e.streams]}"
+            for e in service.endpoints if e.streams]

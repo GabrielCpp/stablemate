@@ -30,7 +30,7 @@ from ostler.book.backstage import CannotArrange
 from ostler.book.cells import Played, play
 from ostler.book.change import story_window
 from ostler.book.check import broken, cmd_check
-from ostler.book.contracts import STREAMING, rpc_of
+from ostler.book.contracts import STREAMING, unplayed_lines
 from ostler.book.decisions import cmd_decisions, load as load_decisions
 from ostler.book.defects import declared, never_met, met, section, tally
 from ostler.book.denied import denied
@@ -53,6 +53,7 @@ from ostler.book.model import Model
 from ostler.book.owners import Owners
 from ostler.book.played import never_played, record as record_plays, skipped_names, stated_by
 from ostler.book.planner import plan
+from ostler.book.platformplay import play_platform
 from ostler.book.progress import Progress, verdict_lines
 from ostler.book.register import Settled, load as load_register, path as register_path, save as save_register, settle
 from ostler.book.runner import Deliveries, attempt, blocked, walk
@@ -582,6 +583,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             tried = play_inputs(service, surface, lambda: fresh(service, surface, resets), only=names, today=_today(surface))
             progress.done("input classes", lap)
             inputs_took = time.time() - began
+        platform = play_platform(service, surface, args.environment, names, bool(args.journey), progress)
         settled = settle_register(service, args, tried)
         day = _today(surface)
         lap = progress.phase("witness")
@@ -621,6 +623,8 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             print(f"- {d}: {d.why}")
     print(f"inputs: {sum(1 for s in tried.sent if not s.skipped)} played, {len(tried.diverged)} diverge as declared, "
           f"{sum(1 for s in tried.sent if not s.ok)} fail")
+    for line in platform.lines():
+        print(line)
     if Deliveries.line():
         print(Deliveries.line())
     if Leaving.line():
@@ -653,7 +657,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     show_witness(service, seen, args.out, not partial)
     show_skips(args.environment, skips)
     red = [part for part, bad in (
-        ("journeys", not all(r.ok for r in results)), ("cells", not played.ok), ("inputs", not tried.ok),
+        ("journeys", not all(r.ok for r in results)), ("cells", not played.ok), ("inputs", not tried.ok), ("platform", bool(platform.fails)),
         ("underspecified inputs", bool(tried.underspecified)), ("stale register", bool(settled.stale)),
         ("divergences never met", bool(unmet) and (bool(names) or not partial)),
         ("known defects never met", bool(stale) and not partial), ("witness", not partial and not seen.complete), ("never played", bool(judged.red)),
@@ -661,15 +665,6 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     for line in verdict_lines(results, red):
         print(line)
     return 1 if red else 0
-
-
-PLAYED = {"answer": "one answer", "request": "one request", "both": "one request and one answer"}
-
-
-def unplayed_lines(service: Service[Any]) -> list[str]:
-    """One line per call of the book that streams, which a run never plays."""
-    return [f"not played: {rpc_of(e).rpartition('.')[2]} {STREAMING[e.streams]}, and a run plays calls with {PLAYED[e.streams]}"
-            for e in service.endpoints if e.streams]
 
 
 def cmd_explore(service: Service[Any], args: argparse.Namespace) -> int:
@@ -713,10 +708,10 @@ def cmd_explore(service: Service[Any], args: argparse.Namespace) -> int:
 def named(service: Service[Any], only: list[str]) -> frozenset[str]:
     """The endpoint, interaction and outside happening names `--only` gives, each one checked against the service."""
     names = frozenset(n.strip() for item in only for n in item.split(",") if n.strip())
-    known = {e.__name__ for e in (*service.endpoints, *service.interactions, *service.outside)}
+    known = {e.__name__ for e in (*service.endpoints, *service.interactions, *service.outside, *service.routers, *service.runtimes, *service.resources)}
     unknown = sorted(names - known)
     if unknown:
-        kinds = "endpoint or interaction" + (" or outside happening" if service.outside else "")
+        kinds = "endpoint or interaction" + (" or outside happening" if service.outside else "") + (" or router, runtime or resource" if known - {e.__name__ for e in (*service.endpoints, *service.interactions, *service.outside)} else "")
         raise SystemExit(f"--only names no {kinds} of {service.name}: {', '.join(unknown)}; known: {', '.join(sorted(known))}")
     return names
 

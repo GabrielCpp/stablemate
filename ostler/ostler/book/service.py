@@ -1,6 +1,6 @@
 """What a service hands ostler: how to make a fresh model, the one surface the
 service exposes, its journeys, its stack, what it declares (endpoints, or
-screens and the interactions on them), the lifecycle matrices it answers for, and the words a command line
+screens and the interactions on them, or the routers, runtimes and resources of a platform), the lifecycle matrices it answers for, and the words a command line
 may use to name a request."""
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from ostler.book.inputs import Diverges
 from ostler.book.journey import Journey
 from ostler.book.model import Model
 from ostler.book.outcome import Refusals
+from ostler.book.platform import Resource, Runtime
 from ostler.book.routing import Router
 from ostler.book.screen import Interaction, Screen
 from ostler.book.stack import Stack
@@ -43,6 +44,8 @@ class Service(Generic[S]):
     endpoints: tuple[type[Endpoint], ...] = ()
     screens: tuple[type[Screen], ...] = ()
     routers: tuple[type[Router], ...] = ()
+    runtimes: tuple[type[Runtime], ...] = ()
+    resources: tuple[type[Resource], ...] = ()
     interactions: tuple[type[Interaction[Any]], ...] = ()
     matrices: tuple[Axes[S], ...] = ()
     words: Mapping[str, object] = field(default_factory=dict)

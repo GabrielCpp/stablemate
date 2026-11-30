@@ -140,8 +140,9 @@ def items(service: Service[Any], module: str) -> list[Item]:
             out.append(Item("rule", address(state), state.__name__, rule_lines(rule)))
     for journey in service.journeys:
         out.append(Item("journey", address(journey), journey.__name__, (journey.__name__, *journey.story().splitlines())))
-    for router in service.routers:
-        out.append(Item("router", address(router), router.__name__, (*router.describe().splitlines(), *source_lines(router))))
+    for kind, held in (("router", service.routers), ("runtime", service.runtimes), ("resource", service.resources)):
+        for element in held:
+            out.append(Item(kind, address(element), element.__name__, (*element.describe().splitlines(), *source_lines(element))))
     for screen in service.screens:
         out.append(Item("screen", address(screen), screen.__name__, screen_lines(service, screen), reach_line(service, screen)))
         for attribute, component in screen.attributes():
@@ -193,7 +194,8 @@ def cmd_explain(service: Service[Any], args: Any) -> int:
 
     if "." in args.name:
         return _explain_component(service, args)
-    known = [*service.endpoints, *actions_of(service, args.service), *service.screens, *service.journeys, *service.interactions, *service.routers]
+    known = [*service.endpoints, *actions_of(service, args.service), *service.screens, *service.journeys, *service.interactions, *service.routers,
+             *service.runtimes, *service.resources]
     found = [c for c in known if c.__name__ == args.name] or [e for e in service.events if e.__name__ == args.name]
     if not found:
         raise SystemExit(f"nothing in {service.name} is called {args.name!r}; try `search {args.service} {args.name}`")
@@ -207,7 +209,7 @@ def cmd_explain(service: Service[Any], args: Any) -> int:
     elif cls in service.screens:
         _explain_screen(service, cls)
         links.explain_screen(args.service, service, cls)
-    elif cls in service.routers:
+    elif cls in (*service.routers, *service.runtimes, *service.resources):
         print(cls.describe())
         print("\n".join(source_lines(cls)))
     elif cls in service.journeys:

@@ -35,8 +35,9 @@ def _boundary(module: str) -> list[Finding]:
 
 
 def test_the_fixtures_three_books_check_clean(root: Path):
-    for module in ("services.api", "services.web", "services.digest"):
+    for module in ("services.api", "services.digest"):
         assert check(importlib.import_module(f"{module}.service").service, module) == []
+    assert [f.name for f in check(importlib.import_module("services.web.service").service, "services.web")] == ["book services.web"]
 
 
 def test_a_field_the_owners_answers_no_longer_have_is_named_on_the_neighbours_check_with_the_owners_calls(root: Path):

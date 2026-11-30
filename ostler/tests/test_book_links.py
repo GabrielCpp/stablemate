@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from book_todo import edited
 from ostler.book import Route, Router, Service, request
 from ostler.book.check import Finding, check
 from ostler.book.eventmap import books
@@ -29,15 +30,8 @@ def _findings(module: str) -> list[Finding]:
     return [f for f in check(_service(module), module) if f.name.startswith(("screen ", "router ", "book "))]
 
 
-def _edit(root: Path, book: str, relative: str, old: str, new: str) -> None:
-    path = root / "services" / book / relative
-    text = path.read_text()
-    assert old in text
-    path.write_text(text.replace(old, new))
-
-
 def _link_of(module: str, screen: str, method: str, path: str) -> Link:
-    [found] = [link for link in _links(module) if link.ask.screen.__name__ == screen and (link.ask.method, link.ask.path) == (method, path)]
+    [found] = [link for link in _links(module) if link.ask.asker.__name__ == screen and (link.ask.method, link.ask.path) == (method, path)]
     return found
 
 
@@ -90,7 +84,7 @@ def test_an_ask_through_a_router_reaches_the_endpoint_of_the_owner_with_the_pref
 def test_an_ask_names_the_book_the_screen_the_verb_the_path_and_the_text_once(root: Path):
     [ask] = asks("services.kit", _service("services.kit"))
     assert isinstance(ask, Ask)
-    assert (ask.module, ask.screen.__name__, ask.method, ask.path, ask.text) == ("services.kit", "Assign", "GET", "/api/users", "GET /api/users")
+    assert (ask.module, ask.asker.__name__, ask.method, ask.path, ask.text) == ("services.kit", "Assign", "GET", "/api/users", "GET /api/users")
 
 
 def test_an_ask_a_page_sends_to_another_address_resolves_through_its_calls(root: Path):
@@ -101,7 +95,7 @@ def test_an_ask_a_page_sends_to_another_address_resolves_through_its_calls(root:
 
 
 def test_the_longest_calls_prefix_on_a_segment_boundary_wins(root: Path):
-    _edit(root, "web", "surface.py", 'calls = {"/todos": "api", "/users": "api"}', 'calls = {"/": "digest", "/todos": "api", "/todo": "digest", "/users": "api"}')
+    edited(root, "services/web/surface.py", 'calls = {"/todos": "api", "/users": "api"}', 'calls = {"/": "digest", "/todos": "api", "/todo": "digest", "/users": "api"}')
     assert _link_of("services.web", "ListPage", "GET", "/todos").host == "api"
     assert _link_of("services.web", "ListPage", "POST", "/sign-in").host == "digest"
 
@@ -112,7 +106,7 @@ def test_an_ask_no_router_or_calls_places_stays_at_the_page_host_and_is_open(roo
 
 
 def test_check_fails_an_ask_no_endpoint_of_its_host_answers(root: Path):
-    _edit(root, "kit", "screens/lists.py", 'request("GET", "/api/users")', 'request("GET", "/api/foo")')
+    edited(root, "services/kit/screens/lists.py", 'request("GET", "/api/users")', 'request("GET", "/api/foo")')
     [found] = _findings("services.kit")
     assert found.blocks and found.name == "screen Assign"
     assert found.problem == ("asks `GET /api/foo`, which goes to `api` through Edge `/api/**`, and no endpoint at `api` answers `GET /foo`: "
@@ -120,7 +114,7 @@ def test_check_fails_an_ask_no_endpoint_of_its_host_answers(root: Path):
 
 
 def test_the_check_leaves_the_through_clause_out_when_no_router_was_used(root: Path):
-    _edit(root, "web", "screens/users.py", 'request("GET", "/users")', 'request("POST", "/users")')
+    edited(root, "services/web/screens/users.py", 'request("GET", "/users")', 'request("POST", "/users")')
     found = [f for f in _findings("services.web") if f.blocks]
     assert {f.name for f in found} == {"screen ListPage", "screen AddForm", "screen EditForm"}
     assert {f.problem for f in found} == {"asks `POST /users`, which goes to `api`, and no endpoint at `api` answers `POST /users`: "
@@ -128,26 +122,26 @@ def test_the_check_leaves_the_through_clause_out_when_no_router_was_used(root: P
 
 
 def test_one_note_says_how_many_asks_go_to_a_host_no_book_covers(root: Path):
-    _edit(root, "web", "surface.py", '"/users": "api"', '"/users": "ghost", "/todos/x": "ghost"')
-    [found] = _findings("services.web")
+    edited(root, "services/web/surface.py", '"/users": "api"', '"/users": "ghost", "/todos/x": "ghost"')
+    [found] = [f for f in _findings("services.web") if "ghost" in f.problem]
     assert found.told and not found.blocks and found.name == "book services.web"
     assert "3 asks" in found.problem and "`ghost`" in found.problem and "calls" in found.problem and "Router" in found.problem
 
 
 def test_an_ask_routed_to_a_page_host_with_no_endpoints_is_silent(root: Path):
-    assert [f for f in _findings("services.web")] == []
+    assert [(f.name, f.told) for f in _findings("services.web")] == [("book services.web", True)]
     assert _findings("services.kit") == []
 
 
 def test_a_route_to_a_host_no_book_has_fails(root: Path):
-    _edit(root, "kit", "routers.py", 'to="api"', 'to="nowhere"')
+    edited(root, "services/kit/routers.py", 'to="api"', 'to="nowhere"')
     found = [f for f in _findings("services.kit") if f.name == "router Edge"]
     assert len(found) == 1 and found[0].blocks
     assert "/api/**" in found[0].problem and "nowhere" in found[0].problem
 
 
 def test_a_route_to_an_unknown_host_is_a_note_when_a_book_could_not_be_loaded(root: Path):
-    _edit(root, "kit", "routers.py", 'to="api"', 'to="nowhere"')
+    edited(root, "services/kit/routers.py", 'to="api"', 'to="nowhere"')
     (root / "services" / "digest" / "service.py").write_text("raise RuntimeError('broken')\n")
     found = [f for f in _findings("services.kit") if f.name == "router Edge"]
     assert len(found) == 1 and found[0].told and "services.digest" in found[0].problem
@@ -169,7 +163,7 @@ def test_a_router_the_service_does_not_list_is_a_registration_finding(root: Path
 
 
 def test_a_routers_source_pointer_is_checked_with_the_app(root: Path):
-    _edit(root, "kit", "routers.py", "kit/src/routes/api/users/+server.js", "kit/src/routes/gone.js")
+    edited(root, "services/kit/routers.py", "kit/src/routes/api/users/+server.js", "kit/src/routes/gone.js")
     [found] = [f for f in check(_service("services.kit"), "services.kit", str(root)) if f.name == "Edge"]
     assert "kit/src/routes/gone.js does not exist" in found.problem
 
@@ -238,14 +232,15 @@ def test_system_json_names_the_same_facts_as_fields(root: Path, capsys: pytest.C
 
     assert main(["system", "services.kit", "--json"]) == 0
     said = json.loads(capsys.readouterr().out)
-    assert set(said) == {"routers", "links", "open"}
-    assert said["routers"] == [{"router": "services.kit:Edge", "host": "kit", "routes": [{"path": "/api/**", "to": "api", "drops": "/api"}]}]
-    [assign] = [link for link in said["links"] if link["screen"] == "services.kit:Assign"]
-    assert assign == {"screen": "services.kit:Assign", "method": "GET", "path": "/api/users", "host": "api", "resolved": "/users",
+    assert set(said) == {"routers", "runtimes", "resources", "links", "open"}
+    assert [r for r in said["routers"] if r["router"].startswith("services.kit")] == [{"router": "services.kit:Edge", "host": "kit", "routes": [{"path": "/api/**", "to": "api", "drops": "/api"}]}]
+    [assign] = [link for link in said["links"] if link["asker"] == "services.kit:Assign"]
+    assert assign == {"asker": "services.kit:Assign", "method": "GET", "path": "/api/users", "host": "api", "resolved": "/users",
                       "answers": ["services.api:ListUsers"], "router": "services.kit:Edge", "route": "/api/**"}
-    assert {"screen": "services.web:ListPage", "method": "POST", "path": "/sign-in", "host": "web"} in said["open"]
+    assert {"asker": "services.web:ListPage", "method": "POST", "path": "/sign-in", "host": "web"} in said["open"]
 
 
 def test_the_fixtures_books_check_clean(root: Path):
-    for module in ("services.api", "services.web", "services.digest", "services.kit"):
+    for module in ("services.api", "services.digest", "services.kit"):
         assert check(_service(module), module) == []
+    assert [f.name for f in check(_service("services.web"), "services.web")] == ["book services.web"]

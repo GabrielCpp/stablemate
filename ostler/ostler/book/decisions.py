@@ -145,6 +145,8 @@ def resolve(service: Service[Any], module: str) -> dict[str, str]:
     found.update({j.__name__: "journey" for j in service.journeys})
     found.update({s.__name__: "screen" for s in service.screens})
     found.update({r.__name__: "router" for r in service.routers})
+    found.update({r.__name__: "runtime" for r in service.runtimes})
+    found.update({r.__name__: "resource" for r in service.resources})
     return found
 
 

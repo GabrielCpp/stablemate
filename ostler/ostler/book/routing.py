@@ -30,6 +30,11 @@ class Route:
             return path
         return path[len(prefix):] or "/"
 
+    def sample(self) -> str:
+        """A path this route takes: its pattern with `**` replaced by `ostler-probe`, and a leading `/` where the pattern has none."""
+        path = self.path.replace("**", "ostler-probe")
+        return path if path.startswith("/") else "/" + path
+
     def line(self) -> str:
         return f"{self.path} -> {self.to}" + (f" (drops {self.drops})" if self.drops else "")
 

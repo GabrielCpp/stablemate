@@ -44,6 +44,7 @@ class Environment:
     root: str = ""
     leased: str = ""
     delivery: Delivery | None = None
+    names: dict[str, str] = field(default_factory=dict)
     runner: Runner = field(default=run_command, repr=False, compare=False)
     _roots: dict[str, Path] = field(default_factory=dict, init=False, repr=False, compare=False)
     _books: dict[str, tuple[int, dict[str, str]]] = field(default_factory=dict, init=False, repr=False, compare=False)

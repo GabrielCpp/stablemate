@@ -62,7 +62,7 @@ def test_an_endpoint_without_an_item_is_told_what_to_write():
 
 
 def test_a_value_that_is_no_element_is_refused():
-    with pytest.raises(BookError, match="an endpoint, an outside happening, an action, a rule or a scene"):
+    with pytest.raises(BookError, match="an endpoint, an outside happening, an action, a rule, a scene, a router, a runtime or a resource"):
         Unseen(cast(Any, Put()), Because.RUNTIME, "a reason")
 
 
