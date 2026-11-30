@@ -325,6 +325,8 @@ ostler book explore services.api --seed-only   # walk the model's state graph, n
 ostler book walk    services.api --scene overdue --action read
 ostler book search  overdue               # ostler search --root books,pages: what the books and the company, team and product pages say, ranked
 ostler book pages [--level company|team|product] [--check]   # one line per page: level, slug, date, status, statement; --check names a page with no date or an empty body
+ostler book pages --stamp SLUG                        # keep what each element a view pins says now, in SLUG.pins beside the page
+ostler book pages --stale                             # each view whose pinned elements say something else since its stamp; exits 1 if any
 ostler book explain services.api AddTodo
 ostler book index   services.api          # rebuild the search index in the user cache; search keeps it itself, nothing is committed
 ostler book stale   services.api --app ../api   # what changed in the app since the verified commit
@@ -334,7 +336,7 @@ ostler book verified services.api --app ../api --story ACME-1   # refuse only fo
 ostler book affected services.api --app ../api --since HEAD~3   # the calls and journeys the changed code calls for
 ostler book move api web --repo acme                  # move flat books into services/acme/ of the artifacts folder and rewrite their module names
 ostler book branch                                    # open the book branch of the current code branch in the artifacts repository, print its root
-ostler book land                                      # land that book branch on the artifacts base by rebase, then remove its worktree and branch
+ostler book land                                      # land that book branch on the artifacts base by rebase, then remove its worktree and branch; prints the views it leaves stale
 ostler book files   services.api          # the files the book needs to load: its folder, then what it imports from outside it
 ostler book decisions services.api
 ostler book graph   services.api          # each record's state graph, as dot and svg
@@ -380,6 +382,14 @@ without `--service`. A page hit reads `<score>  pages/<level>  <path>` and its h
 page's status starts with `superseded`. Started in the artifacts folder, the search reads every team's pages.
 `--kind company`, `--kind team` or `--kind product` shows only that level and any other `--kind` leaves them out. `ostler book pages` lists the pages and `--check` names each page
 with no `date:` line or an empty body.
+
+A page with a `pins:` header line is a view: a page that rests on elements of service books, such as a diagram of one path
+across services. The line names each element as `<book module>:<Class>`, comma separated. `ostler book pages --stamp SLUG`
+keeps what `ostler book explain` says of each pinned element in `SLUG.pins` beside the page, and refuses a pin no book has.
+`ostler book pages --stale` prints one block per view whose pins moved since its stamp and exits 1 when there is one. A
+block is `STALE <page path>`, then one line per pin: `says something else:` with the changed lines under it, `is gone`,
+`was never stamped`, or `is in a book that does not load:` with the error. `ostler book land` prints the same blocks after
+a landing and never refuses on them.
 
 When two books disagree, the order of authority is company, team, product, service decision, story. An agent that finds
 two of them in conflict reports the conflict and picks neither.

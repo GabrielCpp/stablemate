@@ -2,7 +2,7 @@
 book is `company/` and a team book is `teams/<team>/`, both in the artifacts dir. A repository reads the
 team its agents.yml names, and the artifacts folder reads every team. The product book is
 `products/<product>/` in the book root of the start, the artifacts dir or its worktree on the start's branch, or `product/` beside `services/` when the repository keeps its book. A page has a `date:` line, optional `sources:` and `status:` lines, a
-blank line, then prose whose first line is its statement."""
+blank line, then prose whose first line is its statement. A page with a `pins:` line is a view, which `ostler.book.views` keeps current."""
 
 from __future__ import annotations
 
@@ -40,6 +40,7 @@ class Page:
     body: str
     offset: int
     header: tuple[tuple[int, str], ...]
+    pins: tuple[str, ...] = ()
 
     @property
     def path(self) -> str:
@@ -94,8 +95,9 @@ def teams_of(root: str, origin: Path, artifacts: str) -> list[str]:
 
 
 def parse(path: str, level: Level) -> Page:
-    fields, header, body, offset = decisions.read_page(path, ("sources", "status"))
-    return Page(os.path.basename(path).removesuffix(".md"), level, fields.get("date", ""), fields.get("status", ""), body, offset, header)
+    fields, header, body, offset = decisions.read_page(path, ("sources", "status", "pins"))
+    pins = tuple(pin.strip() for pin in fields.get("pins", "").split(",") if pin.strip())
+    return Page(os.path.basename(path).removesuffix(".md"), level, fields.get("date", ""), fields.get("status", ""), body, offset, header, pins)
 
 
 def load(level: Level) -> list[Page]:
@@ -110,11 +112,16 @@ def problems(page: Page) -> list[str]:
 
 
 def cmd_pages(args: Any, root: str | None = None) -> int:
+    from ostler.book import views
     from ostler.book.index import book_root
 
     root = root if root is not None else book_root(os.getcwd())
     chosen = [level for level in levels(root) if args.level in (None, level.kind)]
     pages = [page for level in chosen for page in load(level)]
+    if getattr(args, "stamp", None):
+        return views.cmd_stamp(pages, args.stamp)
+    if getattr(args, "stale", False):
+        return views.cmd_stale(pages)
     if args.check:
         broken = [(page, problems(page)) for page in pages]
         for page, found in broken:
@@ -125,3 +132,13 @@ def cmd_pages(args: Any, root: str | None = None) -> int:
         status = f"  {page.status}" if page.status else ""
         print(f"{page.level.kind}  {page.slug}  {page.date}{status}  {page.statement()}")
     return 0
+
+
+def add_parser(sub: Any) -> None:
+    parser = sub.add_parser("pages", help="list the pages of the company, team and product books, one line each: level, slug, date, status, statement")
+    parser.add_argument("--level", choices=LEVELS, help="list this level only")
+    asked = parser.add_mutually_exclusive_group()
+    asked.add_argument("--check", action="store_true", help="name each page with no date: line or an empty body, and exit 1 if any")
+    asked.add_argument("--stale", action="store_true",
+                       help="list each view whose pinned elements no longer say what they said when it was stamped, and exit 1 if any")
+    asked.add_argument("--stamp", metavar="SLUG", help="keep what each element this view pins says now, in SLUG.pins beside the page")

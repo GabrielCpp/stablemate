@@ -9,6 +9,7 @@ import pytest
 from book_fakes import git as _git
 from conftest import write
 from test_book_home_resolution import _artifacts, _ostler
+from test_book_views import SHOP
 
 BRANCH = "feat/one-rule"
 
@@ -151,3 +152,26 @@ def test_land_of_a_branch_with_no_commit_removes_worktree_and_branch(tmp_path):
     assert done.returncode == 0, done.stdout + done.stderr
     assert done.stdout.startswith(f"nothing {BRANCH} on 'main'")
     assert not root.exists()
+
+
+def test_land_lists_the_views_the_landed_book_leaves_stale(tmp_path):
+    code = _code(tmp_path)
+    root = Path(_branch(code).stdout.strip())
+    for package in ("services", "services/acme", "services/acme/shop"):
+        write(root / package / "__init__.py", "")
+    write(root / "services/acme/shop/service.py", SHOP)
+    write(root / "products/acme/orders.md", "date: 2026-11-30\npins: services.acme.shop:Order\n\nAn order is opened.\n")
+    stamped = _ostler(["book", "pages", "--stamp", "orders"], code)
+    assert stamped.returncode == 0, stamped.stdout + stamped.stderr
+    write(root / "services/acme/shop/service.py", SHOP.replace("accept = Bowl", "accept = Plate"))
+    _git(root, "add", "-A")
+    _git(root, "commit", "--quiet", "-m", "the shop book and its view")
+
+    done = _ostler(["book", "land"], code)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = done.stdout.splitlines()
+    assert lines[0].startswith(f"landed {BRANCH} on 'main'")
+    assert "STALE products/acme/orders.md" in lines
+    assert "  services.acme.shop:Order says something else:" in lines
+    assert (_artifacts() / "products/acme/orders.pins").is_file()

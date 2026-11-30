@@ -40,7 +40,7 @@ from ostler.book.explore import attempts, moves
 from ostler.book.files import cmd_files
 from ostler.book.exploration import BASELINE, REFUSED, Cell, Played as Explored, Walk, never_refused, play as play_cells, seed, unreached
 from ostler.book.graph import dot, render
-from ostler.book.pages import LEVELS, cmd_pages
+from ostler.book.pages import add_parser as add_pages_parser, cmd_pages
 from ostler.book.index import book_root, cmd_index, cmd_search_book, flat_books, moved_hint, services_of
 from ostler.book.http import Endpoint, identity_lines, named_shapes
 from ostler.book.inputs import Tried, fields_tried, play as play_inputs
@@ -149,9 +149,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     find.add_argument("extra", nargs="?", help=argparse.SUPPRESS)
     find.add_argument("--service", help="search this book only; omitted, every book of the repository you are in, or every book under the book root when started in the artifacts folder or in a repository that keeps its book")
     find.add_argument("--kind", choices=KINDS)
-    pages = sub.add_parser("pages", help="list the pages of the company, team and product books, one line each: level, slug, date, status, statement")
-    pages.add_argument("--level", choices=LEVELS, help="list this level only")
-    pages.add_argument("--check", action="store_true", help="name each page with no date: line or an empty body, and exit 1 if any")
+    add_pages_parser(sub)
     add_system_parser(sub)
     explain = sub.add_parser("explain", help="everything the book says of one endpoint, action, screen, journey or component")
     explain.add_argument("service")

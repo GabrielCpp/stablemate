@@ -33,6 +33,7 @@ def cmd_land(args: argparse.Namespace, start: Path) -> int:
         if books.book_in_repo(start):
             print(f"nothing {name}: the book rides the code's branch")
             return 0
+        stale = _stale_views(start) if name == _head(start) else []
         landing, retired = book_branch.close_book_branch(name)
     except config.ConfigError as refused:
         print(f"error: {refused}", file=sys.stderr)
@@ -44,7 +45,18 @@ def cmd_land(args: argparse.Namespace, start: Path) -> int:
         print(f"  {file}")
     if retired is not None and retired.action == "kept":
         print(f"kept the worktree: {retired.reason}")
+    if stale and landing.action in ("landed", "rebased"):
+        print("\n".join(stale))
     return 0 if landing.action in ("landed", "rebased", "nothing") else 1
+
+
+def _stale_views(start: Path) -> list[str]:
+    """The views the book branch leaves stale, read before the landing removes its worktree."""
+    from ostler.book import pages, views
+    from ostler.book.index import book_root
+
+    found = [page for level in pages.levels(book_root(str(start)), str(start)) for page in pages.load(level)]
+    return views.blocks([page for page in found if page.pins])
 
 
 def _refuse_base(start: Path, name: str) -> None:
