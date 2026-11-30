@@ -61,17 +61,6 @@ def operator_gates(spans: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def sessions(spans: list[dict[str, Any]]) -> int:
-    """How many times the run was started or resumed: its distinct resume generations, and one when it never reported any."""
-    generations = {span["resume_generation"] for span in spans if isinstance(span.get("resume_generation"), int)}
-    return len(generations) if generations else (1 if spans else 0)
-
-
-def conversations(spans: list[dict[str, Any]]) -> int:
-    """How many agent conversations the run's turns ran on: the distinct session ids its agent turns reported."""
-    return len({span["attrs"].get("session.id") for span in spans if span["name"] == TURN_SPAN} - {None, ""})
-
-
 @per_span_list
 def standing(spans: list[dict[str, Any]]) -> dict[str, Any]:
     """The attention tile: gates, time waiting, and the one problem count.

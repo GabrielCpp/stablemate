@@ -126,8 +126,13 @@ def _session_ending(spans: list[dict[str, Any]]) -> dict[str, str] | None:
     }
 
 
+def _conversations(turns: list[dict[str, Any]]) -> int:
+    """How many agent conversations the turns ran on: the distinct session ids they reported."""
+    return len({turn["attrs"].get("session.id") for turn in turns} - {None, ""})
+
+
 def _profile_sessions(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One row per session the ``sessions`` count counts: when it started, how long it worked, the gap before the next one and how its root span ended."""
+    """One row per start or resume of the run: its distinct resume generations, and one when it never reported any. Each row says when the session started, how long it worked, the gap before the next one and how its root span ended."""
     by_generation: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for span in spans:
         if isinstance(span.get("resume_generation"), int):
@@ -224,15 +229,16 @@ def run_profile(run: str) -> dict[str, Any] | None:
 def _profile(run: str, spans: list[dict[str, Any]], bounds: tuple[float, float]) -> dict[str, Any]:
     start_ts, end_ts = bounds
     turns = [span for span in spans if span["name"] == "agent_turn"]
+    session_rows = _profile_sessions(spans)
     return {
         "run_id": run,
         "workflow": next((span["workflow"] for span in spans if span["workflow"]), ""),
         "observed_start_ts": start_ts,
         "observed_end_ts": end_ts,
         "time_s": _profile_time_partition(spans, start_ts, end_ts),
-        "sessions": problems.sessions(spans),
-        "session_rows": _profile_sessions(spans),
-        "conversations": problems.conversations(turns),
+        "sessions": len(session_rows),
+        "session_rows": session_rows,
+        "conversations": _conversations(turns),
         "models": _profile_models(turns),
         "facts": {
             "branch": _latest(spans, "branch", "branch_end", "branch_start"),
