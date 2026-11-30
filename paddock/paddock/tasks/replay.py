@@ -11,9 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from paddock import fs
-from paddock.tasks import forensics as fx
+from paddock.tasks import forensics as fx, tree
 from paddock.tasks import stablemate as sm
-from paddock.tasks import tree
 from paddock.tasks.stablemate import trial_artifacts
 from paddock.runner import CommandResult, Run
 from paddock.registry import Score

@@ -14,17 +14,16 @@ from typing import Any
 import pytest
 
 from paddock import loader, names, paths
-from paddock.loader import Benchmark
 from paddock.registry import Task
 from paddock._vendor.stablemate_core.config import ARTIFACTS_DIR_ENV, CONFIG_PATH_ENV
 from paddock.runner import RoundInterrupted, Run, RunError, RunResult, execute, resume
 
 from smoke import HELLO, INTERRUPTIBLE_TASKS, SMOKE_TASKS, git
 
-MakeBenchmark = Callable[..., Benchmark]
+MakeBenchmark = Callable[..., loader.Benchmark]
 
 
-def smoke(benchmark: Benchmark) -> tuple[Benchmark, Task]:
+def smoke(benchmark: loader.Benchmark) -> tuple[loader.Benchmark, Task]:
     return benchmark, benchmark.task("smoke")
 
 
@@ -419,11 +418,11 @@ def test_the_operators_artifacts_dir_stays_out_of_a_run(
     assert os.environ["STABLEMATE_ARTIFACTS_DIR"] == "/operator/artifacts"
 
 
-def stop_flag(benchmark: Benchmark) -> Path:
+def stop_flag(benchmark: loader.Benchmark) -> Path:
     return benchmark.root / "stop"
 
 
-def interrupted_round(make_benchmark: MakeBenchmark, root: Path, repo: Path, body: str = INTERRUPTIBLE_TASKS) -> Benchmark:
+def interrupted_round(make_benchmark: MakeBenchmark, root: Path, repo: Path, body: str = INTERRUPTIBLE_TASKS) -> loader.Benchmark:
     benchmark = make_benchmark(body)
     stop_flag(benchmark).write_text("", encoding="utf-8")
     with pytest.raises(RoundInterrupted):
