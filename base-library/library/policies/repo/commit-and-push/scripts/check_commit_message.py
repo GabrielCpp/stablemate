@@ -15,6 +15,9 @@ DEFAULT_EXTRA_SCOPES = ("deps", "release", "ci")
 TOOL_SUBJECTS = ("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")
 SUBJECT = re.compile(rf"^({'|'.join(TYPES)})(\(([a-z0-9][a-z0-9._-]*)\))?(!)?: (.+)$")
 SCISSORS = re.compile(r"^# -+ >8 -+$")
+MARKUP = re.compile(r"</?[A-Za-z][^<>\s]*(?:\s[^<>]*)?>")
+BREAKING = re.compile(r"^BREAKING[ -]CHANGE: ")
+TRAILER = re.compile(r"^[A-Za-z][A-Za-z-]*: ")
 
 
 def message_lines(text: str) -> list[str]:
@@ -27,6 +30,12 @@ def message_lines(text: str) -> list[str]:
     while lines and not lines[0].strip():
         lines.pop(0)
     return lines
+
+
+def release_note_lines(lines: list[str]) -> list[str]:
+    start = next((index for index, line in enumerate(lines) if BREAKING.match(line)), len(lines))
+    notes = [line for line in lines[start:] if BREAKING.match(line) or not TRAILER.match(line)]
+    return [*lines[:1], *notes]
 
 
 def tracked_dirs(root: Path) -> list[str] | None:
@@ -74,6 +83,13 @@ def problem(lines: list[str], dirs: list[str] | None, extras: tuple[str, ...]) -
         return "the description must not end with a period."
     if len(lines) > 1 and lines[1].strip():
         return "leave a blank line between the subject and the body."
+    markup = MARKUP.search("\n".join(release_note_lines(lines)))
+    if markup:
+        return (
+            f"'{markup.group(0)}' reads as an HTML tag in the release pull request, "
+            "and release-please then drops packages from the release. "
+            "Write it without angle brackets in the subject and in a BREAKING CHANGE note."
+        )
     return None
 
 
