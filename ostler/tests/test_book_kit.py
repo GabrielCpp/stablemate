@@ -94,7 +94,7 @@ def _assign(browser: Browser) -> None:
 
 
 def _assigned(browser: Browser) -> None:
-    browser.page.wait_for_function("() => document.querySelector('[data-testid=\"assignee\"]').options.length > 1")
+    browser.page.wait_for_selector('[data-testid="assignee"] option:nth-child(2)', state="attached")
 
 
 def _by_link(browser: Browser, link, url: str) -> None:

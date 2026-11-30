@@ -35,8 +35,7 @@ class KitWeb(PageSurface):
         self.browser.page.wait_for_selector('[data-testid="add-form"][data-ready="true"]')
 
     def _listed(self) -> None:
-        self.browser.page.wait_for_function(
-            "() => document.querySelector('[data-testid=\"assignee\"]').options.length > 1")
+        self.browser.page.wait_for_selector('[data-testid="assignee"] option:nth-child(2)', state="attached")
 
     def perform(self, step: Any) -> Outcome:
         b = self.browser
