@@ -45,18 +45,14 @@ class Runner(Protocol):
     ) -> subprocess.CompletedProcess[str]: ...
 
 
-def run_command(
-    argv: Sequence[str], *, capture: bool, stdin: str | None = None,
-) -> subprocess.CompletedProcess[str]:
+def run_command(argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(list(argv), capture_output=capture, text=True, check=False, input=stdin)
 
 
 def home() -> Path:
     """Where every copy's directory lives on this machine."""
     override = os.environ.get(HOME_ENV, "")
-    if override:
-        return Path(override)
-    return Path(user_state_dir("stablemate")) / "ostler" / "environments"
+    return Path(override) if override else Path(user_state_dir("stablemate")) / "ostler" / "environments"
 
 
 def checkout_home(repo: Path) -> Path:
@@ -253,8 +249,7 @@ def held_copies() -> list[tuple[Copy, dict[str, object]]]:
 def env_files(copy: Copy) -> list[Path]:
     """The env files the copy's last `up` recorded for compose, those that still exist."""
     listed = read_manifest(copy.directory).get("env_files")
-    found = [Path(str(item)) for item in listed] if isinstance(listed, list) else []
-    return [path for path in found if path.is_file()]
+    return [p for item in (listed if isinstance(listed, list) else ()) if (p := Path(str(item))).is_file()]
 
 
 def exec_prefix(copy: Copy) -> list[str]:
@@ -271,33 +266,39 @@ class Compose:
     runner: Runner = run_command
 
     def argv(self, args: Sequence[str]) -> list[str]:
-        base = [*exec_prefix(self.copy), "docker", "compose", "--project-name", self.copy.project,
-                "--project-directory", str(self.copy.directory),
-                "--file", str(self.copy.directory / COMPOSE_FILE)]
-        for env_file in env_files(self.copy):
-            base += ["--env-file", str(env_file)]
-        return [*base, *args]
+        envs = [arg for env_file in env_files(self.copy) for arg in ("--env-file", str(env_file))]
+        return [*exec_prefix(self.copy), "docker", "compose", "--project-name", self.copy.project,
+                "--project-directory", str(self.copy.directory), "--file", str(self.copy.directory / COMPOSE_FILE),
+                *envs, *args]
 
     def run(self, args: Sequence[str], *, capture: bool = False) -> subprocess.CompletedProcess[str]:
         return self.runner(self.argv(args), capture=capture)
 
-    def up(
-        self, *, wait_seconds: int, services: Sequence[str] = (), once: Sequence[str] = (), capture: bool = False,
-    ) -> subprocess.CompletedProcess[str]:
+    def up(self, *, wait_seconds: int, services: Sequence[str] = (), once: Sequence[str] = (), capture: bool = False) -> subprocess.CompletedProcess[str]:
         """Bring the services up, then block until each job named in *once* has exited. The outcome is the first job's that failed."""
         outcome = self.run(["up", "--detach", "--build", "--remove-orphans", "--wait",
                             "--wait-timeout", str(wait_seconds), *services], capture=capture)
         for job in once if outcome.returncode == 0 else ():
-            ended = self.run(["wait", job], capture=True)
+            ended = self._wait_job(job)
             if ended.returncode != 0:
                 return ended
         return outcome
 
+    def _wait_job(self, job: str) -> subprocess.CompletedProcess[str]:
+        ps = self.run(["ps", "--all", "--quiet", job], capture=True)
+        ids = ps.stdout.split() if ps.returncode == 0 else []
+        if not ids:
+            return ps if ps.returncode != 0 else subprocess.CompletedProcess(ps.args, 1, ps.stdout, f"no container for {job}\n")
+        for cid in ids:
+            waited = self.runner(["docker", "wait", cid], capture=True)
+            line = waited.stdout.strip().splitlines()[0] if waited.returncode == 0 and waited.stdout.strip() else ""
+            code = int(line) if line.lstrip("-").isdigit() else (waited.returncode or 1)
+            if code != 0:
+                return subprocess.CompletedProcess(waited.args, code, waited.stdout, waited.stderr)
+        return ps
+
     def down(self, *, keep_data: bool) -> subprocess.CompletedProcess[str]:
-        args = ["down", "--remove-orphans"]
-        if not keep_data:
-            args.append("--volumes")
-        return self.run(args)
+        return self.run(["down", "--remove-orphans", *(() if keep_data else ("--volumes",))])
 
     def port(self, service: str, port: int) -> str:
         """The host `address:port` compose published *service*'s *port* on, or empty."""
@@ -333,9 +334,7 @@ class ProjectStates:
 
     def of(self, project: str) -> str:
         """`running` when any container of the project runs, `stopped` when none does, `unknown` when docker could not say."""
-        if self.error:
-            return "unknown"
-        return "running" if "running(" in self.projects.get(project, "") else "stopped"
+        return "unknown" if self.error else ("running" if "running(" in self.projects.get(project, "") else "stopped")
 
     def running(self, project: str) -> bool:
         return self.of(project) == "running"

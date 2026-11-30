@@ -678,29 +678,22 @@ def _name_problems(root: Path, catalog: spec.Catalog, services: list[spec.Servic
 def _build_problems(rendered: render_mod.Rendered) -> list[str]:
     """One line per compose service whose `build` names a context or Dockerfile the code checkout lacks."""
     base = next((path.parent for path in rendered.files if path.name == render_mod.COMPOSE_FILE), Path())
-    services = rendered.compose.get("services", {})
+    planned = {path.resolve() for path in (*rendered.files, *rendered.copies)}
+    planned_dirs = {parent for path in planned for parent in path.parents}
     problems: list[str] = []
-    for block in services.values():
-        build = block.get("build")
-        if not build:
-            continue
-        labels = block.get("labels")
+    for block in rendered.compose.get("services", {}).values():
+        build, labels = block.get("build"), block.get("labels")
         ref = labels.get("stablemate.ostler.service", "") if isinstance(labels, dict) else ""
-        if isinstance(build, str):
-            context, dockerfile, inline = build, "Dockerfile", False
-        elif isinstance(build, dict):
-            context = str(build.get("context", "."))
-            dockerfile = str(build.get("dockerfile") or "Dockerfile")
-            inline = bool(build.get("dockerfile_inline"))
-        else:
+        spec_pair = (build, "Dockerfile", False) if isinstance(build, str) else (
+            (str(build.get("context", ".")), str(build.get("dockerfile") or "Dockerfile"), bool(build.get("dockerfile_inline")))
+            if isinstance(build, dict) else None)
+        if spec_pair is None or "://" in spec_pair[0] or spec_pair[0].startswith("git@"):
             continue
-        if "://" in context or context.startswith("git@"):
-            continue
-        folder = base / context
-        missing = folder if not folder.is_dir() else None if inline or (folder / dockerfile).is_file() \
-            else folder / dockerfile
-        if missing is not None:
-            problems.append(f"`{ref}` builds from `{missing}`, which the code checkout lacks")
+        folder, target = base / spec_pair[0], (base / spec_pair[0]) / spec_pair[1]
+        has_dir = folder.is_dir() or folder.resolve() in planned_dirs
+        has_file = spec_pair[2] or target.is_file() or target.resolve() in planned
+        if not (has_dir and has_file):
+            problems.append(f"`{ref}` builds from `{folder if not has_dir else target}`, which the code checkout lacks")
     return problems
 
 

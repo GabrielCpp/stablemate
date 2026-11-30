@@ -461,14 +461,15 @@ class FakeDocker:
 
     def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         args = list(argv)
+        tail = args[args.index("--") + 1:] if args[:2] == ["saddlebag", "exec"] and "--" in args else args
         self.calls.append(args)
-        stdout = ""
-        if "port" in args:
-            stdout = {"80": "127.0.0.1:49200\n", "8080": "127.0.0.1:49201\n"}[args[-1]]
-        if args[:3] == ["docker", "compose", "ls"]:
-            stdout = '[{"Name": "acme-story-1", "Status": "exited(3), running(5)"}]'
-        if args[:2] == ["docker", "ps"]:
-            stdout = self.ps
+        stdout = ({"80": "127.0.0.1:49200\n", "8080": "127.0.0.1:49201\n"}[tail[-1]] if "port" in tail
+                  else '[{"Name": "acme-story-1", "Status": "exited(3), running(5)"}]' if tail[:3] == ["docker", "compose", "ls"]
+                  else self.ps if tail[:2] == ["docker", "ps"]
+                  else f"cid-{tail[-1]}\n" if tail[:2] == ["docker", "compose"] and tail[-3:-1] == ["--all", "--quiet"]
+                  else "0\n" if tail[:2] == ["docker", "wait"] else "")
+        if tail[:2] == ["docker", "compose"] and "wait" in tail:
+            return subprocess.CompletedProcess(args, 1, "", 'no containers for project "acme-story-1"\n')
         return subprocess.CompletedProcess(args, 0, stdout, "")
 
 
@@ -1318,13 +1319,12 @@ def test_a_job_output_satisfies_the_name_check_for_the_services_that_need_it(
 class FakeSaddlebag(FakeDocker):
     def __init__(self, secrets: list[dict] | None = None, status: int = 0) -> None:
         super().__init__()
-        self.secrets = [{"name": "api-token", "username": None, "description": None,
-                         "var": "TOKEN", "tags": [["environment", "local"]],
-                         "fields": ["value"]}] if secrets is None else secrets
+        self.secrets = [{"name": "api-token", "username": None, "description": None, "var": "TOKEN",
+                         "tags": [["environment", "local"]], "fields": ["value"]}] if secrets is None else secrets
         self.status = status
 
     def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
-        if argv[0] == "saddlebag":
+        if argv[:2] == ["saddlebag", "list"]:
             self.calls.append(list(argv))
             return subprocess.CompletedProcess(
                 list(argv), self.status, json.dumps({"secrets": self.secrets}) if not self.status else "",
