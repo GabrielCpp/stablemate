@@ -62,12 +62,16 @@ history needs `git filter-repo --replace-text`, not a removal commit.
 
 ---
 
-## Staged Python passes ruff, ty and basedpyright
+## Committed Python passes ruff, ty and basedpyright
 
-`make lint` runs all three over the whole tree. Every agent commit runs them over
-the staged Python files as the index holds them, and a refusal lists each finding.
-Fix the file, restage, and commit again. A change that breaks a caller in an
-unstaged file shows up only in `make lint`.
+`make lint` runs all three over the whole tree. Every agent commit runs one check per
+tool over the staged Python files as the index holds them, and a refusal lists each
+finding. Fix the file, restage, and commit again.
+
+`scope = "tree"` under `[check-ty]` or `[check-basedpyright]` in `.agent-checks.toml`
+makes that check judge the whole tree the index holds. A change that breaks a caller in
+an unstaged file is then refused at the commit. Under the default, `staged`, it shows up
+only in `make lint`.
 
 ---
 
