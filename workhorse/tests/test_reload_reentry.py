@@ -96,6 +96,12 @@ def _raises(exc_type: type[BaseException], fn: Any, *args: Any, **kwargs: Any) -
 
 
 
+def _pyflow_checkpoint(path: Path) -> run_mod.PyflowCheckpoint:
+    cp = run_mod.parse_checkpoint(path.read_text(encoding="utf-8"))
+    assert isinstance(cp, run_mod.PyflowCheckpoint), cp
+    return cp
+
+
 def test_a_reload_raised_from_a_state_body_closes_that_states_span():
     """The unclosed-span half of the feature, at its smallest."""
 
@@ -887,19 +893,9 @@ def test_a_reload_with_params_updates_root_and_unfinished_subflow_checkpoints():
             assert run_pyflow(invocation) == 0
 
         run_dir = Path(tmp) / "runs" / "stub-t"
-        root_cp = run_mod.parse_checkpoint(
-            (run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text(encoding="utf-8")
-        )
-        active_cp = run_mod.parse_checkpoint(
-            (run_dir / "book_qa" / "_flow" / ArtifactWriter.CHECKPOINT_FILE).read_text(
-                encoding="utf-8"
-            )
-        )
-        done_cp = run_mod.parse_checkpoint(
-            (run_dir / "old_qa" / "_flow" / ArtifactWriter.CHECKPOINT_FILE).read_text(
-                encoding="utf-8"
-            )
-        )
+        root_cp = _pyflow_checkpoint(run_dir / ArtifactWriter.CHECKPOINT_FILE)
+        active_cp = _pyflow_checkpoint(run_dir / "book_qa" / "_flow" / ArtifactWriter.CHECKPOINT_FILE)
+        done_cp = _pyflow_checkpoint(run_dir / "old_qa" / "_flow" / ArtifactWriter.CHECKPOINT_FILE)
         assert seen_minutes == [20, 0]
         assert root_cp.inputs == {"review_minutes": 0, "story": "S-1"}
         assert active_cp.inputs == {"review_minutes": 0}
@@ -927,9 +923,7 @@ def test_a_core_reload_with_params_writes_checkpoint_before_re_exec():
         )
 
     def fake_exec(name: str, run_dir: Path, *, cli: str = "", profile: str = "") -> int:
-        cp = run_mod.parse_checkpoint(
-            (run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text(encoding="utf-8")
-        )
+        cp = _pyflow_checkpoint(run_dir / ArtifactWriter.CHECKPOINT_FILE)
         inputs_at_exec.append(dict(cp.inputs))
         return reload.RELOAD_EXIT_CODE
 
