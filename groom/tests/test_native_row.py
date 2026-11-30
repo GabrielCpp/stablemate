@@ -191,6 +191,28 @@ def test_resumed_run_under_the_same_run_id_goes_back_to_running(tmp_path):
     assert state.WORKFLOWS["rerun1"].state == WorkflowState.RUNNING
 
 
+def test_a_resumed_run_that_parks_at_once_is_blocked_on_its_first_sync(tmp_path):
+    _reset()
+    run_dir = tmp_path / "author-rerun2"
+    run_dir.mkdir()
+    alerts.ingest_spans([{
+        "run_id": "rerun2", "name": "run:author", "workflow": "author",
+        "run_dir": str(run_dir), "end_ts": 100.0,
+        "attrs": {"workhorse.terminal": "interrupted"},
+    }])
+    groom_app._sync_native_row(state.RUNS["rerun2"])
+    assert state.WORKFLOWS["rerun2"].state == WorkflowState.FINISHED
+
+    parked = _metric("rerun2", "workhorse.wait.active", 1, run_dir=str(run_dir),
+                     **{"wait_kind": "operator"})
+    parked["ts"] = 200.0
+    alerts.ingest_metrics([parked])
+    run = state.RUNS["rerun2"]
+    assert run.terminal == ""
+    groom_app._sync_native_row(run)
+    assert state.WORKFLOWS["rerun2"].state == WorkflowState.BLOCKED
+
+
 def test_a_run_that_goes_silent_still_reads_as_running(tmp_path):
     """The new contract: the row reflects telemetry — silence is not state."""
     _reset()

@@ -299,6 +299,8 @@ def resolve_block(
     """Return ``(wait_kind, wait_elapsed_s, gates)`` live over the control socket, falling back to latest heartbeat or legacy push when no socket listens."""
     if tel is not None and tel.terminal:
         return "", 0.0, []
+    if wf is not None and wf.state == WorkflowState.FINISHED:
+        return "", 0.0, []
 
     wid = (wf.container_id if wf else "") or (tel.run_id if tel else "")
     sidecar_blocks = _SIDECAR_BLOCKS.get()
