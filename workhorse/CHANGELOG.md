@@ -1,5 +1,24 @@
 # Changelog
 
+## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v8.0.0...workhorse-agent-v8.1.0) (2026-11-30)
+
+
+### Features
+
+* recover empty copilot turns and support branch stacking ([480d68a](https://github.com/GabrielCpp/stablemate/commit/480d68af69888b4271e52b270805763d83e370bd))
+* **workflows:** allow lifting the coder review_minutes deadline ([06386d2](https://github.com/GabrielCpp/stablemate/commit/06386d237a512f90aececd1e454ef629295248ef))
+* **workhorse:** add cut_short for nodes cut by their own body ([0449709](https://github.com/GabrielCpp/stablemate/commit/04497096b860aa02a266ef92e29dfa09c3f855aa))
+* **workhorse:** record what interrupted a run ([7efe5ab](https://github.com/GabrielCpp/stablemate/commit/7efe5abbefdedbdc0a19ba110355ab5bd669de42))
+
+
+### Bug Fixes
+
+* **groom:** resolve run blocks live over control sockets ([cfcdd52](https://github.com/GabrielCpp/stablemate/commit/cfcdd5295cb9f8b95d7d08f92c47e234f3fff3c0))
+* **workhorse:** bind the copilot prompt to --prompt= ([3f41d40](https://github.com/GabrielCpp/stablemate/commit/3f41d403ab5d4bb58aa02afec062eb6a4b9d55f1))
+* **workhorse:** count sub-flow waits once against the run budget ([0f4bad2](https://github.com/GabrielCpp/stablemate/commit/0f4bad2f1e0760fc161b29072858ceb0743720ad))
+* **workhorse:** emit block state on heartbeats and clear stale gauges ([dde0aaf](https://github.com/GabrielCpp/stablemate/commit/dde0aaf28fccbf9ce5e1e546ec6d37c8ddaac9fb))
+* **workhorse:** record a stop as an interrupted step, not a failure ([5e20a44](https://github.com/GabrielCpp/stablemate/commit/5e20a441aeab811d4ee5432f6b7865eaf099942a))
+
 ## [8.0.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v7.0.0...workhorse-agent-v8.0.0) (2026-11-27)
 
 
