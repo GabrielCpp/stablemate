@@ -65,6 +65,8 @@ A failure inside ostler itself prints one line, `ostler <command>: internal erro
 ostler list  --type ETYPE [--epic E] [--status S] [--json]
 ostler search <query> [--type TYPE] [--kind KIND] [--service MODULE] [--root ROOT] [--limit N] [--match] [--json]
 ostler index build [--json]
+ostler index embed [--json]                   # embed the entries that have no vector yet
+ostler index fetch-model [--yes]              # describe the model; download it only with --yes
 ostler query stories-covering-seed <arg> [--json]
 ostler next-epic [--json]                     # first epic in milestone order with unfinished work
 ostler next-story <epic> [--json]             # next runnable story (deps satisfied, not done)
@@ -82,6 +84,26 @@ epics, milestones, specs and the register. `--kind` keeps one book element kind,
 or `product` for a page. `--service` keeps the elements of one book beside every other root. A book
 is loaded only when the search reads `books`. `index build` builds or refreshes the store that backs
 it and reports the counts.
+
+`search` also ranks by meaning on a machine that holds three things: the `vectors` extra
+(`pip install 'ostler[vectors]'`), the model, and the vectors of the entries. It then takes the first
+50 rows of the word ranking and the first 50 of the ranking by meaning and merges them by reciprocal
+rank, so a phrase or a question finds a row that shares none of its words. The printed score is 1.0
+for a row that is first in both rankings. A `--match` query is ranked by words alone. A machine that
+lacks any of the three prints the word ranking, unchanged, with no notice.
+
+`index embed` makes the vectors. It embeds each row that has none and keeps the vector under the
+SHA-256 of the row's names and the first 1,000 characters of its text, in
+`<cache>/ostler-vectors/vectors.sqlite`. A corpus is embedded once, at about 0.17 seconds a row.
+After that a pass embeds only the rows whose text changed, and a second checkout of the same text
+embeds nothing. A search embeds its query and never a row. When rows a default search reads have no
+vector, the search ranks them by their words and names `ostler index embed` on standard error. With
+no runtime or no model, `index embed` exits 2 and standard error names what is missing.
+
+`index fetch-model` prints the model (`BAAI/bge-small-en-v1.5` at a pinned revision, two files, about
+133 MB), where it comes from and the Hugging Face cache folder it would be kept in. Without `--yes`
+it downloads nothing and exits 2. With `--yes` it downloads those two files. No other command
+downloads. The model runs on the CPU of the machine, and no text of a book or a page leaves it.
 
 Epic directories are named by the epic's id (`<artifacts dir>/epics/<epic-id>/`), and a story's
 folder by the story's id (`stories/<story-id>/`). Ask `path epic` rather than joining a path
