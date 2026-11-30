@@ -360,6 +360,8 @@ def resolve_block(
 
     if wf is not None:
         legacy = sorted(wf.gates.values(), key=lambda g: g.file_path)
+        if legacy and wf.state == WorkflowState.RUNNING:
+            return "", 0.0, legacy
         if legacy:
             return legacy[0].kind or "operator", 0.0, legacy
         if wf.state == WorkflowState.BLOCKED:
