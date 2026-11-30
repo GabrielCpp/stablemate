@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 from ostler.book import ApiKey, Journey, Listed
 
-from ..endpoints import AddTodo, FindTodos, ReadTodo, RemoveTodo, UpdateTodo
+from ..endpoints import AddTodo, FindTodos, ListUsers, ReadTodo, RemoveTodo, UpdateTodo
 from ..fixtures import Query, assigned, blank_title, past_due, scheduled, stranger, todo
 
 
@@ -29,6 +29,7 @@ class WrongTurns(Journey):
         yield UpdateTodo(rent, by=None)
         yield RemoveTodo(rent, by=None)
         yield FindTodos(by=None)
+        yield ListUsers(by=None)
         yield FindTodos(query=Query(status="done"))
         dentist = scheduled(today, 0, title="Book the dentist", assignee="bo")
         yield AddTodo(dentist, auth=ApiKey())

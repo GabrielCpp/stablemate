@@ -140,6 +140,8 @@ def items(service: Service[Any], module: str) -> list[Item]:
             out.append(Item("rule", address(state), state.__name__, rule_lines(rule)))
     for journey in service.journeys:
         out.append(Item("journey", address(journey), journey.__name__, (journey.__name__, *journey.story().splitlines())))
+    for router in service.routers:
+        out.append(Item("router", address(router), router.__name__, (*router.describe().splitlines(), *source_lines(router))))
     for screen in service.screens:
         out.append(Item("screen", address(screen), screen.__name__, screen_lines(service, screen), reach_line(service, screen)))
         for attribute, component in screen.attributes():
@@ -187,9 +189,11 @@ def journeys_naming(service: Service[Any], cls: type) -> list[type]:
 
 
 def cmd_explain(service: Service[Any], args: Any) -> int:
+    from ostler.book import links
+
     if "." in args.name:
         return _explain_component(service, args)
-    known = [*service.endpoints, *actions_of(service, args.service), *service.screens, *service.journeys, *service.interactions]
+    known = [*service.endpoints, *actions_of(service, args.service), *service.screens, *service.journeys, *service.interactions, *service.routers]
     found = [c for c in known if c.__name__ == args.name] or [e for e in service.events if e.__name__ == args.name]
     if not found:
         raise SystemExit(f"nothing in {service.name} is called {args.name!r}; try `search {args.service} {args.name}`")
@@ -198,9 +202,14 @@ def cmd_explain(service: Service[Any], args: Any) -> int:
     if cls in service.endpoints:
         print(cls.describe())
         print("\n".join(identity_lines(service.endpoints, cls)))
+        links.explain_endpoint(args.service, service, cls)
         _print_list("journeys that call it", [j.__name__ for j in journeys_naming(service, cls)])
     elif cls in service.screens:
         _explain_screen(service, cls)
+        links.explain_screen(args.service, service, cls)
+    elif cls in service.routers:
+        print(cls.describe())
+        print("\n".join(source_lines(cls)))
     elif cls in service.journeys:
         print(cls.story())
         for given in cls.given:

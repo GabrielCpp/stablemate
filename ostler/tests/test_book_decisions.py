@@ -45,7 +45,7 @@ class Pay: ...
 
 def _service() -> Service[Any]:
     return cast("Service[Any]", SimpleNamespace(
-        name="shop", endpoints=(), records=(), screens=(Home,), interactions=(Checkout,), journeys=(Onboarding,), documentation=None))
+        name="shop", endpoints=(), records=(), screens=(Home,), routers=(), interactions=(Checkout,), journeys=(Onboarding,), documentation=None))
 
 
 def _findings(module: str, tmp_path: Path, element: str) -> list[str]:
@@ -135,7 +135,7 @@ def test_without_an_app_no_source_is_opened(module, tmp_path):
 def _listed(module: str, tmp_path: Path, capsys: pytest.CaptureFixture[str], kind: str | None = None) -> list[str]:
     _write(tmp_path)
     service = cast("Service[Any]", SimpleNamespace(
-        name="shop", endpoints=(Pay,), records=(), screens=(Home, Cart), interactions=()))
+        name="shop", endpoints=(Pay,), records=(), screens=(Home, Cart), routers=(), interactions=()))
     args = SimpleNamespace(service=module, story=None, element=None, unexplained=True, kind=kind)
     assert decisions.cmd_decisions(service, args) == 0
     return capsys.readouterr().out.splitlines()
@@ -182,14 +182,14 @@ def test_a_question_written_without_its_dash_brings_the_finding(module, tmp_path
 def test_explain_shows_the_open_questions_of_an_element(module, tmp_path, capsys):
     (tmp_path / "shop_book" / "QUESTIONS.md").write_text("- Landing: why does it greet twice?\n- Cart: other\n")
     service = cast("Service[Any]", SimpleNamespace(
-        name="shop", endpoints=(), records=(), screens=(Landing,), interactions=(), journeys=(), language="en"))
+        name="shop", endpoints=(), records=(), screens=(Landing,), routers=(), interactions=(), journeys=(), language="en", surface=None))
     assert cmd_explain(service, SimpleNamespace(service=module, name="Landing")) == 0
     assert capsys.readouterr().out.endswith("\nOpen questions\n- why does it greet twice?\n")
 
 
 def _vendor_findings(module: str, tmp_path: Path, pointer: str, app: Path) -> list[str]:
     _write(tmp_path, f"sources: {pointer}\n")
-    service = cast("Service[Any]", SimpleNamespace(name="vendor", endpoints=(), records=(), screens=(Home,), interactions=(), journeys=(),
+    service = cast("Service[Any]", SimpleNamespace(name="vendor", endpoints=(), records=(), screens=(Home,), routers=(), interactions=(), journeys=(),
                                                    documentation=Documentation(sites=("https://vendor.example.com/docs",))))
     return [f.problem for f in decision_faults(service, module, str(app))]
 
@@ -209,7 +209,7 @@ class Pay:
     carries = None
 
 
-service = SimpleNamespace(name="shop-api", endpoints=(Pay,), records=(), screens=(), interactions=(), journeys=(), documentation=None)
+service = SimpleNamespace(name="shop-api", endpoints=(Pay,), records=(), screens=(), routers=(), interactions=(), journeys=(), documentation=None)
 """
 
 

@@ -10,6 +10,7 @@ from ..web.service import API, API_PORT, ROOT
 from .interactions import ALL as INTERACTIONS
 from .journeys import ALL as JOURNEYS
 from .model import KitApp
+from .routers import ALL as ROUTERS
 from .screens import ALL as SCREENS
 from .surface import KitWeb
 
@@ -38,6 +39,7 @@ service = Service[KitApp](
     journeys=JOURNEYS,
     stack=stack,
     screens=SCREENS,
+    routers=ROUTERS,
     interactions=INTERACTIONS,
     words={i.__name__: i for i in INTERACTIONS},
 )

@@ -46,6 +46,7 @@ from ostler.book.http import Endpoint, identity_lines, named_shapes
 from ostler.book.inputs import Tried, fields_tried, play as play_inputs
 from ostler.book.journey import JourneyResult
 from ostler.book.landing import Leaving
+from ostler.book.links import add_parser as add_system_parser, cmd_system
 from ostler.book.listing import account, claims_by, read_by
 from ostler.book.matrix import matrix
 from ostler.book.model import Model
@@ -107,13 +108,11 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     run.add_argument("--out", default=None, help=OUT_HELP)
     run.add_argument("--no-stack", action="store_true")
     run.add_argument("--keep-videos", action="store_true")
-    run.add_argument("--fresh-data", action="store_true",
-                     help="reload the application's data through the book's stack `fresh` command before any call is played")
+    run.add_argument("--fresh-data", action="store_true", help="reload the application's data through the book's stack `fresh` command before any call is played")
     run.add_argument("--order", choices=("declared", "reversed", "shuffled"), default="declared",
                      help="the order the journeys are taken in on the one long-lived account")
     run.add_argument("--seed", type=int, default=0, help="the seed of a shuffled order")
-    run.add_argument("--partial", action="store_true",
-                     help="a run of some journeys only: unseen answers and unmet defects do not fail it")
+    run.add_argument("--partial", action="store_true", help="a run of some journeys only: unseen answers and unmet defects do not fail it")
     run.add_argument("--only", action="append", default=[], metavar="CALL",
                      help="play only the journeys that call these endpoints, or these interactions in a screen book, or arrange "
                           "these outside happenings, their declared cells and their input classes; repeatable or comma-separated")
@@ -152,6 +151,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     pages = sub.add_parser("pages", help="list the pages of the company, team and product books, one line each: level, slug, date, status, statement")
     pages.add_argument("--level", choices=LEVELS, help="list this level only")
     pages.add_argument("--check", action="store_true", help="name each page with no date: line or an empty body, and exit 1 if any")
+    add_system_parser(sub)
     explain = sub.add_parser("explain", help="everything the book says of one endpoint, action, screen, journey or component")
     explain.add_argument("service")
     explain.add_argument("name", help="a class name, or Screen.attribute for a component of a screen")
@@ -1166,7 +1166,7 @@ def cmd_verified(service: Service[Any], args: argparse.Namespace) -> int:
     return 0
 
 
-COMMANDS = {"stale": cmd_stale, "affected": cmd_affected, "missing": cmd_missing, "decisions": cmd_decisions, "verified": cmd_verified, "check": cmd_check, "explore": cmd_explore, "search": cmd_search, "index": cmd_index, "explain": cmd_explain, "run": cmd_run, "walk": cmd_walk, "endpoints": cmd_endpoints, "screens": cmd_screens, "matrix": cmd_matrix,
+COMMANDS = {"stale": cmd_stale, "affected": cmd_affected, "missing": cmd_missing, "decisions": cmd_decisions, "verified": cmd_verified, "check": cmd_check, "explore": cmd_explore, "search": cmd_search, "index": cmd_index, "explain": cmd_explain, "system": cmd_system, "run": cmd_run, "walk": cmd_walk, "endpoints": cmd_endpoints, "screens": cmd_screens, "matrix": cmd_matrix,
             "denied": cmd_denied, "plan": cmd_plan, "graph": cmd_graph}
 
 

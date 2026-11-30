@@ -148,12 +148,8 @@ class Missing:
 
 
 def kinds(service: Service[Any]) -> list[tuple[str, type]]:
-    return [
-        *(("endpoint", e) for e in service.endpoints),
-        *(("record", e) for e in service.records),
-        *(("screen", e) for e in service.screens),
-        *(("interaction", e) for e in service.interactions),
-    ]
+    return [*(("endpoint", e) for e in service.endpoints), *(("record", e) for e in service.records), *(("screen", e) for e in service.screens),
+            *(("interaction", e) for e in service.interactions), *(("router", e) for e in service.routers)]
 
 
 def sourced(service: Service[Any]) -> list[tuple[str, type]]:

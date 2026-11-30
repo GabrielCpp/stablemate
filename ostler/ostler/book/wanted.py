@@ -24,6 +24,8 @@ def request(method: str, path: str, **query: str) -> Wanted:
         return req.method == method and on_path and all(params.get(k, "") == v for k, v in query.items())
 
     setattr(wanted, "text", " ".join([method, path, *(f"{k}={v}" for k, v in query.items())]))
+    setattr(wanted, "method", method)
+    setattr(wanted, "path", path)
     return wanted
 
 

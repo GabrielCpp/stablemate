@@ -9,7 +9,7 @@ from typing import Callable, cast
 
 from ostler.book import Axes, Impossible, Scene
 
-from ..endpoints import AddTodo, FindTodos, ReadClock, ReadTodo, RemoveTodo, Reset, SetClock, SetStore, UpdateTodo
+from ..endpoints import AddTodo, FindTodos, ListUsers, ReadClock, ReadTodo, RemoveTodo, Reset, SetClock, SetStore, UpdateTodo
 from ..fixtures import Clock, Switch, Todo, scheduled, todo
 from ..people import ANA
 from .state import TodoApp
@@ -76,6 +76,7 @@ APP_ACTIONS: dict[str, Callable[[TodoApp], object]] = {
     "add": lambda m: AddTodo(todo(CHORE)),
     "list": lambda m: FindTodos(),
     "read the clock": lambda m: ReadClock(),
+    "list the people": lambda m: ListUsers(),
     "move the clock": lambda m: SetClock(Clock(m.today + timedelta(days=1))),
     "take the store down": lambda m: SetStore(Switch(down=True)),
     "bring the store back": lambda m: SetStore(Switch(down=False)),

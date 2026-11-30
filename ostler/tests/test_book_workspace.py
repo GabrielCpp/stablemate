@@ -109,7 +109,7 @@ class _Cls:
 
 
 def _service(*source: str) -> Service[Any]:
-    return cast("Service[Any]", SimpleNamespace(endpoints=(_Cls(*source),), records=(), screens=(), interactions=(), outside=(), app=None, documentation=None))
+    return cast("Service[Any]", SimpleNamespace(endpoints=(_Cls(*source),), records=(), screens=(), routers=(), interactions=(), outside=(), app=None, documentation=None))
 
 
 def test_a_qualified_pointer_to_an_existing_member_file_is_no_finding(workspace):
@@ -191,7 +191,7 @@ def test_stale_names_the_member_from_its_worktree(workspace, tmp_path):
 def _screen_service(*source: str, app: App | None = None) -> Service[Any]:
     screen = _Cls(*source)
     screen.__name__ = "Dashboard"
-    return cast("Service[Any]", SimpleNamespace(endpoints=(), records=(), screens=(screen,), interactions=(), outside=(), app=app, documentation=None))
+    return cast("Service[Any]", SimpleNamespace(endpoints=(), records=(), screens=(screen,), routers=(), interactions=(), outside=(), app=app, documentation=None))
 
 
 def test_a_screen_whose_source_does_not_exist_is_a_finding_under_app(workspace):
@@ -295,7 +295,7 @@ def test_the_stale_command_accepts_since():
 def test_an_interaction_outside_the_screens_owes_no_source_pointer(workspace):
     outside = SimpleNamespace(__name__="ClockMoves", source=(), screen=None, carries=None)
     bound = SimpleNamespace(__name__="PressSave", source=(), screen=object(), carries=None)
-    service = cast("Service[Any]", SimpleNamespace(endpoints=(), records=(), screens=(), interactions=(outside, bound), outside=(), app=None, documentation=None))
+    service = cast("Service[Any]", SimpleNamespace(endpoints=(), records=(), screens=(), routers=(), interactions=(outside, bound), outside=(), app=None, documentation=None))
     found = source_faults(service, None)
     assert [(f.name, f.problem) for f in found] == [("PressSave", "no source pointer")]
 
@@ -304,7 +304,7 @@ SITE = "https://vendor.example.com/docs"
 
 
 def _outside(*source: str, documentation: Documentation | None = Documentation(sites=(SITE,)), app: App | None = None) -> Service[Any]:
-    return cast("Service[Any]", SimpleNamespace(name="vendor", endpoints=(_Cls(*source),), records=(), screens=(), interactions=(), outside=(),
+    return cast("Service[Any]", SimpleNamespace(name="vendor", endpoints=(_Cls(*source),), records=(), screens=(), routers=(), interactions=(), outside=(),
                                                 app=app, documentation=documentation))
 
 

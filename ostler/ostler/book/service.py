@@ -22,6 +22,7 @@ from ostler.book.inputs import Diverges
 from ostler.book.journey import Journey
 from ostler.book.model import Model
 from ostler.book.outcome import Refusals
+from ostler.book.routing import Router
 from ostler.book.screen import Interaction, Screen
 from ostler.book.stack import Stack
 from ostler.book.state import Axes
@@ -41,6 +42,7 @@ class Service(Generic[S]):
     stack: Callable[[str], Stack]
     endpoints: tuple[type[Endpoint], ...] = ()
     screens: tuple[type[Screen], ...] = ()
+    routers: tuple[type[Router], ...] = ()
     interactions: tuple[type[Interaction[Any]], ...] = ()
     matrices: tuple[Axes[S], ...] = ()
     words: Mapping[str, object] = field(default_factory=dict)

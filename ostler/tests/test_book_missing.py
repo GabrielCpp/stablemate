@@ -35,7 +35,7 @@ def app(tmp_path: Path) -> Path:
 def _service(*source: str, roots: tuple[str, ...] = ("web",), ignore: tuple[str, ...] = (), declared: bool = True) -> Service[Any]:
     screen = SimpleNamespace(__name__="Home", source=source)
     book = App(roots=roots, verified="VERIFIED", ignore=ignore) if declared else None
-    return cast("Service[Any]", SimpleNamespace(name="web", endpoints=(), records=(), screens=(screen,), interactions=(), outside=(), app=book, documentation=None))
+    return cast("Service[Any]", SimpleNamespace(name="web", endpoints=(), records=(), screens=(screen,), routers=(), interactions=(), outside=(), app=book, documentation=None))
 
 
 def _run(service: Service[Any], app: Path, *under: str, files: bool = False) -> int:
@@ -146,7 +146,7 @@ def _endpoint(method: str, path: str) -> Any:
 
 
 def _book(*endpoints: Any, ignore: tuple[str, ...] = ()) -> Service[Any]:
-    return cast("Service[Any]", SimpleNamespace(name="api", endpoints=endpoints, records=(), screens=(), interactions=(), outside=(),
+    return cast("Service[Any]", SimpleNamespace(name="api", endpoints=endpoints, records=(), screens=(), routers=(), interactions=(), outside=(),
                                                 app=App(roots=("api",), verified="VERIFIED", ignore=ignore), documentation=None))
 
 
@@ -229,7 +229,7 @@ def _action(*source: str, emits: tuple[Any, ...] = ()) -> Any:
 def _orders(*carried: Any, ignore: tuple[str, ...] = (), delivery: Any = None) -> Service[Any]:
     endpoints = tuple(SimpleNamespace(__name__=f"E{i}", source=("cmd/orders/app/orders.go",), carries=a, method="POST", path=f"/e{i}") for i, a in enumerate(carried)) or (
         SimpleNamespace(__name__="E", source=("cmd/orders/app/orders.go",), carries=None, method="POST", path="/e"),)
-    return cast("Service[Any]", SimpleNamespace(name="orders", endpoints=endpoints, records=(), screens=(), interactions=(), outside=(),
+    return cast("Service[Any]", SimpleNamespace(name="orders", endpoints=endpoints, records=(), screens=(), routers=(), interactions=(), outside=(),
                                                 environments={"local": SimpleNamespace(delivery=delivery)},
                                                 app=App(roots=("cmd/orders",), verified="VERIFIED", ignore=ignore), documentation=None))
 

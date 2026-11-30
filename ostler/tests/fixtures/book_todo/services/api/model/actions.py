@@ -4,6 +4,7 @@ primitives for a write, a selection for a read."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from uuid import uuid4
 
@@ -12,7 +13,7 @@ from ostler.book import Action, Actor, Become, Create, Delete, MoveToday, Select
 from ..fixtures import Clock, Query, Switch, Todo
 from . import rules
 from .state import Serving, StoreAction, StoreDown, TodoApp, listing_order
-from .todo import Day, TodoRecord, owner_of
+from .todo import USERS, Day, TodoRecord, owner_of
 
 START_DAY = datetime.now(timezone.utc).date()
 
@@ -89,6 +90,17 @@ class TellDay(Action[object, TodoApp]):
     @staticmethod
     def reduce(a: object, s: TodoApp, by: Actor | None) -> Show:
         return Show(Day(s.today))
+
+
+@dataclass(frozen=True)
+class Person:
+    name: str
+
+
+class TellPeople(Action[object, TodoApp]):
+    @staticmethod
+    def reduce(a: object, s: TodoApp, by: Actor | None) -> Show:
+        return Show(*(Person(name) for name in USERS))
 
 
 class MoveClock(Action[Clock, TodoApp]):

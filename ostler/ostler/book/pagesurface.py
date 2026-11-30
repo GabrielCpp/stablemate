@@ -18,11 +18,13 @@ class PageSurface:
     """Subclass per web app. `host` names the environment host that serves the
     pages. The screens say which requests the page may send, so a request no
     screen declares fails the step that made it. `locales` gives the browser
-    locale of a language whose name alone is not enough."""
+    locale of a language whose name alone is not enough. `calls` maps a path prefix to the name of the host that answers the
+    requests the page sends there, for a request sent to an address other than its own."""
 
     name = "web"
     host = "web"
     locales: dict[str, str] = {}
+    calls: Mapping[str, str] = {}
     routed = True
 
     def __init__(self, environment: Environment, screens: tuple[type[Screen], ...], lang: str = ""):

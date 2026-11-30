@@ -29,6 +29,7 @@ def _typed(due: date | str | None) -> str | None:
 
 class TodoWeb(PageSurface):
     locales = {"en": "en-US", "fr": "fr-CA"}
+    calls = {"/todos": "api", "/users": "api"}
     _day: date | None = None
 
     def __init__(self, environment: Environment, lang: str = ""):

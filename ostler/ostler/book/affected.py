@@ -127,7 +127,7 @@ def calls_of(service: Service[Any], element: type, kind: str) -> set[str] | None
         return {*direct, *outside}
     if kind == "screen":
         return {i.__name__ for i in service.interactions if i.screen is element} | {i.__name__ for i in arrivals(service, cast(Any, element))}
-    return {element.__name__}
+    return set() if kind == "router" else {element.__name__}
 
 
 def short_of(app_root: str, *revs: str) -> list[str]:
