@@ -57,3 +57,40 @@ def test_an_unknown_scope_is_refused(repo: Path):
 
 def test_a_merge_subject_passes(repo: Path):
     assert check(repo, "Merge branch 'x'\n").returncode == 0
+
+
+def test_a_markup_token_in_the_subject_is_refused(repo: Path):
+    result = check(repo, "feat(farrier): link <harness> skills\n")
+
+    assert result.returncode == 1
+    assert "<harness>" in result.stderr
+
+
+def test_a_markup_token_in_a_breaking_note_is_refused(repo: Path):
+    message = (
+        "feat(farrier)!: link only one harness\n\n"
+        "The body may say <name>.\n\n"
+        "BREAKING CHANGE: agents.<harness>.skills_from is refused\non every harness but one.\n"
+    )
+
+    result = check(repo, message)
+
+    assert result.returncode == 1
+    assert "<harness>" in result.stderr
+
+
+def test_a_markup_token_on_a_later_line_of_a_breaking_note_is_refused(repo: Path):
+    message = "feat(farrier)!: drop a key\n\nBREAKING CHANGE: the key is refused.\nWrite </details> instead.\n"
+
+    assert check(repo, message).returncode == 1
+
+
+def test_a_placeholder_in_the_body_and_an_address_in_a_trailer_pass(repo: Path):
+    message = (
+        "feat(farrier)!: drop a key\n\n"
+        "The book lives in services/<name>/.\n\n"
+        "BREAKING CHANGE: the key is refused.\n\n"
+        "Co-Authored-By: A Writer <writer@example.com>\n"
+    )
+
+    assert check(repo, message).returncode == 0
