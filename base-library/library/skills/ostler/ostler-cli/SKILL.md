@@ -165,6 +165,15 @@ one you want lands below the ten hits a search prints. A search that prints noth
 another word for the same thing. A search that prints ten hits has more below them, so add a word or
 a `--kind` before you conclude the book says nothing.
 
+A machine that holds the `vectors` extra of ostler and its model also ranks by meaning, so a phrase or
+a whole question finds an entry that shares none of its words. Nothing changes in how you type a
+search. `ostler index embed` makes the vectors: the whole corpus once, then only the entries that
+changed. Run it when a search says on standard error that entries have no vector. A machine without
+the extra or the model searches by words, as before, and says nothing about it.
+`ostler index fetch-model` prints the model, its size and where it comes from, and downloads nothing.
+It downloads only with `--yes`. That yes belongs to the person whose machine it is, so ask before you
+pass it.
+
 `--kind question` finds an open question, `--service` keeps one
 book's elements, and `--root books,pages,docs` names the roots to read. Without `--root` it reads
 every root but epics, milestones, specs and the register. `ostler book search` is the same search over
