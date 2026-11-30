@@ -228,3 +228,24 @@ def test_an_exited_run_is_not_blocked_by_its_last_heartbeat():
     row = projection.run_row(wf, tel)
     assert (row["state"], row["wait_kind"], row["gate_count"]) == ("finished", "", 0)
     assert projection.reported_gates(wf, tel) == []
+
+
+def test_a_pushed_gate_shows_no_wait_clock_because_its_start_is_unknown():
+    wf = WorkflowContainer(container_id="c1", name="test", run_id="r",
+                           state=WorkflowState.BLOCKED)
+    wf.gates["context/gate.md"] = GateInfo(workflow_id="c1", file_path="context/gate.md",
+                                           question="Pick one")
+    row = projection.run_row(wf, None, now=1000.0)
+    assert (row["state"], row["wait_kind"], row["gate_count"]) == ("blocked", "operator", 1)
+    assert (row["mini"], row["clock"]) == ("", None)
+
+
+def test_a_pushed_run_that_reports_progress_after_a_gate_reads_as_running():
+    wf = WorkflowContainer(container_id="c1", name="test", run_id="r",
+                           state=WorkflowState.RUNNING, current_node="ship")
+    wf.gates["context/gate.md"] = GateInfo(workflow_id="c1", file_path="context/gate.md",
+                                           question="Pick one")
+    counts = projection.status_bar([wf])["counts"]
+    assert (counts["blocked"], counts["running"]) == (0, 1)
+    row = projection.run_row(wf, None, now=1000.0)
+    assert (row["state"], row["wait_kind"], row["gate_count"]) == ("running", "", 1)

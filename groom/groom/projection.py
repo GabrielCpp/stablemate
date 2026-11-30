@@ -186,7 +186,7 @@ def row_mini(
     wait_elapsed_s: float | None = None,
 ) -> str:
     """The at-a-glance numbers that say whether being in this node is normal: how long it has been open, and how long the agent has been silent."""
-    if tel is None and not wait_kind:
+    if tel is None and not (wait_kind and wait_elapsed_s):
         return ""
     eff_wait = tel.wait_kind if wait_kind is None and tel is not None else (wait_kind or "")
     eff_wait_elapsed = (
@@ -230,7 +230,9 @@ def row_clock(
     wait_kind: str | None = None,
     wait_elapsed_s: float | None = None,
 ) -> dict[str, Any] | None:
-    """The row's ticking clock: what the run is doing, when that began and when the agent last spoke."""
+    """The row's ticking clock: what the run is doing, when that began and when the agent last spoke. None when nothing says when a wait began."""
+    if tel is None and not wait_elapsed_s:
+        return None
     eff_wait = tel.wait_kind if wait_kind is None and tel is not None else (wait_kind or "")
     eff_wait_elapsed = (
         tel.wait_elapsed_s
