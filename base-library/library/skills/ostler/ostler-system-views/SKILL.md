@@ -1,6 +1,6 @@
 ---
 name: ostler-system-views
-description: "Writing and refreshing a view, a page that shows how several services of a product work together, drawn from their books: an architecture diagram, the flow of calls and events on one path, a usage handbook. Load when asked for a system diagram or a doc that crosses services, or when `ostler book pages --stale` lists a view."
+description: "Writing and refreshing a view, a page that shows how several services of a product work together, drawn from their books: an architecture diagram, the flow of calls and events on one path, a usage handbook, a system document for a customer or an auditor. Load when asked for a system diagram, a doc that crosses services or a document to hand outside the project, or when `ostler book pages --stale` lists a view."
 tags: [standards, docs]
 ---
 
@@ -63,6 +63,23 @@ How an order is placed.
    refuses a pin no book has and a pin in a book that does not load, and then keeps nothing.
 6. The view is done when `ostler book pages --stale` exits 0 and `ostler book pages --check`
    prints nothing for it.
+
+## A view handed to a reader outside the project
+
+A customer, an auditor or another team reads the body of the page where their documents live,
+such as a wiki that keeps markdown. Write such a view for that reader:
+
+- The body uses the product's words. It holds no class name, no host name and no project id.
+  Those stay on the `pins:` line.
+- A sentence states what a pin prints. A fact no book states is a question for the product's
+  owner, kept out of the page.
+- A topic the reader expects and no book covers is named in the body as not covered.
+- A flow is a numbered list of steps, and each table states in words what a diagram shows, so
+  the body reads whole where the diagram is not drawn.
+
+Hand over the body alone, everything under the header's blank line, after
+`ostler book pages --stale` exits 0. The handover is done when a reader who was given only that
+body and the reader's own question finds the answer in it.
 
 ## Refreshing a stale view
 
