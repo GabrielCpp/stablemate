@@ -114,8 +114,6 @@ BACKLOG = f"""# Backlog
 BLOCK_REASON = "the handler allows every origin when the allow-list is unset"
 
 
-
-
 @pytest.fixture(autouse=True)
 def _ambient_github_token_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     """A token in the developer's shell, which `resolve_github_token` must never pick up."""
@@ -195,6 +193,7 @@ class _StubFlow(Workflow):
     repo: str = ""
     branch: str = ""
     base: str = ""
+    base_branch: str = ""
     work_id: str = ""
     follow_up_title: str = ""
     follow_up_reason: str = ""

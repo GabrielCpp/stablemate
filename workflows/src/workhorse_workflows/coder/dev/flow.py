@@ -127,6 +127,7 @@ class Dev(Resolving):
     target_env: str = "local"
     turn_minutes: PositiveInt = TURN_MINUTES
     branch: str = ""
+    base_branch: str = ""
     work_id: str = ""
     follow_up_title: str = ""
     follow_up_reason: str = ""
@@ -319,7 +320,18 @@ class Dev(Resolving):
             return self._ask(cut_notes("The plan turn", exc), "the plan turn", blocks, phase="plan")
         if result.status == "blocked":
             return self._block(result, result.notes, "the plan turn", blocks, phase="plan")
+        self._branch_planned(plan_arg(result))
         return Continue(result, self.build, blocks=blocks)
+
+    def _branch_planned(self, plan: dict[str, Any] | None) -> None:
+        if self.branch:
+            self.call(
+                branch_code_repos,
+                self.ctx.spec_dir,
+                self.branch,
+                plan=plan,
+                base_branch=self.base_branch,
+            )
 
     def build(
         self,
@@ -513,10 +525,7 @@ class Dev(Resolving):
     def _gate_failures(self, lap: int) -> list[str]:
         document = self.output(record_plan).document
         self.call(resolve_impl_context, self.ctx.spec_dir, plan=document)
-        if self.branch:
-            self.call(
-                branch_code_repos, self.ctx.spec_dir, self.branch, plan=document
-            )
+        self._branch_planned(document)
         report = first_failure(self, lap)
         return [] if report is None else [report_text(report)]
 

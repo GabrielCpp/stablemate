@@ -17,9 +17,11 @@ its inputs or its generation, never exclude it from analysis.
 ## Branch
 
 {% if branch %}
-Every code repo you change must be on `{{ workhorse_var('branch') }}`. Before the first edit
-in a repo, check that branch out, or create it from the current HEAD when it does not exist.
-The workflow checks each changed repo's branch after the review phase.
+Create no branch in code repos during the plan phase or in repos you do not change. The
+workflow branches each planned repo onto `{{ workhorse_var('branch') }}` after the plan
+phase. Before the first edit in a code repo during build or review, check
+`{{ workhorse_var('branch') }}` out, or create it from the current HEAD when it does not
+exist. The workflow checks each changed repo's branch after the review phase.
 {% else %}
 Commit in each repo on the branch it is on now. Create no branch and switch none. This run
 lands every story on the branches it found.

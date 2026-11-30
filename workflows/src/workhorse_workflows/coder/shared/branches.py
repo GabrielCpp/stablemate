@@ -164,22 +164,17 @@ def cut_run_branch(
         return RunBranch(base_branch=base, branch=branch)
 
     repos = resolve_workspace(workspace, repo_dir)
-    candidates: list[tuple[str, Path, str]] = []
+    candidates: list[Path] = []
     if not is_artifacts_repo(docs_root):
         if not (docs_root / ".git").exists():
             raise WorkflowFailed(f"cannot cut {epic_branch(name)}: {docs_root} is not a git repo")
-        candidates.append((docs_root.name, docs_root, _resolve_trunk(docs_root)))
-    seen = {path.resolve() for _, path, _ in candidates}
-    for repo_name, info in repos.items():
+        candidates.append(docs_root.resolve())
+    for info in repos.values():
         repo_path = Path(info.get("path", ""))
-        if not (repo_path / ".git").exists() or repo_path.resolve() in seen:
-            continue
-        seen.add(repo_path.resolve())
-        candidates.append((repo_name, repo_path, _repo_trunk(repo_path, repo_name, repos)))
+        if (repo_path / ".git").exists() and repo_path.resolve() not in candidates:
+            candidates.append(repo_path.resolve())
 
-    resolved_refs = {
-        path.resolve(): _stack_start_ref(path, requested) for _, path, _ in candidates
-    }
+    resolved_refs = {path: _stack_start_ref(path, requested) for path in candidates}
     if not any(ref is not None for ref in resolved_refs.values()):
         raise WorkflowFailed(
             f"cannot stack on '{requested}': branch does not exist in any target repository"
@@ -191,11 +186,12 @@ def cut_run_branch(
         return RunBranch(base_branch=requested, branch=branch)
 
     branch = epic_branch(name)
-    for repo_name, repo_path, fallback in candidates:
-        start_ref = resolved_refs[repo_path.resolve()]
+    if not is_artifacts_repo(docs_root):
+        start_ref = resolved_refs[docs_root.resolve()]
         if start_ref is None:
-            start_ref = fallback if branch_exists(repo_path, fallback) else ""
-        _branch_repo(repo_path, repo_name, branch, logger, start_point=start_ref)
+            fallback = _resolve_trunk(docs_root)
+            start_ref = fallback if branch_exists(docs_root, fallback) else ""
+        _branch_repo(docs_root, docs_root.name, branch, logger, start_point=start_ref)
     book_branch.open_book_branch(repo, branch)
     return RunBranch(base_branch=requested, branch=branch)
 

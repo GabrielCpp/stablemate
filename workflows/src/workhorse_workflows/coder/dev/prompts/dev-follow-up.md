@@ -62,5 +62,5 @@ section it moves, and do not raise the same block again.
 
 End your reply with the JSON result the brief's result section describes, as the last thing
 in your response, its keys at the top level. Every rule of the brief still holds: the story's
-status line, the commit footers, and every gate green before you claim `ready`.{% if phase == "review" %}
+status line, the commit footers, and every gate green before you claim `ready`.{% if phase in ("plan", "review") %}
 Re-state the plan's full structure, because it replaces what the last turn returned.{% endif %}

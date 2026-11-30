@@ -36,7 +36,8 @@ plan.
    a design call rests on it.
 4. **Plan.** Write the plan files described under "The plan files" below. Write each line so
    the build can act on it without a design call of its own.
-5. **Commit.** Commit the plan files, and return the result.
+5. **Commit.** Commit the plan files, and return the result with the plan's structure so
+   the workflow can branch each planned repository before build.
 
 ## The plan files
 

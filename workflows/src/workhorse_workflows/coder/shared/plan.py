@@ -161,13 +161,9 @@ def build_dispatch_list(plan_ctx: dict, repos: dict[str, dict], *, fallback: boo
 
 
 def get_affected_repos(plan_ctx: dict, repos: dict[str, dict]) -> list[str]:
-    """Deduplicated sorted list of repo names from plan-context services."""
-    names: set[str] = set()
-    for svc in plan_ctx.get("services") or []:
-        name = svc.get("repo", "")
-        if name and name in repos:
-            names.add(name)
-    return sorted(names)
+    """Deduplicated sorted list of repo names from plan-context services and shared packages."""
+    entries = [*(plan_ctx.get("services") or []), *(plan_ctx.get("shared_packages") or [])]
+    return sorted({svc["repo"] for svc in entries if isinstance(svc, dict) and svc.get("repo") in repos})
 
 
 def load_plan_context(root: Path, spec_dir: str, logger: logging.Logger) -> dict[str, Any]:

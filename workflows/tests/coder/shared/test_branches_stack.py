@@ -75,12 +75,11 @@ def test_cut_run_branch_refuses_unknown_base_branch(
         )
 
 
-def test_cut_run_branch_stacks_matching_workspace_repos_and_falls_back_to_trunk(
+def test_cut_run_branch_leaves_workspace_code_repos_unbranched_until_planning(
     workspace: Workspace, logger: logging.Logger, git: Git
 ) -> None:
-    api_parent_sha = _commit_on(git, workspace.api, "feat/parent", "parent_api.py", create=True)
+    _commit_on(git, workspace.api, "feat/parent", "parent_api.py", create=True)
     git(workspace.api, "checkout", "-q", "main")
-    web_main_sha = git(workspace.web, "rev-parse", "main").stdout.strip()
 
     cut = branches.cut_run_branch(
         logger,
@@ -92,6 +91,54 @@ def test_cut_run_branch_stacks_matching_workspace_repos_and_falls_back_to_trunk(
 
     assert cut.branch == "feat/child"
     assert cut.base_branch == "feat/parent"
+    assert git(workspace.api, "branch", "--show-current").stdout.strip() == "main"
+    assert git(workspace.web, "branch", "--show-current").stdout.strip() == "main"
+    assert git(workspace.api, "branch", "--list", "feat/child").stdout.strip() == ""
+    assert git(workspace.web, "branch", "--list", "feat/child").stdout.strip() == ""
+
+
+def test_branch_code_repos_stacks_only_planned_repos_and_skips_untouched_ones(
+    workspace: Workspace, logger: logging.Logger, git: Git
+) -> None:
+    api_parent_sha = _commit_on(git, workspace.api, "feat/parent-api", "parent_api.py", create=True)
+    web_parent_sha = _commit_on(git, workspace.web, "feat/parent-web", "parent_web.ts", create=True)
+
+    outcome = branches.branch_code_repos(
+        logger,
+        branch="ACME-3",
+        repo_dir=str(workspace.api),
+        workspace="acme",
+        plan={"services": [{"repo": "web", "path": ".", "type": "ts", "plan_file": "plan.md"}]},
+    )
+
+    assert outcome.branched == ["web"]
+    assert git(workspace.web, "branch", "--show-current").stdout.strip() == "ACME-3"
+    assert git(workspace.web, "rev-parse", "HEAD").stdout.strip() == web_parent_sha
+    assert git(workspace.api, "branch", "--show-current").stdout.strip() == "feat/parent-api"
+    assert git(workspace.api, "branch", "--list", "ACME-3").stdout.strip() == ""
+    assert api_parent_sha != web_parent_sha
+
+
+def test_branch_code_repos_includes_shared_packages_and_falls_back_to_trunk(
+    workspace: Workspace, logger: logging.Logger, git: Git
+) -> None:
+    api_parent_sha = _commit_on(git, workspace.api, "feat/parent", "parent_api.py", create=True)
+    git(workspace.api, "checkout", "-q", "main")
+    web_main_sha = git(workspace.web, "rev-parse", "main").stdout.strip()
+
+    outcome = branches.branch_code_repos(
+        logger,
+        branch="feat/child",
+        repo_dir=str(workspace.api),
+        workspace="acme",
+        plan={
+            "services": [{"repo": "api", "path": ".", "type": "go", "plan_file": "plan.md"}],
+            "shared_packages": [{"repo": "web", "path": ".", "type": "ts", "plan_file": "plan.md"}],
+        },
+        base_branch="feat/parent",
+    )
+
+    assert outcome.branched == ["api", "web"]
     assert git(workspace.api, "branch", "--show-current").stdout.strip() == "feat/child"
     assert git(workspace.api, "rev-parse", "HEAD").stdout.strip() == api_parent_sha
     assert git(workspace.web, "branch", "--show-current").stdout.strip() == "feat/child"
@@ -114,6 +161,19 @@ def test_open_run_prs_targets_stacked_base_where_present_and_trunk_elsewhere(
         "child",
         repo_dir=str(workspace.api),
         workspace="acme",
+        base_branch="feat/parent",
+    )
+    branches.branch_code_repos(
+        logger,
+        branch="feat/child",
+        repo_dir=str(workspace.api),
+        workspace="acme",
+        plan={
+            "services": [
+                {"repo": "api", "path": ".", "type": "go", "plan_file": "plan.md"},
+                {"repo": "web", "path": ".", "type": "ts", "plan_file": "plan.md"},
+            ]
+        },
         base_branch="feat/parent",
     )
     _commit_on(git, workspace.api, "feat/child", "child_api.py", create=False)

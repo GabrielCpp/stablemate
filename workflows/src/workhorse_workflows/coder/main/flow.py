@@ -60,6 +60,7 @@ class Coder(Workflow):
     operator_mode: Literal["auto", "human", "operator"] = "auto"
     target_env: Literal["local", "dev"] = "local"
     delivery: Literal["pr", "commit"] = "pr"
+    branch: str = ""
     base_branch: str = ""
     book_play_minutes: int = 15
     review_minutes: NonNegativeInt = REVIEW_MINUTES
@@ -158,6 +159,7 @@ class Coder(Workflow):
             turn_minutes=self.turn_minutes,
             target_env=self.target_env,
             branch=self._branch(),
+            base_branch=self.base_branch,
             work_id=item.id,
             follow_up_title=str(item.payload.get("title") or ""),
             follow_up_reason=str(item.payload.get("reason") or ""),
@@ -472,9 +474,9 @@ class Coder(Workflow):
         return epic or ("" if self.epic == ALL_EPICS else self.epic)
 
     def _branch(self) -> str:
-        """The run branch a PR run lands on, or nothing when every repo stays on its own branch."""
+        """The branch planned code repos are put on, or nothing when every repo keeps its own."""
         if self.delivery == "commit":
-            return ""
+            return self.branch
         return self.output(cut_run_branch).branch
 
     def _run_name(self, launch: LaunchSet) -> str:

@@ -65,7 +65,7 @@ class Consult(CoderResult):
 
 
 @dry_run(status="ready")
-class PlanResult(CoderResult):
+class PlanResult(PlanFields):
     """`dev/prompts/dev-plan.md`: the plan phase's claim that the plan files are written."""
 
     status: Literal["ready", "blocked"] = Field(

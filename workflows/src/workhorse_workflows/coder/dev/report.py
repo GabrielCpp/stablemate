@@ -6,11 +6,11 @@ from typing import Any
 
 from workhorse import worklist as wl
 
-from workhorse_workflows.coder.shared.schemas.dev import FailureReport
-from workhorse_workflows.coder.shared.schemas.dev_story import Departure, DevResult
+from workhorse_workflows.coder.shared.schemas.dev import FailureReport, PlanFields
+from workhorse_workflows.coder.shared.schemas.dev_story import Departure
 
 
-def plan_arg(result: DevResult) -> dict[str, Any]:
+def plan_arg(result: PlanFields) -> dict[str, Any]:
     """The structural half of the dev owner's reply, as `record_plan` takes it."""
     return result.model_dump(
         include={
