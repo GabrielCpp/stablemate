@@ -241,9 +241,31 @@ A check honours one contract:
    `AGENT_COMMIT_CWD`, the directory the agent ran it from. The private-names check
    reads the commit message from them.
 
+A repository declares the checks only it knows, such as the targets its CI runs, in
+its own `.agent-checks.toml`:
+
+```toml
+[[commit-checks]]
+run = "uv run python scripts/check_file_length.py"
+budget = 2
+```
+
+- `run` is a whole command line, run through `sh -c` from the repository root.
+- The commit's pathspecs reach it only when it writes `"$@"`. A command without
+  `"$@"` judges the tree it finds, so point it at a script that reads the index when
+  the working tree may differ from the commit.
+- An entry without `run` or a positive `budget` is not listed, and `farrier checks`
+  says so on stderr.
+
+A library check with a knob reads it from the same file, in a table named after the
+check. The `python-lint` policy runs ruff, ty and basedpyright as three checks. Each
+type checker judges the staged files by default. `scope = "tree"` under `[check-ty]`
+or `[check-basedpyright]` makes it judge the whole tree the index holds, which is
+what a CI run of the same tool sees.
+
 `farrier checks --repo <repo>` prints one `command<TAB>budget` line per check. The
 first line is `farrier sync`, which reinstalls drifted agent files and stages them
-when `agents.yml` exists. The `commit-checks` home guard reads that listing and
+when `agents.yml` exists. The library's checks follow, then the repository's own. The `commit-checks` home guard reads that listing and
 rewrites the agent's `git commit` command so the checks run first. In Codex and in
 Claude's auto mode, a rewrite needs an approval the harness review never gave. There
 the guard approves a plain commit itself: `cd`, `git add`, `git commit`, `git log` and
