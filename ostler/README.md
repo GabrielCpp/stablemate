@@ -346,7 +346,7 @@ A rule above any one service goes in a page of one of three books, by how far it
 decisions and notes included. The books in it:
 
 ```
-ai-artifacts/
+<artifacts dir>/
   services/<repo>/<name>/        service book: what one service does
     decisions/                   why, tied to an element of that service
   services/<repo>/ops/           the repository's stack root
