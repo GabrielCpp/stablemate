@@ -1,3 +1,26 @@
+[check-ty]
+scope = "tree"
+
+[[commit-checks]]
+run = "uv run python scripts/check_file_length.py"
+budget = 2
+
+[[commit-checks]]
+run = "make -s check-vendor"
+budget = 2
+
+[[commit-checks]]
+run = "make -s check-no-giveup"
+budget = 2
+
+[[commit-checks]]
+run = "make -s check-no-env"
+budget = 2
+
+[[commit-checks]]
+run = "make -s check-portability"
+budget = 2
+
 [check-skills]
 skills = "base-library/library/skills"
 
