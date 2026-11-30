@@ -4,7 +4,7 @@ description: >
   workflow consumes, and operating a live run (find it through groom, then reload,
   switch or answer it). For farrier: setup, library maintenance, and how to write
   a document an agent reads. For ostler: the planning-graph CLI and Python API, the executable service book for HTTP and gRPC services,
-  and how to write a repo's README and CLAUDE.md. For groom:
+  the views drawn across service books, and how to write a repo's README and CLAUDE.md. For groom:
   the operator-gate dashboard and the telemetry store behind it. For saddlebag:
   signing in and running commands with secrets the agent never sees. The coder-* commands run
   story development and QA by hand: coder-docs, coder-dev, coder-review, coder-qa,

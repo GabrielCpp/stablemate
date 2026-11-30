@@ -139,6 +139,12 @@ open: it covers `Screen`, components found by role and accessible name, `Interac
 `PageSurface`, how the run judges a page, and the states a screen takes from a backend's book
 instead of making its records.
 
+A page that sends a request, a front door between a page and the service that answers, and a
+book reached by `platform`, the book of what a product runs on, are written with
+[references/system-links.md](references/system-links.md) open: it covers a screen's `sends`, the surface's `calls`, `Router` and `Route`, the platform book
+with `Runtime`, `Resource` and `Grant`, what the run compares with the live platform, and
+`ostler book system`, which follows each request to the endpoint that answers it across books.
+
 Read [references/worked-example.md](references/worked-example.md) before the first file of a new book: it holds one small API book and one small web book, copied whole from a tested fixture.
 
 What a play calls on the book, in what order, is in [references/play.md](references/play.md).

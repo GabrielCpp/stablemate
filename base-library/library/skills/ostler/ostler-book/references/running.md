@@ -3,7 +3,7 @@
 Reached from [../SKILL.md](../SKILL.md) before you check, explore, run or land a book.
 
 Run from the code repository, or from the book root with `--app`, one at a time.
-`ostler book branch` opens the book branch of the current code branch and prints its root. `ostler book land` lands it on the artifacts base by rebase and fast-forward, then removes its worktree and branch. Never start a second `run` or `explore` while
+`ostler book branch` opens the book branch of the current code branch and prints its root. `ostler book land` lands it on the artifacts base by rebase and fast-forward, then removes its worktree and branch. It then prints each view the landed book leaves stale, which the `ostler-system-views` skill refreshes. Never start a second `run` or `explore` while
 one is live.
 
 | Command | Takes | Tells you |
