@@ -52,6 +52,7 @@ members = ["core", "workhorse", "workflows", "farrier", "ostler", "groom", "sadd
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",
+    "numpy>=1.26",
     # The workflow suites drive real subprocesses per test, so they are CPU-bound and
     # shard cleanly across cores. Came in with the workflows, and kept: the `-n auto`
     # pytest.ini that asked for it lived in the YAML tree, but the suites did not go

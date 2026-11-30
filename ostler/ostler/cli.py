@@ -21,6 +21,7 @@ from ostler import artifact as artifact_mod
 from ostler import qa as qa_mod
 from ostler import index as index_mod
 from ostler import textindex as textindex_mod
+from ostler.hybrid import commands as index_commands
 from ostler import textrows
 from ostler._vendor.stablemate_core import books, config as core_config
 from ostler.environments import cli as env_cli
@@ -147,6 +148,10 @@ def _build_parser() -> argparse.ArgumentParser:
     ixs = ix.add_subparsers(dest="op", required=True)
     ixb = ixs.add_parser("build", help="build or refresh the index and report its counts")
     ixb.add_argument("--json", action="store_true")
+    ixe = ixs.add_parser("embed", help="embed each entry the vector store lacks, so search also ranks by meaning")
+    ixe.add_argument("--json", action="store_true")
+    ixf = ixs.add_parser("fetch-model", help="say which model search by meaning runs on, and download it on --yes")
+    ixf.add_argument("--yes", action="store_true", help="download the model; without it nothing is downloaded")
 
     qy = sub.add_parser("query", help="reverse-index queries")
     qy.add_argument("name", choices=query_mod.QUERIES)
@@ -828,18 +833,6 @@ def _cmd_search(graph, args) -> int:
     return 0
 
 
-def _cmd_index(graph, args) -> int:
-    report = textindex_mod.build(graph)
-    if args.json:
-        _out(json.dumps(report.as_dict(), indent=2))
-    else:
-        _out(
-            f"indexed {report.sections} sections from {report.files} files "
-            f"({report.indexed} refreshed, {report.removed} removed) in {report.dir}"
-        )
-    return 0
-
-
 def _cmd_edit(graph, args) -> int:
     if args.op == "relink":
         plan = edit.relink(graph, args.old_path, args.new_path)
@@ -1281,7 +1274,7 @@ def _dispatch(graph, args, store: index_mod.IndexStore) -> int:  # noqa: C901 â€
     if c == "search":
         return _cmd_search(graph, args)
     if c == "index":
-        return _cmd_index(graph, args)
+        return index_commands.run(graph, args, _out)
     if c == "query":
         return _emit(
             query_mod.query(graph, args.name, ids_mod.resolve(graph, args.arg)),

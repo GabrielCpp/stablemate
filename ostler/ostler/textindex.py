@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -29,7 +30,7 @@ _NAME_RE = re.compile(r"[^\W_]+")
 _HUMP_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 _SEARCH_SQL = """
-SELECT root, type, node, path, anchor, heading, title,
+SELECT rowid, root, type, node, path, anchor, heading, title,
        bm25(sections, 0, 0, 0, 0, 0, 3.0, 10.0, 5.0, 1.0, 0, 0, 10.0) AS rank,
        snippet(sections, 8, '[', ']', '…', 24) AS snippet, context
 FROM sections WHERE sections MATCH ?{where}
@@ -41,6 +42,28 @@ _RECORD_ROOTS = ("epics", "milestones", "specs", "register")
 _SCAFFOLD_TYPE = "fixture"
 _HITS_PER_PAGE = 2
 _ROW_FORMAT = "with-books-context"
+_KEY = "root, type, node, path, anchor, heading"
+_HEAD_CHARS = 160
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One row as a ranking that reads no words sees it: its place, its names and the head of its text."""
+
+    rowid: int
+    key: tuple[str, ...]
+    title: str
+    slug: str
+    head: str
+
+    @property
+    def heading(self) -> str:
+        return self.key[5]
+
+    @property
+    def usual(self) -> bool:
+        """Whether a search with no root and no type reads this entry."""
+        return self.key[0] not in _RECORD_ROOTS and self.key[1] != _SCAFFOLD_TYPE
 
 
 @dataclass(frozen=True)
@@ -98,6 +121,45 @@ def _reads(roots: set[str] | None, key: str) -> bool:
     if "*" in roots:
         return key not in _RECORD_ROOTS
     return key in roots
+
+
+def _scope(etype: str | None, root: str | None, service: str | None) -> tuple[str, list[Any]]:
+    """The rows a search reads, as the tail of a WHERE clause and its values."""
+    where = ""
+    params: list[Any] = []
+    if etype is not None:
+        where += " AND type = ?"
+        params.append(etype)
+    elif root != ALL_ROOTS:
+        where += " AND type != ?"
+        params.append(_SCAFFOLD_TYPE)
+    roots = wanted_roots(root, etype)
+    if roots is not None and "*" in roots:
+        where += f" AND root NOT IN ({', '.join('?' * len(_RECORD_ROOTS))})"
+        params.extend(_RECORD_ROOTS)
+    elif roots is not None:
+        where += f" AND root IN ({', '.join('?' * len(roots))})"
+        params.extend(sorted(roots))
+    if service is not None:
+        where += " AND (root != ? OR source = ?)"
+        params.extend((BOOKS, f"{BOOK_SOURCE}{service}"))
+    return where, params
+
+
+def capped[T](ranked: Iterable[tuple[tuple[Any, ...], T]], depth: int) -> list[T]:
+    """The first `depth` of a ranked run of keyed things: each key once, and no page more than twice."""
+    out: list[T] = []
+    seen: set[tuple[Any, ...]] = set()
+    per_page: Counter[str] = Counter()
+    for key, thing in ranked:
+        if len(out) == depth:
+            break
+        if key in seen or per_page[key[3]] == _HITS_PER_PAGE:
+            continue
+        seen.add(key)
+        per_page[key[3]] += 1
+        out.append(thing)
+    return out
 
 
 class TextIndex:
@@ -211,6 +273,34 @@ class TextIndex:
             indexed += 1
         return indexed
 
+    def _matches(self, expressions: list[str], where: str, params: list[Any]) -> Iterator[tuple[tuple[Any, ...], tuple[int, dict]]]:
+        for expression in expressions:
+            for r in self._conn.execute(_SEARCH_SQL.format(where=where), [expression, *params]):
+                yield r[1:7], (r[0], {
+                    "root": r[1], "type": r[2], "node": r[3], "path": r[4], "anchor": r[5],
+                    "heading": r[6], "title": r[7], "score": round(-r[8], 3), "snippet": r[9],
+                    **({"context": r[10]} if r[10] else {}),
+                })
+
+    def ranked(
+        self,
+        q: str,
+        *,
+        depth: int,
+        etype: str | None = None,
+        root: str | None = None,
+        raw: bool = False,
+        service: str | None = None,
+    ) -> list[tuple[int, dict]]:
+        """The word ranking to a depth: each hit with the row it came from."""
+        expressions = [q] if raw else _expressions(q)
+        if not expressions[0].strip():
+            return []
+        try:
+            return capped(self._matches(expressions, *_scope(etype, root, service)), depth)
+        except sqlite3.OperationalError as exc:
+            raise ValueError(str(exc)) from exc
+
     def search(
         self,
         q: str,
@@ -221,57 +311,43 @@ class TextIndex:
         raw: bool = False,
         service: str | None = None,
     ) -> list[dict]:
-        expressions = [q] if raw else _expressions(q)
-        if not expressions[0].strip():
-            return []
-        where = ""
-        params: list[Any] = [""]
-        if etype is not None:
-            where += " AND type = ?"
-            params.append(etype)
-        elif root != ALL_ROOTS:
-            where += " AND type != ?"
-            params.append(_SCAFFOLD_TYPE)
-        roots = wanted_roots(root, etype)
-        if roots is not None and "*" in roots:
-            where += f" AND root NOT IN ({', '.join('?' * len(_RECORD_ROOTS))})"
-            params.extend(_RECORD_ROOTS)
-        elif roots is not None:
-            where += f" AND root IN ({', '.join('?' * len(roots))})"
-            params.extend(sorted(roots))
-        if service is not None:
-            where += " AND (root != ? OR source = ?)"
-            params.extend((BOOKS, f"{BOOK_SOURCE}{service}"))
-        hits: list[dict] = []
-        seen: set[tuple[Any, ...]] = set()
-        per_page: Counter[str] = Counter()
-        try:
-            for expression in expressions:
-                params[0] = expression
-                for r in self._conn.execute(_SEARCH_SQL.format(where=where), params):
-                    if len(hits) == limit:
-                        return hits
-                    if r[:6] in seen or per_page[r[3]] == _HITS_PER_PAGE:
-                        continue
-                    seen.add(r[:6])
-                    per_page[r[3]] += 1
-                    hits.append({
-                        "root": r[0], "type": r[1], "node": r[2], "path": r[3], "anchor": r[4],
-                        "heading": r[5], "title": r[6], "score": round(-r[7], 3), "snippet": r[8],
-                        **({"context": r[9]} if r[9] else {}),
-                    })
-        except sqlite3.OperationalError as exc:
-            raise ValueError(str(exc)) from exc
-        return hits
+        return [hit for _, hit in self.ranked(q, depth=limit, etype=etype, root=root, raw=raw, service=service)]
+
+    def entries(
+        self, *, head: int, etype: str | None = None, root: str | None = None, service: str | None = None
+    ) -> list[Entry]:
+        """Every row a search with these filters reads, in the order they were indexed."""
+        where, params = _scope(etype, root, service)
+        sql = f"SELECT rowid, {_KEY}, title, slug, substr(body, 1, ?) FROM sections WHERE 1{where} ORDER BY rowid"
+        return [Entry(r[0], r[1:7], r[7], r[8], r[9]) for r in self._conn.execute(sql, [head, *params])]
+
+    def hits(self, rowids: list[int]) -> dict[int, dict]:
+        """A hit for each row no word matched: the head of its text stands where the matched words would."""
+        sql = (f"SELECT rowid, {_KEY}, title, substr(body, 1, ?), length(body), context FROM sections "
+               f"WHERE rowid IN ({', '.join('?' * len(rowids))})")
+        return {
+            r[0]: {
+                "root": r[1], "type": r[2], "node": r[3], "path": r[4], "anchor": r[5], "heading": r[6],
+                "title": r[7], "score": 0.0, "snippet": r[8] + ("…" if r[9] > _HEAD_CHARS else ""),
+                **({"context": r[10]} if r[10] else {}),
+            }
+            for r in self._conn.execute(sql, [_HEAD_CHARS, *rowids])
+        }
+
+    @classmethod
+    def of(cls, rows: list[Row]) -> TextIndex:
+        """An index of rows held in memory."""
+        conn = sqlite3.connect(":memory:")
+        conn.executescript(_SCHEMA)
+        ti = cls(conn, ":memory:")
+        ti.insert(rows)
+        return ti
 
 
 def search_rows(rows: list[Row], q: str, **kw: Any) -> list[dict]:
     """Search rows held in memory, such as the elements of one loaded book."""
-    conn = sqlite3.connect(":memory:")
-    conn.executescript(_SCHEMA)
-    ti = TextIndex(conn, ":memory:")
+    ti = TextIndex.of(rows)
     try:
-        ti.insert(rows)
         return ti.search(q, **kw)
     finally:
         ti.close()
@@ -299,9 +375,11 @@ def build(graph: Graph) -> RefreshReport:
 
 
 def search(graph: Graph, q: str, **kw: Any) -> list[dict]:
+    from ostler.hybrid import search as hybrid
+
     ti = TextIndex.open(index.active(), graph)
     try:
         ti.refresh(graph, wanted_roots(kw.get("root"), kw.get("etype")))
-        return ti.search(q, **kw)
+        return hybrid.ask(ti, q, **kw)
     finally:
         ti.close()
