@@ -232,6 +232,7 @@ def _profile(run: str, spans: list[dict[str, Any]], bounds: tuple[float, float])
         "time_s": _profile_time_partition(spans, start_ts, end_ts),
         "sessions": problems.sessions(spans),
         "session_rows": _profile_sessions(spans),
+        "conversations": problems.conversations(turns),
         "models": _profile_models(turns),
         "facts": {
             "branch": _latest(spans, "branch", "branch_end", "branch_start"),

@@ -54,13 +54,14 @@ def row_figures(costs: dict[str, Any], profile: dict[str, Any] | None, progress:
 
 
 def tile_figures(costs: dict[str, Any], profile: dict[str, Any] | None, progress: tuple[int, int] | None) -> dict[str, Any]:
-    """The run row's figures plus what the Overview tiles add: the estimate, the wall time and the session count."""
+    """The run row's figures plus what the Overview tiles add: the estimate, the wall time, the session count and the conversation count."""
     return {
         **row_figures(costs, profile, progress),
         "est_usd": costs["est_usd"],
         "backends": costs["backends"],
         "wall_s": profile["time_s"]["wall"] if profile else 0.0,
         "sessions": profile["sessions"] if profile else 0,
+        "conversations": profile["conversations"] if profile else 0,
     }
 
 

@@ -231,6 +231,30 @@ def test_a_run_that_never_reported_a_generation_is_one_session() -> None:
     assert found["figures"]["sessions"] == 1
 
 
+def test_conversations_are_the_distinct_agent_sessions_the_turns_ran_on() -> None:
+    with _DB():
+        store.insert_spans(
+            [
+                _span("s0", "", "work", "work", STATE, 100),
+                _span("n1", "s0", "dev", "dev", {}, 110),
+                _span("t1", "n1", "dev", "agent_turn", {**TURN, "session.id": "owner"}, 120),
+                _span("t2", "n1", "dev", "agent_turn", {**TURN, "session.id": "owner"}, 190),
+                _span("t3", "n1", "dev", "agent_turn", {**TURN, "session.id": "reviewer"}, 260),
+                _span("t4", "n1", "dev", "agent_turn", dict(TURN), 330),
+            ]
+        )
+        found = overview.run_overview("run-1")
+    assert found["figures"]["turns"] == 4
+    assert found["figures"]["conversations"] == 2
+
+
+def test_a_run_with_no_agent_turn_has_no_conversation() -> None:
+    with _DB():
+        store.insert_spans([_span("s0", "", "work", "work", STATE, 100), _span("n1", "s0", "qa", "qa", {}, 110)])
+        found = overview.run_overview("run-1")
+    assert found["figures"]["conversations"] == 0
+
+
 def test_a_backend_with_no_cost_carries_its_estimate_and_no_dollar_figure() -> None:
     with _DB():
         store.insert_spans(

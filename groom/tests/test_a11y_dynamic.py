@@ -1198,8 +1198,8 @@ def test_the_five_tiles_read_the_runs_standing():
         assert burn, page.locator("#detail-cost-tile").inner_text()
         expected = figures["cost_usd"] / (figures["active_s"] / 3600)
         assert abs(float(burn[1]) - expected) <= 0.01 * expected + 0.005, (burn[1], expected)
-        sessions = re.search(r"wall, (\d+) session", page.locator("#detail-active-tile").inner_text())
-        assert sessions and int(sessions[1]) == figures["sessions"]
+        counts = re.search(r"wall, (\d+) sessions?, (\d+) conversation", page.locator("#detail-active-tile").inner_text())
+        assert counts and (int(counts[1]), int(counts[2])) == (figures["sessions"], figures["conversations"])
         expect(page.locator("#detail-turns-tile")).to_have_text(re.compile(r"Agent turns\s*3\s*1 backend retry"))
         attention = page.locator("#detail-attention-tile")
         expect(attention).to_contain_text("1 gate")

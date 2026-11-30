@@ -989,7 +989,7 @@ function OverviewTiles({ data, running, ended }) {
   const figures = data.figures;
   return html`<div class="kpis">
     <${CostTile} figures=${figures} asOf=${data.as_of_ts} ended=${ended} />
-    <${Tile} label="Active time" id="detail-active-tile" value=${fmtSpan(figures.active_s)}>${fmtSpan(figures.wall_s)} wall, ${plural(figures.sessions, "session", "sessions")}<//>
+    <${Tile} label="Active time" id="detail-active-tile" value=${fmtSpan(figures.active_s)}>${fmtSpan(figures.wall_s)} wall, ${plural(figures.sessions, "session", "sessions")}, ${plural(figures.conversations, "conversation", "conversations")}<//>
     <${ItemsTile} figures=${figures} ended=${ended} compare=${data.compare} />
     <${Tile} label="Agent turns" id="detail-turns-tile" value=${String(figures.turns)}>${plural(data.standing.retries, "backend retry", "backend retries")}<//>
     <${AttentionTile} standing=${data.standing} running=${running} />
