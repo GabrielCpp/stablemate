@@ -1,6 +1,6 @@
 ---
 name: ostler-book
-description: "Writing a service's book, the Python model ostler replays against the app: endpoints, screens, states, journeys, fixtures. Load when editing anything under a book's services/<name>/, fixing a check or run finding, or backfilling routes."
+description: "Writing a service's book, the Python model ostler replays against the app: endpoints, screens, states, journeys, fixtures. Load when editing anything under a book's services/<name>/, fixing a check or run finding, backfilling routes, or filing a decision or a product page."
 applyTo: "**/services/*/model/**/*.py, **/services/*/endpoints/**/*.py, **/services/*/fixtures/**/*.py, **/services/*/journeys/**/*.py, **/services/*/service.py, **/services/*/*/service.py, **/services/*/screens/**/*.py, **/services/*/interactions.py, **/services/*/surface.py, **/services/*/*/model/**/*.py, **/services/*/*/endpoints/**/*.py, **/services/*/*/fixtures/**/*.py, **/services/*/*/journeys/**/*.py, **/services/*/*/*/service.py, **/services/*/*/screens/**/*.py, **/services/*/*/interactions.py, **/services/*/*/surface.py"
 tags: [standards, docs]
 ---
@@ -71,7 +71,7 @@ A book change is committed in the artifacts repository on a branch with the same
 The layout:
 
 ```
-ai-artifacts/
+<artifacts dir>/
   services/<repo>/<name>/        service book: what one service does
     decisions/                   why, tied to an element of that service
   services/<repo>/ops/           the repository's stack root
@@ -119,6 +119,10 @@ Four books hold the rules, by how far each reaches:
 The product is `book.product` in the repository's `agents.yml`, else the repository's name. The team is `book.team` in the repository's `agents.yml`, and no team book is read without it. When two books
 disagree, the order of authority is company, team, product, service decision, story. Report a conflict and settle
 neither side. An agent writes a product page and never a team or company page. `ostler book pages` lists the pages.
+
+A session that settles a why outside a story, such as a grill that ends or an answer the owner
+gave in chat, files it with [references/filing.md](references/filing.md) open: it covers which
+file the answer takes, where the folder is on this machine, the `story:` line and the commit.
 
 A service that answers gRPC calls, or one of several services in a repo that share accounts
 and refusals, is written with [references/grpc.md](references/grpc.md) open: it covers the

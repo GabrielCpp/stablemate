@@ -60,31 +60,30 @@ Before the first round, read what the repo already knows, so I do not recite it:
 
 The session ends when the **frontier is empty**: every branch visited, nothing left
 silently assumed. Then summarise the settled tree in one pass, so I see the whole shape at
-once, and file the three things the summary would otherwise be the only copy of. A chat
+once, and file the two things the summary would otherwise be the only copy of. A chat
 is lost to the next reader. A file is not.
 
-- **A settled decision** goes where the repo keeps its rules. Where the repo keeps a
-  book, that is a `rule:` bullet on the concept that covers it, or a new concept when
-  none does.
-- **A rejected alternative or a settled answer** goes in a file. When it concerns one service
-  of a repo that keeps a book, write `decisions/<slug>.md` in that service's book. Start it with
-  `story:`, `date:` and `elements:` lines, then prose. When it spans services, or the repo has no
-  book, write the product page `products/<product>/<slug>.md` in the artifacts folder instead
-  (`product/<slug>.md` where the repo keeps its book). Start it with `date:`, `sources:` and
-  `status:` lines, then prose. In both, the first sentence is the path taken and the alternative
-  it rejects. Then give the question, the file and line that decided it or my answer to Q<n> of
-  this grill, and the plan this grill stress-tested with what was at stake. The coder's resolver
-  writes the same way, and the dev scope reads it before it asks. The reader is the next agent
-  about to propose the same path.
+- **A settled decision, with the alternative it rejected,** goes in a file where the repo keeps
+  its decisions. The first sentence is the path taken and the alternative it rejects. Then give
+  the question, the file and line that decided it or my answer to Q<n> of this grill, and the
+  plan this grill stress-tested with what was at stake. The reader is the next agent about to
+  propose the same path. Where the file goes:
+
+  - Where `ostler` is installed, the decisions live in its books. Load [[ostler-book]] and
+    follow its filing reference before you write. It picks the file, finds the folder on this
+    machine and says what each header line takes.
+  - A plan that lives in a document with its own record, such as a milestone folder, files
+    where that document's skill says.
+  - A field the session cannot supply, such as the story the decision belongs to, is a
+    question for me. Ask it before you write the file.
+  - A repo with no place for decisions keeps them in the summary, under a heading that says
+    they are unfiled.
 
 - **An unresolved objection** is work nobody has scheduled. File it on the Register:
 
   ```bash
   ostler backlog add --repo <repo> --area <area> "<the objection in one line>" --body "<what settling it would take>"
   ```
-
-A repo with no docs root yet keeps all three in the summary, and the first story that
-creates the docs root files them.
 
 Start implementing only after I confirm we have reached shared understanding. When I ask
 you to start early, name the branches still unvisited first, then do as I asked. When the

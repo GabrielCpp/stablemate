@@ -302,7 +302,7 @@ session, put the proposal to the user in chat and wait for the answer.
 
 Record the answer as a product page, so the next share follows the convention without asking. Write
 `products/<product>/<slug>.md` in the artifacts folder, or `product/<slug>.md` where the repository keeps
-its book. Start it with `date:`, `sources:` and `status: accepted` lines, then prose. The first sentence is
+its book. The filing reference of [[ostler-book]] finds that folder on this machine. Start it with `date:`, `sources:` and `status: accepted` lines, then prose. The first sentence is
 the convention, in one or two sentences. Then say who answered and where, the copy that raised it and what
 was at stake. Commit the page with the change that follows the answer.
 
