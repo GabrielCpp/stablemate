@@ -2,7 +2,7 @@
 
 A run asks `connect(playwright)` for the shared browser. The first run on the machine
 starts it as a detached server, and later runs connect to it over CDP. The server
-closes after `IDLE_S` with no page open and no run connecting. A server that cannot
+closes after `IDLE_S` with no page open and no run connected. A server that cannot
 be reached answers None, and the caller launches its own browser as before.
 """
 
@@ -57,7 +57,14 @@ def connect(playwright: Any) -> Any | None:
                 print(f"ostler: the shared browser did not start, see {root / 'server.log'}", file=sys.stderr)
                 return None
             (root / "lease").touch()
-            return playwright.chromium.connect_over_cdp(endpoint, timeout=START_S * 1000)
+            held = _hold(root)
+            try:
+                browser = playwright.chromium.connect_over_cdp(endpoint, timeout=START_S * 1000)
+            except BaseException:
+                held.close()
+                raise
+            browser.on("disconnected", lambda _: held.close())
+            return browser
     except (OSError, subprocess.SubprocessError, PlaywrightError) as exc:
         print(f"ostler: launching an own browser, the shared one is out of reach: {exc}", file=sys.stderr)
         return None
@@ -84,6 +91,14 @@ if sys.platform == "win32":
         handle.seek(0)
         msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
+    def _try_lock(handle: Any) -> bool:
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+
 else:
     import fcntl
 
@@ -92,6 +107,37 @@ else:
 
     def _unlock(handle: Any) -> None:
         fcntl.flock(handle, fcntl.LOCK_UN)
+
+    def _try_lock(handle: Any) -> bool:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        return True
+
+
+def _hold(root: Path) -> Any:
+    """A file the run keeps locked for as long as it is connected. The lock ends with the run, however the run ends."""
+    held = root / "held"
+    held.mkdir(exist_ok=True)
+    handle = (held / f"{os.getpid()}-{time.time_ns()}").open("a")
+    _lock(handle)
+    return handle
+
+
+def _held(root: Path) -> bool:
+    """Whether a run is still connected. The file of a run that is gone is removed."""
+    kept = False
+    for entry in (root / "held").glob("*"):
+        with entry.open("a") as handle:
+            gone = _try_lock(handle)
+            if gone:
+                _unlock(handle)
+        if gone:
+            entry.unlink(missing_ok=True)
+        else:
+            kept = True
+    return kept
 
 
 def _answers(endpoint: str, path: str = "/json/version") -> Any | None:
@@ -150,6 +196,9 @@ def _free_port() -> int:
 
 
 def _idle(root: Path, endpoint: str) -> bool:
+    if _held(root):
+        (root / "lease").touch()
+        return False
     pages = _answers(endpoint, "/json/list")
     if pages is None:
         return True

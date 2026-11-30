@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import time
 from pathlib import Path
 
 import pytest
@@ -56,3 +57,36 @@ def test_a_run_with_sharing_off_gets_no_shared_browser(cache: Path, monkeypatch:
     with sync_playwright() as playwright:
         assert shared.connect(playwright) is None
     assert not shared.home().exists()
+
+
+def _aged(root: Path) -> None:
+    long_ago = time.time() - shared.IDLE_S - 60
+    os.utime(root / "lease", (long_ago, long_ago))
+
+
+def test_a_run_still_connected_keeps_the_browser_past_the_idle_time_with_no_page_open(cache: Path) -> None:
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright:
+        browser = shared.connect(playwright)
+        assert browser is not None
+        root = shared.home()
+        endpoint = json.loads((root / "endpoint").read_text())["endpoint"]
+        _aged(root)
+
+        assert not shared._idle(root, endpoint)
+
+        browser.close()
+        _aged(root)
+        assert shared._idle(root, endpoint)
+
+
+def test_a_run_that_died_connected_no_longer_keeps_the_browser(cache: Path) -> None:
+    root = shared.home()
+    root.mkdir(parents=True)
+    (root / "lease").touch()
+    shared._hold(root).close()
+    _aged(root)
+
+    assert shared._idle(root, "http://127.0.0.1:9")
+    assert not list((root / "held").iterdir())
