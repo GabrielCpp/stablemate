@@ -83,7 +83,7 @@ KEYS: tuple[Key, ...] = (
     Key("service", "needs", _STRINGS,
         "the services that must be up first: `name` is this book's, `book:name` another book's"),
     Key("service", "once", {"type": "boolean"},
-        "`true` for a job that runs to completion, such as a migration"),
+        "`true` for a job that runs to completion, such as a migration: `up` returns once it exited 0"),
     Key("service", "files", {"type": "object", "additionalProperties": {"type": "string"}},
         "files placed in the service's folder of the copy, target to source: a `.j2` source "
         "is rendered, any other is copied byte for byte, a folder is walked"),

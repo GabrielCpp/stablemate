@@ -203,7 +203,7 @@ def _bring_up(
         if problem:
             return _fail(problem, copy=copy.name)
     pins = bool(prepared.pinned)
-    outcome = compose.up(wait_seconds=wait_seconds, capture=pins)
+    outcome = compose.up(wait_seconds=wait_seconds, capture=pins, once=[s.compose_name for s in prepared.services if s.once])
     _drop_raw_outputs(copy, jobs)
     if pins:
         for text in (outcome.stdout, outcome.stderr):
@@ -606,8 +606,8 @@ def _run_jobs(
     copy = prepared.copy
     names = [name for job in jobs for name in job.outputs]
     secrets.write_private(produced, "".join(f"{name}=pending\n" for name in names))
-    outcome = compose.up(wait_seconds=wait_seconds,
-                         services=[job.compose_name for job in jobs])
+    ran = [job.compose_name for job in jobs]
+    outcome = compose.up(wait_seconds=wait_seconds, services=ran, once=ran)
     if outcome.returncode != 0:
         return (f"docker compose could not bring the jobs {', '.join(job.ref for job in jobs)} "
                 f"up (exit {outcome.returncode}); read `ostler env compose --copy {copy.name} "

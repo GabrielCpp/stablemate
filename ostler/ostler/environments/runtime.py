@@ -282,10 +282,16 @@ class Compose:
         return self.runner(self.argv(args), capture=capture)
 
     def up(
-        self, *, wait_seconds: int, services: Sequence[str] = (), capture: bool = False,
+        self, *, wait_seconds: int, services: Sequence[str] = (), once: Sequence[str] = (), capture: bool = False,
     ) -> subprocess.CompletedProcess[str]:
-        return self.run(["up", "--detach", "--build", "--remove-orphans", "--wait",
-                         "--wait-timeout", str(wait_seconds), *services], capture=capture)
+        """Bring the services up, then block until each job named in *once* has exited. The outcome is the first job's that failed."""
+        outcome = self.run(["up", "--detach", "--build", "--remove-orphans", "--wait",
+                            "--wait-timeout", str(wait_seconds), *services], capture=capture)
+        for job in once if outcome.returncode == 0 else ():
+            ended = self.run(["wait", job], capture=True)
+            if ended.returncode != 0:
+                return ended
+        return outcome
 
     def down(self, *, keep_data: bool) -> subprocess.CompletedProcess[str]:
         args = ["down", "--remove-orphans"]
