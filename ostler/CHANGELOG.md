@@ -1,5 +1,24 @@
 # Changelog
 
+## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/ostler-v8.0.0...ostler-v8.1.0) (2026-11-30)
+
+
+### Features
+
+* **ostler:** forbid hardcoded ids and cloud resources in books ([131f4dd](https://github.com/GabrielCpp/stablemate/commit/131f4dddd79152e396d2e762b7ef761e6e3378c9))
+* **ostler:** judge conditional action emissions on pre-action state ([4147cf7](https://github.com/GabrielCpp/stablemate/commit/4147cf7fb2b258b91324b4be2bc187edb180ab5f))
+* **ostler:** list publishes no action emits in book missing ([1f5e5de](https://github.com/GabrielCpp/stablemate/commit/1f5e5de130c90eea82760171662710f8d26ba5df))
+* **ostler:** search books, pages and docs from one index ([030a5c6](https://github.com/GabrielCpp/stablemate/commit/030a5c667aa09ed1e086e7a634fe47b5fe553f13))
+
+
+### Bug Fixes
+
+* **ostler:** canonicalize buffered tap events against their own event schema ([9f8ac14](https://github.com/GabrielCpp/stablemate/commit/9f8ac14fa7a951faccfc252fb0442fc29f37fa69))
+* **ostler:** count citation uses across book files in the url rule ([54fc337](https://github.com/GabrielCpp/stablemate/commit/54fc3377762582cbf7c2e12bc076e1b3a53f7c81))
+* **ostler:** import Event where the runner names it ([770fdf7](https://github.com/GabrielCpp/stablemate/commit/770fdf76c0cb8525c89357adf4599df131e19801))
+* **ostler:** scope action discovery to package boundary and skip emits_when on refusals ([fd8f8aa](https://github.com/GabrielCpp/stablemate/commit/fd8f8aabf09935db9b1121ddb45d368c8b53004f))
+* **ostler:** skip XML namespaces in the hardcoded-url rule ([8333bb4](https://github.com/GabrielCpp/stablemate/commit/8333bb4113bf89d32f9e7c45e64c8646ad5b45f8))
+
 ## [8.0.0](https://github.com/GabrielCpp/stablemate/compare/ostler-v7.0.0...ostler-v8.0.0) (2026-11-27)
 
 

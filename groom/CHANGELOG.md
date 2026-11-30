@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.4.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.3.0...groom-v2.4.0) (2026-11-30)
+
+
+### Features
+
+* **groom:** list a turn whose step was stopped as interrupted ([d17397e](https://github.com/GabrielCpp/stablemate/commit/d17397e0fe039ca8c9e0e12da3dc8f89eaf1e9a4))
+* **groom:** print each run's ending in recent ([ad7f445](https://github.com/GabrielCpp/stablemate/commit/ad7f44535e17c6bda612fae40b70659d96b33cca))
+* **groom:** show a cut-short step as interrupted with its reason ([84ad593](https://github.com/GabrielCpp/stablemate/commit/84ad593678270394f1cc7283d17ec66a92461d7b))
+* **groom:** show what interrupted a run ([e20e8c1](https://github.com/GabrielCpp/stablemate/commit/e20e8c1fd261692bfcedde50087c4b3f9583afe9))
+* **groom:** show what interrupted a run on its live row ([4137780](https://github.com/GabrielCpp/stablemate/commit/41377807706d4d37073b49e03164108b5f8a6c51))
+
+
+### Bug Fixes
+
+* **farrier:** ship skills that assume only a pipx install ([0abc1c8](https://github.com/GabrielCpp/stablemate/commit/0abc1c8e07878da5ae635fa34677b5a7b5464543))
+* **groom:** count an exited run as finished, not blocked ([60c18ce](https://github.com/GabrielCpp/stablemate/commit/60c18ce09960cf7816414fef473aeccec3ea2057))
+* **groom:** key a sidecar by its run when it has no container ([406dc03](https://github.com/GabrielCpp/stablemate/commit/406dc034b6b267b43320e14f363b4d3980df5099))
+* **groom:** key pushes by run id and label sidecar-only runs ([3ea3f8e](https://github.com/GabrielCpp/stablemate/commit/3ea3f8e670e846016020440a895c58e4dbf11b88))
+* **groom:** resolve run blocks live over control sockets ([cfcdd52](https://github.com/GabrielCpp/stablemate/commit/cfcdd5295cb9f8b95d7d08f92c47e234f3fff3c0))
+* **groom:** show a pushed run's wait and progress as it reported them ([7707185](https://github.com/GabrielCpp/stablemate/commit/7707185628462695844d4abf3efd472451fe18c0))
+* **groom:** watch surviving orphans and drain pending queues on boot ([168caf2](https://github.com/GabrielCpp/stablemate/commit/168caf2e9c8c0cae912438540e505e304bae5344))
+
 ## [2.3.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.2.0...groom-v2.3.0) (2026-11-27)
 
 

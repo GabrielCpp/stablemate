@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/GabrielCpp/stablemate/compare/stablemate-v0.3.0...stablemate-v0.3.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **stablemate:** require the newest release of each tool ([87bf43a](https://github.com/GabrielCpp/stablemate/commit/87bf43a0d86c9f17a89830bd7920d01796003378))
+
 ## [0.3.0](https://github.com/GabrielCpp/stablemate/compare/stablemate-v0.2.5...stablemate-v0.3.0) (2026-11-27)
 
 

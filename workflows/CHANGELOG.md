@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.3.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-workflows-v5.2.0...workhorse-workflows-v5.3.0) (2026-11-30)
+
+
+### Features
+
+* **base-library:** run one commit check per Python tool ([40862f7](https://github.com/GabrielCpp/stablemate/commit/40862f7b1b6c207f0380c2c7c391a78fd55950a2))
+* enhance service handling with new utility functions and improve ([eabb950](https://github.com/GabrielCpp/stablemate/commit/eabb95082554589312614d3c02484e49a1871fd3))
+* recover empty copilot turns and support branch stacking ([480d68a](https://github.com/GabrielCpp/stablemate/commit/480d68af69888b4271e52b270805763d83e370bd))
+* **workflows:** allow lifting the coder review_minutes deadline ([06386d2](https://github.com/GabrielCpp/stablemate/commit/06386d237a512f90aececd1e454ef629295248ef))
+* **workflows:** mark a cut direct-call play as cut short ([d81cfca](https://github.com/GabrielCpp/stablemate/commit/d81cfcaeb18b336890792d1b5a749a25b4f227e4))
+
+
+### Bug Fixes
+
+* **workflows:** catch-up models a publish the diff adds ([8e31b14](https://github.com/GabrielCpp/stablemate/commit/8e31b146efc224cc79ad030cb817fc2fdd0c13fc))
+* **workflows:** commit only the pathspecs git knows after staging ([a047719](https://github.com/GabrielCpp/stablemate/commit/a0477192bad06b40eb9c139bf5ccfdbf4ccb91c2))
+
 ## [5.2.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-workflows-v5.1.0...workhorse-workflows-v5.2.0) (2026-11-27)
 
 

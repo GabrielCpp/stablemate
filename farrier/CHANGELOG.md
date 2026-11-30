@@ -1,5 +1,20 @@
 # Changelog
 
+## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/farrier-v8.0.0...farrier-v8.1.0) (2026-11-30)
+
+
+### Features
+
+* **base-library:** run one commit check per Python tool ([40862f7](https://github.com/GabrielCpp/stablemate/commit/40862f7b1b6c207f0380c2c7c391a78fd55950a2))
+* **farrier:** list the commit checks a repository declares ([76257a8](https://github.com/GabrielCpp/stablemate/commit/76257a8a9d2dfd6cb47be2ba0c9450959b75725b))
+* **ostler:** judge conditional action emissions on pre-action state ([4147cf7](https://github.com/GabrielCpp/stablemate/commit/4147cf7fb2b258b91324b4be2bc187edb180ab5f))
+
+
+### Bug Fixes
+
+* **base-library:** refuse a commit note release-please reads as HTML ([ef1e96a](https://github.com/GabrielCpp/stablemate/commit/ef1e96aab4961ed5da57014199ab451681971959))
+* **farrier:** ship skills that assume only a pipx install ([0abc1c8](https://github.com/GabrielCpp/stablemate/commit/0abc1c8e07878da5ae635fa34677b5a7b5464543))
+
 ## [8.0.0](https://github.com/GabrielCpp/stablemate/compare/farrier-v7.0.0...farrier-v8.0.0) (2026-11-27)
 
 
