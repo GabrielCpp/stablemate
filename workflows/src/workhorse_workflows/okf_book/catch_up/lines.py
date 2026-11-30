@@ -59,7 +59,7 @@ def _line(outcome: BookOutcome) -> str:
 
 
 def _caught_up(outcome: BookOutcome) -> str:
-    line = f"{outcome.service}: caught up in {outcome.laps} laps, {len(outcome.elements)} elements changed, {len(outcome.added)} endpoints added"
+    line = f"{outcome.service}: caught up in {outcome.laps} laps, {len(outcome.elements)} elements changed, {len(outcome.added)} added"
     if outcome.ignored:
         line += f", {len(outcome.ignored)} files ignored: {', '.join(outcome.ignored)}"
     return line

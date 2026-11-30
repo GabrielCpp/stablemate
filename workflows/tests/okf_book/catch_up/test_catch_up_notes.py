@@ -217,7 +217,7 @@ def test_a_book_stale_in_the_app_and_red_on_the_check_gets_the_before_numbers_an
     assert "- sources: Ping names no source" in rendered and "nothing leads to it: 2 notes" in rendered
     done = summarized(flow)
     assert done.summary.splitlines() == [
-        "ledger: caught up in 1 laps, 1 elements changed, 0 endpoints added",
+        "ledger: caught up in 1 laps, 1 elements changed, 0 added",
         "ledger: batch 1: 3 asked, 3 done, 0 outside, 1 lap, 0 min, played 1 call green, committed",
         "ledger: nothing leads to it: 2 to 0",
     ]

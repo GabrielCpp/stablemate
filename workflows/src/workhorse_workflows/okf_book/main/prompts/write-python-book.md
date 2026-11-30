@@ -72,13 +72,13 @@ The last lap ended on this:
 {% endif %}
 
 The book answers for every file under `{{ source_root }}/`. The `source` of the element that
-describes a file names it: a screen, an interaction, an endpoint or a record. A file that holds
-no behaviour a user reaches, such as a test, a generated file or a style sheet, is matched
+describes a file names it: a screen, an interaction, an endpoint, a record, a router, a runtime
+or a resource. A file that holds no behaviour a user reaches, such as a test, a generated file or a style sheet, is matched
 instead by a pattern in the service's `App(ignore=...)`. A file that holds a page, a route or a
 command is never ignored. It gets its element.
 
-You are done when every `check` and `missing` below exits 0, run from the app root `{{ app_root }}` or from the book root with `--app`, and each endpoint and interaction this turn added or changed has
-passed a run `--only` it since its last edit. After the turn the flow plays the whole book once,
+You are done when every `check` and `missing` below exits 0, run from the app root `{{ app_root }}` or from the book root with `--app`, and each endpoint, interaction, router, runtime and resource this turn
+added or changed has passed a run `--only` it since its last edit. After the turn the flow plays the whole book once,
 and a failure comes back to you as the next lap's gate. Play nothing wider yourself, and play
 nothing a second time that passed and that you have not edited since: on a first book that
 second pass is a whole play, which the flow is about to run anyway.
@@ -86,7 +86,7 @@ second pass is a whole play, which the flow is about to run anyway.
 ```
 {% for module in modules %}
 python -m ostler.book check {{ module }}
-python -m ostler.book run {{ module }} --only <each endpoint or interaction this turn touched>{% if stack_copy %} --copy {{ stack_copy }}{% endif %}
+python -m ostler.book run {{ module }} --only <each endpoint, interaction, router, runtime or resource this turn touched>{% if stack_copy %} --copy {{ stack_copy }}{% endif %}
 python -m ostler.book missing {{ module }} --app {{ app_root }}{% if source_folder %} --under {{ source_folder }}{% endif %}
 {% endfor %}
 ```

@@ -366,7 +366,7 @@ def test_the_summary_of_a_caught_up_book_names_the_patterns_its_turns_ignored(tm
     step = walk(flow, advance(flow, step), "books")
     walk(flow, step, "summarize")
 
-    assert summarized(flow).summary == "ledger: caught up in 1 laps, 2 elements changed, 0 endpoints added, 2 files ignored: ledger/build.py, ledger/tools/*"
+    assert summarized(flow).summary == "ledger: caught up in 1 laps, 2 elements changed, 0 added, 2 files ignored: ledger/build.py, ledger/tools/*"
 
 
 def test_the_summary_of_a_book_with_nothing_ignored_reads_as_before(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -376,4 +376,4 @@ def test_the_summary_of_a_book_with_nothing_ignored_reads_as_before(tmp_path: Pa
     step = walk(flow, advance(flow, step), "books")
     walk(flow, step, "summarize")
 
-    assert summarized(flow).summary == "ledger: caught up in 1 laps, 2 elements changed, 0 endpoints added"
+    assert summarized(flow).summary == "ledger: caught up in 1 laps, 2 elements changed, 0 added"

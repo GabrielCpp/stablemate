@@ -184,7 +184,7 @@ class CatchUpBooks(BookFlow):
         return waiting or Continue(None, self.play, service=service, lap=lap, added=added, ignored=ignored).because("the commit checks pass")
 
     def play(self, service: str, lap: int, added: list[str], ignored: list[str]) -> Continue[...] | Await[...]:
-        """Play, in each module, the journeys that call the endpoints and interactions the report named or the owner added, or for a book filed for the format the calls and journeys the owner's edits select. A whole module is never played here. A pass stamps the book, and the first fail sends the owner another lap."""
+        """Play, in each module, the endpoints, interactions, routers, runtimes and resources the report named or the owner added, with the journeys that call them, or for a book filed for the format the calls and journeys the owner's edits select. A whole module is never played here. A pass stamps the book, and the first fail sends the owner another lap."""
         gate, red = self._played(service, lap, added, ignored)
         return red or Continue(gate, self.stamp, service=service, lap=lap, added=added, ignored=ignored).because("the run is green")
 

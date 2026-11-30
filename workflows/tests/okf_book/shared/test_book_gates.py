@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _books import TODO_BOOK
 from workhorse_workflows.okf_book.shared import book_gates
 from workhorse_workflows.okf_book.shared.book_gates import GATE_LINE_CHARS, GATE_TAIL_LINES, tail
 
@@ -96,3 +97,16 @@ def test_the_run_play_starts_in_the_folder_it_is_given(monkeypatch: pytest.Monke
     _ = book_gates.python_book_play(logger, code, "services.api", tmp_path, book_gates.PlayLimit(minutes=0))
 
     assert seen == [code, code]
+
+
+def test_the_calls_of_a_book_name_its_router_beside_its_endpoints() -> None:
+    held = book_gates.python_book_calls(logging.getLogger("t"), TODO_BOOK, "services.kit")
+
+    assert "Edge" in held
+    assert held == sorted(held)
+
+
+def test_the_calls_of_a_platform_book_name_its_routers_runtimes_and_resources() -> None:
+    held = book_gates.python_book_calls(logging.getLogger("t"), TODO_BOOK, "services.infra")
+
+    assert held == ["ApiAccount", "DigestRuntime", "Gateway", "Nightly", "ReportReader", "TodoRuntime", "Uploads"]

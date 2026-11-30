@@ -210,7 +210,7 @@ def test_a_book_stale_in_the_app_and_behind_on_the_format_keeps_the_app_subject_
     assert [argv[3] for argv in seen if argv[3] == "verified"] == ["verified"]
     assert git(flow.root, "log", "-1", "--format=%s") == "docs(ledger): catch the ledger book up with the app\n"
     assert (flow.root / "services/ledger" / MARK_FILE).read_text(encoding="utf-8") == f"{shas[2]}\n"
-    assert summarized(flow).summary == "ledger: caught up in 1 laps, 1 elements changed, 0 endpoints added, moved onto the format, 0 changes applied, 0 not applicable"
+    assert summarized(flow).summary == "ledger: caught up in 1 laps, 1 elements changed, 0 added, moved onto the format, 0 changes applied, 0 not applicable"
 
 
 def test_a_book_current_on_both_axes_is_recorded_current_and_gets_no_turn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

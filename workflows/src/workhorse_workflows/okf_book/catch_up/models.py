@@ -255,7 +255,7 @@ class CatchUpReply(BaseModel):
 
     done: str = Field(default="", description="What the book now says that it did not, in a sentence or two.")
     blocked: str = Field(default="", description="Only when you could not finish: what an operator must decide or fix.")
-    added: list[str] = Field(default_factory=list, description="The class name of each endpoint or interaction you added to the book, as the book spells it.")
+    added: list[str] = Field(default_factory=list, description="The class name of each endpoint, interaction, router, runtime or resource you added to the book, as the book spells it.")
     ignored: list[str] = Field(default_factory=list, description="Each pattern you added to the service's `App(ignore=...)`, as written there.")
     format: list[str] = Field(default_factory=list, description="One line for each format change listed above, `<short sha> applied: <what you changed>` or `<short sha> not applicable: <why>`.")
     declined: list[str] = Field(default_factory=list, description="One line for each note you judged not to apply, `<Element>: <reason>`, or `<kind>: <reason>` for a whole kind of note the book is not moving onto.")

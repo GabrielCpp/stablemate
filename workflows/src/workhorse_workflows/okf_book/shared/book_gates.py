@@ -193,13 +193,13 @@ CALLS_SCRIPT = (
     "import json, sys\n"
     "from ostler.book.cli import load\n"
     "service = load(sys.argv[1])\n"
-    "print(json.dumps(sorted(e.__name__ for e in (*service.endpoints, *service.interactions))))\n"
+    "print(json.dumps(sorted(e.__name__ for e in (*service.endpoints, *service.interactions, *service.routers, *service.runtimes, *service.resources))))\n"
 )
 
 
 @blueprint.node(stub=_no_calls)
 def python_book_calls(logger: logging.Logger, root: Path, module: str) -> list[str]:
-    """List the endpoints and interactions one of the book's modules declares, which the book's run takes by name."""
+    """List the endpoints, interactions, routers, runtimes and resources one of the book's modules declares, which the book's run takes by name."""
     done = run_tool([sys.executable, "-c", CALLS_SCRIPT, module], cwd=root, logger=logger, env=BOOK_ENV)
     if done.returncode != 0:
         logger.warning("listing the calls of %s exited %s: %s", module, done.returncode, done.stderr.strip())

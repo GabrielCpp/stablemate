@@ -184,7 +184,7 @@ def test_a_run_that_names_a_stack_copy_plays_the_book_on_it_and_tells_the_owner(
 
     assert seen[0][3:] == ["check", "services.ledger", "--app", str(flow.code_root)]
     assert seen[1][-3:] == ["--copy", "evening", "--fresh-data"]
-    assert "python -m ostler.book run services.ledger --only <each endpoint or interaction this turn touched> --copy evening\n" in rendered
+    assert "python -m ostler.book run services.ledger --only <each endpoint, interaction, router, runtime or resource this turn touched> --copy evening\n" in rendered
     assert "as the stack copy `evening`" in rendered
 
 

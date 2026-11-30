@@ -27,9 +27,9 @@ names nowhere. Reread each, and bring the book to what the diff says:
   `events`, and set `emits` and `announces` on the action, as the `ostler-book` skill's grpc
   reference says. The environment the play runs in must name a delivery that taps the event.
   Without one, the played report lists the event under "events with no tap" and no play sees it.
-- Add the route, screen, interaction or record that each unnamed file holds, with that file in
-  its `source`. A file whose code runs when a route, screen or heard event of the book is served
-  is named in the `source` of each element that runs it, however deep in the call chain and
+- Add the route, screen, interaction, record, router, runtime or resource that each unnamed file
+  holds, with that file in its `source`. A file whose code
+  runs when a route, screen or heard event of the book is served is named in the `source` of each element that runs it, however deep in the call chain and
   however pure, such as arithmetic, parsing or a query file. Only a file no served request runs
   goes in the service's `App(ignore=...)`: build and tool configuration, generated code whose
   source is named, command-line tools that are not the service, test support.
@@ -154,8 +154,8 @@ The last lap ended on this:
 {{ gate }}
 {% endif %}
 
-Name each endpoint or interaction you add in `added`, spelled as its class.{% if app_changed %} The run plays the
-journeys of the changed elements and of those you name, so a name left out is a route that goes
+Name each endpoint, interaction, router, runtime or resource you add in `added`, spelled as its class.{% if app_changed %} The run plays the
+journeys of the changed elements and of those you name, so a name left out goes
 unplayed.{% endif %} Name each pattern you added to `App(ignore=...)` in `ignored`, as written there.
 
 You are done when, for each module below, `check` exits 0{% if notes %}, every note listed above is stated or declined,{% endif %} and `stale` prints nothing under
@@ -175,9 +175,9 @@ never writes or plays a part of the book: each one loads the skill, the book and
 and each of its waits on a play rebuilds that context.
 
 {% if stack_copy and app_changed %}
-Before you reply, play the journeys of the endpoints and interactions among the changed elements
-and of those you added, with their names, comma separated, after `--only`, and repair the book
-until it reads 0 fail:
+Before you reply, play the endpoints, interactions, routers, runtimes and resources among the
+changed elements and those you added, with their names, comma separated, after `--only`, and
+repair the book until it reads 0 fail:
 
 ```
 python -m ostler.book run <module> --only <names> --copy {{ stack_copy }} --out <a scratch folder>
