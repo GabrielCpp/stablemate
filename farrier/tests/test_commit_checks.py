@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -138,3 +139,95 @@ def test_checks_in_a_repo_farrier_cannot_resolve_list_nothing(library: Path, tmp
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "Listed no commit checks" in captured.err
+
+
+def _declare(repo: Path, text: str) -> None:
+    (repo / ".agent-checks.toml").write_text(text, encoding="utf-8")
+
+
+def _guarded(repo: Path, line: str, *pathspecs: str) -> subprocess.CompletedProcess[str]:
+    command = line.split("\t")[0]
+    return subprocess.run(
+        " ".join([command, *pathspecs]), shell=True, cwd=repo, capture_output=True, text=True, check=False
+    )
+
+
+def test_checks_list_what_the_repository_declares_after_the_library(library: Path, tmp_path: Path, capsys):
+    set_layers(library)
+    repo = _repo(tmp_path)
+    _declare(repo, '[[commit-checks]]\nrun = "make lint"\nbudget = 40\n\n[[commit-checks]]\nrun = "scripts/size.py"\nbudget = 0.5\n')
+
+    assert cli.main(["checks", "--repo", str(repo)]) == 0
+
+    assert capsys.readouterr().out.splitlines()[2:] == [
+        "sh -c 'make lint' commit-check\t40",
+        "sh -c scripts/size.py commit-check\t0.5",
+    ]
+
+
+def test_a_declared_check_runs_from_the_root_and_never_sees_the_pathspecs(library: Path, tmp_path: Path, capsys):
+    set_layers(library)
+    repo = _repo(tmp_path)
+    _declare(repo, '[[commit-checks]]\nrun = "echo judged $# && test -f agents.yml"\nbudget = 1\n')
+    assert cli.main(["checks", "--repo", str(repo)]) == 0
+
+    ran = _guarded(repo, capsys.readouterr().out.splitlines()[-1], "a.py", "docs")
+
+    assert (ran.returncode, ran.stdout) == (0, "judged 2\n")
+
+
+def test_a_declared_check_reads_the_pathspecs_where_it_asks_for_them(library: Path, tmp_path: Path, capsys):
+    set_layers(library)
+    repo = _repo(tmp_path)
+    _declare(repo, """[[commit-checks]]\nrun = 'printf "%s," "$@"'\nbudget = 1\n""")
+    assert cli.main(["checks", "--repo", str(repo)]) == 0
+
+    ran = _guarded(repo, capsys.readouterr().out.splitlines()[-1], "a.py", "'two words'")
+
+    assert ran.stdout == "a.py,two words,"
+
+
+def test_a_failing_declared_check_stops_the_chain(library: Path, tmp_path: Path, capsys):
+    set_layers(library)
+    repo = _repo(tmp_path)
+    _declare(repo, '[[commit-checks]]\nrun = "echo too long >&2; exit 3"\nbudget = 1\n')
+    assert cli.main(["checks", "--repo", str(repo)]) == 0
+
+    ran = _guarded(repo, capsys.readouterr().out.splitlines()[-1], "a.py")
+
+    assert (ran.returncode, ran.stderr) == (3, "too long\n")
+
+
+def test_a_repo_without_agents_yml_still_lists_its_declared_checks(library: Path, tmp_path: Path, capsys):
+    set_layers(library)
+    repo = tmp_path / "bare"
+    repo.mkdir()
+    _declare(repo, '[[commit-checks]]\nrun = "make lint"\nbudget = 40\n')
+
+    assert cli.main(["checks", "--repo", str(repo)]) == 0
+
+    assert capsys.readouterr().out == "sh -c 'make lint' commit-check\t40\n"
+
+
+def test_a_declared_check_without_a_budget_is_skipped_and_reported(library: Path, tmp_path: Path, capsys):
+    set_layers(library)
+    repo = _repo(tmp_path)
+    _declare(repo, '[[commit-checks]]\nrun = "make lint"\n\n[[commit-checks]]\nrun = "make size"\nbudget = 1\n')
+
+    assert cli.main(["checks", "--repo", str(repo)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines()[2:] == ["sh -c 'make size' commit-check\t1"]
+    assert "[[commit-checks]] entry needs `run`" in captured.err
+
+
+def test_an_unreadable_checks_file_keeps_the_library_checks(library: Path, tmp_path: Path, capsys):
+    set_layers(library)
+    repo = _repo(tmp_path)
+    _declare(repo, "[[commit-checks\n")
+
+    assert cli.main(["checks", "--repo", str(repo)]) == 0
+
+    captured = capsys.readouterr()
+    assert len(captured.out.splitlines()) == 2
+    assert "Listed no repository commit checks" in captured.err

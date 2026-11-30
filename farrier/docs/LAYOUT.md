@@ -156,6 +156,11 @@ for it. A script a policy names in `commit_checks:` or `hooks:` runs from the li
 layer that holds the policy, which `farrier policies path <name>` prints. A flat
 `<group>/<name>.md` file still loads as a policy with no scripts.
 
+A commit check that belongs to one repository, such as a target its CI runs, is no
+policy. The repository lists it under `[[commit-checks]]` in its own
+`.agent-checks.toml`, with `run`, a command line, and `budget`, its usual cost in
+seconds. `farrier checks` prints it after the library's checks.
+
 The reason the kind exists is the double charge. A skill folded into an always-loaded
 `AGENTS.md` pays twice: its whole body is resident every turn *and* its `name` plus
 `description` sit in the skill index the agent carries every turn — advertising, as
