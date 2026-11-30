@@ -330,6 +330,7 @@ class GateOutcome(CoderResult):
     command: str = ""
     output: str = ""
     reason: str = ""
+    seconds: float = 0.0
 
 
 @dry_run(status="clean")
