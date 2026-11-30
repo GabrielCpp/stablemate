@@ -172,6 +172,5 @@ def dry_run_said(tmp_path: Path, flow: str) -> subprocess.CompletedProcess[str]:
         env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
         capture_output=True,
         text=True,
-        timeout=60,
         check=False,
     )

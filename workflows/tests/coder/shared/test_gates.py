@@ -139,13 +139,16 @@ def test_a_gate_that_keeps_writing_outlives_the_silence_limit(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A suite of 906 s was killed at a 600 s wall clock while every package was passing."""
-    monkeypatch.setattr(service_gates, "GATE_SILENCE", 0.5)
-    _agents(repo, "services:\n  api: {test: 'for i in 1 2 3 4 5 6; do echo .; sleep 0.25; done'}\n")
+    monkeypatch.setattr(service_gates, "GATE_SILENCE", 2)
+    writes_past_the_limit = "end=$(($(date +%s) + 4)); while [ $(date +%s) -lt $end ]; do echo .; done"
+    _agents(repo, f"services:\n  api: {{test: '{writes_past_the_limit}'}}\n")
 
+    started = time.monotonic()
     outcome = _call(run_gate, cwd=str(repo / "api-service"), service="api", gate="test",
                     repo_dir=str(repo))
 
     assert outcome.status == "clean", outcome
+    assert time.monotonic() - started > 2
 
 
 def test_a_gate_that_says_nothing_for_the_silence_limit_is_killed(
