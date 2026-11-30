@@ -251,6 +251,8 @@ def _sync_native_row(
         and sidecar_hub.get(run.run_id) is not None
         else {}
     )
+    if before is not None and before.state == WorkflowState.FINISHED and not run.terminal:
+        before.state = WorkflowState.RUNNING
     wait_kind, _, found_gates = gates.resolve_block(before, run)
     gate_sig = tuple((g.file_path, g.question) for g in found_gates)
     if run.terminal:

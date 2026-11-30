@@ -342,21 +342,15 @@ def _row_state(
     *,
     wait_kind: str | None = None,
 ) -> str:
-    """The row's state, derived from live block resolution and terminal status."""
+    """The row's state: finished once the run ended or its process exited, else its live block, else what telemetry or the row says."""
+    if wf.state == WorkflowState.FINISHED or (tel is not None and tel.terminal):
+        return WorkflowState.FINISHED.value
     eff_wait = (
         gates.resolve_block(wf, tel)[0] if wait_kind is None else wait_kind
     )
-    if tel is not None:
-        if tel.terminal:
-            return WorkflowState.FINISHED.value
-        if eff_wait in ("operator", "machine"):
-            return WorkflowState.BLOCKED.value
-        return WorkflowState.RUNNING.value
-    if wf.state == WorkflowState.FINISHED:
-        return WorkflowState.FINISHED.value
     if eff_wait in ("operator", "machine"):
         return WorkflowState.BLOCKED.value
-    return wf.state.value
+    return WorkflowState.RUNNING.value if tel is not None else wf.state.value
 
 
 def fleet_rank_for(state: str, live_cls: str) -> int:

@@ -215,3 +215,16 @@ def test_a_run_without_a_worktree_shows_no_worktree_line():
 
     detail = projection.run_detail(WorkflowContainer(container_id="r", name="test"), state.RUNS["r"])
     assert detail["head"]["worktree"] == ""
+
+
+def test_an_exited_run_is_not_blocked_by_its_last_heartbeat():
+    wf = WorkflowContainer(container_id="c1", name="test", run_id="r",
+                           state=WorkflowState.FINISHED, exit_code=0)
+    tel = RunTelemetry(run_id="r", wait_kind="operator", wait_gate_path="context/gate.md",
+                       wait_gate_question="Pick one", wait_elapsed_s=40.0)
+    state.RUNS["r"] = tel
+    counts = projection.status_bar([wf])["counts"]
+    assert (counts["blocked"], counts["finished"]) == (0, 1)
+    row = projection.run_row(wf, tel)
+    assert (row["state"], row["wait_kind"], row["gate_count"]) == ("finished", "", 0)
+    assert projection.reported_gates(wf, tel) == []
