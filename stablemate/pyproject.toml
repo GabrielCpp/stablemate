@@ -22,7 +22,7 @@ dependencies = [
   "farrier>=8.2.0,<9",
   "stablemate-groom>=2.5.0,<3",
   "ostler>=8.2.0,<9",
-  "stablemate-saddlebag>=5.0.0,<6",
+  "stablemate-saddlebag>=5.1.0,<6",
 ]
 
 [project.scripts]
