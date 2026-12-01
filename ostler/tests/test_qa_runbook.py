@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+from ostler.qa.report import build_report, render_report
 from ostler.qa.run import cmd_validate
 from ostler.qa.runbook import runbook_problems, step_labels
 
@@ -124,3 +126,40 @@ def test_validation_refuses_a_plan_whose_runbook_drifted_from_its_steps(tmp_path
 
     assert outcome.status == "invalid"
     assert any("save the contact" in problem for problem in outcome.data["problems"])
+
+
+def test_the_report_puts_what_the_plan_said_of_a_step_over_what_ran_in_it(tmp_path: Path) -> None:
+    spec = tmp_path / "docs/specs/story-1"
+    (spec / "qa").mkdir(parents=True)
+    (spec / "qa-plan.md").write_text(
+        "# QA plan\n\n## A clerk saves a contact (`s`)\n\n"
+        "### 1) sign in as the clerk\n\nThe tester signs in.\n\nVerdict: pass when the home page shows.\n\n"
+        "### 2) save the contact\n\nThe tester saves.\n\nVerdict: pass when the list shows the contact.\n\n"
+        "### 3) tidy up\n\nThe tester deletes the contact.\n\nVerdict: no check. This step tidies up.\n",
+        encoding="utf-8",
+    )
+    step = {"kind": "step", "cmd": "", "exit_code": 0, "driver": "python", "scenario": "s"}
+    log = [
+        {"kind": "session_start", "run_id": "qa-run-1", "story": "story-1", "ts": "2026-08-22T10:00:00Z"},
+        {"kind": "scenario_start", "scenario": "s", "target": "api", "driver": "python", "mechanism": "live", "covers": ["ac:1"]},
+        {
+            "kind": "assert", "id": "s-1", "label": "signed in", "check": "scenario_check", "params": {"actual": "ok", "expected": "ok"},
+            "result": "PASS", "covers": ["ac:1"], "scenario": "s", "action": 1, "step": "s-step-1", "step_label": "sign in as the clerk",
+        },
+        {**step, "id": "s-step-1", "label": "sign in as the clerk"},
+        {**step, "id": "s-step-2", "label": "save the contact"},
+        {**step, "id": "s-step-3", "label": "tidy up"},
+        {"kind": "scenario_stop", "scenario": "s", "status": "passed", "assertions": 1, "failures": 0},
+        {"kind": "session_stop", "run_id": "qa-run-1", "status": "passed", "ts": "2026-08-22T10:01:00Z"},
+    ]
+    (spec / "qa/qa-run.ndjson").write_text("".join(json.dumps(record) + "\n" for record in log), encoding="utf-8")
+    (spec / "qa/run-manifest.json").write_text(json.dumps({"runId": "qa-run-1", "artifacts": []}), encoding="utf-8")
+
+    steps = render_report(build_report(spec)).split("## Scenarios, step by step", 1)[1]
+    first, second, third = steps.split("1. **", 1)[1].partition("2. **")[0], steps.partition("2. **")[2].partition("3. **")[0], steps.partition("3. **")[2]
+
+    assert first.index("📋 plan: The tester signs in.") < first.index("📋 verdict rule: pass when the home page shows.") < first.index("✓ signed in")
+    assert "no check ran inside it" not in first
+    assert "⚠ the plan gives this step a pass rule and no check ran inside it" in second
+    assert "📋 verdict rule: no check. This step tidies up." in third
+    assert "no check ran inside it" not in third

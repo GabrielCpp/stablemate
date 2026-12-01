@@ -10,6 +10,7 @@ from typing import Any
 from ostler import registry
 from ostler.qa.acts import act_lines, act_view, capture_view, in_order
 from ostler.qa import run_log
+from ostler.qa.runbook import attach_plan, planned_lines
 from ostler.qa.session import QA_DIRNAME, RUN_LOG, scratch_dirname
 from ostler.util import is_mapping
 
@@ -79,6 +80,7 @@ def build_report(spec_dir: Path, *, label: str | None = None, qa_dirname: str | 
     status = str(stop.get("status") or "incomplete")
 
     scenarios = _scenarios(log)
+    attach_plan(spec_dir, scenarios)
     recordings = [
         {
             "target": str(record.get("target", "")),
@@ -508,11 +510,9 @@ def render_report(data: Mapping[str, Any], *, spec_dir: Path | None = None) -> s
     for subject in data["criteria"]:
         lines.extend(_render_subject(subject, spec_dir, heading=f"{subject['id']} — {subject['verdict']}"))
 
-    lines.append("## Scenarios, step by step")
-    lines.append("")
+    lines.extend(["## Scenarios, step by step", ""])
     if not data["scenarios"]:
-        lines.append("_The ledger records no scenario._")
-        lines.append("")
+        lines.extend(["_The ledger records no scenario._", ""])
     for scenario in data["scenarios"]:
         lines.extend(_render_scenario(scenario, spec_dir))
 
@@ -629,6 +629,7 @@ def _render_scenario(scenario: Mapping[str, Any], spec_dir: Path | None) -> list
         if step["error"]:
             outcome += f" — {_code(_cell(step['error']))}"
         lines.append(f"{number}. **{step['label'] or step['id']}** — {outcome}{_video_note(step, spec_dir)}")
+        lines.extend(planned_lines(step))
         lines.extend(_step_items(step["asserts"], step["artifacts"], spec_dir, captures=step["captures"], acts=step["acts"]))
     if outside["asserts"] or outside["artifacts"] or outside["captures"] or outside["acts"]:
         lines.append("- _Outside any step_" if scenario["stamped"] or not scenario["steps"] else "- _Assertions (this ledger does not say which step each ran in)_")

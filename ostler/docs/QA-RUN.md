@@ -638,7 +638,9 @@ under the target's interpreter and reads the declarations back, so it catches:
   needs a heading that names its id in backticks. Under it, each `qa.step` label needs a
   numbered heading, `### 1) <label>`, numbered from 1, with a `Verdict:` line below. A step
   heading no `qa.step` carries, a missing one and a table anywhere in the file are refused.
-  A spec folder with no `qa-plan.md` is not judged on one.
+  A spec folder with no `qa-plan.md` is not judged on one. The report prints each step's
+  sentences and its verdict rule over what ran in the step. It warns on a step whose rule
+  is not `no check` when no check ran inside it.
 - a plan body that touches the filesystem or settles as a statement: `.mkdir`,
   `.write_text`, `open(...)` and a bare `page.wait_for_*(...)` are refused by plan lint —
   build files through `qa.tool`, and wait with `qa.eventually(label, lambda: …)`.

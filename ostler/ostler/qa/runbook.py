@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 RUNBOOK_FILE = "qa-plan.md"
 
@@ -154,3 +156,49 @@ def _scenario_problems(scenario_id: str, labels: list[str | None], steps: list[t
             if title not in literal
         )
     return problems
+
+
+def _words(section: list[str]) -> dict[str, dict[str, str]]:
+    """Each step title of a section with what the tester does and the rule that makes it pass, as written."""
+    words: dict[str, dict[str, str]] = {}
+    current: dict[str, str] | None = None
+    for line in section:
+        heading = _HEADING.match(line)
+        if heading is not None:
+            step = _STEP.match(heading.group(2))
+            current = words.setdefault(step.group(2), {"does": "", "verdict": ""}) if step is not None else None
+            continue
+        if current is None or not line.strip():
+            continue
+        if _VERDICT.match(line):
+            current["verdict"] = line.split(":", 1)[1].strip()
+        else:
+            key = "verdict" if current["verdict"] else "does"
+            current[key] = f"{current[key]} {line.strip()}".strip()
+    return words
+
+
+def attach_plan(spec_dir: Path, scenarios: list[dict[str, Any]]) -> None:
+    """Give each step that ran the sentences `qa-plan.md` wrote for it, so the report shows both together."""
+    path = spec_dir / RUNBOOK_FILE
+    if not path.is_file():
+        return
+    sections = _sections(_lines(path.read_text(encoding="utf-8")), [str(scenario["id"]) for scenario in scenarios])
+    for scenario in scenarios:
+        words = _words(sections.get(str(scenario["id"]), []))
+        for step in scenario["steps"]:
+            step["planned"] = words.get(str(step["label"]))
+
+
+def planned_lines(step: Mapping[str, Any], indent: str = "   ") -> list[str]:
+    """What the plan said of a step, and a warning when it promised a check and none ran inside the step."""
+    planned = step.get("planned")
+    if not planned:
+        return []
+    lines = [f"{indent}- 📋 plan: {planned['does']}"] if planned["does"] else []
+    rule = str(planned["verdict"])
+    if rule:
+        lines.append(f"{indent}- 📋 verdict rule: {rule}")
+    if rule and not rule.lower().startswith("no check") and not step["asserts"]:
+        lines.append(f"{indent}- ⚠ the plan gives this step a pass rule and no check ran inside it")
+    return lines
