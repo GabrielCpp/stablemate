@@ -17,9 +17,9 @@ from workhorse.artifacts import ArtifactWriter
 from workhorse.config_run import RunConfig
 from workhorse.context import WorkflowContext
 from workhorse.manifest import ManifestContext
-from workhorse.profile import resolve_delegates_for
 from workhorse.runner.backends import AgentProfile
 from workhorse.runner.spec import AgentNode, OutputSpec
+from workhorse.pyflow.agent_cli import EngineAgentCli
 from workhorse.pyflow.blueprint import NodeSpec, node_spec
 from workhorse.pyflow.replies import declared_reply
 from workhorse.pyflow.errors import (
@@ -124,6 +124,7 @@ class RunEnv:
     declared_answers: set[str] = field(default_factory=set)
     agent_runner: AgentRunner | None = None
     subagents: bool = False
+    cli: str = ""
     resume_pending: bool = False
     worktree_dispatched: bool = False
 
@@ -150,7 +151,7 @@ class RunEnv:
         return self.writer.run_id
 
 
-class Engine:
+class Engine(EngineAgentCli):
     """The seams, bound to one run."""
 
     def __init__(self, env: RunEnv) -> None:
@@ -174,25 +175,6 @@ class Engine:
             )
         _, bound, params = self._state
         return Continue(None, bound, **params)
-
-    @property
-    def subagents(self) -> bool:
-        """Whether this run's agent CLI can spawn subagents. A dry run answers from `RunEnv.subagents`, which is `False` unless a test sets it."""
-        if self.env.dry_run:
-            return self.env.subagents
-        runner = self.env.agent_runner
-        return runner is not None and runner.backend.supports_subagents
-
-    def has_delegate(self, role: str) -> bool:
-        """Whether this run's agent CLI is launched with a subagent named `role`. A dry run answers from `RunEnv.subagents`."""
-        if self.env.dry_run:
-            return self.env.subagents
-        runner = self.env.agent_runner
-        if runner is None or not runner.backend.supports_subagents:
-            return False
-        return role in {
-            d.name for d in resolve_delegates_for(runner.backend.name, runner.profile.name)
-        }
 
     def resuming(self) -> bool:
         """Whether the state now running is the one a resume landed on, and no handoff in this visit has used that up yet."""

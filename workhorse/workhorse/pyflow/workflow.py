@@ -13,6 +13,7 @@ from typing import Any, ClassVar, Concatenate, Generic, ParamSpec, TypedDict, Ty
 from jinja2 import TemplateSyntaxError
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
+from workhorse.pyflow.agent_cli import WorkflowAgentCli
 from workhorse.pyflow.errors import (
     UnknownStateError,
     WorkflowDefinitionError,
@@ -85,7 +86,7 @@ def _is_state(name: str, value: Any) -> bool:
     return inspect.isfunction(value)
 
 
-class Workflow(BaseModel):
+class Workflow(BaseModel, WorkflowAgentCli):
     """Subclass this; your public methods are the states."""
 
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
@@ -174,16 +175,6 @@ class Workflow(BaseModel):
     @property
     def run_id(self) -> str:
         return self._require_engine().run_id
-
-    @property
-    def subagents(self) -> bool:
-        """Whether the agent CLI running this workflow can spawn subagents. A dry run answers `False` unless the test environment sets it."""
-        return self._require_engine().subagents
-
-    def has_delegate(self, role: str) -> bool:
-        """Whether the agent CLI is launched with a subagent named `role`. A dry run answers `False` unless the test environment sets `subagents`."""
-        return self._require_engine().has_delegate(role)
-
 
     def call(
         self,
