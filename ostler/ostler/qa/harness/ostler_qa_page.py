@@ -75,7 +75,10 @@ class QaPage(QaChecks):
         recorder = self.diagnostics
         if recorder is not None and hasattr(recorder, "writes_done"):
             recorder.writes_done()
-        return self.browser_page.goto(self.http.url_for(url), **kwargs)
+        response = self.browser_page.goto(self.http.url_for(url), **kwargs)
+        if self.viewing is not None:
+            self.viewing.opened(self.http.url_for(url))
+        return response
 
     def paste(self, locator: Any, *, text: str | None = None, html: str | None = None) -> None:
         """Paste *text* or *html* into *locator*, as the user's clipboard would."""

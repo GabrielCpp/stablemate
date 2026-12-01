@@ -163,6 +163,8 @@ class QaState:
             got=json.dumps(list(reply.messages), indent=2, default=str) if reply.messages else reply.message,
         )
 
+    viewing: Any = None
+
     def acted(self, act: str, summary: str, *, sent: str = "", got: str = "") -> None:
         """Write down one thing the scenario did to the product, what it sent and what came back."""
         record: dict[str, Any] = {"type": "act", "act": act, "summary": summary, "at_ms": self.offset_ms()}
@@ -298,6 +300,8 @@ class QaState:
         self._recorder.emit(
             {"type": "step_start", "id": step_id, "label": label, "offset_ms": self.offset_ms()}
         )
+        if self.viewing is not None:
+            self.viewing.show_step(label)
         try:
             yield
         except BaseException as exc:

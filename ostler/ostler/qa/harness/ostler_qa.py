@@ -195,6 +195,12 @@ def _open_browser(qa: Qa) -> Any:
     )
     qa.page = browser.open()
     qa.diagnostics = browser
+    if browser.required:
+        import ostler_qa_viewing
+
+        qa.viewing = ostler_qa_viewing.Viewing(
+            qa.page, on_act=lambda text: qa.acted("page", text), safe=browser._safe)  # noqa: SLF001 - one module
+        qa.viewing.open()
     return browser
 
 
