@@ -126,6 +126,8 @@ earlier assumption in the story, the plan or a finding. Do not raise the same bl
      live check, write no `qa_plan.py` and skip steps 2 and 3. A claim the books could not
      state still needs a scenario.
 
+   **The values the change reads.** Before you write a scenario, list each value the story's changed code reads to decide, such as a position, a count, a flag or a size, and the comparison it makes. The arrangement of the plan holds a unit on each side of every such comparison, such as a start at zero and a start past zero. When no existing seed or helper places a unit on one side, you write the arrangement in the repo's own generator. A missing arrangement is setup, never a reason to leave a side out.
+
    A claim the local stack could show is never a live check, and a claim a scenario could
    show is never an integration test. Write `qa_plan.py` by hand: one scenario per
    {% if book_services %}claim{% else %}criterion{% endif %}, or one for several that a single observation proves, each with

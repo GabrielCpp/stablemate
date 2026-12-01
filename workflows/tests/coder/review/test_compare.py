@@ -80,7 +80,7 @@ def test_two_reviewers_on_claude_give_two_rows_and_the_trees_are_gone(
     )
     run_env = env()
 
-    result = drive_as(ReviewCompare(kept=str(kept)), run_env, agent, cli="claude")
+    result = drive_as(ReviewCompare(kept=str(kept), reviewers=("claude-code-review", "stablemate-brief")), run_env, agent, cli="claude")
 
     assert [(r.change, r.reviewer, r.caught, r.known, r.status) for r in result.rows] == [
         ("one", "claude-code-review", 1, 1, "findings"),
@@ -116,7 +116,7 @@ def test_an_unread_reading_is_a_row_marked_unread_and_the_run_goes_on(
 ) -> None:
     agent = ScriptedAgent({READ: [unavailable(), read()]})
 
-    result = drive_as(ReviewCompare(kept=str(kept)), env(), agent, cli="claude")
+    result = drive_as(ReviewCompare(kept=str(kept), reviewers=("claude-code-review", "stablemate-brief")), env(), agent, cli="claude")
 
     assert [(r.reviewer, r.status, r.caught) for r in result.rows] == [
         ("claude-code-review", "unread", 0),

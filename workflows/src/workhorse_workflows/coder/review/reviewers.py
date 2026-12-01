@@ -26,16 +26,7 @@ class Reviewer:
 BRIEF = Reviewer(name="stablemate-brief", kind="brief")
 
 RANKING: dict[str, tuple[Reviewer, ...]] = {
-    "claude": (
-        Reviewer(
-            name="claude-code-review",
-            kind="skill",
-            skill="code-review",
-            arguments="{depth}",
-            remedy="update Claude Code to a version that bundles the code-review skill",
-        ),
-        BRIEF,
-    ),
+    "claude": (BRIEF,),
     "copilot": (
         Reviewer(
             name="copilot-code-review",
@@ -49,6 +40,15 @@ RANKING: dict[str, tuple[Reviewer, ...]] = {
 
 
 UNCOUNTED: dict[str, tuple[Reviewer, ...]] = {
+    "claude": (
+        Reviewer(
+            name="claude-code-review",
+            kind="skill",
+            skill="code-review",
+            arguments="{depth}",
+            remedy="update Claude Code to a version that bundles the code-review skill",
+        ),
+    ),
     "codex": (
         Reviewer(
             name="codex-review",

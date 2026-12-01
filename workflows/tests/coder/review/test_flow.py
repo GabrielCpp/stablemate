@@ -83,7 +83,9 @@ def test_claude_with_the_skill_reads_it_with_the_depth_alone(
     """The skill's name and its depth, with no target, reach the read."""
     agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
 
-    report = drive_as(Review(base="main"), env(), agent, cli="claude")
+    report = drive_as(
+        Review(base="main", reviewer="claude-code-review"), env(), agent, cli="claude"
+    )
 
     first = agent.args_for(READ)[0]
     assert (first["reviewer_kind"], first["skill"], first["arguments"]) == (
@@ -152,28 +154,6 @@ def test_a_reviewer_no_comparison_has_counted_stays_out_of_the_ranking(
 
     assert agent.args_for(READ)[0]["reviewer_kind"] == "brief", agent.args_for(READ)[0]
     assert report.reviewer == "stablemate-brief", report
-
-
-def test_a_skill_that_is_not_loaded_falls_to_the_brief_and_says_what_to_install(
-    workspace: dict[str, Path], env: Env, drive_as: Drive
-) -> None:
-    """The report and the inbox carry the shortfall with its remedy."""
-    agent = ScriptedAgent(
-        {READ: [unavailable(), read(candidate())], VERIFY: [verified(confirmed(1))]}
-    )
-    run_env = env()
-
-    report = drive_as(Review(base="main"), run_env, agent, cli="claude")
-
-    assert agent.counts() == {READ: 2, VERIFY: 1}, agent.counts()
-    assert agent.args_for(READ)[1]["reviewer_kind"] == "brief"
-    assert report.reviewer == "stablemate-brief", report
-    [notice] = report.shortfalls
-    assert "update Claude Code" in notice, notice
-    assert "Weaker than ranked" in report.summary, report.summary
-    assert report.status == "findings", report
-    inbox = (run_env.writer.run_dir / "inbox.jsonl").read_text(encoding="utf-8")
-    assert "update Claude Code" in inbox, inbox
 
 
 def test_no_candidate_means_no_verify_turn_and_a_clean_report(
@@ -257,7 +237,12 @@ def test_a_story_on_a_skill_reviewer_adds_the_obligations_turn(
         }
     )
 
-    report = drive_as(Review(base="main", story=story), env(), agent, cli="claude")
+    report = drive_as(
+        Review(base="main", story=story, reviewer="claude-code-review"),
+        env(),
+        agent,
+        cli="claude",
+    )
 
     assert agent.counts() == {READ: 1, OBLIGATIONS: 1, VERIFY: 1}, agent.counts()
     assert {c["source"] for c in agent.args_for(VERIFY)[0]["candidates"]} == {

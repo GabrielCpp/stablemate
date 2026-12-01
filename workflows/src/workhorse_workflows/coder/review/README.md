@@ -5,13 +5,13 @@ The flow fails when nothing could be read or a reading changed a checkout. `stor
 
 | CLI | Its own reviewer | How the session reaches it | Rank |
 |---|---|---|---|
-| claude | `claude-code-review` | the `code-review` skill | first |
+| claude | `claude-code-review` | the `code-review` skill | none: it caught 1 of 5 known defects and the brief 3 on this set plus one change from a private repository |
 | copilot | `copilot-code-review` | the `code-review` agent of its task tool | first |
 | codex | `codex-review` | `codex exec review --base <base>` from its shell | none until a comparison counts it |
 | opencode | `opencode-review` | `opencode run --command review <base>` from its shell | none until a comparison counts it |
 | antigravity, pi | none shipped | | |
 
-The brief is the last rank on every CLI. A reviewer with no rank runs when `reviewer` names it and in `review_compare`.
+The brief is the last rank on every CLI, and the only one on claude. A reviewer with no rank runs when `reviewer` names it and in `review_compare`.
 
 `ReviewClosing`, registered as `review_closing` and reached by handoff from `dev`, runs one fresh turn that reads a repair and marks each finding `closed`, `decline-accepted` or `open`.
 
