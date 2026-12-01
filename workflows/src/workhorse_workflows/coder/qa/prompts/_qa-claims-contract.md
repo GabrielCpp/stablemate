@@ -24,7 +24,7 @@ covers it, and no scenario does.
 Write both directly under the spec dir:
 
 1. `qa_plan.py`, mandatory.
-2. `qa-plan.md`, the rationale and the {% if book_services %}claim{% else %}criterion{% endif %}-to-scenario map. Create it with
+2. `qa-plan.md`, the same plan in numbered steps a person can follow. Create it with
    `timeout 30 ostler create spec <story-id> qa-plan.md`, where `<story-id>` is the story's id
    (the spec dir's folder name, passed in as `story_id`). That stamps the frontmatter. Write
    below the `---` block and leave it in place.
@@ -157,12 +157,46 @@ A status of 500 or higher is an engineering failure in the product. A plan never
 as the expected outcome, and `expect_status=` lists only the statuses the product owes. A 500
 on what the slice sends is a finding. The story fixes it.
 
-### What `qa-plan.md` explains
+### What `qa-plan.md` holds
 
-- Preflight, targets, credentials by symbolic name, and health checks.
-- One section per {% if book_services %}claim in the order listed above{% else %}Acceptance Criterion in the order the story lists them{% endif %}.
-- Each scenario's objective, preconditions, checkpoints, forbidden bypasses, the arrangement
-  detail that makes each bypass observable, and its terminal proof.
+`qa-plan.md` is the plan as the person who signs the story off reads it, before the run. They
+follow it step by step beside the recording and the report. `ostler qa validate` refuses a
+plan whose `qa-plan.md` does not hold the form below, and so does the run.
+
+Write one section per scenario, in the order the scenarios run:
+
+```markdown
+## A clerk saves a contact (`the-clerk-saves-a-contact`)
+
+Proves {% if book_services %}claim 2{% else %}criterion 2{% endif %}: a saved contact shows in the list.
+Starts from: a signed-in clerk and an empty contact list.
+
+### 1) open the contact form
+
+The tester opens the contacts screen from the menu and presses New.
+
+Verdict: pass when the empty form shows.
+
+### 2) save the contact
+
+The tester fills the name and the email, then presses Save.
+
+Verdict: pass when the list shows the new contact. Fail on an error banner.
+```
+
+- The scenario heading carries a title in plain words, then the scenario id in backticks.
+- Every `qa.step("...")` of the scenario is one numbered heading, `### 1) ...`, whose text is
+  the step's label, letter for letter. Number the steps from 1 in the order they run. A
+  scenario with no `qa.step` gets its steps in the plan first.
+- Under each step, say what the tester does and what they look at, in the words of someone
+  using the product. Name a screen, a button, a request or a command by what it is for. Keep
+  selectors, environment variable names and coverage ids out.
+- Each step ends on a `Verdict:` line that says what makes it pass.
+- A bypass the scenario must not take goes in the step it would skip, as one sentence.
+- Write no table anywhere in the file. A coverage inventory is a list.
+
+Close the file with one `## Setup` section: the targets, the credentials by symbolic name and
+the health checks.
 
 Start every flow at its entry, assert its end, and fail on a 5xx, a crash or a console error
 on the way. A green test suite alone never decides a pass.
