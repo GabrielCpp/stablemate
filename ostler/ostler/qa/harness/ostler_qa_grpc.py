@@ -272,6 +272,7 @@ class Grpc:
         *,
         deadline: float = DEFAULT_DEADLINE,
         on_unexpected_status: Callable[[str, str, str, Sequence[str], str], None] | None = None,
+        on_call: Callable[[str, str, object, Reply], None] | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         text = (address or "").strip()
@@ -279,6 +280,7 @@ class Grpc:
         self.deadline = deadline
         self._caller_for = caller_for
         self._on_unexpected_status = on_unexpected_status
+        self._on_call = on_call
         self._sleep = sleep
         self.metadata: dict[str, str] = {}
 
@@ -295,6 +297,7 @@ class Grpc:
         reply = self._caller_for().call(
             Call(self.address, method, request, tuple(merged.items()), deadline or self.deadline)
         )
+        self._called(method, request, reply)
         return self._judged(method, reply, expect_status)
 
     def stream(
@@ -319,7 +322,12 @@ class Grpc:
                 self.call(during[0], during[1], metadata=merged)
         finally:
             reply = opened.close()
+        self._called(method, request, reply)
         return self._judged(method, reply, expect_status)
+
+    def _called(self, method: str, request: object, reply: Reply) -> None:
+        if self._on_call is not None:
+            self._on_call(method, self.address, request, reply)
 
     def _merged(self, method: str, metadata: Mapping[str, str] | None) -> dict[str, str]:
         if not self.address:

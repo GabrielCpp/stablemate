@@ -34,6 +34,7 @@ from ostler.qa.harness_host import (
     harness_env,
 )
 from ostler.qa.maestro_sessions import SESSION_STORE, retire_dead_sessions
+from ostler.qa.acts import record_act, record_capture
 from ostler.qa.session import QaSession, _redact_bytes
 
 
@@ -344,6 +345,7 @@ class PythonDriver(QaDriver):
         problems: list[str] = []
         open_steps: list[tuple[str, str]] = []
         step_started: dict[str, int] = {}
+        acts = 0
         for record in records:
             kind = record.get("type")
             step = open_steps[-1] if open_steps else None
@@ -369,16 +371,10 @@ class PythonDriver(QaDriver):
                     ),
                 )
             elif kind == "capture":
-                self.session.set_capture(str(record["key"]), str(record["value"]))
-                capture: dict[str, Any] = {
-                    "kind": "capture",
-                    "scenario": scenario_id,
-                    "key": str(record["key"]),
-                    "value": str(record["value"]),
-                }
-                if step:
-                    capture["step"], capture["step_label"] = step
-                self.session.append(capture)
+                record_capture(self.session, scenario_id, record, step)
+            elif kind == "act":
+                acts += 1
+                record_act(self.session, self.target_id, scenario_id, acts, record, step)
             elif kind == "artifact":
                 problems.extend(self._register(scenario_id, record, step=step))
             elif kind == "scenario":

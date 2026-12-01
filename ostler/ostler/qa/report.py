@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ostler import registry
+from ostler.qa.acts import act_lines, act_view, capture_view, in_order
 from ostler.qa import run_log
 from ostler.qa.session import QA_DIRNAME, RUN_LOG, scratch_dirname
 from ostler.util import is_mapping
@@ -20,7 +21,7 @@ SCRATCH_REPORT_FILE = "report.md"
 VERDICTS = ("FAIL", "UNPROVEN", "PASS")
 
 _HOUSEKEEPING_KINDS = frozenset({"assertion-result", "run-ledger", "qa-evidence", "qa-report"})
-_SCREENSHOT_SIDECARS = frozenset({"layout", "regions", "vet"})
+_SCREENSHOT_SIDECARS = frozenset({"layout", "regions", "vet", "act-output"})
 _SCENARIO_LEVEL_KINDS = frozenset({"playwright-trace", "browser-diagnostics", "command-output"})
 
 _CELL_LIMIT = 120
@@ -162,12 +163,12 @@ def _scenarios(log: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "failures": 0,
             "message": "",
             "steps": [],
-            "outside": {"asserts": [], "artifacts": [], "captures": []},
+            "outside": {"asserts": [], "artifacts": [], "captures": [], "acts": []},
             "artifacts": [],
             "stamped": stamped,
             "_steps": {},
         }
-    for record in log:
+    for position, record in enumerate(log):
         scenario_id = str(record.get("scenario", ""))
         scenario = by_id.get(scenario_id)
         if scenario is None:
@@ -180,9 +181,11 @@ def _scenarios(log: list[dict[str, Any]]) -> list[dict[str, Any]]:
             scenario["failures"] = int(record.get("failures", 0) or 0)
             scenario["message"] = str(record.get("message", "") or "")
         elif kind == "assert":
-            _place(scenario, "asserts", _assert_view(record))
+            _place(scenario, "asserts", {**_assert_view(record), "order": position})
+        elif kind == "act":
+            _place(scenario, "acts", {**act_view(record), "order": position})
         elif kind == "capture":
-            _place(scenario, "captures", _capture_view(record))
+            _place(scenario, "captures", capture_view(record))
         elif kind == "step":
             step = _step_of(scenario, str(record.get("id", "")), str(record.get("label", "")))
             step["exit_code"] = record.get("exit_code")
@@ -271,6 +274,7 @@ def _step_of(scenario: dict[str, Any], step_id: str, label: str) -> dict[str, An
             "asserts": [],
             "artifacts": [],
             "captures": [],
+            "acts": [],
         }
         scenario["_steps"][step_id] = step
         scenario["steps"].append(step)
@@ -298,15 +302,6 @@ def _assert_view(record: Mapping[str, Any]) -> dict[str, Any]:
         "step": str(record.get("step", "") or ""),
         "stepLabel": str(record.get("step_label", "") or ""),
         "file": f"qa/asserts/{Path(raw).name}" if raw else "",
-    }
-
-
-def _capture_view(record: Mapping[str, Any]) -> dict[str, Any]:
-    return {
-        "key": str(record.get("key", "")),
-        "value": record.get("value"),
-        "step": str(record.get("step", "") or ""),
-        "stepLabel": str(record.get("step_label", "") or ""),
     }
 
 
@@ -626,7 +621,7 @@ def _render_scenario(scenario: Mapping[str, Any], spec_dir: Path | None) -> list
         lines.append(f"> {_cell(scenario['message'])}")
     lines.append("")
     outside = scenario["outside"]
-    if not scenario["steps"] and not outside["asserts"] and not outside["artifacts"] and not outside["captures"]:
+    if not scenario["steps"] and not outside["asserts"] and not outside["artifacts"] and not outside["captures"] and not outside["acts"]:
         lines.append("_No step, assertion or artifact was recorded._")
         lines.append("")
     for number, step in enumerate(scenario["steps"], start=1):
@@ -634,10 +629,10 @@ def _render_scenario(scenario: Mapping[str, Any], spec_dir: Path | None) -> list
         if step["error"]:
             outcome += f" — {_code(_cell(step['error']))}"
         lines.append(f"{number}. **{step['label'] or step['id']}** — {outcome}{_video_note(step, spec_dir)}")
-        lines.extend(_step_items(step["asserts"], step["artifacts"], spec_dir, captures=step["captures"]))
-    if outside["asserts"] or outside["artifacts"] or outside["captures"]:
+        lines.extend(_step_items(step["asserts"], step["artifacts"], spec_dir, captures=step["captures"], acts=step["acts"]))
+    if outside["asserts"] or outside["artifacts"] or outside["captures"] or outside["acts"]:
         lines.append("- _Outside any step_" if scenario["stamped"] or not scenario["steps"] else "- _Assertions (this ledger does not say which step each ran in)_")
-        lines.extend(_step_items(outside["asserts"], outside["artifacts"], spec_dir, indent="  ", captures=outside["captures"]))
+        lines.extend(_step_items(outside["asserts"], outside["artifacts"], spec_dir, indent="  ", captures=outside["captures"], acts=outside["acts"]))
     lines.append("")
     for view in scenario["artifacts"]:
         lines.append(f"{_kind_title(view['kind'])}: [{view['path']}]({view['path']})  ")
@@ -653,9 +648,13 @@ def _step_items(
     *,
     indent: str = "   ",
     captures: list[dict[str, Any]] | None = None,
+    acts: list[dict[str, Any]] | None = None,
 ) -> list[str]:
     lines: list[str] = []
-    for view in asserts:
+    for view in in_order(asserts, acts or []):
+        if "summary" in view:
+            lines.extend(act_lines(view, indent))
+            continue
         mark = "✓" if view["result"] == "PASS" else "✗"
         covers = f" (covers {', '.join(f'`{c}`' for c in view['covers'])})" if view["covers"] else " (covers nothing)"
         actual = f" — actual {_code(view['actual'])}" if view["hasActual"] else ""

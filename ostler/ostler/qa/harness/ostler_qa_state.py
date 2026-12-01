@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import time
 import urllib.error
@@ -22,13 +23,26 @@ from ostler_qa_diagnostics import (
     _Recorder,
 )
 from ostler_qa_dsl import REGISTRY, Target
-from ostler_qa_grpc import Caller, Grpc, GrpcError, GrpcurlCaller
+from ostler_qa_grpc import Caller, Grpc, GrpcError, GrpcurlCaller, Reply
 from ostler_qa_http import ClaimFault, Exchange, ExchangeEvidence, Http
 from ostler_qa_responses import reply_excerpt
 from ostler_qa_tools import Convert, Maestro, Tesseract
 
 if TYPE_CHECKING:
     from ostler_qa import Qa
+
+ACT_TEXT_LIMIT = 262_144
+
+
+def _text(body: bytes | None) -> str:
+    """A body as the text a reviewer can read, or its size when it is not text."""
+    if not body:
+        return ""
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError:
+        return f"[{len(body)} bytes that are not text]"
+
 
 class QaState:
     """The ledger, captures and exchange evidence every scenario call writes to."""
@@ -70,7 +84,7 @@ class QaState:
         self.http = Http(target.base_url, on_unexpected_status=self._status_mismatch, on_exchange=self._saw_exchange)
 
         self._grpc_caller = grpc_caller
-        self.grpc = Grpc(target.base_url, self._grpc_caller_for, on_unexpected_status=self._grpc_status_mismatch)
+        self.grpc = Grpc(target.base_url, self._grpc_caller_for, on_unexpected_status=self._grpc_status_mismatch, on_call=self._saw_call)
         self._index = 0
         self.assertions = 0
         self.failures = 0
@@ -128,6 +142,35 @@ class QaState:
             precondition="",
             invented=self._invented_ids(exchange),
         )
+        headers = [
+            f"{key}: [REDACTED {len(value)} chars]" if key.lower() in _CREDENTIAL_HEADERS else f"{key}: {value}"
+            for key, value in exchange.headers.items()
+        ]
+        body = _text(exchange.body)
+        self.acted(
+            "http",
+            f"{exchange.method} {exchange.url} → {exchange.status if exchange.status is not None else 'no answer'}",
+            sent="\n".join([*headers, *([""] if headers and body else []), *([body] if body else [])]),
+            got=_text(exchange.reply),
+        )
+
+    def _saw_call(self, method: str, address: str, request: object, reply: Reply) -> None:
+        """Write down one gRPC call with the request it sent and the reply it got."""
+        self.acted(
+            "grpc",
+            f"{method} on {address} → {reply.status}",
+            sent=json.dumps({} if request is None else request, indent=2, default=str),
+            got=json.dumps(list(reply.messages), indent=2, default=str) if reply.messages else reply.message,
+        )
+
+    def acted(self, act: str, summary: str, *, sent: str = "", got: str = "") -> None:
+        """Write down one thing the scenario did to the product, what it sent and what came back."""
+        record: dict[str, Any] = {"type": "act", "act": act, "summary": summary, "at_ms": self.offset_ms()}
+        if sent:
+            record["sent"] = sent[:ACT_TEXT_LIMIT]
+        if got:
+            record["got"] = got[:ACT_TEXT_LIMIT]
+        self._recorder.emit(record)
 
     def _invented_ids(self, exchange: Exchange) -> list[str]:
         """Each id-shaped value the request's path, query or body carried that no precondition fact and no capture holds."""

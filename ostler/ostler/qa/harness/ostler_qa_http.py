@@ -37,7 +37,7 @@ class Response:
 
 @dataclass(frozen=True)
 class Exchange:
-    """One request a scenario made, the body it sent, and the status it got back, with no status when it could not connect."""
+    """One request a scenario made, the body it sent, and the status and body it got back, with neither when it could not connect."""
 
     method: str
     url: str
@@ -45,6 +45,7 @@ class Exchange:
     expected: list[int] | None
     headers: Mapping[str, str]
     body: bytes | None = None
+    reply: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -139,7 +140,7 @@ class Http:
         except urllib.error.URLError as exc:
             self._exchanged(Exchange(method.upper(), url, None, expected, merged, data))
             raise HttpError(f"{method.upper()} {url} could not connect: {exc.reason}") from exc
-        self._exchanged(Exchange(method.upper(), url, response.status, expected, merged, data))
+        self._exchanged(Exchange(method.upper(), url, response.status, expected, merged, data, response.body))
         if allowed is None:
             if response.status >= 400:
                 raise HttpError(

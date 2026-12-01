@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -190,14 +191,17 @@ class Tool:
                 timeout=timeout,
                 check=False,
             )
-            return ToolResult(command=argv, stdout=done.stdout, stderr=done.stderr, exit_code=done.returncode)
+            result = ToolResult(command=argv, stdout=done.stdout, stderr=done.stderr, exit_code=done.returncode)
         except subprocess.TimeoutExpired as exc:
-            return ToolResult(
+            result = ToolResult(
                 command=argv,
                 stdout=str(exc.stdout) if exc.stdout else "",
                 stderr=str(exc.stderr) if exc.stderr else "",
                 exit_code=124,
             )
+        output = [part for part in (result.stdout, f"--- stderr ---\n{result.stderr}" if result.stderr else "") if part]
+        self._qa.acted("command", f"{shlex.join(argv)} → exit {result.exit_code}", got="\n".join(output))
+        return result
 
     def _cwd(self, cwd: str | Path) -> Path:
         base = self._qa.dir.resolve()
