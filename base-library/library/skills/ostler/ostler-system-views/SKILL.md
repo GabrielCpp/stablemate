@@ -1,6 +1,6 @@
 ---
 name: ostler-system-views
-description: "Writing and refreshing a view, a page that shows how several services of a product work together, drawn from their books: an architecture diagram, the flow of calls and events on one path, a usage handbook, a system document for a customer or an auditor. Load when asked for a system diagram, a doc that crosses services or a document to hand outside the project, or when `ostler book pages --stale` lists a view."
+description: "Writing and refreshing a view, a page that documents how several services of a product work together, drawn from their books: an architecture diagram, the flow of calls and events on one path, a usage handbook, a system document. The request names the subject and the reader, the team or someone outside the project. Load when asked to document or draw a system or a flow that crosses services, for any reader, or when `ostler book pages --stale` lists a view."
 tags: [standards, docs]
 ---
 
@@ -25,16 +25,19 @@ How an order is placed.
 
 ## Writing a view
 
-1. **Name the subject** in one sentence of the product's words, as a path someone or something
-   takes: "how a report is compiled and delivered". The first body line of the page is that
-   sentence.
+1. **Name the subject and the reader.** The subject is one sentence of the product's words, a
+   path someone or something takes: "how a report is compiled and delivered". The first body
+   line of the page is that sentence. The reader is who the request says the page is for: the
+   team that builds the product, or someone outside the project. A request that names no reader
+   is for the team. [The reader](#the-reader) says what each one changes.
 2. **Gather from the books.** Read a book before any code, and read code for nothing a view
    states.
    - `ostler book search <term>` with each word of the subject finds the elements it touches, in
      every book of the product.
    - `ostler book system <module> --json` prints, for the product that book belongs to, every
      front door, runtime and resource, each request a page or a resource sends with the endpoint
-     that answers it, and under `open` each request no book answers.
+     that answers it, and under `open` each request no book answers. A request listed with
+     several endpoints is answered by the one whose method and path match it.
    - `ostler book explain <module> <Class>` prints one element whole. Its `asks:` and
      `asked by:` lines are edges to other books, and so is each neighbour it needs or reaches.
 
@@ -43,17 +46,23 @@ How an order is placed.
    out.
 3. **Draw what the books state.** A node is an element or a book. An edge is a request, a
    route, an event, a grant or a call to a neighbour that some element states. A request under
-   `open` is drawn as open, with the host it reaches. Write diagrams as Mermaid in a fenced
-   block.
+   `open` is drawn as open, with the host it reaches. So is a call an element states to a
+   system no book models, such as a mail provider. Write diagrams as Mermaid in a fenced
+   block. The request decides the kind, and a page may hold more than one: a question about
+   who may read a record gets the flow and a table of who may do what.
    - An architecture diagram takes its nodes from the runtimes, front doors and resources, and
      its edges from routes, `reaches` and grants.
-   - A flow takes one journey and draws it as a sequence: the screen, the door, the endpoint
-     that answers, each neighbour that endpoint calls, each event it sends.
+   - A flow takes one path and draws it as a sequence: the screen, the door, the endpoint
+     that answers, each neighbour that endpoint calls, each event it sends. A path no single
+     journey covers is joined from the journeys it crosses and the `asks:` lines of its
+     screens.
    - A handbook is prose: the steps a user takes, from the journeys and screens, each step
      naming the screen it happens on.
 4. **Pin** each element a node, an edge or a sentence was read from, as `<book module>:<Class>`,
-   on the `pins:` line. A pin covers what `ostler book explain` prints of its element, and
-   nothing else. A pinned screen covers its requests and the endpoints that answer them. A
+   on the `pins:` line. Any element `explain` prints can be pinned, a journey and a rule
+   included. A pin covers what `ostler book explain` prints of its element, and nothing else.
+   That includes the line of each decision printed under it, and not a fact only the
+   decision's file states. A pinned screen covers its requests and the endpoints that answer them. A
    pinned endpoint covers the screens that ask it. A pinned runtime or resource covers its name,
    its grants and what it reaches. Read the `explain` of each pin: a fact the page shows that no
    pin prints is pinned through the element that prints it, or left out. Pinning is done when
@@ -61,25 +70,32 @@ How an order is placed.
 5. **Stamp** with `ostler book pages --stamp <slug>`. It keeps what each pin says today in
    `<slug>.pins` beside the page, a file the command owns and the page's commit carries. It
    refuses a pin no book has and a pin in a book that does not load, and then keeps nothing.
-6. The view is done when `ostler book pages --stale` exits 0 and `ostler book pages --check`
-   prints nothing for it.
+   The stamp keeps the pins and not the body. A later edit that adds a fact adds its pin and a
+   new stamp, and an edit that only rewords needs neither.
+6. The view is done when `ostler book pages --stale` prints no block for it and
+   `ostler book pages --check` prints nothing for it. The command exits 1 while any other view
+   is stale.
 
-## A view handed to a reader outside the project
+## The reader
 
-A customer, an auditor or another team reads the body of the page where their documents live,
-such as a wiki that keeps markdown. Write such a view for that reader:
+The reader changes the words of the body and nothing under them. The gathering, the pins and the
+stamp are the same for every reader, and a sentence states what a pin prints. One subject may
+have a page for each reader.
 
-- The body uses the product's words. It holds no class name, no host name and no project id.
-  Those stay on the `pins:` line.
-- A sentence states what a pin prints. A fact no book states is a question for the product's
-  owner, kept out of the page.
-- A topic the reader expects and no book covers is named in the body as not covered.
-- A flow is a numbered list of steps, and each table states in words what a diagram shows, so
-  the body reads whole where the diagram is not drawn.
+| | The team that builds the product | A customer, an auditor or another team |
+| --- | --- | --- |
+| Slug | The subject: `how-an-order-is-placed`. | The subject and the reader: `how-an-order-is-placed-for-it-review`. |
+| Names | Each service, endpoint, event and store as its book names it, so the reader finds it in the code. | The product's words. No class name, no host name, no project id and no account name. Those stay on the `pins:` line. A provider, its product and a region are the reader's words and stay. |
+| A fact no book states | Named in the page as open or as left out. | A question for the product's owner. It goes in the report and stays out of the page. |
+| A topic the reader expects and no book covers | Left out. | Named in the body as not covered. |
+| A flow | A Mermaid sequence that names each call. | A numbered list of steps. Each table states in words what a diagram shows, so the body reads whole where the diagram is not drawn. |
 
-Hand over the body alone, everything under the header's blank line, after
-`ostler book pages --stale` exits 0. The handover is done when a reader who was given only that
-body and the reader's own question finds the answer in it.
+A page read outside the artifacts folder, such as in a wiki that keeps markdown, is handed over
+as its body alone, everything under the header's blank line, once `ostler book pages --stale`
+prints no block for it. The handover is done when a reader who was given only that body and the reader's own
+question finds the answer in it.
+
+Report the page's path, what `--stale` printed, and each question no book answers.
 
 ## Refreshing a stale view
 
@@ -96,4 +112,5 @@ lands and never refuses on them. A repository that keeps its own book has no lan
 | `is in a book that does not load:` with the error | Repair the book first, following [[ostler-book]]. The view is judged once its books load. |
 
 Stamp once every line is read against the page. A stamp says the page was compared with what its
-pins say now, so it comes last. The refresh is done when `ostler book pages --stale` exits 0.
+pins say now, so it comes last. The refresh is done when `ostler book pages --stale` prints no
+block for the view.
