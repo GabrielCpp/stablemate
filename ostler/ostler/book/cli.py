@@ -27,7 +27,7 @@ from ostler.book.affected import cmd_affected as affected
 from ostler.book.home import cmd_branch, cmd_land
 from ostler.book.move import cmd_move
 from ostler.book.backstage import CannotArrange
-from ostler.book.cells import Played, play
+from ostler.book.cells import Played, play, refused_by_state
 from ostler.book.change import story_window
 from ostler.book.check import broken, cmd_check
 from ostler.book.contracts import STREAMING, unplayed_lines
@@ -961,6 +961,10 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
         for c in played.cells:
             lines.append(f"| {c.text} | {c.verdict}{' ' + c.why if c.why else ''}{' ' + c.note if c.note else ''} | {c.outcome} |")
         lines.append("")
+        gated = refused_by_state(played)
+        if gated:
+            lines += ["## Refused by the scene", "", ("The app refused these cells and took the same action in another scene. "
+                      "Judge whether what the scene stored should refuse it."), "", *(f"- {g}" for g in gated), ""]
     if tried is not None and tried.sent:
         lines += ["## The input classes sent", "", "| input | verdict | model / app |", "|---|---|---|"]
         for s in tried.sent:

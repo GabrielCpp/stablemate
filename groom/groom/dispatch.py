@@ -94,10 +94,22 @@ def _consume_exit_receipt(item_id: str) -> tuple[int | None, float | None]:
     return code, ended_at
 
 
+def _resolve_worktree_flag(raw: Any, *, default: bool = True) -> bool:
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if not text:
+        return default
+    return text not in {"false", "0", "no", "off"}
+
+
 def _launch(item_id: str, command: str, params: dict[str, Any]) -> subprocess.Popen[str]:
-    """Spawn ``<command> run --params <json> --run-id <item_id>`` inside a co-grouped receipt wrapper so its exit code survives a groom restart."""
+    """Spawn ``<command> run --params <json> --run-id <item_id>`` (with ``--worktree`` by default) inside a co-grouped receipt wrapper so its exit code survives a groom restart."""
     launch_params = dict(params)
     cli = str(launch_params.pop("cli", "") or "").strip()
+    use_worktree = _resolve_worktree_flag(launch_params.pop("worktree", None), default=True)
     receipt = _exit_receipt_path(item_id)
     receipt.unlink(missing_ok=True)
     argv = [
@@ -114,6 +126,8 @@ def _launch(item_id: str, command: str, params: dict[str, Any]) -> subprocess.Po
     ]
     if cli:
         argv.extend(["--cli", cli])
+    if use_worktree:
+        argv.append("--worktree")
     supervisor = ProcessSupervisor()
     return supervisor.spawn(
         argv,
@@ -242,8 +256,11 @@ def _drain(queue: str) -> None:
         if not slot.acquire(blocking=False):
             return
         item_id = str(row.get("item_id") or "")
+        launch_params = dict(row.get("params") or {})
+        if "worktree" not in launch_params and not settings.worktree:
+            launch_params["worktree"] = False
         try:
-            proc = _launch(item_id, settings.command, row.get("params") or {})
+            proc = _launch(item_id, settings.command, launch_params)
         except Exception:
             logger.exception("dispatch: could not launch %s/%s", queue, item_id)
             slot.release()
@@ -332,6 +349,7 @@ def queue_status() -> list[dict[str, Any]]:
                 "name": name,
                 "command": settings.command,
                 "concurrency": settings.concurrency,
+                "worktree": settings.worktree,
                 "running": len(running),
                 "params": [param.as_dict() for param in settings.params],
             }

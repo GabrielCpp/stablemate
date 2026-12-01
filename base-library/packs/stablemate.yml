@@ -24,6 +24,7 @@ skills:
   - ostler/*
   - saddlebag/*
   - workhorse/*
+  - method/change-review
   - method/revise-docs
 prompts:
   - coder/*

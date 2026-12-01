@@ -80,6 +80,52 @@ def cells(new_model: Callable[[date], Model], axes: Axes[Any]) -> list[Cell]:
     return found
 
 
+def _refusal(found: Cell) -> tuple[str, Status | None, str] | None:
+    return (found.kind, found.status, found.message) if found.kind in ("refuse", "defect") else None
+
+
+def _caller(action: object) -> str:
+    by = getattr(action, "by", None)
+    return "" if by is None else str(getattr(by, "name", None) or by)
+
+
+def blind_cells(new_model: Callable[[date], Model], axes: Axes[Any]) -> list[str]:
+    """The cells that cannot test their scene. A cell reads its scene when its outcome differs from the same action's
+    on a fresh model, which is the only evidence the model gives that the action addressed what the scene arranged.
+    A call by one caller that reads the record in one scene and is refused there as on a fresh model in another
+    aims at something the scene did not arrange, so that scene goes untested for it; so does a scene no cell reads."""
+    reads: dict[str, dict[tuple[str, str], list[str]]] = {}
+    found: list[str] = []
+    for scene in axes.scenes:
+        if not tuple(scene.reached_by(axes.today)):
+            continue
+        by_call = reads.setdefault(scene.name, {})
+        for name, build in axes.actions.items():
+            model = scene.arrange(new_model(axes.today))
+            action = build(model)
+            if action is None or isinstance(action, Impossible):
+                continue
+            here = _refusal(cell(scene.name, name, model, action, axes.told_apart))
+            fresh = new_model(axes.today)
+            alone = build(fresh)
+            there = None if alone is None or isinstance(alone, Impossible) else _refusal(cell("", name, fresh, alone, axes.told_apart))
+            blind = here is not None and here == there
+            by_call.setdefault((type(action).__name__, _caller(action)), []).append("" if blind else name)
+    for scene, by_call in reads.items():
+        for (call, caller), names in by_call.items():
+            elsewhere = sorted(s for s, other in reads.items() if s != scene and any(other.get((call, caller), ())))
+            if elsewhere and not any(names):
+                who = f" by {caller}" if caller else ""
+                found.append(f"scene {scene}: {call}{who} reads the record in {', '.join(elsewhere)} and is refused here as on "
+                             "a fresh model: build the action from the model it is given, so it aims at the record the scene "
+                             "arranged, or give Impossible(why)")
+    named = {f.split(":")[0] for f in found}
+    for scene, by_call in reads.items():
+        if by_call and f"scene {scene}" not in named and not any(n for names in by_call.values() for n in names):
+            found.append(f"scene {scene}: every cell is refused as on a fresh model, so no action reads what the scene arranged")
+    return found
+
+
 def matrix(new_model: Callable[[date], Model], axes: Axes[Any]) -> str:
     lines = [f"## {axes.record}", "", f"Computed on the model with today = {axes.today.isoformat()}.", "", "### Scenes", ""]
     lines += [scene.describe(axes.today) for scene in axes.scenes]

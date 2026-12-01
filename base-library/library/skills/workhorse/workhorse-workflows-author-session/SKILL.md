@@ -107,8 +107,10 @@ Each story carries the `id:` ostler minted, covers at least one seed, and has fo
 - **Acceptance Criteria:** one observable check per line, each one decidable by looking at the
   running system. A state that can load has a criterion for it appearing and one for it
   clearing. A state that can fail says what stays usable, and a retry that succeeds clears it.
-- **Non-Functional Acceptance Criteria:** invariants the story inherits, such as what must
-  behave as it did, or `(none)`.
+- **Non-Functional Acceptance Criteria:** runtime, security, compatibility and performance
+  invariants the story must preserve, plus cohesive refactoring, deduplication or cleanup
+  obligations in modules the story reshapes so work is not sliced into micro cleanup stories. Write
+  `(none)` only when none apply.
 - **Technical Notes:** backticked `path::symbol` citations with a short clause each, read from
   the source and checked to exist. Each row or figure on a screen names the query, cursor or
   record behind it.

@@ -37,6 +37,12 @@ MATRICES = (
 - An action is `model -> call`. A helper such as `_on_chore` finds the record in the model
   and builds the call on `Fixture.of(record)`, or returns `Impossible("<why>")` where the pair
   cannot occur.
+- An action that names a fixed record, such as a fixture's default id, aims past every scene
+  that arranged a different one. `ostler book check` fails a scene where a caller's call is
+  refused exactly as on a fresh model while the same caller's call reads the record in another
+  scene, and a scene where every cell is refused that way. Build the call from the record the
+  model holds, as read, with one field changed, so a full-replace call keeps what the scene
+  stored.
 - `told_apart(model)` names the scene the model is in. `state_of(model, entity)` names the
   scene of one entity, and `entities(model)` lists them; both are left out where the record is
   the app itself.

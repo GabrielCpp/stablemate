@@ -227,6 +227,11 @@ class DispatchQueue(Section):
         description="How many items of this queue may run at once. A value below 1 counts as 1.",
         examples=[2],
     )
+    worktree: bool = setting(
+        True,
+        description="Whether queued items cut a fresh git worktree (`--worktree`) instead of running in the invoking checkout.",
+        examples=[False],
+    )
     params: list[DispatchParam] = setting(
         factory=list,
         description="The fields the dashboard's enqueue form offers.",

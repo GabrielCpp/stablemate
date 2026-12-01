@@ -182,8 +182,12 @@ def file_record(
 ) -> Filing:
     """Build a record, minting its id when none is given, and shelve it."""
     try:
+        record_id = record_id or ids.allocate(graph)
+    except core_config.ConfigError as exc:
+        return Filing(False, str(exc))
+    try:
         record = Record(
-            id=record_id or ids.allocate(graph),
+            id=record_id,
             repo=repo, area=area, pattern=pattern, symbols=list(symbols),
             filed_by=filed_by, source_story=source_story, summary=summary, body=body, status=status,
         )

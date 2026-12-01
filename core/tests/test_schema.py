@@ -58,6 +58,7 @@ deny = ["merge"]
 [groom.dispatch.runner]
 command = "workhorse-loop-runner"
 concurrency = 2
+worktree = false
 [[groom.dispatch.runner.params]]
 name = "story"
 label = "Story"
@@ -180,6 +181,7 @@ def test_a_full_file_loads_into_typed_attributes(cfg_file):
     home = cfgmod.load_home_config()
 
     assert home.groom and home.groom.attend and home.groom.attend.mode == "session"
+    assert home.groom.dispatch["runner"].worktree is False
     assert home.groom.dispatch["runner"].params[0].options == ["a", "b"]
     assert home.user_library and home.user_library.claude and home.user_library.claude.exclude
     assert home.user_library.template == {"anything": "goes"}

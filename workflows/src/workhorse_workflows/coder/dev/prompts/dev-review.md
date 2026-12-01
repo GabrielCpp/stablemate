@@ -110,9 +110,15 @@ their order, before triage drops any. The workflow files the nth one as
 
 Read each finding against the story, the plan and the code it targets, and give it one
 verdict with its reason: a real defect, not a defect, behaviour the story asks for, or an
-improvement the working slice does not need. A defect is real wherever its code sits.
+improvement the working slice does not need. Verify every claim against the code before
+accepting or declining it. A defect is real wherever its code sits. Fix bounded root-cause
+structural debt in files this story already reshapes when doing so keeps the module coherent,
+instead of adding a symptom branch or deferring a tiny cleanup. Decline any finding that
+punishes a cohesive refactor, asks to split coherent cleanup into a separate story, or
+proposes a workaround that harms long-run structure.
 {% include "shared/prompts/_fix-at-the-cause.md" %}
-An improvement is a decline with that reason, and a follow-up.
+An out-of-scope improvement outside what this slice reshapes is a decline with that reason,
+and a follow-up.
 {% if advisor %}
 
 ### Consult before you decline

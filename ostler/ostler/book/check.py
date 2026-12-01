@@ -27,7 +27,7 @@ from ostler.book.journey import Given, Journey, OwnerRefused, Refused
 from ostler.book.model import Rule
 from ostler.book.inputs import bases, body_fields, classes, expected, has_inputs, passed_on as passes_call, plays, predicted, refusals_for, states_shape, vary
 from ostler.book.errors import BookError
-from ostler.book.matrix import cell, matrix
+from ostler.book.matrix import blind_cells, cell, matrix
 from ostler.book.state import Impossible
 from ostler.book.outcome import Done
 from ostler.book.status import succeeded
@@ -689,6 +689,12 @@ def matrix_faults(service: Service[Any]) -> list[Finding]:
             for e in service.endpoints if e not in named and e.passes is None and e.reaches is None and not e.streams]
 
 
+def reach_faults(service: Service[Any]) -> list[Finding]:
+    """A cell refused in its scene exactly as on a fresh service tested the caller, not the scene: the state table looks
+    whole while the scene goes unplayed for that call."""
+    return [Finding(f"matrix {axes.record}", problem) for axes in service.matrices for problem in blind_cells(service.new_model, axes)]
+
+
 def spoken(service: Service[Any]) -> list[Finding]:
     """Every label that misses a language the service declares or names one it does not, and every journey that plays in a language the service does not declare."""
     if not service.languages:
@@ -877,6 +883,7 @@ def check(service: Service[Any], module: str, app: str | None = None) -> list[Fi
     attempt(found, "registration", lambda: found.extend(registration_faults(service, module)) or "done")
     attempt(found, "environment", lambda: found.extend(environment_faults(module)) or "done")
     attempt(found, "matrices", lambda: found.extend(matrix_faults(service)) or "done")
+    attempt(found, "scene reach", lambda: found.extend(reach_faults(service)) or "done")
     attempt(found, "events", lambda: found.extend(event_faults(service, module)) or "done")
     attempt(found, "boundary", lambda: found.extend(f for f in boundary_faults(service, module) if f not in found) or "done")
     attempt(found, "links", lambda: found.extend(links.link_faults(service, module)) or "done")

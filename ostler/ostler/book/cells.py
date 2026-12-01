@@ -144,3 +144,19 @@ def one(axes: Any, scene: Any, name: str, build: Callable[[Model], object], surf
     cell.ok, cell.note, cell.known, cell.at = taken.ok, taken.note, taken.known, taken.at
     cell.outcome = f"{taken.model} / {taken.app}"
     return cell, model if taken.ok and taken.known is None and model.key() == before else None
+
+
+def _answered(c: CellRun) -> str:
+    return c.outcome.split(" / ", 1)[1] if " / " in c.outcome else ""
+
+
+def refused_by_state(played: Played) -> list[str]:
+    """The cells the app refused while it took the same action in another scene of the record. The caller and the
+    action were the same, so what the scene stored decided the refusal, and a model written from the code agrees with
+    it whether or not anyone meant it: each is a question for the reviewer, not a verdict."""
+    took: dict[tuple[str, str], list[str]] = {}
+    for c in played.cells:
+        if c.arranged and _answered(c) == "ok":
+            took.setdefault((c.record, c.action), []).append(c.scene)
+    return [f"{c.text}: {_answered(c)}; taken in {', '.join(took[(c.record, c.action)])}" for c in played.cells
+            if c.arranged and _answered(c).startswith("refused ") and took.get((c.record, c.action))]

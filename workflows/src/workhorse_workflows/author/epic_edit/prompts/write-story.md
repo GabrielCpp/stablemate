@@ -112,17 +112,23 @@ Non-Functional Acceptance Criteria. These
 criteria are the contract the coder's QA verifies against the cited source of truth, so make them
 about real behavior — not the mere presence of an element in the DOM.
 
-## Non-Functional Acceptance Criteria (what QA preserves)
+## Non-Functional Acceptance Criteria (invariants, quality and code health)
 
-List only inherited invariants and quality constraints placed at risk by this story: compatibility,
-security, accessibility, performance, data integrity, read-only boundaries, unchanged neighboring
-journeys, or parity that must survive the implementation. This section **does not add implementation
-scope** and its criteria are not tasks for the coder to build, but **QA must still prove** each one after the
-functional change. Keep the list selective; do not restate every behavior of the parent surface.
+List inherited invariants, runtime constraints and code-health obligations placed in play by this
+story: compatibility, security, accessibility, performance bounds, data integrity, idempotency,
+unchanged neighboring journeys, and local refactoring or deduplication in modules this story
+reshapes so touched surfaces leave behind one clean owner rather than parallel copies or orphaned
+wiring. This section **does not add implementation scope** for unrequested user features beyond the
+covered seeds, while **QA must still prove** each runtime invariant and code review checks each
+structural obligation after the functional change. Keep the list selective and concrete. Do not
+restate every behavior of the parent surface.
 
-Each item must be observable at a user, operator, API, persistence, or runtime boundary. Prefer a
-specific invariant ("the active bundle still contains no executable source") over a vague adjective
-("remains secure"). If the story puts no relevant invariant at risk, write exactly `(none)`.
+State each item so an observer or reviewer can verify it at a user, operator, API, persistence,
+runtime or module boundary. Prefer a concrete bar such as "shared user lookup and attribute writes
+go through one tenant-scoped helper with no duplicate handler copies" or "the active bundle still
+contains no executable source" over vague adjectives like "clean code" or "remains secure". Fold
+cohesive refactoring of touched modules here instead of splitting tiny cleanup stories. If the story
+puts no invariant or structural obligation in play, write exactly `(none)`.
 
 ## Technical Notes (existing mechanics, not a build plan)
 

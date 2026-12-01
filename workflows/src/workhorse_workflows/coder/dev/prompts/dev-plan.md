@@ -21,13 +21,15 @@ plan.
 
 1. **Read.** Read the story, its parent `epic.md` and the repo's `AGENTS.md`. The story's
    `## Context` cites the docs nodes it works on. A node id is a repo-relative path, maybe
-   with `#anchor`. Read them as the record of how the surface works today. The Acceptance
-   Criteria, not the docs, define done.
+   with `#anchor`. Read them as the record of how the surface works today. Both
+   `## Acceptance Criteria` and `## Non-Functional Acceptance Criteria` define done, covering
+   functional outcomes, runtime invariants and cohesive refactoring or consolidation in
+   touched modules.
 2. **Check what exists.** Look in the spec dir first. A story comes back here after an
    interruption, a compaction or a later lane, so a `plan.md` may already be there. When it
-   still covers every Acceptance Criterion, keep it as it is. When the story gained a
-   criterion the plan lacks, amend the plan for that delta only. Code the story already
-   committed was built against that plan, so a rewrite throws that work away.
+   still covers every functional and non-functional criterion, keep it as it is. When the
+   story gained a criterion the plan lacks, amend the plan for that delta only. Code the
+   story already committed was built against that plan, so a rewrite throws that work away.
 3. **Read the code the plan builds on.** Find the callers, the seams and the tests of each
    unit the story changes. Before the plan adds a function, type or constant, search the
    whole tree for one that does the job: by the name and its synonyms, by the behaviour in

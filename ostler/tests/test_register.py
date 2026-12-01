@@ -166,6 +166,16 @@ def test_file_record_without_an_area_files_nothing(tmp_path: Path) -> None:
     assert not (artifacts() / "backlogs").exists()
 
 
+def test_file_record_under_a_root_with_no_id_prefix_files_nothing_and_says_why(tmp_path_factory) -> None:
+    okf = Ostler(tmp_path_factory.mktemp("bare"))
+
+    filing = okf.file_record(repo="api-service", area="billing", pattern="x", summary="s", filed_by="coder")
+
+    assert not filing.ok and filing.record is None
+    assert "repo.id_prefix" in filing.message
+    assert not (artifacts() / "backlogs").exists()
+
+
 def test_backlog_list_prints_one_line_per_record(tmp_path: Path, capsys) -> None:
     graph = load(tmp_path)
     register.write(graph, record(id="acme-1"))
