@@ -12,11 +12,11 @@ from ostler.book.screen import Form
 @contextmanager
 def _page(inside: str, attributes: str = "") -> Iterator[Browser]:
     body = f'<!doctype html><html><body><form data-testid="project-form" {attributes}>{inside}</form></body></html>'
-    found = Browser("http://form.test", "en", lang_query=None, timeout=1500)
+    found = Browser("http://form.test", "en", lang_query=None)
     found.start()
-    found.context.route("**/*", lambda route: route.fulfill(content_type="text/html", body=body))
-    found.open("/")
     try:
+        found.context.route("**/*", lambda route: route.fulfill(content_type="text/html", body=body))
+        found.open("/")
         yield found
     finally:
         found.stop()

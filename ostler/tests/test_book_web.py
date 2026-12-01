@@ -80,12 +80,12 @@ def page() -> Iterator[str]:
 
 
 @pytest.fixture
-def browser(page: str) -> Iterator[Browser]:
+def browser(page: str, request: pytest.FixtureRequest) -> Browser:
     found = Browser(page, "en", lang_query=None)
     found.start()
+    request.addfinalizer(found.stop)
     found.open("/")
-    yield found
-    found.stop()
+    return found
 
 
 def test_the_browser_finds_types_and_reads_by_role_and_name(browser: Browser):

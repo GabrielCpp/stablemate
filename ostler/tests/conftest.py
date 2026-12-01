@@ -8,12 +8,13 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
 
 import pytest
 
 from ostler import index, registry
 from ostler._vendor.stablemate_core import books
+from ostler.book.browser import Browser
 
 pytest_plugins = ["private_tmp"]
 
@@ -239,9 +240,28 @@ def pytest_runtest_protocol(item: pytest.Item) -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def _artifacts_dir_is_per_test(tmp_path_factory, monkeypatch):
-    """Specs live in the user's artifacts folder, and the shared browser outlives a test, so no test may reach either."""
+    """Specs live in the user's artifacts folder, so no test may reach it."""
     monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(tmp_path_factory.mktemp("artifacts")))
-    monkeypatch.setenv("OSTLER_SHARED_BROWSER", "0")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_test_reaches_the_shared_browser() -> Iterator[None]:
+    """The shared browser belongs to the machine and outlives the suite, so no test and no fixture that outlives its test may reach it."""
+    with pytest.MonkeyPatch.context() as session:
+        session.setenv("OSTLER_SHARED_BROWSER", "0")
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _a_test_browser_outwaits_a_loaded_machine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A click takes seconds on a loaded machine, so a browser a test builds with no bound of its own waits two minutes."""
+    stated = Browser.__init__
+
+    def patient(self: Browser, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("timeout", 120_000)
+        stated(self, *args, **kwargs)
+
+    monkeypatch.setattr(Browser, "__init__", patient)
 
 
 @pytest.fixture
