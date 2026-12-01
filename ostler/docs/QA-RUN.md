@@ -167,6 +167,30 @@ It grades nothing. The report lists it under the step it ran in, so a reader can
 value without a separate assertion. `step` and `step_label` are absent for a capture outside
 any step. A declared secret in the value is redacted like every other ledger field.
 
+**`act`** — one thing the scenario did to the product, and what came back
+
+```json
+{
+  "ts": "2026-07-10T17:09:31Z",
+  "kind": "act",
+  "scenario": "the-api-stores-a-contact",
+  "act": "http",
+  "summary": "POST http://127.0.0.1:8099/v1/links → 201",
+  "sent": "Content-Type: application/json\n\n{\"name\": \"acme\"}",
+  "got": "{\"id\": \"lnk-42\"}",
+  "at_ms": 1200,
+  "step": "the-api-stores-a-contact-step-1",
+  "step_label": "create the link"
+}
+```
+
+The harness writes one for every `qa.http` request (`http`), every `qa.tool(...).run`
+(`command`, with the exit code in the summary and stdout and stderr in `got`), every
+`qa.grpc` call (`grpc`) and, on a recorded browser target, every page act (`page`). An act
+carries no verdict. Credential headers and declared secrets are redacted before the record
+is stored. A `sent` or `got` over 2000 characters is cut short on the record and kept whole
+in `qa/steps/<scenario>-act-<n>-<side>.txt`, named by `sent_file` or `got_file`.
+
 **`daemon_stop`**
 
 ```json
@@ -609,6 +633,11 @@ under the target's interpreter and reads the declarations back, so it catches:
 - a `secret` with both sources or neither, a `from_file` outside the repo root or under
   disposable `qa/`; a `tool_env` name that is not `UPPER_CASE`, is a `QA_*` runner
   variable, or is a declared secret's variable.
+- a `qa-plan.md` beside the plan that a person could not follow against it. Each scenario
+  needs a heading that names its id in backticks. Under it, each `qa.step` label needs a
+  numbered heading, `### 1) <label>`, numbered from 1, with a `Verdict:` line below. A step
+  heading no `qa.step` carries, a missing one and a table anywhere in the file are refused.
+  A spec folder with no `qa-plan.md` is not judged on one.
 - a plan body that touches the filesystem or settles as a statement: `.mkdir`,
   `.write_text`, `open(...)` and a bare `page.wait_for_*(...)` are refused by plan lint —
   build files through `qa.tool`, and wait with `qa.eventually(label, lambda: …)`.
@@ -719,7 +748,9 @@ decide whether the work was done, and it is written for that reader:
    that step are embedded. A criterion is FAIL when a
    bound assertion failed, PASS when one passed in a scenario that finished, and UNPROVEN
    otherwise — with why: nothing covered it, or the scenario stopped before looking.
-4. **Scenarios, step by step** — every step in order with ✓/✗ assertions, captured values,
+4. **Scenarios, step by step** — every step in order with what the scenario did (`▶`, one
+   line per request, command, call or page act, with what it sent and what came back, and a
+   link to the whole output when it was cut) and the ✓/✗ assertions that followed, captured values,
    artifacts, the trace, diagnostics and non-empty stdout. When the target was recorded,
    each step also says where it sits in the video — `recording 0:14.9–0:16.8`, a link that
    seeks a browser player there — and carries the `ostler qa frames` command that pulls the
@@ -734,6 +765,20 @@ says so in its warnings instead of guessing from order. The report is not in the
 (it is rendered after the manifest closes, and re-rendering it must not stale a hash); it is
 the one `qa` output meant to be committed with the story, and it links the artifacts under
 `qa/` that are not.
+
+### What a browser recording shows
+
+While a browser target is recorded, the harness draws on the page for the person who
+watches the video. A caption at the bottom names the running step, `Step 2: fill the form`,
+and the act under it, `Type "Springfield" into field "City"`. Before each click, fill, key
+press, choice or upload, the element is scrolled to the middle of its scroll container and
+framed. The harness holds about 0.7 seconds before the act and 0.4 after, so one act takes
+about a second of video. A typed password shows as dots and a declared secret as
+`[REDACTED]`.
+
+The caption and the frame sit in a closed shadow root with `aria-hidden`, so no locator,
+role query or text check finds them, and they are taken off the page for every screenshot.
+A target exempt from recording gets no caption, no hold and no `page` acts.
 
 ### Where a step sits in the recording, and the frames around it
 
