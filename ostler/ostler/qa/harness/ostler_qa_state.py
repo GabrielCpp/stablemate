@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import time
 import urllib.error
@@ -34,12 +35,22 @@ if TYPE_CHECKING:
 ACT_TEXT_LIMIT = 262_144
 
 
+_CREDENTIAL_FIELD = re.compile(
+    r'("[^"\\]*(?:password|passwd|secret|token|api[_-]?key|credential)[^"\\]*"\s*:\s*)"((?:[^"\\]|\\.)*)"', re.IGNORECASE
+)
+
+
+def _without_credentials(text: str) -> str:
+    """The text with each password, secret or token a JSON field carries replaced by its length."""
+    return _CREDENTIAL_FIELD.sub(lambda found: f'{found[1]}"[REDACTED {len(found[2])} chars]"', text)
+
+
 def _text(body: bytes | None) -> str:
     """A body as the text a reviewer can read, or its size when it is not text."""
     if not body:
         return ""
     try:
-        return body.decode("utf-8")
+        return _without_credentials(body.decode("utf-8"))
     except UnicodeDecodeError:
         return f"[{len(body)} bytes that are not text]"
 
@@ -159,8 +170,8 @@ class QaState:
         self.acted(
             "grpc",
             f"{method} on {address} → {reply.status}",
-            sent=json.dumps({} if request is None else request, indent=2, default=str),
-            got=json.dumps(list(reply.messages), indent=2, default=str) if reply.messages else reply.message,
+            sent=_without_credentials(json.dumps({} if request is None else request, indent=2, default=str)),
+            got=_without_credentials(json.dumps(list(reply.messages), indent=2, default=str)) if reply.messages else reply.message,
         )
 
     viewing: Any = None

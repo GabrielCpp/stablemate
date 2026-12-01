@@ -108,7 +108,7 @@ def test_a_long_output_is_kept_whole_in_a_file_and_cut_short_on_the_ledger(repo:
 class _Links(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         _ = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        body = b'{"id": "lnk-42"}'
+        body = b'{"id": "lnk-42", "idToken": "tok-abc"}' if self.path == "/v1/session" else b'{"id": "lnk-42"}'
         self.send_response(201)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -162,6 +162,17 @@ def test_a_request_records_its_method_address_body_status_and_response(tmp_path:
     assert "Authorization: [REDACTED 10 chars]" in act["sent"]
     assert act["got"] == '{"id": "lnk-42"}'
     assert isinstance(act["at_ms"], int)
+
+
+def test_a_password_sent_and_a_token_answered_in_a_body_stay_out_of_the_trail(tmp_path: Path, links: str) -> None:
+    emitted: list[dict[str, Any]] = []
+    qa = _qa(tmp_path, emitted, links)
+
+    _ = qa.http.post("/v1/session", json_body={"email": "hank@example.com", "password": "hunter2", "keep": True}, expect_status=201)
+
+    [act] = _emitted_acts(emitted)
+    assert act["sent"].endswith('{"email": "hank@example.com", "password": "[REDACTED 7 chars]", "keep": true}')
+    assert act["got"] == '{"id": "lnk-42", "idToken": "[REDACTED 7 chars]"}'
 
 
 def test_a_request_that_could_not_connect_still_records_what_it_asked(tmp_path: Path) -> None:
