@@ -95,7 +95,9 @@ file and the result yourself. No seat edits the story's status.
 Read each finding against the story, the plan and the code it targets, and give it one
 verdict with its reason: a real defect, not a defect, behaviour the story asks for, or an
 improvement the working slice does not need. Verify every claim against the code before
-accepting or declining it. A defect is real wherever its code sits. Fix bounded root-cause
+accepting or declining it. The plan is never a reason to decline. Where the plan and the
+story disagree, the story holds: the finding is a real defect, and the fix corrects the plan
+with the code. A defect is real wherever its code sits. Fix bounded root-cause
 structural debt in files this story already reshapes when doing so keeps the module coherent,
 instead of adding a symptom branch or deferring a tiny cleanup. Decline any finding that
 punishes a cohesive refactor, asks to split coherent cleanup into a separate story, or
@@ -107,8 +109,9 @@ and a follow-up.
 
 ### Consult before you decline
 
-Before you decline any finding, ask the `advisor` agent. Hand it the finding, the story path,
-the plan path and the code the finding targets, with the one question: is this a defect? It
+Before you decline any finding, ask the `advisor` agent. Hand it the finding, the story path
+and the code the finding targets, with the one question: is this a defect? Do not hand it the
+plan, so it judges the code against the story and not against the plan's reading of it. It
 answers on a stronger model than yours. Follow its advice, or record why you did not. Record
 each consult in the result's `consults` under the finding's id. The workflow reopens a decline
 that has no consult, and sends it back to you as the next turn.
