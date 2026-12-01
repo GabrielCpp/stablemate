@@ -157,6 +157,7 @@ class Coder(Workflow):
             epic=self._story_epic(),
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
+            review_minutes=self.review_minutes,
             target_env=self.target_env,
             branch=self._branch(),
             base_branch=self.base_branch,

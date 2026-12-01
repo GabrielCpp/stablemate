@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import Any, ClassVar, TypeVar
 
-from pydantic import BaseModel, PositiveInt
+from pydantic import BaseModel, NonNegativeInt, PositiveInt
 from workhorse import worklist as wl
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import AgentTimeout, Await, Continue, Done
@@ -14,14 +14,22 @@ from workhorse_workflows.coder.dev.gates import first_failure
 from workhorse_workflows.coder.dev.report import (
     findings_text,
     plan_arg,
-    rejected_text,
     report_text,
     self_check_text,
     unadvised_text,
-    unconsulted_text,
     walk_text,
 )
 from workhorse_workflows.coder.book_qa.nodes import covered_services
+from workhorse_workflows.coder.dev.reviewing import (
+    closing_failures,
+    file_review,
+    mark_send_back_read,
+    record_send_back,
+    send_back_key,
+    send_back_state,
+)
+from workhorse_workflows.coder.dev.settling import product_work, settle_failures
+from workhorse_workflows.coder.review import Review
 from workhorse_workflows.coder.shared import causes, paths, roles, work
 from workhorse_workflows.coder.shared.backlog import file_follow_up_backlog
 from workhorse_workflows.coder.shared.branches import branch_code_repos
@@ -34,7 +42,7 @@ from workhorse_workflows.coder.shared.conversation import (
     reset_briefs,
     story_chain,
 )
-from workhorse_workflows.coder.shared.counsel import consulted, record_consults
+from workhorse_workflows.coder.shared.counsel import record_consults
 from workhorse_workflows.coder.shared.dev import read_operator_context
 from workhorse_workflows.coder.shared.escalation import context_path, escalation
 from workhorse_workflows.coder.shared.judge import Judge
@@ -47,6 +55,7 @@ from workhorse_workflows.coder.shared.owner import (
     HUMAN_MODES,
     MAX_BLOCKS,
     MAX_LAPS,
+    REVIEW_MINUTES,
     SILENCE_S,
     TURN_MINUTES,
     CUT_CONTINUE_NOTE,
@@ -63,8 +72,6 @@ from workhorse_workflows.coder.shared.resolution import (
 )
 from workhorse_workflows.coder.shared.review import (
     ANSWERS_FILE,
-    resolve_review_context,
-    settle_findings,
 )
 from workhorse_workflows.coder.shared.schemas.dev import (
     OperatorResolution,
@@ -76,6 +83,7 @@ from workhorse_workflows.coder.shared.schemas.dev_story import (
     FollowUp,
     PlanResult,
 )
+from workhorse_workflows.coder.shared.schemas.review import ReviewReport
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 from workhorse_workflows.coder.shared.service_gates import declared_services
 from workhorse_workflows.coder.shared.stack import (
@@ -98,24 +106,15 @@ from workhorse_workflows.coder.shared.story_commit import (
     leftover_text,
 )
 from workhorse_workflows.coder.shared.walk import acceptance_walk
-from workhorse_workflows.kit import find_book_package, find_book_root, find_docs_root
+from workhorse_workflows.kit import find_book_package, find_book_root, find_docs_root, resolve_workspace
 from workhorse_workflows.kit.qa.runner import copy_lease
 from workhorse_workflows.kit.telemetry import counter_labels
 
 
 T = TypeVar("T", bound=BaseModel)
 REVIEW_REFERENCES = {
-    "reviewer_brief": "dev/prompts/dev-reviewer.md",
     "answer_format": "dev/prompts/dev-answer-file.md",
 }
-
-
-def _reports(entries: list[FollowUp]) -> dict[str, str]:
-    """Each follow-up entry by its index, as its title and the reason it gave."""
-    return {
-        str(i): f"{e.title}: {e.reason}" if e.reason else e.title
-        for i, e in enumerate(entries)
-    }
 
 
 class Dev(Resolving):
@@ -126,6 +125,7 @@ class Dev(Resolving):
     operator_mode: str = "auto"
     target_env: str = "local"
     turn_minutes: PositiveInt = TURN_MINUTES
+    review_minutes: NonNegativeInt = REVIEW_MINUTES
     branch: str = ""
     base_branch: str = ""
     work_id: str = ""
@@ -205,6 +205,8 @@ class Dev(Resolving):
         """Open the plan phase, or the review phase when QA has already filed findings against the work item."""
         reset_briefs(self._state_dir, self._work_id)
         if self._sent_back(self._worklist):
+            paths = [entry["path"] for entry in resolve_workspace(self.workspace, self.repo_dir).values()]
+            self.call(record_send_back, str(self._state_dir), send_back_key(self._worklist, self._work_id), paths)
             return Continue(None, self.review, note=self.note, number=self._next_round())
         return Continue(None, self.plan, note=self.note)
 
@@ -289,7 +291,6 @@ class Dev(Resolving):
                         "qa_findings": said.get("qa_findings", ""),
                         "operator_context": said.get("operator_context", ""),
                         "note": said.get("note", ""),
-                        "review_prefix": said.get("review_prefix", ""),
                     },
                     **shared,
                 )
@@ -368,7 +369,22 @@ class Dev(Resolving):
                 return Continue(
                     result, self.build, report=text, laps=laps + 1, blocks=blocks
                 )
-        return Continue(result, self.review, blocks=blocks, number=self._next_round())
+        return Continue(result, self.read_change, blocks=blocks, number=self._next_round())
+
+    def read_change(self, blocks: int = 0, number: int = 1) -> Continue | Await:
+        """Have the review flow read the story's change, and file the findings it confirmed for the dev owner to answer."""
+        self.logger.info("reading the change of %s", self._work_id, extra={"activity": True})
+        report: ReviewReport = self.handoff(
+            Review,
+            story=self.story,
+            epic=self.epic,
+            strict=False,
+            review_minutes=self.review_minutes,
+        )
+        if report.status == "unread":
+            return self._block(report, report.summary, "the review", blocks, phase="review")
+        file_review(self, self._judge(), self._worklist, self._work_id, report, number)
+        return Continue(report, self.review, blocks=blocks, number=number).because("findings filed: answer them")
 
     def review(
         self,
@@ -392,7 +408,6 @@ class Dev(Resolving):
             "operator_context": operator_context,
             "report": report,
             "answers_file": str(Path(self.ctx.spec_dir) / ANSWERS_FILE),
-            "review_prefix": f"{self._work_id}/review-{number}.",
             "findings": findings_text(rest),
             "qa_findings": findings_text(qa),
         }
@@ -417,12 +432,6 @@ class Dev(Resolving):
             )
         self.call(stamp_specs, self.ctx.story_id)
         self._file_follow_ups(result.follow_ups)
-        found = [f.model_dump() for f in result.findings]
-        filed = causes.file_findings(
-            self._judge(), w, self._work_id, "review", number, found, by="review"
-        )
-        if filed:
-            self.logger.info("the review filed %d finding(s) against %s", len(filed), self._work_id)
         record_consults(self._state_dir, self._work_id, result.consults)
         if result.status == "blocked":
             return self._block(result, result.notes, "the review turn", blocks, phase="review")
@@ -440,25 +449,10 @@ class Dev(Resolving):
         return any(it.payload.get("source") == "qa" for it in work.findings_of(w, self._work_id))
 
     def _file_follow_ups(self, follow_ups: list[FollowUp]) -> None:
-        entries = self._product_work(list(follow_ups))
+        entries = product_work(self._judge("low"), self.logger, list(follow_ups))
         if not entries:
             return
         self.call(file_follow_up_backlog, parent=self._work_id, follow_ups=entries)
-
-    def _product_work(self, entries: list[FollowUp]) -> list[FollowUp]:
-        """The entries the judge reads as product work or as a pre-existing defect, the latter filed with that pattern; each other one is logged for the operator with what it is instead."""
-        reports = _reports(entries)
-        outside = causes.not_product(self._judge("low"), reports)
-        kept: list[FollowUp] = []
-        for i, entry in enumerate(entries):
-            kind = outside.get(str(i))
-            if kind is None:
-                kept.append(entry)
-            elif kind == causes.PRE_EXISTING:
-                kept.append(entry.model_copy(update={"pattern": causes.PRE_EXISTING}))
-            else:
-                self.logger.info("[%s] %r is no product work, so it is not filed", kind, reports[str(i)])
-        return kept
 
     def _judge(self, power: str = "medium") -> Judge:
         """The one judge this flow asks: the word rule first, then one reading of what it left."""
@@ -495,11 +489,16 @@ class Dev(Resolving):
                     ]
                 )
                 return self._block(recorded, notes, "the stack builds", blocks, phase="review")
-            failures = self._gate_failures(laps) + self._settle() + self._leftovers()
+            failures = self._gate_failures(laps) + settle_failures(self, self._worklist, self._work_id, self._state_dir) + self._leftovers()
             failures += self._walk_failures()
             if not failures:
                 failures = self._self_check(rechecked)
                 rechecked = rechecked or bool(failures)
+            if not failures:
+                again = self._read_repair(recorded, laps, blocks)
+                if again is not None:
+                    return again
+                failures = closing_failures(self)
         if not failures:
             return Continue(recorded, self.finish)
         text = "\n\n".join(failures)
@@ -516,53 +515,35 @@ class Dev(Resolving):
             rechecked=rechecked,
         )
 
+    def _read_repair(self, recorded: object, laps: int, blocks: int) -> Continue | Await | None:
+        """Once per QA send-back, have the review flow read the repair from the heads recorded before it, and send what it confirms back to the dev owner."""
+        key = send_back_key(self._worklist, self._work_id)
+        held = self.call(send_back_state, str(self._state_dir), key) if key else None
+        if held is None or held.read or not held.bases:
+            return None
+        report: ReviewReport = self.handoff(
+            Review,
+            story=self.story,
+            epic=self.epic,
+            bases=held.bases,
+            strict=False,
+            review_minutes=self.review_minutes,
+        )
+        if report.status == "unread":
+            return self._block(report, report.summary, "the review", blocks, phase="review")
+        self.call(mark_send_back_read, str(self._state_dir), key)
+        if not report.findings and not report.unverified:
+            return None
+        number = self._next_round()
+        file_review(self, self._judge(), self._worklist, self._work_id, report, number)
+        return Continue(recorded, self.review, laps=laps, blocks=blocks, number=number).because("repair findings filed: answer them")
+
     def _gate_failures(self, lap: int) -> list[str]:
         document = self.output(record_plan).document
         self.call(resolve_impl_context, self.ctx.spec_dir, plan=document)
         self._branch_planned(document)
         report = first_failure(self, lap)
         return [] if report is None else [report_text(report)]
-
-    def _settle(self) -> list[str]:
-        w = self._worklist
-        items = work.open_findings(w, self._work_id)
-        ids = [it.id for it in items]
-        if not ids:
-            return []
-        context = self.call(
-            resolve_review_context,
-            self.ctx.spec_dir,
-            workspace=self.workspace,
-            branch=self.branch,
-        )
-        verdict = self.call(
-            settle_findings,
-            self.ctx.story_slug,
-            self.ctx.story_id,
-            filed=ids,
-            repos=context.affected_repo_paths,
-            reuse=[it.id for it in items if it.payload.get("category") == "Reuse"],
-        )
-        work.move(w, verdict.settled, work.SETTLED, kind=work.FINDING, by="settlement")
-        work.move(w, verdict.declined, work.DECLINED, kind=work.FINDING, by="settlement")
-        work.move(w, verdict.open, work.OPEN, kind=work.FINDING, by="settlement")
-        failures: list[str] = []
-        if verdict.open or verdict.errors:
-            reasons = rejected_text(verdict.rejected, verdict.errors)
-            unanswered = [fid for fid in verdict.open if fid not in verdict.rejected]
-            lines = [f"Answers: {len(verdict.open)} finding(s) are still open."]
-            if unanswered:
-                lines.append("No answer settles " + ", ".join(f"`{fid}`" for fid in unanswered) + ".")
-            if reasons:
-                lines.append(reasons)
-            failures.append("\n".join(lines))
-        if self.has_delegate("advisor"):
-            heard = consulted(self._state_dir, self._work_id)
-            unconsulted = [fid for fid in verdict.declined if fid not in heard]
-            if unconsulted:
-                work.move(w, unconsulted, work.OPEN, kind=work.FINDING, by="settlement")
-                failures.append(unconsulted_text(unconsulted))
-        return failures
 
     def _leftovers(self) -> list[str]:
         state = self.call(

@@ -5,8 +5,9 @@ import logging
 from pathlib import Path
 
 from github import GithubException
-from ostler import path as okf_path
+from ostler import Ostler, path as okf_path
 from workhorse._vendor.stablemate_core import books, config as core_config
+from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.branches import (
@@ -55,7 +56,8 @@ def open_run_prs(
     docs_root = find_docs_root(repo_dir)
     repos = resolve_workspace(workspace, repo_dir)
     description = _run_description(docs_root, branch, epic, story_path, story_slug)
-    default_body = _pr_body(stories or [])
+    reviews = _review_lines(docs_root, stories or [])
+    default_body = _pr_body(stories or [], reviews=reviews)
 
     pr_urls: list[str] = []
     outcomes: list[str] = []
@@ -82,7 +84,7 @@ def open_run_prs(
             outcomes.append("pr")
             continue
         title = commits.subject("feat", commits.scope(name), description)
-        body = _pr_body(stories or [], stacked_on=stacked_on) if stacked_on else default_body
+        body = _pr_body(stories or [], stacked_on=stacked_on, reviews=reviews) if stacked_on else default_body
         result, url = _push_and_pr(logger, path, branch, base, title, body, token)
         if result == "skipped":
             outcomes.append("failed")
@@ -185,11 +187,29 @@ def _run_description(root: Path, branch: str, epic: str, story_path: str, story_
     return commits.describe(epic_of_branch(branch))
 
 
-def _pr_body(stories: list[str], *, stacked_on: str = "") -> str:
-    """The PR description: the stories the run delivered, any parent branch it stacks on, and that the PR waits for review."""
+def _review_lines(docs_root: Path, stories: list[str]) -> dict[str, str]:
+    """The top line of each story's `review.json`, for the stories that have one."""
+    facade = Ostler(docs_root)
+    lines: dict[str, str] = {}
+    for story in stories:
+        try:
+            held = stored_review(str(facade.spec_path(story)))
+        except (OSError, ValueError):
+            continue
+        if held:
+            lines[story] = held.summary
+    return lines
+
+
+def _pr_body(stories: list[str], *, stacked_on: str = "", reviews: dict[str, str] | None = None) -> str:
+    """The PR description: the stories the run delivered with their review line, any parent branch it stacks on, and that the PR waits for review."""
     parts = []
     if stories:
-        parts.append("## Stories\n\n" + "\n".join(f"- `{story}`" for story in stories))
+        found = reviews or {}
+        parts.append(
+            "## Stories\n\n"
+            + "\n".join(f"- `{story}`: {found[story]}" if story in found else f"- `{story}`" for story in stories)
+        )
     if stacked_on:
         parts.append(f"Stacked on `{stacked_on}`.")
     parts.append(

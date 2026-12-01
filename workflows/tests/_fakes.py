@@ -2,10 +2,24 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 from workhorse.runner.backends.null import NullBackend
 from workhorse.runner.ladder import AgentRunner
+
+
+class CallLog:
+    """A scripted agent's record of the turns it served, by prompt stem."""
+
+    calls: list[str]
+    args: list[dict[str, Any]]
+
+    def counts(self) -> Counter[str]:
+        return Counter(self.calls)
+
+    def args_for(self, stem: str) -> list[dict[str, Any]]:
+        return [a for s, a in zip(self.calls, self.args, strict=True) if s == stem]
 
 
 class StubRunner(AgentRunner):

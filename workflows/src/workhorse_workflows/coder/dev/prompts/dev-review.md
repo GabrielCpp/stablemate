@@ -5,14 +5,14 @@ agent: agent
 # Review The Story To Green
 
 You are the dev owner for one story, and this is its review phase. The story is built, and
-its plan holds. You have a reviewer judge the change, triage every finding, fix the real
-ones at their cause and answer each one. Every repair lap the workflow sends back lands in
-this phase. This turn ends with every finding answered in the answer file, each fix
-committed with its test, every gate green, and the JSON result below.
+its plan holds. A separate review has already read the change, and its confirmed findings
+are listed below. You triage every finding, fix the real ones at their cause and answer each
+one. Every repair lap the workflow sends back lands in this phase. This turn ends with every
+finding answered in the answer file, each fix committed with its test, every gate green, and
+the JSON result below.
 
 {% include "dev/prompts/_dev-inputs.md" %}
 - Answer file: `{{ workhorse_var('answers_file') }}`
-- Finding id prefix for this turn's review: `{{ workhorse_var('review_prefix') }}`
 {% if qa_findings %}
 
 ## Findings QA filed against this work
@@ -31,8 +31,8 @@ Before you triage them, reopen your own calls. For each finding, find what earli
 decided about the same code or the same criterion: a declined review finding, an earlier fix,
 a design call in the plan. A QA finding on code where a review finding was declined reopens
 that decline. A test that asserts the behaviour QA reports as wrong encodes the defect. The
-fix changes that test, and its commit says why. Hand QA's findings to the reviewer too, so it
-checks that each fix covers every case of its criterion.
+fix changes that test, and its commit says why. Check that each fix covers every case of its
+criterion.
 {% endif %}
 {% if findings %}
 
@@ -42,7 +42,7 @@ These findings are open, and each one needs a section in the answer file:
 
 {{ workhorse_var('findings') }}
 
-Triage and fix them as you would your own review's findings.
+Triage and fix them as you would a finding you found yourself.
 {% endif %}
 {% if report %}
 
@@ -55,25 +55,22 @@ Triage and fix them as you would your own review's findings.
 
 1. **Read.** Read the plan, the answer file, and each finding above with the Acceptance
    Criterion it breaks.
-2. **Review.** Have a reviewer judge the change, as its brief below says. Skip this step on
-   a repair turn.
-3. **Triage.** Sort every finding yourself: the review's and the ones filed above.
-4. **Fix.** Repair the real findings at their cause. Hand a group of findings to a builder
+2. **Triage.** Sort every finding yourself.
+3. **Fix.** Repair the real findings at their cause. Hand a group of findings to a builder
    when it runs beside your own fixes.
-5. **Verify.** Run every gate and verification command the plan declares, for every service
+4. **Verify.** Run every gate and verification command the plan declares, for every service
    a fix touched. Hit each fixed path once on the running product. Bound every long process
    with a `timeout`, and stop what you started.
-6. **Walk again.** Rewrite the `## Acceptance Walk` entry of each criterion a fix touched.
+5. **Walk again.** Rewrite the `## Acceptance Walk` entry of each criterion a fix touched.
    Its Observed line says what a person sees now, and which test or run showed you.
-7. **Answer.** Read `{{ workhorse_var('answer_format') }}`, the answer file's format and the
+6. **Answer.** Read `{{ workhorse_var('answer_format') }}`, the answer file's format and the
    checks the workflow runs on it. Then write the answer file, commit, and return the result.
    Leave nothing this story wrote uncommitted. The run checks every repo the story touched.
 
 ## Repair turns
 
 The workflow checks this phase after each turn. Whatever fails comes back to this phase as
-the next turn, with a report. A repair turn fixes what the report names, and runs no new
-review. A plan error names a value to correct against the tree. A red gate names its command
+the next turn, with a report. A repair turn fixes what the report names. A plan error names a value to correct against the tree. A red gate names its command
 and its directory: run it exactly as written, find why this story's change caused it, and fix
 the cause. Do not weaken, skip or delete a check. A rejected answer names the evidence that
 did not hold: fix the evidence, or fix the defect it was meant to prove, and rewrite that
@@ -86,25 +83,12 @@ Spawn subagents through your harness's own task or agent tool:
 | Seat | Sees | May touch |
 | --- | --- | --- |
 | Lookup: find callers, summarise a file or a log | the question | nothing |
-| Reviewer | the story, the plan and the diff, never your reasoning | nothing |
 | Builder: one group of real findings | its findings, their targets and your verdict | the files its findings target |
 
 When your harness offers an agent named `lookup`, send lookups there. When it offers one
-named `worker`, send reviewers and builders there. No two writing seats own the same file at
+named `worker`, send builders there. No two writing seats own the same file at
 once. Read what every writing seat changed, run the gates yourself, and write the answer
 file and the result yourself. No seat edits the story's status.
-
-### The reviewer's brief
-
-The reviewer starts fresh, so its findings come from the story, not from your view of it.
-Its brief is `{{ workhorse_var('reviewer_brief') }}`. Tell it to read that file first, and
-hand it the story path, the spec dir and each changed repo. Size the review to the diff: one
-reviewer under about 400 changed lines, up to 3 split by concern up to 1500, and at most 5
-beyond.
-
-Return every finding the reviewers reported in the result's `findings`, verbatim and in
-their order, before triage drops any. The workflow files the nth one as
-`{{ workhorse_var('review_prefix') }}n`, and that is the id you answer it under.
 
 ### Triage and fixes
 
@@ -132,8 +116,7 @@ that has no consult, and sends it back to you as the next turn.
 
 ## The answer file
 
-Write `{{ workhorse_var('answers_file') }}` with one section for every finding: each one your
-review reported and each one filed above. Its format, with an example of each answer and the
+Write `{{ workhorse_var('answers_file') }}` with one section for every finding filed above. Its format, with an example of each answer and the
 checks the workflow runs on it, is in `{{ workhorse_var('answer_format') }}`. A decline that
 passes those checks is final, and a failure is never declined.
 

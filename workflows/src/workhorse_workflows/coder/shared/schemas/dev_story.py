@@ -8,7 +8,6 @@ from workhorse.pyflow import dry_run
 
 from workhorse_workflows.coder.shared.schemas._base import CoderResult
 from workhorse_workflows.coder.shared.schemas.dev import PlanFields
-from workhorse_workflows.coder.shared.schemas.review import ReviewFinding
 
 
 class FollowUp(CoderResult):
@@ -144,14 +143,6 @@ class DevResult(PlanFields):
         "register, where no lane works it. Give each entry the repository, area and pattern it sits in. "
         "Leave it empty when you are working a follow-up yourself: a follow-up files none "
         "of its own.",
-    )
-    findings: list[ReviewFinding] = Field(
-        default=[],
-        description="Every finding your reviewer reported this turn, verbatim and in its "
-        "order, before triage drops any. The run files the nth one under the review prefix "
-        "plus n, and the answer file answers it under that id. A finding filed before this "
-        "turn is answered in the answer file and never listed here. Empty on a turn that ran "
-        "no review.",
     )
     consults: list[Consult] = Field(
         default=[],

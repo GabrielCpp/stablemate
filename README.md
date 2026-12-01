@@ -32,7 +32,7 @@ workhorse-loop-runner run --dry-run     # the install check; needs no agent CLI
 | You write in CLAUDE.md | What the agent does | What `workhorse-coder` does |
 | --- | --- | --- |
 | "Keep the linter clean and the tests green" | Says done with a red check | Reworks the pull request until its CI checks pass |
-| "Get it reviewed" | Reviews its own work in the same context | A separate turn reviews the diff, and the story loops back until every finding is settled |
+| "Get it reviewed" | Reviews its own work in the same context | The review flow reads the story's change in fresh sessions, the developer settles each confirmed finding, and a fresh closing turn marks each repair before the PR line reports the result |
 | "Make sure it works" | Trusts the tests it wrote | QA drives the running app against the feature's docs, with the code out of the room |
 | "Ask me if unsure" | Guesses | Parks on a question and waits for your answer |
 | "Keep going overnight" | Stops at the usage limit | Sleeps until the reset and resumes from its checkpoint |

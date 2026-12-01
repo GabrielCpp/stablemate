@@ -132,6 +132,25 @@ def ambient() -> dict[str, str]:
 
 
 @pytest.fixture
+def code_repos(
+    tmp_path: Path,
+    git: Callable[..., subprocess.CompletedProcess],
+    write: Callable[[Path, str], Path],
+) -> dict[str, Path]:
+    """Two initialised code repos, `api` and `web`, each on `main` with one commit."""
+    repos: dict[str, Path] = {}
+    for name in ("api", "web"):
+        path = tmp_path / "ws" / name
+        path.mkdir(parents=True)
+        git(path, "init", "-q", "-b", "main")
+        write(path / "README.md", f"# {name}\n")
+        git(path, "add", "-A")
+        git(path, "commit", "-qm", "Initial commit")
+        repos[name] = path
+    return repos
+
+
+@pytest.fixture
 def name_workspace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ambient: dict[str, str]
 ) -> Callable[[dict[str, Path]], None]:

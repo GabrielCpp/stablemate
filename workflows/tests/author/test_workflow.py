@@ -13,7 +13,7 @@ from unittest.mock import patch
 import pytest
 from _books import write_book
 from _epics import epic_dir, epics_root, story_dir, write_epic_prose
-from _fakes import StubRunner
+from _fakes import CallLog, StubRunner
 from _milestones import milestone_folder, write_milestone
 from _pm import amendment, answer, verdict
 from ostler import Ostler, crud, ids
@@ -238,7 +238,7 @@ def _write_story_doc(
     path.write_text(f"{front}\n---\n\n{body}", encoding="utf-8")
 
 
-class _Agent:
+class _Agent(CallLog):
     """A scripted stand-in for every one of the workflow's agent turns."""
 
     def __init__(
@@ -291,12 +291,6 @@ class _Agent:
             return "(scripted) blocked", {"status": "blocked", "notes": "which order?"}
         handler = getattr(self, f"_{stem.replace('-', '_')}")
         return f"(scripted) {node.prompt}", handler(data, self.counts()[stem])
-
-    def counts(self) -> Counter[str]:
-        return Counter(self.calls)
-
-    def args_for(self, stem: str) -> list[dict[str, Any]]:
-        return [a for s, a in zip(self.calls, self.args, strict=True) if s == stem]
 
 
     def _split_epics(self, data: dict[str, Any], nth: int) -> dict[str, Any]:

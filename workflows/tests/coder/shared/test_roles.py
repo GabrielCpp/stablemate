@@ -18,10 +18,13 @@ PROMPT_DIRS = sorted(CODER.glob("*/prompts"))
 MECHANICS = {
     "dev-answer-file",
     "dev-follow-up",
-    "dev-reviewer",
     "fix-merge",
     "judge",
     "resolve-operator",
+    "review-close",
+    "review-obligations",
+    "review-read",
+    "review-verify",
 }
 
 

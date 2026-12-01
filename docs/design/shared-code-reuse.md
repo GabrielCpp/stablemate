@@ -562,9 +562,9 @@ The token window stays the trigger, and Enclosing unit gives it the function's n
   item that filed the finding carries the category (`coder/shared/work.py:230`). The flow
   passes the open Reuse ids to the settle step, which picks the check per id. Open lookup 2
   resolved.
-- The reviewer's Reuse lens (`dev-reviewer.md:24`): **Reshape**. It searches the tree for
+- The reviewer's Reuse lens (the review brief): **Reshape**. It searches the tree for
   the helper the diff repeats. It still reports only lines the diff touched
-  (`dev-reviewer.md:15`).
+  (the review brief).
 
 Open lookup 4 resolved by logs 7 and 11. Open lookup 6 resolved by log 8.
 

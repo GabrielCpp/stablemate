@@ -391,7 +391,6 @@ workflow that sends them (R8). They are not a concept of this design.
 
 - Procedure: **Reshape** (revised, R8). New prompt files beside the phase briefs in
   `coder/dev/prompts/`:
-  - `dev-reviewer.md`: the reviewer's brief, the lenses and what counts as a finding.
   - `dev-answer-file.md`: the answer file's format, an example of each answer, and the
     checks the workflow runs on it. Triage itself stays in the review brief, because the
     owner applies it on every lap.

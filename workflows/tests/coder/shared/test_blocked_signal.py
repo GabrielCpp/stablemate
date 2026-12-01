@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import pathlib
 
 from workhorse_workflows.coder.shared.schemas._base import (
     BLOCKED_STATUSES,
@@ -11,8 +10,7 @@ from workhorse_workflows.coder.shared.schemas._base import (
 )
 from workhorse_workflows.coder.shared.schemas.qa import QaFinding, QaOwnerResult
 from workhorse_workflows.kit.schema import schema_block
-from workhorse_workflows.coder.shared.schemas.review import ReviewFinding
-from workhorse_workflows.coder.shared.schemas.dev_story import DevResult
+from workhorse_workflows.coder.shared.schemas.review import ReviewFinding, ReviewReport
 
 
 class _Stated(CoderResult):
@@ -90,11 +88,11 @@ def test_the_narrowed_finding_lists_still_answer_actionable() -> None:
     assert [f.target for f in verdict.actionable] == ["web/src/todo.ts:40"]
 
 
-def test_the_dev_owner_parses_loose_review_findings() -> None:
+def test_the_review_report_parses_loose_findings() -> None:
     """A finding with no target or repair parses, and nothing can act on it."""
-    result = DevResult.model_validate(
+    result = ReviewReport.model_validate(
         {
-            "status": "ready",
+            "status": "findings",
             "findings": [
                 {"target": "api/db.go:20", "issue": "n+1", "repair": "batch the query",
                  "category": "Bug", "severity": "high"},
@@ -106,11 +104,11 @@ def test_the_dev_owner_parses_loose_review_findings() -> None:
     assert [f.repair for f in result.actionable] == ["batch the query"]
 
 
-def test_the_review_shape_the_dev_prompt_emits_is_actionable() -> None:
-    """The finding the prompt asks for, parsed by the model that receives it."""
-    result = DevResult.model_validate(
+def test_the_finding_shape_the_review_reports_is_actionable() -> None:
+    """The finding the review reports, parsed by the model that receives it."""
+    result = ReviewReport.model_validate(
         {
-            "status": "ready",
+            "status": "findings",
             "findings": [
                 {
                     "target": "api-service/internal/link/store.go:118",
@@ -134,14 +132,9 @@ def test_the_review_shape_the_dev_prompt_emits_is_actionable() -> None:
     assert [f.score for f in result.findings] == [92, 84]
 
 
-def test_the_dev_result_partial_asks_for_the_finding_keys_the_model_reads() -> None:
-    """The other half of the pairing: read the prompt, not a copy of it."""
-    prompt = (
-        pathlib.Path(__file__).resolve().parents[3]
-        / "src/workhorse_workflows/coder/dev/prompts/_dev-result.md"
-    ).read_text()
-    assert "{{ result_schema }}" in prompt
-    body = schema_block(DevResult)
+def test_the_review_report_asks_for_the_finding_keys_the_model_reads() -> None:
+    """The report's schema names every key a finding is read by, and none a finding no longer carries."""
+    body = schema_block(ReviewReport)
     for key in ("target", "issue", "repair", "category", "score"):
         assert f'"{key}"' in body, key
     finding = json.dumps(ReviewFinding.model_json_schema())

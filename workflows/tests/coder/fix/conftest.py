@@ -32,22 +32,10 @@ def docs(repo: Path, artifacts: Path) -> Path:
 
 @pytest.fixture
 def workspace(
-    tmp_path: Path,
     docs: Path,
-    git: Callable[..., subprocess.CompletedProcess],
-    write: Callable[[Path, str], Path],
+    code_repos: dict[str, Path],
     name_workspace: Callable[[dict[str, Path]], None],
 ) -> dict[str, Path]:
     """Two real code repos and the named workspace that lists them, outside the docs tree."""
-    root = tmp_path / "ws"
-    repos: dict[str, Path] = {}
-    for name in ("api", "web"):
-        path = root / name
-        path.mkdir(parents=True)
-        git(path, "init", "-q", "-b", "main")
-        write(path / "README.md", f"# {name}\n")
-        git(path, "add", "-A")
-        git(path, "commit", "-qm", "Initial commit")
-        repos[name] = path
-    name_workspace(repos)
-    return repos
+    name_workspace(code_repos)
+    return code_repos

@@ -7,10 +7,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from ostler import Ostler, crud
-from ostler.model import load
+from ostler import Ostler
 from workhorse.pyflow import WorkflowFailed
 
+from coder.minted import minted_story
 from workhorse_workflows import coder
 from workhorse_workflows.coder.shared.provenance import changed_files
 from workhorse_workflows.coder.shared.story import prepare_story, sync_story_fixtures
@@ -20,23 +20,7 @@ LOGGER = logging.getLogger("test")
 
 def _minted_book(tmp_path: Path) -> tuple[Ostler, str]:
     """A crud-built book with one story, returning its minted id."""
-    (tmp_path / "agents.yml").write_text("repo:\n  id_prefix: X\n", encoding="utf-8")
-    crud.create_epic(load(tmp_path), "e", "E")
-    crud.create_story(load(tmp_path), "e", "01-foo", "Foo")
-    graph = load(tmp_path)
-    found = graph.story_by_slug("01-foo")
-    assert found is not None
-    story_md = tmp_path / found[1].path
-    body = story_md.read_text(encoding="utf-8")
-    for heading, text in (
-        ("Context", "Users need a thing."),
-        ("Acceptance Criteria", "- the thing exists"),
-        ("Non-Functional Acceptance Criteria", "- the thing is fast"),
-        ("Technical Notes", "- the thing is a function"),
-    ):
-        body = body.replace(f"## {heading}\n\n", f"## {heading}\n\n{text}\n\n", 1)
-    story_md.write_text(body, encoding="utf-8")
-    return Ostler(tmp_path), found[1].eid
+    return Ostler(tmp_path), minted_story(tmp_path, tmp_path)
 
 
 def test_prepare_story_resolves_a_slug_to_the_minted_id(tmp_path: Path) -> None:

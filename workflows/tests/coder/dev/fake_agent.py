@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections import Counter
 from collections.abc import Callable
@@ -83,7 +84,19 @@ class FakeAgent:
         session: Callable[[int], str] | None = None,
         cut: tuple[str, ...] = (),
         silent: tuple[str, ...] = (),
+        marks: tuple[tuple[str, ...], ...] = (),
+        read_fails: bool = False,
+        close_fails: int = 0,
+        unverified: bool = False,
+        clean: bool = False,
     ) -> None:
+        self.clean = clean
+        self.close_fails = close_fails
+        self.unverified = unverified
+        self.marks = list(marks)
+        self.read_fails = read_fails
+        self.reviews: list[str] = []
+        self.review_args: list[dict[str, Any]] = []
         self.cut = list(cut)
         self.silent = set(silent)
         self.nodes: list[Any] = []
@@ -113,6 +126,15 @@ class FakeAgent:
     def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
         stem = Path(node.prompt).stem
         data = ctx.as_dict()
+        if stem.startswith("review-"):
+            self.reviews.append(stem)
+            self.review_args.append(data)
+            if self.read_fails and stem == "review-read":
+                raise BackendInvocationError("the reader went quiet")
+            if stem == "review-close" and Counter(self.reviews)[stem] <= self.close_fails:
+                raise BackendInvocationError("the closing reader went quiet")
+            handler = getattr(self, f"_{stem.replace('-', '_')}")
+            return f"(scripted) {node.prompt}", handler(data, Counter(self.reviews)[stem])
         self.calls.append(stem)
         self.args.append(data)
         self.powers.append((stem, node.power))
@@ -141,6 +163,57 @@ class FakeAgent:
     def args_for(self, stem: str) -> list[dict[str, Any]]:
         return [a for s, a in zip(self.calls, self.args, strict=True) if s == stem]
 
+    def review_counts(self) -> Counter[str]:
+        """How many turns each review prompt ran."""
+        return Counter(self.reviews)
+
+    def review_args_for(self, stem: str) -> list[dict[str, Any]]:
+        """The arguments of each turn of one review prompt."""
+        return [a for s, a in zip(self.reviews, self.review_args, strict=True) if s == stem]
+
+    def _review_read(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
+        """The review's reading: the candidates of `FINDINGS` on its first turn."""
+        found = [
+            {**f, "target": f["target"].replace("api/", f"{self.repo}/", 1)}
+            for f in FINDINGS
+        ]
+        if self.unverified:
+            found.append({**found[0], "target": f"{self.repo}/links.go:9", "issue": "a third claim nobody checked"})
+        return {"status": "read", "candidates": found if nth == 1 and not self.clean else []}
+
+    def _review_verify(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
+        """The review's verdicts: every candidate confirmed."""
+        shown = data["candidates"][:2] if self.unverified else data["candidates"]
+        return {
+            "status": "verified",
+            "verdicts": [
+                {
+                    "number": number,
+                    "outcome": "confirmed",
+                    "evidence": f"{c['target']} reads as the candidate says",
+                    "target": c["target"],
+                    "issue": c["issue"],
+                    "repair": c["repair"],
+                    "category": c["category"],
+                }
+                for number, c in enumerate(shown, 1)
+            ],
+        }
+
+    def _review_close(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
+        """The closing reading: the next tuple of `marks` gives each finding's outcome, `closed` where it runs out."""
+        given = self.marks.pop(0) if self.marks else ()
+        return {
+            "marks": [
+                {
+                    "id": f["id"],
+                    "outcome": given[i] if i < len(given) else "closed",
+                    "evidence": f"{f['target']} was read",
+                }
+                for i, f in enumerate(data["findings"])
+            ]
+        }
+
     def _dev_plan(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
         """The plan phase: ready, or blocked while `blocked` counts it down."""
         if self.blocked_in == "plan" and nth <= self.blocked:
@@ -152,6 +225,7 @@ class FakeAgent:
         if self.blocked_in == "build" and nth <= self.blocked:
             return {"status": "blocked", "notes": BLOCK_NOTE}
         advice = "keep it" if nth >= self.advise_from else ""
+        (self.workspace[self.repo] / "links.go").write_text("package links\n\n// draft\n", encoding="utf-8")
         return {
             "status": "ready",
             "notes": "built",
@@ -166,11 +240,7 @@ class FakeAgent:
         phase = str(data["phase"])
         handler = getattr(self, f"_dev_{phase}")
         spec = Path(str(data["spec_dir"]))
-        carried = {
-            **data,
-            "answers_file": str(spec / ANSWERS_FILE),
-            "review_prefix": self.prefix,
-        }
+        carried = {**data, "answers_file": str(spec / ANSWERS_FILE)}
         return handler(carried, self.counts()[f"dev-{phase}"] + nth)
 
     def _dev_review(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
@@ -235,7 +305,7 @@ class FakeAgent:
             (repo / "scratch.go").write_text("package links\n", encoding="utf-8")
         first = not self.prefix
         if first:
-            self.prefix = str(data["review_prefix"])
+            self.prefix = self._prefix_of(data)
         if nth > self.unanswered:
             sha = git_head(repo)
             Path(str(data["answers_file"])).write_text(
@@ -247,7 +317,7 @@ class FakeAgent:
                 "Reason: coincidence: the story's technical notes keep the validator free of new imports; the url package parses another grammar.\n"
                 + "".join(
                     f"\n## {item}: fixed\n- commit: {sha}\n- path: {self.repo}/links.go\n- test: {TEST_NAME}\n"
-                    for item in self.also_fixed
+                    for item in [*self.also_fixed, *self._later_rounds(data)]
                 ),
                 encoding="utf-8",
             )
@@ -258,12 +328,6 @@ class FakeAgent:
             "services": [
                 {**API_SERVICE, "repo": self.repo, "plan_file": f"plan-{self.repo}.md"}
             ],
-            "findings": [
-                {**f, "target": f["target"].replace("api/", f"{self.repo}/", 1)}
-                for f in FINDINGS
-            ]
-            if first
-            else [],
             "follow_ups": list(self.follow_ups) if first else [],
             "consults": [
                 {
@@ -276,6 +340,19 @@ class FakeAgent:
             else [],
         }
 
+    def _later_rounds(self, data: dict[str, Any]) -> list[str]:
+        """The review findings the turn is shown from a round after the first one this fake answered."""
+        ids = re.findall(r"^### (\S+)", str(data.get("findings", "")), re.MULTILINE)
+        return [i for i in ids if "/review-" in i and not i.startswith(self.prefix)]
+
+    def _prefix_of(self, data: dict[str, Any]) -> str:
+        """The id prefix the review filed its findings under, read from the findings the turn is shown."""
+        ids = re.findall(r"^### (\S+)", str(data.get("findings", "")), re.MULTILINE)
+        found = [i for i in ids if "/review-" in i]
+        if found:
+            return found[0].rsplit(".", 1)[0] + "."
+        return f"{data['story_slug']}/review-1."
+
     def _judge(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
         """The judge's ruling: each scope subject its title names in `outside`, the rest at its default."""
         if data["kind"] == "scope":
@@ -286,6 +363,15 @@ class FakeAgent:
                     for rid, text in subjects.items()
                     for title, kind in self.outside.items()
                     if text.startswith(f"{title}:")
+                }
+            }
+        if data["kind"] == "cause":
+            reports: dict[str, str] = json.loads(str(data["subjects"]))
+            known: dict[str, str] = json.loads(str(data["context"]))
+            return {
+                "answers": {
+                    rid: next((cid for cid, said in known.items() if said == text), "new")
+                    for rid, text in reports.items()
                 }
             }
         return {"answers": {}}

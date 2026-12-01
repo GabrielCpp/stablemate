@@ -65,8 +65,8 @@ def test_a_clean_pass_settles_the_fix_and_records_the_decline(
     assert git(docs, "status", "--porcelain").stdout == "", git(docs, "status", "--porcelain").stdout
 
     (first,) = agent.args_for("dev-review")
-    assert str(first["review_prefix"]).endswith("/review-1."), first
-    assert first["review_prefix"] == f"{STORY}/review-1.", first
+    assert "review_prefix" not in first, first
+    assert f"{STORY}/review-1.1" in str(first["findings"]), first
     assert first["report"] == "", first
     assert first["operator_context"] == "", first
     assert first["story_services"] == ["api", "web"], first
@@ -296,7 +296,7 @@ def test_a_finding_qa_filed_in_the_parent_run_reaches_the_dev_turn(
         "score": 80,
     }
     work.file(work.worklist(parent), work.finding_items(STORY, "qa", 1, [qa]), by="qa")
-    agent = FakeAgent(workspace, also_fixed=(f"{STORY}/qa-1.1",))
+    agent = FakeAgent(workspace, also_fixed=(f"{STORY}/qa-1.1",), clean=True)
     dev = Dev(story=STORY, epic=EPIC, worklist_dir=str(parent))
 
     result = drive_flow(dev, env(), agent)
@@ -752,7 +752,7 @@ def drive_advised(
     """`drive_flow` on a CLI that takes subagents and a profile that names an advisor."""
     advisor = Delegate("advisor", "big", None, "second opinion", "answer one question", True)
     monkeypatch.setattr(
-        "workhorse.pyflow.engine.resolve_delegates_for", lambda *a, **k: (advisor,)
+        "workhorse.pyflow.agent_cli.resolve_delegates_for", lambda *a, **k: (advisor,)
     )
 
     def _drive(flow: Dev, run_env: RunEnv, agent: Any) -> Any:
@@ -1004,7 +1004,7 @@ def test_a_rebrief_renders_the_full_rules_and_rewrites_the_brief_on_disk(
     assert brief.read_text(encoding="utf-8") == text
 
 
-def test_the_first_review_turn_writes_the_reviewer_files_beside_its_brief(
+def test_the_first_review_turn_writes_the_answer_format_beside_its_brief(
     docs: Path,
     workspace: dict[str, Path],
     env: Callable[..., RunEnv],
@@ -1016,15 +1016,14 @@ def test_the_first_review_turn_writes_the_reviewer_files_beside_its_brief(
 
     (review,) = agent.args_for("dev-review")
     folder = Path(str(review["brief_path"])).parent
-    reviewer = folder / "dev-reviewer.md"
     answer = folder / "dev-answer-file.md"
-    assert reviewer.is_file(), sorted(folder.iterdir())
+    assert not (folder / "dev-reviewer.md").exists(), sorted(folder.iterdir())
     assert answer.is_file(), sorted(folder.iterdir())
-    assert review["reviewer_brief"] == str(reviewer), review
+    assert "reviewer_brief" not in review, review
     assert review["answer_format"] == str(answer), review
     text = Path(str(review["brief_path"])).read_text(encoding="utf-8")
-    assert str(reviewer) in text, text
     assert str(answer) in text, text
+    assert "Reviewer" not in text, text
 
 
 def test_a_build_turn_cut_twice_at_its_deadline_parks_and_resumes_on_the_same_session(

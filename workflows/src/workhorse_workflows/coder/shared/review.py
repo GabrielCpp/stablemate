@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 from pathlib import Path
 
@@ -20,6 +21,22 @@ from workhorse_workflows.kit import commit_paths, find_docs_root, poll_run_inbox
 ANSWERS_FILE = "review-answers.md"
 NOT_A_DEFECT = "not a defect"
 COINCIDENCE = "coincidence:"
+_ANSWER_HEADING = re.compile(r"^##\s+`?([^`:\s]+)`?:")
+
+
+def answer_sections(text: str) -> dict[str, str]:
+    """Each section of an answer file by the finding id its `## <id>: <disposition>` heading names."""
+    sections: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    for line in text.splitlines():
+        heading = _ANSWER_HEADING.match(line)
+        if heading:
+            current = sections.setdefault(heading.group(1), [])
+        elif line.startswith("## "):
+            current = None
+        if current is not None:
+            current.append(line)
+    return {fid: "\n".join(lines).strip() for fid, lines in sections.items()}
 
 
 @blueprint.node
@@ -223,6 +240,7 @@ def check_feedback(logger: logging.Logger, run_dir: str = "") -> Feedback:
 
 __all__ = [
     "ANSWERS_FILE",
+    "answer_sections",
     "check_feedback",
     "coincidence_gap",
     "decline_gap",

@@ -11,6 +11,7 @@ from workhorse_workflows.coder.genesis import Genesis
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.main import Coder
 from workhorse_workflows.coder.qa import Qa
+from workhorse_workflows.coder.review import Review, ReviewClosing
 from workhorse_workflows.coder.shared.blueprint import blueprint
 
 workflow = (
@@ -24,6 +25,8 @@ workflow = (
         book_qa=BookQa,
         fix=Fix,
         fix_ci=FixCi,
+        review=Review,
+        review_closing=ReviewClosing,
     )
 )
 main = console_script(workflow.entry_point(Coder))
