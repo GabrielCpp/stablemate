@@ -72,7 +72,13 @@ def _items_run(items: tuple[str, ...], retry: bool = False) -> None:
 
 @contextmanager
 def _seeded(
-    *, ok: int = 5, failed: int = 6, items: tuple[str, ...] = ("alpha", "beta"), running: float = 0.0, retry: bool = False
+    *,
+    ok: int = 5,
+    failed: int = 6,
+    items: tuple[str, ...] = ("alpha", "beta"),
+    running: float = 0.0,
+    retry: bool = False,
+    where: dict | None = None,
 ) -> Iterator[None]:
     from groom import norms, state, store
     from groom.models import WorkflowState
@@ -85,7 +91,13 @@ def _seeded(
         current_node="build", activity="building", run_id=RUN, state=WorkflowState.RUNNING, native=True,
     )
     if running:
-        _ingest_aged(RUN, "build", {"workhorse.node.active": 1.0, "workhorse.node.elapsed_s": running}, age=30.0)
+        _ingest_aged(
+            RUN,
+            "build",
+            {"workhorse.node.active": 1.0, "workhorse.node.elapsed_s": running},
+            age=30.0,
+            attrs=where,
+        )
     try:
         yield
     finally:
@@ -316,6 +328,32 @@ def test_the_work_item_view_exists_only_for_a_run_with_items_and_marks_the_open_
             _view(page, "By flow").click()
             flow = page.get_by_role("table", name="Time and cost per flow")
             expect(flow.get_by_role("row", name=re.compile(r"Collapse builder")).first).to_contain_text("$10.20")
+        finally:
+            page.close()
+
+
+def test_the_running_step_sits_open_under_the_state_it_runs_in():
+    from playwright.sync_api import expect
+
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    with _seeded(running=30.0, where={"state": "work"}):
+        page = _open(live)
+        try:
+            _pick_run(page, RUN)
+            _view(page, "By flow").click()
+            flow = page.get_by_role("table", name="Time and cost per flow")
+            expect(flow.locator("tr.cur")).to_have_count(1)
+            names = [
+                row[0].lstrip("▾▸") for row in _rows(page, "Time and cost per flow")
+            ]
+            at = next(
+                i
+                for i, name in enumerate(names)
+                if name.startswith("build") and "running" in name.lower()
+            )
+            assert names[max(0, at - 2) : at] == ["builder", "work"], names
+            assert not _scan(page)
         finally:
             page.close()
 

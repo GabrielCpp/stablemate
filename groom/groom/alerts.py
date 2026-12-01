@@ -181,6 +181,14 @@ def _activity(attrs: dict[str, Any]) -> str:
     return str(attrs.get("activity") or attrs.get("wf.activity") or "")
 
 
+def _place(run: RunTelemetry, node: str, attrs: dict[str, Any] | None = None) -> None:
+    """Where the run is now: the open step, and the flow and state it runs in."""
+    attrs = attrs or {}
+    run.current_node = node
+    run.current_flow = str(attrs.get("flow") or "")
+    run.current_state = str(attrs.get("state") or "")
+
+
 def _accept_session(run: RunTelemetry, record: dict[str, Any]) -> bool:
     """Replace session-local observations on resume; ignore delayed older exports."""
     generation = record.get("resume_generation")
@@ -192,7 +200,7 @@ def _accept_session(run: RunTelemetry, record: dict[str, Any]) -> bool:
     if run.last_session is not None and int(generation) <= int(run.last_session[1]):
         return False
     run.last_session = session
-    run.current_node = ""
+    _place(run, "")
     run.activity = ""
     run.node_elapsed_s = 0.0
     run.turn_active = None
@@ -398,7 +406,7 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
                 if node:
                     if run.current_node != node:
                         run.fired.discard("STUCK")
-                    run.current_node = node
+                    _place(run, node, attrs)
                 if hb_wait := str(attrs.get("wait_kind") or ""):
                     _apply_wait(run, hb_wait, attrs, alerts)
                 elif run_id not in batch_has_active_wait:
@@ -412,9 +420,9 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
             if value >= 1:
                 if run.current_node != node:
                     run.fired.discard("STUCK")
-                run.current_node = node
+                _place(run, node, attrs)
             elif run.current_node == node:
-                run.current_node = ""
+                _place(run, "")
                 run.node_elapsed_s = 0.0
                 run.fired.discard("STUCK")
         elif name == "workhorse.node.elapsed_s":

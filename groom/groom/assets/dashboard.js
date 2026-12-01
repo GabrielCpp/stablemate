@@ -1054,11 +1054,23 @@ function moneyShare(row, data) {
   return reports && row.cost_usd !== null ? fmtPercent(row.cost_usd, data.cost.usd) : "—";
 }
 
-function FlowRows({ rows, depth, path, open, toggle, data, sort }) {
+function holdsRunning(row, depth, running) {
+  if (!running || !(running.flow || running.state)) return false;
+  if (depth === 0) return running.flow ? row.kind === "flow" && row.name === running.flow : row.kind === "workflow";
+  return depth === 1 && Boolean(running.state) && row.kind === "state" && row.children.length > 0 && row.name === running.state;
+}
+
+function runningLabel(running, depth) {
+  return [depth < 1 ? running.flow : "", depth < 2 ? running.state : "", running.node].filter(Boolean).join(" › ");
+}
+
+function FlowRows({ rows, depth, path, open, toggle, data, sort, running, cells }) {
   return sortRows(rows, sort, data.cost.reports_cost).map((row) => {
     const key = flowKey(path, row);
-    const has = row.children.length > 0;
-    const expanded = open.has(key);
+    const holds = holdsRunning(row, depth, running);
+    const has = row.children.length > 0 || holds;
+    const expanded = open.has(key) !== (depth === 0 || holds);
+    const deeper = holds && row.children.some((child) => holdsRunning(child, depth + 1, running));
     return html`<tr key=${key} class=${row.kind}>
         <td style=${"padding-left:" + (8 + depth * 14) + "px"}>
           ${has
@@ -1075,18 +1087,21 @@ function FlowRows({ rows, depth, path, open, toggle, data, sort }) {
         <td>${moneyShare(row, data)}</td>
         <td>${row.retries}</td>
       </tr>
+      ${holds && expanded && !deeper
+        ? html`<${RunningRow} key=${key + "/running"} running=${running} depth=${depth + 1} before=${cells.before} after=${cells.after} />`
+        : null}
       ${has && expanded
-        ? html`<${FlowRows} key=${key + "/rows"} rows=${row.children} depth=${depth + 1} path=${key} open=${open} toggle=${toggle} data=${data} sort=${sort} />`
+        ? html`<${FlowRows} key=${key + "/rows"} rows=${row.children} depth=${depth + 1} path=${key} open=${open} toggle=${toggle} data=${data} sort=${sort} running=${holds ? running : null} cells=${cells} />`
         : null}`;
   });
 }
 
-function RunningRow({ running, before, after }) {
+function RunningRow({ running, before, after, depth = 0 }) {
   const mark = runningMark(running);
   const seconds = running.wait_kind ? running.wait_elapsed_s : running.elapsed_s;
   const blanks = (count) => Array.from({ length: count }, (_, i) => html`<td key=${i}><span class="none">—</span></td>`);
   return html`<tr class="flow cur">
-    <td><span class="ch" aria-hidden="true"></span>${running.node} <span class=${"chip " + mark.cls}>${mark.lead} <${Elapsed} since=${running.since_ts} seconds=${seconds} /></span></td>
+    <td style=${"padding-left:" + (8 + depth * 14) + "px"}><span class="ch" aria-hidden="true"></span>${runningLabel(running, depth)} <span class=${"chip " + mark.cls}>${mark.lead} <${Elapsed} since=${running.since_ts} seconds=${seconds} /></span></td>
     ${blanks(before)}
     <td><${Elapsed} since=${running.since_ts} seconds=${seconds} /></td>
     ${blanks(after)}
@@ -1117,6 +1132,7 @@ function BreakdownHead({ view, sort, hasItems, finished }) {
 
 function FlowTree({ data, running, finished, sort, open, toggle, head }) {
   const reports = data.cost.reports_cost;
+  const cells = { before: 1, after: finished ? 4 : 0 };
   return html`<section>
     ${head}
     <table class="tt" aria-label="Time and cost per flow">
@@ -1132,8 +1148,10 @@ function FlowTree({ data, running, finished, sort, open, toggle, head }) {
           : null}
       </tr></thead>
       <tbody>
-        ${running ? html`<${RunningRow} running=${running} before=${1} after=${finished ? 4 : 0} />` : null}
-        <${FlowRows} rows=${data.flows} depth=${0} path="" open=${open} toggle=${toggle} data=${data} sort=${sort} />
+        ${running && !data.flows.some((row) => holdsRunning(row, 0, running))
+          ? html`<${RunningRow} running=${running} before=${cells.before} after=${cells.after} />`
+          : null}
+        <${FlowRows} rows=${data.flows} depth=${0} path="" open=${open} toggle=${toggle} data=${data} sort=${sort} running=${running} cells=${cells} />
       </tbody>
     </table>
   </section>`;
@@ -1249,7 +1267,7 @@ function ItemTable({ data, running }) {
 
 function Breakdown({ data, running, finished }) {
   const { breakdown } = useStore();
-  const [open, setOpen] = useState(() => new Set(data.flows.map((row) => flowKey("", row))));
+  const [open, setOpen] = useState(() => new Set());
   const toggle = (key) => {
     const next = new Set(open);
     if (next.has(key)) next.delete(key);

@@ -1640,6 +1640,47 @@ def test_node_active_gauge_tracks_where_the_run_is_and_clears_on_completion():
         assert state.RUNS["run-1"].current_node == ""
 
 
+def test_the_open_step_keeps_the_flow_and_state_it_runs_in_until_it_closes():
+    where = {"flow": "qa", "state": "start"}
+    with _TelemetryEnv():
+        for name, value, now in (
+            ("workhorse.node.active", 1, 1000.0),
+            ("workhorse.run.heartbeat", 1, 1001.0),
+        ):
+            alerts.ingest_metrics(
+                otlp.parse_metrics(
+                    metrics_request(
+                        name,
+                        value=value,
+                        node="ensure_stack",
+                        gauge=name.endswith("active"),
+                        attrs=where,
+                    )
+                ),
+                now=now,
+            )
+            run = state.RUNS["run-1"]
+            assert (run.current_flow, run.current_state, run.current_node) == (
+                "qa",
+                "start",
+                "ensure_stack",
+            )
+        alerts.ingest_metrics(
+            otlp.parse_metrics(
+                metrics_request(
+                    "workhorse.node.active",
+                    value=0,
+                    node="ensure_stack",
+                    gauge=True,
+                    attrs=where,
+                )
+            ),
+            now=1002.0,
+        )
+        run = state.RUNS["run-1"]
+        assert (run.current_flow, run.current_state, run.current_node) == ("", "", "")
+
+
 def test_a_stale_zero_does_not_blank_the_node_now_running():
     """Gauges re-export their last value, so a 0 for an already-superseded node can arrive after the next node has opened."""
     with _TelemetryEnv():

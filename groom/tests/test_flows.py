@@ -556,6 +556,24 @@ def test_a_state_step_adds_its_time_to_its_flow_and_node_rows_with_no_cost() -> 
     assert nodes["check"]["time_s"] == 25
 
 
+def test_an_infra_step_beside_other_steps_gets_its_own_row_under_its_state() -> None:
+    infra = {"workhorse.span_kind": "infra"}
+    rows = build_flows(
+        [
+            _span("f1", "qa", attrs={"workhorse.depth": 0}, seconds=400),
+            _state("s1", "start", parent="f1", depth=1),
+            _span("n1", "prepare_story", parent="s1", seconds=5),
+            _span("i1", "ensure_stack", parent="s1", attrs=infra, seconds=300),
+        ]
+    )
+    start = _by_name(_by_name(rows)["qa"]["children"])["start"]
+    assert {child["name"]: child["time_s"] for child in start["children"]} == {
+        "ensure_stack": 300,
+        "prepare_story": 5,
+    }
+    assert rows[0]["time_s"] == 305
+
+
 def test_a_state_step_inside_a_container_node_is_counted_once() -> None:
     from groom.flows import node_breakdown
 

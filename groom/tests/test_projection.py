@@ -586,9 +586,30 @@ def test_running_node_names_the_node_and_its_wait():
     wf = _wf()
     tel = _tel(current_node="await_operator", node_elapsed_s=30.0, wait_kind="operator", wait_elapsed_s=125.0)
     assert projection.running_node(wf, tel, now=1000.0) == {
-        "node": "await_operator", "elapsed_s": 30.0, "wait_kind": "operator", "wait_elapsed_s": 125.0,
-        "since_ts": 875.0, "node_since_ts": 970.0,
+        "node": "await_operator",
+        "flow": "",
+        "state": "",
+        "elapsed_s": 30.0,
+        "wait_kind": "operator",
+        "wait_elapsed_s": 125.0,
+        "since_ts": 875.0,
+        "node_since_ts": 970.0,
     }
+
+
+def test_running_node_names_the_flow_and_state_its_step_runs_in():
+    tel = _tel(
+        current_node="ensure_stack",
+        current_flow="qa",
+        current_state="start",
+        node_elapsed_s=5.0,
+    )
+    running = projection.running_node(_wf(), tel, now=1000.0)
+    assert (running["flow"], running["state"], running["node"]) == (
+        "qa",
+        "start",
+        "ensure_stack",
+    )
 
 
 def test_running_node_is_none_when_the_run_finished_or_names_no_node():

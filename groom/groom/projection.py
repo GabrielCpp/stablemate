@@ -824,6 +824,8 @@ def running_node(
     )
     return {
         "node": node,
+        "flow": tel.current_flow if tel else "",
+        "state": tel.current_state if tel else "",
         "elapsed_s": elapsed,
         "wait_kind": wait_kind,
         "wait_elapsed_s": wait_elapsed,

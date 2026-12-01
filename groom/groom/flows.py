@@ -212,7 +212,11 @@ def build_flows(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
             flow, state = place(span)
             target = (state.nodes if state is not None else flow.direct)[span["node"]]
             target.turns.append(span)
-        elif (_is_node(span) and span["span_id"] not in containers) or span["span_id"] in bare:
+        elif (
+            (_is_node(span) and span["span_id"] not in containers)
+            or span["span_id"] in bare
+            or (_is_infra(span) and span["parent_id"] not in bare)
+        ):
             flow, state = place(span)
             target = (state.nodes if state is not None else flow.direct)[span["node"]]
             target.span_ids.add(span["span_id"])

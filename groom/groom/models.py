@@ -108,6 +108,8 @@ class RunTelemetry:
     last_heartbeat_ts: float = 0.0
     last_beat_ts: float = 0.0
     current_node: str = ""
+    current_flow: str = ""
+    current_state: str = ""
     node_elapsed_s: float = 0.0
     turn_idle_s: float = 0.0
     turn_active: bool | None = None
