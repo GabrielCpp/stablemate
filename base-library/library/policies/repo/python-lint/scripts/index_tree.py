@@ -94,7 +94,7 @@ def judge(name: str, command: Command, pathspecs: list[str]) -> int:
         print(f"{name} is not installed, so the commit's Python cannot be checked.", file=sys.stderr)
         return 1
     with tempfile.TemporaryDirectory(prefix=f"index-{name}-") as tmp:
-        scratch = Path(tmp)
+        scratch = Path(tmp).resolve()
         export_index(root, scratch)
         ran = subprocess.run([*tool, *command(root, scratch, paths)], cwd=scratch, capture_output=True, check=False)
     if ran.returncode == 0:

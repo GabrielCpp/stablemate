@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -220,3 +221,36 @@ def test_the_search_paths_the_repository_configures_stay_ahead_of_the_member_roo
     assert (tmp_path / "pyrightconfig.json").read_text(encoding="utf-8") == (
         '{"extraPaths": ["tools/harness", "lib"], "extends": "pyproject.toml"}'
     )
+
+
+def test_a_test_importing_its_sibling_passes_when_the_temp_dir_is_a_symlink(
+    tmp_path: Path,
+) -> None:
+    root = make_git_repo(tmp_path / "acme")
+    stage(
+        root,
+        "pyproject.toml",
+        '[project]\nname = "acme"\nversion = "0"\n\n[[tool.basedpyright.executionEnvironments]]\nroot = "tests"\n',
+    )
+    stage(root, "tests/_fakes.py", "def fake() -> int:\n    return 1\n")
+    stage(root, "tests/test_one.py", "from _fakes import fake\n\ntotal: int = fake()\n")
+    stage(root, "lib/helper.py", "def help() -> int:\n    return 1\n")
+    site = _site_packages(root)
+    _ = (site / "_editable_impl_lib.pth").write_text(f"{root}/lib\n", encoding="utf-8")
+    (root / ".venv/bin").mkdir()
+    (root / ".venv/bin/python").symlink_to(sys.executable)
+    real = tmp_path / "real-tmp"
+    real.mkdir()
+    linked = tmp_path / "linked-tmp"
+    linked.symlink_to(real)
+
+    ran = subprocess.run(
+        [sys.executable, str(SCRIPTS / "check_basedpyright.py")],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "TMPDIR": str(linked)},
+    )
+
+    assert ran.returncode == 0, ran.stderr
