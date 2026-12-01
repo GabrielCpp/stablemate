@@ -158,6 +158,8 @@ def canonical(shape: Shape | None, value: Any, *, app: bool, ids: Identities | N
                 got = getattr(value, held)
             out[name] = None if got is None else canonical(spec.shape, got, app=app, ids=ids, where=f"{where}.{name}")
         return out
+    if isinstance(shape, Map) and isinstance(value, Mapping):
+        return {key: canonical(shape.of, item, app=app, ids=ids, where=f"{where}{{{key}}}") for key, item in value.items()}
     if isinstance(shape, Bytes):
         return value[:len(shape.starts)]
     if isinstance(value, (date, datetime)):

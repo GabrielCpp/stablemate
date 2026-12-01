@@ -10,7 +10,7 @@ from typing import Any, Iterator
 
 import pytest
 
-from ostler.book import Answer, BookError, Client, Endpoint, Field, Id, Int, List, Object, Str
+from ostler.book import Answer, BookError, Client, Endpoint, Field, Id, Int, List, Map, Object, Str
 from ostler.book.http import Identities, _prepared, canonical, real_id
 from ostler.book.outcome import Refusal
 
@@ -80,6 +80,14 @@ def test_an_id_the_app_gave_as_the_models_own_is_not_rewritten():
 def test_a_keyword_field_of_a_record_is_read_off_its_underscored_attribute():
     app = canonical(TRIP, {"from": "Oslo", "to": "Rome"}, app=True, ids=None, where="Trip")
     model = canonical(TRIP, Trip(from_="Oslo", to="Rome"), app=False, ids=None, where="Trip")
+    assert app == model
+
+
+
+def test_each_value_of_a_map_is_read_off_the_models_view_like_a_record():
+    fields = Map(TRIP)
+    app = canonical(fields, {"leg": {"from": "Oslo", "to": "Rome"}}, app=True, ids=None, where="Legs")
+    model = canonical(fields, {"leg": Trip(from_="Oslo", to="Rome")}, app=False, ids=None, where="Legs")
     assert app == model
 
 
