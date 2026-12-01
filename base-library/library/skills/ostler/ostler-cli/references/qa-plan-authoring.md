@@ -192,7 +192,10 @@ remember to ask for, made the default.
   `qa.step`, `### 1) <the step's label>`, with what the tester does in plain words and a
   `Verdict:` line that says what makes the step pass. Close with a `## Setup` section for the
   targets, the credentials by name and the health checks. Write no table. `ostler qa validate`
-  refuses a `qa-plan.md` whose step headings are not the plan's step labels.
+  refuses a `qa-plan.md` whose step headings are not the plan's step labels. The report prints
+  each step's sentences and verdict rule over what ran in it, and warns when the rule promises
+  a check and none ran inside the step. So call each check inside the `with qa.step` block it
+  judges, and write `Verdict: no check.` with the reason on a step that only arranges or tidies.
 - **`input_file` paths must exist and stay out of `qa/`**, which the runner deletes and
   recreates each run.
 
