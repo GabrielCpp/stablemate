@@ -74,11 +74,10 @@ and an Observed line.
 
 ## 4. Review
 
-Dispatch a reviewer with none of this session's context. It runs the coder-review command
-on `<base branch> $ARGUMENTS` and returns its findings. Do not hand it your view of the
-change.
+Run `workhorse-coder run review --params '{"base":"<base branch>","story":"$ARGUMENTS"}'`
+and read the report it prints. Do not hand the review your view of the change.
 
-**Done when** the reviewer returned its findings.
+**Done when** you have read the report.
 
 ## 5. Triage and fix
 
