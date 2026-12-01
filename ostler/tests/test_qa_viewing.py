@@ -103,6 +103,28 @@ def test_a_password_and_a_secret_never_reach_the_caption_or_the_trail(page: Any,
     assert "tok-SECRET-9" not in page.evaluate(f"{_HOST}.dataset.note")
 
 
+def test_a_key_pressed_on_a_password_field_is_named(page: Any, viewing: Any, acts: list[str]) -> None:
+    page.get_by_label("Password").press("Enter")
+
+    assert acts == ['Press "Enter" on field "Password"']
+
+
+def test_emptying_a_field_reads_as_clearing_it(page: Any, viewing: Any, acts: list[str]) -> None:
+    page.get_by_label("City").fill("")
+
+    assert acts == ['Clear field "City"']
+
+
+def test_the_caption_moves_to_the_top_when_the_marked_element_sits_at_the_bottom(page: Any, viewing: Any) -> None:
+    page.set_content('<button style="position: fixed; bottom: 4px; left: 40%">Save</button><p><label>City <input></label></p>')
+    seen: list[str] = []
+
+    viewing.act(page.get_by_role("button", name="Save"), "Click", None, lambda: seen.append(page.evaluate(f"{_HOST}.dataset.bar")))
+    viewing.act(page.get_by_label("City"), "Click", None, lambda: seen.append(page.evaluate(f"{_HOST}.dataset.bar")))
+
+    assert seen == ["top", "bottom"]
+
+
 def test_the_caption_is_no_part_of_the_page_a_check_reads_or_a_screenshot_shows(page: Any, viewing: Any) -> None:
     plain = page.screenshot()
     viewing.show_step("fill the contact form")

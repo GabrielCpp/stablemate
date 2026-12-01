@@ -188,7 +188,8 @@ The harness writes one for every `qa.http` request (`http`), every `qa.tool(...)
 (`command`, with the exit code in the summary and stdout and stderr in `got`), every
 `qa.grpc` call (`grpc`) and, on a recorded browser target, every page act (`page`). An act
 carries no verdict. Credential headers and declared secrets are redacted before the record
-is stored. A `sent` or `got` over 2000 characters is cut short on the record and kept whole
+is stored. So is the text of a JSON field whose name holds `password`, `secret`, `token`,
+`api key` or `credential`, in a request and in its answer. A `sent` or `got` over 2000 characters is cut short on the record and kept whole
 in `qa/steps/<scenario>-act-<n>-<side>.txt`, named by `sent_file` or `got_file`.
 
 **`daemon_stop`**
@@ -770,7 +771,8 @@ the one `qa` output meant to be committed with the story, and it links the artif
 
 While a browser target is recorded, the harness draws on the page for the person who
 watches the video. A caption at the bottom names the running step, `Step 2: fill the form`,
-and the act under it, `Type "Springfield" into field "City"`. Before each click, fill, key
+and the act under it, `Type "Springfield" into field "City"`. The caption moves to the top
+when the framed element sits at the bottom of the window. Emptying a field reads `Clear`. Before each click, fill, key
 press, choice or upload, the element is scrolled to the middle of its scroll container and
 framed. The harness holds about 0.7 seconds before the act and 0.4 after, so one act takes
 about a second of video. A typed password shows as dots and a declared secret as

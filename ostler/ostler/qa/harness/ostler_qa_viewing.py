@@ -90,7 +90,7 @@ OVERLAY_JS = """
     mark(el, verb, value, stepText) {
       attach();
       el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
-      const secret = el.tagName === 'INPUT' && el.type === 'password';
+      const secret = el.tagName === 'INPUT' && el.type === 'password' && verb.startsWith('Type');
       const shown = value === null ? '' : (secret ? '"••••••"' : `"${value}"`);
       const text = `${verb.replace('{value}', shown).replace(/\\s+/g, ' ').trim()} ${named(el)}`;
       const rect = el.getBoundingClientRect();
@@ -99,6 +99,10 @@ OVERLAY_JS = """
       box.style.width = `${rect.width + 10}px`;
       box.style.height = `${rect.height + 10}px`;
       box.style.display = 'block';
+      const low = rect.bottom > window.innerHeight - 110;
+      bar.style.top = low ? '14px' : 'auto';
+      bar.style.bottom = low ? 'auto' : '14px';
+      host.dataset.bar = low ? 'top' : 'bottom';
       host.dataset.marked = 'yes';
       this.caption(stepText, text);
       return text;
@@ -178,6 +182,8 @@ class Viewing:
 
     def act(self, locator: Any, verb: str, value: str | None, run: Callable[[], Any]) -> Any:
         """Show the element, hold, act, hold, and write down what was done."""
+        if value == "" and verb.startswith("Type"):
+            verb, value = "Clear", None
         self._busy = True
         try:
             described = self._mark(locator, verb, value)
