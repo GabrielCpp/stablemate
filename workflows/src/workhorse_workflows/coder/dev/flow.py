@@ -325,13 +325,7 @@ class Dev(Resolving):
 
     def _branch_planned(self, plan: dict[str, Any] | None) -> None:
         if self.branch:
-            self.call(
-                branch_code_repos,
-                self.ctx.spec_dir,
-                self.branch,
-                plan=plan,
-                base_branch=self.base_branch,
-            )
+            self.call(branch_code_repos, self.ctx.spec_dir, self.branch, plan=plan, base_branch=self.base_branch)
 
     def build(
         self,
