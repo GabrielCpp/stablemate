@@ -605,11 +605,8 @@ def test_running_node_names_the_flow_and_state_its_step_runs_in():
         node_elapsed_s=5.0,
     )
     running = projection.running_node(_wf(), tel, now=1000.0)
-    assert (running["flow"], running["state"], running["node"]) == (
-        "qa",
-        "start",
-        "ensure_stack",
-    )
+    assert running is not None
+    assert (running["flow"], running["state"], running["node"]) == ("qa", "start", "ensure_stack")
 
 
 def test_running_node_is_none_when_the_run_finished_or_names_no_node():
