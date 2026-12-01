@@ -9,6 +9,7 @@ from typing import Any
 
 from ostler.qa.session import QA_DIRNAME, QaSession, RUN_LOG, ScratchLabelError, scratch_dirname
 from ostler.qa.plan import load_plan, resolve_spec_dir, validate_v2
+from ostler.qa.runbook import runbook_problems
 from ostler.qa.report import ReportError, build_report, video_clock, write_report
 from ostler.qa.frames import FramesError, extract_frames
 from ostler.qa.v2 import run_plan as run_v2_plan
@@ -24,7 +25,6 @@ __all__ = ["DaemonSpec", "QaOutcome", "cmd_assert", "cmd_report", "cmd_replay", 
 def _raise_keyboard_interrupt(signum: int, frame: Any) -> None:
     """SIGTERM's default action kills the process immediately, bypassing any `finally` block — unlike SIGINT, which Python turns into a catchable `KeyboardInterrupt`."""
     raise KeyboardInterrupt
-
 
 
 DaemonSpec = tuple[str, Sequence[str], str | Mapping[str, Any] | None]
@@ -348,6 +348,8 @@ def cmd_validate(
     document, problems = load_plan(resolved_plan, resolved_spec, root)
     if document is not None and not problems:
         problems = validate_v2(document)
+    if not problems:
+        problems = runbook_problems(resolved_spec, resolved_plan.read_text(encoding="utf-8"))
     if problems:
         msg = "Plan validation failed:\n" + "\n".join(f"  - {p}" for p in problems)
         return QaOutcome(
@@ -357,8 +359,6 @@ def cmd_validate(
             status="invalid",
         )
     return QaOutcome(ok=True, message="Plan is valid.", data={})
-
-
 
 
 def cmd_run(
