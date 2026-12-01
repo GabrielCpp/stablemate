@@ -1084,6 +1084,18 @@ def test_run_heartbeat_tick_reports_the_open_node_and_its_age():
     assert value >= 0.0
 
 
+def test_run_heartbeat_names_the_flow_and_state_the_open_step_runs_in():
+    t, _, meter, _ = _telemetry()
+    t.record_event(_event("qa", 7, "enter", flow="Qa"))
+    t.state_start("start", 1)
+    t.record_event(_event("ensure_stack", 1, "enter", span_kind="infra"))
+    t._beat_once()
+    where = {"node": "ensure_stack", "flow": "qa", "state": "start"}
+    assert meter.instruments["workhorse.run.heartbeat"].records == [("add", 1, where)]
+    assert meter.instruments["workhorse.node.active"].records[-1] == ("set", 1, where)
+    assert meter.instruments["workhorse.node.elapsed_s"].records[-1][2] == where
+
+
 def test_run_heartbeat_beats_between_nodes_with_an_empty_stack():
     """Liveness is a property of the process, not of any node — a run must stay provably alive in the gap between two node visits."""
     t, _, meter, _ = _telemetry()
@@ -1148,7 +1160,7 @@ def test_exported_node_active_leaves_no_stale_series_after_label_change_or_unwin
             for p in metric.gauge.data_points
             if p.as_int >= 1
         ]
-        assert active == [({"node": "review", "activity": "waiting"}, 1)]
+        assert active == [({"node": "review", "activity": "waiting", "state": "qa"}, 1)]
         telemetry.wait_end(token)
     finally:
         telemetry.end_run("terminal")

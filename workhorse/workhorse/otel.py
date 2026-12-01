@@ -825,6 +825,15 @@ class _Telemetry(Telemetry):
                 attrs[key] = value
         return attrs
 
+    def _open_node_attrs(self, node_id: str) -> dict[str, str]:
+        """The live attributes of the innermost open visit, with the flow and state it runs in when it has them."""
+        attrs = self._live_attrs(node_id)
+        if self._stack and self._stack[-1][0][1] == node_id:
+            for key, value in self._placement(skip_leaf=True).items():
+                if value and value != node_id:
+                    attrs[key.removeprefix("workhorse.")] = value
+        return attrs
+
     @_failsoft(None)
     def _beat_once(self) -> None:
         """Repeat active state so a collector can join after the opening edge."""
@@ -832,7 +841,7 @@ class _Telemetry(Telemetry):
             top = self._stack[-1] if self._stack else None
             wait = next(reversed(self._wait_live.values()), None)
             node = top[0][1] if top else ""
-            attrs = self._live_attrs(node)
+            attrs = self._open_node_attrs(node)
             beat_attrs = dict(attrs)
             if wait is not None:
                 for key in ("wait_kind", "wait_id", "gate_path", "gate_question"):
@@ -1376,7 +1385,7 @@ class _Telemetry(Telemetry):
 
     def _set_node_active(self, node_id: str, value: int) -> None:
         if value:
-            self._activate_node(self._live_attrs(node_id))
+            self._activate_node(self._open_node_attrs(node_id))
         else:
             self._deactivate_node(node_id)
 
