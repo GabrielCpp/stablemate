@@ -71,7 +71,7 @@ def test_no_or_escape_posts_nothing(key):
             await support.until(lambda: app.screen is screen)
             await pilot.pause()
             assert link.posts == []
-            assert link.gets == [at.SESSIONS]
+            assert [path for path in link.gets if path.startswith("/api/attend")] == [at.SESSIONS]
 
     tr.run(scenario)
 

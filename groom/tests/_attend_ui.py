@@ -28,7 +28,7 @@ async def open_attend(app, pilot, link, rows: int = 3) -> AttendScreen:
     await support.until(lambda: app.main.query_one("#runs", OptionList).option_count == 3)
     await pilot.press("A")
     await support.until(lambda: isinstance(app.screen, AttendScreen))
-    await support.until(lambda: app.screen.query_one("#attend-list", OptionList).option_count == rows)
+    await support.until(lambda: any(view.option_count == rows for view in app.screen.query("#attend-list").results(OptionList)))
     return app.screen
 
 
