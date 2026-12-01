@@ -157,7 +157,15 @@ with [[ostler-book]] and read with `ostler search`, `ostler book explain` and `o
 `ostler search` ranks one full-text index of the service books, the company, team and product pages,
 the artifacts `docs/` folder and the planning records. A term may be a label in any of the book's
 languages, a source file or a part of its path, or several words in any order. A hit holding every
-word ranks above one holding a few. `--kind question` finds an open question, `--service` keeps one
+word ranks above one holding a few.
+
+Say what you are looking for in three to six words, quoted, and name the kind when you know it:
+`ostler search 'edit project name' --kind endpoint`. One bare word matches too many entries, and the
+one you want lands below the ten hits a search prints. A search that prints nothing is run again with
+another word for the same thing. A search that prints ten hits has more below them, so add a word or
+a `--kind` before you conclude the book says nothing.
+
+`--kind question` finds an open question, `--service` keeps one
 book's elements, and `--root books,pages,docs` names the roots to read. Without `--root` it reads
 every root but epics, milestones, specs and the register. `ostler book search` is the same search over
 `books,pages`.
