@@ -191,7 +191,9 @@ Verdict: pass when the list shows the new contact. Fail on an error banner.
 - Under each step, say what the tester does and what they look at, in the words of someone
   using the product. Name a screen, a button, a request or a command by what it is for. Keep
   selectors, environment variable names and coverage ids out.
-- Each step ends on a `Verdict:` line that says what makes it pass.
+- Each step ends on a `Verdict:` line that says what makes it pass. A step that only arranges
+  or tidies writes `Verdict: no check.` and the reason. The report warns on any other step
+  with no check inside its `qa.step` block.
 - A bypass the scenario must not take goes in the step it would skip, as one sentence.
 - Write no table anywhere in the file. A coverage inventory is a list.
 
