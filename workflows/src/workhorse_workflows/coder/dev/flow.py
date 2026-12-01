@@ -533,6 +533,7 @@ class Dev(Resolving):
             resolve_review_context,
             self.ctx.spec_dir,
             workspace=self.workspace,
+            branch=self.branch,
         )
         verdict = self.call(
             settle_findings,

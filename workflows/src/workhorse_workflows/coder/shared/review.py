@@ -10,6 +10,7 @@ from workhorse.pyflow import WorkflowFailed
 from ostler.edit import SETTLEMENT_FILE
 from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder.shared.branches import book_worktree
 from workhorse_workflows.coder.shared.provenance import changed_files
 from workhorse_workflows.coder.shared.schemas.dev_story import Settlement
 from workhorse_workflows.coder.shared.schemas.review import Feedback, ReviewContext
@@ -28,16 +29,18 @@ def resolve_review_context(
     repo: str = "",
     repo_dir: str = "",
     workspace: str = "",
+    branch: str = "",
 ) -> ReviewContext:
-    """Where the review turns run, and which code repos they may read."""
+    """Where the review turns run, and which repos they may read: the plan's code repos and the run branch's book worktree."""
     root = find_docs_root(repo_dir)
     plan_ctx = load_plan_context(root, spec_dir, logger)
     repos = resolve_workspace(workspace, repo_dir)
     names = [repo] if (not plan_ctx and repo) else get_affected_repos(plan_ctx, repos)
-    return ReviewContext(
-        docs_repo_path=str(root),
-        affected_repo_paths=[repos[name]["path"] for name in names if name in repos],
-    )
+    paths = [repos[name]["path"] for name in names if name in repos]
+    book = book_worktree(branch) if branch else None
+    if book is not None and str(book) not in paths:
+        paths.append(str(book))
+    return ReviewContext(docs_repo_path=str(root), affected_repo_paths=paths)
 
 
 def _git(cwd: str, *args: str) -> bool:
