@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -84,6 +85,53 @@ def test_porter_stemming_finds_parallel(repo: Path):
     write(notes(repo) / "area/p.md", _concept("p", "Speed", "uses parallelism widely"))
     hits = _search(repo, "parallel")
     assert any(h["path"] == "docs/notes/area/p.md" for h in hits)
+
+
+def _element(name: str, body: str) -> textrows.Row:
+    return textrows.Row(root=textrows.BOOKS, type="action", node=f"shop:{name}", path=f"shop:{name}", anchor="",
+                        heading="", title=name, slug=name, body=body, source="book:shop")
+
+
+def test_a_word_inside_a_camel_case_name_finds_the_element():
+    rows = [_element("RefundOrder", "gives the money back"), _element("CancelSubscription", "ends the plan"),
+            _element("HTTPGateway", "carries each call")]
+    assert [h["title"] for h in textindex.search_rows(rows, "order")] == ["RefundOrder"]
+    assert [h["title"] for h in textindex.search_rows(rows, "subscription")] == ["CancelSubscription"]
+    assert [h["title"] for h in textindex.search_rows(rows, "gateway")] == ["HTTPGateway"]
+    assert [h["title"] for h in textindex.search_rows(rows, "refund order")] == ["RefundOrder"]
+
+
+def test_a_name_word_outranks_a_body_mention():
+    rows = [_element("Checkout", "the order is placed and the order is paid"), _element("RefundOrder", "gives the money back")]
+    assert [h["title"] for h in textindex.search_rows(rows, "order")] == ["RefundOrder", "Checkout"]
+
+
+def test_a_camel_case_title_of_a_page_is_found_by_its_words(repo: Path):
+    write(notes(repo) / "area/n.md", _concept("n", "ZebraLedger", "counts the stripes"))
+    assert [h["path"] for h in _search(repo, "ledger")] == ["docs/notes/area/n.md"]
+
+
+_SECTIONS_BEFORE_NAME_WORDS = """
+DROP TABLE sections;
+CREATE VIRTUAL TABLE sections USING fts5(
+    root UNINDEXED, type UNINDEXED, node UNINDEXED, path UNINDEXED, anchor UNINDEXED,
+    heading, title, slug, body, source UNINDEXED, context UNINDEXED, tokenize='porter unicode61');
+"""
+
+
+def test_a_store_built_before_name_words_is_rebuilt(repo: Path, index_home: Path):
+    write(notes(repo) / "area/n.md", _concept("n", "ZebraLedger", "counts the stripes"))
+    store = index.IndexStore(repo, directory=index_home)
+    first = _refresh(repo, store)
+    conn = sqlite3.connect(next((index_home / "textindex").glob("*.sqlite")))
+    conn.executescript(_SECTIONS_BEFORE_NAME_WORDS)
+    conn.close()
+    assert _refresh(repo, store).indexed == first.files
+    ti = textindex.TextIndex.open(store, load(repo))
+    try:
+        assert [h["path"] for h in ti.search("ledger")] == ["docs/notes/area/n.md"]
+    finally:
+        ti.close()
 
 
 def test_refresh_is_incremental(repo: Path, index_home: Path):

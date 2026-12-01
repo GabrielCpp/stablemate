@@ -21,14 +21,16 @@ CREATE TABLE IF NOT EXISTS files(
     mtime_ns INTEGER NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS sections USING fts5(
     root UNINDEXED, type UNINDEXED, node UNINDEXED, path UNINDEXED, anchor UNINDEXED,
-    heading, title, slug, body, source UNINDEXED, context UNINDEXED, tokenize='porter unicode61');
+    heading, title, slug, body, source UNINDEXED, context UNINDEXED, words, tokenize='porter unicode61');
 """
 
 _TERM_RE = re.compile(r"\w+")
+_NAME_RE = re.compile(r"[^\W_]+")
+_HUMP_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 _SEARCH_SQL = """
 SELECT root, type, node, path, anchor, heading, title,
-       bm25(sections, 0, 0, 0, 0, 0, 3.0, 10.0, 5.0, 1.0, 0, 0) AS rank,
+       bm25(sections, 0, 0, 0, 0, 0, 3.0, 10.0, 5.0, 1.0, 0, 0, 10.0) AS rank,
        snippet(sections, 8, '[', ']', '…', 24) AS snippet, context
 FROM sections WHERE sections MATCH ?{where}
 ORDER BY rank
@@ -57,6 +59,17 @@ class RefreshReport:
             "removed": self.removed,
             "dir": self.dir,
         }
+
+
+def name_words(*names: str) -> str:
+    """The words inside each CamelCase name, which the tokenizer reads as one word: `RefundOrder` gives `Refund Order`."""
+    words: dict[str, None] = {}
+    for name in names:
+        for token in _NAME_RE.findall(name):
+            parts = _HUMP_RE.split(token)
+            if len(parts) > 1:
+                words.update(dict.fromkeys(parts))
+    return " ".join(words)
 
 
 def _match_expression(q: str, joiner: str = " OR ") -> str:
@@ -106,7 +119,7 @@ class TextIndex:
             where = ":memory:"
         columns = {row[1] for row in conn.execute("PRAGMA table_info(files)")}
         fts = {row[1] for row in conn.execute("PRAGMA table_info(sections)")}
-        if (columns and "root" not in columns) or (fts and "context" not in fts):
+        if (columns and "root" not in columns) or (fts and "words" not in fts):
             conn.executescript("DROP TABLE files; DROP TABLE sections; DROP TABLE meta;")
         conn.executescript(_SCHEMA)
         epoch = f"{_ROW_FORMAT}:{store.epoch}" if store is not None else _ROW_FORMAT
@@ -165,10 +178,10 @@ class TextIndex:
 
     def insert(self, rows: list[Row]) -> None:
         self._conn.executemany(
-            "INSERT INTO sections(root, type, node, path, anchor, heading, title, slug, body, source, context)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            ((row.root, row.type, row.node, row.path, row.anchor,
-              row.heading, row.title, row.slug, row.body, row.source, row.context) for row in rows),
+            "INSERT INTO sections(root, type, node, path, anchor, heading, title, slug, body, source, context, words)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ((row.root, row.type, row.node, row.path, row.anchor, row.heading, row.title, row.slug, row.body,
+              row.source, row.context, name_words(row.heading, row.title, row.slug)) for row in rows),
         )
 
     def _replace(self, source: str, root: str, sha: str, stamp: tuple[int, int], rows: list[Row]) -> None:

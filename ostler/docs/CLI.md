@@ -75,7 +75,8 @@ ostler path milestone <slug> | path notes <slug> | path design <slug>
 `search` ranks rows with BM25 across one index: a row per markdown section of every document root,
 of the company, team and product pages (`pages`) and of the artifacts `docs/` folder (`docs`), and a
 row per element of every service book (`books`). Hits that hold every term come first, then hits
-that hold some, with prefix and stemming matches. `--root` takes one root or a comma list, such as
+that hold some, with prefix and stemming matches. A word inside a CamelCase name, heading or slug
+matches too, so `order` finds `RefundOrder`. `--root` takes one root or a comma list, such as
 `books,pages`, and `--root all` reads every root. Without `--root` or `--type`, the search leaves out
 epics, milestones, specs and the register. `--kind` keeps one book element kind, or `company`, `team`
 or `product` for a page. `--service` keeps the elements of one book beside every other root. A book
