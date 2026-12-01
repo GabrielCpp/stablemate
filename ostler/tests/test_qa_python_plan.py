@@ -327,11 +327,11 @@ def item_is_emitted(qa: Qa) -> None:
     """Two steps, one check in each, and a third check outside any step."""
     with qa.step("read the emitted item"):
         payload = json.load((qa.root / "out.json").open(encoding="utf-8"))
-        qa.check("the item was read", True, actual=True, expected=True, covers=["{obligation}"])
+        qa.check("the item was read", True, actual=bool(1), expected=True, covers=["{obligation}"])
     with qa.step("compare it to the request"):
         qa.check("the item is the one requested", qa.field(payload, "item.id") == "abc",
                  actual=qa.field(payload, "item.id"), expected="abc", covers=["{obligation}"])
-    qa.check("tidy-up", True, actual="ok", expected="ok", covers=["{obligation}"])
+    qa.check("tidy-up", True, actual=str("ok"), expected="ok", covers=["{obligation}"])
 '''
 
 

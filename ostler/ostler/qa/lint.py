@@ -139,6 +139,14 @@ class PlanLintVisitor(ast.NodeVisitor):
                 f"evidence in `qa.artifact(...)`"
             )
             return
+        if isinstance(node.func, ast.Attribute) and node.func.attr in _CHECK_METHODS:
+            for keyword in node.keywords:
+                if keyword.arg == "actual" and isinstance(keyword.value, ast.Constant) and keyword.value.value is not None:
+                    self.problems.append(
+                        f"line {node.lineno}: `actual={keyword.value.value!r}` is typed into the plan, so the "
+                        f"report would show it as observed whatever the product did; pass the value read "
+                        f"from the product, or a callable that reads it (`actual=lambda: locator.inner_text()`)"
+                    )
         if isinstance(node.func, ast.Name) and node.func.id not in ALLOWED_BUILTIN_CALLS:
             if node.func.id in _DANGEROUS_BUILTINS:
                 self.problems.append(
@@ -154,6 +162,9 @@ _FILESYSTEM_METHODS = frozenset({
     "unlink", "rmdir", "mkdir", "touch", "chmod", "lchmod",
     "symlink_to", "hardlink_to", "iterdir", "glob", "rglob", "walk",
 })
+
+
+_CHECK_METHODS = frozenset({"check", "require", "eventually", "require_eventually"})
 
 
 _SETTLE_METHODS = frozenset({

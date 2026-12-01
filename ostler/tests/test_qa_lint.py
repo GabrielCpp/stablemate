@@ -256,3 +256,13 @@ def test_list_indexing_and_slicing_outside_an_assertion_stay_allowed() -> None:
 
 def test_indexing_something_the_plan_already_shaped_is_left_alone() -> None:
     assert lint_source(INDEX_PLAN, filename="qa_plan.py") == []
+
+
+def test_an_observed_value_typed_into_the_plan_is_refused() -> None:
+    typed = 'def s(qa):\n    qa.require_eventually("the form shows", lambda: qa.by_label("Name").count() == 1, actual="absent", expected="present")\n'
+    read = 'def s(qa):\n    qa.check("the form shows", qa.by_label("Name").count() == 1, actual=qa.by_label("Name").count(), expected=1)\n'
+
+    [problem] = lint_source(typed)
+
+    assert "line 2: `actual='absent'` is typed into the plan" in problem
+    assert lint_source(read) == []

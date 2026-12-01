@@ -17,7 +17,7 @@ api = target("api")
 
 def _sign_in(qa: Qa) -> None:
     with qa.step("sign in as the clerk"):
-        qa.check("signed in", True, actual="ok", expected="ok", covers=["ac:1"])
+        qa.check("signed in", True, actual=str("ok"), expected="ok", covers=["ac:1"])
 
 
 @scenario(target=api, mechanism="live", covers=["ac:1"])
@@ -25,7 +25,7 @@ def the_clerk_saves_a_contact(qa: Qa) -> None:
     """A clerk saves a contact."""
     _sign_in(qa)
     with qa.step("save the contact"):
-        qa.check("the contact is stored", True, actual="ok", expected="ok", covers=["ac:1"])
+        qa.check("the contact is stored", True, actual=str("ok"), expected="ok", covers=["ac:1"])
 '''
 
 RUNBOOK = """\

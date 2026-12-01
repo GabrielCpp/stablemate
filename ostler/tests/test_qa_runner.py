@@ -48,7 +48,7 @@ api = target("api")
 @scenario(target=api, mechanism="live", covers=["{obligation}"])
 def api_contract(qa: Qa) -> None:
     """The item is emitted."""
-    qa.check("the value is ok", True, actual="ok", expected="ok", covers=["{obligation}"])
+    qa.check("the value is ok", True, actual=str("ok"), expected="ok", covers=["{obligation}"])
 '''
 
 
@@ -231,7 +231,7 @@ def test_one_failing_assertion_sinks_the_item_it_covers(tmp_path: Path) -> None:
     module = _plan(
         spec,
         PLAN
-        + '    qa.check("the value is absent", False, actual="ok", expected="absent",\n'
+        + '    qa.check("the value is absent", False, actual=str("ok"), expected="absent",\n'
         + '             covers=["{obligation}"])\n',
     )
 
@@ -272,7 +272,7 @@ def test_a_dry_run_executes_one_scenario_and_leaves_no_evidence(tmp_path: Path) 
 @scenario(target=api, mechanism="live", covers=["{obligation}"])
 def second(qa: Qa) -> None:
     """A scenario that fails — the conflict branch of the same obligation."""
-    qa.check("the value is absent", False, actual="ok", expected="absent",
+    qa.check("the value is absent", False, actual=str("ok"), expected="absent",
              covers=["{obligation}"])
 ''',
     )
@@ -305,7 +305,7 @@ def test_a_secret_is_runtime_only_and_redacted(tmp_path: Path, monkeypatch) -> N
         )
         .replace('api = target("api")', 'api = target("api")\n\nsecret("token", from_env="QA_TOKEN")')
         .replace(
-            '    qa.check("the value is ok", True, actual="ok", expected="ok",'
+            '    qa.check("the value is ok", True, actual=str("ok"), expected="ok",'
             ' covers=["{obligation}"])',
             '    print("authorizing with", qa.secret("token"))\n'
             '    qa.check("the token was readable", bool(qa.secret("token")),\n'
@@ -338,7 +338,7 @@ def _file_secret_plan(from_file: str) -> str:
         )
         .replace('api = target("api")', f'api = target("api")\n\nsecret("db", from_file="{from_file}")')
         .replace(
-            '    qa.check("the value is ok", True, actual="ok", expected="ok",'
+            '    qa.check("the value is ok", True, actual=str("ok"), expected="ok",'
             ' covers=["{obligation}"])',
             '    print("connecting with", qa.secret("db"))\n'
             '    qa.check("the password was readable", bool(qa.secret("db")),\n'
@@ -808,7 +808,7 @@ def _restart_plan(spec: Path, port: int, restart: str) -> Path:
         + f'@scenario(target=api, mechanism="live", covers=["{{obligation}}"], {restart})\n'
         + "def api_survives_a_restart(qa: Qa) -> None:\n"
         + '    """The value is still there after the process came back."""\n'
-        + '    qa.check("still ok", True, actual="ok", expected="ok", covers=["{obligation}"])\n'
+        + '    qa.check("still ok", True, actual=str("ok"), expected="ok", covers=["{obligation}"])\n'
     ).replace("{obligation}", OBLIGATION)
     module = spec / "qa_plan.py"
     module.write_text(source, encoding="utf-8")
@@ -864,8 +864,8 @@ def test_restart_names_a_declared_daemon(tmp_path: Path) -> None:
 
 def _directory_artifact_plan(body: str) -> str:
     return PLAN.replace(
-        '    qa.check("the value is ok", True, actual="ok", expected="ok", covers=["{obligation}"])',
-        body + '\n    qa.check("the value is ok", True, actual="ok", expected="ok", covers=["{obligation}"])',
+        '    qa.check("the value is ok", True, actual=str("ok"), expected="ok", covers=["{obligation}"])',
+        body + '\n    qa.check("the value is ok", True, actual=str("ok"), expected="ok", covers=["{obligation}"])',
     )
 
 
