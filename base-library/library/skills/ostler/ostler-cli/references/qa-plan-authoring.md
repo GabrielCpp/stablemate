@@ -216,6 +216,8 @@ ends up in it. So:
   pages"`, not `"check count"`;
 - **always pass `actual=`** — an assertion with no observed value is a claim nobody can check,
   and the report lists it under `## Warnings`;
+- pass in `actual=` the value read from the product, or a callable that reads it. `ostler qa lint`
+  refuses a value typed into the plan, because the report would show it as observed;
 - put in `covers=` exactly the ids *this* assertion proves, one assertion per claim, so a
   criterion's table holds the assertions that prove it and nothing else.
 
