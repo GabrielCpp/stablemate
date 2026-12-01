@@ -86,6 +86,7 @@ def resolve_review_target(
     repo_dir: str = "",
     workspace: str = "",
     bases: dict[str, str] | None = None,
+    only: tuple[str, ...] = (),
 ) -> ReviewTarget:
     """Resolve each workspace repo's base and head, keeping the repos that hold a change to read and naming each one left out."""
     repos: list[RepoRange] = []
@@ -94,7 +95,8 @@ def resolve_review_target(
     found = False
     unreadable = False
     refs = tuple(dict.fromkeys(r for r in (story_id, story_slug) if r))
-    for name, entry in resolve_workspace(workspace, repo_dir).items():
+    entries = {Path(p).name: {"path": p} for p in only} if only else resolve_workspace(workspace, repo_dir)
+    for name, entry in entries.items():
         path = entry["path"]
         if head_sha(path):
             readable.append(path)

@@ -28,7 +28,7 @@ from workhorse_workflows.coder.shared.schemas.review import (
     Verdict,
     Verification,
 )
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths
+from workhorse_workflows.coder.shared.schemas.story import StoryPaths, WorkspaceDirs
 from workhorse_workflows.coder.shared.story import prepare_story
 from workhorse_workflows.kit.schema import schema_block
 
@@ -45,6 +45,11 @@ class Review(Reviewing):
     bases: dict[str, str] | None = None
     reviewer: str = ""
     strict: bool = True
+    repos: tuple[str, ...] = ()
+
+    def setup(self) -> WorkspaceDirs:
+        """Every directory an agent turn in this run may read: the repos it is pointed at, else the workspace's."""
+        return WorkspaceDirs(dirs=list(self.repos)) if self.repos else super().setup()
 
     def start(self) -> Continue | Done:
         """Resolve the story when one is named and the repos to review, then record the checkouts as they stand."""
@@ -53,7 +58,7 @@ class Review(Reviewing):
             raise WorkflowFailed(f"{self._cli} offers no reviewer {self.reviewer!r}: choose one of {offered}")
         story = self.call(prepare_story, self.story, self.epic) if self.story else StoryPaths()
         story_args = (story.story_id, story.story_path, story.spec_dir, story.story_slug)
-        target = self.call(resolve_review_target, self.base, *story_args, bases=self.bases)
+        target = self.call(resolve_review_target, self.base, *story_args, bases=self.bases, only=self.repos)
         if not target.repos:
             status = "unread" if target.unreadable else "nothing"
             composed = self._compose(status, Progress(shortfalls=tuple(target.skipped)))
