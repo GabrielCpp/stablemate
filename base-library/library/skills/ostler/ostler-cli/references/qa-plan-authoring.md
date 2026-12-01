@@ -186,9 +186,13 @@ remember to ask for, made the default.
 - **Arrangement is declared.** State a scenario needs is reached by driving the product's
   documented operations inside a `qa.step`, never by writing rows behind the product's back.
 - **The plan has a companion `qa-plan.md`.** Create it with
-  `ostler create spec <story-id> qa-plan.md` so the frontmatter is stamped, then write below it
-  the preflight, one section per criterion, and each scenario's objective, preconditions,
-  checkpoints and forbidden bypasses.
+  `ostler create spec <story-id> qa-plan.md` so the frontmatter is stamped. It is the plan a
+  person follows beside the recording and the report. Write one section per scenario, headed
+  by a plain title and the scenario id in backticks. Under it, write one numbered heading per
+  `qa.step`, `### 1) <the step's label>`, with what the tester does in plain words and a
+  `Verdict:` line that says what makes the step pass. Close with a `## Setup` section for the
+  targets, the credentials by name and the health checks. Write no table. `ostler qa validate`
+  refuses a `qa-plan.md` whose step headings are not the plan's step labels.
 - **`input_file` paths must exist and stay out of `qa/`**, which the runner deletes and
   recreates each run.
 
@@ -198,7 +202,8 @@ A run ends with `ostler` rendering `<spec-dir>/qa-report.md` from the ledger —
 in it. For every criterion it gives a verdict (PASS,
 FAIL, or UNPROVEN when nothing looked), and under it the step each covering assertion ran
 in, the assertion's label, check, observed and expected values, the assertion file, and the
-screenshots taken in that step; then every scenario step by step;
+screenshots taken in that step; then every scenario step by step, with each request, command
+and page act it made and what came back;
 then a `## Warnings` list naming what would let a rubber stamp through — a criterion no
 assertion covers, an assertion with no observed value, a scenario that stopped early. That
 file is what a peer reads to decide whether the work is real, and every string in the plan
