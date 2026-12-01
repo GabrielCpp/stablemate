@@ -1,7 +1,19 @@
 # review
 
-`workhorse-coder run review --params '{"base":"main"}'` reads the change each workspace repo holds past `base` (its trunk when unset), plus uncommitted edits, in fresh sessions. A skill the CLI ranks first reads it, otherwise the brief does, and a second fresh turn confirms or drops each candidate. The run ends at `review.md` and `review.json` under its run directory and files nothing in any work list.
-The flow fails when nothing could be read or a reading changed a checkout. `story` and `epic` add the story's obligations to the reading, and with no `base` each repo is read from the story's first commit. `reviewer` forces one reviewer by name, and an unknown name fails the run. `bases` maps a repo path to the commit to read it from and wins over `base` and the story range, and a repo it leaves out is not read. `repos` points the reading at those directories alone and replaces the workspace's repos. `strict=false` returns the status `unread` instead of failing, which is how `dev` calls it. `ReviewClosing`, registered as `review_closing` and reached by handoff from `dev`, runs one fresh turn that reads a repair and marks each finding `closed`, `decline-accepted` or `open`.
+`workhorse-coder run review --params '{"base":"main"}'` reads the change each workspace repo holds past `base` (its trunk when unset), plus uncommitted edits, in fresh sessions. The CLI's own reviewer reads it where one ranks first, otherwise the brief does, and a second fresh turn confirms or drops each candidate. The run ends at `review.md` and `review.json` under its run directory and files nothing in any work list.
+The flow fails when nothing could be read or a reading changed a checkout. `story` and `epic` add the story's obligations to the reading, and with no `base` each repo is read from the story's first commit. The reader of the obligations is handed the story and never the plan, because a plan can misread the story and a reader who holds it judges the code against the misreading. `reviewer` forces one reviewer by name, and an unknown name fails the run. `bases` maps a repo path to the commit to read it from and wins over `base` and the story range, and a repo it leaves out is not read. `repos` points the reading at those directories alone and replaces the workspace's repos. `strict=false` returns the status `unread` instead of failing, which is how `dev` calls it. 
+
+| CLI | Its own reviewer | How the session reaches it | Rank |
+|---|---|---|---|
+| claude | `claude-code-review` | the `code-review` skill | first |
+| copilot | `copilot-code-review` | the `code-review` agent of its task tool | first |
+| codex | `codex-review` | `codex exec review --base <base>` from its shell | none until a comparison counts it |
+| opencode | `opencode-review` | `opencode run --command review <base>` from its shell | none until a comparison counts it |
+| antigravity, pi | none shipped | | |
+
+The brief is the last rank on every CLI. A reviewer with no rank runs when `reviewer` names it and in `review_compare`.
+
+`ReviewClosing`, registered as `review_closing` and reached by handoff from `dev`, runs one fresh turn that reads a repair and marks each finding `closed`, `decline-accepted` or `open`.
 
 
 ## review_compare

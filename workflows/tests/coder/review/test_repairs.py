@@ -55,6 +55,36 @@ def test_the_skill_prompt_names_the_range_as_the_scope_and_the_skill_gets_only_t
     assert "in place of the base" not in text, text
 
 
+def test_the_agent_prompt_names_the_agent_and_forbids_a_reading_by_the_session_itself() -> None:
+    """A session that reviews in the agent's place would be reported as the agent's reading."""
+    text = prompt("review-read", reviewer_kind="agent", agent="code-review", result_schema="{}")
+
+    assert "agent type named `code-review`" in text, text
+    assert "do not review the change yourself" in text, text
+    assert "that range wins" in text, text
+
+
+def test_the_command_prompt_names_the_command_and_tells_a_missing_one_from_a_failed_one() -> None:
+    """A command that crashed is a failed turn, and only a missing one lets the review fall a rank."""
+    text = prompt("review-read", reviewer_kind="command", command="codex exec review --base <base>", result_schema="{}")
+
+    assert "`codex exec review --base <base>`" in text, text
+    assert "does not exist, reply with status `unavailable`" in text, text
+    assert "do not review the change yourself" in text, text
+    assert "Any other failure of the command is a failure of this turn" in text, text
+
+
+def test_the_obligations_reader_is_handed_the_story_and_never_the_plan() -> None:
+    """A reader who holds the plan judges the code against the plan's reading of the story."""
+    text = prompt("review-obligations", has_story=True, story_path="specs/s/story.md", spec_dir="specs/s", result_schema="{}")
+
+    assert "specs/s/story.md" in text, text
+    assert "plan.md" not in text, text
+    assert "Acceptance Walk" not in text, text
+    assert "Spec dir" not in text, text
+    assert "Do not open the plan" in text, text
+
+
 def test_the_target_names_the_commands_that_show_staged_and_untracked_changes() -> None:
     """Plain `git diff` shows neither, so a change made of them read as empty."""
     text = prompt("_review-target")

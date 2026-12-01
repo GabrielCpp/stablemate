@@ -95,6 +95,65 @@ def test_claude_with_the_skill_reads_it_with_the_depth_alone(
     assert report.shortfalls == [], report.shortfalls
 
 
+def test_copilot_reads_with_the_agent_its_cli_ships(
+    workspace: dict[str, Path], env: Env, drive_as: Drive
+) -> None:
+    """The agent's name reaches the read, and the report names Copilot's own reviewer."""
+    agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
+
+    report = drive_as(Review(base="main"), env(), agent, cli="copilot")
+
+    first = agent.args_for(READ)[0]
+    assert (first["reviewer_kind"], first["agent"]) == ("agent", "code-review"), first
+    assert report.reviewer == "copilot-code-review", report
+    assert report.shortfalls == [], report.shortfalls
+
+
+def test_a_copilot_without_the_agent_falls_to_the_brief_and_says_what_to_update(
+    workspace: dict[str, Path], env: Env, drive_as: Drive
+) -> None:
+    """A session whose tool starts no such agent says so, and the brief reads the change."""
+    agent = ScriptedAgent({READ: [unavailable(), read(candidate())], VERIFY: [verified(confirmed(1))]})
+
+    report = drive_as(Review(base="main"), env(), agent, cli="copilot")
+
+    assert report.reviewer == "stablemate-brief", report
+    assert any("update the Copilot CLI" in notice for notice in report.shortfalls), report.shortfalls
+
+
+@pytest.mark.parametrize(
+    ("cli", "reviewer", "command"),
+    [
+        ("codex", "codex-review", "codex exec review --base <base>"),
+        ("opencode", "opencode-review", "opencode run --command review <base>"),
+    ],
+)
+def test_a_cli_whose_review_is_a_command_reads_with_it_when_asked_by_name(
+    workspace: dict[str, Path], env: Env, drive_as: Drive, cli: str, reviewer: str, command: str
+) -> None:
+    """The command reaches the read, and the report names the CLI's own reviewer."""
+    agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
+
+    report = drive_as(Review(base="main", reviewer=reviewer), env(), agent, cli=cli)
+
+    first = agent.args_for(READ)[0]
+    assert (first["reviewer_kind"], first["command"]) == ("command", command), first
+    assert report.reviewer == reviewer, report
+
+
+@pytest.mark.parametrize("cli", ["codex", "opencode"])
+def test_a_reviewer_no_comparison_has_counted_stays_out_of_the_ranking(
+    workspace: dict[str, Path], env: Env, drive_as: Drive, cli: str
+) -> None:
+    """A review nobody steered reads with the brief until the CLI's command has shown its count."""
+    agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
+
+    report = drive_as(Review(base="main"), env(), agent, cli=cli)
+
+    assert agent.args_for(READ)[0]["reviewer_kind"] == "brief", agent.args_for(READ)[0]
+    assert report.reviewer == "stablemate-brief", report
+
+
 def test_a_skill_that_is_not_loaded_falls_to_the_brief_and_says_what_to_install(
     workspace: dict[str, Path], env: Env, drive_as: Drive
 ) -> None:

@@ -15,7 +15,8 @@ from workhorse_workflows.coder.review.compare_nodes import (
 )
 from workhorse_workflows.coder.review.flow import Review
 from workhorse_workflows.coder.review.kept import Change, KeptSet
-from workhorse_workflows.coder.review.reviewers import named, ranked
+from workhorse_workflows.coder.review.reviewers import named
+from workhorse_workflows.coder.review.reviewers import offered as reviewers_offered
 from workhorse_workflows.coder.review.scoring import Row, score, summary_line, unread_row
 
 
@@ -28,7 +29,7 @@ class ReviewCompare(Reviewing):
 
     def start(self) -> Continue:
         """Check the reviewers named, then load the kept set."""
-        offered = ", ".join(r.name for r in ranked(self.cli))
+        offered = ", ".join(r.name for r in reviewers_offered(self.cli))
         for name in self.reviewers:
             if named(self.cli, name) is None:
                 raise WorkflowFailed(f"{self.cli or 'this CLI'} offers no reviewer {name!r}: choose one of {offered}")
@@ -79,7 +80,7 @@ class ReviewCompare(Reviewing):
     def _pairs(self) -> tuple[tuple[Change, str], ...]:
         """Every change with every reviewer, one change at a time."""
         kept: KeptSet = self.output(load_kept_set)
-        roster = self.reviewers or tuple(r.name for r in ranked(self.cli))
+        roster = self.reviewers or tuple(r.name for r in reviewers_offered(self.cli))
         return tuple((change, name) for change in kept.changes for name in roster)
 
 

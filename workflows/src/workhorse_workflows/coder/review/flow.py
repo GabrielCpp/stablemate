@@ -15,6 +15,7 @@ from workhorse_workflows.coder.review.nodes import (
 )
 from workhorse_workflows.coder.review.report import top_line
 from workhorse_workflows.coder.review.reviewers import Reviewer, named, ranked
+from workhorse_workflows.coder.review.reviewers import offered as reviewers_offered
 from workhorse_workflows.coder.review.turns import args, options
 from workhorse_workflows.coder.review.turns import reason as _reason
 from workhorse_workflows.coder.shared.schemas.review import (
@@ -54,7 +55,7 @@ class Review(Reviewing):
     def start(self) -> Continue | Done:
         """Resolve the story when one is named and the repos to review, then record the checkouts as they stand."""
         if self.reviewer and named(self.cli, self.reviewer) is None:
-            offered = ", ".join(r.name for r in ranked(self.cli))
+            offered = ", ".join(r.name for r in reviewers_offered(self.cli))
             raise WorkflowFailed(f"{self._cli} offers no reviewer {self.reviewer!r}: choose one of {offered}")
         story = self.call(prepare_story, self.story, self.epic) if self.story else StoryPaths()
         story_args = (story.story_id, story.story_path, story.spec_dir, story.story_slug)
@@ -99,6 +100,8 @@ class Review(Reviewing):
                     result_schema=schema_block(Reading),
                     reviewer_kind=chosen.kind,
                     skill=chosen.skill,
+                    agent=chosen.agent,
+                    command=chosen.command,
                     arguments=self._arguments(chosen),
                 ),
             )
@@ -107,17 +110,17 @@ class Review(Reviewing):
             return self._read_failed(rank, attempt, shortfalls, seconds, before, _reason(ended))
         seconds += time.monotonic() - started
         if reading.status == "unavailable":
-            if chosen.kind != "skill":
-                reason = "it replied unavailable, which only a skill reviewer may"
+            if not chosen.shipped:
+                reason = "it replied unavailable, which only a reviewer the CLI ships may"
                 return self._read_failed(rank, attempt, shortfalls, seconds, before, reason)
             notice = f"{chosen.name} is not loaded on {self._cli}: {chosen.remedy}."
             return self._fall(rank, notice, shortfalls, seconds, before)
         candidates = tuple(c.model_copy(update={"source": chosen.name}) for c in reading.candidates)
         progress = Progress(reviewer=chosen.name, shortfalls=shortfalls, seconds=seconds, before=before)
-        if chosen.kind == "skill" and self._target.story_id:
+        if chosen.shipped and self._target.story_id:
             return Continue(
                 reading, self.obligations, progress=progress, candidates=candidates
-            ).because("skill read: obligations next")
+            ).because("shipped read: obligations next")
         return self._checked(progress, candidates)
 
     def obligations(self, progress: Progress, candidates: tuple[Candidate, ...], attempt: int = 0) -> Continue:
@@ -139,7 +142,7 @@ class Review(Reviewing):
         progress = progress.spent(time.monotonic() - started)
         if reading is not None and reading.status == "unavailable":
             reading = None
-            reason = "it replied unavailable, which only a skill reviewer may"
+            reason = "it replied unavailable, which only a reviewer the CLI ships may"
         if reading is not None:
             raised = tuple(c.model_copy(update={"source": OBLIGATIONS}) for c in reading.candidates)
             return self._checked(progress, candidates + raised)

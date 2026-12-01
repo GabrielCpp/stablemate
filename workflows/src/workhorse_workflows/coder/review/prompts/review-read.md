@@ -11,6 +11,16 @@ You are a fresh reader of one change. Your reply is the list of candidate defect
 {% include "review/prompts/_review-target.md" %}
 
 When the skill has reported, return each finding it reported as one candidate, unchanged in substance, none added and none removed.
+{% elif reviewer_kind == "agent" %}Start the agent type named `{{ agent }}` through the tool that starts agents, and hand it the change listed under "The change under review". When that tool offers no agent type of exactly that name, reply with status `unavailable` and do nothing else: do not review the change yourself. The scope of the review is that range, and where the agent's default scope differs, that range wins. With several repositories below, start the agent once in each.
+
+{% include "review/prompts/_review-target.md" %}
+
+When the agent has reported, return each finding it reported as one candidate, unchanged in substance, none added and none removed.
+{% elif reviewer_kind == "command" %}Run this CLI's own review command from your shell, once in each repository listed under "The change under review", with that repository as the working directory: `{{ command }}`. Put the repository's base in place of `<base>`. Give the command the time it needs and read its whole output. When the shell answers that the program or the subcommand does not exist, reply with status `unavailable` and do nothing else: do not review the change yourself. Any other failure of the command is a failure of this turn, so report it and return no candidate.
+
+{% include "review/prompts/_review-target.md" %}
+
+When the command has ended, return each finding it printed as one candidate, unchanged in substance, none added and none removed.
 {% else %}{% include "review/prompts/_review-target.md" %}
 
 {% include "review/prompts/_review-brief.md" %}
