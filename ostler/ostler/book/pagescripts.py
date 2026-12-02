@@ -43,3 +43,25 @@ FIELDS = """root => {
     }
     return out;
 }"""
+
+ON_SCREEN = """el => {
+    const box = el.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) return 'zero size';
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return 'off screen';
+    const root = el.getRootNode();
+    const top = (root.elementFromPoint ? root : document).elementFromPoint(x, y);
+    if (top && (top === el || el.contains(top))) return null;
+    if (!top) return 'off screen';
+    const text = (top.innerText || '').trim().slice(0, 40);
+    const named = top.tagName.toLowerCase() + (top.id ? '#' + top.id : '') + (text ? ' "' + text + '"' : '');
+    return 'covered by ' + named;
+}"""
+
+ENTRIES = """el => [...el.querySelectorAll('[role=option]')].map(o => {
+    const label = o.innerText.trim();
+    const value = o.getAttribute('data-value');
+    return [value === null ? label : value, label];
+})"""
+
+MARKED = """el => { const o = el.querySelector('[role=option][aria-selected=true]'); return o ? o.innerText.trim() : null; }"""

@@ -42,9 +42,12 @@ class Calls:
         self.argv: list[list[str]] = []
         self.shown = HIERARCHY
         self.keyboard = False
+        self.swiped: list[str] = []
 
     def run(self, argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         self.argv.append(argv)
+        if "swipe" in argv and self.swiped:
+            self.shown = self.swiped.pop(0)
         out = "mInputShown=true" if "dumpsys" in argv and self.keyboard else "device\n" if "get-state" in argv else ""
         return subprocess.CompletedProcess(argv, 0, out, "")
 
@@ -111,6 +114,47 @@ def test_pressing_taps_the_centre_of_the_component(calls: Calls) -> None:
     page().press(Profile.who)
 
     assert ["adb", "shell", "input", "tap", "540", "360"] in calls.argv
+
+
+def long_list(item_at: str) -> str:
+    return json.dumps({"attributes": {}, "children": [
+        node("[0,0][1080,2400]", **{"class": "android.view.View"}),
+        node(item_at, **{"class": "android.widget.Button", "accessibilityText": "Save Changes"}),
+    ]})
+
+
+def test_a_list_item_below_the_screen_is_swiped_to_before_it_is_tapped(calls: Calls) -> None:
+    calls.shown = long_list("[40,2600][1040,2700]")
+    calls.swiped = [long_list("[40,1000][1040,1100]")]
+
+    page().press(Profile.save)
+
+    swipe = next(i for i, argv in enumerate(calls.argv) if "swipe" in argv)
+    tap = next(i for i, argv in enumerate(calls.argv) if "tap" in argv)
+    assert swipe < tap
+    assert calls.argv[tap][-2:] == ["540", "1050"]
+
+
+def test_an_item_past_the_end_of_the_list_fails_as_off_screen(calls: Calls) -> None:
+    calls.shown = long_list("[40,2600][1040,2700]")
+
+    with pytest.raises(BookError, match="Save Changes.*off screen"):
+        page().press(Profile.save)
+
+    assert not any("tap" in argv for argv in calls.argv)
+
+
+def test_a_tap_under_another_element_fails_naming_it(calls: Calls) -> None:
+    calls.shown = json.dumps({"attributes": {}, "children": [
+        node("[0,0][1080,2400]", **{"class": "android.view.View"}),
+        node("[40,500][1040,620]", **{"class": "android.widget.Button", "accessibilityText": "Save Changes"}),
+        node("[0,400][1080,700]", **{"class": "android.view.View", "text": "Cookie banner"}),
+    ]})
+
+    with pytest.raises(BookError, match="Save Changes.*covered by 'Cookie banner'"):
+        page().press(Profile.save)
+
+    assert not any("tap" in argv for argv in calls.argv)
 
 
 def test_filling_replaces_what_the_field_holds_and_types_the_text(calls: Calls) -> None:

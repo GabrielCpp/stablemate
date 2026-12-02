@@ -6,19 +6,17 @@ on a clock."""
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import shlex
 import shutil
 import subprocess
 import time
-from collections import Counter
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, cast
 
 from ostler.book.errors import BookError
+from ostler.book.nodes import Node, appeared, named, nodes_of
 from ostler.book.listjudge import ListJudge, ListReader, Unfed
 from ostler.book.outcome import CannotReach, cut_by_limit
 from ostler.book.proxy import Recording
@@ -27,83 +25,12 @@ from ostler.qa import android
 from ostler.qa.android import ScreenRecording
 from ostler.qa.harness_host import load_harness_module
 
-BOUNDS = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
-NAMES = ("accessibilityText", "text", "hintText")
 TYPED = re.compile(r"[ -~]*")
 EDITS = {"field", "textarea", "date"}
 
 
 CHUNK = 40
-
-
-@dataclass(frozen=True)
-class Node:
-    """One drawn element of the screen: what it is called, where it sits and whether it takes input."""
-
-    id: str
-    names: tuple[str, ...]
-    kind: str
-    box: tuple[int, int, int, int]
-    enabled: bool
-    text: str
-
-    def inside(self, outer: "Node") -> bool:
-        return self.box[0] >= outer.box[0] and self.box[1] >= outer.box[1] and self.box[2] <= outer.box[2] and self.box[3] <= outer.box[3]
-
-    @property
-    def shown(self) -> str:
-        return self.text or (self.names[0] if self.names else "")
-
-    @property
-    def centre(self) -> tuple[int, int]:
-        return (self.box[0] + self.box[2]) // 2, (self.box[1] + self.box[3]) // 2
-
-
-def nodes_of(raw: str) -> list[Node]:
-    """The drawn elements of the hierarchy Maestro prints, in reading order."""
-    out: list[Node] = []
-    stack = [json.loads(raw[raw.find("{"):])]
-    while stack:
-        node = stack.pop()
-        stack.extend(reversed(node.get("children") or []))
-        attributes = node.get("attributes") or {}
-        found = BOUNDS.match(attributes.get("bounds") or "")
-        if found is None:
-            continue
-        x, y, x2, y2 = (int(part) for part in found.groups())
-        if x2 <= x or y2 <= y:
-            continue
-        text = str(attributes.get("text") or "")
-        if text and text == str(attributes.get("hintText") or ""):
-            text = ""
-        names = tuple(value for key in NAMES if (value := str(attributes.get(key) or "").strip()))
-        kind = (attributes.get("class") or "").rsplit(".", 1)[-1]
-        out.append(Node(str(attributes.get("resource-id") or ""), names, kind, (x, y, x2, y2),
-                        str(attributes.get("enabled", "true")).lower() != "false", text))
-    return out
-
-
-def appeared(before: list[Node], after: list[Node]) -> list[Node]:
-    """The nodes of `after` that carry a text and were not in `before`, by text and place, with a node that holds
-    the same text inside another new node dropped, ordered top to bottom then left to right."""
-    seen = Counter((node.shown, node.box) for node in before)
-    fresh: list[Node] = []
-    for node in after:
-        key = (node.shown, node.box)
-        if not node.shown:
-            continue
-        if seen[key] > 0:
-            seen[key] -= 1
-            continue
-        fresh.append(node)
-    kept = [node for at, node in enumerate(fresh)
-            if not any(other.shown == node.shown and node.inside(other) and (other.box != node.box or earlier < at)
-                       for earlier, other in enumerate(fresh) if earlier != at)]
-    return sorted(kept, key=lambda node: (node.box[1], node.box[0]))
-
-
-def named(node: Node, name: str) -> bool:
-    return name in node.names
+SWIPES = 50
 
 
 class Device(ListReader):
@@ -242,8 +169,66 @@ class Device(ListReader):
         return found
 
     def tap(self, node: Node) -> None:
-        x, y = node.centre
+        x, y = self.on_screen(node)
         self.adb("shell", "input", "tap", str(x), str(y))
+
+    @staticmethod
+    def same(a: Node, b: Node) -> bool:
+        return (a.id, a.names, a.kind, a.text) == (b.id, b.names, b.kind, b.text) and a.box[2] - a.box[0] == b.box[2] - b.box[0] \
+            and a.box[3] - a.box[1] == b.box[3] - b.box[1]
+
+    def current(self, node: Node, screen: list[Node]) -> Node | None:
+        """The node of a fresh reading that is `node`: the same name, kind and size, nearest to where it was."""
+        like = [other for other in screen if self.same(node, other)]
+        if not like:
+            return None
+        return min(like, key=lambda other: abs(other.box[1] - node.box[1]) + abs(other.box[0] - node.box[0]))
+
+    def swipe(self, node: Node, screen: list[Node]) -> None:
+        left, top, right, bottom = screen[0].box
+        x, y = node.centre
+        middle_x, middle_y = (left + right) // 2, (top + bottom) // 2
+        reach_x, reach_y = (right - left) // 4, (bottom - top) // 4
+        if y >= bottom:
+            start, end = (middle_x, middle_y + reach_y), (middle_x, middle_y - reach_y)
+        elif y < top:
+            start, end = (middle_x, middle_y - reach_y), (middle_x, middle_y + reach_y)
+        elif x >= right:
+            start, end = (middle_x + reach_x, middle_y), (middle_x - reach_x, middle_y)
+        else:
+            start, end = (middle_x - reach_x, middle_y), (middle_x + reach_x, middle_y)
+        self.adb("shell", "input", "swipe", str(start[0]), str(start[1]), str(end[0]), str(end[1]), "300")
+
+    def on_screen(self, node: Node) -> tuple[int, int]:
+        """Swipes the screen until the centre of `node` lies inside it, stopping where the screen stops changing, and
+        returns that centre. The topmost drawn node there must be `node` or inside it, else the step fails naming what
+        covers it."""
+        screen = self.nodes()
+        for _swipe in range(SWIPES):
+            now = self.current(node, screen)
+            if now is None:
+                raise BookError(f"{self.described(node)} is not on screen: it is gone from the screen")
+            left, top, right, bottom = screen[0].box
+            x, y = now.centre
+            if left <= x < right and top <= y < bottom:
+                return self.uncovered(now, screen)
+            self.swipe(now, screen)
+            after = self.nodes()
+            if after == screen:
+                break
+            screen = after
+        raise BookError(f"{self.described(node)} is not on screen: off screen, and the screen stops moving")
+
+    def uncovered(self, node: Node, screen: list[Node]) -> tuple[int, int]:
+        x, y = node.centre
+        top = next(other for other in reversed(screen) if other.box[0] <= x < other.box[2] and other.box[1] <= y < other.box[3])
+        if top == node or top.inside(node):
+            return x, y
+        raise BookError(f"{self.described(node)} is not on screen: covered by {self.described(top)}")
+
+    @staticmethod
+    def described(node: Node) -> str:
+        return repr(node.shown) if node.shown else node.id or node.kind
 
     def press(self, component: Component, within: Component | None = None) -> None:
         self.tap(self.locate(component, within))

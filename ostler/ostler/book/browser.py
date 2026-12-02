@@ -21,7 +21,7 @@ from ostler.book.errors import BookError
 from ostler.book.listjudge import ListJudge, ListReader, Unfed
 from ostler.book.outcome import CannotReach, cut_by_limit
 from ostler.book.pagedata import Handed, decode, on_route
-from ostler.book.pagescripts import FIELDS
+from ostler.book.pagescripts import ENTRIES, FIELDS, MARKED, ON_SCREEN
 from ostler.book.screen import ROLES, Aspect, Component, Screen, Viewport
 from ostler.book.wanted import Wanted
 from ostler.qa.harness_host import load_harness_module
@@ -286,6 +286,7 @@ class Browser(ListReader):
         a select that does not offer it is a `CannotReach`."""
         found = self.locate(component, within=within)
         if component.kind != "select":
+            self._on_screen(component, found)
             try:
                 found.fill(value)
             except Exception as rejected:
@@ -306,10 +307,19 @@ class Browser(ListReader):
         offered = found.evaluate("el => [...el.options].map(o => o.value)")
         if value not in offered:
             raise CannotReach(f"{component.found_by(self.lang)} offers only {offered}")
+        self._on_screen(component, found)
         found.select_option(value)
 
     def press(self, component: Component, row: str | None = None, within: Component | None = None) -> None:
-        self.locate(component, row, within).click()
+        found = self.locate(component, row, within)
+        self._on_screen(component, found)
+        found.click()
+
+    def _on_screen(self, component: Component, found: Any) -> None:
+        """Scrolls `found` into view, then fails the step unless its centre is in the viewport and nothing covers it."""
+        found.scroll_into_view_if_needed()
+        if (cause := found.evaluate(ON_SCREEN)) is not None:
+            raise BookError(f"{component.found_by(self.lang)} is not on screen: {cause}")
 
     def text(self, component: Component, row: str | None = None, within: Component | None = None) -> str:
         return self.locate(component, row, within).inner_text()
@@ -325,7 +335,8 @@ class Browser(ListReader):
     def _texts(found: Any) -> list[str]:
         return found.evaluate("el => [...el.options].map(o => o.text)")
 
-    def _open(self, found: Any) -> Any:
+    def _open(self, component: Component, found: Any) -> Any:
+        self._on_screen(component, found)
         found.click()
         controlled = found.get_attribute("aria-controls") or found.get_attribute("aria-owns")
         if controlled:
@@ -341,12 +352,7 @@ class Browser(ListReader):
 
     @staticmethod
     def _entries(listbox: Any) -> list[tuple[str, str]]:
-        return [tuple(entry) for entry in listbox.evaluate(
-            """el => [...el.querySelectorAll('[role=option]')].map(o => {
-                const label = o.innerText.trim();
-                const value = o.getAttribute('data-value');
-                return [value === null ? label : value, label];
-            })""")]
+        return [tuple(entry) for entry in listbox.evaluate(ENTRIES)]
 
     def _judge_native(self, component: Component, found: Any) -> None:
         if component.lists is not None:
@@ -355,12 +361,11 @@ class Browser(ListReader):
 
     def _judge_popup(self, component: Component, found: Any, listbox: Any, entries: list[tuple[str, str]]) -> None:
         if component.lists is not None:
-            marked = listbox.evaluate(
-                """el => { const o = el.querySelector('[role=option][aria-selected=true]'); return o ? o.innerText.trim() : null; }""")
+            marked = listbox.evaluate(MARKED)
             self._judge(component, [label for _, label in entries], found.inner_text().strip() if marked is None else marked)
 
     def _pick_in_popup(self, component: Component, found: Any, value: str) -> None:
-        listbox = self._open(found)
+        listbox = self._open(component, found)
         entries = self._entries(listbox)
         self._judge_popup(component, found, listbox, entries)
         values = [entry for entry, _ in entries]
@@ -372,7 +377,9 @@ class Browser(ListReader):
         else:
             self._close(listbox)
             raise CannotReach(f"{component.found_by(self.lang)} offers only {values}")
-        listbox.locator("[role=option]").nth(index).click()
+        option = listbox.locator("[role=option]").nth(index)
+        self._on_screen(component, option)
+        option.click()
         listbox.wait_for(state="hidden")
 
     def fields(self, component: Component, within: Component | None = None) -> list[tuple[str, str]]:
@@ -392,7 +399,7 @@ class Browser(ListReader):
         if self._native(found):
             self._judge_native(component, found)
             return self._texts(found)
-        listbox = self._open(found)
+        listbox = self._open(component, found)
         entries = self._entries(listbox)
         self._judge_popup(component, found, listbox, entries)
         self._close(listbox)
@@ -403,7 +410,7 @@ class Browser(ListReader):
         found = self.locate(component, within=within)
         if self._native(found):
             return found.evaluate("el => [...el.options].map(o => o.value)")
-        listbox = self._open(found)
+        listbox = self._open(component, found)
         values = [value for value, _ in self._entries(listbox)]
         self._close(listbox)
         return values
