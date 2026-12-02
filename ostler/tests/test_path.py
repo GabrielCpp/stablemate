@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from conftest import FOO_ID, FOO_STORY, milestones_root, ostler_process, specs_root, epics_root
+from conftest import EPIC_A, FOO_ID, FOO_STORY, milestones_root, ostler_process, specs_root, epics_root
 import pytest
 
 from ostler import crud
@@ -78,12 +78,22 @@ def test_resolve_story_refuses_a_slug(repo):
         resolve_story(load(repo), "01-foo")
 
 
-def test_resolve_branch_story(repo):
-    assert resolve_branch(load(repo), FOO_ID) == "01-foo"
+def test_path_branch_names_the_story_branch_by_id(repo):
+    assert resolve_branch(load(repo), FOO_ID) == f"story/{FOO_ID}"
 
 
-def test_resolve_branch_epic(repo):
-    assert resolve_branch(load(repo), "my-epic", epic=True) == "feat/my-epic"
+def test_path_branch_names_the_epic_branch_by_id(repo):
+    assert resolve_branch(load(repo), EPIC_A) == f"epic/{EPIC_A}"
+    assert resolve_branch(load(repo), EPIC_A, epic=True) == f"epic/{EPIC_A}"
+
+
+def test_path_branch_with_epic_names_the_epic_of_a_story(repo):
+    assert resolve_branch(load(repo), FOO_ID, epic=True) == f"epic/{EPIC_A}"
+
+
+def test_path_branch_refuses_a_slug(repo):
+    with pytest.raises(ValueError, match="01-foo"):
+        resolve_branch(load(repo), "01-foo")
 
 
 def test_path_spec_cli_refuses_a_slug_with_the_id_hint(repo):

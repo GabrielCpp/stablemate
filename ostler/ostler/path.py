@@ -166,11 +166,13 @@ def resolve_milestone(graph: Graph, slug: str) -> str:
 
 
 def resolve_branch(graph: Graph, ref: str, *, epic: bool = False) -> str:
-    """The git branch for a story id (its slug) or, with *epic*, for an epic name (``feat/<slug>``)."""
-    if epic:
-        found_epic = graph.epic_by_ref(ref)
-        return f"feat/{found_epic.slug if found_epic is not None else registry.epic_slug(ref)}"
+    """The branch the coder works on: ``story/<story id>`` for a story id, ``epic/<epic id>`` for an epic, or with *epic* the epic of a story id."""
     found = graph.find_story(ref)
-    if found is None:
-        raise ValueError(graph.no_story(ref))
-    return found[1].slug
+    if found is not None and not epic:
+        return f"story/{found[1].eid}"
+    found_epic = found[0] if found is not None else graph.epic_by_ref(ref)
+    if found_epic is None or not found_epic.eid:
+        if graph.story_by_slug(ref) is not None:
+            raise ValueError(graph.no_story(ref))
+        raise ValueError(f"no story or epic with id '{ref}'")
+    return f"epic/{found_epic.eid}"

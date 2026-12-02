@@ -33,8 +33,8 @@ def test_path_resolution(repo: Path):
     okf = Ostler(repo)
     assert FOO_ID in okf.spec_path(FOO_ID)
     assert f"/stories/{FOO_ID}/" in okf.story_path(FOO_ID)
-    assert okf.branch(FOO_ID) == "01-foo"
-    assert okf.branch("epic-a", epic=True) == "feat/epic-a"
+    assert okf.branch(FOO_ID) == f"story/{FOO_ID}"
+    assert okf.branch(EPIC_A) == f"epic/{EPIC_A}"
 
 
 def test_doctor_returns_an_outcome_carrying_the_report(repo: Path):

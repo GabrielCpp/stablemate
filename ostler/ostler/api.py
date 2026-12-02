@@ -361,7 +361,7 @@ class Ostler:
         return path_mod.resolve_story(self.graph, story)
 
     def branch(self, ref: str, *, epic: bool = False) -> str:
-        """Git branch name for a story id, or an epic name with *epic* (``ostler path branch``)."""
+        """Git branch name for a story id or an epic id, or with *epic* the epic of a story id (``ostler path branch``)."""
         return path_mod.resolve_branch(self.graph, ref, epic=epic)
 
     def epics_dir(self) -> Path:

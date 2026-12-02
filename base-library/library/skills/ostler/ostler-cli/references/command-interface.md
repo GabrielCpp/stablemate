@@ -30,13 +30,13 @@ ostler search <query> [--type T] [--kind K] [--service M] [--root R] [--json]   
 ostler query  stories-covering-seed <arg> [--json]
 ostler next-epic [--json]                            # first epic in milestone order with unfinished work
 ostler next-story <epic> [--json]                    # next runnable story (deps satisfied, not done)
-ostler path epic <epic> | spec <story-id> | story <story-id> | branch <story-id> | branch <epic> --epic   # --epic emits feat/<slug>
+ostler path epic <epic> | spec <story-id> | story <story-id> | branch <story-id> | branch <epic-id> --epic   # story/<story id> or epic/<epic id>
 ```
 
 Epic and story folders are named by their ids: `create epic checkout-flow` writes
 `<artifacts dir>/epics/<epic-id>/epic.md` with `slug: checkout-flow`, and `create story` writes
 `stories/<story-id>/story.md`. Ask `path epic` instead of joining a path. Every epic command takes
-the id, the handle or the slug, and `path branch --epic` uses the slug (`feat/checkout-flow`).
+the id, the handle or the slug, and `path branch` names the branch by the id it carries (`story/S-12`, `epic/E-3`).
 A shelf still in the numbered `NNNN-slug` layout refuses every command until `ostler layout apply`.
 A story is addressed by its id. The slug names the story's folder and its `### <slug>` heading in
 `epic.md`. A slug passed where a story id belongs is refused, and the error names the id to use.

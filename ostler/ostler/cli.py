@@ -370,13 +370,13 @@ def _build_parser() -> argparse.ArgumentParser:
     pa_milestone.add_argument("slug")
     pa_design = pas.add_parser("design", help="design note file of this product for a slug, created by nothing")
     pa_design.add_argument("slug")
-    pa_branch = pas.add_parser("branch", help="git branch name for a story id (or an epic)")
-    pa_branch.add_argument("ref", help="the story id, or the epic name with --epic")
+    pa_branch = pas.add_parser("branch", help="git branch name for a story id or an epic id")
+    pa_branch.add_argument("ref", help="the story id or the epic id")
     pa_branch.add_argument(
         "--epic",
         action="store_true",
         dest="is_epic",
-        help="emit feat/<slug> instead of the bare <slug>",
+        help="name the epic branch of a story id",
     )
 
     vt = sub.add_parser(
