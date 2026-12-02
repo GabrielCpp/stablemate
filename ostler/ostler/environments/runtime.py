@@ -25,6 +25,7 @@ HOME_ENV = "OSTLER_ENV_HOME"
 HOLDER_ENV = "STABLEMATE_LEASE_HOLDER"
 MANIFEST = "copy.json"
 ADDRESSES = "addresses.json"
+HOSTS = "hosts.json"
 SECRETS_DIR = "secrets"
 IDLE_AFTER = timedelta(hours=24)
 PORT_INTERVAL = 1.0

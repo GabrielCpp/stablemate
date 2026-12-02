@@ -71,8 +71,29 @@ def read_book(path: Path) -> dict[str, str]:
 
 def write_book(path: Path, book: Mapping[str, str]) -> None:
     """Write *book* to *path*, replacing what a previous bring-up wrote."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(dict(book), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_books({path: book})
+
+
+def write_books(books: Mapping[Path, Mapping[str, str]]) -> None:
+    """Write every map to its path, each through a temp file, renamed only once all are written."""
+    staged: list[tuple[Path, Path]] = []
+    try:
+        for path, book in books.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temp = path.with_name(f".{path.name}.tmp")
+            temp.write_text(json.dumps(dict(book), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            staged.append((temp, path))
+    except BaseException:
+        for temp, _ in staged:
+            temp.unlink(missing_ok=True)
+        raise
+    for temp, path in staged:
+        os.replace(temp, path)
+
+
+def hosts_key(compose_name: str, port: int) -> str:
+    """The `hosts.json` key for the container port *port* of the compose service *compose_name*."""
+    return f"{compose_name}:{port}"
 
 
 def book_problems(book: Mapping[str, str], names: Iterable[str]) -> list[str]:
@@ -122,6 +143,7 @@ __all__ = [
     "AddressError",
     "book_path",
     "book_problems",
+    "hosts_key",
     "is_address",
     "is_name",
     "lease_problem",
@@ -131,4 +153,5 @@ __all__ = [
     "resolve_now",
     "substitute",
     "write_book",
+    "write_books",
 ]

@@ -215,6 +215,7 @@ def _bring_up(
                      + (_pinned_sentence(prepared.pinned, f"{outcome.stdout}\n{outcome.stderr}")
                         if pins else ""), copy=copy.name)
     book: dict[str, str] = {}
+    hosts: dict[str, str] = {}
     probes: dict[str, tuple[str, int]] = {}
     for service in prepared.services:
         if not service.address:
@@ -225,6 +226,7 @@ def _bring_up(
                          f"{service.port}", copy=copy.name)
         book[service.address] = runtime.host_url(service.scheme, published, service.host)
         number = published.rpartition(":")[2]
+        hosts[addresses.hosts_key(service.compose_name, service.port)] = f"localhost:{number}"
         if number.isdigit():
             probes[service.ref] = ("localhost", int(number))
     refusing = runtime.await_ports(probes, began + wait_seconds)
@@ -233,7 +235,7 @@ def _bring_up(
         return _fail(f"{refusing} did not accept a connection on {host}:{port} within "
                      f"{wait_seconds}s", copy=copy.name)
     book_file = copy.directory / runtime.ADDRESSES
-    addresses.write_book(book_file, book)
+    addresses.write_books({book_file: book, copy.directory / runtime.HOSTS: hosts})
     entry = next((book[service.address] for service in reversed(prepared.services)
                   if service.address), "")
     lines = [f"{name}: {url}" for name, url in sorted(book.items())]
