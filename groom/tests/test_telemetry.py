@@ -19,7 +19,7 @@ from _otlp_support import metrics_request
 from groom import alerts, cli, discovery, notify, otlp, projection, state, status, store
 from groom import app as groom_app
 from groom.cli import _format_status
-from groom.models import WorkflowContainer
+from groom.models import LIVENESS_METRICS, WorkflowContainer
 from groom.otlp import (
     ExportLogsServiceRequest,
     ExportTraceServiceRequest,
@@ -828,6 +828,11 @@ def test_purge_test_runs_evicts_by_run_dir_across_every_table():
                     )
                 )
             )
+            store.insert_metrics(
+                otlp.parse_metrics(
+                    metrics_request(LIVENESS_METRICS[0], run_id=resource["run_id"], gauge=True)
+                )
+            )
             store.insert_turns([{
                 "run_id": resource["run_id"], "node": "plan", "session_id": "s1",
                 "generation": 1, "seq": 1, "ts": 100.0, "path": "p", "sha256": "d",
@@ -835,7 +840,9 @@ def test_purge_test_runs_evicts_by_run_dir_across_every_table():
         assert store.test_run_ids() == {"suite-run"}
 
         preview = store.purge_test_runs(dry_run=True)
-        assert preview == {"runs": 1, "spans": 1, "metrics": 1, "logs": 1, "turns": 1}
+        assert preview == {
+            "runs": 1, "spans": 1, "metrics": 1, "logs": 1, "turns": 1, "run_beats": 1,
+        }
         assert len(store.query_spans()) == 2
 
         assert store.purge_test_runs() == preview

@@ -77,13 +77,15 @@ _PURGE_CHUNK = 500
 def purge_test_runs(dry_run: bool = False, vacuum: bool = True) -> dict[str, int]:
     """Delete every span/metric/log belonging to a test run."""
     run_ids = sorted(_test_run_ids())
-    counts = {"runs": len(run_ids), "spans": 0, "metrics": 0, "logs": 0, "turns": 0}
+    counts = {
+        "runs": len(run_ids), "spans": 0, "metrics": 0, "logs": 0, "turns": 0, "run_beats": 0,
+    }
 
     def sweep(conn: sqlite3.Connection) -> None:
         for start in range(0, len(run_ids), _PURGE_CHUNK):
             chunk = run_ids[start : start + _PURGE_CHUNK]
             marks = ",".join("?" * len(chunk))
-            for table in ("spans", "metrics", "logs", "turns"):
+            for table in ("spans", "metrics", "logs", "turns", "run_beats"):
                 verb = "SELECT COUNT(*) AS n FROM" if dry_run else "DELETE FROM"
                 cursor = conn.execute(
                     f"{verb} {table} WHERE run_id IN ({marks})", chunk
