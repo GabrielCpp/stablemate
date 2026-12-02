@@ -14,6 +14,7 @@ from groom import (
     otlp,
     state,
     store,
+    turn_series,
 )
 from groom.native import _project_native_rows
 from groom.native_figures import _schedule_figures
@@ -86,7 +87,7 @@ async def otlp_metrics(request: Request) -> Response:
         await _store_history_batch(points, store.insert_metrics, kind="metrics")
     except sqlite3.Error:
         return _store_unavailable()
-    await alerting._dispatch_alerts(alerts.ingest_metrics(points))
+    await alerting._dispatch_alerts(alerts.ingest_metrics(turn_series.live_turn_points(points)))
     await _project_native_rows(points)
     _schedule_figures(points, stale=False)
     await _push_received(points)
