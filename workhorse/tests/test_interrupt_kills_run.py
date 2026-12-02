@@ -108,3 +108,69 @@ def test_a_signalled_run_kills_every_group_it_started_and_ends_interrupted(
     assert record.interrupted_at
     assert record.terminal is None
     assert record.pid == run.pid
+
+
+_ORPHAN_RUN = """
+import sys, time
+from pathlib import Path
+from workhorse.config_run import AgentResilience
+from workhorse.pyflow.registry import Registry
+from workhorse.pyflow.run import RunInvocation, run_pyflow
+from workhorse.pyflow.transitions import Done, Transition
+from workhorse.pyflow.workflow import Workflow
+from workhorse.runner.process import stream_subprocess
+
+runs = Path(sys.argv[1])
+AGENT = (
+    "import subprocess, sys;"
+    "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'],"
+    " stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL);"
+    "print(p.pid, flush=True)"
+)
+
+class Orphaner(Workflow):
+    def start(self) -> Transition:
+        seen = []
+        stream_subprocess(
+            [sys.executable, "-u", "-c", AGENT],
+            "agent", timeout=120, on_line=seen.append, resilience=AgentResilience(),
+        )
+        print("READY", seen[0].strip(), flush=True)
+        time.sleep(60)
+        return Done(None)
+
+class Here(Registry):
+    def directory(self) -> Path:
+        return runs
+
+registry = Here("orphaner")
+registry.add_flows(main=Orphaner)
+registry.entry = Orphaner
+run_pyflow(RunInvocation(registry=registry, runs_dir=runs, run_id="t"))
+"""
+
+
+def test_a_signalled_run_kills_a_grandchild_that_outlived_its_agent(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    run = subprocess.Popen(
+        [sys.executable, "-c", _ORPHAN_RUN, str(runs)],
+        stdout=subprocess.PIPE, text=True, cwd=tmp_path, start_new_session=True,
+    )
+    try:
+        assert run.stdout is not None
+        grandchild = int(next(line.split()[1] for line in run.stdout if line.startswith("READY")))
+        assert _alive(grandchild)
+
+        run.send_signal(signal.SIGINT)
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline and _alive(grandchild):
+            time.sleep(0.02)
+        assert not _alive(grandchild)
+        assert run.wait(timeout=10) == 130
+    finally:
+        if run.poll() is None:
+            os.killpg(run.pid, signal.SIGKILL)
+            run.wait()
+        if run.stdout is not None:
+            run.stdout.close()

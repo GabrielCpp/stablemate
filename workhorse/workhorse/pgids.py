@@ -43,8 +43,13 @@ def record(pgid: int) -> None:
 
 
 def release(pgid: int) -> None:
-    """Note that ``pgid`` has exited, so a recycled id is never killed."""
-    _append("-", pgid)
+    """Note that ``pgid`` is empty, so a recycled id is never killed. A group that still holds a process stays owned."""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        _append("-", pgid)
+    except OSError:
+        pass
 
 
 def owned(path: Path) -> set[int]:
