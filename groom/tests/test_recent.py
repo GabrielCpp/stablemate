@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from groom import store
+from groom import alerts, projection, state, store
 from groom.cli import recent
 from groom.store import recent_runs
 
@@ -68,6 +68,10 @@ def _metric(run_id: str, *, ts: float) -> dict:
         "value": 1.0,
         "attrs": {},
     }
+
+
+def _heartbeat(run_id: str, *, ts: float) -> dict:
+    return {"run_id": run_id, "name": "workhorse.run.heartbeat", "ts": ts, "value": 1.0, "attrs": {}}
 
 
 def _capture_recent(**kwargs) -> str:
@@ -345,3 +349,25 @@ def test_recent_command_passes_the_ending_option_through(monkeypatch: pytest.Mon
     monkeypatch.setattr(cli, "recent", lambda **kwargs: seen.update(kwargs))
     cli.main(["recent", "--ending", "interrupted"])
     assert seen["ending"] == "interrupted"
+
+
+def test_a_heartbeat_keeps_a_quiet_run_alive_in_recent_and_the_projection_until_it_is_61_s_old(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The store holds the latest heartbeat of a run, so a run whose last span is ten minutes old reads the same state in every view."""
+    clock = 5_000_000.0
+    with _temp_db():
+        state.RUNS.clear()
+        try:
+            store.insert_spans([_span("quiet", ts=clock - 600)])
+            beat = [_heartbeat("quiet", ts=clock - 5)]
+            store.insert_metrics(beat)
+            alerts.ingest_metrics(beat, now=clock - 5)
+
+            def read(at: float) -> tuple[str, str]:
+                monkeypatch.setattr(time, "time", lambda: at)
+                (row,) = json.loads(_capture_recent(limit=5, as_json=True))
+                return row["status"], projection.status_of(None, state.RUNS["quiet"], at).value
+
+            assert read(clock) == ("alive", "alive")
+            assert read(clock - 5 + 61) == ("dead", "dead")
+        finally:
+            state.RUNS.clear()

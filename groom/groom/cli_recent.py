@@ -28,7 +28,7 @@ def recent(
 
     def judged(row: store.RecentRun) -> tuple[RunStatus, str, str, str]:
         """The run's status, its History ending name, the recorded cause and the printed ending text."""
-        silent = Records(started_ts=row.max_ts, last_beat_ts=0.0)
+        silent = Records(started_ts=row.max_ts, last_beat_ts=row.beat_ts)
         if not row.ended and run_status(silent, now) is RunStatus.ALIVE:
             return RunStatus.ALIVE, "", "", "-"
         summary = history.summarize(row.run_id, now) or {}
@@ -42,7 +42,7 @@ def recent(
         else:
             text = causes.label(label, cause)
         records = Records(
-            started_ts=row.max_ts, last_beat_ts=0.0, ending=endings.get(name, ""), ended_ts=row.ended_ts
+            started_ts=row.max_ts, last_beat_ts=row.beat_ts, ending=endings.get(name, ""), ended_ts=row.ended_ts
         )
         return run_status(records, now), name, cause, text
 

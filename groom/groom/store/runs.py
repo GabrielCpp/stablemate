@@ -143,6 +143,11 @@ def recent_runs(limit: int = 10, workflow: str = "") -> list[RecentRun]:
         tuple(spans_by_id),
     )
     metrics_by_id = {row["run_id"]: float(row["max_ts"] or 0.0) for row in metrics_rows}
+    beat_rows = conn.execute(
+        f"SELECT run_id, ts FROM run_beats WHERE run_id IN ({placeholders})",  # noqa: S608 - bound placeholders
+        tuple(spans_by_id),
+    )
+    beats_by_id = {row["run_id"]: float(row["ts"]) for row in beat_rows}
 
     out: list[RecentRun] = []
     for run_id, (
@@ -151,8 +156,9 @@ def recent_runs(limit: int = 10, workflow: str = "") -> list[RecentRun]:
         span_count,
         ended_ts,
     ) in spans_by_id.items():
+        beat_ts = beats_by_id.get(run_id, 0.0)
         metric_max_ts = metrics_by_id.get(run_id, 0.0)
-        merged_max_ts = max(span_max_ts, metric_max_ts)
+        merged_max_ts = max(span_max_ts, metric_max_ts, beat_ts)
         out.append(
             RecentRun(
                 run_id=run_id,
@@ -160,6 +166,7 @@ def recent_runs(limit: int = 10, workflow: str = "") -> list[RecentRun]:
                 max_ts=merged_max_ts,
                 spans=span_count,
                 ended_ts=ended_ts,
+                beat_ts=beat_ts,
             )
         )
     out.sort(key=lambda row: row.max_ts, reverse=True)
@@ -241,7 +248,7 @@ def delete_run_telemetry(run_id: str) -> int:
     if not run_id:
         return 0
     removed = 0
-    for table in ("spans", "logs", "metrics"):
+    for table in ("spans", "logs", "metrics", "run_beats"):
         removed += _chunked_delete(table, "run_id = ?", (run_id,))
     return removed
 

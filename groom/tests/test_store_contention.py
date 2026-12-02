@@ -52,6 +52,15 @@ def test_liveness_only_metric_batch_does_not_wait_for_the_store_lock():
         store.insert_metrics(ticks)
 
 
+def test_a_heartbeat_met_by_a_held_lock_is_stored_with_the_next_batch():
+    with _DB():
+        with lock_held():
+            store.insert_metrics([{"run_id": "R1", "name": LIVENESS_METRICS[0], "ts": 7.0, "value": 1.0}])
+        store.insert_metrics([{"run_id": "R2", "name": LIVENESS_METRICS[0], "ts": 9.0, "value": 1.0}])
+        beats = {row["run_id"]: row["ts"] for row in store._connection().execute("SELECT run_id, ts FROM run_beats")}
+    assert beats == {"R1": 7.0, "R2": 9.0}
+
+
 def test_non_empty_batches_still_write():
     with _DB():
         assert store.insert_turns([{

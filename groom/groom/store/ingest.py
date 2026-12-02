@@ -54,10 +54,45 @@ def insert_spans(spans: list[dict[str, Any]]) -> None:
 
 def insert_metrics(points: list[dict[str, Any]]) -> None:
     """Append decoded metric points (see groom.otlp.parse_metrics)."""
+    beats: dict[str, float] = {}
+    for p in points:
+        if p.get("name") in LIVENESS_METRICS and p.get("run_id"):
+            beats[p["run_id"]] = max(beats.get(p["run_id"], 0.0), float(p.get("ts") or 0.0))
+    _note_beats(beats)
     points = [p for p in points if p.get("name") not in LIVENESS_METRICS]
     if not points:
         return
     _write_metrics(points)
+
+
+_PENDING_BEATS: dict[str, float] = {}
+
+
+def _note_beats(beats: dict[str, float]) -> None:
+    """Write the heartbeats now when the store is free, else hold them for the next batch, which lands within one beat."""
+    for run_id, ts in beats.items():
+        _PENDING_BEATS[run_id] = max(_PENDING_BEATS.get(run_id, 0.0), ts)
+    if not _PENDING_BEATS or not STORE.lock.acquire(blocking=False):
+        return
+    try:
+        due = dict(_PENDING_BEATS)
+        _write_beats(due)
+        for run_id, ts in due.items():
+            if _PENDING_BEATS.get(run_id) == ts:
+                del _PENDING_BEATS[run_id]
+    finally:
+        STORE.lock.release()
+
+
+@resilient
+def _write_beats(beats: dict[str, float]) -> None:
+    """Keep the newest heartbeat time of each run, the one record of life the store holds."""
+    with STORE.writing() as conn:
+        conn.executemany(
+            "INSERT INTO run_beats (run_id, ts) VALUES (?, ?)"
+            " ON CONFLICT(run_id) DO UPDATE SET ts = MAX(ts, excluded.ts)",
+            list(beats.items()),
+        )
 
 
 @resilient

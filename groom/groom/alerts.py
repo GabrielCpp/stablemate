@@ -190,7 +190,6 @@ def _accept_session(run: RunTelemetry, record: dict[str, Any], now: float) -> bo
     run.terminal_ts = 0.0
     run.error_kind = run.error_class = run.interrupt_cause = ""
     run.worktree = ""
-    run.last_beat_ts = now
     run.gauge_ts = {}
     run.backend = ""
     run.model = ""

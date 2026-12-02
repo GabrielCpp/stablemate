@@ -106,6 +106,7 @@ class RecentRun:
     max_ts: float = 0.0
     spans: int = 0
     ended_ts: float = 0.0
+    beat_ts: float = 0.0
 
     @property
     def ended(self) -> bool:

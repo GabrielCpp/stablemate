@@ -71,6 +71,10 @@ CREATE INDEX IF NOT EXISTS metrics_run ON metrics(run_id, name, ts);
 -- scan of the largest table in the file, once per chunk. Measured at 350s on a
 -- 1 GB store; an index range scan instead.
 CREATE INDEX IF NOT EXISTS metrics_name_ts ON metrics(name, ts);
+CREATE TABLE IF NOT EXISTS run_beats (
+    run_id TEXT PRIMARY KEY,
+    ts     REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS logs (
     run_id   TEXT NOT NULL DEFAULT '',
     workflow TEXT NOT NULL DEFAULT '',
