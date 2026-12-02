@@ -322,7 +322,7 @@ Naming one `book:service` adds or rebuilds that service alone and keeps the rest
 ostler env check  [--json]
 ostler env render [TARGET...] [--copy NAME] [--fixtures SET[,SET]] [--json]
 ostler env up     [TARGET...] [--copy NAME] [--fixtures SET[,SET]] [--fresh] [--wait SECONDS] [--json]
-ostler env down   [--copy NAME] [--keep-data] [--json]
+ostler env down   [NAME | --copy NAME] [--keep-data] [--json]
 ostler env ls     [--all] [--json]
 ostler env prune  [--dry-run] [--json]
 ostler env schema
@@ -338,7 +338,9 @@ the stack files have errors. `ls --all` lists every copy on this machine with it
 replaces each book's `default-fixtures`. `--keep-data` keeps the volumes and the rendered files,
 and deletes only the rendered secrets, so a later `down` without it drops the rest.
 
-A bring-up of any copy but `shared` records the process that holds it: the one named by
-`$STABLEMATE_LEASE_HOLDER`, which a workflow sets for the commands its run starts. The same
-bring-up tears down every other copy on the machine whose holder no longer runs, and names each
-one it reclaimed. A copy with no recorded holder stays until someone runs `down`.
+A bring-up of any copy but `shared` records the process that holds it: the one the caller
+names, else the one named by `$STABLEMATE_LEASE_HOLDER`, which a workflow sets for the commands its
+run starts, else the `env up` process itself. Every bring-up, of `shared` too, tears down each
+other copy on the machine whose holder no longer runs, and names each one it reclaimed. The
+`shared` copy is never reclaimed. `down NAME` removes the copy a run leased by its run id, for a
+run that was killed.

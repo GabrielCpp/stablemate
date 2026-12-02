@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 from pathlib import Path
 
 import pytest
 from test_environments import SERVICES, FakeDocker, _gone_pid, _repo
 
-from ostler.environments import commands, leases, runtime
+from ostler.environments import cli, commands, leases, runtime
 from ostler.environments import render as render_mod
 from ostler.qa import addresses
 
@@ -63,7 +64,7 @@ def test_holding_a_copy_that_does_not_exist_does_nothing(tmp_path: Path) -> None
 def test_a_reused_pid_does_not_pass_for_the_run_that_held_the_copy() -> None:
     stamp = runtime.holder_stamp(os.getpid())
     assert runtime.holder_alive(stamp)
-    assert runtime.holder_alive({})
+    assert not runtime.holder_alive({})
     if stamp["started"]:
         assert not runtime.holder_alive({**stamp, "started": "1"})
 
@@ -89,7 +90,8 @@ def test_a_named_copy_brought_up_under_a_lease_is_not_held_by_the_run(
     monkeypatch.setenv(addresses.LEASE_ENV, "story-1")
     monkeypatch.setenv(runtime.HOLDER_ENV, str(_gone_pid()))
     prod = commands.cmd_up(root, ["web"], copy_name="prod", runner=docker)
-    assert runtime.read_manifest(Path(prod.data["directory"]))["holder"] == {}
+    assert runtime.read_manifest(Path(prod.data["directory"]))["holder"] == \
+        runtime.holder_stamp(os.getpid())
     lease = commands.cmd_up(root, ["web"], copy_name="story-1", runner=docker)
     assert lease.data["reclaimed"] == []
     assert [copy.name for copy in runtime.copies(root)] == ["prod", "story-1"]
@@ -109,3 +111,56 @@ def test_the_book_near_the_run_is_the_only_one_brought_up(tmp_path: Path) -> Non
     assert leases.books_near(root, root / SERVICES / "api" / "ops") == ["api"]
     assert leases.books_near(root) == ["api", "web"]
     assert leases.books_near(root, tmp_path) == []
+
+
+def test_a_copy_records_its_holder_from_birth(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    up = commands.cmd_up(root, ["web"], copy_name="story-1", runner=FakeDocker())
+    assert runtime.read_manifest(Path(up.data["directory"]))["holder"] == \
+        runtime.holder_stamp(os.getpid())
+
+
+def test_a_holderless_copy_is_reclaimed_at_the_next_up(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    docker = FakeDocker()
+    commands.cmd_up(root, ["web"], copy_name="story-1", holder=os.getpid(), runner=docker)
+    assert runtime.release_holder(root, "story-1", os.getpid())
+    later = commands.cmd_up(root, ["web"], copy_name="story-2", runner=docker)
+    assert later.data["reclaimed"] == ["acme-story-1"]
+    assert [copy.name for copy in runtime.copies(root)] == ["story-2"]
+
+
+def test_the_shared_copy_is_never_reclaimed(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    docker = FakeDocker()
+    commands.cmd_up(root, ["web"], copy_name=render_mod.SHARED, holder=_gone_pid(), runner=docker)
+    commands.cmd_up(root, ["web"], copy_name="story-1", runner=docker)
+    assert commands.reclaim(runner=docker) == []
+    assert [copy.name for copy in runtime.copies(root)] == ["shared", "story-1"]
+
+
+def test_a_live_holders_copy_survives_a_reclaim(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    docker = FakeDocker()
+    commands.cmd_up(root, ["web"], copy_name="story-1", holder=os.getpid(), runner=docker)
+    commands.cmd_up(root, ["web"], copy_name="story-2", holder=_gone_pid(), runner=docker)
+    shared = commands.cmd_up(root, ["web"], copy_name=render_mod.SHARED, runner=docker)
+    assert shared.data["reclaimed"] == ["acme-story-2"]
+    assert [copy.name for copy in runtime.copies(root)] == ["shared", "story-1"]
+
+
+def test_env_down_takes_the_run_id_as_its_argument(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+
+    def down(root: Path, *, copy_name: str, **_: object) -> commands.EnvOutcome:
+        asked.append(copy_name)
+        return commands.EnvOutcome(True, "down")
+
+    monkeypatch.setattr(commands, "cmd_down", down)
+    parser = argparse.ArgumentParser()
+    cli.add_parser(parser.add_subparsers(dest="cmd"))
+    for argv in (["env", "down", "run-7"], ["env", "down", "--copy", "run-8"], ["env", "down"]):
+        assert cli.run(parser.parse_args(argv), tmp_path) == 0
+    assert asked == ["run-7", "run-8", render_mod.SHARED]

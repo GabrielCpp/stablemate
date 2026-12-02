@@ -146,11 +146,11 @@ def cmd_up(
     if isinstance(prepared, EnvOutcome):
         return prepared
     copy = prepared.copy
+    reclaimed, pruned = _reclaim(keep=copy, runner=runner)
     if copy.shared:
         taken = _taken_ports(prepared, targets, runner)
         if taken:
             return _fail(taken, copy=copy.name)
-    reclaimed, pruned = _reclaim(keep=copy, runner=runner) if copy.name != SHARED else ([], [])
     if holder is None and os.environ.get(addresses.LEASE_ENV, "") == copy.name:
         holder = runtime.holder_from_env()
     return _bring_up(root, prepared, fresh=fresh, cwd=cwd, wait_seconds=wait_seconds,
@@ -196,7 +196,8 @@ def _bring_up(
            env_files=[*env_files, produced] if jobs else env_files,
            exec_prefix=source.exec_prefix(), started_by=started_by,
            worktree="" if keep is not None else runtime.worktree_of(cwd or Path.cwd()),
-           holder_record=_record(keep, "holder") if keep is not None else None)
+           holder_record=_record(keep, "holder") if keep is not None
+           else runtime.holder_stamp(holder or os.getpid()) if not copy.shared else None)
     runtime.touch_used(copy.directory)
     if jobs:
         problem = _run_jobs(prepared, jobs, produced, compose, wait_seconds)
@@ -373,7 +374,7 @@ def reclaim(*, keep: Copy | None = None, runner: Runner = run_command) -> list[s
 def _reclaim(*, keep: Copy | None, runner: Runner) -> tuple[list[str], list[dict[str, str]]]:
     gone: list[str] = []
     for copy, manifest in runtime.held_copies():
-        if keep is not None and copy.directory == keep.directory:
+        if copy.shared or (keep is not None and copy.directory == keep.directory):
             continue
         if runtime.holder_alive(manifest.get("holder")):
             continue

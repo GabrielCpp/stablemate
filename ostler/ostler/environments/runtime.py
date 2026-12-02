@@ -131,12 +131,12 @@ def holder_stamp(pid: int) -> dict[str, object]:
 
 
 def holder_alive(holder: object) -> bool:
-    """Whether the process a manifest records as the holder still runs; a copy with none is kept."""
+    """Whether the process a manifest records as the holder still runs; a record naming none holds nothing."""
     if not isinstance(holder, dict):
-        return True
+        return False
     pid = holder.get("pid")
     if not isinstance(pid, int) or pid <= 0:
-        return True
+        return False
     if not pid_alive(pid):
         return False
     started = holder.get("started")

@@ -1688,16 +1688,17 @@ def test_the_cli_runs_ls_all_and_prune_with_json(
 def test_an_up_reclaims_the_orphaned_and_the_idle_beside_the_dead_holder(tmp_path: Path) -> None:
     root = _git_repo(tmp_path)
     (tmp_path / "trees").mkdir()
-    _manifest("lost", repo=str(root), worktree=str(tmp_path / "trees" / "lost"))
-    _manifest("slow", used_at=_ago(30))
+    live = runtime.holder_stamp(os.getpid())
+    _manifest("lost", repo=str(root), worktree=str(tmp_path / "trees" / "lost"), holder=live)
+    _manifest("slow", used_at=_ago(30), holder=runtime.holder_stamp(_gone_pid()))
     docker = RunningDocker(["acme-slow"])
     stub = _repo(tmp_path / "stub")
     up = commands.cmd_up(stub, ["web"], copy_name="story-2", runner=docker)
     assert up.ok, up.message
-    assert sorted(row["project"] for row in up.data["pruned"]) == ["acme-lost", "acme-slow"]
-    assert "acme-slow: idle for 30h; stop and keep its data" in up.message
+    assert sorted(row["project"] for row in up.data["pruned"]) == ["acme-lost"]
+    assert up.data["reclaimed"] == ["acme-slow"]
     assert not (runtime.home() / "acme-lost").exists()
-    assert (runtime.home() / "acme-slow").is_dir()
+    assert not (runtime.home() / "acme-slow").exists()
     assert (runtime.home() / "acme-story-2").is_dir()
 
 

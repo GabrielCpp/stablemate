@@ -16,6 +16,11 @@ from ostler.environments import cli, commands, leases, runtime
 from ostler.qa import addresses
 
 
+@pytest.fixture(autouse=True)
+def _this_process_runs_the_reset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(runtime.HOLDER_ENV, str(os.getpid()))
+
+
 def _manifest(root: Path, name: str) -> dict[str, object]:
     return runtime.read_manifest(runtime.copy_for(root, name).directory)
 
@@ -59,14 +64,12 @@ def test_a_reset_keeps_the_holder_the_starter_and_the_worktree(tmp_path: Path, m
     assert after["used_at"]
 
 
-def test_a_reset_leaves_a_copy_nobody_holds_unheld(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_reset_keeps_the_holder_a_bring_up_recorded_by_default(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     commands.cmd_up(root, ["web"], copy_name="story-1", runner=FakeDocker())
-    monkeypatch.setenv(addresses.LEASE_ENV, "story-1")
-    monkeypatch.setenv(runtime.HOLDER_ENV, str(os.getpid()))
     code, _, shown = commands.reset(root, "story-1", runner=FakeDocker())
     assert code == 0, shown
-    assert _manifest(root, "story-1")["holder"] == {}
+    assert _manifest(root, "story-1")["holder"] == runtime.holder_stamp(os.getpid())
 
 
 def test_a_copy_that_is_not_up_is_refused(tmp_path: Path) -> None:
@@ -120,7 +123,8 @@ def test_a_play_run_under_the_lease_environment_of_a_workflow_is_the_holder(
     assert code == 0, shown
 
 
-def test_a_play_that_carries_no_holder_is_refused(tmp_path: Path) -> None:
+def test_a_play_that_carries_no_holder_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(runtime.HOLDER_ENV)
     root = _repo(tmp_path)
     commands.cmd_up(root, ["web"], copy_name="story-1", holder=os.getpid(), runner=FakeDocker())
     code, _, shown = commands.reset(root, "story-1", runner=FakeDocker())

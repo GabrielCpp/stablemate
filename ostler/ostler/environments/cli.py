@@ -44,6 +44,8 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
                        help="how long to wait for every service to be ready")
 
     down = ops.add_parser("down", help="stop a copy and delete its secrets, data and rendered files")
+    down.add_argument("name", nargs="?", default="", metavar="NAME",
+                      help="the copy to take down, a run's id (default: --copy, else the shared copy)")
     copy_flag(down)
     down.add_argument("--keep-data", action="store_true",
                       help="keep the copy's volumes and files, so a later `down` drops them")
@@ -87,7 +89,8 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
 
 
 def run(args: argparse.Namespace, root: Path) -> int:
-    copy_name = getattr(args, "copy", "") or os.environ.get(addresses.LEASE_ENV, "") or SHARED
+    named = args.name if args.env_op == "down" else ""
+    copy_name = named or getattr(args, "copy", "") or os.environ.get(addresses.LEASE_ENV, "") or SHARED
     fixtures = [item for item in getattr(args, "fixtures", "").split(",") if item]
     op = args.env_op
     if op == "compose":
