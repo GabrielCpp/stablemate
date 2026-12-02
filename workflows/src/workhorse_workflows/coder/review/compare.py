@@ -70,7 +70,6 @@ class ReviewCompare(Reviewing):
                 strict=False,
                 depth=self.depth,
                 power=self.power,
-                review_minutes=self.review_minutes,
             )
         except WorkflowFailed as failed:
             self.logger.warning("%s by %s could not be read: %s", change.name, reviewer, failed)

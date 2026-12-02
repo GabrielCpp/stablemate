@@ -23,7 +23,6 @@ cli = "opencode"
 [profiles.opencode.powers.high]
 model = "qwen/qwen3.6-27b"
 effort = "high"
-timeout_scale = 2.5
 
 [profiles.opencode.powers.low]
 model = "qwen/qwen3.6-7b"
@@ -72,14 +71,6 @@ def test_selected_profile_replaces_the_top_level_tables(cfg):
     assert profiles.resolve_power("low", "claude", profile) == profiles.PowerMapping()
     assert profiles.resolve_backend_default("claude", profile) == profiles.PowerMapping()
     assert profiles.resolve_backend_default("opencode", profile).model == "qwen/qwen3.6-7b"
-
-
-def test_timeout_scale_is_resolved_per_profile(cfg):
-    """The scale rides the profile, so pinning a slow model pins its clock with it."""
-    profile = profiles.select_profile(cfg, "opencode")
-
-    assert profiles.resolve_power("high", "opencode", profile).timeout_scale == 2.5
-    assert profiles.resolve_power("high", "claude").timeout_scale is None
 
 
 def test_a_named_profile_overrides_its_tiers_opencode_keeps_its_own(cfg):

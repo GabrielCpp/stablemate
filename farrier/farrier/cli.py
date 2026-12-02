@@ -684,7 +684,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "assignment",
         metavar="KEY=VALUE",
         help="A string key takes VALUE verbatim (default_cli=codex); any other key "
-        "takes a TOML value (profiles.claude.powers.high.timeout_scale=1.5)",
+        "takes a TOML value (profiles.claude.powers.high.compact_window=400000)",
     )
     set_lib = config_sub.add_parser("set-library", help="Record the library directory in the home config")
     set_lib.add_argument("path", type=Path, help="Path to the library (the agents/ tree)")

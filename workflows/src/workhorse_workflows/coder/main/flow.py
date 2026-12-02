@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Literal
 
-from pydantic import NonNegativeInt, PositiveInt
+from pydantic import PositiveInt
 from workhorse import worklist as wl
 from workhorse.pyflow import Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
 from workhorse_workflows.coder.shared import causes, paths, roles, work
@@ -16,7 +16,7 @@ from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.qa.nodes import teardown_stack
 from workhorse_workflows.coder.shared.branches import cut_run_branch
-from workhorse_workflows.coder.shared.owner import REVIEW_MINUTES, TURN_MINUTES
+from workhorse_workflows.coder.shared.owner import TURN_MINUTES
 from workhorse_workflows.coder.shared.judge import (
     Judge,
     Question,
@@ -63,7 +63,6 @@ class Coder(Workflow):
     branch: str = ""
     base_branch: str = ""
     book_play_minutes: int = 15
-    review_minutes: NonNegativeInt = REVIEW_MINUTES
     turn_minutes: PositiveInt = TURN_MINUTES
 
     injects: ClassVar[tuple[str, ...]] = paths.AMBIENT
@@ -157,7 +156,6 @@ class Coder(Workflow):
             epic=self._story_epic(),
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
-            review_minutes=self.review_minutes,
             target_env=self.target_env,
             branch=self._branch(),
             base_branch=self.base_branch,
@@ -183,7 +181,6 @@ class Coder(Workflow):
             turn_minutes=self.turn_minutes,
             target_env=self.target_env,
             book_play_minutes=self.book_play_minutes,
-            review_minutes=self.review_minutes,
             preexisting=self._preexisting(),
         )
 

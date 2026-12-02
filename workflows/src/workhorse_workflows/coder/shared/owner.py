@@ -6,8 +6,6 @@ from workhorse.runner.backends import AgentProfile
 
 TURN_MINUTES = 180
 
-REVIEW_MINUTES = 20
-
 SILENCE_S = 1800.0
 
 COMMAND_CAP_S = 1500
@@ -30,12 +28,17 @@ def turn_seconds(minutes: int) -> float:
     return minutes * 60.0
 
 
-def cut_notes(turn: str, exc: AgentTimeout, allowance: str = "turn_minutes") -> str:
-    """What the operator reads when a turn was cut: the time allowance that ran out, or the silence that spent its retries."""
+def _span(seconds: float) -> str:
+    """A turn limit as the operator reads it: `3 h` for whole hours, else minutes."""
+    minutes = max(1, round(seconds / 60))
+    return f"{minutes // 60} h" if minutes % 60 == 0 else f"{minutes} min"
+
+
+def cut_notes(turn: str, exc: AgentTimeout) -> str:
+    """What the operator reads when a turn was cut: the time limit that ran out, or the silence that spent its retries."""
     if exc.deadline_s is not None:
-        minutes = max(1, round(exc.deadline_s / 60))
         return (
-            f"{turn} was cut after {minutes} minutes, its time allowance (`{allowance}`).\n\n"
+            f"{turn} ran out of its {_span(exc.deadline_s)} and was cut.\n\n"
             "Its session is kept. Answer here and the turn starts again on the same session, "
             "with your answer in hand."
         )
@@ -56,7 +59,6 @@ __all__ = [
     "HUMAN_MODES",
     "MAX_BLOCKS",
     "MAX_LAPS",
-    "REVIEW_MINUTES",
     "SILENCE_S",
     "TURN_MINUTES",
     "cut_notes",

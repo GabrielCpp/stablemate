@@ -27,7 +27,6 @@ class TurnRecord(BaseModel):
     effort: str | None = None
     silence_budget_s: float | None = None
     base_timeout_s: float | None = None
-    timeout_scale: float = 1.0
     cwd: str | None = None
     add_dirs: list[str] = Field(default_factory=list)
     agent: AgentProfile | None = None
@@ -51,7 +50,6 @@ class RenderedTurn:
     add_dirs: tuple[str, ...]
     model: str | None
     effort: str | None
-    timeout_scale: float
     base_timeout_s: float
     silence_budget_s: float
     timeout_unbounded: bool
@@ -105,7 +103,6 @@ def _record(
         effort=turn.effort,
         silence_budget_s=None if math.isinf(turn.silence_budget_s) else turn.silence_budget_s,
         base_timeout_s=None if turn.timeout_unbounded else turn.base_timeout_s,
-        timeout_scale=turn.timeout_scale,
         cwd=turn.cwd,
         add_dirs=list(turn.add_dirs),
         agent=node.agent,

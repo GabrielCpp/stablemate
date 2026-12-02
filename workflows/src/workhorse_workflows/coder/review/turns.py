@@ -6,7 +6,7 @@ from typing import Any
 from workhorse.pyflow import Workflow
 
 from workhorse_workflows.coder.review.nodes import resolve_review_target
-from workhorse_workflows.coder.shared.owner import SILENCE_S, owner_profile, turn_seconds
+from workhorse_workflows.coder.shared.owner import SILENCE_S, TURN_MINUTES, owner_profile, turn_seconds
 
 
 REASON_CHARS = 200
@@ -17,15 +17,14 @@ def reason(exc: BaseException) -> str:
     return " ".join(str(exc).split())[:REASON_CHARS].rstrip(".") or type(exc).__name__
 
 
-def options(flow: Workflow, key: str, power: str, review_minutes: int) -> dict[str, Any]:
+def options(flow: Workflow, key: str, power: str) -> dict[str, Any]:
     """The options of one fresh, capped turn on session chain `key`."""
     flow.reset_session(key)
-    unbounded = review_minutes == 0
-    allowance = turn_seconds(review_minutes)
+    allowance = turn_seconds(TURN_MINUTES)
     return {
         "power": power,
-        "timeout": float("inf") if unbounded else allowance,
-        "deadline": None if unbounded else allowance,
+        "timeout": allowance,
+        "deadline": allowance,
         "silence": SILENCE_S,
         "profile": owner_profile("review"),
         "session": key,

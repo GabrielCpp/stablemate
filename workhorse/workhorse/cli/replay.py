@@ -160,8 +160,6 @@ def _run_measured(
             sessions.chain_path(directory, record.node),
             model=record.model,
             timeout=record.silence_budget_s if record.silence_budget_s is not None else math.inf,
-            budget_scale=record.timeout_scale,
-            base_timeout_s=record.base_timeout_s,
             cwd=record.cwd,
             add_dirs=list(record.add_dirs),
             effort=record.effort,

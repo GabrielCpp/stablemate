@@ -4,7 +4,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, ClassVar
 
-from pydantic import NonNegativeInt
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import AgentTimeout, Await, Continue, Done
 
@@ -36,7 +35,7 @@ from workhorse_workflows.coder.book_qa.review import (
 )
 from workhorse_workflows.coder.shared import roles
 from workhorse_workflows.coder.shared.plan import resolve_impl_context
-from workhorse_workflows.coder.shared.owner import REVIEW_MINUTES, cut_notes, turn_seconds
+from workhorse_workflows.coder.shared.owner import cut_notes
 from workhorse_workflows.coder.shared.qa_owner import QaOwner
 from workhorse_workflows.coder.shared.schemas.book_qa import (
     BookPlan,
@@ -84,7 +83,6 @@ class BookQa(QaOwner):
     LABEL_PREFIX: ClassVar[str] = "book-qa"
 
     book_play_minutes: int = 15
-    review_minutes: NonNegativeInt = REVIEW_MINUTES
 
     def start(self) -> Continue | Await | Done:
         """Find the story's covered services, bring a stack copy up for them, and replay the recorded calls or call the seat."""
@@ -306,7 +304,6 @@ class BookQa(QaOwner):
         review_laps: int = 0,
         laps: int = 0,
         blocks: int = 0,
-        deadline_lifted: bool = False,
     ) -> Continue | Await:
         """Run the end review: one turn judges each acceptance criterion of the story by the plays, the tests and the recorded evidence."""
         criteria = self.call(story_criteria, self.ctx.story_path).criteria
@@ -317,13 +314,10 @@ class BookQa(QaOwner):
             )
         target = self.output(stack_target)
         self.call(hold_copy, lease=target.lease)
-        unbounded = deadline_lifted or self.review_minutes == 0
-        limit_label = "no deadline" if unbounded else f"limit {self.review_minutes} min"
         self.logger.info(
-            "reviewing %d criteria of %s, %s",
+            "reviewing %d criteria of %s",
             len(criteria),
             self.ctx.story_slug,
-            limit_label,
             extra={"activity": True},
         )
         turn = roles.turn(self, "qa-review", returns=QaReviewResult)
@@ -333,11 +327,7 @@ class BookQa(QaOwner):
                 result: QaReviewResult = self.agent(
                     turn.prompt,
                     returns=turn.returns,
-                    **self._owner_options(
-                        turn_seconds(self.review_minutes),
-                        self._review_session,
-                        unbounded=unbounded,
-                    ),
+                    **self._owner_options(self._review_session),
                     args=turn.args
                     | self._owner_args()
                     | {
@@ -353,13 +343,12 @@ class BookQa(QaOwner):
                 )
         except AgentTimeout as exc:
             return self._ask_review(
-                cut_notes("The end review", exc, "review_minutes"),
+                cut_notes("The end review", exc),
                 blocks,
                 recorded=recorded,
                 unreached=unreached,
                 change_read=change_read,
                 laps=laps,
-                deadline_lifted=deadline_lifted or exc.deadline_s is not None,
             )
         missing = missing_criteria(result.verdicts, len(criteria))
         if missing and review_laps < REVIEW_LAPS:
@@ -373,7 +362,6 @@ class BookQa(QaOwner):
                 change_read=change_read,
                 laps=laps,
                 blocks=blocks,
-                deadline_lifted=deadline_lifted,
             ).because("criteria missing verdicts: retry review")
         if missing:
             notes = _gate("the end review", missing_text(missing)) + "\n\nThe review still left them out after one more turn."
@@ -384,7 +372,6 @@ class BookQa(QaOwner):
                 unreached=unreached,
                 change_read=change_read,
                 laps=laps,
-                deadline_lifted=deadline_lifted,
             )
         return Continue(
             result,
@@ -410,7 +397,6 @@ class BookQa(QaOwner):
         unreached: list[str] | None = None,
         change_read: list[str] | None = None,
         laps: int = 0,
-        deadline_lifted: bool = False,
     ) -> Continue | Done:
         """Log the operator's answer to a stopped end review, then run the review again with it in hand."""
         answer = self._take_answer()
@@ -426,7 +412,6 @@ class BookQa(QaOwner):
             change_read=change_read,
             laps=laps,
             blocks=blocks,
-            deadline_lifted=deadline_lifted,
         ).because("operator answered: resume end review")
 
     def land(

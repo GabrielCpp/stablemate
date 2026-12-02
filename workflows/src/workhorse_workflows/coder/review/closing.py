@@ -28,7 +28,7 @@ class ReviewClosing(Reviewing):
             closing = self.agent(
                 "review/prompts/review-close.md",
                 returns=Closing,
-                **options(self, key, self.power, self.review_minutes),
+                **options(self, key, self.power),
                 args={
                     "repos": [r.model_dump() for r in self.ranges],
                     "findings": [f.model_dump() for f in self.findings],

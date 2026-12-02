@@ -56,7 +56,6 @@ def closing_failures(flow: Dev) -> list[str]:
         ReviewClosing,
         findings=tuple(todo),
         ranges=ranges,
-        review_minutes=flow.review_minutes,
     )
     flow.call(record_marks, closing.marks, flow.ctx.spec_dir)
     flow.call(

@@ -13,7 +13,6 @@ from .home_values import (
     compact_window_or_none,
     expanded_path,
     path_or_none,
-    positive_finite,
 )
 from .selection import Selection
 
@@ -26,7 +25,7 @@ ExpandedPath = Annotated[str | None, BeforeValidator(expanded_path)]
 
 
 class PowerTier(Section):
-    """The model, effort and timeout a tier, a default or a delegate role resolves to."""
+    """The model, effort and compaction window a tier, a default or a delegate role resolves to."""
 
     model: str | None = setting(
         None,
@@ -38,12 +37,6 @@ class PowerTier(Section):
         None,
         description="The reasoning effort passed to the agent CLI, in the CLI's own vocabulary.",
         examples=["high", "medium"],
-        default_text="unset",
-    )
-    timeout_scale: Annotated[float | None, BeforeValidator(positive_finite)] = setting(
-        None,
-        description="A multiplier applied to every node timeout under this tier. A value that is not a positive finite number reads as unset.",
-        examples=[2.5, 1.5],
         default_text="unset",
     )
     compact_window: Annotated[

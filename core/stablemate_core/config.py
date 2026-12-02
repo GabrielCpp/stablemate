@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from tomlkit import TOMLDocument
 from tomlkit.exceptions import TOMLKitError
 
+from .retired_keys import RetiredKeyError, checked
 from .schema import HomeConfig, Section, StrayKey, WorkspaceEntry, stray_keys
 
 logger = logging.getLogger(__name__)
@@ -93,8 +94,8 @@ def _read(path: Path, *, strict: bool = False) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        return tomllib.loads(checked(path.read_text(encoding="utf-8"), strict=strict))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, RetiredKeyError) as exc:
         if strict:
             raise _Unreadable(f"{path}: {exc}") from exc
         return {}
@@ -481,9 +482,7 @@ def _migrate_v1_to_v2(cfg: dict[str, Any]) -> dict[str, Any]:
         nested_default = profile.pop("default", None)
         if isinstance(nested_default, dict):
             cli = _profile_cli(profile)
-            if cli and any(
-                key not in {"model", "effort", "timeout_scale"} for key in nested_default
-            ):
+            if cli and any(key not in {"model", "effort"} for key in nested_default):
                 entry = nested_default.get(cli)
                 if isinstance(entry, dict):
                     profile.setdefault(PROFILE_DEFAULT_KEY, entry)

@@ -60,8 +60,6 @@ class RunOptions(TypedDict, total=False):
 class TurnOptions(TypedDict, total=False):
     prompt_path: Path | None
     timeout: Required[float]
-    budget_scale: float
-    base_timeout_s: float | None
     cwd: str | None
     add_dirs: list[str] | None
     effort: str | None
@@ -151,7 +149,7 @@ class AgentRunner:
     def render(self, node: AgentNode, ctx: dict[str, Any], workflow_dir: Path) -> RenderedTurn:
         """Resolve the node's settings and budgets, and render its prompt and working trees."""
         resilience = self.resilience
-        model, node_effort, timeout_scale = resolve_power_settings(
+        model, node_effort = resolve_power_settings(
             node.power, self.backend.name, self.model_override, self.profile.name
         )
         model = model or self.backend.default_model
@@ -161,15 +159,15 @@ class AgentRunner:
             if node.timeout is not None and node.timeout > 0
             else resilience.result_timeout_s
         )
-        effective_timeout = base_timeout * timeout_scale
-        deadline_s = node.deadline * timeout_scale if node.deadline is not None else None
+        effective_timeout = base_timeout
+        deadline_s = node.deadline
         unbounded = effective_timeout == float("inf")
         if node.silence is not None:
             silence_budget = node.silence
         elif unbounded:
             silence_budget = effective_timeout
         else:
-            silence_budget = max(effective_timeout, resilience.silence_timeout_s * timeout_scale)
+            silence_budget = max(effective_timeout, resilience.silence_timeout_s)
 
         rendered_cwd = render_string(node.cwd, ctx).strip() if node.cwd else None
 
@@ -211,7 +209,6 @@ class AgentRunner:
             add_dirs=tuple(rendered_add_dirs),
             model=model,
             effort=node_effort,
-            timeout_scale=timeout_scale,
             base_timeout_s=base_timeout,
             silence_budget_s=silence_budget,
             timeout_unbounded=unbounded,
@@ -286,8 +283,6 @@ class AgentRunner:
                     prompt, node, session_id_path, model,
                     prompt_path=prompt_path,
                     timeout=turn.silence_budget_s,
-                    budget_scale=turn.timeout_scale,
-                    base_timeout_s=turn.base_timeout_s,
                     cwd=turn.cwd, add_dirs=list(turn.add_dirs),
                     effort=turn.effort,
                     deadline=turn.deadline_s,
@@ -505,8 +500,6 @@ class AgentRunner:
         *,
         prompt_path: Path | None = None,
         timeout: float,
-        budget_scale: float = 1.0,
-        base_timeout_s: float | None = None,
         cwd: str | None = None,
         add_dirs: list[str] | None = None,
         effort: str | None = None,
@@ -541,12 +534,6 @@ class AgentRunner:
                     cwd=cwd,
                     add_dirs=tuple(add_dirs or ()),
                 )
-                if budget_scale != 1.0:
-                    otel.turn_event(
-                        "budget_scaled",
-                        scale=budget_scale,
-                        base_timeout_s=base_timeout_s,
-                    )
                 with (
                     recovery_wait_scope(budget),
                     turn_deadline_scope(deadline),

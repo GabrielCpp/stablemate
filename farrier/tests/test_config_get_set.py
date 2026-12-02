@@ -33,11 +33,11 @@ def _fails(config: Path, *argv: str) -> str:
 
 def test_set_writes_a_nested_key_and_keeps_the_comments(config: Path):
     _run(config, "set", "profiles.claude.powers.high.model=opus")
-    _run(config, "set", "profiles.claude.powers.high.timeout_scale=1.5")
+    _run(config, "set", "profiles.claude.powers.high.compact_window=400000")
 
     text = config.read_text()
     assert "# kept" in text
-    assert tomllib.loads(text)["profiles"]["claude"]["powers"]["high"] == {"model": "opus", "timeout_scale": 1.5}
+    assert tomllib.loads(text)["profiles"]["claude"]["powers"]["high"] == {"model": "opus", "compact_window": 400000}
 
 
 def test_get_reads_back_what_set_wrote(config: Path):
@@ -81,15 +81,15 @@ def test_a_value_the_schema_rejects_leaves_the_file_unchanged(config: Path):
 
 
 def test_a_value_the_schema_would_read_as_unset_is_refused(config: Path):
-    """timeout_scale drops a string on load; the setter must not report a write no tool will see."""
+    """compact_window drops a string on load; the setter must not report a write no tool will see."""
     before = config.read_text()
 
-    assert "would read it as None" in _fails(config, "set", 'profiles.claude.powers.high.timeout_scale="fast"')
+    assert "would read it as None" in _fails(config, "set", 'profiles.claude.powers.high.compact_window="fast"')
     assert config.read_text() == before
 
 
 def test_a_non_string_key_needs_a_toml_value(config: Path):
-    assert "not a TOML value" in _fails(config, "set", "profiles.claude.powers.high.timeout_scale=fast")
+    assert "not a TOML value" in _fails(config, "set", "profiles.claude.powers.high.compact_window=fast")
 
 
 def test_set_without_an_equals_sign_is_refused(config: Path):

@@ -334,7 +334,7 @@ class Review(Reviewing):
 
     def _options(self, key: str) -> dict[str, Any]:
         """The options of one fresh, capped turn on session chain `key`."""
-        return options(self, key, self.power, self.review_minutes)
+        return options(self, key, self.power)
 
     @property
     def _cli(self) -> str:

@@ -532,7 +532,7 @@ def test_a_ci_owner_turn_cut_at_its_deadline_parks_and_resumes_on_the_same_sessi
 
     assert result.status == "passed", result
     ((_, gate),) = seen
-    assert "was cut after 180 minutes" in gate, gate
+    assert "ran out of its 3 h" in gate, gate
     assert "Its session is kept" in gate, gate
     assert turn.counts() == {"fix-ci": 2}, turn.counts()
     first, second = turn.every_kwargs
@@ -576,6 +576,6 @@ def test_a_cut_merge_turn_parks_without_flagging_the_merge(
 
     assert result.summary.startswith("merge merged"), result
     ((_, gate),) = seen
-    assert "The merge turn was cut after 180 minutes" in gate, gate
+    assert "The merge turn ran out of its 3 h" in gate, gate
     assert flagged == [], flagged
     assert turn.counts()["fix-merge"] == 1, turn.stems

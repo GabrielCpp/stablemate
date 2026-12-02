@@ -187,7 +187,6 @@ class _StubFlow(Workflow):
     operator_mode: str = ""
     target_env: str = ""
     book_play_minutes: int = 15
-    review_minutes: int = 20
     turn_minutes: int = 180
     sandbox: bool = False
     repo: str = ""
@@ -458,20 +457,6 @@ def test_a_story_a_book_judged_never_enters_scenario_qa(
     assert sub.calls == ["Docs", "Dev", "Fix"], sub.calls
     assert sub.book_calls == ["BookQa"], sub.book_calls
     assert _output(run_env, stamp_story_passed)["stamped"] is True
-
-
-def test_review_minutes_reaches_the_book_lane(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = epic()
-    sub = _Sub(repo).install(monkeypatch)
-
-    drive_flow(Coder(review_minutes=7), env(), _Agent())
-
-    assert sub.book_seen[0].review_minutes == 7
 
 
 def test_a_leftover_of_a_booked_story_reproves_through_the_books(
@@ -853,13 +838,9 @@ def test_turn_minutes_must_be_a_positive_whole_number(value: Any) -> None:
         _instantiate(Coder, {"turn_minutes": value})
 
 
-def test_review_minutes_accepts_zero_to_lift_deadline_and_rejects_negative() -> None:
-    wf = _instantiate(Coder, {"review_minutes": 0})
-    assert isinstance(wf, Coder), wf
-    assert wf.review_minutes == 0
-    for bad in (-1, 1.5, "abc"):
-        with pytest.raises(WorkflowFailed, match="review_minutes"):
-            _instantiate(Coder, {"review_minutes": bad})
+def test_a_launch_that_still_sets_review_minutes_is_refused() -> None:
+    with pytest.raises(WorkflowFailed, match="review_minutes"):
+        _instantiate(Coder, {"review_minutes": 20})
 
 
 def test_both_flows_that_diff_the_worktree_are_told_what_was_already_dirty(

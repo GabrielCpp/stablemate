@@ -818,7 +818,7 @@ def test_a_book_turn_cut_at_its_deadline_parks_and_resumes_on_the_same_session(
     assert result.status == "passed", result
     assert agent.counts() == {"qa-book": 2}, agent.counts()
     (gate,) = seen
-    assert "The book turn was cut after 180 minutes" in gate, gate
+    assert "The book turn ran out of its 3 h" in gate, gate
     assert "Its session is kept" in gate, gate
     first, second = agent.kwargs
     assert first["session_chain"] == second["session_chain"] != ""
@@ -2238,16 +2238,14 @@ def test_a_cut_end_review_asks_the_operator_and_runs_again_on_its_session(
     assert agent.counts() == {"qa-book": 1}, agent.counts()
     assert len(agent.review_args) == 2
     (gate,) = seen
-    assert "The end review was cut after 20 minutes" in gate, gate
-    assert "`review_minutes`" in gate, gate
+    assert "The end review ran out of its 3 h" in gate, gate
     first, second = agent.review_kwargs
     assert first["session_chain"] == second["session_chain"] != ""
     assert first["session_chain"] != agent.kwargs[0]["session_chain"]
     assert second["resume_session"] is True
     assert "Keep the covered services" in str(agent.review_args[1]["operator_context"]), agent.review_args[1]
-    assert agent.review_nodes[0].deadline == 1200.0
-    assert agent.review_nodes[1].deadline is None
-    assert agent.review_nodes[1].timeout == float("inf")
+    assert agent.review_nodes[0].deadline == 10800.0
+    assert agent.review_nodes[1].deadline == agent.review_nodes[1].timeout == 10800.0
 
 
 def test_a_review_that_leaves_a_criterion_out_laps_once_then_asks(
@@ -2285,7 +2283,7 @@ def test_a_review_that_answers_on_its_second_turn_passes(
     assert len(agent.review_args) == 2
 
 
-def test_the_review_deadline_is_review_minutes(
+def test_the_review_deadline_is_the_turn_deadline(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -2296,13 +2294,10 @@ def test_the_review_deadline_is_review_minutes(
     agent = _Agent(lane)
 
     drive_flow(_flow(), env(), agent)
-    drive_flow(_flow(review_minutes=9), env(), agent)
-    drive_flow(_flow(review_minutes=0), env(), agent)
+    drive_flow(_flow(turn_minutes=9), env(), agent)
 
-    assert agent.review_nodes[0].deadline == agent.review_nodes[0].timeout == 1200.0
+    assert agent.review_nodes[0].deadline == agent.review_nodes[0].timeout == 10800.0
     assert agent.review_nodes[1].deadline == agent.review_nodes[1].timeout == 540.0
-    assert agent.review_nodes[2].deadline is None
-    assert agent.review_nodes[2].timeout == float("inf")
 
 
 def test_the_seats_unreached_claims_and_the_plan_reach_the_review(

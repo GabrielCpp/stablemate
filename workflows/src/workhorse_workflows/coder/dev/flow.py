@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import Any, ClassVar, TypeVar
 
-from pydantic import BaseModel, NonNegativeInt, PositiveInt
+from pydantic import BaseModel, PositiveInt
 from workhorse import worklist as wl
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import AgentTimeout, Await, Continue, Done
@@ -55,7 +55,6 @@ from workhorse_workflows.coder.shared.owner import (
     HUMAN_MODES,
     MAX_BLOCKS,
     MAX_LAPS,
-    REVIEW_MINUTES,
     SILENCE_S,
     TURN_MINUTES,
     CUT_CONTINUE_NOTE,
@@ -125,7 +124,6 @@ class Dev(Resolving):
     operator_mode: str = "auto"
     target_env: str = "local"
     turn_minutes: PositiveInt = TURN_MINUTES
-    review_minutes: NonNegativeInt = REVIEW_MINUTES
     branch: str = ""
     base_branch: str = ""
     work_id: str = ""
@@ -379,7 +377,6 @@ class Dev(Resolving):
             story=self.story,
             epic=self.epic,
             strict=False,
-            review_minutes=self.review_minutes,
         )
         if report.status == "unread":
             return self._block(report, report.summary, "the review", blocks, phase="review")
@@ -527,7 +524,6 @@ class Dev(Resolving):
             epic=self.epic,
             bases=held.bases,
             strict=False,
-            review_minutes=self.review_minutes,
         )
         if report.status == "unread":
             return self._block(report, report.summary, "the review", blocks, phase="review")

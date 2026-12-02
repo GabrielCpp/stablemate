@@ -693,7 +693,7 @@ def test_a_qa_turn_cut_at_its_deadline_parks_and_resumes_on_the_same_session(
     assert result.status == "passed", result
     assert agent.calls == ["qa-story", "qa-story"], agent.calls
     (gate,) = seen
-    assert "was cut after 180 minutes" in gate, gate
+    assert "ran out of its 3 h" in gate, gate
     assert "Its session is kept" in gate, gate
     first, second = agent.kwargs
     assert first["session_chain"] == second["session_chain"] != ""
@@ -718,7 +718,7 @@ def test_a_cut_resolver_turn_lands_on_the_gate(
     assert result.status == "passed", result
     (gate,) = seen
     assert "needs a credential" in gate, gate
-    assert "The resolver turn was cut after 180 minutes" in gate, gate
+    assert "The resolver turn ran out of its 3 h" in gate, gate
 
 
 def test_turn_minutes_sets_the_owner_deadline(

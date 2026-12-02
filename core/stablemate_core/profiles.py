@@ -1,4 +1,4 @@
-"""Which profile a run resolves from, and the model, effort, timeout scale, delegates, harness env and default CLI it yields."""
+"""Which profile a run resolves from, and the model, effort, delegates, harness env and default CLI it yields."""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from .schema import HomeConfig, PowerTier, Profile
 class PowerMapping:
     model: str | None = None
     effort: str | None = None
-    timeout_scale: float | None = None
     compact_window: int | str | None = None
 
 
@@ -92,7 +91,6 @@ def _mapping(tier: PowerTier | None) -> PowerMapping:
     return PowerMapping(
         model=tier.model or None,
         effort=tier.effort or None,
-        timeout_scale=tier.timeout_scale,
         compact_window=tier.compact_window,
     )
 
@@ -102,7 +100,7 @@ def _runs(profile: Profile | None, backend: str) -> bool:
 
 
 def resolve_power(power: str | None, backend: str, profile: Profile | None = None) -> PowerMapping:
-    """The model/effort/timeout_scale for ``power`` on the ``backend`` the ``profile`` runs; none without a profile."""
+    """The model/effort for ``power`` on the ``backend`` the ``profile`` runs; none without a profile."""
     if not power or profile is None or not _runs(profile, backend):
         return PowerMapping()
     return _mapping(profile.powers.get(power))

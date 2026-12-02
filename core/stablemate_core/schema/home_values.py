@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import os
 from typing import Any, Literal
 
@@ -29,16 +28,6 @@ def cli_name(raw: Any) -> str:
     if isinstance(raw, str) and raw.strip():
         return raw.strip().lower()
     return BUILTIN_DEFAULT_CLI
-
-
-def positive_finite(raw: Any) -> float | None:
-    """A strictly positive, finite number as a float, or ``None`` for anything else."""
-    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
-        return None
-    value = float(raw)
-    if not math.isfinite(value) or value <= 0:
-        return None
-    return value
 
 
 MIN_COMPACT_WINDOW = 100000

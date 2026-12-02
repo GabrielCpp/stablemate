@@ -40,7 +40,6 @@ cli = "opencode"
 [profiles.opencode.powers.high]
 model = "m"
 effort = "high"
-timeout_scale = 2.5
 [profiles.opencode.default]
 model = "d"
 [profiles.opencode.delegates.lookup]
@@ -290,7 +289,7 @@ def test_resolvers_read_the_same_values_through_the_document(cfg_file, monkeypat
     assert profiles.resolve_default_cli() == "opencode"
     assert profiles.profile_names() == ["opencode"]
     profile = profiles.select_profile(None, "opencode")
-    assert profiles.resolve_power("high", "opencode", profile) == profiles.PowerMapping("m", "high", 2.5)
+    assert profiles.resolve_power("high", "opencode", profile) == profiles.PowerMapping("m", "high")
     assert profiles.resolve_backend_default("opencode", profile).model == "d"
     assert set(profiles.resolve_delegates("opencode", profile)) == {"lookup"}
     members = cfgmod.resolve_workspace("acme")

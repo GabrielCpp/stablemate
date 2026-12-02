@@ -112,7 +112,7 @@ def test_a_dotted_value_the_schema_would_drop_is_not_written(cfg_file):
     before = cfg_file.read_text()
 
     with pytest.raises(cfgmod.ConfigError, match="would read it as None"):
-        cfgmod.write_config_value("profiles.claude.default.timeout_scale", -1)
+        cfgmod.write_config_value("profiles.claude.default.compact_window", 5)
 
     assert cfg_file.read_text() == before
 
@@ -582,78 +582,49 @@ def test_a_malformed_worktree_dir_reads_as_unset(cfg_file):
 
 
 
-_SCALED = """\
-config_version = 2
-
-[profiles.claude]
-cli = "claude"
-
-[profiles.claude.powers.high]
-model = "opus"
-timeout_scale = 2.5
-
-[profiles.claude.powers.low]
-model = "haiku"
-
-[profiles.claude.default]
-model = "sonnet"
-timeout_scale = 1.5
-"""
-
-
-def test_timeout_scale_parses_from_a_tier_table(cfg_file):
-    cfg_file.write_text(_SCALED)
-    profile = profiles.select_profile(cfgmod.load_home_config(), "claude")
-
-    assert profiles.resolve_power("high", "claude", profile).timeout_scale == 2.5
-
-
-def test_timeout_scale_is_none_when_the_tier_omits_it(cfg_file):
-    """Unset, not 1.0 — so the caller can still fall through to the profile's default."""
-    cfg_file.write_text(_SCALED)
-    profile = profiles.select_profile(cfgmod.load_home_config(), "claude")
-
-    assert profiles.resolve_power("low", "claude", profile).timeout_scale is None
-
-
-def test_timeout_scale_falls_through_to_the_profile_default(cfg_file):
-    cfg_file.write_text(_SCALED)
-    profile = profiles.select_profile(cfgmod.load_home_config(), "claude")
-
-    assert profiles.resolve_backend_default("claude", profile).timeout_scale == 1.5
-
-
-def test_timeout_scale_survives_a_write(cfg_file):
-    cfg_file.write_text(_SCALED)
-
-    cfgmod.write_config_key("base_dir", "/some/path")
-
-    profile = profiles.select_profile(cfgmod.load_home_config(), "claude")
-    assert profiles.resolve_power("high", "claude", profile).timeout_scale == 2.5
-
-
-def test_an_integer_timeout_scale_reads_as_a_float(cfg_file):
+def _write_with(cfg_file, line):
     cfg_file.write_text(
-        'config_version = 2\n'
-        '[profiles.claude]\ncli = "claude"\n'
-        '[profiles.claude.powers.high]\ntimeout_scale = 3\n'
+        "config_version = 2\n"
+        "\n"
+        "[profiles.claude]\n"
+        'cli = "claude"\n'
+        "\n"
+        "[profiles.claude.powers.high]\n"
+        'model = "opus"\n'
+        f"{line}\n"
     )
-    profile = profiles.select_profile(cfgmod.load_home_config(), "claude")
-
-    assert profiles.resolve_power("high", "claude", profile).timeout_scale == 3.0
 
 
-@pytest.mark.parametrize("raw", ["\"2.5\"", "true", "0", "-1", "inf", "nan"])
-def test_a_malformed_timeout_scale_reads_as_unset(cfg_file, raw):
-    """Every rejected value would be worse than the absence it degrades to."""
+@pytest.mark.parametrize("key, value", [("timeout_scale", "3.0"), ("review_minutes", "20")])
+def test_a_config_that_sets_a_retired_turn_limit_is_refused_naming_file_and_line(cfg_file, key, value):
+    _write_with(cfg_file, f"{key} = {value}")
+
+    with pytest.raises(cfgmod.ConfigError) as refused:
+        cfgmod.load_home_config()
+
+    assert f"{cfg_file}: line 8 " in str(refused.value)
+    assert key in str(refused.value)
+    assert "Delete that line" in str(refused.value)
+
+
+def test_a_config_without_a_retired_turn_limit_loads_once_the_line_is_gone(cfg_file):
+    _write_with(cfg_file, "timeout_scale = 3.0")
+    with pytest.raises(cfgmod.ConfigError):
+        cfgmod.load_home_config()
+
+    _write_with(cfg_file, "# timeout_scale = 3.0 was here")
+
+    assert cfgmod.load_home_config().profiles["claude"].powers["high"].model == "opus"
+
+
+def test_a_retired_key_inside_an_inline_table_is_refused(cfg_file):
     cfg_file.write_text(
-        f'config_version = 2\n'
-        f'[profiles.claude]\ncli = "claude"\n'
-        f'[profiles.claude.powers.high]\ntimeout_scale = {raw}\n'
+        'config_version = 2\n[profiles.claude]\ncli = "claude"\n'
+        'powers = { high = { model = "opus", timeout_scale = 2 } }\n'
     )
-    profile = profiles.select_profile(cfgmod.load_home_config(), "claude")
 
-    assert profiles.resolve_power("high", "claude", profile).timeout_scale is None
+    with pytest.raises(cfgmod.ConfigError, match=r": line 4 sets `timeout_scale`"):
+        cfgmod.load_home_config()
 
 
 if __name__ == "__main__":

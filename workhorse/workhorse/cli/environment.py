@@ -144,7 +144,7 @@ def run(args: argparse.Namespace) -> None:
     if backend.name != "claude":
         print(f"environment: not available for {backend.name}, its CLI reports no load list", flush=True)
         sys.exit(UNAVAILABLE)
-    model, effort, _ = resolve_power_settings("low", backend.name, None, profile)
+    model, effort = resolve_power_settings("low", backend.name, None, profile)
     delegates = resolve_delegates_for(backend.name, profile, subagents=backend.supports_subagents)
     resilience = RunConfig.from_env(os.environ).resilience
 

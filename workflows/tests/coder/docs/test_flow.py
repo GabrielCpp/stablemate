@@ -570,7 +570,7 @@ def test_a_docs_turn_cut_at_its_deadline_parks_and_resumes_on_the_same_session(
 
     assert result.status == "passed", result
     (gate,) = seen
-    assert "was cut after 180 minutes" in gate, gate
+    assert "ran out of its 3 h" in gate, gate
     assert "Its session is kept" in gate, gate
     assert "resolve-operator" not in agent.calls, agent.calls
     first, second = agent.kwargs[0], agent.kwargs[1]
@@ -594,7 +594,7 @@ def test_a_cut_resolver_turn_lands_on_the_gate(
     assert result.status == "passed", result
     (gate,) = seen
     assert BLOCK_NOTE in gate, gate
-    assert "The resolver turn was cut after 180 minutes" in gate, gate
+    assert "The resolver turn ran out of its 3 h" in gate, gate
 
 
 def test_turn_minutes_sets_the_owner_deadline(

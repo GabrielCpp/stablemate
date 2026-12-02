@@ -99,14 +99,13 @@ def resolve_power_settings(
     backend_name: str,
     model_override: str | None,
     profile: str = "",
-) -> tuple[str | None, str | None, float]:
+) -> tuple[str | None, str | None]:
     """Resolve a node's abstract ``power`` into concrete backend settings."""
     selected = _profile(profile, backend_name)
     mapped = resolve_power(power, backend_name, selected)
     fallback = resolve_backend_default(backend_name, selected)
     model = mapped.model or model_override or fallback.model
-    scale = mapped.timeout_scale or fallback.timeout_scale or 1.0
-    return model, mapped.effort or fallback.effort, scale
+    return model, mapped.effort or fallback.effort
 
 
 def resolve_compact_window(power: str | None, backend_name: str, profile: str = "") -> int | str | None:

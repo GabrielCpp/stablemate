@@ -12,7 +12,7 @@ import pytest
 from pydantic import ValidationError
 
 from _fakes import FakeBackend, FakeClock
-from workhorse._vendor.stablemate_core.profiles import PowerMapping
+from workhorse._vendor.stablemate_core.config import ConfigError
 from workhorse import profile
 from workhorse.config_run import AgentResilience
 from workhorse.runner import ladder, process
@@ -122,69 +122,13 @@ def test_the_engine_default_reaches_a_node_that_declares_no_timeout():
 
 
 
-def _scaled(scale: float | None):
-    """Pin both power resolvers, so no test reads the developer's own config."""
-    mapping = PowerMapping(timeout_scale=scale)
-    return patch.multiple(
-        profile,
-        resolve_power=lambda *a, **k: mapping,
-        resolve_backend_default=lambda *a, **k: PowerMapping(),
-    )
+def test_a_node_budget_is_what_the_node_declares_on_every_tier():
+    for tier in ("low", "medium", "high", "max", "ultra"):
+        node = AgentNode(type="agent", id="implement", prompt="Do the work.", next="n", timeout=300, power=tier)
+        ctx, invoke_timeout = _run_capturing(node)
 
-
-def test_an_unscaled_run_is_byte_identical():
-    with _scaled(None):
-        ctx, invoke_timeout = _run_capturing(_node(timeout=300))
-
-    assert invoke_timeout == AgentResilience().silence_timeout_s
-    assert ctx["node_timeout_s"] == 300
-
-
-def test_a_tier_scale_multiplies_the_node_budget_and_the_prompt():
-    with _scaled(2.0):
-        ctx, invoke_timeout = _run_capturing(_node(timeout=300))
-
-    assert invoke_timeout == 2 * AgentResilience().silence_timeout_s
-    assert ctx["node_timeout_s"] == 600
-    assert ctx["node_timeout_min"] == 10
-
-
-def test_a_tier_scale_multiplies_the_engine_default_too():
-    with _scaled(2.0):
-        _, invoke_timeout = _run_capturing(_node())
-
-    assert invoke_timeout == 7200
-
-
-def test_an_unbounded_node_stays_unbounded_under_any_scale():
-    with _scaled(3.0):
-        ctx, invoke_timeout = _run_capturing(_node(timeout="infinity"))
-
-    assert invoke_timeout == float("inf")
-    assert ctx["node_timeout_s"] == "unbounded"
-
-
-def test_the_tier_scale_beats_the_backend_default_scale():
-    tier = PowerMapping(timeout_scale=2.0)
-    default = PowerMapping(timeout_scale=5.0)
-    with (
-        patch.object(profile, "resolve_power", lambda *a, **k: tier),
-        patch.object(profile, "resolve_backend_default", lambda *a, **k: default),
-    ):
-        _, invoke_timeout = _run_capturing(_node(timeout=300))
-
-    assert invoke_timeout == 2 * AgentResilience().silence_timeout_s
-
-
-def test_the_backend_default_scale_applies_when_the_tier_omits_one():
-    default = PowerMapping(timeout_scale=5.0)
-    with (
-        patch.object(profile, "resolve_power", lambda *a, **k: PowerMapping()),
-        patch.object(profile, "resolve_backend_default", lambda *a, **k: default),
-    ):
-        _, invoke_timeout = _run_capturing(_node(timeout=300))
-
-    assert invoke_timeout == 5 * AgentResilience().silence_timeout_s
+        assert invoke_timeout == AgentResilience().silence_timeout_s
+        assert ctx["node_timeout_s"] == 300
 
 
 if __name__ == "__main__":
@@ -194,7 +138,7 @@ if __name__ == "__main__":
     raise SystemExit(subprocess.call([sys.executable, "-m", "pytest", "-q", __file__]))
 
 
-def _deadline_seen(deadline: float | None) -> float | None:
+def _deadline_seen(deadline: float | None, power: str | None = None) -> float | None:
     seen: list[float | None] = []
 
     def turn(prompt, node_id, sid, model=None, **kwargs):
@@ -203,18 +147,58 @@ def _deadline_seen(deadline: float | None) -> float | None:
 
     node = AgentNode(
         type="agent", id="implement", prompt="Do the work.", next="next_node",
-        timeout=300, deadline=deadline,
+        timeout=300, deadline=deadline, power=power,
     )
-    with patch.object(ladder, "render", lambda tmpl, ctx, wdir: str(tmpl)), _scaled(2.0):
+    with patch.object(ladder, "render", lambda tmpl, ctx, wdir: str(tmpl)):
         ladder.AgentRunner(
             backend=FakeBackend(turn=turn), clock=FakeClock(), resilience=AgentResilience()
         ).run(node, WorkflowContext(initial={}), Path("."), None)
     return seen[0]
 
 
-def test_the_deadline_reaches_the_backend_scaled():
-    assert _deadline_seen(600) == 1200
+def test_the_deadline_reaches_the_backend_as_the_node_states_it():
+    assert _deadline_seen(600) == 600
     assert _deadline_seen(None) is None
+
+
+def _home_with_tiers(tmp_path, monkeypatch, scale_line=""):
+    config = tmp_path / "config.toml"
+    tiers = "".join(
+        f'[profiles.claude.powers.{tier}]\nmodel = "m-{tier}"\n{scale_line}\n'
+        for tier in ("low", "medium", "high", "max", "ultra")
+    )
+    config.write_text('config_version = 2\n[profiles.claude]\ncli = "claude"\n' + tiers)
+    monkeypatch.setenv("STABLEMATE_CONFIG", str(config))
+    return config
+
+
+@pytest.mark.parametrize("tier", ["low", "medium", "high", "max", "ultra"])
+def test_a_3_h_turn_deadline_is_10800_s_on_every_tier(tier, tmp_path, monkeypatch):
+    _home_with_tiers(tmp_path, monkeypatch)
+    seen: list[float | None] = []
+
+    def turn(prompt, node_id, sid, model=None, **kwargs):
+        seen.append(process.active_turn_deadline())
+        return json.dumps({})
+
+    node = AgentNode(
+        type="agent", id="implement", prompt="Do the work.", next="next_node",
+        timeout=10800, deadline=10800, power=tier,
+    )
+    with patch.object(ladder, "render", lambda tmpl, ctx, wdir: str(tmpl)):
+        ladder.AgentRunner(
+            backend=FakeBackend(turn=turn), clock=FakeClock(), resilience=AgentResilience(),
+            profile=ladder.ProfileSelection("claude"),
+        ).run(node, WorkflowContext(initial={}), Path("."), None)
+
+    assert seen == [10800]
+
+
+def test_a_tier_that_sets_a_timeout_scale_is_refused(tmp_path, monkeypatch):
+    config = _home_with_tiers(tmp_path, monkeypatch, "timeout_scale = 3.0")
+
+    with pytest.raises(ConfigError, match=rf"{config}: line 6 sets `timeout_scale`"):
+        profile.resolve_power_settings("high", "claude", None, "claude")
 
 
 @pytest.mark.parametrize("bad", [0, -1, math.inf, math.nan])

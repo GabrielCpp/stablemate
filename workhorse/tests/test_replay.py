@@ -99,7 +99,6 @@ def _record(repo: Path) -> TurnRecord:
         effort="high",
         silence_budget_s=1800,
         base_timeout_s=900,
-        timeout_scale=2.0,
         cwd=str(repo),
         add_dirs=[str(repo / "docs")],
         agent=AgentProfile(name="writer", steps=40),
@@ -125,8 +124,6 @@ def test_each_repeat_starts_from_the_recorded_tree_with_the_recorded_settings(tm
     assert runner.calls[1]["session"] == sessions.chain_path(second.directory, "write-page")
     assert call["model"] == "some/model"
     assert call["timeout"] == 1800
-    assert call["budget_scale"] == 2.0
-    assert call["base_timeout_s"] == 900
     assert call["cwd"] == str(repo)
     assert call["add_dirs"] == [str(repo / "docs")]
     assert call["effort"] == "high"

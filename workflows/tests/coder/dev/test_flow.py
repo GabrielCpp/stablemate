@@ -1040,7 +1040,7 @@ def test_a_build_turn_cut_twice_at_its_deadline_parks_and_resumes_on_the_same_se
 
     assert result.status == "ready", result
     (gate,) = seen
-    assert "was cut after 180 minutes" in gate, gate
+    assert "ran out of its 3 h" in gate, gate
     assert "Its session is kept" in gate, gate
     assert "resolve-operator" not in agent.calls, agent.calls
     builds = [i for i, c in enumerate(agent.calls) if c in ("dev-build", "dev-follow-up")]
@@ -1087,7 +1087,7 @@ def test_a_second_consecutive_cut_of_the_build_gates_the_operator(
 
     assert result.status == "ready", result
     (gate,) = seen
-    assert "was cut after 180 minutes" in gate, gate
+    assert "ran out of its 3 h" in gate, gate
     assert "Escalation #1 " in gate, gate
 
 
@@ -1139,7 +1139,7 @@ def test_a_second_consecutive_cut_of_the_review_gates_the_operator(
 
     assert result.status == "ready", result
     (gate,) = seen
-    assert "The review turn was cut" in gate, gate
+    assert "The review turn ran out of its 3 h" in gate, gate
 
 
 def test_a_first_deadline_cut_of_the_plan_continues_without_a_gate(
@@ -1173,7 +1173,7 @@ def test_a_cut_resolver_turn_lands_on_the_gate(
     assert result.status == "ready", result
     (gate,) = seen
     assert BLOCK_NOTE in gate, gate
-    assert "The resolver turn was cut after 180 minutes" in gate, gate
+    assert "The resolver turn ran out of its 3 h" in gate, gate
     assert agent.counts()["resolve-operator"] == 1, agent.counts()
 
 

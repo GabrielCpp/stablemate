@@ -16,7 +16,7 @@ from .home import (
     UserLibraryTable,
     WorkspaceEntry,
 )
-from .home_values import BUILTIN_DEFAULT_CLI, cli_name, positive_finite, text_or_none
+from .home_values import BUILTIN_DEFAULT_CLI, cli_name, text_or_none
 from .manifest import (
     HARNESSES,
     HOOK_MANAGERS,
@@ -82,7 +82,6 @@ __all__ = [
     "UserLibraryTable",
     "WorkspaceEntry",
     "cli_name",
-    "positive_finite",
     "reference_rows",
     "render_entries",
     "render_index",

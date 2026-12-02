@@ -1262,24 +1262,6 @@ def _turn_recording(**kwargs):
     return fake
 
 
-def test_a_scaled_budget_records_the_scale_and_the_number_it_scaled():
-    """`timeout_s` alone cannot say *why* a node had the budget it had."""
-    fake = _turn_recording(budget_scale=2.5, base_timeout_s=300)
-
-    scaled = [attrs for name, _, attrs in fake.events if name == "budget_scaled"]
-
-    assert len(scaled) == 1
-    assert scaled[0]["scale"] == 2.5
-    assert scaled[0]["base_timeout_s"] == 300
-
-
-def test_an_unscaled_turn_publishes_no_budget_event():
-    """Silent at 1.0, so the event's presence is itself the signal."""
-    fake = _turn_recording()
-
-    assert [name for name, _, _ in fake.events if name == "budget_scaled"] == []
-
-
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

@@ -83,21 +83,12 @@ class QaOwner(Gated):
         if status != "refix":
             self.reset_session(self._session)
 
-    def _owner_options(
-        self, seconds: float | None = None, session: str = "", *, unbounded: bool = False
-    ) -> dict[str, Any]:
+    def _owner_options(self, session: str = "") -> dict[str, Any]:
         """What every owner turn is given besides its prompt, contract and arguments."""
-        if unbounded or seconds == 0:
-            timeout = float("inf")
-            deadline: float | None = None
-        else:
-            allowance = self._turn_s if seconds is None else seconds
-            timeout = allowance
-            deadline = allowance
         return {
             "power": "high",
-            "timeout": timeout,
-            "deadline": deadline,
+            "timeout": self._turn_s,
+            "deadline": self._turn_s,
             "silence": SILENCE_S,
             "profile": owner_profile("qa"),
             "session": session or self._session,
