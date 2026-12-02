@@ -1,6 +1,6 @@
 ---
 name: manual-first
-description: "Load before designing or changing behaviour a person meets, when a fix adds a special case, threshold, fallback, mode or flag, or when a design needs judging for complexity. Writes the person's manual first and cuts each rule it cannot pay for."
+description: "Load before designing or changing behaviour a person meets, when a fix adds a special case, threshold, fallback, mode or flag, or when a design needs judging for complexity. Writes the person's manual and use cases first, has a small model travel them, and cuts each rule it cannot pay for."
 tags: [design, standards, review]
 ---
 
@@ -12,9 +12,12 @@ description of it is the code. The person pays every time they use it: they see 
 cannot say why, and stop trusting it.
 
 This skill makes that cost visible before anything is built. Write the **manual** first: the
-page the person reads to predict what the product does. Its length is the design's
-complexity. A behaviour the manual does not predict is a **surprise**, and a surprise is a
-defect.
+page the person reads to predict what the product does. List every **use case** the product
+is for, and write the **route** that travels each one through the manual. Then hand the
+manual to a small model that has never seen the design, and let it travel the same use
+cases. Where it gets lost, the manual is wrong, and often the design behind it.
+
+A behaviour the manual does not predict is a **surprise**, and a surprise is a defect.
 
 ## When it applies
 
@@ -31,8 +34,8 @@ function or internal concept.
 - **What it is for.** One sentence.
 - **What you do.** The inputs the person gives and the choices they make.
 - **What you get.** What they observe afterwards.
-- **The rules.** One line each: "When <a situation the person can see>, <what they observe>."
-  Name the numbers.
+- **The rules.** Numbered R1, R2 and on, one line each: "When <a situation the person can
+  see>, <what they observe>." Name the numbers.
 
 A rule whose sentence needs "unless", "except" or "but" is two rules. Count both.
 
@@ -40,21 +43,35 @@ The manual has a **rule count**. For a change to something that exists, write th
 diff: the rules added, removed and changed, and the count before and after. Write the
 current manual first when none exists, from the code, so the diff has a base.
 
-Under the rules, write three **cases** with the outcome the manual predicts: an ordinary one,
-an edge one, and one the design never mentions.
+## 2. List every use case and travel it
 
-Done when: someone who has never seen the code predicts all three outcomes from the page
-alone. A prediction that needs the mechanism means a rule is missing from the page.
+A use case is one person with one goal, numbered U1, U2 and on:
 
-## 2. Pay for every rule
+- **Who.** The person's role, from the frame [[whole-first]] writes.
+- **Goal.** What they want, in their words.
+- **Start.** Where they are when they begin: what they have, what they already did.
+
+Find every one. Take each person in the frame and each moment they reach for the product.
+Take each input and each choice in "What you do". Then add the use cases that go wrong: the
+person gives a bad input, a result surprises them and they want to know why, they want to
+change or undo what they did.
+
+Under each use case write its **route**: numbered steps, each one thing the person does and
+what they see, each citing the rule that tells them, such as `(R3)`. The route ends on what
+the person observes when the goal is met, and how they know it is met. A step no rule
+supports is a rule missing from the manual. Add it, and step 3 prices it.
+
+Done when: every person and every choice in "What you do" starts at least one use case, every
+route cites only rules in the manual, and every rule is cited by at least one route.
+
+## 3. Pay for every rule
 
 Each rule costs the person one more thing to learn and one more way to be surprised. It earns
-its line by naming the person who would miss it and the moment they would miss it.
-[[whole-first]] writes that person and moment. A metric, a test, a corner nobody has hit or
-another rule is no person.
+its line by the routes that cite it and the person who travels them. A rule no route cites
+serves nobody in the list, so cut it first, or name the use case that was missing.
 
 Give each rule one verdict: **keep**, **merge** into a broader rule, or **cut**. Hunt these
-first, because nuance hides in them:
+next, because nuance hides in them:
 
 - **A rule that corrects another rule.** A clamp on a factor, a floor under a formula, a second
   pass that repairs the first. Two rules aimed at one outcome mean the first one is wrong. Fix
@@ -64,7 +81,7 @@ first, because nuance hides in them:
 - **A fallback.** What happens when the main rule fails. A silent fallback is a rule nobody
   sees. Refuse the input and say why, or fail where the person can see it.
 - **A mode or a flag.** Each one doubles the cases the person must understand. Choose one
-  behaviour. A flag earns its line when two named people need different behaviour.
+  behaviour. A flag earns its line when two use cases with different people need it.
 - **A case for one instance.** A rule shaped by the example that showed the gap. Widen it to
   the kind, or cut it.
 - **A hidden adjustment.** The product changes a result behind the person's back. Write the
@@ -72,43 +89,103 @@ first, because nuance hides in them:
 
 Prefer, in this order: no rule, one general rule, one general rule with one stated exception.
 A predictable rule a little worse on a metric beats a tuned blend nobody can explain. When a
-cut moves a measurement the person asked for, state the move and recommend a side.
+cut moves a measurement the person asked for, state the move and recommend a side. A route
+longer than its goal deserves is a design finding too: shorten the design, not the route.
 
-Done when: every rule left names its person, and the count is at or below the count before
-the change, or each rule above it names what its person gains.
+Done when: every rule left is cited by a route, and the count is at or below the count before
+the change, or each rule above it names the use case it serves.
 
-## 3. Present the manual, not the mechanism
+## 4. Let a small model travel it
+
+You wrote the manual and you know the design, so you read the gaps as filled. A small model
+with fresh context reads only what is on the page, as the person will.
+
+Start one fresh subagent on the smallest model available. In Claude Code that is the Agent
+tool with `model: haiku`. Give it the manual and, for each use case, only its who, goal and
+start. Keep the routes, the design, the code and your reasoning out of the brief: a reader
+handed the answer checks the answer. Send this brief, filled in:
+
+```text
+You are reading the manual of a product you have never seen. Use only the text below. Open
+no file and run no command.
+
+<manual>
+{the manual, verbatim}
+</manual>
+
+For each use case, write how the person reaches the goal:
+- Number the steps. Each step is one thing the person does and what they see.
+- End each step with the rule that told you, such as (R3).
+- End with the result the person sees when the goal is met.
+- Where the manual does not say what to do or what happens, write QUESTION: and the
+  question, and stop that use case there.
+
+Use cases:
+U1. {who}, starting from {start}, wants {goal}.
+U2. ...
+
+Return one block per use case:
+U<n>
+steps: <numbered steps>
+result: <what the person sees at the end>
+questions: none | <each question>
+```
+
+Compare each returned route with yours. A use case **passes** when the small model reaches
+the same result with no question, by your route or by another route the manual and the
+design both support. Anything else **fails**:
+
+- **A question.** A rule is missing or two rules leave the step open.
+- **A wrong step.** A rule misleads. The person would take that step too.
+- **A wrong result.** A rule is wrong, or two rules contradict.
+- **A route that cites the mechanism or invents a rule.** The manual is too thin for the
+  person to act on.
+
+Every failure is the manual's. The small model is the reader the manual is written for, so
+arguing that it misread is arguing that the person will misread too. Fix the manual. When the
+fix adds a rule, run step 3 on it, and ask whether the design should change instead so the
+rule is not needed. Then start a new subagent, never the same one, because the first one
+learned the answers. Send every use case again, because a fix for one can break another.
+
+Done when: one fresh small model travels every use case to its result with no question. After
+three rounds with a use case still failing, the design is too complex for a manual its person
+can follow. Stop fixing the wording. Report it under step 5 with a simpler design.
+
+## 5. Present the manual, not the mechanism
 
 The manual leads whenever the design goes to the person who asked: the purpose, the rules,
-the count and its diff, and the three cases. The mechanism follows, as far as the reader asks.
-A design its requester can judge only by reading the mechanism is not ready to present.
+the count and its diff, the use cases with their routes, and the small-model rounds, one line
+each with what failed and what changed. The mechanism follows, as far as the reader asks. A
+design its requester can judge only by reading the mechanism is not ready to present.
 
-A design that needs a long manual to work is a finding. Report the count, put the simpler
-design beside it, and say what the simpler one gives up.
+A design that needs a long manual or failed the small model three times is a finding. Report
+it, put the simpler design beside it, and say what the simpler one gives up.
 
-## 4. Ship the manual with the code
+## 6. Ship the manual with the code
 
-The manual lands where the project keeps the docs its people read: a README section, a docs
-page, the command's help. The repo's `AGENTS.md` may name the home. [[ostler-repo-docs]]
-decides when it does not.
+The manual and the routes land where the project keeps the docs its people read: a README
+section, a docs page, the command's help. The routes become the how-to section. The repo's
+`AGENTS.md` may name the home. [[ostler-repo-docs]] decides when it does not.
 
 - The manual and the code change in the same commit.
-- Behaviour the code has and the manual lacks is a defect. Add its rule and run step 2 on it,
-  or remove the behaviour.
-- After building, run the three cases on the built product. An outcome that differs from its
-  prediction is a surprise. Fix the code or fix the rule, then run them again.
+- Behaviour the code has and the manual lacks is a defect. Add its rule and run steps 3 and 4
+  on it, or remove the behaviour.
+- After building, travel every route on the built product. A step that does not show what
+  the route says is a surprise. Fix the code or fix the rule, then travel it again.
 
-Done when: the three cases match their predictions on the built product, and the commit that
-changes the behaviour carries the manual.
+Done when: every route travels on the built product as written, and the commit that changes
+the behaviour carries the manual.
 
 ## Smells
 
 - The design is described by its mechanism, and nothing says what the person sees.
 - A rule's sentence carries "unless", "except" or "in some cases".
 - Two rules move the same outcome.
-- A number nobody can explain to the person.
+- A rule no route cites, or a route step no rule supports.
+- No use case where the person gives a bad input or wants to know why.
+- The small model's brief carried the routes, the design or the reasoning.
+- A small-model failure was waved off as the small model's mistake.
 - A fallback, retry or repair pass the manual never mentions.
 - A flag added so both designs can ship.
 - The rule count rose and nothing was cut.
 - A behaviour is described only in a commit message, a design note or the code.
-- The design note is longer than the manual it supports.
