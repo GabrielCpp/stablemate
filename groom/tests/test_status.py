@@ -1,15 +1,18 @@
 """One function says what state a run is in, from the records it left and the clock."""
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any
+
 import pytest
 
-from groom.status import DEAD_AFTER_S, HEARTBEAT_S, Records, RunStatus, label_of, run_status
+from groom.status import DEAD_AFTER_S, END_GRACE_S, HEARTBEAT_S, LISTED_AFTER_END_S, Records, RunStatus, is_listed, label_of, run_status
 
-NOW = 10_000.0
+NOW = 1_000_000.0
 
 
-def _records(**fields: object) -> Records:
-    return Records(**{"started_ts": NOW - 500, "last_beat_ts": NOW - 2, **fields})
+def _records(**fields: Any) -> Records:
+    return replace(Records(started_ts=NOW - 500, last_beat_ts=NOW - 2), **fields)
 
 
 @pytest.mark.parametrize(
@@ -33,6 +36,7 @@ def _records(**fields: object) -> Records:
         ("recovered after a failure, then waiting", _records(ending="fail", ended_ts=NOW - 30, waiting=True), RunStatus.BLOCKED),
         ("recovered after a failure, then vanished", _records(ending="fail", ended_ts=NOW - 900, last_beat_ts=NOW - 600), RunStatus.DEAD),
         ("a backfill older than the ending", _records(ending="fail", ended_ts=NOW - 30, last_beat_ts=NOW - 40), RunStatus.FAILED),
+        ("the flush a run makes while it closes", _records(ending="fail", ended_ts=NOW - 30, last_beat_ts=NOW - 30 + END_GRACE_S), RunStatus.FAILED),
         ("a backfill older than the window", _records(last_beat_ts=NOW - 3 * DEAD_AFTER_S, started_ts=NOW - 5 * DEAD_AFTER_S), RunStatus.DEAD),
     ],
 )
@@ -68,3 +72,19 @@ def test_the_window_is_six_missed_beats() -> None:
 )
 def test_each_state_has_one_label(status: RunStatus, words: str) -> None:
     assert label_of(status) == words
+
+
+@pytest.mark.parametrize(
+    ("name", "records", "listed"),
+    [
+        ("a running run", _records(), True),
+        ("a run done an hour ago", _records(ending="terminal", ended_ts=NOW - 3600, last_beat_ts=NOW - 3601), True),
+        ("a run failed just inside a day", _records(ending="fail", ended_ts=NOW - LISTED_AFTER_END_S, last_beat_ts=0.0), True),
+        ("a run failed just past a day", _records(ending="fail", ended_ts=NOW - LISTED_AFTER_END_S - 1, last_beat_ts=0.0), False),
+        ("a run interrupted two days ago", _records(ending="interrupted", ended_ts=NOW - 2 * LISTED_AFTER_END_S, last_beat_ts=0.0), False),
+        ("a run dead for an hour", _records(last_beat_ts=NOW - 3600 - DEAD_AFTER_S), True),
+        ("a run dead for two days", _records(last_beat_ts=NOW - 2 * LISTED_AFTER_END_S, started_ts=NOW - 3 * LISTED_AFTER_END_S), False),
+    ],
+)
+def test_a_run_stays_listed_for_a_day_after_its_final_state(name: str, records: Records, listed: bool) -> None:
+    assert is_listed(records, NOW) is listed, name
