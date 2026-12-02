@@ -224,7 +224,8 @@ def _interrupt_on_signal(writer: ArtifactWriter) -> Callable[[], None]:
         pgids.kill_all(registry)
         raise interrupt
 
-    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    hangup = [sig] if (sig := getattr(signal, "SIGHUP", None)) else []
+    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM, *hangup)}
 
     def restore() -> None:
         for sig, handler in previous.items():
