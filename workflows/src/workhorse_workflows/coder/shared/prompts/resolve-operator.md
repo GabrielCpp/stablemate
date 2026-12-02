@@ -71,6 +71,17 @@ Then check whether the question is already decided. In descending order of autho
 Answer when a source above **determines** the answer — not when it merely suggests one
 you find reasonable. The test is whether you could quote the line that decides it.
 
+A block whose cause is a defect outside the story's own work is not a question. Fix it at
+its cause and answer. This covers the local stack and its provisioning (stack files, seeds,
+ports, containers), a book element another story landed that `ostler book check` rejects,
+and a sibling story's code that this story's branch lacks while the book already describes
+it. The shipped code, a passing check or the decided story says what correct is, and
+`## Grounded in` quotes it. Re-run the command that failed and leave it passing. Commit
+each fix in the repo it belongs to, and bring sibling code in with a local `git merge
+--no-ff`, never a rebase or a push. `## Decision` names each commit and tells the producer
+to re-run. A fix that would change what this story claims, or relax an assertion about
+it, is yours as the interested party and goes to the operator.
+
 Escalate, and do not answer, when:
 
 - **It is a product or scope call nobody has written down.** What the product should do,
