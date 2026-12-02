@@ -10,7 +10,7 @@ Run it from the root of the repository whose book it writes:
 workhorse-okf-book run python_book --run-id book-api-1 --profile claude --params '{...}'
 ```
 
-`python_book` writes a first book, and a bare `run` starts it too. `catch_up` updates the books that exist, and its section is below. The parameters of `python_book` are `service`, `kind`, `source_folder` and `stack_copy`.
+`python_book` writes a first book, and a bare `run` starts it too. `catch_up` updates the books that exist, and its section is below. The parameters of `python_book` are `service`, `kind` and `source_folder`. A run whose books declare a stack leases its own stack copy, named by its run id, and tears it down when it ends.
 
 The owner writes lap after lap until three of the book's own commands exit 0, in this order: `check`, `run` and `missing`. `missing` lists the tracked files under `source_folder` that no element names through its `source` and no `App(ignore=...)` pattern covers, so a book cannot stop while the app holds a file it does not answer for.
 
@@ -27,10 +27,10 @@ Attend a run through groom, never through its launch log: `groom wait --run <run
 `catch_up` brings every book up to the app's HEAD after commits no story answered. Run it from the root of the repository that holds the books, like `python_book`:
 
 ```bash
-workhorse-okf-book run catch_up --run-id catch-up-1 --profile claude --params '{"stack_copy": "evening", "services": ["api"]}'
+workhorse-okf-book run catch_up --run-id catch-up-1 --profile claude --params '{"services": ["api"]}'
 ```
 
-`stack_copy` names the stack copy the targeted run plays on, as for `python_book`. `services` names the books to catch up. An empty list means every service book under the book root. A named service with no book is a first book.
+`services` names the books to catch up. An empty list means every service book under the book root. A named service with no book is a first book.
 
 The run reads `ostler book stale` for each module of each book and sorts the books:
 

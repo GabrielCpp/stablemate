@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from workhorse_workflows.kit.qa import runner
+from workhorse_workflows.kit.qa.schemas import StackStatus
 from workhorse_workflows.okf_book.shared import book_flow
 
 @pytest.fixture(autouse=True)
@@ -39,3 +41,20 @@ def declared_checks(monkeypatch: pytest.MonkeyPatch) -> None:
         return ""
 
     monkeypatch.setattr(book_flow, "declared_checks_failure", _passes)
+
+
+@pytest.fixture(autouse=True)
+def stack_leases(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """The copies a book run brought up and released, as ("up" or "down", lease), with no stack really started."""
+    seen: list[tuple[str, str]] = []
+
+    def _up(_logger: object, repo_dir: str = "", near: str = "", lease: str = "") -> StackStatus:
+        seen.append(("up", lease))
+        return StackStatus(ready="yes", notes="up")
+
+    def _down(_logger: object, repo_dir: str = "", near: str = "", lease: str = "") -> None:
+        seen.append(("down", lease))
+
+    monkeypatch.setattr(runner, "ensure_stack", _up)
+    monkeypatch.setattr(runner, "release_copy", _down)
+    return seen

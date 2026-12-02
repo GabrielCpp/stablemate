@@ -145,7 +145,7 @@ def test_declined_lines_land_in_the_register_and_a_second_run_neither_lists_nor_
     assert summarized(flow).summary.splitlines()[1:] == ["ledger: nothing leads to it: 2 to 0 (1 declined)", "ledger: nothing states what its list holds: 1 to 0 (1 declined)"]
     assert summarized(flow).books[0].remaining == 0
 
-    second = CatchUpBooks(repo_dir=str(flow.root), stack_copy="evening")
+    second = CatchUpBooks(repo_dir=str(flow.root))
     second._bind(Engine(run_env(tmp_path / "runs2", runner)))  # pyright: ignore[reportPrivateUsage]
     book_exits(monkeypatch, checks={"services.ledger": [(0, green(*notes[:1], *notes[2:]))]})
     second.fill()

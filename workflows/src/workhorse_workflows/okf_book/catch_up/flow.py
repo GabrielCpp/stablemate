@@ -9,11 +9,12 @@ from typing import NamedTuple
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import Await, Continue, Done, Transition
 from workhorse.worklist import WorkItem
+from workhorse_workflows.kit import find_book_package
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.okf_book.catch_up.batches import batch_outcome, plan_batch
 from workhorse_workflows.okf_book.catch_up.lines import batch_line, outcome_lines
 from workhorse_workflows.okf_book.catch_up.models import STALE, BatchLog, BatchPlan, BookOutcome, BookReport, CatchUpOutcome, CatchUpReply, FormatMove, ModuleCheck, Roots
-from workhorse_workflows.okf_book.catch_up.nodes import BOOK, catch_up_batch, catch_up_declined, catch_up_diff, catch_up_fill, catch_up_format_notes, catch_up_move, catch_up_outcomes, catch_up_record
+from workhorse_workflows.okf_book.catch_up.nodes import BOOK, book_modules, catch_up_batch, catch_up_declined, catch_up_diff, catch_up_fill, catch_up_format_notes, catch_up_move, catch_up_outcomes, catch_up_record
 from workhorse_workflows.okf_book.catch_up.register import undeclined
 from workhorse_workflows.okf_book.catch_up.report import kind_moves, note_kinds, note_listing, read_check
 from workhorse_workflows.okf_book.shared.book_commits import caught_up_book_commit_subject, format_book_commit_subject
@@ -43,15 +44,18 @@ def owner_chain(service: str) -> str:
 class CatchUpBooks(BookFlow):
     """Files each book the app has changed since the commit it was verified at, and works them one at a time, with an owner turn per lap on a book and the book's own gates and the stamp between laps. A book still red after three laps, an owner that replies blocked, and a stale report or check that cannot be read each wait on an operator gate, and the answer goes to the owner's next turn on the same book or reads the report again. The run ends on a line per book."""
 
-    stack_copy: str = ""
     services: list[str] = []
     format_history: str = ""
     batch_notes: int = 15
     batches: int = 1
     play_minutes: int = 15
 
+    def _stack_services(self) -> tuple[str, ...]:
+        return tuple(self.services) or tuple(sorted(book_modules(self.root, find_book_package(self.repo_dir))))
+
     def start(self) -> Continue[...]:
         """File the books that are behind."""
+        self._lease_stack_copy()
         return Continue(None, self.fill).because("find the books that are behind")
 
     def fill(self) -> Continue[...] | Await[...]:
@@ -359,6 +363,7 @@ class CatchUpBooks(BookFlow):
 
     def summarize(self) -> Done:
         """End on the book's lines, which are logged one record each as the last thing the run says: one line per book, and for a book moved onto the format a line per batch, one per kind of note and one for what remains."""
+        self._release_stack_copy()
         outcomes = self.call(catch_up_outcomes, self.run_dir)
         lines = [line for outcome in outcomes for line in outcome_lines(outcome)]
         for line in lines:

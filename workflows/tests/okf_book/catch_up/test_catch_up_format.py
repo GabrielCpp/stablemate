@@ -121,8 +121,8 @@ def test_a_format_book_plays_the_calls_and_journeys_its_edits_select_and_never_a
     assert affected[4:] == ["services.ledger", "--app", str(flow.code_root), "--since", head, "--out", str(flow.run_dir / "book-plan/services.ledger")]
     runs = played(seen)
     assert len(runs) == 2
-    assert runs[0][5:] == ["--out", str(flow.run_dir / "book-run/services.ledger"), "--only", "Ping,Pong", "--copy", "evening", "--fresh-data"]
-    assert runs[1][5:] == ["--out", str(flow.run_dir / "book-run/services.ledger.journeys"), "--partial", "--journey", "Open an account", "--copy", "evening"]
+    assert runs[0][5:] == ["--out", str(flow.run_dir / "book-run/services.ledger"), "--only", "Ping,Pong", "--copy", flow.stack_copy, "--fresh-data"]
+    assert runs[1][5:] == ["--out", str(flow.run_dir / "book-run/services.ledger.journeys"), "--partial", "--journey", "Open an account", "--copy", flow.stack_copy]
     assert all("--only" in argv or "--journey" in argv for argv in runs)
     assert "verified" not in [argv[3] for argv in seen if argv[1] != "-c"]
     assert (flow.root / "services/ledger" / MARK_FILE).read_text(encoding="utf-8") == f"{shas[2]}\n"
@@ -143,7 +143,7 @@ def test_a_whole_plan_plays_only_what_it_names_and_records_the_reason_as_owed(tm
 
     runs = played(seen)
     assert len(runs) == 1
-    assert runs[0][5:] == ["--out", str(flow.run_dir / "book-run/services.ledger"), "--partial", "--journey", "Open an account", "--copy", "evening", "--fresh-data"]
+    assert runs[0][5:] == ["--out", str(flow.run_dir / "book-run/services.ledger"), "--partial", "--journey", "Open an account", "--copy", flow.stack_copy, "--fresh-data"]
     done = summarized(flow)
     assert done.books[0].move is not None
     assert done.books[0].move.owed == "a shared book file changed: services/shared/names.py"
@@ -206,7 +206,7 @@ def test_a_book_stale_in_the_app_and_behind_on_the_format_keeps_the_app_subject_
     walk(flow, flow.books(), "summarize")
 
     run = next(argv for argv in seen if argv[3:5] == ["run", "services.ledger"])
-    assert run[5:] == ["--out", str(flow.run_dir / "book-run/services.ledger"), "--only", "Ping", "--copy", "evening"]
+    assert run[5:] == ["--out", str(flow.run_dir / "book-run/services.ledger"), "--only", "Ping", "--copy", flow.stack_copy]
     assert [argv[3] for argv in seen if argv[3] == "verified"] == ["verified"]
     assert git(flow.root, "log", "-1", "--format=%s") == "docs(ledger): catch the ledger book up with the app\n"
     assert (flow.root / "services/ledger" / MARK_FILE).read_text(encoding="utf-8") == f"{shas[2]}\n"

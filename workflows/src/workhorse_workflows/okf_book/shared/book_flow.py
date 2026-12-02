@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
-from workhorse.pyflow import AgentTimeout, AgentTurnFailed, Await, Continue, Transition, Workflow
+from workhorse.pyflow import AgentTimeout, AgentTurnFailed, Await, Continue, Transition, Workflow, WorkflowFailed
 from workhorse._vendor.stablemate_core import books
 from workhorse.runner.failure import OutputParseError
 from workhorse_workflows.kit import commit_returning_refusal
@@ -19,6 +19,7 @@ from workhorse_workflows.kit.agent_files import render_agent_files_returning_fai
 from workhorse_workflows.kit.commit_checks import declared_checks_failure, unstage_paths
 from workhorse_workflows.okf_book.shared.blockers import Phase
 from workhorse_workflows.okf_book.shared.blueprint import blueprint
+from workhorse_workflows.okf_book.shared.book_stack import book_stack_down, book_stack_up, run_copy
 from workhorse_workflows.okf_book.shared.metrics import record_turn, turn_metric
 
 COMMIT_GATE = "commit-refused.md"
@@ -151,6 +152,26 @@ class BookFlow(Workflow):
     @property
     def code_root(self) -> Path:
         return Path(self.repo_dir).resolve()
+
+    def _stack_services(self) -> tuple[str, ...]:
+        return ()
+
+    @property
+    def stack_copy(self) -> str:
+        """The copy this run plays on, named by the run, and nothing when no book declares a stack for its services."""
+        return run_copy(self.repo_dir, self._stack_services(), self.run_id)
+
+    def _lease_stack_copy(self) -> None:
+        """Bring up the run's own copy, or adopt it when a resumed run finds it serving."""
+        if not self.stack_copy:
+            return
+        stack = self.call(book_stack_up, self.repo_dir, self._stack_services(), self.stack_copy)
+        if not stack.ready:
+            raise WorkflowFailed(f"the stack copy {self.stack_copy} did not come up: {stack.notes}")
+
+    def _release_stack_copy(self) -> None:
+        if self.stack_copy:
+            _ = self.call(book_stack_down, self.repo_dir, self._stack_services(), self.stack_copy)
 
     def _owner_gate(self, question: str, gate_name: str) -> str:
         """What the owner's next prompt opens on after an operator gate: the question, then the operator's answer when there is one."""

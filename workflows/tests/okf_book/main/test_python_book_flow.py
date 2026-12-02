@@ -17,6 +17,7 @@ from workhorse import templates
 from workhorse.pyflow.engine import Engine
 
 from workhorse_workflows import okf_book
+from workhorse_workflows.okf_book.shared import book_stack
 from workhorse_workflows.okf_book.main import python_book_flow
 from workhorse_workflows.okf_book.shared import book_gates
 from workhorse_workflows.okf_book.main.python_book_flow import PythonBookOutcome, WritePythonBook
@@ -176,16 +177,16 @@ def test_the_prompt_makes_the_owner_answer_for_every_file_of_the_source(tmp_path
 def test_a_run_that_names_a_stack_copy_plays_the_book_on_it_and_tells_the_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen = book_exits(monkeypatch)
     flow, _runner = build_flow(tmp_path)
-    flow.stack_copy = "evening"
+    monkeypatch.setattr(book_stack, "stack_near", lambda _repo, _services: "book")
 
     flow.check(lap=1)
     flow.play(lap=1)
     rendered = _rendered(flow, tmp_path, monkeypatch)
 
     assert seen[0][3:] == ["check", "services.ledger", "--app", str(flow.code_root)]
-    assert seen[1][-3:] == ["--copy", "evening", "--fresh-data"]
-    assert "python -m ostler.book run services.ledger --only <each endpoint, interaction, router, runtime or resource this turn touched> --copy evening\n" in rendered
-    assert "as the stack copy `evening`" in rendered
+    assert seen[1][-3:] == ["--copy", flow.stack_copy, "--fresh-data"]
+    assert f"python -m ostler.book run services.ledger --only <each endpoint, interaction, router, runtime or resource this turn touched> --copy {flow.stack_copy}\n" in rendered
+    assert f"as the stack copy `{flow.stack_copy}`" in rendered
 
 
 def test_a_run_that_names_no_stack_copy_leaves_the_copy_to_the_book(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -74,7 +74,6 @@ class WritePythonBook(BookFlow):
     service: str = ""
     kind: str = "cli"
     source_folder: str = ""
-    stack_copy: str = ""
     format_history: str = ""
 
     @property
@@ -108,8 +107,12 @@ class WritePythonBook(BookFlow):
         base = book_module(books.service_package(self.code_root), self.service)
         return tuple(f"{base}.{kind}" for kind in self.kinds if kind in SCREEN_KINDS)
 
+    def _stack_services(self) -> tuple[str, ...]:
+        return (self.service,)
+
     def start(self) -> Continue[...] | Await[...]:
         """Read what the book format changed for a book whose package exists, and wait for the operator where that cannot be read. Survey a book reached by a screen surface that already has a package, and send the owner its first lap otherwise."""
+        self._lease_stack_copy()
         if not self.written:
             self.run_dir.mkdir(parents=True, exist_ok=True)
             (self.run_dir / FIRST_BOOK_MARK).write_text("", encoding="utf-8")
@@ -387,4 +390,5 @@ class WritePythonBook(BookFlow):
         unmarked = self.run_dir / FORMAT_UNMARKED
         why = unmarked.read_text(encoding="utf-8") if unmarked.is_file() else ""
         said = f"the format mark was not written, because the format history could not be read: {why}" if why else ""
+        self._release_stack_copy()
         return Done(PythonBookOutcome(service=self.service, laps=lap, unmarked=said)).because("the book is committed")
