@@ -110,6 +110,7 @@ class ArtifactWriter(WaitTotals):
         self._worktree_base = ""
         self._worktree_outcome: WorktreeOutcome | None = None
         self._worktrees: list[RunWorktree] = []
+        self._interrupt_recorded = False
         self._previous_process_died_at = None
         self._previous_process_pid = None
         self._write_run_json(terminal=None)
@@ -164,6 +165,7 @@ class ArtifactWriter(WaitTotals):
         except (OSError, ValidationError):
             record = RunRecord()
         self._workflow_name = record.workflow or run_dir.name
+        self._interrupt_recorded = False
         self._run_id = record.run_id or run_dir.name
         self._started_at = record.started_at or datetime.now(timezone.utc).isoformat()
         self._seq = 0
@@ -420,7 +422,10 @@ class ArtifactWriter(WaitTotals):
 
     def record_interrupt(self, node_id: str, error: str) -> None:
         """Record that an operator interrupt (Ctrl-C) stopped the run while ``node_id`` was in flight."""
-        self._append_event(node_id=node_id, phase="error", error=error)
+        if self._interrupt_recorded:
+            return
+        self._interrupt_recorded = True
+        self._append_event(node_id=node_id, phase="interrupted", error=error)
         self._write_run_json(terminal=None, error=error)
 
     def record_profile(self, profile: str, tables: dict[str, Any] | None = None) -> None:

@@ -14,6 +14,8 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from workhorse import pgids
+
 TIERS = ("advisory", "best_effort", "premium")
 
 MANIFEST_NAME = "manifest.json"
@@ -324,6 +326,7 @@ def submit(manifest: dict, *, job_dir: Path | str, logger: logging.Logger | None
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+    pgids.record(proc.pid)
     _supervisor_procs[str(directory)] = proc
     handle = Handle(
         job_dir=str(directory),
@@ -528,6 +531,7 @@ def supervise(job_dir: Path | str) -> int:
             stdin=subprocess.DEVNULL, stdout=out, stderr=err,
             start_new_session=True,
         )
+        pgids.record(proc.pid)
         _write_json(directory / CHILD_NAME, {"pid": proc.pid, "pgid": proc.pid})
         peak_path = _wait_for_scope_cgroup(proc.pid) if tier == "premium" else None
 
@@ -562,6 +566,7 @@ def supervise(job_dir: Path | str) -> int:
                 exit_code = proc.wait(timeout=TERM_GRACE_S)
             except subprocess.TimeoutExpired:
                 exit_code = None
+        pgids.release(proc.pid)
 
     finished_at = time.time()
     _write_json(directory / RUNNER_NAME, asdict(RunnerResult(
@@ -573,6 +578,7 @@ def supervise(job_dir: Path | str) -> int:
         started_at=started_at,
         finished_at=finished_at,
     )))
+    pgids.release(os.getpgrp())
     _touch(heartbeat)
     _touch(wake)
     return 0

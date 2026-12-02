@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Required, TypedDict, Unpack
 
-from workhorse import control, otel, reload
+from workhorse import control, otel, pgids, reload
 from workhorse.config_run import AgentResilience
 from workhorse._vendor.stablemate_core.clock import SYSTEM_CLOCK, Clock
 from workhorse.runner.failure import BackendInvocationError, TurnDeadlineExceeded
@@ -348,6 +348,7 @@ class ProcessSupervisor:
             proc.stdin.close()
 
         self.active.set(proc)
+        pgids.record(proc.pid)
 
         fired = threading.Event()
         deadline_fired = threading.Event()
@@ -448,6 +449,8 @@ class ProcessSupervisor:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     pass
+            if proc.poll() is not None:
+                pgids.release(proc.pid)
             if proc.stdout is not None:
                 proc.stdout.close()
         if reloading is not None:

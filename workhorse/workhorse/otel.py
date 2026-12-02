@@ -901,7 +901,7 @@ class _Telemetry(Telemetry):
             elif phase == "done":
                 self._end_execution(("node", node_id, seq), next_name=extra.get("next"))
                 self._set_node_active(node_id, 0)
-            elif phase == "error":
+            elif phase in ("error", "interrupted"):
                 target = self._stack[-1][1] if self._stack else self._root
                 if target is not None:
                     target.add_event("error", {"error": str(extra.get("error") or "")})

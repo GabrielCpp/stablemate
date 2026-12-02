@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-NodePhase = Literal["enter", "done", "terminal", "error", "rewind"]
+NodePhase = Literal["enter", "done", "terminal", "error", "interrupted", "rewind"]
 
 
 class PyflowCheckpoint(BaseModel):
