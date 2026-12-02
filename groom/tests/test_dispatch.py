@@ -224,6 +224,33 @@ def test_stop_kills_a_running_item_and_frees_its_slot(dispatching: Configure):
     assert dispatch._slot("q", 1).acquire(blocking=False) is True
 
 
+def test_stop_sends_the_group_the_signal_ctrl_c_sends(dispatching: Configure, tmp_path: Path):
+    """A run reads SIGINT as an interruption it records, so a stop reads interrupted, not dead."""
+    dispatching(q=dict(command="workhorse-loop-runner", concurrency=1))
+    dispatch_ledger.dispatch_enqueue("i1", queue="q", command="workhorse-loop-runner", params={})
+    marker = tmp_path / "signal"
+    ready = tmp_path / "ready"
+    code = (
+        "import pathlib, signal, sys, time\n"
+        f"signal.signal(signal.SIGINT, lambda *_: (pathlib.Path({str(marker)!r}).write_text('INT'), sys.exit(0)))\n"
+        f"signal.signal(signal.SIGTERM, lambda *_: (pathlib.Path({str(marker)!r}).write_text('TERM'), sys.exit(0)))\n"
+        f"pathlib.Path({str(ready)!r}).write_text('up')\n"
+        "time.sleep(60)\n"
+    )
+    proc = subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
+    dispatch._slot("q", 1).acquire()
+    dispatch_ledger.dispatch_start("i1", run_id="i1", pid=proc.pid)
+    try:
+        _await(ready.exists, "the child to install its handlers")
+        assert dispatch.stop("i1") is True
+        assert proc.wait(timeout=WAIT_S) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=WAIT_S)
+    assert marker.read_text() == "INT"
+
+
 def test_stop_prevails_over_the_killed_process_own_exit_code(
     dispatching: Configure, monkeypatch: pytest.MonkeyPatch,
 ):

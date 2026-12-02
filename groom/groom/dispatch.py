@@ -281,14 +281,14 @@ def cancel_pending(item_id: str) -> bool:
 
 
 def stop(item_id: str) -> bool:
-    """Kill a running item's process group and flip its row to `cancelled`."""
+    """Interrupt a running item's process group the way Ctrl-C does, kill it if it does not end, and flip its row to `cancelled`."""
     row = dispatch_ledger.dispatch_get(item_id)
     if row is None or row.get("status") != dispatch_ledger.DISPATCH_RUNNING:
         return False
     queue = str(row.get("queue") or "")
     settings = queues().get(queue)
     slot = _slot(queue, settings.concurrency) if settings is not None else None
-    procs.kill_group(row.get("pid"))
+    procs.interrupt_group(row.get("pid"))
     won = dispatch_ledger.dispatch_finish(item_id, status=dispatch_ledger.DISPATCH_CANCELLED, exit_code=None)
     _exit_receipt_path(item_id).unlink(missing_ok=True)
     if not won:
