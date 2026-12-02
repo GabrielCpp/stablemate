@@ -13,7 +13,7 @@ from typing import Any
 from workhorse import gates as gate_file
 from workhorse.turnkey import VisitKey
 
-from groom import churn, flows, gates, history, localfs, overview, problems, store, transcript_parse, turns
+from groom import churn, flows, gates, history, live_retry, localfs, overview, problems, store, transcript_parse, turns
 from groom.projection import TURN_SPAN
 from groom.span_views import per_span_list, view
 
@@ -581,10 +581,8 @@ def _timeline(run_id: str, live: LiveRows | None, standing: dict[str, Any] | Non
         if directory is None and _base(key) in repeated and not _record_files(run_id, row, archived, True):
             row["matched"] = False
         rows.append(row)
-    running = []
-    for slug, entries in (live or {}).items():
-        if slug not in attempts and entries:
-            running.append(_running_row(slug, entries))
+    running = [_running_row(slug, entries) for slug, entries in (live or {}).items() if slug not in attempts and entries]
+    rows = [live_retry.retrying(row, (live or {}).get(row["slug"])) for row in rows]
     rows.sort(key=lambda row: (row["started_ts"], row["slug"]))
     visits = {span["span_id"]: key for key, found in attempts.items() for span in found}
     groups = _groups(spans, rows, placed, visits)
