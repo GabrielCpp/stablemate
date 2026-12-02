@@ -202,13 +202,11 @@ def sync_story_fixtures(
         logger.info("%s is in no git checkout — leaving it uncommitted", story_md)
         return FixturesSynced(changed=True)
     rels = [str(p.resolve().relative_to(root)) for p in res.paths]
-    epic = found[0].slug if found else ""
     slug = found[1].slug if found else story_id
     message = commits.message(
         "docs",
         commits.scope(root.name),
         f"state the fixtures the {slug} qa plan uses",
-        epic=epic,
         story=story_id,
     )
     commit_paths(root, message, *rels, verify=False)

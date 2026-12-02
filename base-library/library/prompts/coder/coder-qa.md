@@ -126,8 +126,8 @@ its frontmatter. Rewrite it on every pass.
 ```
 
 Never edit an evidence artifact, and never upgrade an `invalid`, `blocked` or `failed`
-result. Commit the plan and `qa.md` by path with a `test` subject and the `Epic:` and
-`Story:` trailers.
+result. Commit the plan and `qa.md` by path with a `test` subject and the
+`Story:` trailer.
 
 **Done when** `qa.md` is committed. Report `passed`, or each product finding with its
 criterion, what you observed and the evidence path.

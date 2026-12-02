@@ -105,7 +105,6 @@ class ScriptedAgent:
             "fix",
             commits.scope(repo.name),
             TEXT,
-            epic=str(data["epic"]),
             story=str(data["story_id"]),
         )
         commit_paths(repo, message, *sorted(dirty_paths(repo) - before))

@@ -913,7 +913,6 @@ def commit_service_book(
         "test",
         commits.scope(find_docs_root(repo_dir).name),
         f"play {slug} in the service book",
-        epic=epic,
         story=story_id or slug,
     )
     try:

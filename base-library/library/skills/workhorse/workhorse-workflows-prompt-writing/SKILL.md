@@ -85,7 +85,7 @@ source of truth that drifts:
   instructions via `localInstructions` in `agents.yml`) and the `method/commit` skill it
   links to, so every agent in that repo is already asked to commit finished work by
   explicit path with a conventional subject.
-  Turn-specific trailers (`Epic:`/`Story:`) are the flow's job to apply
+  Turn-specific trailers (`Story:`) are the flow's job to apply
   deterministically, not prose to hope for.
 - **Verification commands as prose.** "Never invent a verification command" dies with
   the section that needed it: the commands live in `agents.yml`, so the flow inlines

@@ -66,8 +66,8 @@ committed.
 - Record each departure from the plan in the plan, with the reason.
 - Leave the book alone in this step. A code fact that contradicts the book goes back to
   the coder-docs command.
-- Commit by path: `git commit --only -m "<message>" -- <paths>`. End the message with an
-  `Epic:` trailer, then a `Story:` trailer.
+- Commit by path: `git commit --only -m "<message>" -- <paths>`. End the message with the
+  `Story:` trailer.
 
 **Done when** every verification command exits 0 and every criterion has a Met by line
 and an Observed line.

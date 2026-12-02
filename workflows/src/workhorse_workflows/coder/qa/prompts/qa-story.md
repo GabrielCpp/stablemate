@@ -260,8 +260,8 @@ unblock you and what you ruled out.
 ## Commit Identity
 
 Commit nothing but QA artifacts that live in the repo: the stack definition, the regression specs, the
-integration tests you wrote, local config. Close the message with one trailer block: `Epic: {{ workhorse_var('epic') }}` and
-`Story: {{ workhorse_var('story_id') }}`, then every other trailer such as Co-Authored-By, as one
+integration tests you wrote, local config. Close the message with one trailer block: `Story: {{ workhorse_var('story_id') }}`,
+then every other trailer such as Co-Authored-By, as one
 last paragraph with no blank line between them. Never put a blank line after `Story:`. Spell them exactly so. Do not push.
 
 ## Machine-Readable Result (required)

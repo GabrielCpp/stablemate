@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from workhorse_workflows.coder.shared import commits
 
 
@@ -55,18 +57,14 @@ def test_a_description_that_is_all_whitespace_still_yields_a_parseable_subject()
 
 
 
-def test_the_story_id_is_an_exact_footer_and_nothing_else() -> None:
+def test_a_commit_message_carries_the_story_trailer_alone() -> None:
     """One spelling: `ostler.provenance` and the commit policy both read this key."""
-    message = commits.message(
-        "feat", "api-service", "Add guest cart", epic="checkout", story="guest-cart"
-    )
+    message = commits.message("feat", "api-service", "Add guest cart", story="guest-cart")
 
-    assert message.splitlines() == [
-        "feat(api-service): add guest cart",
-        "",
-        "Epic: checkout",
-        "Story: guest-cart",
-    ]
+    assert message.splitlines() == ["feat(api-service): add guest cart", "", "Story: guest-cart"]
+    extra = {"epic": "checkout"}
+    with pytest.raises(TypeError):
+        commits.message("feat", "api-service", "Add guest cart", story="guest-cart", **extra)
 
 
 def test_a_long_story_subject_spends_none_of_its_budget_on_the_id() -> None:

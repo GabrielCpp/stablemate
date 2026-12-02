@@ -45,8 +45,7 @@ Repair the root cause of each failure in the repository's code: generated-file d
 formatting, a failing test or a build break. Keep the change to what CI flagged. Do not
 add or change a user-facing contract, such as an endpoint, screen, command or format. When
 CI can only go green through such a change, stop and report the change it would take.
-Re-run the failing commands and leave them green. Commit on the epic branch with an `Epic:`
-trailer and no `Story:` trailer.
+Re-run the failing commands and leave them green. Commit on the epic branch with no `Story:` trailer.
 
 **Done when** every failing command exits 0 locally on the last commit.
 

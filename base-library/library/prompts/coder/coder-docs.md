@@ -79,5 +79,5 @@ Answer each real gap in the model and the book, then run step 3's check again. L
 the story and the epic do not support in your report, with the reason.
 
 **Done when** every gap is answered or listed, and `ostler book check` exits 0. Commit the
-model and the book by path with the `Epic:` and `Story:` trailers, then run the coder-dev
+model and the book by path with the `Story:` trailer, then run the coder-dev
 command on `$ARGUMENTS`.

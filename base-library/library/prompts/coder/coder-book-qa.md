@@ -92,7 +92,7 @@ unobserved one goes to step 8 as a claim the books left.
 ## 7. Land
 
 Run `ostler book verified <module> --app <repo root> --story $ARGUMENTS`. Commit the book
-change by path with a `test` subject and the `Epic:` and `Story:` trailers. Run
+change by path with a `test` subject and the `Story:` trailer. Run
 `ostler book land` to move the book onto its branch.
 
 **Done when** `ostler book verified` passes and `ostler book land` exits 0.

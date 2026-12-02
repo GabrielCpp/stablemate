@@ -1,6 +1,7 @@
 """The commit prompts keep `Story:` in the last trailer block, where git reads it."""
 from __future__ import annotations
 
+import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -9,6 +10,8 @@ import pytest
 from ostler.book.sources import story_commits
 
 from workhorse_workflows import coder
+
+_LIBRARY = Path(__file__).resolve().parents[3] / "base-library" / "library"
 
 Git = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -19,6 +22,18 @@ PROMPTS = [
     "main/prompts/replan-epic.md",
     "fix_ci/prompts/fix-ci.md",
 ]
+
+
+def test_no_coder_prompt_teaches_an_epic_trailer() -> None:
+    roots = [Path(coder.__file__).parent, _LIBRARY / "prompts" / "coder"]
+    taught = [
+        str(path)
+        for root in roots
+        for path in root.rglob("*.md")
+        if re.search(r"`Epic: \{\{|`Epic:`", path.read_text(encoding="utf-8"))
+    ]
+
+    assert taught == []
 
 
 @pytest.mark.parametrize("prompt", PROMPTS)
@@ -37,7 +52,7 @@ def test_a_story_trailer_in_the_last_block_with_a_co_author_is_found(repo: Path,
         repo,
         "commit",
         "-qm",
-        "feat: change\n\nEpic: E\nStory: S\nCo-Authored-By: x <x@example.com>",
+        "feat: change\n\nStory: S\nCo-Authored-By: x <x@example.com>",
     )
 
     assert len(story_commits(str(repo), "S", base)) == 1
@@ -51,7 +66,7 @@ def test_a_story_trailer_followed_by_a_blank_line_and_a_co_author_is_lost(repo: 
         repo,
         "commit",
         "-qm",
-        "feat: change\n\nEpic: E\nStory: S\n\nCo-Authored-By: x <x@example.com>",
+        "feat: change\n\nStory: S\n\nCo-Authored-By: x <x@example.com>",
     )
 
     assert story_commits(str(repo), "S", base) == []

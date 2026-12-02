@@ -58,8 +58,8 @@ Fix each at its cause, run the gates and QA again.
 
 ## 5. Commit
 
-Commit the repair in each repository it changed. Close the message with the `Epic:` and
-`Story:` trailers when the item belongs to one, then any other trailer, as one last
+Commit the repair in each repository it changed. Close the message with the
+`Story:` trailer when the item belongs to one, then any other trailer, as one last
 paragraph. Do not push. Prune the item with `ostler backlog prune` as done. File no new
 backlog item.
 

@@ -50,14 +50,12 @@ def message(
     package: str,
     description: str,
     marker: str = "",
-    epic: str = "",
     story: str = "",
 ) -> str:
-    """A Conventional Commit subject plus the exact provenance trailers."""
+    """A Conventional Commit subject plus the `Story:` trailer."""
     lines = [subject(kind, package, description, marker)]
-    trailers = [f"{label}: {value}" for label, value in (("Epic", epic), ("Story", story)) if value]
-    if trailers:
-        lines.extend(["", *trailers])
+    if story:
+        lines.extend(["", f"Story: {story}"])
     return "\n".join(lines)
 
 

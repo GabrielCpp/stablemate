@@ -297,7 +297,6 @@ class FakeAgent:
             "feat",
             commits.scope(repo.name),
             "reject relative link destinations",
-            epic=str(data["epic"]),
             story=str(data["story_id"]),
         )
         commit_all(repo, message)

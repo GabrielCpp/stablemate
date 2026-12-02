@@ -174,7 +174,7 @@ def workspace(
 def _story_message(package: str, slug: str) -> str:
     """The subject a real dev agent is told to write, built from the shared helper."""
     return commits.message(
-        "feat", commits.scope(package), f"story {slug}", epic=EPIC, story=slug
+        "feat", commits.scope(package), f"story {slug}", story=slug
     )
 
 
@@ -613,7 +613,7 @@ def test_the_story_commits_as_a_conventional_commit_and_its_status_stamp_does_no
     bodies = subprocess.run(
         ["git", "log", "--format=%b"], cwd=repo, check=True, capture_output=True, text=True
     ).stdout
-    assert f"Epic: {EPIC}" in bodies, bodies
+    assert f"Epic: {EPIC}" not in bodies, bodies
     assert "Story: STORY-1" in bodies, bodies
 
 
