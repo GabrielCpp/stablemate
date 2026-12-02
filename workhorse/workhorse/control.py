@@ -368,11 +368,13 @@ def wait_until(
         fd = channel.fileno()
         if fd is None:
             clock.sleep(slice_s)
-            remaining -= slice_s
         else:
-            started = clock.monotonic()
             ready, _, _ = select.select([fd], [], [], slice_s)
-            remaining -= clock.monotonic() - started if ready else slice_s
+            if ready:
+                request = _delivered(channel)
+                if request is not None:
+                    return request
+        remaining -= slice_s
 
 
 def send(run_dir: str | Path, request: Request, *, timeout: float = 5.0) -> dict[str, object]:
