@@ -28,6 +28,7 @@ from coder.review.scripted import (
 )
 from workhorse_workflows.coder.review.flow import Review
 from workhorse_workflows.coder.review.nodes import resolve_review_target
+from workhorse_workflows.coder.review.reviewers import RANKING, UNCOUNTED
 
 Drive = Callable[..., Any]
 Env = Callable[..., RunEnv]
@@ -143,7 +144,7 @@ def test_a_cli_whose_review_is_a_command_reads_with_it_when_asked_by_name(
     assert report.reviewer == reviewer, report
 
 
-@pytest.mark.parametrize("cli", ["codex", "opencode"])
+@pytest.mark.parametrize("cli", sorted(c for c in UNCOUNTED if c not in RANKING))
 def test_a_reviewer_no_comparison_has_counted_stays_out_of_the_ranking(
     workspace: dict[str, Path], env: Env, drive_as: Drive, cli: str
 ) -> None:
