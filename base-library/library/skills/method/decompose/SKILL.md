@@ -66,6 +66,8 @@ another home. It has these sections, in this order.
 - What does done look like to that person? Name something observable, with a number where
   the domain gives one.
 - What is out of scope? List the neighbouring problems this note does not solve.
+- When a person meets the result, write their manual here with [[manual-first]]. Each rule
+  in it is one the design must build and one the person must learn.
 
 ### 1b. Claims
 
