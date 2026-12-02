@@ -37,9 +37,9 @@ the stack constraints, the accessibility contract and the package layout.
   changed, a `run_removed` frame for each row that left, and a `fleet_meta` frame
   when the status bar or attend summary moved. A quiet fleet sends nothing. The
   half of a row that depends on the clock is not pushed. Groom keeps one deadline
-  per run, which fires when the run's silence passes `GROOM_LIVE_AFTER_S` and turns
-  its row dead. The browser and the terminal client draw `silent 4m` and
-  `in node 12m` themselves from `last_seen_ts` and `clock.since_ts`. Each tab queue
+  per run, which fires when the run's silence passes 60 s (six beats) and turns
+  its row dead. The browser and the terminal client draw `in node 12m`
+  themselves from `clock.since_ts`. Each tab queue
   holds 256 frames. A tab that falls behind gets one fresh `state` frame instead.
   The open run's detail goes out in the same flush, only when it changed. Activity
   and Raw fetch again when its `activity_rev` or `metrics_rev` moves.
@@ -284,7 +284,7 @@ with `GROOM_NTFY_URL`) and/or `GROOM_WEBHOOK_URL` (JSON `{"title","message"}`):
 
 | Rule | Fires when | Knob (default) |
 |---|---|---|
-| STALL | a live run emits **nothing** — no span, no heartbeat | `GROOM_STALL_MIN` (90) |
+| STALL | a run reads dead: no record, no heartbeat for 60 s | none |
 | STUCK | a live agent turn is silent too long, or deterministic work has sat in one node too long; explicit waits are excluded | `GROOM_STUCK_MIN` (75) |
 | CHURN | the same node span completes again and again under an unchanged `labels()` signature — i.e. on the same unit of work. A visit a live reload cut short (`workhorse.cut`) is an interruption, not a repeat, and does not count | `GROOM_CHURN_REPEATS` (5) |
 | COMPACT-LOOP | one agent turn reports `GROOM_COMPACT_LOOP_AT` or more auto-compactions (`workhorse.turn.compactions`); it re-arms when the turn ends | `GROOM_COMPACT_LOOP_AT` (4) |

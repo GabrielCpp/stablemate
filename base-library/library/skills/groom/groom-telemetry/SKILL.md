@@ -104,10 +104,9 @@ parked) are separate alerts.
 ## Recent: every run, alive and dead, by recency
 
 ```bash
-groom recent                          # top 10, default liveness threshold = 180s
+groom recent                          # top 10, a run silent for 60 s reads dead
 groom recent -n 20                    # more
 groom recent --workflow coder         # one workflow
-groom recent --alive-since-s 600      # widen "alive" for a slow node visit
 groom recent --ending interrupted     # one ending: success, gave-up, failed, interrupted, crashed, none
 groom recent --json                   # machine-readable
 ```
@@ -120,8 +119,7 @@ most-recent activity, alive and dead together, no `groom serve` required.
 The liveness predicate keys on `MAX(start_ts, end_ts)` over spans merged with `MAX(ts)`
 over metrics. A long-running node visit renders as **alive** the whole time metrics stream
 every ~10s from workhorse; only a run whose last telemetry is older than the threshold is
-**dead**. Override the threshold with `--alive-since-s` when 180s is wrong (a multi-hour
-repair turn, for example).
+**dead**. The 60 s window is fixed, six beats of 10 s.
 
 The data source is one indexed `GROUP BY` over spans plus one bounded `GROUP BY` over
 metrics — half a second on the 1.4GB production store, where `run_bounds`' four-table

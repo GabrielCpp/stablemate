@@ -4,8 +4,8 @@ Read [the design note](../groom-live-events.md) first. This plan builds sections
 4 of it for the run list, the status bar and the tab queues.
 
 **When it lands:** the operator's run list changes within a tenth of a second of the
-telemetry that changed it. A run turns silent at the moment its silence passes
-`GROOM_LIVE_AFTER_S`. A quiet fleet sends only a heartbeat. A tab that stops reading costs
+telemetry that changed it. A run turns dead at the moment its silence passes
+60 s. A quiet fleet sends only a heartbeat. A tab that stops reading costs
 groom at most 256 queued frames.
 
 ## Where things are today
@@ -120,9 +120,9 @@ Add `groom/tests/test_live.py`. Use the queue-driving style of `test_app.py`
 - One metric batch for a known run sends exactly one `run` frame for that run, and no
   other `run` frame.
 - Two batches inside one flush window send one `run` frame.
-- With `GROOM_LIVE_AFTER_S=0.2`, an ingest and then 1 s of nothing yields a `run` frame
-  whose `live` is `dead`.
-- A row built twice 10 s apart (`now` passed in) has the same stable content.
+- With the dead window patched to 0.2 s, an ingest and then 1 s of nothing yields a `run` frame
+  whose `status` is `dead`.
+- A row carries no clock reading, so a row built twice 10 s apart has the same content.
 - Removing a workflow sends `run_removed`.
 - A full queue of 256 receives `state` as its next frame after the overflow.
 - `mark_fleet_threadsafe` from a `threading.Thread` produces a `fleet_meta` frame.

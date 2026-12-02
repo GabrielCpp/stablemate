@@ -51,7 +51,7 @@ One screen, two columns, a status line and a footer of key bindings.
 | Region      | Holds                                                                                    |
 | ----------- | ---------------------------------------------------------------------------------------- |
 | status line | connection phase as a word with its dot, fleet counts, discovery state                    |
-| left        | the run list: liveness word, name, activity, `silent 4m` / `in node 12m`, a gate marker   |
+| left        | the run list: status word, name, activity, `in node 12m`, a gate marker   |
 | right       | the selected run, as tabs: Gate, Trail, Diff, Files                                       |
 | footer      | the bindings that apply to the focused region                                            |
 

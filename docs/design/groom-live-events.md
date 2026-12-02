@@ -29,8 +29,7 @@ fleet receives only a heartbeat. Nothing an operator reads depends on a poll.
   liveness threshold. The sweep over every run on a fixed clock goes away.
 - **The client draws labels that count time.** The server sends the moment a thing
   began. The browser's 1-second ticker and the terminal client's clock turn it into
-  "silent 4m" or "in node 12m". The fleet row already carries `clock.since_ts` for this.
-  `last_seen_ts` joins it.
+  "in node 12m". The fleet row already carries `clock.since_ts` for this.
 - **Snapshots stay the unit of resync.** A tab that connects, reconnects or falls behind
   gets one fresh snapshot. groom keeps no replay buffer for `/ws`. The snapshot is small,
   and a replay buys only bandwidth on loopback.
