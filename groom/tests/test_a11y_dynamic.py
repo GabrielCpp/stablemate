@@ -219,6 +219,8 @@ class _Live:
         self._summaries_patch = patch.object(app_module, "_spawn_summaries", _no_archive)
         self._summaries_patch.start()
         _seed(workspace)
+        self._beating = threading.Event()
+        threading.Thread(target=self._beat, daemon=True).start()
 
         import uvicorn
 
@@ -236,6 +238,14 @@ class _Live:
         self.pw = sync_playwright().start()
         self.browser = _Browser(_quiet_chromium.launch(self.pw))
 
+    def _beat(self) -> None:
+        from groom import state
+
+        while not self._beating.wait(5.0):
+            for run in ("run-running", "run-blocked"):
+                if run in state.RUNS:
+                    state.RUNS[run].last_beat_ts = time.time()
+
     def _await_port(self, timeout: float = 30.0) -> None:
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -250,6 +260,7 @@ class _Live:
         return f"http://127.0.0.1:{self.port}/"
 
     def close(self) -> None:
+        self._beating.set()
         try:
             self.browser.close()
             self.pw.stop()

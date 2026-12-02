@@ -274,6 +274,7 @@ def test_a_hostile_label_default_and_option_reach_the_form_without_control_bytes
             assert isinstance(form, EnqueueForm)
             assert not set(dp.CONTROLS) & set("".join(labels(form)))
             assert not set(dp.CONTROLS) & set(form.query_one("#enqueue-0", Input).value)
+            await support.until(lambda: form.query_one("#enqueue-1", Select).value == "eviltext")
             assert form.query_one("#enqueue-1", Select).value == "eviltext"
             await pilot.press("ctrl+s")
             await support.until(lambda: link.post_log)
