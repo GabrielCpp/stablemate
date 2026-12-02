@@ -40,7 +40,7 @@ def _temp_db():
         tmp.cleanup()
 
 
-def _span(run_id: str, *, ts: float, workflow: str = "okf-builder", name: str = "investigate") -> dict:
+def _span(run_id: str, *, ts: float, workflow: str = "okf-builder", name: str = "investigate", attrs: dict | None = None) -> dict:
     """A minimal span the store will accept."""
     return {
         "span_id": f"sp_{run_id}_{ts}",
@@ -56,7 +56,7 @@ def _span(run_id: str, *, ts: float, workflow: str = "okf-builder", name: str = 
         "start_ts": ts,
         "end_ts": ts + 0.5,
         "status": "UNSET",
-        "attrs": {},
+        "attrs": attrs or {},
     }
 
 
@@ -151,38 +151,38 @@ def test_recent_runs_metadata_round_trips() -> None:
         assert rows[0].spans == 1
 
 
-def test_recent_cli_alive_flag_uses_metric_heartbeat_not_span_close() -> None:
-    """``alive`` follows the metrics-side timestamp, the same source the dashboard liveness chip keys on."""
+def test_recent_cli_reads_running_from_the_metric_heartbeat_not_span_close() -> None:
+    """A run with a fresh heartbeat reads running however old its last span is."""
     with _temp_db():
         now = time.time()
         store.insert_spans([_span("busy", ts=now - 1800)])
         store.insert_metrics([_metric("busy", ts=now - 30)])
 
-        out = _capture_recent(limit=5, alive_since_s=180.0)
-        assert "busy" in out, "the heartbeating run must render with the alive marker"
-        assert " alive " in out, f"expected ' alive ' column marker; got:\n{out}"
+        out = _capture_recent(limit=5)
+        assert "busy" in out
+        assert " running " in out, f"expected ' running ' column marker; got:\n{out}"
 
 
-def test_recent_cli_dead_flag_for_run_older_than_threshold() -> None:
-    """The counterpart: a run whose last telemetry is past the threshold is dead, regardless of recency."""
+def test_recent_cli_reads_dead_for_a_run_silent_past_the_window() -> None:
+    """The counterpart: a run with no ending whose last record is past the window is dead."""
     with _temp_db():
         now = time.time()
         store.insert_spans([_span("yesterday", ts=now - 86400)])
         store.insert_metrics([_metric("yesterday", ts=now - 86400)])
 
-        out = _capture_recent(limit=5, alive_since_s=180.0)
+        out = _capture_recent(limit=5)
         assert "yesterday" in out
         assert " dead " in out, f"expected ' dead ' marker; got:\n{out}"
 
 
-def test_recent_cli_marks_a_run_dead_once_its_run_span_closes() -> None:
-    """An ended run is not alive, however fresh its last span, which is the rule the dashboard shows."""
+def test_recent_cli_reads_done_once_its_run_span_closes_with_a_terminal() -> None:
+    """An ended run is done, however fresh its last span, which is the rule the dashboard shows."""
     with _temp_db():
         now = time.time()
-        store.insert_spans([_span("ended", ts=now - 60), _span("ended", ts=now - 30, name="run:coder")])
+        store.insert_spans([_span("ended", ts=now - 60), _span("ended", ts=now - 30, name="run:coder", attrs={"workhorse.terminal": "terminal"})])
 
-        (row,) = json.loads(_capture_recent(limit=5, alive_since_s=180.0, as_json=True))
-        assert row["alive"] is False
+        (row,) = json.loads(_capture_recent(limit=5, as_json=True))
+        assert row["status"] == "done"
 
 
 def test_recent_cli_keeps_a_run_alive_when_telemetry_outlives_its_run_span() -> None:
@@ -192,8 +192,8 @@ def test_recent_cli_keeps_a_run_alive_when_telemetry_outlives_its_run_span() -> 
         store.insert_spans([_span("resumed", ts=now - 600, name="run:coder")])
         store.insert_metrics([_metric("resumed", ts=now - 30)])
 
-        (row,) = json.loads(_capture_recent(limit=5, alive_since_s=180.0, as_json=True))
-        assert row["alive"] is True
+        (row,) = json.loads(_capture_recent(limit=5, as_json=True))
+        assert row["status"] == "alive"
 
 
 def test_recent_cli_workflow_filter_appears_in_empty_message() -> None:
@@ -205,7 +205,7 @@ def test_recent_cli_workflow_filter_appears_in_empty_message() -> None:
         assert "'coder'" in out
 
 
-def test_recent_cli_json_has_alive_ts_and_workflow() -> None:
+def test_recent_cli_json_has_status_ts_and_workflow() -> None:
     """``--json`` is the machine-readable surface; the loads()ed shape is what a dashboard or alert tool would key on."""
     with _temp_db():
         store.insert_spans([_span("live", ts=1_000_000_000.0, workflow="okf-builder")])
@@ -213,10 +213,10 @@ def test_recent_cli_json_has_alive_ts_and_workflow() -> None:
         rows = json.loads(out)
         assert len(rows) == 1
         row = rows[0]
-        assert set(row.keys()) >= {"run", "workflow", "last_seen", "alive", "spans"}
+        assert set(row.keys()) >= {"run", "workflow", "last_seen", "status", "spans"}
         assert row["run"] == "live"
         assert row["workflow"] == "okf-builder"
-        assert isinstance(row["alive"], bool)
+        assert row["status"] == "dead"
 
 
 def test_recent_cli_empty_db_prints_diagnostic() -> None:

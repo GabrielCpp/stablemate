@@ -43,7 +43,7 @@ def _telemetry(run: str, node: str, *, wait: str = "", asked: str = ASKED) -> No
     state.RUNS[run] = RunTelemetry(
         run_id=run, workflow="coder", current_node=node, node_elapsed_s=900.0, wait_kind=wait,
         wait_elapsed_s=720.0 if wait else 0.0, wait_gate_path=GATE if wait else "", wait_gate_question=asked if wait else "",
-        turn_active=False, last_heartbeat_ts=now, last_span_ts=now, first_seen_ts=now - 1000, last_telemetry_ts=now,
+        turn_active=False, last_beat_ts=now, first_seen_ts=now - 1000, last_telemetry_ts=now,
         gauge_ts={"workhorse.wait.elapsed_s": now, "workhorse.node.elapsed_s": now, "workhorse.turn.elapsed_s": now},
     )
 

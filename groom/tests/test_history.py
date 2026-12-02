@@ -125,10 +125,10 @@ def test_a_run_still_alive_is_not_listed_and_a_finished_run_in_runs_is_listed() 
         seed("run-resumed", now - 3600)
         refresh(now)
         state.RUNS.clear()
-        state.RUNS["run-finished"] = RunTelemetry(run_id="run-finished", terminal="terminal", last_span_ts=now - 3000)
-        state.RUNS["run-resumed"] = RunTelemetry(run_id="run-resumed", last_span_ts=now - 5)
+        state.RUNS["run-finished"] = RunTelemetry(run_id="run-finished", terminal="terminal")
+        state.RUNS["run-resumed"] = RunTelemetry(run_id="run-resumed", last_beat_ts=now - 5, first_seen_ts=now - 3600)
         try:
-            alive = alerts.unfinished_run_ids(now)
+            alive = alerts.open_run_ids(now)
             items = listed(alive)
         finally:
             state.RUNS.clear()
@@ -181,7 +181,7 @@ def test_a_resumed_run_loses_the_ending_and_failing_node_it_ended_with(clear_end
     assert "run-live" not in returned
 
 
-def test_a_run_with_no_ending_is_listed_after_forty_eight_hours_of_silence_at_its_last_record() -> None:
+def test_a_run_with_no_ending_is_listed_after_a_day_of_silence_at_its_last_record() -> None:
     now = time.time()
     base = now - 100 * 3600
     with _DB():
@@ -329,7 +329,7 @@ def test_the_history_route_lists_the_ended_runs_and_leaves_out_a_run_that_is_ali
         seed("run-live", now - 3600)
         refresh(now)
         state.RUNS.clear()
-        state.RUNS["run-live"] = RunTelemetry(run_id="run-live", last_span_ts=time.time())
+        state.RUNS["run-live"] = RunTelemetry(run_id="run-live", last_beat_ts=time.time())
         try:
             with TestClient(app=groom_app.create_app()) as client:
                 body = client.get("/api/history").json()

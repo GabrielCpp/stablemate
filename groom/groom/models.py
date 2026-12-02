@@ -104,8 +104,6 @@ class RunTelemetry:
     backend: str = ""
     model: str = ""
     first_seen_ts: float = 0.0
-    last_span_ts: float = 0.0
-    last_heartbeat_ts: float = 0.0
     last_beat_ts: float = 0.0
     current_node: str = ""
     current_flow: str = ""

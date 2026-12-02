@@ -11,23 +11,22 @@ from groom.models import RunTelemetry, WorkflowContainer, WorkflowState
 from test_projection import _runs_are
 
 
-def _ended(terminal: str, kind: str = "", fired: set[str] | None = None) -> RunTelemetry:
-    return RunTelemetry(run_id="r1", terminal=terminal, terminal_ts=1000.0, error_kind=kind, error_class="Boom", current_node="qa-story", fired=fired or set())
+def _ended(terminal: str, kind: str = "") -> RunTelemetry:
+    return RunTelemetry(run_id="r1", terminal=terminal, terminal_ts=1000.0, error_kind=kind, error_class="Boom", current_node="qa-story")
 
 
 @pytest.mark.parametrize(
-    ("terminal", "kind", "fired", "ending", "failed"),
+    ("terminal", "kind", "ending", "failed"),
     [
-        ("terminal", "", set(), "success", False),
-        ("terminal", "", {"GAVE-UP"}, "gave-up", True),
-        ("fail", "fatal", set(), "failed", True),
-        ("aborted", "", set(), "crashed", True),
-        ("interrupted", "fatal", set(), "interrupted", True),
-        ("interrupted", "interrupt", set(), "interrupted", False),
+        ("terminal", "", "success", False),
+        ("fail", "fatal", "failed", True),
+        ("aborted", "", "crashed", True),
+        ("interrupted", "fatal", "interrupted", True),
+        ("interrupted", "interrupt", "interrupted", False),
     ],
 )
-def test_a_runs_ending_reads_through_the_history_mapping_and_only_a_failure_is_flagged_failed(terminal, kind, fired, ending, failed):
-    ended = projection.ended_of(_ended(terminal, kind, fired))
+def test_a_runs_ending_reads_through_the_history_mapping_and_only_a_failure_is_flagged_failed(terminal, kind, ending, failed):
+    ended = projection.ended_of(_ended(terminal, kind))
     assert ended == {
         "ending": ending, "ending_label": history.LABELS[ending], "ended_ts": 1000.0,
         "node": "qa-story", "error_class": "Boom", "failed": failed,

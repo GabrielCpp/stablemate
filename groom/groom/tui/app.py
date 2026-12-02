@@ -242,8 +242,7 @@ class GroomTui(GroomBase):
         runs = client.filter_runs(self.store.runs, self.store.query)
         self._show_note(runs)
         listing = self.main.query_one("#runs", OptionList)
-        now = time.time()
-        self._row_cache = sync_options(listing, [(str(row["id"]), row_text(row, now)) for row in runs], self._row_cache)
+        self._row_cache = sync_options(listing, [(str(row["id"]), row_text(row)) for row in runs], self._row_cache)
 
     def _show_note(self, shown: tuple[Frame, ...]) -> None:
         query = self.store.query.strip()

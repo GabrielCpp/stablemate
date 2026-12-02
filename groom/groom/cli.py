@@ -60,7 +60,41 @@ def serve(
         pass
 
 
-def _format_status(rows: list[dict], now: float) -> str:
+def _verdict(row: dict, beat_age: float) -> str:
+    kind = row["status"]
+    if kind == "dead":
+        return f"dead: no heartbeat for {int(beat_age)}s"
+    if kind == "blocked":
+        return (
+            f"waiting on you ({row.get('wait_kind') or 'gate'} for "
+            f"{int(row.get('wait_elapsed_s', 0) / 60)} min)"
+        )
+    if kind != "alive":
+        return kind
+    if row.get("turn_active"):
+        return (
+            f"running, active turn {int(row.get('turn_elapsed_s', 0) / 60)} min, "
+            f"idle {int(row['turn_idle_s'])}s"
+        )
+    if row["node_elapsed_s"] > 900:
+        return f"running, but in this node {int(row['node_elapsed_s'] / 60)} min"
+    return "running"
+
+
+def _process_lines(row: dict, detail: bool) -> str:
+    from groom import procs
+
+    pid = row.get("pid")
+    if not pid:
+        return ""
+    if row["status"] == "dead" and procs.alive(pid):
+        return f"\n  pid     : {pid}  (still alive, may still spend; stop it with kill -9 {pid})"
+    if detail and row["status"] in ("alive", "blocked"):
+        return f"\n  pid     : {pid}\n  stop    : kill -INT {pid}"
+    return ""
+
+
+def _format_status(rows: list[dict], now: float, detail: bool = False) -> str:
     if not rows:
         return (
             "no runs have reported telemetry yet.\n"
@@ -71,27 +105,11 @@ def _format_status(rows: list[dict], now: float) -> str:
     lines = []
     for row in rows:
         beat_age = now - row["last_beat_ts"]
-        if not row["alive"]:
-            verdict = f"DEAD? no heartbeat for {int(beat_age)}s"
-        elif row.get("wait_kind"):
-            verdict = (
-                f"waiting {row['wait_kind']} for "
-                f"{int(row.get('wait_elapsed_s', 0) / 60)} min"
-            )
-        elif row.get("turn_active"):
-            verdict = (
-                f"active turn {int(row.get('turn_elapsed_s', 0) / 60)} min, "
-                f"idle {int(row['turn_idle_s'])}s"
-            )
-        elif row["node_elapsed_s"] > 900:
-            verdict = f"alive, but in this node {int(row['node_elapsed_s'] / 60)} min"
-        else:
-            verdict = "alive"
         lines.append(
             f"{row['run_id']}  [{row['workflow'] or '?'}]\n"
             f"  node    : {row['node'] or '(between nodes)'}"
             f"  ({int(row['node_elapsed_s'])}s in node)\n"
-            f"  status  : {verdict}  (last beat {int(beat_age)}s ago)\n"
+            f"  status  : {_verdict(row, beat_age)}  (last beat {int(beat_age)}s ago)\n"
             + (
                 f"  agent   : idle {int(row['turn_idle_s'])}s"
                 if row.get("turn_active") is not False
@@ -104,6 +122,7 @@ def _format_status(rows: list[dict], now: float) -> str:
                 if row["workflow"] and row["run_dir"]
                 else ""
             )
+            + _process_lines(row, detail)
         )
     return "\n".join(lines)
 
@@ -153,7 +172,7 @@ def status(run: str = "", as_json: bool = False) -> None:
     if as_json:
         print(_json.dumps(rows, indent=2))
         return
-    print(_format_status(rows, time.time()))
+    print(_format_status(rows, time.time(), detail=bool(run)))
 
 
 def _format_logs(rows: list[dict]) -> str:
@@ -970,7 +989,7 @@ def _main(argv: list[str] | None) -> None:
 
     recent_parser = subparsers.add_parser(
         "recent",
-        help="List runs ordered by most-recent telemetry (alive + dead).",
+        help="List runs ordered by most-recent telemetry, each with its status and how it ended.",
     )
     recent_parser.add_argument(
         "-n",
@@ -984,13 +1003,6 @@ def _main(argv: list[str] | None) -> None:
         "--workflow",
         default="",
         help="Limit to one workflow name.",
-    )
-    recent_parser.add_argument(
-        "--alive-since-s",
-        type=float,
-        default=None,
-        dest="alive_since_s",
-        help="Liveness threshold in seconds (default: ${GROOM_LIVE_AFTER_S} or 180).",
     )
     recent_parser.add_argument(
         "--ending",
@@ -1327,7 +1339,6 @@ def _main(argv: list[str] | None) -> None:
         recent(
             limit=args.limit,
             workflow=args.workflow,
-            alive_since_s=args.alive_since_s,
             as_json=args.as_json,
             ending=args.ending,
         )

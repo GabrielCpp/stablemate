@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import time
 from datetime import datetime
 from pathlib import PurePath
@@ -13,6 +12,8 @@ from typing import Any
 from groom import attend, attend_ledger, gates, localfs, norms, sidecar_hub, state, store
 from groom.attention import RULE_EVENTS, AttentionEvent
 from groom.models import GateInfo, RunTelemetry, WorkflowContainer, WorkflowState
+from groom.status import ENDED, RunStatus, label_of
+from groom.status import of_run as run_status_of
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +25,6 @@ STATE_ORDER = {
 }
 
 LOG_TRAIL_LIMIT = 60
-
-LIVE_AFTER_S = float(os.environ.get("GROOM_LIVE_AFTER_S", "180"))
 
 SEVERITY_CLASS = {"FATAL": "bad", "ERROR": "bad", "WARNING": "warn"}
 
@@ -109,38 +108,19 @@ def telemetry_for(wf: WorkflowContainer) -> RunTelemetry | None:
     return state.RUNS.get(run_id_of(wf))
 
 
-def last_seen_of(tel: RunTelemetry | None) -> float:
-    """The latest moment any signal from the run arrived, or 0 with no telemetry."""
+def status_of(
+    wf: WorkflowContainer | None,
+    tel: RunTelemetry | None,
+    now: float,
+    wait_kind: str | None = None,
+) -> RunStatus:
+    """The one run status of a dashboard row: read from its telemetry, or from the container alone when no telemetry exists."""
     if tel is None:
-        return 0.0
-    return max(tel.last_heartbeat_ts, tel.last_span_ts, tel.first_seen_ts, tel.last_telemetry_ts)
-
-
-def silence_of(tel: RunTelemetry | None, now: float) -> float:
-    if tel is None:
-        return 0.0
-    return max(0.0, now - last_seen_of(tel))
-
-
-def is_live(tel: RunTelemetry | None, now: float, within: float | None = None) -> bool:
-    """Is this run's process emitting *right now*, with no more than ``within`` seconds of silence?"""
-    if tel is None or tel.terminal:
-        return False
-    return silence_of(tel, now) <= (LIVE_AFTER_S if within is None else within)
-
-
-def liveness(wf: WorkflowContainer, tel: RunTelemetry | None, now: float) -> tuple[str, str]:
-    """``(class, label)`` for the row's process-liveness chip."""
-    if tel is None:
-        if wf.state == WorkflowState.FINISHED:
-            return "done", "ended"
-        return "unknown", ""
-    if tel.terminal:
-        return "done", tel.terminal
-    silence = silence_of(tel, now)
-    if silence <= LIVE_AFTER_S:
-        return "live", "alive"
-    return "dead", f"silent {fmt_duration(silence)}"
+        if wf is not None and wf.state == WorkflowState.FINISHED:
+            return RunStatus.DONE
+        return RunStatus.BLOCKED if wf is not None and wf.state == WorkflowState.BLOCKED else RunStatus.ALIVE
+    wait = gates.resolve_block(wf, tel, now=now)[0] if wait_kind is None else wait_kind
+    return run_status_of(tel, now, wait)
 
 
 def ended_of(tel: RunTelemetry | None) -> dict[str, Any] | None:
@@ -149,7 +129,7 @@ def ended_of(tel: RunTelemetry | None) -> dict[str, Any] | None:
 
     if tel is None or not tel.terminal:
         return None
-    ending = history.ending_of(tel.terminal, "GAVE-UP" in tel.fired)
+    ending = history.ending_of(tel.terminal)
     if ending is None:
         return None
     failed = ending != "success" and not (ending == "interrupted" and tel.error_kind != "fatal")
@@ -161,15 +141,6 @@ def ended_of(tel: RunTelemetry | None) -> dict[str, Any] | None:
         "error_class": tel.error_class,
         "failed": failed,
     }
-
-
-def fleet_rank(wf: WorkflowContainer, live_cls: str) -> int:
-    """Blocked first (it is waiting on *you*), then alive, then presumed-dead, then finished — the order in which a run deserves the operator's attention."""
-    if wf.state == WorkflowState.BLOCKED:
-        return 0
-    if wf.state == WorkflowState.FINISHED or live_cls == "done":
-        return 3
-    return 1 if live_cls == "live" else 2
 
 
 def exit_hint(wf: WorkflowContainer) -> str:
@@ -286,12 +257,11 @@ def run_row(
 ) -> dict[str, Any]:
     """A fleet row projected with live control-socket block resolution."""
     now = now if now is not None else time.time()
-    live_cls, live_label = liveness(wf, tel, now)
     wait_kind, wait_elapsed_s, found_gates = gates.resolve_block(wf, tel, now=now)
-    row_state = _row_state(wf, tel, wait_kind=wait_kind)
+    run_status = status_of(wf, tel, now, wait_kind)
+    row_state = _row_state(wf, tel, run_status)
     gate_path = found_gates[0].file_path if found_gates else ""
     hint = exit_hint(wf)
-    age = silence_of(tel, now)
     return {
         "id": wf.container_id,
         "run_id": run_id_of(wf),
@@ -301,11 +271,8 @@ def run_row(
         "type": wf.workflow_type,
         "type_hue": type_hue(wf.workflow_type),
         "state": row_state,
-        "live": live_cls,
-        "live_label": live_label,
-        "last_seen_ts": last_seen_of(tel),
-        "silence_s": age,
-        "telemetry_age_s": age,
+        "status": run_status.value,
+        "status_label": label_of(run_status),
         "node": tel.current_node if tel else wf.current_node,
         "node_elapsed_s": tel.node_elapsed_s if tel else 0.0,
         "wait_kind": wait_kind,
@@ -334,34 +301,33 @@ def run_row(
         "checkout": bool(wf.native) and localfs.is_local_dir(wf.workspace_volume),
         "figures": tel.figures if tel else None,
         "ended": ended_of(tel),
-        "rank": fleet_rank_for(row_state, live_cls),
+        "rank": FLEET_RANK[run_status],
     }
 
 
-def _row_state(
-    wf: WorkflowContainer,
-    tel: RunTelemetry | None,
-    *,
-    wait_kind: str | None = None,
-) -> str:
-    """The row's state: finished once the run ended or its process exited, else its live block, else what telemetry or the row says."""
-    if wf.state == WorkflowState.FINISHED or (tel is not None and tel.terminal):
+def _row_state(wf: WorkflowContainer, tel: RunTelemetry | None, run_status: RunStatus) -> str:
+    """The row's state: finished once the run ended or its process exited, blocked while it holds a question, else running."""
+    if wf.state == WorkflowState.FINISHED or run_status in ENDED:
         return WorkflowState.FINISHED.value
-    eff_wait = (
-        gates.resolve_block(wf, tel)[0] if wait_kind is None else wait_kind
-    )
-    if eff_wait in ("operator", "machine"):
+    if run_status is RunStatus.BLOCKED:
         return WorkflowState.BLOCKED.value
     return WorkflowState.RUNNING.value if tel is not None else wf.state.value
 
 
-def fleet_rank_for(state: str, live_cls: str) -> int:
-    """Blocked first (it is waiting on *you*), then alive, then presumed-dead, then finished — the order in which a run deserves the operator's attention."""
-    if state == WorkflowState.BLOCKED.value:
-        return 0
-    if state == WorkflowState.FINISHED.value or live_cls == "done":
-        return 3
-    return 1 if live_cls == "live" else 2
+def row_state_of(
+    wf: WorkflowContainer, tel: RunTelemetry | None, now: float, wait_kind: str | None = None
+) -> str:
+    return _row_state(wf, tel, status_of(wf, tel, now, wait_kind))
+
+
+FLEET_RANK = {
+    RunStatus.BLOCKED: 0,
+    RunStatus.ALIVE: 1,
+    RunStatus.DEAD: 2,
+    RunStatus.DONE: 3,
+    RunStatus.FAILED: 3,
+    RunStatus.INTERRUPTED: 3,
+}
 
 
 def fleet_rows(
@@ -374,11 +340,12 @@ def fleet_rows(
     return rows
 
 
-def status_bar(workflows: list[WorkflowContainer]) -> dict[str, Any]:
+def status_bar(workflows: list[WorkflowContainer], now: float | None = None) -> dict[str, Any]:
+    now = now if now is not None else time.time()
     counts = {s.value: 0 for s in WorkflowState}
     repos: set[str] = set()
     for wf in workflows:
-        counts[_row_state(wf, telemetry_for(wf))] += 1
+        counts[row_state_of(wf, telemetry_for(wf), now)] += 1
         repos.add(repo_label(wf))
     return {"counts": counts, "repos": len(repos), "workers": len(workflows)}
 
@@ -410,13 +377,14 @@ def attend_summary() -> dict[str, Any]:
 
 def attention_events(workflows: list[WorkflowContainer]) -> list[AttentionEvent]:
     """Current attention conditions, including telemetry without a visible row."""
+    now = time.time()
     events: list[AttentionEvent] = []
     wf_by_run = {run_id_of(wf): wf for wf in workflows}
     for tel in state.RUNS.values():
         wf = wf_by_run.get(tel.run_id) or state.WORKFLOWS.get(tel.run_id)
         wait_kind, _, found_gates = gates.resolve_block(wf, tel)
         rules = set(tel.fired)
-        if tel.terminal:
+        if status_of(wf, tel, now, wait_kind) in ENDED:
             rules.add("ENDED")
             rules.discard("BLOCKED")
             rules.discard("WAITING")
@@ -536,19 +504,16 @@ def head(
 ) -> dict[str, Any]:
     """The activity line at the top of the detail pane — what this run is doing right now."""
     now = now if now is not None else time.time()
-    live_cls, live_label = liveness(wf, tel, now)
-    if live_cls == "dead":
-        live_label = "silent"
+    run_status = status_of(wf, tel, now)
     return {
         "id": wf.container_id,
         "handle": handle(wf),
-        "state": _row_state(wf, tel),
+        "state": _row_state(wf, tel, run_status),
         "type": wf.workflow_type,
         "type_hue": type_hue(wf.workflow_type),
         "repo": repo_label(wf),
-        "live": live_cls,
-        "live_label": live_label,
-        "last_seen_ts": last_seen_of(tel),
+        "status": run_status.value,
+        "status_label": label_of(run_status),
         "node": tel.current_node if tel else wf.current_node,
         "pid": tel.pid if tel else wf.pid,
         "cli": cli_label(tel),
@@ -577,7 +542,7 @@ def metrics(
     now = now if now is not None else time.time()
     facts = facts or {}
     if tel is None and not facts:
-        return {"empty": True, "cells": [], "alerts": [], "run_dir": ""}
+        return {"empty": True, "cells": [], "run_dir": ""}
 
     node = tel.current_node if tel else str(facts.get("node") or "")
     elapsed = tel.node_elapsed_s if tel else float(facts.get("node_elapsed_s") or 0.0)
@@ -591,7 +556,7 @@ def metrics(
         if live_wait
         else (0.0 if tel is not None else float(facts.get("wait_elapsed_s") or 0.0))
     )
-    last_beat = tel.last_heartbeat_ts if tel else float(facts.get("last_beat_ts") or 0.0)
+    last_beat = tel.last_beat_ts if tel else float(facts.get("last_beat_ts") or 0.0)
     started = tel.first_seen_ts if tel else float(facts.get("first_ts") or 0.0)
 
     cells = [
@@ -619,7 +584,6 @@ def metrics(
     return {
         "empty": False,
         "cells": cells,
-        "alerts": sorted(tel.fired if tel else ()),
         "run_dir": (tel.run_dir if tel else "") or str(facts.get("run_dir") or ""),
     }
 
@@ -805,7 +769,7 @@ def running_node(
     facts = facts or {}
     now = now if now is not None else time.time()
     live_wait, live_wait_elapsed, _ = gates.resolve_block(wf, tel, now=now)
-    if _row_state(wf, tel, wait_kind=live_wait) == WorkflowState.FINISHED.value:
+    if row_state_of(wf, tel, now, live_wait) == WorkflowState.FINISHED.value:
         return None
     node = tel.current_node if tel else str(facts.get("node") or wf.current_node or "")
     if not node:
@@ -856,7 +820,7 @@ def running_strip(
     facts = facts or {}
 
     turn_active = tel.turn_active if tel else facts.get("turn_active")
-    beat = tel.last_heartbeat_ts if tel else float(facts.get("last_beat_ts") or 0.0)
+    beat = tel.last_beat_ts if tel else float(facts.get("last_beat_ts") or 0.0)
     node = running["node"]
     idle_since: float | None = None
     norm: dict[str, Any] | None = None
@@ -912,7 +876,7 @@ def run_detail(
         "found": True,
         "id": wf.container_id,
         "run_id": run_id_of(wf),
-        "state": _row_state(wf, tel),
+        "state": row_state_of(wf, tel, now),
         "node": tel.current_node if tel else wf.current_node,
         "gates": [gate_dict(gate) for gate in found_gates],
         "running": running_node(wf, tel, facts, now),

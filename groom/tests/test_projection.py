@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import time
 
 from groom import projection, state
+from groom.status import DEAD_AFTER_S
 from groom.models import GateInfo, RunTelemetry, WorkflowContainer, WorkflowState
 
 
@@ -25,6 +27,8 @@ def _blocked(container_id="abc123", file_path="docs/a.md", question="Which one?"
         wait_gate_path=file_path,
         wait_gate_question=question,
         last_telemetry_ts=kwargs.get("last_telemetry_ts", 1_700_000_000.0),
+        first_seen_ts=time.time(),
+        last_beat_ts=time.time(),
     )
     wf.gates[file_path] = GateInfo(workflow_id=container_id, file_path=file_path, question=question)
     wf.state = WorkflowState.BLOCKED
@@ -61,8 +65,8 @@ class _scanning:
 
 def test_wait_kind_alone_reports_blocked_with_no_gate_path():
     wf = _wf("r")
-    tel = _tel("r", wait_kind="operator")
-    assert projection._row_state(wf, tel) == "blocked"
+    tel = _tel("r", wait_kind="operator", first_seen_ts=time.time())
+    assert projection.row_state_of(wf, tel, time.time(), "operator") == "blocked"
     gates = projection.reported_gates(wf, tel)
     assert len(gates) == 1
     assert gates[0].file_path == ""
@@ -94,8 +98,8 @@ def test_fleet_rows_order_blocked_then_live_then_dead_then_finished():
     now = 1_700_000_000.0
     blk_wf, blk_tel = _blocked("blk", name="a", file_path="docs/a.md")
     with _runs_are({
-        "live": _tel("live", last_heartbeat_ts=now - 5),
-        "dead": _tel("dead", last_heartbeat_ts=now - projection.LIVE_AFTER_S - 600),
+        "live": _tel("live", last_beat_ts=now - 5),
+        "dead": _tel("dead", last_beat_ts=now - DEAD_AFTER_S - 600),
         blk_tel.run_id: blk_tel,
     }):
         rows = projection.fleet_rows(
@@ -109,15 +113,15 @@ def test_fleet_rows_order_blocked_then_live_then_dead_then_finished():
         )
     assert [r["id"] for r in rows] == ["blk", "live", "dead", "fin"]
     by_id = {r["id"]: r for r in rows}
-    assert by_id["live"]["live"] == "live"
-    assert by_id["dead"]["live"] == "dead"
-    assert by_id["dead"]["live_label"].startswith("silent ")
+    assert by_id["live"]["status"] == "alive" and by_id["live"]["status_label"] == "running"
+    assert by_id["dead"]["status"] == "dead" and by_id["dead"]["status_label"] == "dead"
+    assert by_id["fin"]["status"] == "done"
 
 
-def test_liveness_is_unknown_without_telemetry():
+def test_a_row_without_telemetry_reads_its_status_from_the_container():
     with _runs_are({}):
         [row] = projection.fleet_rows([_wf("x", state=WorkflowState.RUNNING)])
-    assert row["live"] == "unknown" and row["live_label"] == ""
+    assert row["status"] == "alive" and row["status_label"] == "running"
 
 
 def test_finished_row_carries_its_exit_hint():
@@ -134,10 +138,10 @@ def test_finished_row_carries_its_exit_hint():
 def test_telemetry_outranks_the_containers_exit_state():
     now = 5_000.0
     wf = _wf("x", state=WorkflowState.FINISHED, exit_code=0)
-    tel = _tel("x", last_heartbeat_ts=now - 1, first_seen_ts=now - 100)
+    tel = _tel("x", last_beat_ts=now - 1, first_seen_ts=now - 100)
     with _runs_are({"x": tel}):
         [row] = projection.fleet_rows([wf], now=now)
-    assert row["live"] == "live" and row["live_label"] == "alive"
+    assert row["status"] == "alive" and row["status_label"] == "running"
 
 
 def test_query_filters_the_fleet():
@@ -177,7 +181,7 @@ def test_state_message_is_json_serializable():
     now = 1_700_000_000.0
     blk_wf, blk_tel = _blocked("blk")
     with _runs_are({
-        "run": _tel("run", last_heartbeat_ts=now - 5),
+        "run": _tel("run", last_beat_ts=now - 5),
         blk_tel.run_id: blk_tel,
     }):
         msg = projection.state_message(
@@ -285,7 +289,7 @@ def test_run_metrics_merges_hot_cache_and_durable_facts():
     now = 1_700_000_000.0
     wf = _wf("x", state=WorkflowState.RUNNING, run_id="x")
     tel = _tel("x", current_node="review", node_elapsed_s=720, turn_idle_s=200,
-               last_heartbeat_ts=now - 12, first_seen_ts=now - 3600, pid=99,
+               last_beat_ts=now - 12, first_seen_ts=now - 3600, pid=99,
                run_dir="/runs/x", fired={"STUCK"})
     m = projection.metrics(wf, tel, {"span_count": 41, "error_count": 2, "gas": 3}, now=now)
     cells = {cell["key"]: cell for cell in m["cells"]}
@@ -295,7 +299,7 @@ def test_run_metrics_merges_hot_cache_and_durable_facts():
     assert cells["spans"]["value"] == "41"
     assert cells["errors"] == {"key": "errors", "value": "2", "cls": "bad"}
     assert cells["pid"]["value"] == "99"
-    assert m["alerts"] == ["STUCK"] and m["run_dir"] == "/runs/x"
+    assert "alerts" not in m and m["run_dir"] == "/runs/x"
 
 
 def test_run_metrics_cell_order_is_the_layout():
@@ -610,7 +614,7 @@ def test_running_node_names_the_flow_and_state_its_step_runs_in():
 
 
 def test_running_node_is_none_when_the_run_finished_or_names_no_node():
-    assert projection.running_node(_wf(), _tel(current_node="x", terminal=True)) is None
+    assert projection.running_node(_wf(), _tel(current_node="x", terminal="terminal", terminal_ts=time.time())) is None
     assert projection.running_node(_wf(), _tel(current_node="")) is None
 
 

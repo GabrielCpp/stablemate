@@ -8,7 +8,6 @@ import sys
 def recent(
     limit: int = 10,
     workflow: str = "",
-    alive_since_s: float | None = None,
     as_json: bool = False,
     ending: str = "",
 ) -> None:
@@ -18,27 +17,20 @@ def recent(
     import time
 
     from groom import causes, history, projection, store
-    from groom.models import RunTelemetry
+    from groom.status import Records, RunStatus, label_of, run_status
 
     if ending and ending not in history.LABELS:
         print(f"unknown ending {ending!r}; choose one of {', '.join(history.LABELS)}", file=sys.stderr)
         raise SystemExit(2)
 
-    cutoff = float(alive_since_s) if alive_since_s is not None else projection.LIVE_AFTER_S
     now = time.time()
+    endings = {"success": "terminal", "gave-up": "terminal", "failed": "fail", "crashed": "aborted", "interrupted": "interrupted"}
 
-    def is_alive(row: store.RecentRun) -> bool:
-        tel = RunTelemetry(
-            run_id=row.run_id,
-            last_telemetry_ts=row.max_ts,
-            terminal="ended" if row.ended else "",
-        )
-        return projection.is_live(tel, now, within=cutoff)
-
-    def ended(row: store.RecentRun, alive: bool) -> tuple[str, str, str]:
-        """The History ending name, the recorded cause and the printed text of one run."""
-        if alive:
-            return "", "", "-"
+    def judged(row: store.RecentRun) -> tuple[RunStatus, str, str, str]:
+        """The run's status, its History ending name, the recorded cause and the printed ending text."""
+        silent = Records(started_ts=row.max_ts, last_beat_ts=0.0)
+        if not row.ended and run_status(silent, now) is RunStatus.ALIVE:
+            return RunStatus.ALIVE, "", "", "-"
         summary = history.summarize(row.run_id, now) or {}
         name = str(summary.get("ending") or "none")
         cause = str(summary.get("cause") or "")
@@ -49,27 +41,29 @@ def recent(
             text = f"{label}: {summary['error_class']}"
         else:
             text = causes.label(label, cause)
-        return name, cause, text
+        records = Records(
+            started_ts=row.max_ts, last_beat_ts=0.0, ending=endings.get(name, ""), ended_ts=row.ended_ts
+        )
+        return run_status(records, now), name, cause, text
 
-    picked: list[tuple[store.RecentRun, bool, tuple[str, str, str]]] = []
+    picked: list[tuple[store.RecentRun, RunStatus, tuple[str, str, str]]] = []
     for row in store.recent_runs(limit=0 if ending else limit, workflow=workflow):
         if limit > 0 and len(picked) >= limit:
             break
-        alive = is_alive(row)
-        found = ended(row, alive)
-        if not ending or found[0] == ending:
-            picked.append((row, alive, found))
+        found = judged(row)
+        if not ending or found[1] == ending:
+            picked.append((row, found[0], found[1:]))
     rows = [row for row, _, _ in picked]
 
     if as_json:
         out = []
-        for row, alive, (name, cause, _) in picked:
+        for row, found_status, (name, cause, _) in picked:
             out.append(
                 {
                     "run": row.run_id,
                     "workflow": row.workflow,
                     "last_seen": row.max_ts,
-                    "alive": alive,
+                    "status": found_status.value,
                     "spans": row.spans,
                     "ending": name,
                     "cause": cause,
@@ -85,18 +79,18 @@ def recent(
         )
         return
 
-    header = f"{'run':<34} {'workflow':<20} {'lifecycle':<10} {'last':<17} {'spans':>7} ending"
+    header = f"{'run':<34} {'workflow':<20} {'status':<12} {'last':<17} {'spans':>7} ending"
     lines = [header, "-" * len(header)]
-    for row, alive, (_, _, text) in picked:
+    for row, found_status, (_, _, text) in picked:
         last_ts = (
             _dt.datetime.fromtimestamp(row.max_ts).strftime("%Y-%m-%d %H:%M")
             if row.max_ts
             else "-"
         )
-        marker = "alive" if alive else "dead "
+        marker = label_of(found_status)
         lines.append(
             f"{str(row.run_id)[:34]:<34} {str(row.workflow or '-')[:20]:<20}"
-            f" {marker:<10} {last_ts:<17} {row.spans:>7} {text}"
+            f" {marker:<12} {last_ts:<17} {row.spans:>7} {text}"
         )
     print("\n".join(lines))
-    print(f"\n{len(rows)} run(s); liveness threshold = {cutoff:g}s without telemetry.")
+    print(f"\n{len(rows)} run(s).")

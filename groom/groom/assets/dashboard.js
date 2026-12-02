@@ -48,7 +48,6 @@ const HISTORY_RANGES = [[RETENTION_DAYS, "Last 30 days", "last 30 days"], [7, "L
 // islands read overlapping slices of the same truth, so the state lives outside
 // the component tree and the components are pure functions of it.
 const HISTORY_SEEN_KEY = "groom.history.seen";
-const HISTORY_FAILED_KEY = "groom.history.failed";
 
 const store = {
   snapshot: {
@@ -81,7 +80,7 @@ const store = {
     revs: { dispatch: 0, history: 0 },
     dispatch: { status: "idle", queues: [], selectedQueue: null, items: [], selectedItem: null },
     settings: { status: "idle", attend: null, saving: false },
-    failedSince: readFailedSince(),
+    historySeen: readHistorySeen(),
     history: { status: "idle", runs: [], totals: null, medians: {}, endings: [], filters: NO_HISTORY_FILTERS, selected: null, detail: null },
     palette: { open: false, query: "", active: 0 },
   },
@@ -128,36 +127,25 @@ function writeStored(key, value) {
   }
 }
 
-function readFailedSince() {
+function readHistorySeen() {
   if (readStored(HISTORY_SEEN_KEY, null) === null) writeStored(HISTORY_SEEN_KEY, Date.now() / 1000);
-  const kept = readStored(HISTORY_FAILED_KEY, []);
-  return Array.isArray(kept) ? kept : [];
+  return readStored(HISTORY_SEEN_KEY, 0);
 }
 
 function markHistorySeen() {
-  writeStored(HISTORY_SEEN_KEY, Date.now() / 1000);
-  writeStored(HISTORY_FAILED_KEY, []);
-  if (store.get().failedSince.length) store.set({ failedSince: [] });
+  const now = Date.now() / 1000;
+  writeStored(HISTORY_SEEN_KEY, now);
+  store.set({ historySeen: now });
 }
 
-function noteEndings(rows) {
-  if (store.get().mode === "history") return;
-  const seen = readStored(HISTORY_SEEN_KEY, 0);
-  const kept = store.get().failedSince;
-  const fresh = rows
-    .filter((row) => row.ended && row.ended.failed && row.ended.ended_ts > seen && !kept.includes(row.run_id || row.id))
-    .map((row) => row.run_id || row.id);
-  if (!fresh.length) return;
-  const next = kept.concat(fresh.filter((id, at) => fresh.indexOf(id) === at));
-  writeStored(HISTORY_FAILED_KEY, next);
-  store.set({ failedSince: next });
+function failedSince(runs, seen) {
+  return runs.filter((run) => run.ended && run.ended.failed && run.status !== "alive" && run.status !== "blocked" && run.ended.ended_ts > seen);
 }
 
 /** The single entry point for fleet-wide state, from either delivery path. */
 function applyState(msg) {
   const v = typeof msg.v === "number" ? msg.v : null;
   if (v !== null && v < store.get().fleetV) return;
-  noteEndings(msg.runs || []);
   store.set({ runs: msg.runs || [], fleetV: v === null ? store.get().fleetV : v, ...sidecarTrack(msg.runs || []) });
   applyMeta(msg);
 }
@@ -204,7 +192,6 @@ function applyRun(msg) {
   const row = msg.run;
   if (!row) return;
   if (!newerFrame(msg)) return;
-  noteEndings([row]);
   const runs = store.get().runs.slice();
   const at = runs.findIndex((r) => r.id === row.id);
   if (at >= 0) runs[at] = row;
@@ -531,7 +518,7 @@ function TreeLevel({ node, leaf, fold, trail = "" }) {
 // --------------------------------------------------------------------------- //
 // Runs: the fleet list and the status bar
 // --------------------------------------------------------------------------- //
-// `data-worker-id` / `data-state` / `data-live` are not decoration: the j/k row
+// `data-worker-id` / `data-state` / `data-status` are not decoration: the j/k row
 // navigation reads the fleet back off the DOM through them, so they are part of
 // this component's contract.
 function RowFigures({ figures, narrow }) {
@@ -558,11 +545,8 @@ function EndedAgo({ ts }) {
   return html`<span class="mini">ended ${fmtSpan(Date.now() / 1000 - ts)} ago</span>`;
 }
 
-function LiveChip({ run, ended }) {
-  useSecondTick();
-  const silent = run.live === "dead" && !ended && run.last_seen_ts > 0;
-  const label = ended ? "done" : silent ? "silent " + fmtSpan(Date.now() / 1000 - run.last_seen_ts) : run.live_label;
-  return html`<span class="pulse ${run.live}">${label}</span>`;
+function StatusChip({ status, label }) {
+  return html`<span class="pulse ${status}">${label}</span>`;
 }
 
 function RunRow({ run, selected, narrow }) {
@@ -574,7 +558,7 @@ function RunRow({ run, selected, narrow }) {
       class=${cls}
       data-worker-id=${run.id}
       data-state=${run.state}
-      data-live=${run.live}
+      data-status=${run.status}
       aria-current=${selected ? "true" : null}
     >
       <span class="line1">
@@ -582,7 +566,7 @@ function RunRow({ run, selected, narrow }) {
         <${TypeBadge} type=${run.type} hue=${run.type_hue} />
         <span class="repo-branch">${run.repo}</span>
         <span class="wid">#${run.row_id}</span>
-        ${run.live_label ? html`<${LiveChip} run=${run} ended=${ended} />` : null}
+        ${run.status_label ? html`<${StatusChip} status=${run.status} label=${run.status_label} />` : null}
       </span>
       <span class="line2">
         <span class="doing">${ended ? endedDoing(ended) : run.doing}</span>
@@ -677,13 +661,6 @@ function StatusBar() {
 // --------------------------------------------------------------------------- //
 // Detail pane — the open run (`GET /worker/{id}` + the pushed `detail` frame)
 // --------------------------------------------------------------------------- //
-function HeadLive({ head }) {
-  useSecondTick();
-  const silent = head.live === "dead" && head.last_seen_ts > 0;
-  const label = silent ? "silent " + fmtSpan(Date.now() / 1000 - head.last_seen_ts) : head.live_label;
-  return html`<span class="pulse ${head.live}">${label}</span>`;
-}
-
 function runChip(row, live) {
   if (row.native) return row.sidecar ? "host · sidecar" : "host";
   if (row.containerless) return "sidecar";
@@ -704,7 +681,7 @@ function RunHead({ head, runId, onClose, sidecar, chip }) {
     <${StateDot} state=${head.state} />
     <${TypeBadge} type=${head.type} hue=${head.type_hue} />
     <span class="repo-branch">${head.repo}</span>
-    ${head.live_label ? html`<${HeadLive} head=${head} />` : null}
+    ${head.status_label ? html`<${StatusChip} status=${head.status} label=${head.status_label} />` : null}
     <span class="run-id" title="Run id — click to select">${head.handle}</span>
     ${head.ended ? html`<${CopyButton} what="run id" text=${head.handle} />` : null}
     ${sidecar ? html`<span id="run-sidecar-chip" class="chip">${chip}</span>` : null}
@@ -3080,7 +3057,7 @@ function EndedStrip({ ended, runId }) {
 
 function liveEndedHead(head, ended) {
   const when = ended.ended_ts ? fmtWhen(ended.ended_ts) : "";
-  return { ...head, ended: true, live_label: "done", activity: "ended " + (when ? when + " · " : "") + ended.ending_label };
+  return { ...head, ended: true, activity: "ended " + (when ? when + " · " : "") + ended.ending_label };
 }
 
 function DetailBody({ ended }) {
@@ -3190,8 +3167,8 @@ function endedDetail(run) {
       type: run.workflow,
       type_hue: run.type_hue,
       repo: run.repo ? run.repo + (run.branch ? "@" + run.branch : "") : "",
-      live: "done",
-      live_label: run.archived ? "archived" : "ended",
+      status: "done",
+      status_label: run.archived ? "archived" : "ended",
       activity: "ended " + (when ? when + " · " : "") + label,
     },
   };
@@ -4203,7 +4180,7 @@ function PaletteResults() {
     if (el) el.scrollIntoView({ block: "nearest" });
   });
   return hits.map((run, i) => {
-    const hint = run.state === "blocked" ? "gate" : run.live || run.state;
+    const hint = run.state === "blocked" ? "gate" : run.status || run.state;
     const text = [run.repo, "#" + run.row_id, run.doing].filter(Boolean).join(" ");
     return html`<div
       class=${"presult" + (i === active ? " active" : "")}
@@ -4539,7 +4516,7 @@ paintRunsBadge(store.get());
 const historyButton = document.getElementById("act-history");
 const historyBadge = document.getElementById("history-badge");
 function paintHistoryBadge(snap) {
-  const count = snap.failedSince.length;
+  const count = snap.mode === "history" ? 0 : failedSince(snap.runs, snap.historySeen).length;
   const name = count ? "History, " + plural(count, "run", "runs") + " failed since you last looked" : "History";
   historyBadge.hidden = !count;
   historyBadge.textContent = count ? String(count) : "";

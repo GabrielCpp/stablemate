@@ -27,7 +27,7 @@ def clean_row(row: Frame) -> Frame:
 
 
 def hint(row: Frame) -> str:
-    return "gate" if row.get("state") == "blocked" else str(row.get("live") or row.get("state") or "")
+    return "gate" if row.get("state") == "blocked" else str(row.get("status") or row.get("state") or "")
 
 
 def hit_text(row: Frame) -> Text:

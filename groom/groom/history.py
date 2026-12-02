@@ -11,6 +11,7 @@ from typing import Any
 
 from groom import alerts, archive, causes, figures, flows, medians, projection, state, store
 from groom.launch import command_of, record_of
+from groom.status import Records, is_listed
 from groom.store import STORE, read_connection, reading, register_table, resilient
 
 logger = logging.getLogger(__name__)
@@ -102,7 +103,7 @@ def _named(repo: str | None, workspace: str | None) -> str:
 
 
 def _silent(last_ts: float, now: float) -> bool:
-    return now - last_ts > alerts.dead_after_s()
+    return not is_listed(Records(started_ts=last_ts, last_beat_ts=0.0), now)
 
 
 @reading

@@ -157,7 +157,7 @@ def test_an_agent_turn_is_timed_from_the_turn_not_the_node() -> None:
     assert strip["kind"] == "turn"
     assert strip["started_ts"] == 5000.0 - 799.0
     assert strip["idle_since_ts"] == 4999.0
-    assert strip["beat_ts"] == tel.last_heartbeat_ts
+    assert strip["beat_ts"] == tel.last_beat_ts
     assert strip["norm"] == {"median_s": 1980.0, "runs": 23}
     norms.reset()
 

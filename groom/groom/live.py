@@ -11,10 +11,10 @@ from typing import Any
 
 from groom import projection, state, tasks
 from groom.models import RunTelemetry, WorkflowContainer
+from groom.status import DEAD_AFTER_S
 
 logger = logging.getLogger(__name__)
 
-STABLE_EXCLUDED = ("silence_s", "telemetry_age_s", "live_label", "last_seen_ts")
 STORE_UNSTABLE = ("last_ok_ts", "last_write_ts", "last_prune_ts", "wal_bytes")
 DEADLINE_SLACK_S = 0.5
 
@@ -82,10 +82,6 @@ def _running() -> asyncio.AbstractEventLoop | None:
         return asyncio.get_running_loop()
     except RuntimeError:
         return None
-
-
-def stable(row: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in row.items() if key not in STABLE_EXCLUDED}
 
 
 def stable_meta(meta: dict[str, Any]) -> dict[str, Any]:
@@ -181,7 +177,7 @@ def snapshot() -> dict[str, Any]:
     global _sent_rows, _sent_meta
     message = projection.state_message(_workflows())
     if _sent_rows is None:
-        _sent_rows = {row["id"]: stable(row) for row in message["runs"]}
+        _sent_rows = {row["id"]: row for row in message["runs"]}
         _sent_meta = stable_meta(_meta_of(message))
     return message
 
@@ -257,17 +253,17 @@ def flush_fleet() -> None:
         if run_id not in current:
             state.broadcast_nowait({"type": "run_removed", "v": _next_v(), "id": run_id})
     for run_id, row in current.items():
-        if previous_rows.get(run_id) != stable(row):
+        if previous_rows.get(run_id) != row:
             state.broadcast_nowait({"type": "run", "v": _next_v(), "run": row})
     stable_form = stable_meta(meta)
     if stable_form != _sent_meta:
         state.broadcast_nowait({"type": "fleet_meta", "v": _next_v(), **meta})
-    _sent_rows = {run_id: stable(row) for run_id, row in current.items()}
+    _sent_rows = dict(current)
     _sent_meta = stable_form
 
 
 def _deadline_of(run: RunTelemetry) -> float:
-    return projection.last_seen_of(run) + projection.LIVE_AFTER_S + DEADLINE_SLACK_S
+    return max(run.last_beat_ts, run.first_seen_ts) + DEAD_AFTER_S + DEADLINE_SLACK_S
 
 
 def cancel_liveness(run_id: str) -> None:

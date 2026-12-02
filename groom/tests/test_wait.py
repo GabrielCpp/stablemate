@@ -132,7 +132,7 @@ def test_connection_closing_after_healthy_snapshot_is_failure(
 def test_digest_frame_does_not_wake_wait(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    state.RUNS["acme"] = RunTelemetry(run_id="acme", terminal="failed", current_node="build")
+    state.RUNS["acme"] = RunTelemetry(run_id="acme", terminal="fail", current_node="build")
     frames = [digest_frame(1), *current_frames()]
     frames[1]["seq"] = 2
     with frame_server(frames) as url:
@@ -182,7 +182,7 @@ def test_invalid_event_filter_is_usage_error(events: str) -> None:
 
 
 def test_websocket_route_sends_existing_conditions() -> None:
-    state.RUNS["acme"] = RunTelemetry(run_id="acme", terminal="success")
+    state.RUNS["acme"] = RunTelemetry(run_id="acme", terminal="terminal")
     with TestClient(Litestar(route_handlers=[groom_app.dashboard_ws])) as client:
         with client.websocket_connect("/ws") as socket:
             frame = socket.receive_json()

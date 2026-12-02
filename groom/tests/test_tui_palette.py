@@ -99,7 +99,7 @@ def test_a_hit_shows_the_state_word_repo_row_id_doing_and_the_hint():
             assert blocked.text.startswith("blocked")
             assert "acme #" in blocked.text
             running = next(hit for hit in await _hits(app, "author-globex") if hit.text and "globex" in hit.text)
-            assert running.help == "unknown"
+            assert running.help == "alive"
             assert running.text is not None
             assert running.text.startswith("running")
 

@@ -5,7 +5,7 @@ import json
 import time
 from collections import Counter
 
-from groom import alerts, gates, state, store
+from groom import alerts, gates, state, status, store
 from groom.attention import (
     DigestFrame,
     Gate,
@@ -31,7 +31,7 @@ def _standing(run_id: str, now: float) -> Standing:
         key: rows[0][key]
         for key in (
             "node", "node_elapsed_s", "turn_active", "turn_elapsed_s", "turn_idle_s",
-            "wait_kind", "wait_elapsed_s", "gas", "alive",
+            "wait_kind", "wait_elapsed_s", "gas", "status",
         )
     } if rows else {}
     telemetry = state.RUNS.get(run_id)
@@ -39,7 +39,7 @@ def _standing(run_id: str, now: float) -> Standing:
     wait_kind, wait_elapsed_s, found_gates = gates.resolve_block(wf, telemetry, now=now)
     if telemetry is not None:
         fields.update(
-            terminal=telemetry.terminal,
+            status=status.of_run(telemetry, now, wait_kind).value,
             wait_kind=wait_kind,
             wait_elapsed_s=wait_elapsed_s if wait_kind else 0.0,
             wait_gate_question=(
@@ -126,16 +126,15 @@ def digest_summary(frame: DigestFrame) -> str:
     spend = f"+${window.cost_usd:.2f}"
     if frame.quiet:
         parts = [f"quiet {span}"]
-        if standing.terminal:
-            parts.append(f"ended {standing.terminal}")
+        final = status.RunStatus(standing.status) in status.FINAL if standing.status else False
+        if final:
+            parts.append(status.LABELS[status.RunStatus(standing.status)])
         elif standing.node:
             parts.append(f"in {standing.node} {fmt_duration(standing.node_elapsed_s)}")
         if standing.wait_kind:
             parts.append(f"waiting {standing.wait_kind} {fmt_duration(standing.wait_elapsed_s)}")
         elif standing.turn_active:
             parts.append(f"turn streaming, idle {fmt_duration(standing.turn_idle_s)}")
-        if not standing.alive and not standing.terminal:
-            parts.append("no heartbeat")
         parts.append(spend)
         return " · ".join(parts)
     parts = [

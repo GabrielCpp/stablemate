@@ -6,6 +6,8 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -14,7 +16,7 @@ from litestar.testing import TestClient
 from opentelemetry.proto.trace.v1.trace_pb2 import Status
 
 from _otlp_support import metrics_request
-from groom import alerts, cli, discovery, notify, otlp, projection, state, store
+from groom import alerts, cli, discovery, notify, otlp, projection, state, status, store
 from groom import app as groom_app
 from groom.cli import _format_status
 from groom.models import WorkflowContainer
@@ -1081,34 +1083,34 @@ def test_agent_turn_retries_do_not_count_as_churn():
 
 
 def test_stall_fires_on_silence_but_heartbeat_suppresses_it():
-    with _TelemetryEnv(), patch.dict(os.environ, {"GROOM_STALL_MIN": "90"}):
+    with _TelemetryEnv():
         spans = otlp.parse_traces(_trace_request([{"name": "plan", "node": "plan"}]))
         alerts.ingest_spans(spans, now=1000.0)
-        assert alerts.check_time_rules(now=1000.0 + 89 * 60) == []
+        assert alerts.check_time_rules(now=1000.0 + 59) == []
         alerts.ingest_metrics(
-            otlp.parse_metrics(metrics_request("workhorse.cap_wait.heartbeat")),
-            now=1000.0 + 89 * 60,
+            otlp.parse_metrics(metrics_request("workhorse.cap_wait.heartbeat", ts=1050.0)),
+            now=1050.0,
         )
-        assert alerts.check_time_rules(now=1000.0 + 91 * 60) == []
-        fired = alerts.check_time_rules(now=1000.0 + 89 * 60 + 91 * 60)
+        assert alerts.check_time_rules(now=1050.0 + 59) == []
+        fired = alerts.check_time_rules(now=1050.0 + 61)
         assert [a.rule for a in fired] == ["STALL"]
 
 
 def test_stall_retires_when_the_run_emits_again_and_can_refire():
     """Regression: a host that idle-slept past the stall window left its run badged STALL forever, however healthily it resumed."""
-    with _TelemetryEnv(), patch.dict(os.environ, {"GROOM_STALL_MIN": "90"}):
+    with _TelemetryEnv():
         spans = otlp.parse_traces(_trace_request([{"name": "plan", "node": "plan"}]))
         alerts.ingest_spans(spans, now=1000.0)
         woke = 1000.0 + 100 * 60
         assert [a.rule for a in alerts.check_time_rules(now=woke)] == ["STALL"]
 
         alerts.ingest_metrics(
-            otlp.parse_metrics(metrics_request("workhorse.run.heartbeat")), now=woke
+            otlp.parse_metrics(metrics_request("workhorse.run.heartbeat", ts=woke)), now=woke
         )
         assert "STALL" not in state.RUNS["run-1"].fired
-        assert alerts.check_time_rules(now=woke + 60) == []
+        assert alerts.check_time_rules(now=woke + 30) == []
 
-        assert [a.rule for a in alerts.check_time_rules(now=woke + 91 * 60)] == ["STALL"]
+        assert [a.rule for a in alerts.check_time_rules(now=woke + 61)] == ["STALL"]
 
 
 def test_stuck_retires_when_the_node_finally_closes():
@@ -1559,29 +1561,29 @@ def test_the_hot_cache_follows_the_cli_the_last_turn_actually_used() -> None:
 
 def test_turn_heartbeat_suppresses_stall_during_a_long_agent_turn():
     """Regression: a legitimately long agent turn used to page as a STALL."""
-    with _TelemetryEnv(), patch.dict(os.environ, {"GROOM_STALL_MIN": "90"}):
+    with _TelemetryEnv():
         spans = otlp.parse_traces(_trace_request([{"name": "plan", "node": "plan"}]))
         alerts.ingest_spans(spans, now=1000.0)
-        for minute in range(0, 200, 5):
+        for second in range(0, 12_000, 10):
             alerts.ingest_metrics(
-                otlp.parse_metrics(metrics_request("workhorse.turn.heartbeat")),
-                now=1000.0 + minute * 60,
+                otlp.parse_metrics(metrics_request("workhorse.turn.heartbeat", ts=1000.0 + second)),
+                now=1000.0 + second,
             )
-        assert alerts.check_time_rules(now=1000.0 + 195 * 60) == []
+        assert alerts.check_time_rules(now=1000.0 + 11_990 + 10) == []
 
 
 def test_run_heartbeat_suppresses_stall_for_a_buffered_script_node():
     """A script node runs as a captured subprocess: no stream, so no turn heartbeat."""
-    with _TelemetryEnv(), patch.dict(os.environ, {"GROOM_STALL_MIN": "90"}):
+    with _TelemetryEnv():
         alerts.ingest_spans(
             otlp.parse_traces(_trace_request([{"name": "prepare", "node": "prepare"}])),
             now=1000.0,
         )
         alerts.ingest_metrics(
-            otlp.parse_metrics(metrics_request("workhorse.run.heartbeat")),
+            otlp.parse_metrics(metrics_request("workhorse.run.heartbeat", ts=1000.0 + 100 * 60)),
             now=1000.0 + 100 * 60,
         )
-        assert alerts.check_time_rules(now=1000.0 + 150 * 60) == []
+        assert alerts.check_time_rules(now=1000.0 + 100 * 60 + 30) == []
 
 
 def test_stuck_fires_when_alive_but_parked_in_one_node():
@@ -1716,7 +1718,7 @@ def test_live_status_reports_the_open_node_that_has_no_span():
         assert len(rows) == 1
         assert rows[0]["node"] == "select_item"
         assert rows[0]["node_elapsed_s"] == 1800.0
-        assert rows[0]["alive"] is True
+        assert rows[0]["status"] == "alive"
 
 
 def test_live_status_row_shape_is_the_cli_json_contract():
@@ -1734,7 +1736,7 @@ def test_live_status_row_shape_is_the_cli_json_contract():
         assert list(row) == [
             "run_id", "workflow", "run_dir", "node", "node_elapsed_s",
             "turn_active", "turn_elapsed_s", "turn_idle_s",
-            "wait_kind", "wait_elapsed_s", "gas", "last_beat_ts", "alive",
+            "wait_kind", "wait_elapsed_s", "gas", "last_beat_ts", "pid", "status",
         ]
         assert row["gas"] == 37.0
         assert row["last_beat_ts"] == 2000.0
@@ -1746,13 +1748,13 @@ def test_live_status_marks_a_run_dead_once_the_heartbeat_stops():
             otlp.parse_metrics(metrics_request("workhorse.run.heartbeat", node="investigate")),
             now=2000.0,
         )
-        rows = alerts.live_status(now=2000.0 + projection.LIVE_AFTER_S + 60)
-        assert rows[0]["alive"] is False
+        rows = alerts.live_status(now=2000.0 + status.DEAD_AFTER_S + 1)
+        assert rows[0]["status"] == "dead"
         assert rows[0]["node"] == "investigate"
 
 
-def test_live_status_marks_an_ended_run_dead_while_its_heartbeat_is_fresh():
-    """An ended run leaves the live set at once, the same rule the dashboard's liveness chip applies."""
+def test_live_status_reads_an_ended_run_as_done_while_its_heartbeat_is_fresh():
+    """An ended run leaves the live set at once: its newest heartbeat is not after its ending."""
     with _TelemetryEnv():
         alerts.ingest_spans(
             otlp.parse_traces(_trace_request([{"name": "run:coder", "terminal": "terminal", "end": 2000.0}])),
@@ -1763,7 +1765,7 @@ def test_live_status_marks_an_ended_run_dead_while_its_heartbeat_is_fresh():
             now=2000.0,
         )
         (row,) = alerts.live_status(now=2000.0)
-        assert row["alive"] is False
+        assert row["status"] == "done"
         assert alerts.live_run_ids(now=2000.0) == set()
 
 
@@ -1775,7 +1777,7 @@ def test_live_run_ids_are_the_ones_beating_now():
             now=2000.0,
         )
         assert alerts.live_run_ids(now=2000.0) == {"run-1"}
-        assert alerts.live_run_ids(now=2000.0 + projection.LIVE_AFTER_S + 60) == set()
+        assert alerts.live_run_ids(now=2000.0 + status.DEAD_AFTER_S + 1) == set()
 
 
 def test_live_status_keeps_the_newest_beat():
@@ -1805,9 +1807,13 @@ def test_run_dir_survives_decode_and_storage():
 
 
 def test_old_live_run_does_not_fire_an_age_alert():
-    with _TelemetryEnv(), patch.dict(os.environ, {"GROOM_STALL_MIN": "100000"}):
+    with _TelemetryEnv():
         spans = otlp.parse_traces(_trace_request([{"name": "plan", "node": "plan"}]))
         alerts.ingest_spans(spans, now=0.0)
+        alerts.ingest_metrics(
+            otlp.parse_metrics(metrics_request("workhorse.run.heartbeat", ts=25 * 3600 - 5)),
+            now=25 * 3600 - 5,
+        )
 
         assert alerts.check_time_rules(now=25 * 3600) == []
 
@@ -1922,7 +1928,7 @@ def test_v1_metrics_receiver_records_heartbeat():
         finally:
             client.__exit__(None, None, None)
         assert resp.status_code in (200, 201)
-        assert state.RUNS["run-1"].last_heartbeat_ts > 0
+        assert state.RUNS["run-1"].last_beat_ts > 0
 
 
 def test_heartbeats_reach_api_live_without_ever_touching_the_metrics_table():
@@ -2439,7 +2445,8 @@ def test_cli_status_prints_the_control_command_for_each_run():
         "turn_idle_s": 0.0,
         "gas": None,
         "last_beat_ts": now - 1,
-        "alive": True,
+        "pid": 4242,
+        "status": "alive",
     }
     full = _format_status(
         [{**base, "workflow": "research", "run_dir": "/home/me/repo/.agents/runs/okf-1"}],
@@ -2456,6 +2463,34 @@ def test_cli_status_prints_the_control_command_for_each_run():
         [{**base, "workflow": "", "run_dir": "/home/me/repo/.agents/runs/okf-1"}], now
     )
     assert "control :" not in no_workflow
+
+
+def _status_row(**overrides):
+    return {
+        "run_id": "okf-1", "workflow": "research", "run_dir": "", "node": "impl", "node_elapsed_s": 5.0,
+        "turn_active": False, "turn_idle_s": 0.0, "gas": None, "last_beat_ts": 999.0,
+        "pid": 4242, "status": "alive", **overrides,
+    }
+
+
+def test_status_of_one_run_prints_its_pid_and_the_signal_that_interrupts_it():
+    one = _format_status([_status_row()], 1000.0, detail=True)
+    assert "  pid     : 4242" in one
+    assert "  stop    : kill -INT 4242" in one
+    assert "kill -INT" not in _format_status([_status_row()], 1000.0)
+
+
+def test_status_of_a_dead_run_whose_process_survives_names_the_kill():
+    survivor = _format_status([_status_row(status="dead", pid=os.getpid(), last_beat_ts=100.0)], 1000.0)
+    assert f"kill -9 {os.getpid()}" in survivor
+    gone = subprocess.Popen([sys.executable, "-c", ""])
+    gone.wait()
+    assert "kill -9" not in _format_status([_status_row(status="dead", pid=gone.pid, last_beat_ts=100.0)], 1000.0)
+
+
+def test_status_reads_the_interrupted_ending_of_a_run():
+    text = _format_status([_status_row(status="interrupted")], 1000.0)
+    assert "status  : interrupted" in text
 
 
 def test_cli_status_without_a_server_exits_with_guidance(capsys, monkeypatch):

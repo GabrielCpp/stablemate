@@ -42,20 +42,17 @@ def span_label(since: float, now: float | None = None) -> str:
     return f"{secs // 3600}h"
 
 
-def live_label(row: Frame, now: float | None = None) -> str:
-    seen = float(row.get("last_seen_ts") or 0)
-    if row.get("live") == "dead" and not row.get("ended") and seen > 0:
-        return "silent " + span_label(seen, now)
-    return clean(row.get("live_label"))
+def status_label(row: Frame) -> str:
+    return clean(row.get("status_label"))
 
 
-def row_text(row: Frame, now: float | None = None) -> Text:
+def row_text(row: Frame) -> Text:
     text = Text(no_wrap=True, overflow="ellipsis")
     if int(row.get("gate_count") or 0) > 0:
         text.append("▲ gate ", style="bold yellow")
     else:
         text.append("       ")
-    text.append(f"{live_label(row, now) or 'unknown':<12}")
+    text.append(f"{status_label(row) or 'unknown':<12}")
     text.append(clean(row.get("name")), style="bold")
     doing = clean(row.get("doing") or row.get("node") or "")
     if doing:

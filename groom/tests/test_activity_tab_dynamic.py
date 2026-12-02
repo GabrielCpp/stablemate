@@ -327,7 +327,7 @@ def test_a_run_with_telemetry_and_no_turn_says_it_has_no_activity_yet_and_that_i
         now = time.time()
         state.RUNS[run] = RunTelemetry(
             run_id=run, workflow="coder", current_node="", node_elapsed_s=0.0, turn_active=False,
-            last_heartbeat_ts=now, last_span_ts=now, first_seen_ts=now - 60, last_telemetry_ts=now,
+            last_beat_ts=now, first_seen_ts=now - 60, last_telemetry_ts=now,
         )
         page = _open(live)
         try:

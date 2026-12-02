@@ -8,14 +8,14 @@ from textual.widgets import Static
 from groom.tui import store as client
 from groom.tui.clean import clean
 from groom.tui.link import Frame
-from groom.tui.widgets.fleet import live_label, span_label
+from groom.tui.widgets.fleet import span_label, status_label
 from groom.tui.widgets.lines import TurnGroup, build_line, line_keys
 from groom.tui.widgets.reconcile import reconcile
 
 NO_TELEMETRY_TEXT = "No telemetry for this run — it is either pre-OTel or exporting to another collector."
 NO_HISTORY_TEXT = "No telemetry history has been received for this run yet."
 NO_MATCH_TEXT = "No records of this type in the recent history."
-LIVE_STYLE = {"live": "green", "dead": "red", "done": "dim", "unknown": "dim"}
+STATUS_STYLE = {"alive": "green", "blocked": "yellow", "dead": "red", "failed": "red", "interrupted": "yellow", "done": "dim"}
 
 
 def head_text(row: Frame, detail: Frame | None) -> Text:
@@ -32,8 +32,8 @@ def head_text(row: Frame, detail: Frame | None) -> Text:
         if head.get(name):
             header.append("  " + prefix + clean(head[name]), style="dim" if name == "cli" else "")
     header.append("  " + clean(head.get("handle")), style="dim")
-    if head.get("live_label"):
-        header.append("  " + live_label(head), style=LIVE_STYLE.get(str(head.get("live")), ""))
+    if head.get("status_label"):
+        header.append("  " + status_label(head), style=STATUS_STYLE.get(str(head.get("status")), ""))
     if head.get("exit_hint"):
         header.append("  " + clean(head["exit_hint"]), style="green" if head.get("exit_ok") else "red")
     return header
@@ -56,15 +56,10 @@ def metrics_text(metrics: Frame) -> Text:
         if cell.get("since_ts"):
             value = span_label(float(cell["since_ts"])) + clean(cell.get("suffix"))
         text.append(value, style="bold red" if cell.get("cls") == "bad" else "bold")
-    alerts = metrics.get("alerts") or []
     run_dir = clean(metrics.get("run_dir"))
-    if alerts or run_dir:
+    if run_dir:
         text.append("\n")
-        for rule in alerts:
-            text.append(f" {clean(rule)} ", style="bold black on yellow")
-            text.append(" ")
-        if run_dir:
-            text.append(run_dir, style="dim")
+        text.append(run_dir, style="dim")
     return text
 
 

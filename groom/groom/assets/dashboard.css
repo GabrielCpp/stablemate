@@ -117,10 +117,10 @@ body {
 .pulse { margin-left:auto; font-family:var(--mono); font-size:9.5px; text-transform:uppercase;
   letter-spacing:.05em; padding:0 5px; border-radius:3px; border:1px solid var(--border-2);
   color:var(--text-2); white-space:nowrap; flex:none; }
-.pulse.live { color:var(--running); border-color:var(--running); }
-.pulse.dead { color:var(--blocked); border-color:var(--blocked); }
+.pulse.alive { color:var(--running); border-color:var(--running); }
+.pulse.blocked, .pulse.failed, .pulse.dead { color:var(--blocked-ink); border-color:var(--blocked); }
+.pulse.interrupted { color:var(--idle); border-color:var(--idle); }
 .pulse.done { color:var(--finished); }
-.pulse.unknown { color:var(--text-2); }
 
 /* ---- detail ---- */
 #detail, #history-detail { display:flex; flex-direction:column; overflow:hidden; background:var(--bg-1); }

@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from groom import causes, churn, gates, projection, state
+from groom import causes, churn, gates, state, status
 from groom.models import ELAPSED_GAUGES, LIVENESS_METRICS, RunTelemetry
 
 
@@ -16,10 +16,6 @@ class Alert:
     run_id: str
     rule: str
     message: str
-
-
-def _stall_after_s() -> float:
-    return float(os.environ.get("GROOM_STALL_MIN", "90")) * 60
 
 
 def _stuck_after_s() -> float:
@@ -39,41 +35,20 @@ def _giveup_nodes() -> set[str]:
     return {name.strip() for name in raw.split(",") if name.strip()}
 
 
-def _evict_grace_s() -> float:
-    return float(os.environ.get("GROOM_RUN_EVICT_MIN", "30")) * 60
-
-
-def dead_after_s() -> float:
-    return float(os.environ.get("GROOM_RUN_DEAD_HOURS", "48")) * 3600
-
-
 def giveup_nodes() -> set[str]:
     return _giveup_nodes()
 
 
-def unfinished_run_ids(now: float | None = None) -> set[str]:
-    """Run ids the hot cache holds as alive: no terminal recorded, and heard from within the silence that evicts a run."""
+def open_run_ids(now: float | None = None) -> set[str]:
+    """Run ids still running or waiting, which History leaves to the fleet."""
     now = now if now is not None else time.time()
-    dead = dead_after_s()
-    return {
-        run.run_id
-        for run in state.RUNS.values()
-        if not run.terminal and (now - max(run.last_span_ts, run.last_heartbeat_ts, run.first_seen_ts)) <= dead
-    }
+    return {run.run_id for run in state.RUNS.values() if status.of_run(run, now) not in status.FINAL}
 
 
 def stale_run_ids(now: float | None = None) -> list[str]:
-    """Run ids whose hot-cache entry can be dropped, so :data:`groom.state.RUNS` stops growing one entry per distinct run for the life of the process (and, with it, the per-tick :func:`check_time_rules` walk over that dict):"""
+    """Run ids whose hot-cache entry can be dropped once their final state is a day old, so :data:`groom.state.RUNS` stops growing one entry per distinct run for the life of the process."""
     now = now if now is not None else time.time()
-    grace, dead = _evict_grace_s(), dead_after_s()
-    stale: list[str] = []
-    for run in state.RUNS.values():
-        last_alive = max(run.last_span_ts, run.last_heartbeat_ts, run.first_seen_ts)
-        if run.terminal and (now - last_alive) > grace:
-            stale.append(run.run_id)
-        elif (now - last_alive) > dead:
-            stale.append(run.run_id)
-    return stale
+    return [run.run_id for run in state.RUNS.values() if not status.is_listed(status.records_of(run, False), now)]
 
 
 def _run(run_id: str, now: float) -> RunTelemetry:
@@ -189,7 +164,7 @@ def _place(run: RunTelemetry, node: str, attrs: dict[str, Any] | None = None) ->
     run.current_state = str(attrs.get("state") or "")
 
 
-def _accept_session(run: RunTelemetry, record: dict[str, Any]) -> bool:
+def _accept_session(run: RunTelemetry, record: dict[str, Any], now: float) -> bool:
     """Replace session-local observations on resume; ignore delayed older exports."""
     generation = record.get("resume_generation")
     if generation is None:
@@ -215,8 +190,7 @@ def _accept_session(run: RunTelemetry, record: dict[str, Any]) -> bool:
     run.terminal_ts = 0.0
     run.error_kind = run.error_class = run.interrupt_cause = ""
     run.worktree = ""
-    run.last_heartbeat_ts = 0.0
-    run.last_beat_ts = 0.0
+    run.last_beat_ts = now
     run.gauge_ts = {}
     run.backend = ""
     run.model = ""
@@ -280,7 +254,7 @@ def ingest_spans(spans: list[dict[str, Any]], now: float | None = None) -> list[
         if not run_id:
             continue
         run = _run(run_id, now)
-        if not _accept_session(run, span):
+        if not _accept_session(run, span, now):
             continue
         _note_alive(run)
         run.workflow = span.get("workflow") or run.workflow
@@ -291,7 +265,6 @@ def ingest_spans(spans: list[dict[str, Any]], now: float | None = None) -> list[
         if span.get("pid") is not None:
             run.pid = span.get("pid")
         run.last_telemetry_ts = now
-        run.last_span_ts = now
         _clear_stale_terminal(run, float(span.get("end_ts") or 0.0))
         attrs = span.get("attrs") or {}
         if activity := _activity(attrs):
@@ -379,7 +352,7 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
         if not run_id:
             continue
         run = _run(run_id, now)
-        if not _accept_session(run, point):
+        if not _accept_session(run, point, now):
             continue
         _note_alive(run)
         run.workflow = point.get("workflow") or run.workflow
@@ -400,7 +373,6 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
         if activity := _activity(attrs):
             run.activity = activity
         if name in LIVENESS_METRICS:
-            run.last_heartbeat_ts = now
             run.last_beat_ts = max(run.last_beat_ts, float(point.get("ts") or 0.0))
             if name == "workhorse.run.heartbeat":
                 if node:
@@ -490,6 +462,7 @@ def live_status(run: str = "", now: float | None = None) -> list[dict[str, Any]]
             continue
         wf = _run_workflow_for(tel.run_id)
         wait_kind, wait_elapsed_s, _ = gates.resolve_block(wf, tel, now=now)
+        run_status = status.of_run(tel, now, wait_kind)
         turn_active = tel.turn_active
         rows.append(
             {
@@ -505,7 +478,8 @@ def live_status(run: str = "", now: float | None = None) -> list[dict[str, Any]]
                 "wait_elapsed_s": wait_elapsed_s if wait_kind else 0.0,
                 "gas": tel.gas,
                 "last_beat_ts": tel.last_beat_ts,
-                "alive": projection.is_live(tel, now),
+                "pid": tel.pid,
+                "status": run_status.value,
             }
         )
     return sorted(rows, key=lambda entry: entry["last_beat_ts"], reverse=True)
@@ -513,7 +487,7 @@ def live_status(run: str = "", now: float | None = None) -> list[dict[str, Any]]
 
 def live_run_ids(now: float | None = None) -> set[str]:
     """The run ids beating *right now* — the only liveness question that means anything."""
-    return {entry["run_id"] for entry in live_status(now=now) if entry["alive"]}
+    return {entry["run_id"] for entry in live_status(now=now) if entry["status"] in ("alive", "blocked")}
 
 
 def check_time_rules(now: float | None = None) -> list[Alert]:
@@ -524,16 +498,15 @@ def check_time_rules(now: float | None = None) -> list[Alert]:
         if run.terminal:
             continue
         label = f"{run.workflow or 'run'} {run.run_id}"
-        last_alive = max(run.last_span_ts, run.last_heartbeat_ts, run.first_seen_ts)
-        silence = now - last_alive
         wf = _run_workflow_for(run.run_id)
         wait_kind, wait_elapsed_s, _ = gates.resolve_block(wf, run, now=now)
-        if silence > _stall_after_s():
+        if status.of_run(run, now, wait_kind) is status.RunStatus.DEAD:
+            silence = now - max(run.last_beat_ts, run.first_seen_ts)
             _fire(
                 run,
                 "STALL",
-                f"{label}: nothing emitted for {int(silence / 60)} min — no span "
-                f"and no heartbeat. A live workhorse beats every few seconds, so "
+                f"{label}: nothing heard for {int(silence)} s — no heartbeat. "
+                f"A live workhorse beats every {int(status.HEARTBEAT_S)} s, so "
                 f"the process is gone, not merely busy"
                 + (f" (last seen in '{run.current_node}')" if run.current_node else ""),
                 alerts,

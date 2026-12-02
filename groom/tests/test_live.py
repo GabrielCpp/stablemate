@@ -15,7 +15,7 @@ import _tui_support as support
 from _native_support import node_active_export
 from _settle import settled, until, watch_started
 
-from groom import alerts, live, otlp, projection, sidecar_hub, state, store
+from groom import alerts, live, otlp, projection, sidecar_hub, state, status, store
 from groom import app as groom_app
 from groom.models import RunTelemetry, WorkflowContainer, WorkflowState
 from workhorse import control
@@ -183,24 +183,23 @@ def test_a_run_turns_silent_when_its_silence_passes_the_threshold(dirs):
         queue = _tab()
         live.snapshot()
         frames: list[dict] = []
-        await until(lambda: bool(frames.extend(_drain(queue)) or any(f["type"] == "run" and f["run"]["live"] == "dead" for f in frames)), "the run turning silent")
+        await until(lambda: bool(frames.extend(_drain(queue)) or any(f["type"] == "run" and f["run"]["status"] == "dead" for f in frames)), "the run turning silent")
         return frames
 
-    with patch.object(projection, "LIVE_AFTER_S", 0.2):
+    with patch.object(status, "DEAD_AFTER_S", 0.2), patch.object(live, "DEAD_AFTER_S", 0.2):
         frames = asyncio.run(drive())
     runs = [f for f in frames if f["type"] == "run"]
-    assert [f["run"]["live"] for f in runs] == ["dead"]
+    assert [f["run"]["status"] for f in runs] == ["dead"]
 
 
-def test_a_row_built_twice_apart_has_the_same_stable_content():
+def test_a_row_built_twice_apart_carries_no_clock_reading():
     wf = WorkflowContainer(container_id="abc", name="w", state=WorkflowState.RUNNING, native=True, run_id="run-a")
     tel = RunTelemetry(run_id="run-a", native=True, current_node="review", node_elapsed_s=30.0,
                        first_seen_ts=100.0, last_telemetry_ts=100.0)
     state.RUNS["run-a"] = tel
     first = projection.run_row(wf, tel, now=200.0)
     second = projection.run_row(wf, tel, now=210.0)
-    assert first != second
-    assert live.stable(first) == live.stable(second)
+    assert first == second
 
 
 def test_removing_a_workflow_sends_run_removed():
@@ -293,7 +292,7 @@ def test_a_mark_from_another_thread_before_bind_does_nothing():
 
 
 def test_fleet_projection_reads_block_state_live_from_control_socket(dirs):
-    run = RunTelemetry(run_id="run-g", native=True, run_dir=dirs[0], workspace=dirs[1])
+    run = RunTelemetry(run_id="run-g", native=True, run_dir=dirs[0], workspace=dirs[1], last_beat_ts=time.time())
     state.RUNS["run-g"] = run
     groom_app._sync_native_row(run)
     answers = [

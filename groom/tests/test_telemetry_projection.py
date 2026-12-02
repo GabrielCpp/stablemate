@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from unittest.mock import patch
 
 import pytest
 
-from groom import alerts, app, projection, state, store
+from groom import alerts, app, projection, state, status, store
+from groom.status import RunStatus
 from groom.models import GateInfo, RunTelemetry, WorkflowContainer, WorkflowState
 from workhorse import gates as gate_file
 
@@ -32,19 +34,18 @@ def test_shutdown_metric_flush_cannot_reopen_a_completed_generation():
         "ts": 101, "attrs": {"node": "commit"},
     }], now=101)
     tel = state.RUNS["r"]
-    wf = WorkflowContainer(container_id="r", name="test")
-    assert projection.liveness(wf, tel, now=1000) == ("done", "terminal")
+    assert status.of_run(tel, 1000) is RunStatus.DONE
 
     alerts.ingest_metrics([{
         **session, "pid": 12, "resume_generation": 2,
         "name": "workhorse.run.heartbeat", "value": 1, "ts": 1001,
     }], now=1001)
-    assert projection.liveness(wf, tel, now=1001) == ("live", "alive")
+    assert status.of_run(tel, 1001) is RunStatus.ALIVE
     alerts.ingest_spans([{
         **session, "name": "run:okf-builder", "end_ts": 100,
         "attrs": {"workhorse.terminal": "terminal"},
     }], now=1002)
-    assert projection.liveness(wf, tel, now=1002) == ("live", "alive")
+    assert status.of_run(tel, 1002) is RunStatus.ALIVE
 
 
 def test_detail_uses_current_telemetry_instead_of_stale_workflow():
@@ -102,7 +103,7 @@ def test_native_gate_context_reads_only_the_reported_absolute_path(tmp_path):
     gate = tmp_path / "gate.md"
     gate.write_text("STATUS: AWAITING\n\nQuestion", encoding="utf-8")
     tel = RunTelemetry(run_id="r", native=True, workspace=str(workspace),
-                       wait_kind="operator", wait_gate_path=str(gate))
+                       wait_kind="operator", wait_gate_path=str(gate), last_beat_ts=time.time())
     state.RUNS["r"] = tel
     app._sync_native_row(tel)
     async def read(path):
@@ -134,7 +135,7 @@ def test_native_absolute_gate_answer_falls_back_to_its_own_directory(tmp_path):
     gate = tmp_path / "gate.md"
     gate.write_text("STATUS: AWAITING_OPERATOR\n\nQuestion", encoding="utf-8")
     tel = RunTelemetry(run_id="r", native=True, workspace=str(workspace),
-                       wait_kind="operator", wait_gate_path=str(gate))
+                       wait_kind="operator", wait_gate_path=str(gate), last_beat_ts=time.time())
     state.RUNS["r"] = tel
     app._sync_native_row(tel)
     result = asyncio.run(app._answer(state.WORKFLOWS["r"], "r", str(gate), "Proceed"))

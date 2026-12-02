@@ -157,7 +157,7 @@ def test_a_warning_or_an_event_breaks_the_quiet() -> None:
 
 def test_quiet_summary_reads_the_standing() -> None:
     state.RUNS["acme"] = RunTelemetry(
-        run_id="acme", last_beat_ts=NOW, last_heartbeat_ts=NOW, current_node="reground-file",
+        run_id="acme", last_beat_ts=NOW, current_node="reground-file",
         node_elapsed_s=47 * 60.0, turn_active=True, turn_idle_s=3.0,
     )
     frame = digest.build_digest("acme", NOW - 1800, NOW, now=NOW)
@@ -196,8 +196,8 @@ def _client() -> TestClient:
 
 
 def test_feed_opens_with_standing_events_then_a_digest() -> None:
-    state.RUNS["acme"] = RunTelemetry(run_id="acme", terminal="failed", current_node="build")
-    state.RUNS["globex"] = RunTelemetry(run_id="globex", terminal="success")
+    state.RUNS["acme"] = RunTelemetry(run_id="acme", terminal="fail", current_node="build")
+    state.RUNS["globex"] = RunTelemetry(run_id="globex", terminal="terminal")
     with _client() as client, client.websocket_connect("/feed?run=acme") as socket:
         first = socket.receive_json()
         second = socket.receive_json()
@@ -205,7 +205,7 @@ def test_feed_opens_with_standing_events_then_a_digest() -> None:
     assert first["event"]["run_id"] == "acme"
     assert first["event"]["event"] == "ended"
     assert second["type"] == "digest"
-    assert second["standing"]["terminal"] == "failed"
+    assert second["standing"]["status"] == "failed"
     assert [first["seq"], second["seq"]] == [1, 2]
 
 
@@ -239,7 +239,7 @@ def test_feed_for_a_run_with_only_stored_rows_is_known() -> None:
 
 def _parked() -> None:
     state.RUNS["acme"] = RunTelemetry(
-        run_id="acme", last_beat_ts=time.time(), last_heartbeat_ts=time.time(),
+        run_id="acme", last_beat_ts=time.time(),
         current_node="resolve", wait_kind="operator", wait_elapsed_s=30_000.0,
         wait_gate_question="Proceed?", wait_gate_path="/gate",
     )

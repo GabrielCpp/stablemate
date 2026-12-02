@@ -113,8 +113,8 @@ def test_the_row_carries_the_cached_figures_and_the_order_is_unchanged() -> None
     cached = {"finished": True, "reports_cost": True, "cost_usd": 3.0, "turns": 4, "priced_turns": 3,
               "active_s": 90.0, "items_done": 1, "items_total": 2}
     runs = {
-        "a": RunTelemetry(run_id="a", last_heartbeat_ts=100.0, figures=cached),
-        "b": RunTelemetry(run_id="b", last_heartbeat_ts=100.0),
+        "a": RunTelemetry(run_id="a", last_beat_ts=100.0, figures=cached),
+        "b": RunTelemetry(run_id="b", last_beat_ts=100.0),
     }
     workflows = [
         WorkflowContainer(container_id="b", name="b", run_id="b", state=WorkflowState.RUNNING),
@@ -140,7 +140,7 @@ def _fleet_with_figures(size: int) -> list[WorkflowContainer]:
     workflows = []
     for index in range(size):
         run = f"run-{index}"
-        state.RUNS[run] = RunTelemetry(run_id=run, last_heartbeat_ts=100.0, figures=dict(cached))
+        state.RUNS[run] = RunTelemetry(run_id=run, last_beat_ts=100.0, figures=dict(cached))
         workflows.append(WorkflowContainer(container_id=run, name=run, run_id=run, state=WorkflowState.RUNNING))
     return workflows
 

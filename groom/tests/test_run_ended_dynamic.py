@@ -26,7 +26,6 @@ RAIL = '.act-btn[data-mode="history"]'
 STRIP = "#detail #ended-strip"
 ROW = "#runs-list .row"
 SEEN = "groom.history.seen"
-FAILED = "groom.history.failed"
 
 
 def _post(live, run: str, spans: list[tuple[str, str, dict]], workflow: str = "coder", repo: str = "acme") -> None:

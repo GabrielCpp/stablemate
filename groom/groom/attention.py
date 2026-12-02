@@ -43,8 +43,7 @@ class Standing(BaseModel):
     wait_kind: str = ""
     wait_elapsed_s: float = 0.0
     gas: float | None = None
-    alive: bool = False
-    terminal: str = ""
+    status: str = ""
     wait_gate_question: str = ""
     wait_gate_path: str = ""
 

@@ -191,11 +191,8 @@ def test_selecting_a_run_keeps_the_chosen_view():
     assert client.select(store, support.ACME).trail_view == "transcript"
 
 
-def test_a_dead_row_counts_its_silence_from_last_seen_at_render():
+def test_a_row_shows_its_status_label():
     from groom.tui.widgets import fleet
 
-    row = {"live": "dead", "live_label": "dead", "last_seen_ts": 1000.0}
-    assert fleet.live_label(row, now=1042.0) == "silent 42s"
-    assert fleet.live_label(row, now=1000.0 + 300) == "silent 5m"
-    assert fleet.live_label({**row, "ended": {"x": 1}}, now=1042.0) == "dead"
-    assert fleet.live_label({**row, "live": "live", "live_label": "live"}, now=1042.0) == "live"
+    assert fleet.status_label({"status": "dead", "status_label": "dead"}) == "dead"
+    assert fleet.status_label({"status": "blocked", "status_label": "waiting on you"}) == "waiting on you"

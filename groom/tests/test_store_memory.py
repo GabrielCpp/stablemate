@@ -37,8 +37,8 @@ class _DB:
 
 def test_terminated_run_evicted_after_grace():
     _reset()
-    now = 10_000.0
-    run = RunTelemetry(run_id="R1", first_seen_ts=now - 10_000, last_span_ts=now - 10_000)
+    now = 1_000_000.0
+    run = RunTelemetry(run_id="R1", first_seen_ts=now - 10_000)
     run.terminal = "terminal"
     state.RUNS["R1"] = run
     stale = alerts.stale_run_ids(now)
@@ -50,7 +50,7 @@ def test_terminated_run_evicted_after_grace():
 def test_live_run_is_not_evicted():
     _reset()
     now = 10_000.0
-    run = RunTelemetry(run_id="R2", first_seen_ts=now - 60, last_heartbeat_ts=now - 5)
+    run = RunTelemetry(run_id="R2", first_seen_ts=now - 60, last_beat_ts=now - 5)
     state.RUNS["R2"] = run
     assert "R2" not in alerts.stale_run_ids(now)
 
@@ -58,7 +58,7 @@ def test_live_run_is_not_evicted():
 def test_silent_run_evicted_past_dead_window():
     _reset()
     now = 1_000_000.0
-    run = RunTelemetry(run_id="R3", first_seen_ts=0.0, last_heartbeat_ts=0.0)
+    run = RunTelemetry(run_id="R3", first_seen_ts=0.0, last_beat_ts=0.0)
     state.RUNS["R3"] = run
     assert "R3" in alerts.stale_run_ids(now)
 
