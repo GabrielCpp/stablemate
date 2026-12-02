@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from ostler_qa_browser_state import CLIPBOARD_JS
+from ostler_qa_browser_state import CLIPBOARD_JS, new_context
 from ostler_qa_elements import choose, template_pattern
 from ostler_qa_scan import FRAME_JS, SCAN_JS, merge_rects, summarize
 from ostler_qa_shared_browser import connect as connect_shared
@@ -240,7 +240,7 @@ class Browser:
             self.video_dir.mkdir(parents=True, exist_ok=True)
             options["record_video_dir"] = str(self.video_dir)
             options["record_video_size"] = dict(self.viewport)
-        self._context = self._browser.new_context(**options)
+        self._context = new_context(self._browser, options)
         self._context.add_init_script(CLIPBOARD_JS)
         self._listen_context(self._context)
         self.start_offset_ms = self.clock()

@@ -127,7 +127,7 @@ class Browser(ListReader):
             options["record_video_dir"] = self.video_dir
         if self.viewport is not None:
             options["viewport"] = {"width": self.viewport.width, "height": self.viewport.height}
-        self.context = self._browser.new_context(**options)
+        self.context = load_harness_module("ostler_qa_browser_state").new_context(self._browser, options)
         self.page = self.context.new_page()
         self.page.set_default_timeout(self.timeout)
         self.page.on("framenavigated", self._navigated)
