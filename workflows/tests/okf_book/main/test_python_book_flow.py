@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from unittest.mock import Mock
 from _books import TODO_BOOK, write_todo_book
 from _workspace import cut_run_worktrees, lay_out, name_members, run_git
 from okf_book.main.flows import book_exits, build_flow, workspace_flow, written_book
@@ -177,7 +178,7 @@ def test_the_prompt_makes_the_owner_answer_for_every_file_of_the_source(tmp_path
 def test_a_run_that_names_a_stack_copy_plays_the_book_on_it_and_tells_the_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen = book_exits(monkeypatch)
     flow, _runner = build_flow(tmp_path)
-    monkeypatch.setattr(book_stack, "stack_near", lambda _repo, _services: "book")
+    monkeypatch.setattr(book_stack, "stack_near", Mock(return_value="book"))
 
     flow.check(lap=1)
     flow.play(lap=1)
