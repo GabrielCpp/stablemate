@@ -44,7 +44,8 @@ For each acceptance criterion:
 
 1. Search `ostler book search <noun>` and `ostler book pages` for each main noun the
    criterion names. The company, team, product and decision pages bound what the claim
-   may say.
+   may say. Run `ostler search <noun> --root epics,specs` too, and read the earlier
+   stories and specs that state the same behaviour, so the claim keeps what they settled.
 2. State the criterion as a claim in a journey or a call class. Keep every `source=`
    pointer current.
 3. Restructure the book when its shape leaves no place for the claim.

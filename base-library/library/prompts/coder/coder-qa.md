@@ -23,7 +23,9 @@ Read the story, its acceptance criteria, `<spec>/plan.md` and `<spec>/review-ans
 Then read the book of each service the story touches, before any code or test. Run
 `ostler book search <noun>` for each noun a criterion names, `ostler book explain <module>
 <Element>` for each screen, endpoint and journey it finds, `ostler book pages` and
-`ostler book decisions <module> --story $ARGUMENTS`. The book says how to bring the stack up,
+`ostler book decisions <module> --story $ARGUMENTS`. Run `ostler search <noun> --root
+epics,specs` for the same nouns and read the earlier stories and specs that state the same
+behaviour. A criterion that contradicts one is reported as such in `qa.md`. The book says how to bring the stack up,
 which account signs in, how a user reaches each screen and what each step shows. A scenario
 walks the path the book gives, and its expected result comes from the criterion and the
 book, never from the code under test. Read the code only for what the book does not hold,

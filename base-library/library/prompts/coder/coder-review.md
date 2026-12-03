@@ -29,11 +29,14 @@ unverified candidates as unverified.
 
 Read the plan, and the story's acceptance criteria when a story id was given. Then read the
 code the plan names, and check each claim the plan makes about the tree against the tree.
+Run `ostler search <noun> --root epics,specs` for each main noun of the story, and read the
+earlier stories and specs that state the same behaviour.
 
 - **Coverage.** A criterion no step delivers, or delivers only in part.
 - **The tree.** A file, symbol, route, table or service the plan names that the tree lacks
   or has under another name or shape.
-- **Contradiction.** A step that breaks behaviour existing code relies on.
+- **Contradiction.** A step that breaks behaviour existing code relies on, or that an
+  earlier story or spec states otherwise.
 - **Order.** A step that depends on one after it.
 - **Verification.** A declared test or command that cannot run as written, or a behaviour
   change with no test that would fail without it.

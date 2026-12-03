@@ -29,7 +29,9 @@ A story with no `model.md` goes to the coder-docs command first.
 
 Search the book for what the story can reuse, then the code. `ostler book search <noun>`
 for each noun the criteria name finds the screens, endpoints, rules and journeys that exist,
-and `ostler book explain <module> <Element>` gives each one's source. Create the
+and `ostler book explain <module> <Element>` gives each one's source. `ostler search <noun>
+--root epics,specs` for the same nouns finds the earlier stories and specs that state the
+same behaviour. Cite in the plan each one it builds on, keeps or overturns. Create the
 plan with `ostler create spec $ARGUMENTS plan.md`, then fill these sections:
 
 - **Approach**: the shape of the change in a paragraph.
