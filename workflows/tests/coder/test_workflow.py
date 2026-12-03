@@ -18,6 +18,7 @@ from workhorse.pyflow.run import _instantiate
 from workhorse.records import parse_checkpoint
 
 from workhorse_workflows.kit import commit_all, commit_paths
+from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.coder.main import flow as coder_main
 from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.shared.schemas.backlog import FixPick
@@ -186,6 +187,7 @@ class _StubFlow(Workflow):
     preexisting: tuple[str, ...] = ()
     operator_mode: str = ""
     target_env: str = ""
+    lease: str = ""
     book_play_minutes: int = 15
     turn_minutes: int = 180
     sandbox: bool = False
@@ -439,6 +441,47 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     assert _dirty(repo) == "", _dirty(repo)
     assert (repo / "src" / "STORY-1.py").is_file()
     assert _output(run_env, resolve_launch)["mode"] == "epic"
+
+
+def test_a_coder_run_never_brings_down_the_shared_copy(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    _Sub(repo).install(monkeypatch)
+    run_env = env()
+    shared_down: list[str] = []
+    released: list[str] = []
+    monkeypatch.setattr(qa_runner, "teardown_stack", lambda *_a, **_k: shared_down.append("shared"), raising=False)
+    monkeypatch.setattr(qa_runner, "release_copy", lambda _log, **kw: released.append(kw["lease"]))
+
+    drive_flow(Coder(), run_env, _Agent())
+
+    assert shared_down == []
+    assert released == [qa_runner.copy_lease(run_env.writer.run_id)], released
+
+
+@pytest.mark.parametrize("booked", [False, True])
+def test_every_coder_lane_plays_on_the_run_copy(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    booked: bool,
+) -> None:
+    repo = epic()
+    sub = _Sub(repo, booked=booked).install(monkeypatch)
+    run_env = env()
+
+    drive_flow(Coder(), run_env, _Agent())
+
+    lease = qa_runner.copy_lease(run_env.writer.run_id)
+    judged = sub.book_seen if booked else sub.calls_to("Qa")
+    lanes = [*sub.calls_to("Dev"), *judged]
+    assert len(lanes) == 2, lanes
+    assert {lane.lease for lane in lanes} == {lease}, [lane.lease for lane in lanes]
 
 
 def test_a_story_a_book_judged_never_enters_scenario_qa(

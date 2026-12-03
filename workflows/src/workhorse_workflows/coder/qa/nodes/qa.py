@@ -7,10 +7,8 @@ from pathlib import Path
 from ostler import Ostler
 from ostler.qa.session import clear_ledger
 from workhorse_workflows.kit import find_docs_root
-from workhorse_workflows.kit.qa import runner as _qa_runner
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.stack import (
-    TEARDOWN_STATES,
     ensure_stack,
     hold_copy,
     release_copy,
@@ -21,7 +19,6 @@ from workhorse_workflows.coder.shared.qa_support import QA_PLAN_FILE, notes_for
 from workhorse_workflows.coder.shared.schemas.qa import (
     QaCleared,
     QaPlanValidation,
-    StackTornDown,
 )
 
 QA_SCRATCH_DIRNAME = "qa"
@@ -63,20 +60,6 @@ def lint_qa_plan(
     return QaPlanValidation(status=status, notes=notes, ostler=outcome.data)
 
 
-@blueprint.node
-def teardown_stack(
-    logger: logging.Logger,
-    repo_dir: str = "",
-) -> StackTornDown:
-    """Tear down the shared stack now that the run is finished: the `stack.yml` copy bring-up started, or else the runbook's `stop:` recipe."""
-    outcome = _qa_runner.teardown_stack(logger, repo_dir=repo_dir)
-    torn = TEARDOWN_STATES.get(
-        str(outcome.data.get("torn_down") or outcome.status or "no"), "no"
-    )
-    logger.info("QA stack teardown: %s", torn)
-    return StackTornDown(torn_down=torn, notes=outcome.message)
-
-
 __all__ = [
     "clear_qa_evidence",
     "ensure_stack",
@@ -85,5 +68,4 @@ __all__ = [
     "release_copy",
     "run_qa_plan",
     "stack_target",
-    "teardown_stack",
 ]

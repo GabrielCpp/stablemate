@@ -99,7 +99,7 @@ class BookQa(QaOwner):
             story_id=self.ctx.story_id,
             services=covered.services,
         )
-        lease = copy_lease(self.ctx.story_id or self.ctx.story_slug, self.run_id)
+        lease = self.lease or copy_lease(self.run_id)
         target = self.call(stack_target, self.ctx.story_slug, lease, services=list(covered.services))
         stack = self.call(ensure_stack, near=target.near, lease=target.lease)
         if stack.ready == "no":

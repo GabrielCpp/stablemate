@@ -32,6 +32,7 @@ class QaOwner(Gated):
 
     story: str = ""
     epic: str = ""
+    lease: str = ""
     preexisting: tuple[str, ...] = ()
 
     INFRA_NODES: ClassVar[frozenset[Any]] = frozenset({ensure_stack, hold_copy, release_copy})

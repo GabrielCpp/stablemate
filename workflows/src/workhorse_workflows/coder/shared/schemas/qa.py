@@ -52,7 +52,7 @@ class QaCleared(CoderResult):
 
 
 class StackTornDown(CoderResult):
-    """`teardown_stack` — the run is over, so the stack it started need not outlive it."""
+    """`release_copy` — the run is over, so the stack copy it leased need not outlive it."""
 
     torn_down: Literal["yes", "no", "skipped"] = "no"
     notes: str = ""

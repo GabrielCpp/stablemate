@@ -13,7 +13,6 @@ from workhorse_workflows.coder.qa.nodes.qa import (
     release_copy,
     run_qa_plan,
     stack_target,
-    teardown_stack,
 )
 from workhorse_workflows.coder.qa.nodes.regression import (
     detect_regression_suites,
@@ -35,7 +34,6 @@ __all__ = [
     "run_qa_plan",
     "run_regression_suite",
     "stack_target",
-    "teardown_stack",
     "unlived",
     "verify_qa_evidence",
 ]

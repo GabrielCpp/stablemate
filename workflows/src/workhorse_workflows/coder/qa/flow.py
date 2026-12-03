@@ -97,7 +97,7 @@ class Qa(QaOwner):
         """Clear the last run's evidence, decode what the story touched, and check its stack."""
         self.call(clear_qa_evidence, self.ctx.spec_dir)
         self.call(resolve_impl_context, self.ctx.spec_dir)
-        lease = copy_lease(self.ctx.story_id or self.ctx.story_slug, self.run_id)
+        lease = self.lease or copy_lease(self.run_id)
         target = self.call(stack_target, self.ctx.story_slug, lease, services=list(self.ctx.story_services))
         if self.rerun:
             return Continue(target, self.recheck)

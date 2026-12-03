@@ -375,19 +375,13 @@ def test_the_holder_of_a_copy_is_named_and_released_with_the_code_checkout(
         seen["hold"] = code
         return True
 
-    def copy_for(_root: Path, _name: str = "shared", code: Path | None = None) -> object:
-        seen["copy"] = code
-        return type("Copy", (), {"directory": repo / "none"})()
-
-    def release(_root: Path, _name: str, _pid: int, code: Path | None = None) -> bool:
+    def down(_root: Path, *, code: Path | None = None, **_kw: object) -> None:
         seen["release"] = code
-        return True
 
     monkeypatch.setattr(runtime, "hold", hold)
-    monkeypatch.setattr(runtime, "copy_for", copy_for)
-    monkeypatch.setattr(runtime, "release_holder", release)
+    monkeypatch.setattr(leases, "down", down)
     monkeypatch.setattr(leases, "books_near", lambda *_a, **_k: ["acme"])
     runner.hold_copy(str(repo), "story-1")
-    runner.teardown_stack(LOG, str(repo))
+    runner.release_copy(LOG, str(repo), lease="story-1")
 
-    assert seen == {"hold": repo.resolve(), "copy": repo.resolve(), "release": repo.resolve()}
+    assert seen == {"hold": repo.resolve(), "release": repo.resolve()}

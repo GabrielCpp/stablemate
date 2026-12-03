@@ -13,7 +13,7 @@ from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.kit.qa.runner import copy_lease
 from workhorse_workflows.kit.qa.schemas import QaPlanRun
 from coder.dev.fake_agent import FakeAgent
-from coder.dev.story import STORY, make_dev
+from coder.dev.story import make_dev
 
 
 class _Stack:
@@ -159,14 +159,14 @@ def test_a_stack_that_will_not_come_up_is_skipped_and_released(
     assert stack.calls == ["stack_target", "ensure_stack", "release_copy"], stack.calls
 
 
-def test_the_dev_lease_is_not_the_qa_lease(
+def test_the_dev_lease_is_the_run_lease(
     docs: Path,
     workspace: dict[str, Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Dev's copy of the stack carries its own name, so it never collides with QA's."""
+    """Dev plays on the run's copy of the stack, the one QA leases."""
     stack = _Stack()
     stack.install(monkeypatch)
     run_env = env()
@@ -174,8 +174,7 @@ def test_the_dev_lease_is_not_the_qa_lease(
     drive_flow(make_dev(docs), run_env, FakeAgent(workspace, failed=("scenario-a",)))
 
     (lease,) = stack.leases
-    assert lease != copy_lease(STORY, "t"), lease
-    assert lease.endswith("-dev"), lease
+    assert lease == copy_lease("t"), lease
 
 
 def test_a_second_failing_self_check_hands_the_item_to_qa(

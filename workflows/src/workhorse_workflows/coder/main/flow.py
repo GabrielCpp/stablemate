@@ -14,7 +14,8 @@ from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.book_qa import BookQa
 from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services, read_book_record
 from workhorse_workflows.coder.qa import Qa
-from workhorse_workflows.coder.qa.nodes import teardown_stack
+from workhorse_workflows.coder.qa.nodes import release_copy
+from workhorse_workflows.kit.qa.runner import copy_lease
 from workhorse_workflows.coder.shared.branches import cut_run_branch
 from workhorse_workflows.coder.shared.owner import TURN_MINUTES
 from workhorse_workflows.coder.shared.judge import (
@@ -113,8 +114,16 @@ class Coder(Workflow):
         self.logger.info("the worklist is done")
         if self.delivery == "pr":
             return Continue(None, self.deliver)
-        self.call(teardown_stack)
+        self._release_run_copy()
         return Done(None)
+
+    def _copy(self) -> str:
+        """The stack copy every lane of this run plays on."""
+        return copy_lease(self.run_id)
+
+    def _release_run_copy(self) -> None:
+        """Tear down this run's own stack copy at its end, and leave the shared one serving."""
+        self.call(release_copy, near="", lease=self._copy())
 
     def prepare(self) -> Continue:
         """Resolve the item's story to paths, and record what was already dirty."""
@@ -157,6 +166,7 @@ class Coder(Workflow):
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
             target_env=self.target_env,
+            lease=self._copy(),
             branch=self._branch(),
             base_branch=self.base_branch,
             work_id=item.id,
@@ -180,6 +190,7 @@ class Coder(Workflow):
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
             target_env=self.target_env,
+            lease=self._copy(),
             book_play_minutes=self.book_play_minutes,
             preexisting=self._preexisting(),
         )
@@ -208,6 +219,7 @@ class Coder(Workflow):
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
             target_env=self.target_env,
+            lease=self._copy(),
             preexisting=self._preexisting(),
         )
         sent_back = self._sent_back(result)
@@ -326,6 +338,7 @@ class Coder(Workflow):
                 operator_mode=self.operator_mode,
                 turn_minutes=self.turn_minutes,
                 target_env=self.target_env,
+                lease=self._copy(),
                 preexisting=self._preexisting(),
                 rerun=True,
             )
@@ -366,7 +379,7 @@ class Coder(Workflow):
         )
         if not prs.pr_urls:
             self.logger.info("no PR opened for %s — nothing to wait on", self._branch())
-            self.call(teardown_stack)
+            self._release_run_copy()
             return Done(prs)
         return Continue(prs, self.ship)
 
@@ -380,7 +393,7 @@ class Coder(Workflow):
             turn_minutes=self.turn_minutes,
         )
         self.logger.info("shipped %s: %s", self._branch(), shipped.summary)
-        self.call(teardown_stack)
+        self._release_run_copy()
         return Done(shipped)
 
     def _specify(self) -> DocsResult:

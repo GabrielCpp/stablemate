@@ -123,6 +123,7 @@ class Dev(Resolving):
     epic: str = ""
     operator_mode: str = "auto"
     target_env: str = "local"
+    lease: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
     branch: str = ""
     base_branch: str = ""
@@ -563,7 +564,7 @@ class Dev(Resolving):
         ids = self.call(last_failed_scenarios, self.ctx.spec_dir).ids
         if not ids:
             return []
-        lease = copy_lease(self.ctx.story_id or self.ctx.story_slug, self.run_id, "dev")
+        lease = self.lease or copy_lease(self.run_id)
         target = self.call(stack_target, self.ctx.story_slug, lease, services=list(self.ctx.story_services))
         started = time.monotonic()
         try:

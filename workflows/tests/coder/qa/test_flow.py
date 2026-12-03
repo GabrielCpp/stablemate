@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import subprocess
 from collections import Counter
 from collections.abc import Callable
@@ -24,9 +23,6 @@ from workhorse.records import parse_checkpoint
 from workhorse.runner.failure import TurnDeadlineExceeded
 
 from ostler import Ostler
-from ostler.environments import commands as env_commands
-from ostler.environments import runtime
-from ostler.environments.render import SHARED as SHARED_COPY
 from ostler.qa import QaOutcome
 
 from workhorse_workflows.coder.shared.plan import resolve_impl_context
@@ -885,73 +881,20 @@ def test_a_shared_stack_outlives_the_run(docs: Path) -> None:
     assert released.torn_down == "skipped", released
 
 
-def _stack_copy(docs: Path, write: Callable[[Path, str], Path], monkeypatch: pytest.MonkeyPatch,
-                tmp_path: Path, started_by: dict[str, Any]) -> list[str]:
-    write(docs / "services" / "app" / "ops" / "stack.yml",
-          "services:\n  web:\n    about: the web app\n    define: web.yml.j2\n    address: web\n    port: 80\n")
-    monkeypatch.setenv(runtime.HOME_ENV, str(tmp_path / "env-home"))
-    copy = runtime.copy_for(docs, SHARED_COPY)
-    runtime.write_manifest(copy, {"repo": str(docs), "copy": SHARED_COPY, "started_by": started_by,
-                                  "holder": runtime.holder_stamp(os.getpid())})
-    copies: list[str] = []
-
-    def _copy_down(_root: Path, *, copy_name: str, **_kw: Any) -> env_commands.EnvOutcome:
-        copies.append(copy_name)
-        return env_commands.EnvOutcome(True, f"tore {copy_name} down", {"ok": True})
-
-    monkeypatch.setattr(env_commands, "cmd_down", _copy_down)
-    return copies
-
-
-def test_the_run_end_tears_down_the_stack_yml_copy_it_started(
-    docs: Path,
-    write: Callable[[Path, str], Path],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    """The run that brought the shared `stack.yml` copy up takes it down at its end."""
-    log = logging.getLogger("test")
-    copies = _stack_copy(docs, write, monkeypatch, tmp_path, runtime.holder_stamp(os.getpid()))
-
-    torn = qa_nodes.teardown_stack(log, str(docs))
-
-    assert torn.torn_down == "yes", torn
-    assert copies == [SHARED_COPY]
-
-
-def test_the_run_end_leaves_a_shared_copy_it_did_not_start(
-    docs: Path,
-    write: Callable[[Path, str], Path],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    """A copy up before the run, or started by hand, stays serving, and the run lets go of it."""
-    log = logging.getLogger("test")
-    for started_by in ({}, {"pid": 1, "started": "0"}):
-        copies = _stack_copy(docs, write, monkeypatch, tmp_path, started_by)
-
-        torn = qa_nodes.teardown_stack(log, str(docs))
-
-        assert torn.torn_down == "skipped", torn
-        assert copies == []
-        manifest = runtime.read_manifest(runtime.copy_for(docs, SHARED_COPY).directory)
-        assert manifest["holder"] == {}
-
-
 def test_the_run_releases_the_copy_it_named_when_it_finishes(
     docs: Path,
     ostler: Callable[..., _Ostler],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """The lease carries the story and the run, and the release at the end uses that same lease."""
+    """The lease is the run's, and the release at the end uses that same lease."""
     ostler()
     run_env = env()
 
     drive_flow(Qa(story=STORY), run_env, _Agent(docs))
 
     lease = _output(run_env, qa_nodes.stack_target)["lease"]
-    assert lease.startswith("story-1-"), lease
+    assert lease == qa_runner_mod.copy_lease(run_env.writer.run_id), lease
     assert _output(run_env, qa_nodes.release_copy)["torn_down"] == "skipped"
     assert (run_env.writer.run_dir / qa_nodes.hold_copy.__name__).is_dir()
 

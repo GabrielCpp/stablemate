@@ -11,7 +11,6 @@ from pathlib import Path
 
 from ostler import Ostler
 from ostler.environments import commands, leases, runtime, spec
-from ostler.environments.render import SHARED
 from ostler.qa import devices, stack
 from ostler.qa.outcome import QaOutcome
 from workhorse._vendor.stablemate_core import books
@@ -97,21 +96,6 @@ def release_copy(
     if not lease or not leases.books_near(root, near_path, code):
         return None
     return leases.down(root, lease=lease, near=near_path, code=code)
-
-
-def teardown_stack(logger: logging.Logger, repo_dir: str = "") -> QaOutcome:
-    """Tear down the shared stack when this run brought it up, and leave one already serving."""
-    root = find_book_root(repo_dir)
-    code = find_repo_root(repo_dir)
-    if not leases.books_near(root, code=code):
-        return QaOutcome(True, "no book declares a stack", {"torn_down": "skipped"})
-    started = runtime.read_manifest(runtime.copy_for(root, SHARED, code).directory).get("started_by")
-    if started != runtime.holder_stamp(os.getpid()):
-        _ = runtime.release_holder(root, SHARED, os.getpid(), code)
-        return QaOutcome(True, "the stack was up before this run, so it stays serving",
-                         {"torn_down": "skipped"})
-    copied = leases.down(root, code=code)
-    return copied or QaOutcome(True, "no book declares a stack", {"torn_down": "skipped"})
 
 
 def hold_copy(repo_dir: str = "", lease: str = "") -> bool:
@@ -255,4 +239,4 @@ def run_qa_plan(
     return QaPlanRun(status=status, notes=notes, ostler=outcome.data)
 
 
-__all__ = ["copy_lease", "ensure_stack", "hold_copy", "release_copy", "run_qa_plan", "stack_env", "stack_stopped", "story_near", "teardown_stack"]
+__all__ = ["copy_lease", "ensure_stack", "hold_copy", "release_copy", "run_qa_plan", "stack_env", "stack_stopped", "story_near"]
