@@ -9,9 +9,8 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, cast
 
-from ostler.book.backstage import CannotArrange
 from ostler.book.cast import SOLE, Actor
-from ostler.book.dependencies import Answers, Flag, SetFlag
+from ostler.book.dependencies import Flag, SetFlag
 from ostler.book.domain import Action, Select
 from ostler.book.flags import FlagRead, FlagService, UnknownFlag, flag_service
 from ostler.book.journey import Journey, StepResult, difference
@@ -192,9 +191,7 @@ class Gating:
         return faults
 
     @classmethod
-    def set_flag(cls, step: SetFlag | Answers, model: Any) -> StepResult:
-        if isinstance(step, Answers):
-            raise CannotArrange("Answers comes in a later slice")
+    def set_flag(cls, step: SetFlag, model: Any) -> StepResult:
         fresh = cls.fresh.get(step.for_.handle)
         if fresh is None:
             return cls.refused(step, model, f"{step.for_.handle} is not a fresh member of this journey: a play sets a flag only for a cast member it made new")

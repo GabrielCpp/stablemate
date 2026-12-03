@@ -240,6 +240,8 @@ class StepResult:
     at: float | None = None
     reads: tuple[str, ...] = ()
     gated: tuple[tuple[str, Any, str], ...] = ()
+    requests: tuple[str, ...] = ()
+    called: tuple[str, ...] = ()
 
 
 @dataclass

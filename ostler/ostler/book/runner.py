@@ -21,6 +21,7 @@ from ostler.book.event import Event
 from ostler.book.http import Endpoint, OffShape, Undeclared
 from ostler.book.journey import (Check, Given, Journey, JourneyResult, Listed, OwnerRefused, Refused, Relates, Same, Seen, Shows,
                                  StepResult, Undo, difference, masked)
+from ostler.book.calling import Calling
 from ostler.book.gating import Gating
 from ostler.book.landing import judge
 from ostler.book.model import Defect, Model
@@ -46,12 +47,13 @@ def agree(model: Outcome, app: Outcome) -> bool:
 
 
 def walk(journey: type[Journey], model: Model, surface: Surface) -> JourneyResult:
-    """Takes the journey on a model and a surface already in step, whatever the
-    journeys before it left behind."""
+    """Takes the journey on a model and a surface already in step, whatever the journeys before it left behind."""
     result = JourneyResult(journey, surface.name)
     baseline = model.rows()
     seen: dict[int, Seen] = {}
     cover(surface, None, [], model)
+    if Calling.skips(journey, model, result):
+        return result
     Gating.prepare(journey, model, surface)
     if Owners.pending:
         Owners.world(surface)
@@ -72,6 +74,7 @@ def walk(journey: type[Journey], model: Model, surface: Surface) -> JourneyResul
                 if isinstance(given, Given) and given.undo is not None:
                     attempt(Undo(given), model, surface, baseline)
         Gating.finish()
+        Calling.finish()
     result.state = model.describe()
     return result
 
@@ -84,8 +87,7 @@ def crash_note(crash: BaseException) -> str:
 
 def attempt(step: object, model: Model, surface: Surface, baseline: tuple[object, ...] = (),
             seen: dict[int, Seen] | None = None) -> StepResult:
-    """Takes one step on both sides and turns anything that escapes into a failed step.
-    The step's text is read before it is taken: a fixture moves on with later steps."""
+    """Takes one step on both sides and turns anything that escapes into a failed step. The step's text is read before it is taken: a fixture moves on with later steps."""
     text = str(step)
     at = offset(surface)
     try:
@@ -120,6 +122,7 @@ def attempt(step: object, model: Model, surface: Surface, baseline: tuple[object
         result.note = f"{result.note}; {note}" if result.note else note
         result.ok = False
     Gating.record(result)
+    Calling.record(result)
     return result
 
 
@@ -165,7 +168,7 @@ def take(step: object, model: Model, surface: Surface, baseline: tuple[object, .
     if isinstance(step, (Same, Relates, Shows)):
         return relation(step, model, seen)
     if isinstance(step, (SetFlag, Answers)):
-        return Gating.set_flag(step, model)
+        return Gating.set_flag(step, model) if isinstance(step, SetFlag) else Calling.answer(step, model)
     if isinstance(step, Refused):
         return refused(step, model, surface)
     if isinstance(step, OwnerRefused):
@@ -466,7 +469,7 @@ def move(step: object, request: object, model: Model, surface: Surface) -> StepR
     cover(surface, request, owed, model)
     hearing = delivered(request)
     action = emitter(request)
-    watch = Gating.watch(request, surface)
+    watch, calls = Gating.watch(request, surface), Calling.watch(request)
     if action is not None:
         Deliveries.watch()
     detail: dict[str, Any] = {}
@@ -524,7 +527,7 @@ def move(step: object, request: object, model: Model, surface: Surface) -> StepR
         ok = not note
     ok, note, known = settle(ok, note, *judged(request, owed, model, surface))
     result = StepResult(step, model_outcome, app_outcome, model_rows, app_rows, ok, note, reduced, known=known)
-    return Gating.judge(watch, result, model) if watch is not None else result
+    return Calling.judge(calls, Gating.judge(watch, result, model) if watch is not None else result)
 
 
 def issued(surface: Surface, hearing: Arrange[Any], event_id: str | None) -> None:

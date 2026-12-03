@@ -53,6 +53,7 @@ from ostler.book.matrix import matrix
 from ostler.book.model import Model
 from ostler.book.owners import Owners
 from ostler.book.resets import Resets
+from ostler.book.calling import NEEDS, Calling
 from ostler.book.gating import Gating
 from ostler.book.scope import Scope
 from ostler.book.played import never_played, record as record_plays, skipped_names, stated_by
@@ -349,6 +350,7 @@ def made_ready(service: Service[Any], args: argparse.Namespace) -> tuple[Surface
     Owners.begin(args.environment, lambda owner: _surface(owner, args.environment), fresh, service.person)
     Deliveries.begin(args.environment.delivery)
     Gating.begin(service, args.environment)
+    Calling.begin(service, args.environment)
     Leaving.begin()
     return surface, stack
 
@@ -629,7 +631,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         print(line)
     if Deliveries.line():
         print(Deliveries.line())
-    for line in Gating.lines():
+    for line in [*Gating.lines(), *Calling.lines()]:
         print(line)
     if Leaving.line():
         print(Leaving.line())
@@ -651,7 +653,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     plays.save(args.out, service.name)
     judged = never_played(service, plays, actions_of(service, args.service), bool(names) or args.partial,
                           skipped_names(results, played, tried, day),
-                          [*unplayed_lines(service), *([] if names or args.partial else Gating.unplayed())])
+                          [*unplayed_lines(service), *([] if names or args.partial else [*Gating.unplayed(), *Calling.unplayed()])])
     for line in judged.lines:
         print(line)
     stale = never_met(found, met(everything))
@@ -660,7 +662,9 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     for line in kept:
         print(line)
     show_witness(service, seen, args.out, not partial)
-    show_skips(args.environment, skips)
+    show_skips(args.environment, [s for s in skips if not s.startswith(NEEDS)])
+    for line in Calling.needing(skips):
+        print(line)
     red = [part for part, bad in (
         ("journeys", not all(r.ok for r in results)), ("cells", not played.ok), ("inputs", not tried.ok), ("platform", bool(platform.fails)),
         ("underspecified inputs", bool(tried.underspecified)), ("stale register", bool(settled.stale)),
@@ -909,7 +913,12 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
     if data:
         lines += [data, ""]
     lines += section(results, found or [], complete)
-    lines += Gating.section()
+    dependencies = Gating.section()
+    dependencies[-1:-1] = [f"- {line}" for line in Calling.lines()]
+    lines += dependencies
+    needing = Calling.needing([r.skipped for r in results if r.skipped])
+    if needing:
+        lines += [f"## {needing[0]}", "", *(line.strip() for line in needing[1:]), ""]
     for result in results:
         lines.append(f"## {result.verdict} {result.journey.title()}")
         lines.append("")
@@ -927,6 +936,8 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
                 lines.append(f"| | | | | {step.note} | |")
             if step.reads:
                 lines.append(f"| | | | | flag reads: {'; '.join(step.reads)} | |")
+            if step.requests:
+                lines.append(f"| | | | | requests: {'; '.join(step.requests)} | |")
         lines.append("")
         lines.append("The model at the end:")
         lines.append("")
