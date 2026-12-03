@@ -76,6 +76,7 @@ class Browser(ListReader):
         timeout: float = 10_000,
         hang_guard: float = 600_000,
         locales: Mapping[str, str] | None = None,
+        trust_any_certificate: bool = False,
     ):
         self.base = base.rstrip("/")
         self.lang = lang
@@ -84,6 +85,7 @@ class Browser(ListReader):
         self.selector = selector
         self.headless = headless
         self.timeout = timeout
+        self.trust_any_certificate = trust_any_certificate
         self.hang_guard = hang_guard
         self.video_dir: str | None = None
         self._pw: Any = None
@@ -121,7 +123,7 @@ class Browser(ListReader):
             self._pw = None
 
     def _make(self, record: bool = False) -> None:
-        options: dict[str, Any] = {}
+        options: dict[str, Any] = {"ignore_https_errors": True} if self.trust_any_certificate else {}
         if self.lang:
             options["locale"] = self.locales.get(self.lang, self.lang)
         if record and self.video_dir is not None:
