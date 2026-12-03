@@ -64,6 +64,7 @@ from ostler._vendor.stablemate_core import base_cache
 from ostler._vendor.stablemate_core.clock import SYSTEM_CLOCK, Clock
 from ostler._vendor.stablemate_core.proc import pid_start_token
 from ostler.qa import addresses
+from ostler.qa.outcome import tail_lines
 
 #: Manifest commands are **shell** recipes, not argv lists. The contract already asks for
 #: something only a shell can express — an *idempotent* bring-up command is written
@@ -900,9 +901,10 @@ def _step_error(code: int, stdout: str | None, stderr: str | None) -> str:
     before the error puts the error last, and a head-truncated brief hands the repairer
     the progress and cuts the error. Both streams' tails, stdout first: a Makefile
     recipe echoes why it stopped to stdout, and make then puts only its own
-    "Error 1" line on stderr, so stderr alone hides the reason the recipe gave.
+    "Error 1" line on stderr, so stderr alone hides the reason the recipe gave. The stderr
+    tail is its last 10 lines, so the lines that name the cause survive.
     """
-    tails = [tail for stream in (stdout, stderr) if (tail := (stream or "").strip()[-500:])]
+    tails = [tail for tail in ((stdout or "").strip()[-500:], tail_lines(stderr)) if tail]
     if tails:
         return f"exit {code}: {' | '.join(tails)}"
     return f"exit {code} with no output on either stream"

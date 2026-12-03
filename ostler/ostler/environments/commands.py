@@ -20,6 +20,7 @@ from ostler.environments.device import run_undo
 from ostler.environments.render import SHARED, Copy, RenderError
 from ostler.environments.runtime import Compose, Runner, run_command
 from ostler.qa import addresses
+from ostler.qa.outcome import StepFailure, tail_lines
 
 DEFAULT_WAIT_SECONDS = 900
 OUTPUTS_ENV = "outputs.env"
@@ -205,17 +206,19 @@ def _bring_up(
         if problem:
             return _fail(problem, copy=copy.name)
     pins = bool(prepared.pinned)
-    outcome = compose.up(wait_seconds=wait_seconds, capture=pins, once=[s.compose_name for s in prepared.services if s.once])
+    outcome = compose.up(wait_seconds=wait_seconds, capture=True, once=[s.compose_name for s in prepared.services if s.once])
     _drop_raw_outputs(copy, jobs)
-    if pins:
-        for text in (outcome.stdout, outcome.stderr):
-            if text:
-                print(text, end="" if text.endswith("\n") else "\n", file=sys.stderr)
+    for text in (outcome.stdout, outcome.stderr):
+        if text:
+            print(text, end="" if text.endswith("\n") else "\n", file=sys.stderr)
     if outcome.returncode != 0:
+        failure = StepFailure("compose", "up", tail_lines(outcome.stderr), copy.name)
         return _fail(f"docker compose could not bring {copy.name} up (exit {outcome.returncode}); "
                      f"read `ostler env compose --copy {copy.name} -- logs`"
                      + (_pinned_sentence(prepared.pinned, f"{outcome.stdout}\n{outcome.stderr}")
-                        if pins else ""), copy=copy.name)
+                        if pins else "")
+                     + (f"\n{failure.text()}" if failure.stderr_tail else ""),
+                     copy=copy.name, failure=failure)
     book: dict[str, str] = {}
     hosts: dict[str, str] = {}
     probes: dict[str, tuple[str, int]] = {}

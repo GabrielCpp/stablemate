@@ -12,7 +12,7 @@ from pathlib import Path
 from ostler import Ostler
 from ostler.environments import commands, leases, runtime, spec
 from ostler.qa import devices, stack
-from ostler.qa.outcome import QaOutcome
+from ostler.qa.outcome import QaOutcome, StepFailure
 from workhorse._vendor.stablemate_core import books
 
 from workhorse_workflows.kit.qa.schemas import QaPlanRun, QaStatus, StackStatus
@@ -132,7 +132,7 @@ def ensure_stack(
         return StackStatus(
             ready="no", failed_step=last.get("failed_step", ""),
             notes=device_failure(
-                last.get("failed_step", "unknown"), (last.get("error") or "").strip(),
+                _device_failure(last.get("failed_step", "unknown"), (last.get("error") or "").strip(), lease),
                 (last.get("manifest") or {}).get("stack_file") or last.get("source", "")))
     status = _copy_status(copied)
     phones = [result["said"] for result in booted if result.get("said")]
@@ -187,13 +187,19 @@ def stack_stopped(owned_pgids: tuple[str, ...]) -> str:
     return ""
 
 
-def device_failure(step: str, error: str, stack_file: str) -> str:
-    """Why a phone or device step failed, and the book's stack file whose block repairs it."""
+def _device_failure(step: str, error: str, lease: str) -> StepFailure:
+    """The failure of a phone or device step of the copy *lease*, with the tail of the step's stderr in *error*."""
     if step.startswith("phone "):
-        failed = f"The {step} failed" + (f": {error}" if error else "")
-        return f"{failed}. Attach a phone, or repair `phone:` in `{stack_file}`."
-    failed = f"Device step '{step}' failed" + (f": {error}" if error else "")
-    return f"{failed}. Repair that step under `device:` in `{stack_file}`."
+        return StepFailure("phone", step.removeprefix("phone "), error, lease)
+    return StepFailure("device step", step, error, lease)
+
+
+def device_failure(failure: StepFailure, stack_file: str) -> str:
+    """Why a phone or device step failed on its copy, and the book's stack file whose block repairs it."""
+    if failure.kind == "phone":
+        return f"The {failure.text()}. Attach a phone, or repair `phone:` in `{stack_file}`."
+    return f"Device step `{failure.name}` failed on copy {failure.copy}" + (
+        f":\n{failure.stderr_tail}" if failure.stderr_tail else "") + f"\nRepair that step under `device:` in `{stack_file}`."
 
 
 def _untracked(root: Path) -> set[str]:

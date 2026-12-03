@@ -176,6 +176,26 @@ def test_a_failed_bring_up_returns_its_code_and_what_up_prints(tmp_path: Path) -
     assert "docker compose could not bring" in shown and "(exit 3)" in shown
 
 
+def test_a_failed_compose_names_compose_the_copy_and_the_tail_of_its_stderr(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    stderr = "\n".join(f"noise {n}" for n in range(30)) + "\nbind: address already in use\n"
+
+    class Failing(FakeDocker):
+        def __call__(self, argv, *, capture, stdin=None):
+            done = super().__call__(argv, capture=capture, stdin=stdin)
+            if "up" in argv:
+                return subprocess.CompletedProcess(done.args, 1, "", stderr)
+            return done
+
+    outcome = commands.cmd_up(root, ["web"], copy_name="p3f2270db", runner=Failing())
+    failure = outcome.data["failure"]
+    assert (failure.kind, failure.name, failure.copy) == ("compose", "up", "p3f2270db")
+    assert failure.stderr_tail.splitlines() == stderr.splitlines()[-10:]
+    assert "compose `up` failed on copy p3f2270db" in outcome.message
+    assert "bind: address already in use" in outcome.message
+    assert "noise 19" not in outcome.message
+
+
 class PickingDocker(FakeDocker):
     """A docker that publishes a service on the host port its compose file fixes, else on the next free one."""
 
