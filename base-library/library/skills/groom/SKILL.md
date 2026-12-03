@@ -71,7 +71,7 @@ only the fallback for a container that is not running.
 ## Dispatch
 
 `groom dispatch` launches a run of any installed workflow and follows it. Every installed
-workflow has a queue, read from the workflow catalog. The home config sets only
+workflow has a queue, read by running `catalog` on each `workhorse-*` script on PATH. The home config sets only
 `[groom.dispatch.NAME] concurrency = N`, read at the next start, so a changed value never
 stops a run in flight.
 
