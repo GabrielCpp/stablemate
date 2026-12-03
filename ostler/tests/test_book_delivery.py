@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
 from ostler.book import Again, Arrange, BookError, Bus, Delivery, Environment, Service
 from ostler.book.check import Finding, event_faults
 from ostler.book.domain import State
-from ostler.book.runner import perform
+from ostler.book.http_identities import Identities
+from ostler.book.runner import issued, perform
 from ostler.book.tapping import Deliveries, Landings
 
 from book_desk import Desk, DeskSurface, Open, TicketChanged, ToQueue
@@ -151,7 +154,7 @@ class Stub:
 
     def put_events(self, Entries: list[dict[str, Any]]) -> dict[str, Any]:
         self.entries += Entries
-        return {"FailedEntryCount": 0}
+        return {"FailedEntryCount": 0, "Entries": [{"EventId": f"evt-{len(self.entries)}"} for _ in Entries]}
 
 
 def test_the_bus_variant_publishes_one_entry_with_the_events_source_name_detail_and_bus():
@@ -203,3 +206,24 @@ class Opened(Arrange[str]):
 
 def test_the_check_says_nothing_of_a_delivery_that_taps_an_event_an_action_emits():
     assert _told(_book(outside=(Opened,), delivery=Bus("zeta-bus", client=Stub()))) == []
+
+
+def test_the_bus_variant_returns_the_id_the_bus_gave_the_event():
+    assert Bus("zeta-bus", client=Stub()).place(TicketChanged, {"ticket_id": "T-9"}) == "evt-1"
+
+
+@dataclass(frozen=True)
+class Note:
+    id: str
+
+
+class Noted(Arrange[Note]):
+    does = "A note arrives on the bus."
+    heard = TicketChanged
+
+
+def test_the_id_the_bus_gave_a_delivered_event_is_learned_as_the_apps_id_of_the_record_it_makes():
+    ids = Identities()
+    surface = SimpleNamespace(client=SimpleNamespace(ids=ids))
+    issued(cast(Any, surface), Noted(Note("model-1")), "evt-1")
+    assert ids.model_of(Note, "evt-1") == "model-1"

@@ -19,7 +19,8 @@ class Delivery:
     reading every event the environment carries, `tapped` returns the name and decoded detail of the events read since
     the last call, and `close_tap` removes what `open_tap` made. A way that cannot tap raises NotImplementedError."""
 
-    def place(self, event: type[Event], detail: dict[str, Any]) -> None:
+    def place(self, event: type[Event], detail: dict[str, Any]) -> str | None:
+        """Puts one event on its way to the service. Returns the id the stream gave the event, when it gives one."""
         raise NotImplementedError
 
     def open_tap(self) -> None:
@@ -49,11 +50,13 @@ class Bus(Delivery):
         self.tap_rule = False
         self.tap_target = False
 
-    def place(self, event: type[Event], detail: dict[str, Any]) -> None:
+    def place(self, event: type[Event], detail: dict[str, Any]) -> str | None:
         if self.client is None:
             self.client = self.connect()
-        self.client.put_events(Entries=[{"Source": event.source, "DetailType": event.name, "Detail": json.dumps(detail),
-                                         "EventBusName": self.name}])
+        reply = self.client.put_events(Entries=[{"Source": event.source, "DetailType": event.name, "Detail": json.dumps(detail),
+                                                 "EventBusName": self.name}])
+        entries = reply.get("Entries") or [{}]
+        return entries[0].get("EventId")
 
     def connect(self, service: str = "events") -> Any:
         try:
