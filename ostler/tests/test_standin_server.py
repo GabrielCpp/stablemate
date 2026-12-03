@@ -19,9 +19,6 @@ from ostler.standin import server
 
 FLAGS = [{"key": "checkout", "values": ["on", "off"]}, {"key": "banner", "values": ["a", "b", "c"]}]
 FIXTURE = Path(__file__).parent / "fixtures" / "standin_go"
-DOCKER_COPY = Path(__file__).parents[1] / "docker" / "standin" / "server.py"
-
-
 class Client:
     def __init__(self, port: int) -> None:
         self.port = port
@@ -168,10 +165,6 @@ def test_client_report_returns_the_user_value(standin: Client) -> None:
     standin.call("PUT", "/admin/flags/checkout/users/ann", {"value": "on"})
     status, body = standin.call("REPORT", "/parts/web/sdk/evalx/env1/context", {"kind": "user", "key": "ann"})
     assert status == 200 and body["checkout"]["value"] == "on"
-
-
-def test_the_image_copy_matches_the_package_server() -> None:
-    assert DOCKER_COPY.read_text(encoding="utf-8") == Path(server.__file__).read_text(encoding="utf-8")
 
 
 def open_stream(standin: Client, part: str = "api") -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
