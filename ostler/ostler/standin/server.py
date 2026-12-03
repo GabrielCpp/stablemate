@@ -1,4 +1,5 @@
-"""A stdlib-only stand-in for LaunchDarkly: SDK flag endpoints, an event sink and an admin API."""
+"""A stdlib-only stand-in for LaunchDarkly and for the HTTP services an app calls: SDK flag endpoints, an event sink, a
+recording forwarder with told answers, and an admin API."""
 
 from __future__ import annotations
 
@@ -12,8 +13,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, cast
 from urllib.parse import unquote, urlsplit
 
+from ostler.standin.services import SERVICES_ENV, Services, forward
+
 FLAGS_ENV = "STANDIN_FLAGS"
 PARTS = "parts"
+SERVICES = "services"
 READ_KINDS = ("feature", "debug")
 HEARTBEAT_SECONDS = 15
 Frames = queue.Queue[tuple[str, dict[str, Any]]]
@@ -154,6 +158,10 @@ class Handler(BaseHTTPRequestHandler):
     def flags(self) -> Flags:
         return cast(StandIn, self.server).flags
 
+    @property
+    def services(self) -> Services:
+        return cast(StandIn, self.server).services
+
     def log_message(self, format: str, *args: Any) -> None:
         return
 
@@ -169,6 +177,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         self.dispatch("POST")
 
+    def do_PATCH(self) -> None:
+        self.dispatch("PATCH")
+
     def do_REPORT(self) -> None:
         self.dispatch("REPORT")
 
@@ -179,6 +190,11 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.read_body()
         split = urlsplit(self.path)
         segments = [unquote(item) for item in split.path.split("/")[1:]]
+        if len(segments) >= 4 and segments[0] == SERVICES and segments[2] == PARTS:
+            prefix = "/" + "/".join(split.path.split("/")[1:5])
+            rest = split.path[len(prefix):] or "/"
+            self.service(method, segments[1], segments[3], rest, split.query, raw)
+            return
         part = ""
         if len(segments) >= 2 and segments[0] == PARTS:
             part = segments[1]
@@ -275,8 +291,49 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, self.flags.reads_since(int(query.get("since") or 0)))
         elif len(segments) == 4 and segments[0] == "flags" and segments[2] == "users":
             self.admin_user(method, segments[1], segments[3], raw)
+        elif method == "GET" and segments == ["requests", "mark"]:
+            self.send(200, {"seq": self.services.mark()})
+        elif method == "GET" and segments == ["requests"]:
+            self.send(200, self.services.since(int(query.get("since") or 0)))
+        elif len(segments) == 3 and segments[0] == SERVICES and segments[2] == "answers":
+            self.admin_answer(method, segments[1], raw)
         else:
             self.send(404, {"error": "not found"})
+
+    def admin_answer(self, method: str, service: str, raw: bytes) -> None:
+        told = json.loads(raw) if raw else {}
+        if not self.services.known(service):
+            self.send(404, {"error": f"no service {service}"})
+        elif method == "PUT":
+            before = self.services.tell(service, told["method"], told["path"], int(told.get("status", 200)), told.get("body"))
+            self.send(200, {"before": before})
+        elif method == "DELETE":
+            self.services.forget(service, told["method"], told["path"])
+            self.send(204, None)
+        else:
+            self.send(404, {"error": "not found"})
+
+    def service(self, method: str, service: str, part: str, rest: str, query: str, raw: bytes) -> None:
+        upstream = self.services.upstreams.get((service, part))
+        if upstream is None:
+            self.send(404, {"error": f"no service {service} for part {part}"})
+            return
+        self.services.record(service, part, method, rest, raw)
+        told = self.services.told(service, method, rest)
+        if told is not None:
+            self.send(told[0], told[1])
+            return
+        try:
+            status, headers, body = forward(upstream, method, rest + (f"?{query}" if query else ""), list(self.headers.items()), raw)
+        except OSError as down:
+            self.send(502, {"error": f"{upstream} cannot be reached: {down}"})
+            return
+        self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def admin_user(self, method: str, key: str, user: str, raw: bytes) -> None:
         if key not in self.flags.values:
@@ -300,13 +357,15 @@ class Handler(BaseHTTPRequestHandler):
 class StandIn(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address: tuple[str, int], flags: Flags) -> None:
+    def __init__(self, address: tuple[str, int], flags: Flags, services: Services | None = None) -> None:
         super().__init__(address, Handler)
         self.flags = flags
+        self.services = services or Services([])
 
 
-def make_server(definitions: list[dict[str, Any]], host: str = "127.0.0.1", port: int = 0) -> StandIn:
-    return StandIn((host, port), Flags(definitions))
+def make_server(definitions: list[dict[str, Any]], host: str = "127.0.0.1", port: int = 0,
+                services: list[dict[str, Any]] | None = None) -> StandIn:
+    return StandIn((host, port), Flags(definitions), Services(services or []))
 
 
 def main() -> None:
@@ -314,7 +373,8 @@ def main() -> None:
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
     arguments = parser.parse_args()
-    server = make_server(json.loads(os.environ.get(FLAGS_ENV) or "[]"), arguments.host, arguments.port)
+    server = make_server(json.loads(os.environ.get(FLAGS_ENV) or "[]"), arguments.host, arguments.port,
+                         json.loads(os.environ.get(SERVICES_ENV) or "[]"))
     server.serve_forever()
 
 

@@ -17,6 +17,8 @@ import pytest
 
 from ostler.standin import server
 
+from standin_client import call
+
 FLAGS = [{"key": "checkout", "values": ["on", "off"]}, {"key": "banner", "values": ["a", "b", "c"]}]
 FIXTURE = Path(__file__).parent / "fixtures" / "standin_go"
 class Client:
@@ -24,13 +26,8 @@ class Client:
         self.port = port
 
     def call(self, method: str, path: str, body: object = None) -> tuple[int, Any]:
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        data = None if body is None else json.dumps(body)
-        connection.request(method, path, body=data, headers={"Content-Type": "application/json"})
-        response = connection.getresponse()
-        raw = response.read()
-        connection.close()
-        return response.status, (json.loads(raw) if raw else None)
+        status, _, answer = call(self.port, method, path, body)
+        return status, answer
 
 
 @pytest.fixture

@@ -10,12 +10,11 @@ from ostler.environments import commands, render, runtime
 from ostler.qa import addresses
 
 DEPENDENCIES = """\
-from ostler.book.dependencies import EventStream, Flag, HttpService
+from ostler.book.dependencies import EventStream, Flag
 
 CHECKOUT = Flag("checkout", ("on", "off"), {"api": "LD_BASE_URI"})
 BANNER = Flag("banner", ("a", "b", "c"), {"api": "LD_BASE_URI"})
 STREAM = EventStream("orders", "shop", {"api": "ORDERS_URI"})
-MAILER = HttpService("mailer", {"api": "MAILER_URI"})
 """
 
 
@@ -85,13 +84,32 @@ def test_a_stack_template_builds_the_stand_in_from_its_folder(tmp_path: Path) ->
     assert build == render.STANDIN_DIR and (build / "Dockerfile").is_file()
 
 
-def test_event_streams_and_http_services_inject_nothing(tmp_path: Path) -> None:
-    only = "from ostler.book.dependencies import EventStream, HttpService\n" \
-           "S = EventStream('orders', 'shop', {'api': 'ORDERS_URI'})\n" \
-           "M = HttpService('mailer', {'api': 'MAILER_URI'})\n"
+def test_event_streams_inject_nothing(tmp_path: Path) -> None:
+    only = "from ostler.book.dependencies import EventStream\n" \
+           "S = EventStream('orders', 'shop', {'api': 'ORDERS_URI'})\n"
     compose = _compose(commands.cmd_render(
         _stack(tmp_path, dependencies=only, standin=False), ["shop"], copy_name="c1"))
     assert "environment" not in compose["services"]["shop-api"]
+
+
+MAILER = "from ostler.book.dependencies import HttpService\nM = HttpService('mailer', {'api': 'MAILER_URI'})\n"
+
+
+def test_an_http_service_setting_points_at_the_stand_in_which_forwards_to_the_template_address(tmp_path: Path) -> None:
+    compose = _compose(commands.cmd_render(
+        _stack(tmp_path, dependencies=MAILER, api_env="environment:\n  MAILER_URI: https://mail.localhost:9443\n"),
+        ["shop"], copy_name="c1"))
+    assert compose["services"]["shop-api"]["environment"] == {"MAILER_URI": "http://shop-standin:8080/services/mailer/parts/api"}
+    standin = compose["services"]["shop-standin"]["environment"]
+    assert json.loads(standin["STANDIN_SERVICES"]) == [
+        {"service": "mailer", "part": "api", "upstream": "https://mail.localhost:9443"}]
+    assert "STANDIN_FLAGS" not in standin
+
+
+def test_an_http_service_whose_template_gives_no_address_is_refused(tmp_path: Path) -> None:
+    outcome = commands.cmd_render(_stack(tmp_path, dependencies=MAILER), ["shop"], copy_name="c1")
+    assert not outcome.ok
+    assert "does not set `MAILER_URI`" in outcome.message and "forwards each request" in outcome.message
 
 
 def test_a_book_without_dependencies_renders_as_before(tmp_path: Path) -> None:
