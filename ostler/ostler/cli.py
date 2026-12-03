@@ -1202,9 +1202,24 @@ def _cmd_layout() -> int:
     return 1 if refused else 0
 
 
+def _story_folder(cwd: Path, ref: str) -> Path | None:
+    """The folder of the story *ref* names by id, or nothing when *ref* is no story id."""
+    try:
+        found = load(cwd).find_story(ref)
+    except (OSError, ValueError, RuntimeError, layout_mod.LayoutMoveRequired):
+        return None
+    if found is None or found[1].story_md is None:
+        return None
+    return found[1].story_md.parent
+
+
 def _cmd_path_kept(cwd: Path, args) -> int:
     """Print where the notes or the design note *slug* of the repository at *cwd* live in the artifacts folder; nothing is created."""
     if args.what == "notes":
+        story = _story_folder(cwd, args.slug)
+        if story is not None:
+            _out(str(story / "notes.md"))
+            return 0
         _out(str(core_config.resolve_artifacts_dir() / "notes" / core_config.repository_name(cwd) / args.slug))
         return 0
     problem = ids_mod.slug_problem(args.slug)

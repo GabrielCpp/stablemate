@@ -132,6 +132,16 @@ def test_path_notes_names_the_repository_folder_and_creates_nothing(tmp_path, ca
     assert not expected.parent.exists()
 
 
+def test_path_notes_of_a_story_id_prints_its_notes_file(tmp_path, capsys):
+    graph, story = _minted_story(tmp_path)
+    capsys.readouterr()
+
+    code = main(["-C", str(tmp_path), "path", "notes", story.eid])
+
+    assert code == 0
+    assert capsys.readouterr().out.strip() == str(story.story_md.parent / "notes.md")
+
+
 def test_path_milestone_names_the_folder_of_the_slug(tmp_path, capsys):
     graph = load(tmp_path)
     assert crud.create_milestone(graph, "ms", "Ms").ok
