@@ -38,6 +38,7 @@ from ostler.book.environment import Environment, credentials
 from ostler.book.errors import Unhealthy
 from ostler.book.explore import attempts, moves
 from ostler.book.files import cmd_files
+from ostler.book.flaguses import lines as flag_lines, unnamed_flags
 from ostler.book.exploration import BASELINE, REFUSED, Cell, Played as Explored, Walk, never_refused, play as play_cells, seed, unreached
 from ostler.book.graph import dot, render
 from ostler.book.pages import add_parser as add_pages_parser, cmd_pages
@@ -1101,6 +1102,10 @@ def cmd_missing(service: Service[Any], args: argparse.Namespace) -> int:
             print(f"- {publish.path}::{publish.symbol} sends through {publish.via}")
         print("  model each as an Event the action that runs it emits, with that function in the action's source, "
               "or leave it out with an ignore pattern `<path>::<Type.method>`")
+    flagged = unnamed_flags(service, args.app)
+    if flagged:
+        print("\n## Flags the code reads that the book does not name")
+        print("\n".join(flag_lines(flagged)))
     quiet = untapped(service)
     if quiet:
         print("\n## Events no environment taps")
@@ -1110,8 +1115,10 @@ def cmd_missing(service: Service[Any], args: argparse.Namespace) -> int:
         closing += f", and {calls} {'call a contract lists is' if calls == 1 else 'calls a contract lists are'} declared by no element"
     if sent.found:
         closing += f", and {len(sent.found)} {'function publishes' if len(sent.found) == 1 else 'functions publish'} with no action emitting"
+    if flagged:
+        closing += f", and {len(flagged)} flag {'read is' if len(flagged) == 1 else 'reads are'} named by no dependency"
     print(closing)
-    if found.unnamed or calls or sent.found or sent.unread or quiet:
+    if found.unnamed or calls or sent.found or sent.unread or quiet or flagged:
         return 1
     print("nothing missing")
     return 0
