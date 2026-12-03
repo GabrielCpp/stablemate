@@ -23,6 +23,7 @@ from workhorse_workflows.kit import (
     get_repo_config,
     local_branch_exists,
     resolve_workspace,
+    run_tool,
 )
 from workhorse_workflows.kit.worktrees import (
     BranchHeld,
@@ -138,6 +139,19 @@ def _cut(repo: Path, branch: str, start: str, epic: str) -> None:
         raise WorkflowFailed(f"cannot cut {branch} in {repo.name}: {exc}") from exc
 
 
+def _install_checkout(logger: logging.Logger, tree: Path) -> None:
+    """Run the install the operator's checkout had in a fresh worktree, so the files it generates are there before the story's first snapshot."""
+    if not (tree / "agents.yml").is_file():
+        return
+    try:
+        done = run_tool(["farrier", "install", "--repo", str(tree)], tree)
+    except OSError as exc:
+        logger.warning("farrier did not run in %s: %s", tree, exc)
+        return
+    if done.returncode != 0:
+        logger.warning("farrier install failed in %s: %s", tree, (done.stderr or done.stdout).strip())
+
+
 @blueprint.node
 def open_story(
     logger: logging.Logger,
@@ -182,6 +196,7 @@ def open_story(
         )
     except RuntimeError as exc:
         raise WorkflowFailed(f"cannot open a worktree of {branch} in {main.name}: {exc}") from exc
+    _install_checkout(logger, tree)
     book_branch.open_book_branch(tree, branch)
     logger.info("story %s works in %s, off %s", branch, tree, epic)
     return StoryCheckout(

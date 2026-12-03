@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 from workhorse.pyflow import WorkflowFailed
 
-from workhorse_workflows.coder.shared import branches
+from workhorse_workflows.coder.shared import branches, story_commit, worktree
 
 Git = Callable[..., subprocess.CompletedProcess]
 
@@ -79,3 +80,35 @@ def test_a_story_refuses_an_unknown_base_branch(planned: Path, logger: logging.L
     with pytest.raises(WorkflowFailed, match="feat/missing"):
         branches.open_story(logger, STORY, repo_dir=str(planned), base_branch="feat/missing")
 
+
+
+def _farrier_that_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bin_dir = tmp_path / "farrier-bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "farrier"
+    stub.write_text('#!/bin/sh\nprintf "generated\\n" > "${3:-.}/Makefile"\n', encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+
+def test_a_fresh_worktree_whose_hook_generates_files_does_not_park_the_story(
+    planned: Path,
+    logger: logging.Logger,
+    git: Git,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (planned / "agents.yml").write_text("library: x\n", encoding="utf-8")
+    git(planned, "add", "agents.yml")
+    git(planned, "commit", "-qm", "add agents.yml")
+    _farrier_that_writes(tmp_path, monkeypatch)
+
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned))
+    tree = Path(opened.worktree)
+    snapshot = worktree.snapshot_worktree_state(logger, roots=[str(tree)])
+    (tree / "Makefile").write_text("generated\n", encoding="utf-8")
+    verdict = story_commit.check_repos_clean(
+        logger, preexisting=snapshot.entries, repo_dir=str(tree), roots=[str(tree)]
+    )
+
+    assert verdict.dirty == []
