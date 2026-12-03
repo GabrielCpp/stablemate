@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import urllib.request
 from types import SimpleNamespace
 from typing import Any
 
@@ -10,9 +12,10 @@ import pytest
 
 from ostler.book import BookError, Bus, Field, Object, Str
 from ostler.book import flags as flags_mod, handtools, sources
-from ostler.book.dependencies import EventStream, Flag, HttpService, LaunchDarkly, StandIn
+from ostler.book.dependencies import EventStream, Flag, HttpService, LaunchDarkly, StandIn, Vendor
 from ostler.book.event import Event
 from ostler.book.scope import Scope
+from ostler.standin import server
 
 from book_flag_fakes import FakeFlags
 
@@ -147,9 +150,40 @@ def test_tail_prints_each_event_then_removes_its_tap(monkeypatch: pytest.MonkeyP
         "removed tap ostler-tap-abc"]
 
 
-def test_tail_refuses_an_http_service_until_its_stand_in_records_requests(monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(BookError, match="HTTP stand-in"):
-        run(monkeypatch, book(delivery=Tap()), ["tail", "events", "sign-in"])
+def test_tail_prints_each_request_that_reaches_an_http_service_stand_in(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    standin = server.make_server([], services=[{"service": "sign-in", "part": "api", "upstream": "http://127.0.0.1:9"}])
+    thread = threading.Thread(target=standin.serve_forever, daemon=True)
+    thread.start()
+    address = f"http://127.0.0.1:{standin.server_address[1]}"
+    standin.services.tell("sign-in", "POST", "/oauth/token", 200, {})
+    standin.services.record("sign-in", "api", "GET", "/before-the-tail", b"")
+    polls: list[int] = []
+
+    def poll(seconds: float) -> None:
+        polls.append(1)
+        if len(polls) > 1:
+            raise KeyboardInterrupt
+        body = json.dumps({"grant_type": "password"}).encode()
+        urllib.request.urlopen(urllib.request.Request(f"{address}/services/sign-in/parts/api/oauth/token", data=body, method="POST"))
+
+    monkeypatch.setattr(handtools.time, "sleep", poll)
+    service = book()
+    service.environments["local"].address = lambda host: address
+    try:
+        assert run(monkeypatch, service, ["tail", "events", "sign-in"]) == 0
+    finally:
+        standin.shutdown()
+        standin.server_close()
+        thread.join()
+    assert capsys.readouterr().out.splitlines() == [
+        "tailing sign-in; press Ctrl-C to stop", 'api POST /oauth/token {"grant_type": "password"}']
+
+
+def test_tail_refuses_an_http_service_the_environment_binds_to_the_vendor(monkeypatch: pytest.MonkeyPatch) -> None:
+    service = book()
+    service.environments["local"].services = {SIGN_IN: Vendor("https://sign-in.example.com")}
+    with pytest.raises(BookError, match="only the stand-in shows the requests"):
+        run(monkeypatch, service, ["tail", "events", "sign-in"])
 
 
 def test_list_states_settings_values_readers_and_vendor_variables(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

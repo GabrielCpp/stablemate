@@ -9,6 +9,7 @@ import json
 import os
 import signal
 import sys
+import time
 from typing import Any, Callable
 
 from ostler._vendor.stablemate_core.config import ConfigError
@@ -20,6 +21,7 @@ from ostler.book.service import Service
 
 KINDS: dict[type, str] = {Flag: "flag", EventStream: "event stream", HttpService: "HTTP service"}
 LONG_POLL = 5
+REQUEST_POLL = 0.5
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     send.add_argument("event")
     send.add_argument("--env")
     send.add_argument("--detail", required=True, help="the event's detail, as JSON")
-    tail = sub.add_parser("tail", help="print each event that passes on a stream until you press Ctrl-C")
+    tail = sub.add_parser("tail", help="print each event that passes on a stream, or each request that reaches an HTTP service's stand-in, until you press Ctrl-C")
     tail.add_argument("service")
     tail.add_argument("dependency")
     tail.add_argument("--env")
@@ -193,8 +195,10 @@ def cmd_tail(service: Service[Any], args: argparse.Namespace) -> int:
     dependency = next((d for d in service.dependencies if str(d) == args.dependency), None)
     if dependency is None:
         raise BookError(f"{service.name} names no dependency {args.dependency!r}")
+    if isinstance(dependency, HttpService):
+        return tail_requests(service, args, dependency)
     if not isinstance(dependency, EventStream):
-        raise BookError(f"tailing {KINDS[type(dependency)]} {dependency} comes with the HTTP stand-in, in a later slice")
+        raise BookError(f"{dependency} is a {KINDS[type(dependency)]}: tail an event stream or an HTTP service")
     delivery = delivery_of(service, args, dependency)
     try:
         delivery.open_tap()
@@ -206,6 +210,32 @@ def cmd_tail(service: Service[Any], args: argparse.Namespace) -> int:
         while True:
             for passed in delivery.received(wait=LONG_POLL):
                 print(f"{passed['id']} {passed['source']} {passed['type']} {json.dumps(passed['detail'], sort_keys=True)}")
+    except KeyboardInterrupt:
+        Scope.close()
+    return 0
+
+
+def tail_requests(service: Service[Any], args: argparse.Namespace, dependency: HttpService) -> int:
+    """Prints each request that reaches the stand-in for the service, from any part of the app, until Ctrl-C."""
+    from ostler.book.calling import StandInServices
+    from ostler.book.dependencies import StandIn
+
+    environment = service.environment(args.env)
+    if not isinstance(environment.services.get(dependency), StandIn):
+        raise BookError(f"environment {environment.name} does not bind {dependency} to the stand-in, and only the stand-in "
+                        "shows the requests that reach it: tail it on an environment that binds services={...: StandIn()}")
+    services = StandInServices(environment.address("flags"))
+    since = services.mark()
+    print(f"tailing {dependency}; press Ctrl-C to stop")
+    try:
+        while True:
+            got = services.requests(since)
+            since += len(got)
+            for called in got:
+                if called.service == dependency.name:
+                    body = "" if called.body is None else " " + json.dumps(called.body, sort_keys=True)
+                    print(f"{called.part} {called.method} {called.path}{body}")
+            time.sleep(REQUEST_POLL)
     except KeyboardInterrupt:
         Scope.close()
     return 0
