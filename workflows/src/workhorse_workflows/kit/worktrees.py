@@ -76,6 +76,16 @@ def ensure_worktree(repo: Path, branch: str) -> Path:
     return target
 
 
+def remove_worktree(repo: Path, branch: str) -> Path | None:
+    """Remove the linked worktree of *repo* on *branch*, and keep the branch; the main checkout is never removed."""
+    main = main_folder(repo)
+    held = holder(repo, branch)
+    if held is None or held.resolve() == main.resolve():
+        return None
+    _git(main, "worktree", "remove", "--force", str(held))
+    return held
+
+
 __all__ = [
     "BranchHeld",
     "ensure_branch",
@@ -83,6 +93,7 @@ __all__ = [
     "has_branch",
     "holder",
     "main_folder",
+    "remove_worktree",
     "worktree_path",
     "worktree_root",
 ]

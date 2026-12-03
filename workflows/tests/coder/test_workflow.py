@@ -462,7 +462,7 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     assert _output(run_env, check_repos_clean)["clean"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
-    assert (_on(repo, "story/STORY-1") / "src" / "STORY-1.py").is_file()
+    assert (_on(repo, "epic/EPIC-1") / "src" / "STORY-1.py").is_file()
     assert not (repo / "src" / "STORY-1.py").exists()
     assert _output(run_env, resolve_launch)["mode"] == "epic"
 
@@ -706,7 +706,7 @@ def test_a_fresh_run_drops_the_worklist_and_answers_a_previous_run_left_in_the_r
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert _output(run_env, begin_run)["cleared"] == [work.WORKLIST_FILE, work.ANSWER_LOG]
-    assert (_on(repo, "story/STORY-1") / "src" / "STORY-1.py").is_file()
+    assert (_on(repo, "epic/EPIC-1") / "src" / "STORY-1.py").is_file()
     assert not (run_env.writer.run_dir / work.ANSWER_LOG).exists()
     assert result.status == "skipped", result
 
@@ -912,7 +912,7 @@ def test_the_operators_uncommitted_files_never_reach_a_story_worktree(
     lanes = [*sub.calls_to("Docs"), *sub.calls_to("Dev"), *sub.calls_to("Qa")]
     assert lanes, sub.calls
     assert all(lane.preexisting == () for lane in lanes), [lane.preexisting for lane in lanes]
-    assert not (_on(repo, "story/STORY-1") / "src" / "abandoned.py").exists()
+    assert not (_on(repo, "epic/EPIC-1") / "src" / "abandoned.py").exists()
     assert _dirty(repo) == before
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, ClassVar, Literal
 
 from pydantic import PositiveInt
@@ -138,7 +139,7 @@ class Coder(Workflow):
     def _story_tree(self) -> str:
         """The worktree the story in hand works in, or nothing before one is opened."""
         opened = self._opened()
-        return opened.worktree if opened is not None else ""
+        return opened.worktree if opened is not None and Path(opened.worktree).is_dir() else ""
 
     def _opened(self) -> StoryCheckout | None:
         """The last story opened, or nothing before one is."""

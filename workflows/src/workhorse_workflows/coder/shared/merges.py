@@ -9,10 +9,11 @@ from ostler.select import is_done
 from workhorse._vendor.stablemate_core import config as core_config, worktree
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder.shared.branches import is_artifacts_repo
 from workhorse_workflows.coder.shared.schemas.queue import StoryMerge
 from workhorse_workflows.coder.shared.story import resolve_story
 from workhorse_workflows.kit import find_docs_root, find_repo_root, resolve_workspace
-from workhorse_workflows.kit.worktrees import BranchHeld, ensure_branch, ensure_worktree, has_branch, main_folder
+from workhorse_workflows.kit.worktrees import BranchHeld, ensure_branch, ensure_worktree, has_branch, main_folder, remove_worktree
 
 
 def _folders(repo_dir: str, workspace: str) -> list[Path]:
@@ -36,6 +37,20 @@ def epic_worktree(repo: Path, epic: str) -> Path:
 def _conflicts(tree: Path) -> list[str]:
     done = worktree.git(tree, "diff", "--name-only", "--diff-filter=U")
     return sorted(done.stdout.split()) if done is not None else []
+
+
+def _release_story_trees(logger: logging.Logger, branch: str, repo_dir: str, workspace: str) -> None:
+    """Remove the story's worktree in each code repository once its branch is merged; the book's own is landed apart."""
+    for folder in _folders(repo_dir, workspace):
+        if not has_branch(folder, branch) or is_artifacts_repo(folder):
+            continue
+        try:
+            removed = remove_worktree(folder, branch)
+        except RuntimeError as exc:
+            logger.warning("could not remove the worktree of %s in %s: %s", branch, folder.name, exc)
+            continue
+        if removed is not None:
+            logger.info("%s: removed the worktree %s", folder.name, removed)
 
 
 @blueprint.node
@@ -73,6 +88,8 @@ def merge_story(
             detail = done.stderr.strip() if done is not None else "git could not run"
             raise WorkflowFailed(f"cannot merge {branch} into {epic} in {folder.name}: {detail}")
         conflicts[folder.name] = files
+    if not conflicts and not held:
+        _release_story_trees(logger, branch, repo_dir, workspace)
     return StoryMerge(merged=merged, conflicts=conflicts, held=held)
 
 

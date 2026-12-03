@@ -100,3 +100,33 @@ def test_a_story_launch_passes_once_its_dependency_is_merged(
     merges.merge_story(logger, STORY, repo_dir=first.worktree)
 
     merges.check_dependencies(logger, SECOND, repo_dir=str(planned))
+
+
+def test_a_merged_story_loses_its_worktree_and_keeps_its_branch(
+    planned: Path, logger: logging.Logger, git: Git
+) -> None:
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned))
+    tree = Path(opened.worktree)
+    _work(git, tree, "one.py")
+    (tree / "generated.txt").write_text("untracked\n", encoding="utf-8")
+
+    merges.merge_story(logger, STORY, repo_dir=opened.worktree)
+
+    assert not tree.exists()
+    assert git(planned, "branch", "--list", opened.story_branch).stdout.strip() != ""
+    assert str(tree) not in git(planned, "worktree", "list").stdout
+
+
+def test_a_story_that_did_not_merge_keeps_its_worktree(
+    planned: Path, logger: logging.Logger, git: Git
+) -> None:
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned))
+    tree = Path(opened.worktree)
+    _work(git, tree, "one.py", "mine\n")
+    epic_tree = Path(merges.epic_worktree(planned, opened.epic_branch))
+    _work(git, epic_tree, "one.py", "theirs\n")
+
+    outcome = merges.merge_story(logger, STORY, repo_dir=opened.worktree)
+
+    assert outcome.conflicts
+    assert tree.is_dir()
