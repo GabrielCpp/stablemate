@@ -88,10 +88,12 @@ class Vendor:
 
 @dataclass(frozen=True)
 class LaunchDarkly:
-    """An environment binds flags to a LaunchDarkly project and environment."""
+    """An environment binds flags to a LaunchDarkly project and environment. Its API is reached with the access token in
+    the variable `credentials` names."""
 
     project: str
     environment: str
+    credentials: tuple[str, ...] = ("LAUNCHDARKLY_ACCESS_TOKEN",)
 
 
 @dataclass(frozen=True)

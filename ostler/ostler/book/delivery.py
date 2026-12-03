@@ -17,7 +17,7 @@ class Delivery:
     """Subclass per way of travelling. `place` puts one event, with the detail of one occurrence, where the
     service's handler will take it, and returns nothing. The way that places events also taps them: `open_tap` starts
     reading every event the environment carries, `tapped` returns the name and decoded detail of the events read since
-    the last call, and `close_tap` removes what `open_tap` made. A way that cannot tap raises NotImplementedError."""
+    the last call, `received` returns them whole with their id and source, and `close_tap` removes what `open_tap` made. A way that cannot tap raises NotImplementedError."""
 
     def place(self, event: type[Event], detail: dict[str, Any]) -> str | None:
         """Puts one event on its way to the service. Returns the id the stream gave the event, when it gives one."""
@@ -30,6 +30,9 @@ class Delivery:
         raise NotImplementedError(f"{type(self).__name__} cannot tap the events of the environment")
 
     def close_tap(self) -> None:
+        raise NotImplementedError(f"{type(self).__name__} cannot tap the events of the environment")
+
+    def received(self, wait: int = 0) -> list[dict[str, Any]]:
         raise NotImplementedError(f"{type(self).__name__} cannot tap the events of the environment")
 
 
@@ -88,14 +91,26 @@ class Bus(Delivery):
             self.close_tap()
             raise
 
+    @property
+    def credentials(self) -> tuple[str, ...]:
+        """The variables the AWS client reads when the bus is AWS's own, not an emulator at `endpoint`."""
+        return () if self.endpoint else ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
+
     def tapped(self) -> list[tuple[str, dict[str, Any]]]:
-        got = self.queues.receive_message(QueueUrl=self.tap_url, MaxNumberOfMessages=10, WaitTimeSeconds=0)
-        out: list[tuple[str, dict[str, Any]]] = []
+        return [(passed["type"], passed["detail"]) for passed in self.received()]
+
+    def received(self, wait: int = 0) -> list[dict[str, Any]]:
+        """The events the tap read since the last call, each with its id, source, type and decoded detail. `wait` is how
+        many seconds the queue may hold the call open for an event to arrive."""
+        got = self.queues.receive_message(QueueUrl=self.tap_url, MaxNumberOfMessages=10, WaitTimeSeconds=wait)
+        out: list[dict[str, Any]] = []
         for message in got.get("Messages", []):
             self.queues.delete_message(QueueUrl=self.tap_url, ReceiptHandle=message["ReceiptHandle"])
             envelope = json.loads(message["Body"])
             detail = envelope.get("detail", {})
-            out.append((str(envelope.get("detail-type", "")), json.loads(detail) if isinstance(detail, str) else detail))
+            out.append({"id": str(envelope.get("id", "")), "source": str(envelope.get("source", "")),
+                        "type": str(envelope.get("detail-type", "")),
+                        "detail": json.loads(detail) if isinstance(detail, str) else detail})
         return out
 
     def close_tap(self) -> None:

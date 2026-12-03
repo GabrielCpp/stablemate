@@ -11,6 +11,7 @@ import sys
 import traceback
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
+from typing import Callable
 
 import yaml
 
@@ -25,7 +26,7 @@ from ostler.hybrid import commands as index_commands
 from ostler import textrows
 from ostler._vendor.stablemate_core import books, config as core_config
 from ostler.environments import cli as env_cli
-from ostler.book import cli as book_cli
+from ostler.book import cli as book_cli, handtools
 from ostler._vendor.stablemate_core.config import ConfigError
 from ostler.model import find_root, load
 
@@ -88,6 +89,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "book", parents=[book_cli.build_parser(embedded=True)], add_help=False,
         help="run a service's book: check, run, explore, walk, search, explain, plan",
     )
+    sub.add_parser("dep", add_help=False, help="a book's dependencies by hand: list, get, set, send, tail")
 
     d = sub.add_parser("doctor", help="referential-integrity check")
     d.add_argument("--epic", help="restrict checks to one epic (name or folder)")
@@ -1180,16 +1182,14 @@ def _book_position(argv: list[str]) -> int | None:
         elif word.startswith("-"):
             at += 1
         else:
-            return at if word == "book" else None
+            return at if word in ("book", "dep") else None
     return None
 
 
-def _cmd_book(cwd: Path | None, book_args: list[str]) -> int:
+def _cmd_book(cwd: Path | None, book_args: list[str], runtime: Callable[[list[str]], int] = book_cli.main) -> int:
     """Hand the arguments to the book runtime from the directory that holds `services/`."""
-    if cwd is None:
-        return book_cli.main(book_args)
-    with contextlib.chdir(cwd):
-        return book_cli.main(book_args)
+    with contextlib.chdir(cwd) if cwd is not None else contextlib.nullcontext():
+        return runtime(book_args)
 
 
 def _cmd_layout() -> int:
@@ -1246,8 +1246,8 @@ def _main(argv: list[str] | None) -> int:
         return _cmd_checks(args)
     if args.command == "cache":
         return _cmd_cache(args)
-    if args.command == "book":
-        return _cmd_book(cwd, book_args)
+    if args.command in ("book", "dep"):
+        return _cmd_book(cwd, book_args, handtools.main if args.command == "dep" else book_cli.main)
     if args.command == "env":
         return env_cli.run(args, _env_root(cwd if cwd is not None else Path.cwd()))
     if args.command == "layout":
