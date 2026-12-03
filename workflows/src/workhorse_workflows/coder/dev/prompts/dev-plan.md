@@ -24,7 +24,10 @@ plan.
    with `#anchor`. Read them as the record of how the surface works today. Both
    `## Acceptance Criteria` and `## Non-Functional Acceptance Criteria` define done, covering
    functional outcomes, runtime invariants and cohesive refactoring or consolidation in
-   touched modules.
+   touched modules. Then run `ostler search <word> --root epics,specs` once for each main noun of
+   the story and read the hits. They are the earlier stories and specs that state the same
+   behaviour. Cite in the plan each one it builds on, keeps or overturns. They are records to
+   read, not other stories to work.
 2. **Check what exists.** Look in the spec dir first. A story comes back here after an
    interruption, a compaction or a later lane, so a `plan.md` may already be there. When it
    still covers every functional and non-functional criterion, keep it as it is. When the
