@@ -20,9 +20,11 @@ from ostler._vendor.stablemate_core import books, config
 from ostler._vendor.stablemate_core.proc import pid_alive, pid_start_token
 from ostler.environments.process import Runner, run_command
 from ostler.environments.render import COMPOSE_FILE, SHARED, Copy
+from ostler.qa import addresses
 
 HOME_ENV = "OSTLER_ENV_HOME"
 HOLDER_ENV = "STABLEMATE_LEASE_HOLDER"
+COPY_DIR_ENV = "STABLEMATE_COPY_DIR"
 MANIFEST = "copy.json"
 ADDRESSES = "addresses.json"
 HOSTS = "hosts.json"
@@ -74,7 +76,10 @@ def copy_owner(repo: Path, code: Path | None = None) -> str:
 
 
 def copy_for(repo: Path, name: str = SHARED, code: Path | None = None) -> Copy:
-    """The copy *name* of the stack the repo at *repo* declares, as seen from the code checkout *code*."""
+    """The copy *name* of the stack the repo at *repo* declares, as seen from the code checkout *code*. A run's environment names the copy it leased, and that names it for every directory."""
+    given = os.environ.get(COPY_DIR_ENV, "")
+    if given and os.environ.get(addresses.LEASE_ENV, "") == name and Path(given).parent == home():
+        return Copy(name=name, project=Path(given).name, directory=Path(given))
     project = _PROJECT_CHARS.sub("-", f"{copy_owner(repo, code)}-{name}".lower()).strip("-_")
     return Copy(name=name, project=project, directory=home() / project)
 

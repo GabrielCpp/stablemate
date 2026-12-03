@@ -22,6 +22,7 @@ def test_a_run_copy_comes_up_under_its_lease_and_names_the_front_service(tmp_pat
     assert outcome.data["lease"] == "story-1"
     assert leases.run_env(root, "story-1") == {
         addresses.LEASE_ENV: "story-1",
+        runtime.COPY_DIR_ENV: str(runtime.copy_for(root, "story-1").directory),
         addresses.BOOK_ENV: outcome.data["address_book"],
     }
     down = leases.down(root, lease="story-1", runner=FakeDocker())
@@ -102,6 +103,7 @@ def test_a_command_run_without_a_lease_names_the_shared_copy(tmp_path: Path) -> 
     env = leases.run_env(root)
     assert env == {
         addresses.LEASE_ENV: render_mod.SHARED,
+        runtime.COPY_DIR_ENV: str(runtime.copy_for(root, render_mod.SHARED).directory),
         addresses.BOOK_ENV: str(runtime.copy_for(root, render_mod.SHARED).directory / runtime.ADDRESSES),
     }
 
@@ -164,3 +166,21 @@ def test_env_down_takes_the_run_id_as_its_argument(
     for argv in (["env", "down", "run-7"], ["env", "down", "--copy", "run-8"], ["env", "down"]):
         assert cli.run(parser.parse_args(argv), tmp_path) == 0
     assert asked == ["run-7", "run-8", render_mod.SHARED]
+
+
+def test_every_verb_finds_the_leased_copy_from_a_directory_that_names_another_owner(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _repo(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    leases.up(root, lease="story-1", near=root / SERVICES / "web", runner=FakeDocker())
+    env = leases.run_env(root, "story-1")
+    assert env is not None
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    leased = runtime.copy_for(root, "story-1")
+    assert runtime.copy_for(root, "story-1", elsewhere) == leased
+    argv = commands.compose_argv(root, ["ps"], copy_name="story-1", code=elsewhere)
+    assert not isinstance(argv, commands.EnvOutcome)
+    assert leased.project in argv
+    assert runtime.copy_for(root, "other", elsewhere).directory.name != leased.directory.name

@@ -35,6 +35,7 @@ def run_env(root: Path, lease: str = "", near: Path | None = None,
     env = {addresses.LEASE_ENV: lease or SHARED}
     if lease and holder:
         env[runtime.HOLDER_ENV] = str(holder)
+    env[runtime.COPY_DIR_ENV] = str(copy.directory)
     env[addresses.BOOK_ENV] = str(copy.directory / runtime.ADDRESSES)
     return env
 
