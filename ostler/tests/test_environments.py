@@ -2073,3 +2073,35 @@ def test_a_listing_for_one_product_leaves_out_the_copies_of_another(
     assert [copy.project for copy in runtime.copies(root, acme)] == ["acme-story-1"]
     assert [copy.project for copy in runtime.copies(root, globex)] == ["globex-story-1"]
     assert len(runtime.copies(root, root)) == 2
+
+
+def test_admit_waits_for_room_beside_another_copy_and_refuses_when_none_comes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(runtime.BUDGET_ENV, "60")
+    held = {"calls": 0}
+
+    def docker(argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+        held["calls"] += 1
+        busy = held["calls"] < 3
+        return subprocess.CompletedProcess(list(argv), 0, "other\n" * 50 if busy else "", "")
+
+    slept: list[float] = []
+    assert runtime.admit("mine", 50, wait_seconds=100, runner=docker, sleep=slept.append, monotonic=lambda: len(slept) * 10.0) == ""
+    assert slept == [runtime.ADMISSION_POLL, runtime.ADMISSION_POLL]
+
+    def always_busy(argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(list(argv), 0, "other\n" * 50, "")
+
+    slept.clear()
+    said = runtime.admit("mine", 50, wait_seconds=25, runner=always_busy, sleep=slept.append, monotonic=lambda: len(slept) * 10.0)
+    assert "mine needs 50 containers" in said and "other (50)" in said and runtime.BUDGET_ENV in said
+    assert runtime.admit("mine", 500, wait_seconds=0, runner=lambda *a, **k: subprocess.CompletedProcess([], 0, "", "")) == ""
+
+
+def test_up_refuses_a_second_copy_that_does_not_fit_beside_a_running_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(runtime.BUDGET_ENV, "1")
+    root = _repo(tmp_path)
+    docker = FakeDocker(ps="other\n" * 5)
+    outcome = commands.cmd_up(root, ["web"], copy_name="story-1", wait_seconds=0, runner=docker)
+    assert not outcome.ok
+    assert "no room for story-1" in outcome.message and "other (5)" in outcome.message
+    assert not [call for call in _compose_calls(docker) if "up" in call]

@@ -201,6 +201,11 @@ def _bring_up(
            holder_record=_record(keep, "holder") if keep is not None
            else runtime.holder_stamp(holder or os.getpid()) if not copy.shared else None)
     runtime.touch_used(copy.directory)
+    if not running:
+        refused = runtime.admit(copy.project, len(rendered.compose.get("services", {})),
+                                wait_seconds=wait_seconds, runner=runner)
+        if refused:
+            return _fail(f"no room for {copy.name}: {refused}", copy=copy.name)
     if jobs:
         problem = _run_jobs(prepared, jobs, produced, compose, wait_seconds)
         if problem:
