@@ -213,8 +213,7 @@ def test_the_environment_picks_the_variant_of_the_flag_service():
     assert isinstance(flag_service(Environment("local", {"flags": "http://127.0.0.1:1"}, flags=StandIn())), StandInFlags)
     prod = flag_service(Environment("prod", {}, flags=LaunchDarkly("p", "production")))
     assert isinstance(prod, LaunchDarklyFlags)
-    with pytest.raises(NotImplementedError, match="slice 4"):
-        prod.new_user(DETAIL)
+    assert not prod.observed
 
 
 def test_the_package_keeps_the_dependencies_in_their_own_module():
