@@ -595,10 +595,13 @@ class _HeldProc:
 
 @pytest.fixture
 def queue_config(monkeypatch, tmp_path):
+    import _catalog_support as cat
+
     from groom import dispatch, dispatch_ledger
 
     monkeypatch.setenv("STABLEMATE_CONFIG", str(tmp_path / "config.toml"))
-    (tmp_path / "config.toml").write_text('[groom.dispatch.q]\ncommand = "workhorse-loop-runner"\nconcurrency = 1\n')
+    cat.write_concurrency(tmp_path, q=1)
+    cat.install(monkeypatch, cat.entry("q"))
     dispatch.reset()
     yield dispatch, dispatch_ledger
     dispatch.reset()
@@ -616,7 +619,7 @@ def test_a_dispatch_enqueue_sends_one_fleet_meta_with_the_dispatch_revision_one_
         live.bind(asyncio.get_running_loop())
         queue = _tab()
         before = live.snapshot()["revs"]["dispatch"]
-        await asyncio.to_thread(dispatch.enqueue, "q")
+        await asyncio.to_thread(dispatch.enqueue, "q", {}, str(Path.cwd()))
         await settled()
         return before, _drain(queue)
 
@@ -628,12 +631,12 @@ def test_a_dispatch_enqueue_sends_one_fleet_meta_with_the_dispatch_revision_one_
 def test_a_dispatch_finish_from_a_thread_sends_a_fleet_meta_with_a_higher_revision(queue_config, monkeypatch):
     dispatch, ledger = queue_config
     proc = _HeldProc()
-    monkeypatch.setattr(dispatch, "_launch", lambda item_id, command, params: proc)
+    monkeypatch.setattr(dispatch, "_launch", lambda item_id, command, flow, launch_dir, params: proc)
 
     async def drive():
         live.bind(asyncio.get_running_loop())
         queue = _tab()
-        item = await asyncio.to_thread(dispatch.enqueue, "q")
+        item = await asyncio.to_thread(dispatch.enqueue, "q", {}, str(Path.cwd()))
         await until(lambda: not queue.empty(), "the dispatch start reaching the tab")
         await settled()
         started = _metas(_drain(queue))[-1]["revs"]["dispatch"]

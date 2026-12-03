@@ -460,7 +460,7 @@ def live_status(run: str = "", now: float | None = None) -> list[dict[str, Any]]
         if not tel.last_beat_ts or (run and tel.run_id != run):
             continue
         wf = _run_workflow_for(tel.run_id)
-        wait_kind, wait_elapsed_s, _ = gates.resolve_block(wf, tel, now=now)
+        wait_kind, wait_elapsed_s, gate_list = gates.resolve_block(wf, tel, now=now)
         run_status = status.of_run(tel, now, wait_kind)
         turn_active = tel.turn_active
         rows.append(
@@ -479,6 +479,7 @@ def live_status(run: str = "", now: float | None = None) -> list[dict[str, Any]]
                 "last_beat_ts": tel.last_beat_ts,
                 "pid": tel.pid,
                 "status": run_status.value,
+                "question": gate_list[0].question if wait_kind and gate_list else "",
             }
         )
     return sorted(rows, key=lambda entry: entry["last_beat_ts"], reverse=True)

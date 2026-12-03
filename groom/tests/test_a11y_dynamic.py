@@ -16,6 +16,7 @@ from typing import Any
 from unittest.mock import patch
 
 import _quiet_chromium
+from _catalog_support import plans_installed
 from _otlp_support import metrics_request
 from _page_settle import count_pushes, pushes, wait_for_push
 
@@ -1098,16 +1099,7 @@ def test_a_rejected_answer_puts_the_typed_text_back_in_its_box():
 
 
 _DISPATCH_CONFIG = """[groom.dispatch.plans]
-command = "workhorse-loop-runner"
-[[groom.dispatch.plans.params]]
-name = "plan"
-label = "Plan path"
-required = true
-[[groom.dispatch.plans.params]]
-name = "cli"
-label = "Agent CLI"
-type = "select"
-options = ["claude", "codex"]
+concurrency = 1
 """
 
 
@@ -1126,7 +1118,7 @@ def test_the_dispatch_pane_is_operable_by_keyboard_and_its_dialog_holds_focus():
     assert live is not None, _UNAVAILABLE
     config = Path(live.tmp.name) / "dispatch.toml"
     config.write_text(_DISPATCH_CONFIG)
-    with patch.dict(os.environ, {"STABLEMATE_CONFIG": str(config)}):
+    with patch.dict(os.environ, {"STABLEMATE_CONFIG": str(config)}), plans_installed():
         dispatch_ledger.dispatch_enqueue(
             "item-pending", queue="plans", command="workhorse-loop-runner", params={"plan": "p.md"}
         )
@@ -1146,9 +1138,9 @@ def test_the_dispatch_pane_is_operable_by_keyboard_and_its_dialog_holds_focus():
             page.keyboard.press("Enter")
             dialog = page.get_by_role("dialog", name="New dispatch run")
             expect(dialog).to_be_visible()
-            plan = dialog.get_by_role("textbox", name="Plan path")
+            plan = dialog.get_by_role("textbox", name="plan")
             expect(plan).to_be_focused()
-            expect(dialog.get_by_role("combobox", name="Agent CLI")).to_be_visible()
+            expect(dialog.get_by_role("combobox", name="cli")).to_be_visible()
             assert not _scan(page)
 
             for _ in range(6):

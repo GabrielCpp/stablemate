@@ -86,7 +86,7 @@ def fields(params: list[Frame]) -> list[Field]:
     for entry in params:
         if not isinstance(entry, dict) or not entry.get("name"):
             continue
-        options = entry.get("options")
+        options = entry.get("choices")
         result.append(Field(
             name=str(entry["name"]),
             label=clean(entry.get("label") or entry["name"]),

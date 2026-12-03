@@ -11,7 +11,6 @@ from groom import (
     attend_ledger,
     attend_transcript,
     dispatch,
-    dispatch_ledger,
     live,
 )
 from groom.settings import AttendSettings, write_attend_settings
@@ -77,44 +76,57 @@ async def attend_settings_post(data: dict) -> dict:
 
 @get("/api/dispatch/queues", include_in_schema=False)
 async def dispatch_queues() -> dict:
-    """Every configured queue, with its concurrency and current occupancy."""
+    """Every installed workflow, with its concurrency, occupancy and params."""
     return {"queues": await asyncio.to_thread(dispatch.queue_status)}
 
 
-@post("/api/dispatch/{queue:str}/items", include_in_schema=False)
-async def dispatch_enqueue(queue: Annotated[str, PathParameter()], data: dict) -> Response:
-    """Enqueue one item onto this queue."""
+def _refusal(error: str, status_code: int, **extra: object) -> Response:
+    return Response(content={"ok": False, "error": error, **extra}, status_code=status_code)
+
+
+@post("/api/dispatch/{workflow:str}/items", include_in_schema=False)
+async def dispatch_enqueue(workflow: Annotated[str, PathParameter()], data: dict) -> Response:
+    """Enqueue one item onto this workflow's queue."""
     params = data.get("params") if isinstance(data.get("params"), dict) else {}
+    launch_dir = str(data.get("launch_dir") or "")
     try:
-        item = await asyncio.to_thread(dispatch.enqueue, queue, params)
-    except dispatch.UnknownQueue:
-        return Response(content={"ok": False, "error": f"no such queue: {queue}"}, status_code=404)
+        item = await asyncio.to_thread(dispatch.enqueue, workflow, params, launch_dir)
+    except dispatch.UnknownWorkflow as refused:
+        return _refusal(str(refused), 404)
+    except dispatch.InvalidParams as refused:
+        return _refusal(str(refused), 422, unknown=refused.unknown, missing=refused.missing)
+    except dispatch.InvalidLaunchDir as refused:
+        return _refusal(str(refused), 422, unknown=[], missing=[])
     live.mark_fleet()
-    return Response(content={"ok": True, "item": item})
+    return Response(content={"ok": True, "item": item, "run_id": item["run_id"]}, status_code=201)
 
 
-@get("/api/dispatch/{queue:str}/items", include_in_schema=False)
-async def dispatch_items(queue: Annotated[str, PathParameter()]) -> dict:
-    """This queue's items, newest first — the latest 200, same cap `attend_sessions` uses."""
-    rows = await asyncio.to_thread(dispatch_ledger.dispatch_list, queue, 200)
-    return {"items": rows}
+@get("/api/dispatch/{workflow:str}/items", include_in_schema=False)
+async def dispatch_items(workflow: Annotated[str, PathParameter()]) -> dict:
+    """This workflow's items, newest first, each with its state: the latest 200, the cap `attend_sessions` uses."""
+    return {"items": await asyncio.to_thread(dispatch.items, workflow, 200)}
 
 
-@delete("/api/dispatch/{queue:str}/items/{item_id:str}", include_in_schema=False, status_code=200)
+@delete("/api/dispatch/{workflow:str}/items/{item_id:str}", include_in_schema=False, status_code=200)
 async def dispatch_delete(
-    queue: Annotated[str, PathParameter()], item_id: Annotated[str, PathParameter()]
-) -> dict:
-    """Cancel a still-`pending` item before it ever spawns."""
-    del queue
-    return {"ok": await asyncio.to_thread(dispatch.cancel_pending, item_id)}
+    workflow: Annotated[str, PathParameter()], item_id: Annotated[str, PathParameter()]
+) -> Response:
+    """Delete a still-`pending` item before it ever spawns."""
+    try:
+        dropped = await asyncio.to_thread(dispatch.cancel_pending, item_id, workflow)
+    except dispatch.UnknownItem as refused:
+        return _refusal(str(refused), 404)
+    return Response(content={"ok": dropped}, status_code=200)
 
 
-@post("/api/dispatch/{queue:str}/items/{item_id:str}/stop", include_in_schema=False)
+@post("/api/dispatch/{workflow:str}/items/{item_id:str}/stop", include_in_schema=False)
 async def dispatch_stop(
-    queue: Annotated[str, PathParameter()], item_id: Annotated[str, PathParameter()]
-) -> dict:
-    """Kill this item's process and free its queue slot for the next `pending` one."""
-    del queue
-    stopped = await asyncio.to_thread(dispatch.stop, item_id)
+    workflow: Annotated[str, PathParameter()], item_id: Annotated[str, PathParameter()]
+) -> Response:
+    """Send this item's run Ctrl-C. Its row follows the run."""
+    try:
+        stopped = await asyncio.to_thread(dispatch.stop, item_id, workflow)
+    except dispatch.UnknownItem as refused:
+        return _refusal(str(refused), 404)
     live.mark_fleet()
-    return {"ok": stopped}
+    return Response(content={"ok": stopped}, status_code=201)

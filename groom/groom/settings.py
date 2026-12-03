@@ -8,8 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from workhorse._vendor.stablemate_core.config import load_home_config, write_config_section
-from workhorse._vendor.stablemate_core.harness import spec, workhorse_harnesses
-from workhorse._vendor.stablemate_core.schema import DispatchParam, HomeConfig
+from workhorse._vendor.stablemate_core.schema import HomeConfig
 
 logger = logging.getLogger(__name__)
 
@@ -127,113 +126,15 @@ def write_attend_settings(settings: AttendSettings) -> None:
 DISPATCH_SECTION = "groom.dispatch"
 
 DEFAULT_DISPATCH_CONCURRENCY = 1
-DEFAULT_DISPATCH_WORKTREE = True
 
 
-@dataclass(frozen=True)
-class DispatchParamSettings:
-    """One field of a queue's enqueue-time form, declared as ``[[groom.dispatch.<name>.params]]``."""
-
-    name: str
-    label: str
-    type: str = "string"
-    required: bool = False
-    default: str = ""
-    options: tuple[str, ...] = ()
-    template: str = ""
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "name": self.name,
-            "label": self.label,
-            "type": self.type,
-            "required": self.required,
-            "default": self.default,
-            "options": list(self.options),
-        }
-
-
-@dataclass(frozen=True)
-class DispatchQueueSettings:
-    """One configured queue: its name, the workflow command it launches, how many of its items may run at once, whether they launch in a worktree, and the enqueue-time fields its dashboard form offers."""
-
-    name: str
-    command: str
-    concurrency: int = DEFAULT_DISPATCH_CONCURRENCY
-    worktree: bool = DEFAULT_DISPATCH_WORKTREE
-    params: tuple[DispatchParamSettings, ...] = ()
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "name": self.name,
-            "command": self.command,
-            "concurrency": self.concurrency,
-            "worktree": self.worktree,
-            "params": [param.as_dict() for param in self.params],
-        }
-
-
-def _cli_options(declared: tuple[str, ...]) -> tuple[str, ...]:
-    """The harnesses a ``cli`` select offers: the registry's when ``declared`` is empty, else ``declared`` with a warning for each name workhorse cannot drive."""
-    driven = tuple(harness.name for harness in workhorse_harnesses())
-    if not declared:
-        return driven
-    for option in declared:
-        try:
-            spec(option)
-        except ValueError as error:
-            logger.warning("dispatch cli option %r is not a known harness: %s", option, error)
-            continue
-        if option not in driven:
-            logger.warning("dispatch cli option %r is a harness workhorse does not drive", option)
-    return declared
-
-
-def _dispatch_params(
-    raw: list[DispatchParam], *, worktree: bool = DEFAULT_DISPATCH_WORKTREE
-) -> tuple[DispatchParamSettings, ...]:
-    """A queue's ``params`` array; an entry without a name is skipped, the rest are kept."""
-    params: list[DispatchParamSettings] = []
-    for entry in raw:
-        name = entry.name.strip()
-        if not name:
-            continue
-        kind = entry.type.strip().lower() or "string"
-        options = tuple(entry.options)
-        default = entry.default
-        if name == "cli" and kind == "select":
-            options = _cli_options(options)
-        elif name == "worktree" and kind == "select":
-            options = options or ("true", "false")
-            default = default or ("true" if worktree else "false")
-        params.append(
-            DispatchParamSettings(
-                name=name,
-                label=entry.label or name,
-                type=kind,
-                required=entry.required,
-                default=default,
-                options=options,
-                template=entry.template,
-            )
-        )
-    return tuple(params)
-
-
-def resolve_dispatch_queues(home: HomeConfig | None = None) -> dict[str, DispatchQueueSettings]:
-    """Every configured ``[groom.dispatch.<name>]`` queue, keyed by name."""
-    document = home if home is not None else load_home_config()
+def resolve_dispatch_concurrency(workflow: str, home: HomeConfig | None = None) -> int:
+    """How many runs of ``workflow`` may run at once, read from ``[groom.dispatch.<workflow>]`` each time it is asked."""
+    try:
+        document = home if home is not None else load_home_config()
+    except Exception:
+        logger.warning("dispatch: could not read the home config, using %d slot", DEFAULT_DISPATCH_CONCURRENCY)
+        return DEFAULT_DISPATCH_CONCURRENCY
     section = document.groom.dispatch if document.groom is not None else {}
-    queues: dict[str, DispatchQueueSettings] = {}
-    for name, raw in section.items():
-        command = raw.command.strip()
-        if not command:
-            continue
-        queues[name] = DispatchQueueSettings(
-            name=name,
-            command=command,
-            concurrency=max(1, raw.concurrency),
-            worktree=raw.worktree,
-            params=_dispatch_params(raw.params, worktree=raw.worktree),
-        )
-    return queues
+    queue = section.get(workflow)
+    return max(1, queue.concurrency) if queue is not None else DEFAULT_DISPATCH_CONCURRENCY

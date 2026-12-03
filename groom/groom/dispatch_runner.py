@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     if len(args) < 2:
         return 2
     receipt = Path(args[0])
+    signal.signal(signal.SIGINT, lambda _signum, _frame: None)
     proc = subprocess.Popen(args[1:])
 
     def _forward(signum: int, _frame: object) -> None:
@@ -38,7 +39,6 @@ def main(argv: list[str] | None = None) -> int:
             pass
 
     signal.signal(signal.SIGTERM, _forward)
-    signal.signal(signal.SIGINT, _forward)
     code = proc.wait()
     _write_receipt(receipt, code, time.time())
     return code if code >= 0 else 128 + (-code)

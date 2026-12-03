@@ -3637,12 +3637,12 @@ function DispatchQueues() {
 // straight off the DOM via `FormData` at submit time.
 function DispatchEnqueueField({ param }) {
   const id = "dispatch-field-" + param.name;
-  const label = html`<label class="dispatch-field-label" for=${id}>${param.label}${param.required ? " *" : ""}</label>`;
+  const label = html`<label class="dispatch-field-label" for=${id}>${param.label || param.name}${param.required ? " *" : ""}</label>`;
   const control =
     param.type === "select"
       ? html`<select id=${id} name=${param.name} required=${param.required} defaultValue=${param.default || ""}>
           ${param.default ? null : html`<option value="">select…</option>`}
-          ${(param.options || []).map((opt) => html`<option value=${opt}>${opt}</option>`)}
+          ${(param.choices || []).map((opt) => html`<option value=${opt}>${opt}</option>`)}
         </select>`
       : html`<input type="text" id=${id} name=${param.name} required=${param.required} defaultValue=${param.default} />`;
   return html`<div class="dispatch-field">${label}${control}</div>`;

@@ -38,7 +38,7 @@ async def stocked() -> support.FakeLink:
 
 async def open_form(app, pilot, link) -> EnqueueForm:
     screen = await dp.open_dispatch(app, pilot, link)
-    await support.until(lambda: dp.item_list(screen).option_count == 5)
+    await support.until(lambda: dp.item_list(screen).option_count == 4)
     await pilot.press("n")
     await support.until(lambda: isinstance(app.screen, EnqueueForm))
     await settle.until(lambda: app.focused is not None and app.focused.id == "enqueue-0", "the form focusing its first field")
@@ -59,12 +59,12 @@ def labels(form: EnqueueForm) -> list[str]:
     return [at.flatten(widget.content) for widget in form.query(".enqueue-label").results(Static)]
 
 
-def test_the_form_has_one_field_per_param_with_its_label_default_and_star():
+def test_the_form_has_one_field_per_param_with_its_name_default_and_star():
     async def scenario() -> None:
         link = await stocked()
         async with dp.booted(link) as (app, pilot):
             form = await open_form(app, pilot, link)
-            assert labels(form) == ["Plan path *", "Agent CLI", "note", "mode"]
+            assert labels(form) == ["plan_path *", "cli", "note", "mode"]
             plan, note = form.query_one("#enqueue-0", Input), form.query_one("#enqueue-2", Input)
             assert (plan.value, note.value) == ("", "nightly")
             cli, mode = form.query_one("#enqueue-1", Select), form.query_one("#enqueue-3", Select)
@@ -86,7 +86,7 @@ def test_ctrl_s_with_a_required_field_empty_names_the_field_and_posts_nothing():
             form = await open_form(app, pilot, link)
             await pilot.press("ctrl+s")
             await support.until(lambda: dp.toasts(app))
-            assert dp.toasts(app) == ["Plan path is required."]
+            assert dp.toasts(app) == ["plan_path is required."]
             assert link.post_log == []
             assert app.screen is form
             assert app.focused is form.query_one("#enqueue-0")
@@ -172,7 +172,7 @@ def test_a_404_keeps_the_form_open_and_toasts_the_error_groom_sent():
             form.query_one("#enqueue-0", Input).value = "docs/x.md"
             await pilot.press("ctrl+s")
             await support.until(lambda: dp.toasts(app))
-            assert dp.toasts(app) == ["groom did not accept the item: POST /x: HTTP 404: no such queue: no-such"]
+            assert dp.toasts(app) == ["groom did not accept the item: POST /x: HTTP 404: no such workflow: no-such"]
             await support.until(lambda: link.gets.count(dp.QUEUES) > before)
             assert app.screen is form
             assert form.query_one("#enqueue-0", Input).value == "docs/x.md"
@@ -192,7 +192,7 @@ def test_an_ok_false_reply_keeps_the_form_open_with_groom_s_reason():
             form.query_one("#enqueue-0", Input).value = "docs/x.md"
             await pilot.press("ctrl+s")
             await support.until(lambda: dp.toasts(app))
-            assert dp.toasts(app) == ["groom did not accept the item: no such queue: no-such"]
+            assert dp.toasts(app) == ["groom did not accept the item: no such workflow: no-such"]
             assert app.screen is form
 
     dp.run(scenario)
@@ -236,9 +236,9 @@ def test_no_or_escape_on_the_enqueue_confirm_posts_nothing(key):
     dp.run(scenario)
 
 
-def test_n_with_no_queue_selected_does_nothing(tmp_path):
+def test_n_with_no_queue_selected_does_nothing(tmp_path, monkeypatch):
     async def scenario() -> None:
-        dp.write_config(tmp_path, {})
+        dp.install(tmp_path, monkeypatch, [])
         link = await stocked()
         async with dp.booted(link) as (app, pilot):
             link.push(support.state_frame())
@@ -253,13 +253,14 @@ def test_n_with_no_queue_selected_does_nothing(tmp_path):
     dp.run(scenario)
 
 
-def test_a_hostile_label_default_and_option_reach_the_form_without_control_bytes(tmp_path):
+def test_a_hostile_default_and_option_reach_the_form_without_control_bytes(tmp_path, monkeypatch):
     async def scenario() -> None:
         hostile = dp.HOSTILE
-        dp.write_config(tmp_path, {"plans": dict(command="workhorse-plan-runner", params=[
-            dict(name="plan", label=hostile, required=True, default=hostile),
-            dict(name="cli", label=hostile, type="select", options=[hostile, "codex"], default=hostile),
-        ])})
+        dp.install(tmp_path, monkeypatch, [dp.cat.entry(
+            "plans",
+            dp.cat.param("plan", required=True, default=hostile),
+            dp.cat.param("cli", "select", choices=[hostile, "codex"], default=hostile),
+        )])
         link = support.FakeLink()
         await dp.serve(link)
         link.post_replies[dp.items_path("plans")] = accepted()

@@ -8,6 +8,7 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
+from _catalog_support import plans_installed
 from _page_settle import flush
 from test_a11y_dynamic import (
     _DISPATCH_CONFIG,
@@ -21,7 +22,7 @@ from test_a11y_dynamic import (
 def _enqueue(live, queue: str, plan: str) -> dict:
     request = urllib.request.Request(
         live.url() + f"/api/dispatch/{queue}/items",
-        data=json.dumps({"params": {"plan": plan}}).encode(),
+        data=json.dumps({"params": {"plan": plan}, "launch_dir": live.tmp.name}).encode(),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
@@ -38,7 +39,7 @@ def test_the_dispatch_pane_makes_no_poll_and_shows_a_new_run_on_the_revision_pus
     assert live is not None, _UNAVAILABLE
     config = Path(live.tmp.name) / "dispatch-follow.toml"
     config.write_text(_DISPATCH_CONFIG)
-    with patch.dict(os.environ, {"STABLEMATE_CONFIG": str(config)}):
+    with patch.dict(os.environ, {"STABLEMATE_CONFIG": str(config)}), plans_installed():
         page = _open(live)
         item_id = ""
         try:

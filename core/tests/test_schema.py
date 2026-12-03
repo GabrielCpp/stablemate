@@ -55,17 +55,7 @@ cli = "claude"
 deny = ["merge"]
 
 [groom.dispatch.runner]
-command = "workhorse-loop-runner"
 concurrency = 2
-worktree = false
-[[groom.dispatch.runner.params]]
-name = "story"
-label = "Story"
-type = "select"
-required = true
-default = "a"
-options = ["a", "b"]
-template = "--story {value}"
 
 [user_library.claude]
 packs = ["general"]
@@ -180,8 +170,7 @@ def test_a_full_file_loads_into_typed_attributes(cfg_file):
     home = cfgmod.load_home_config()
 
     assert home.groom and home.groom.attend and home.groom.attend.mode == "session"
-    assert home.groom.dispatch["runner"].worktree is False
-    assert home.groom.dispatch["runner"].params[0].options == ["a", "b"]
+    assert home.groom.dispatch["runner"].concurrency == 2
     assert home.user_library and home.user_library.claude and home.user_library.claude.exclude
     assert home.user_library.template == {"anything": "goes"}
     assert home.saddlebag and home.saddlebag.backend == "keyring"
@@ -243,7 +232,7 @@ def test_a_newer_schema_with_unknown_keys_still_loads(cfg_file, caplog):
 
 def test_a_bad_type_raises_naming_the_key_path(cfg_file):
     """A fresh load that accepts a wrong shape would let the mistake surface as a misbehaving run."""
-    cfg_file.write_text('config_version = 2\n[groom.dispatch.runner]\ncommand = "x"\nconcurrency = "many"\n')
+    cfg_file.write_text('config_version = 2\n[groom.dispatch.runner]\nconcurrency = "many"\n')
 
     with pytest.raises(cfgmod.ConfigError, match=r"groom\.dispatch\.runner\.concurrency"):
         cfgmod.load_home_config()

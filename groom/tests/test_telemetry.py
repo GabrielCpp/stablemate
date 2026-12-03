@@ -1743,7 +1743,7 @@ def test_live_status_row_shape_is_the_cli_json_contract():
         assert list(row) == [
             "run_id", "workflow", "run_dir", "node", "node_elapsed_s",
             "turn_active", "turn_elapsed_s", "turn_idle_s",
-            "wait_kind", "wait_elapsed_s", "gas", "last_beat_ts", "pid", "status",
+            "wait_kind", "wait_elapsed_s", "gas", "last_beat_ts", "pid", "status", "question",
         ]
         assert row["gas"] == 37.0
         assert row["last_beat_ts"] == 2000.0

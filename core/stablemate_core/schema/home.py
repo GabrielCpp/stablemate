@@ -166,69 +166,13 @@ class AttendTable(Section):
         return [str(entry) for entry in value] if isinstance(value, list) else value
 
 
-class DispatchParam(Section):
-    """One field of a queue's enqueue-time form."""
-
-    name: str = setting(
-        "",
-        description="The parameter's name, passed to the workflow command. A parameter without one is ignored.",
-        examples=["story"],
-    )
-    label: str = setting(
-        "",
-        description="The label the dashboard form shows.",
-        examples=["Story id"],
-        default_text="the name",
-    )
-    type: str = setting(
-        "string",
-        description="The form control, lowercased.",
-        examples=["string", "select"],
-    )
-    required: bool = setting(
-        False,
-        description="Whether the form refuses an empty value.",
-        examples=[True],
-    )
-    default: str = setting(
-        "",
-        description="The value the form starts with.",
-        examples=["main"],
-    )
-    options: list[str] = setting(
-        factory=list,
-        description="The choices of a `select` control.",
-        examples=[["main", "develop"]],
-    )
-    template: str = setting(
-        "",
-        description="A template that turns the entered value into the argument the command receives.",
-        examples=["--story {value}"],
-    )
-
-
 class DispatchQueue(Section):
-    """One queue of workflow runs the dashboard launches."""
+    """How many runs of one installed workflow groom starts at once."""
 
-    command: str = setting(
-        "",
-        description="The workflow command a queued item launches. A queue without one is ignored.",
-        examples=["workhorse-loop-runner"],
-    )
     concurrency: int = setting(
         1,
         description="How many items of this queue may run at once. A value below 1 counts as 1.",
         examples=[2],
-    )
-    worktree: bool = setting(
-        True,
-        description="Whether queued items cut a fresh git worktree (`--worktree`) instead of running in the invoking checkout.",
-        examples=[False],
-    )
-    params: list[DispatchParam] = setting(
-        factory=list,
-        description="The fields the dashboard's enqueue form offers.",
-        examples=[[{"name": "story", "label": "Story id", "required": True}]],
     )
 
 
@@ -243,9 +187,9 @@ class GroomTable(Section):
     )
     dispatch: dict[str, DispatchQueue] = setting(
         factory=dict,
-        description="The dispatch queues, keyed by queue name.",
+        description="The dispatch queues, keyed by installed workflow name.",
         examples=[
-            {"loop-runner": {"command": "workhorse-loop-runner", "concurrency": 2}}
+            {"coder": {"concurrency": 2}}
         ],
     )
 

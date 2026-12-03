@@ -6,7 +6,6 @@ from .base import FreeSection, Section, StrayKey, setting, stray_keys
 from .home import (
     AttendTable,
     CliBackend,
-    DispatchParam,
     DispatchQueue,
     GroomTable,
     HomeConfig,
@@ -67,7 +66,6 @@ __all__ = [
     "BUILTIN_DEFAULT_CLI",
     "AttendTable",
     "CliBackend",
-    "DispatchParam",
     "DispatchQueue",
     "Exclusion",
     "GroomTable",

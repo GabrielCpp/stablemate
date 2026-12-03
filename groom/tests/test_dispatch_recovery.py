@@ -8,22 +8,13 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import _catalog_support as cat
 import pytest
 from workhorse.runner.process import ProcessSupervisor
 
 from groom import dispatch, dispatch_ledger, store
 
 WAIT_S = 3.0
-
-
-def _write_config(tmp_path: Path, queues: dict[str, dict[str, Any]]) -> None:
-    lines: list[str] = []
-    for name, opts in queues.items():
-        lines.append(f"[groom.dispatch.{name}]")
-        lines.append(f'command = "{opts["command"]}"')
-        if "concurrency" in opts:
-            lines.append(f"concurrency = {opts['concurrency']}")
-    (tmp_path / "config.toml").write_text("\n".join(lines) + "\n")
 
 
 def _write_worker_script(tmp_path: Path) -> Path:
@@ -51,10 +42,10 @@ def _write_worker_script(tmp_path: Path) -> Path:
 def isolated_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Path]]:
     monkeypatch.setattr(dispatch, "ProcessSupervisor", ProcessSupervisor)
 
-    def _configure(**queues: dict[str, Any]) -> Path:
+    def _configure(**caps: int) -> Path:
         monkeypatch.setenv("GROOM_DB", str(tmp_path / "groom.db"))
         monkeypatch.setenv("STABLEMATE_CONFIG", str(tmp_path / "config.toml"))
-        _write_config(tmp_path, queues)
+        cat.write_concurrency(tmp_path, **caps)
         store.reset()
         dispatch.reset()
         return tmp_path
@@ -84,7 +75,7 @@ def _row(item_id: str) -> dict[str, Any]:
 
 def _spawn_before_restart(item_id: str, queue: str, command: str, params: dict[str, Any]) -> subprocess.Popen[str]:
     dispatch_ledger.dispatch_enqueue(item_id, queue=queue, command=command, params=params)
-    proc = dispatch._launch(item_id, command, params)
+    proc = dispatch._launch(item_id, command, "default", str(Path.cwd()), params)
     dispatch_ledger.dispatch_start(item_id, run_id=item_id, pid=proc.pid)
     return proc
 
@@ -93,7 +84,7 @@ def test_alive_orphan_exiting_zero_after_restart_marks_done_and_drains_next_item
     isolated_dispatch: Callable[..., Path],
 ) -> None:
     worker = _write_worker_script(isolated_dispatch())
-    tmp_path = isolated_dispatch(q=dict(command=str(worker), concurrency=1))
+    tmp_path = isolated_dispatch(q=1)
     gate = tmp_path / "release-first"
     second_stamp = tmp_path / "second-ran"
 
@@ -119,7 +110,7 @@ def test_alive_orphan_exiting_nonzero_after_restart_marks_failed_and_drains_next
     isolated_dispatch: Callable[..., Path],
 ) -> None:
     worker = _write_worker_script(isolated_dispatch())
-    tmp_path = isolated_dispatch(q=dict(command=str(worker), concurrency=1))
+    tmp_path = isolated_dispatch(q=1)
     gate = tmp_path / "release-failing"
     second_stamp = tmp_path / "second-after-fail"
 
@@ -143,12 +134,12 @@ def test_orphan_that_finished_while_groom_was_down_preserves_exit_and_drains_pen
     isolated_dispatch: Callable[..., Path],
 ) -> None:
     worker = _write_worker_script(isolated_dispatch())
-    tmp_path = isolated_dispatch(q=dict(command=str(worker), concurrency=1))
+    tmp_path = isolated_dispatch(q=1)
     gate = tmp_path / "finish-while-down"
     second_stamp = tmp_path / "second-after-down"
 
     dispatch_ledger.dispatch_enqueue("first", queue="q", command=str(worker), params={"gate": str(gate), "code": 0})
-    proc = dispatch._launch("first", str(worker), {"gate": str(gate), "code": 0})
+    proc = dispatch._launch("first", str(worker), "default", str(tmp_path), {"gate": str(gate), "code": 0})
     dispatch_ledger.dispatch_start("first", run_id="first", pid=proc.pid)
     dispatch_ledger.dispatch_enqueue("second", queue="q", command=str(worker), params={"stamp": str(second_stamp), "code": 0})
 
@@ -168,7 +159,7 @@ def test_boot_recovery_drains_pending_items_left_behind_with_no_running_orphan(
     isolated_dispatch: Callable[..., Path],
 ) -> None:
     worker = _write_worker_script(isolated_dispatch())
-    tmp_path = isolated_dispatch(q=dict(command=str(worker), concurrency=1))
+    tmp_path = isolated_dispatch(q=1)
     stamp = tmp_path / "stranded-pending"
 
     dispatch_ledger.dispatch_enqueue(
@@ -185,10 +176,10 @@ def test_boot_recovery_drains_pending_items_left_behind_with_no_running_orphan(
     assert stamp.read_text() == "stranded"
 
 
-def test_stop_on_unseeded_orphan_does_not_inflate_queue_concurrency(
+def test_stop_of_a_reattached_orphan_leaves_its_row_to_the_watcher(
     isolated_dispatch: Callable[..., Path],
 ) -> None:
-    isolated_dispatch(q=dict(command="workhorse-loop-runner", concurrency=1))
+    isolated_dispatch(q=1)
     sleeper = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)"],
         start_new_session=True,
@@ -199,11 +190,11 @@ def test_stop_on_unseeded_orphan_does_not_inflate_queue_concurrency(
 
         store.reset()
         dispatch.reset()
-        assert dispatch.stop("orphan") is True
+        assert dispatch.recover_orphans() == 0
+        assert dispatch.stop("orphan", "q") is True
         assert sleeper.wait(timeout=WAIT_S) != 0
-
-        assert dispatch._slot("q", 1).acquire(blocking=False) is True
-        assert dispatch._slot("q", 1).acquire(blocking=False) is False
+        _await(lambda: _row("orphan")["status"] != dispatch_ledger.DISPATCH_RUNNING, "the orphan watcher to record the exit")
+        assert _row("orphan")["status"] == dispatch_ledger.DISPATCH_FAILED
     finally:
         if sleeper.poll() is None:
             sleeper.kill()

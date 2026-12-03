@@ -34,7 +34,7 @@ async def stocked() -> support.FakeLink:
 
 async def open_on(app, pilot, link, item_id: str):
     screen = await dp.open_dispatch(app, pilot, link)
-    await support.until(lambda: dp.item_list(screen).option_count == 5)
+    await support.until(lambda: dp.item_list(screen).option_count == 4)
     dp.item_list(screen).highlighted = dp.ids(dp.item_list(screen)).index(item_id)
     await support.until(lambda: item_id in dp.detail(screen))
     return screen
@@ -172,7 +172,7 @@ def test_a_stop_or_cancel_groom_does_not_answer_toasts_the_reason():
 
 @pytest.mark.parametrize(
     ("item_id", "key"),
-    [("p-run", "c"), ("p-pend", "x"), ("p-done", "c"), ("p-done", "x"), ("p-fail", "x"), ("p-gone", "c")],
+    [("p-run", "c"), ("p-pend", "x"), ("p-done", "c"), ("p-done", "x"), ("p-fail", "x")],
 )
 def test_keys_that_do_not_fit_the_highlighted_item_do_nothing(item_id, key):
     async def scenario() -> None:
@@ -207,10 +207,10 @@ def test_the_footer_offers_cancel_only_on_pending_and_stop_only_on_running():
     dp.run(scenario)
 
 
-def test_hostile_queue_command_item_and_params_reach_the_widgets_without_control_bytes(tmp_path):
+def test_hostile_queue_command_item_and_params_reach_the_widgets_without_control_bytes(tmp_path, monkeypatch):
     async def scenario() -> None:
         hostile = dp.HOSTILE
-        dp.write_config(tmp_path, {hostile: dict(command=hostile, concurrency=1)})
+        dp.install(tmp_path, monkeypatch, [dp.cat.entry(hostile, command=hostile)], {hostile: 1})
         dp.put(hostile, hostile, "running", params={hostile: hostile, "n": [hostile]}, run_id=hostile)
         link = support.FakeLink()
         await dp.serve(link)

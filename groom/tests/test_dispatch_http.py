@@ -1,0 +1,117 @@
+"""The dispatch routes over HTTP: queue status, enqueue refusals, item states."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import _catalog_support as cat
+import pytest
+from litestar.testing import TestClient
+from unittest.mock import patch
+
+from groom import app as groom_app
+from groom import discovery, dispatch, state
+from _dispatch_queue_support import Configure, FakeProc, enqueue_one, launching, wait_for
+
+
+def _client() -> TestClient:
+    with patch.object(discovery, "scan", return_value=[]), \
+         patch.object(discovery, "present_container_ids", return_value=None):
+        client = TestClient(app=groom_app.create_app())
+        client.__enter__()
+    return client
+
+
+def _reset_fleet() -> None:
+    state.WORKFLOWS.clear()
+    state.RUNS.clear()
+    state.SCANNING = False
+
+
+def test_get_queues_reports_concurrency_and_occupancy_under_load(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    """The one endpoint the dashboard pane and `groom dispatch queues` both read."""
+    dispatching("q", q=2)
+    procs = [FakeProc(pid=os.getpid()) for _ in range(3)]
+    calls = launching(monkeypatch, procs)
+    for _ in range(3):
+        enqueue_one("q", tmp_path)
+    wait_for(lambda: len(calls) == 2, "two items to launch at the configured cap")
+
+    _reset_fleet()
+    client = _client()
+    try:
+        resp = client.get("/api/dispatch/queues")
+        assert resp.status_code == 200
+        rows = {row["name"]: row for row in resp.json()["queues"]}
+        assert rows["q"]["concurrency"] == 2
+        assert rows["q"]["running"] == 2
+        assert rows["q"]["pending"] == 1
+        assert rows["q"]["command"] == "workhorse-q"
+        assert rows["q"]["flow"] == "default"
+    finally:
+        client.__exit__(None, None, None)
+        for proc in procs:
+            proc.done.set()
+
+
+def test_queue_status_exposes_the_catalog_params(dispatching: Configure, monkeypatch: pytest.MonkeyPatch):
+    """The dashboard's enqueue form renders straight off this: no hardcoded fields."""
+    dispatching()
+    cat.install(
+        monkeypatch,
+        cat.entry(
+            "q",
+            cat.param("plan", required=True),
+            cat.param("mode", "select", choices=["fast", "slow"], default="fast"),
+            flow="catch_up",
+        ),
+    )
+    row = next(r for r in dispatch.queue_status() if r["name"] == "q")
+    params = {p["name"]: p for p in row["params"]}
+    assert row["flow"] == "catch_up"
+    assert params["plan"]["required"] is True
+    assert params["mode"]["type"] == "select"
+    assert params["mode"]["choices"] == ["fast", "slow"]
+    assert params["mode"]["default"] == "fast"
+
+
+def test_the_enqueue_route_refuses_by_name_and_answers_with_the_run_id(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching("q")
+    holder = FakeProc(pid=os.getpid())
+    launching(monkeypatch, [holder])
+    _reset_fleet()
+    client = _client()
+    try:
+        unknown = client.post("/api/dispatch/nope/items", json={"params": {}, "launch_dir": str(tmp_path)})
+        assert unknown.status_code == 404
+        assert unknown.json() == {"ok": False, "error": "no such workflow: nope"}
+
+        refused = client.post(
+            "/api/dispatch/q/items", json={"params": {"colour": "x"}, "launch_dir": str(tmp_path)}
+        )
+        assert refused.status_code == 422
+        assert refused.json()["error"] == "unknown param: colour"
+        assert refused.json()["unknown"] == ["colour"]
+        assert refused.json()["missing"] == []
+
+        accepted = client.post(
+            "/api/dispatch/q/items", json={"params": {"plan": "p"}, "launch_dir": str(tmp_path)}
+        )
+        assert accepted.status_code == 201
+        body = accepted.json()
+        assert body["ok"] is True
+        assert body["run_id"] == body["item"]["item_id"]
+
+        listed = client.get("/api/dispatch/q/items").json()["items"]
+        assert [(row["item_id"], row["state"]) for row in listed] == [(body["run_id"], "running")]
+
+        wrong = client.delete(f"/api/dispatch/other/items/{body['run_id']}")
+        assert wrong.status_code == 404
+        assert body["run_id"] in wrong.json()["error"]
+    finally:
+        client.__exit__(None, None, None)
+        holder.done.set()

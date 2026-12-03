@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import _attend_support as at
+import _catalog_support as cat
 import _trail_support as tr
 import _tui_support as support
 import pytest
@@ -21,17 +21,16 @@ HOSTILE = at.HOSTILE
 CONTROLS = at.CONTROLS
 T0 = at.T0
 
-PLANS = dict(
+PLANS = cat.entry(
+    "plans",
+    cat.param("plan_path", required=True),
+    cat.param("cli", "select", choices=["claude", "codex"], default="claude"),
+    cat.param("note", default="nightly"),
+    cat.param("mode", "select", choices=["fast", "slow"]),
     command="workhorse-plan-runner",
-    concurrency=2,
-    params=[
-        dict(name="plan_path", label="Plan path", type="string", required=True),
-        dict(name="cli", label="Agent CLI", type="select", options=["claude", "codex"], default="claude"),
-        dict(name="note", type="string", default="nightly"),
-        dict(name="mode", type="select", options=["fast", "slow"]),
-    ],
 )
-REVIEWS = dict(command="workhorse-review-runner", concurrency=1)
+REVIEWS = cat.entry("reviews", command="workhorse-review-runner")
+CAPS = {"plans": 2, "reviews": 1}
 
 
 def posted(link: support.FakeLink, index: int) -> dict[str, Any]:
@@ -48,24 +47,20 @@ def item_path(queue: str, item_id: str) -> str:
     return route(items_path(queue), item_id)
 
 
-def write_config(tmp_path: Path, queues: dict[str, dict[str, Any]]) -> None:
-    lines: list[str] = []
-    for name, opts in queues.items():
-        lines.append(f"[groom.dispatch.{json.dumps(name)}]")
-        lines.append(f"command = {json.dumps(opts['command'])}")
-        lines.append(f"concurrency = {opts.get('concurrency', 1)}")
-        for param in opts.get("params", []):
-            lines.append(f"[[groom.dispatch.{json.dumps(name)}.params]]")
-            for key, value in param.items():
-                lines.append(f"{key} = {json.dumps(value)}")
-    (tmp_path / "config.toml").write_text("\n".join(lines) + "\n")
+def install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entries: list[Any], caps: dict[str, int] | None = None
+) -> None:
+    cat.write_concurrency(tmp_path, **(CAPS if caps is None else caps))
+    cat.install(monkeypatch, *entries)
+    dispatch.reset()
 
 
-def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, queues: dict[str, dict[str, Any]] | None = None) -> None:
+def isolate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entries: list[Any] | None = None, caps: dict[str, int] | None = None
+) -> None:
     at.isolate(tmp_path, monkeypatch)
     monkeypatch.setenv("HOME", str(tmp_path))
-    write_config(tmp_path, {"plans": PLANS, "reviews": REVIEWS} if queues is None else queues)
-    dispatch.reset()
+    install(tmp_path, monkeypatch, [PLANS, REVIEWS] if entries is None else entries, caps)
 
 
 def release() -> None:
@@ -87,9 +82,7 @@ def put(
     dispatch_ledger.dispatch_enqueue(
         item_id, queue=queue, command=f"workhorse-{queue}-runner", params=params or {}, enqueued_at=at_
     )
-    if status == "cancelled":
-        dispatch_ledger.dispatch_cancel_pending(item_id)
-    elif status != "pending":
+    if status != "pending":
         dispatch_ledger.dispatch_start(item_id, run_id=run_id, pid=pid, started_at=at_ + 5)
     if status in ("done", "failed"):
         dispatch_ledger.dispatch_finish(item_id, status=status, exit_code=exit_code, ended_at=at_ + 60)
@@ -100,7 +93,6 @@ def stock_items() -> None:
     put("p-done", status="done", at_=T0 + 10, exit_code=0, params={"plan_path": "docs/a.md", "cli": "codex"}, run_id="run-a")
     put("p-run", status="running", at_=T0 + 20, params={"plan_path": "docs/b.md"}, run_id="run-b")
     put("p-pend", status="pending", at_=T0 + 30, params={"plan_path": "docs/c.md"})
-    put("p-gone", status="cancelled", at_=T0 + 40)
     put("r-run", "reviews", "running", at_=T0 + 50, pid=777)
 
 

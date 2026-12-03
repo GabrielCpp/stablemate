@@ -69,9 +69,9 @@ def test_the_screen_says_loading_until_the_queues_answer():
     dp.run(scenario)
 
 
-def test_no_configured_queue_says_how_to_add_one(tmp_path):
+def test_no_configured_queue_says_how_to_add_one(tmp_path, monkeypatch):
     async def scenario() -> None:
-        dp.write_config(tmp_path, {})
+        dp.install(tmp_path, monkeypatch, [])
         link = await stocked()
         async with dp.booted(link) as (app, pilot):
             link.push(support.state_frame())
@@ -105,11 +105,11 @@ def test_the_first_queue_is_selected_and_its_items_list_newest_first():
         link = await stocked()
         async with dp.booted(link) as (app, pilot):
             screen = await dp.open_dispatch(app, pilot, link)
-            await support.until(lambda: dp.item_list(screen).option_count == 5)
+            await support.until(lambda: dp.item_list(screen).option_count == 4)
             assert dp.highlighted(dp.queue_list(screen)) == "plans"
-            assert dp.ids(dp.item_list(screen)) == ["p-gone", "p-pend", "p-run", "p-done", "p-fail"]
+            assert dp.ids(dp.item_list(screen)) == ["p-pend", "p-run", "p-done", "p-fail"]
             assert at.prompts(dp.item_list(screen)) == [
-                "cancelled  p-gone", "pending  p-pend", "running  p-run", "done  p-done  exit 0",
+                "pending  p-pend", "running  p-run", "done  p-done  exit 0",
                 "failed  p-fail  exit 2",
             ]
             assert dp.items_path("plans") in link.gets
@@ -139,7 +139,7 @@ def test_moving_to_another_queue_loads_its_items():
         link = await stocked()
         async with dp.booted(link) as (app, pilot):
             screen = await dp.open_dispatch(app, pilot, link)
-            await support.until(lambda: dp.item_list(screen).option_count == 5)
+            await support.until(lambda: dp.item_list(screen).option_count == 4)
             dp.queue_list(screen).focus()
             await pilot.press("j")
             await support.until(lambda: dp.ids(dp.item_list(screen)) == ["r-run"])
@@ -171,8 +171,8 @@ def test_the_detail_shows_the_loaded_row_with_its_fields():
         link = await stocked()
         async with dp.booted(link) as (app, pilot):
             screen = await dp.open_dispatch(app, pilot, link)
-            await support.until(lambda: dp.item_list(screen).option_count == 5)
-            dp.item_list(screen).highlighted = 3
+            await support.until(lambda: dp.item_list(screen).option_count == 4)
+            dp.item_list(screen).highlighted = 2
             await support.until(lambda: "p-done" in dp.detail(screen))
             gets = len(link.gets)
             assert dp.detail(screen).splitlines() == [
@@ -188,7 +188,7 @@ def test_the_detail_shows_the_loaded_row_with_its_fields():
                 '    "cli": "codex"',
                 "  }",
             ]
-            dp.item_list(screen).highlighted = 1
+            dp.item_list(screen).highlighted = 0
             await support.until(lambda: "p-pend" in dp.detail(screen))
             assert "pid       —" in dp.detail(screen)
             assert "exit code —" in dp.detail(screen)
@@ -202,8 +202,8 @@ def test_the_detail_says_so_when_the_item_left_the_queue():
         link = await stocked()
         async with dp.booted(link) as (app, pilot):
             screen = await dp.open_dispatch(app, pilot, link)
-            await support.until(lambda: dp.item_list(screen).option_count == 5)
-            dp.item_list(screen).highlighted = 2
+            await support.until(lambda: dp.item_list(screen).option_count == 4)
+            dp.item_list(screen).highlighted = 1
             await support.until(lambda: "p-run" in dp.detail(screen))
             link.get_replies[dp.items_path("plans")] = {"items": []}
             screen.reload()

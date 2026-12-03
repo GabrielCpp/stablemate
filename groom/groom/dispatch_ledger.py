@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS dispatch_items (
     item_id       TEXT PRIMARY KEY,
     queue         TEXT NOT NULL DEFAULT '',
     command       TEXT NOT NULL DEFAULT '',
+    flow          TEXT NOT NULL DEFAULT '',
+    launch_dir    TEXT NOT NULL DEFAULT '',
     params        TEXT NOT NULL DEFAULT '',
     status        TEXT NOT NULL DEFAULT 'pending',
     run_id        TEXT NOT NULL DEFAULT '',
@@ -28,13 +30,17 @@ CREATE INDEX IF NOT EXISTS dispatch_queue_status ON dispatch_items(queue, status
 CREATE INDEX IF NOT EXISTS dispatch_recent ON dispatch_items(enqueued_at DESC);
 """
 
-register_table("dispatch_items", _DISPATCH_DDL)
+_DISPATCH_ADDED = (
+    ("flow", "TEXT NOT NULL DEFAULT ''"),
+    ("launch_dir", "TEXT NOT NULL DEFAULT ''"),
+)
+
+register_table("dispatch_items", _DISPATCH_DDL, _DISPATCH_ADDED)
 
 DISPATCH_PENDING = "pending"
 DISPATCH_RUNNING = "running"
 DISPATCH_DONE = "done"
 DISPATCH_FAILED = "failed"
-DISPATCH_CANCELLED = "cancelled"
 
 
 def _dispatch_row(row: sqlite3.Row) -> dict[str, Any]:
@@ -54,19 +60,23 @@ def dispatch_enqueue(
     *,
     queue: str,
     command: str,
+    flow: str = "",
+    launch_dir: str = "",
     params: dict[str, Any] | None = None,
     enqueued_at: float | None = None,
 ) -> None:
     """Record a new item as ``pending``."""
     with STORE.writing() as conn:
         conn.execute(
-            "INSERT OR REPLACE INTO dispatch_items (item_id, queue, command, params,"
-            " status, run_id, pid, exit_code, enqueued_at, started_at, ended_at)"
-            " VALUES (?, ?, ?, ?, ?, '', NULL, NULL, ?, NULL, NULL)",
+            "INSERT OR REPLACE INTO dispatch_items (item_id, queue, command, flow, launch_dir,"
+            " params, status, run_id, pid, exit_code, enqueued_at, started_at, ended_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, '', NULL, NULL, ?, NULL, NULL)",
             (
                 item_id,
                 queue,
                 command,
+                flow,
+                launch_dir,
                 json.dumps(params or {}),
                 DISPATCH_PENDING,
                 float(enqueued_at if enqueued_at is not None else time.time()),
@@ -105,7 +115,7 @@ def dispatch_finish(
     exit_code: int | None = None,
     ended_at: float | None = None,
 ) -> bool:
-    """Flip a row to a terminal state (`done` / `failed` / `cancelled`) — but only if it is not terminal already."""
+    """Flip a row to a terminal state (`done` / `failed`) — but only if it is not terminal already."""
     with STORE.writing() as conn:
         cursor = conn.execute(
             "UPDATE dispatch_items SET status = ?, exit_code = ?, ended_at = ?"
@@ -124,12 +134,11 @@ def dispatch_finish(
 
 @resilient
 def dispatch_cancel_pending(item_id: str) -> bool:
-    """Cancel a still-`pending` item without ever spawning a process."""
+    """Delete a still-`pending` item before it ever spawns a process."""
     with STORE.writing() as conn:
         cursor = conn.execute(
-            "UPDATE dispatch_items SET status = ?, ended_at = ?"
-            " WHERE item_id = ? AND status = ?",
-            (DISPATCH_CANCELLED, time.time(), item_id, DISPATCH_PENDING),
+            "DELETE FROM dispatch_items WHERE item_id = ? AND status = ?",
+            (item_id, DISPATCH_PENDING),
         )
         return cursor.rowcount > 0
 
@@ -162,6 +171,15 @@ def dispatch_pending_for_queue(queue: str) -> list[dict[str, Any]]:
         (queue, DISPATCH_PENDING),
     )
     return [_dispatch_row(row) for row in rows]
+
+
+@reading
+def dispatch_pending_queues() -> list[str]:
+    """Every queue that holds a `pending` item."""
+    rows = read_connection().execute(
+        "SELECT DISTINCT queue FROM dispatch_items WHERE status = ?", (DISPATCH_PENDING,)
+    )
+    return [str(row["queue"]) for row in rows]
 
 
 @reading

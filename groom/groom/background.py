@@ -56,6 +56,7 @@ async def _rules_loop() -> None:
             now = time.time()
             await alerting._dispatch_alerts(alerts.check_time_rules(now))
             state.evict_runs(alerts.stale_run_ids(now))
+            await asyncio.to_thread(dispatch.drain_all)
             live.mark_fleet()
             if time.monotonic() - last_harvest >= HARVEST_EVERY_S:
                 await asyncio.to_thread(turns.harvest)

@@ -1,4 +1,4 @@
-"""groom's dispatch queues: config-declared lanes, capped at their own concurrency."""
+"""groom's dispatch queues: one per installed workflow, started at its own concurrency."""
 from __future__ import annotations
 
 import json
@@ -7,141 +7,93 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
+import _catalog_support as cat
 import pytest
-from litestar.testing import TestClient
+from _dispatch_queue_support import (
+    WAIT_S,
+    Configure,
+    FakeProc,
+    enqueue_one,
+    launching,
+    sleeper,
+    status_of,
+    wait_for,
+)
 
-from groom import app as groom_app
-from groom import discovery, dispatch, dispatch_ledger, state, store
-
-WAIT_S = 30.0
-FAKE_PROC_LIFETIME_S = 120.0
-
-
-_FAKES: list[_FakeProc] = []
-
-
-class _FakeProc:
-    """A process that ends when the test says so, and never before."""
-
-    def __init__(self, pid: int = 4242, code: int = 0) -> None:
-        self.pid = pid
-        self.code = code
-        self.done = threading.Event()
-        _FAKES.append(self)
-
-    def wait(self) -> int:
-        self.done.wait(FAKE_PROC_LIFETIME_S)
-        return self.code
+from groom import dispatch, dispatch_ledger, state
+from groom.models import RunTelemetry
 
 
-def _write_config(tmp_path: Path, queues: dict[str, dict[str, Any]]) -> None:
-    lines: list[str] = []
-    for name, opts in queues.items():
-        lines.append(f"[groom.dispatch.{name}]")
-        lines.append(f'command = "{opts["command"]}"')
-        if "concurrency" in opts:
-            lines.append(f"concurrency = {opts['concurrency']}")
-        for param in opts.get("params", []):
-            lines.append(f"[[groom.dispatch.{name}.params]]")
-            for key, value in param.items():
-                if isinstance(value, bool):
-                    lines.append(f"{key} = {str(value).lower()}")
-                elif isinstance(value, list):
-                    rendered = ", ".join(f'"{item}"' for item in value)
-                    lines.append(f"{key} = [{rendered}]")
-                else:
-                    lines.append(f'{key} = "{value}"')
-    (tmp_path / "config.toml").write_text("\n".join(lines) + "\n")
-
-
-Configure = Callable[..., None]
-
-
-@pytest.fixture
-def dispatching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Configure]:
-    """A groom whose database and config are this test's own, with no queue slot left over from a previous test's concurrency (see `dispatch.reset`)."""
-
-    def _configure(**queues: dict[str, Any]) -> None:
-        monkeypatch.setenv("GROOM_DB", str(tmp_path / "groom.db"))
-        monkeypatch.setenv("STABLEMATE_CONFIG", str(tmp_path / "config.toml"))
-        _write_config(tmp_path, queues)
-        store.reset()
-        dispatch.reset()
-
-    yield _configure
-    for _ in range(3):
-        for proc in _FAKES:
-            proc.done.set()
-        _FAKES.clear()
-        for thread in threading.enumerate():
-            if thread.name.startswith("dispatch-own-"):
-                thread.join(WAIT_S)
-    store.reset()
-    dispatch.reset()
-
-
-def _await(predicate: Callable[[], bool], what: str) -> None:
-    """Spin until the owning thread has done its work, or say what never happened."""
-    deadline = time.monotonic() + WAIT_S
-    while time.monotonic() < deadline:
-        if predicate():
-            return
-        time.sleep(0.02)
-    raise AssertionError(f"timed out waiting for {what}")
-
-
-def _sleeper() -> subprocess.Popen[bytes]:
-    """A process of its own group, so the whole group can be signalled like a real one."""
-    return subprocess.Popen(
-        [sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True
-    )
-
-
-def _status(item_id: str) -> str:
-    row = dispatch_ledger.dispatch_get(item_id)
-    assert row is not None
-    return row["status"]
-
-
-def test_unknown_queue_raises_rather_than_being_minted(dispatching: Configure):
-    """A queue is declared by config, never created by the first thing enqueued at it."""
+def test_unknown_workflow_raises_rather_than_being_minted(dispatching: Configure, tmp_path: Path):
     dispatching()
-    with pytest.raises(dispatch.UnknownQueue):
-        dispatch.enqueue("no-such-queue")
+    with pytest.raises(dispatch.UnknownWorkflow):
+        enqueue_one("no-such-workflow", tmp_path)
+
+
+def test_enqueue_refuses_an_undeclared_param_by_name_and_queues_nothing(
+    dispatching: Configure, tmp_path: Path
+):
+    dispatching("q")
+    with pytest.raises(dispatch.InvalidParams) as refused:
+        enqueue_one("q", tmp_path, {"plan": "a", "colour": "x"})
+    assert refused.value.unknown == ["colour"]
+    assert "colour" in str(refused.value)
+    assert dispatch_ledger.dispatch_list("q") == []
+
+
+def test_enqueue_refuses_a_missing_required_param_by_name(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching()
+    cat.install(monkeypatch, cat.entry("q", cat.param("epic", required=True), cat.param("note")))
+    with pytest.raises(dispatch.InvalidParams) as refused:
+        enqueue_one("q", tmp_path, {"note": "x"})
+    assert refused.value.missing == ["epic"]
+    assert "epic" in str(refused.value)
+    assert dispatch_ledger.dispatch_list("q") == []
+
+
+def test_enqueue_refuses_a_launch_dir_that_is_not_a_directory(dispatching: Configure, tmp_path: Path):
+    dispatching("q")
+    with pytest.raises(dispatch.InvalidLaunchDir):
+        dispatch.enqueue("q", {}, str(tmp_path / "nowhere"))
+    assert dispatch_ledger.dispatch_list("q") == []
+
+
+def test_enqueue_returns_the_row_with_the_run_id_the_item_id_names(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching("q")
+    launching(monkeypatch, [FakeProc()])
+    item = enqueue_one("q", tmp_path, {"plan": "p.md"})
+    assert item["run_id"] == item["item_id"]
+    assert item["params"] == {"plan": "p.md"}
+    assert item["launch_dir"] == str(tmp_path)
 
 
 def test_a_burst_past_capacity_runs_only_k_and_leaves_the_rest_pending(
-    dispatching: Configure, monkeypatch: pytest.MonkeyPatch,
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    """Five items at a queue capped at two: two `running`, three still `pending`."""
-    dispatching(q=dict(command="workhorse-loop-runner", concurrency=2))
-    procs = [_FakeProc(pid=100 + i) for i in range(5)]
-    calls: list[str] = []
+    """Five items at a workflow capped at two: two `running`, three still `pending`."""
+    dispatching("q", q=2)
+    procs = [FakeProc(pid=100 + i) for i in range(5)]
+    calls = launching(monkeypatch, procs)
+    ids = [enqueue_one("q", tmp_path)["item_id"] for _ in range(5)]
 
-    def _launch(item_id: str, command: str, params: dict[str, Any]) -> _FakeProc:
-        calls.append(item_id)
-        return procs[len(calls) - 1]
-
-    monkeypatch.setattr(dispatch, "_launch", _launch)
-    items = [dispatch.enqueue("q") for _ in range(5)]
-    ids = [item["item_id"] for item in items]
-
-    _await(lambda: len(calls) == 2, "exactly two items to launch")
+    wait_for(lambda: len(calls) == 2, "exactly two items to launch")
     rows = {row["item_id"]: row["status"] for row in dispatch_ledger.dispatch_list("q")}
     running = [i for i in ids if rows[i] == dispatch_ledger.DISPATCH_RUNNING]
     pending = [i for i in ids if rows[i] == dispatch_ledger.DISPATCH_PENDING]
     assert (len(running), len(pending)) == (2, 3)
 
     procs[0].done.set()
-    _await(lambda: len(calls) == 3, "a third item to launch once a slot frees")
+    wait_for(lambda: len(calls) == 3, "a third item to launch once a slot frees")
     for proc in procs[1:]:
         proc.done.set()
-    _await(
+    wait_for(
         lambda: all(
             row["status"] in (dispatch_ledger.DISPATCH_DONE, dispatch_ledger.DISPATCH_FAILED)
             or row["item_id"] == ids[0]
@@ -151,133 +103,244 @@ def test_a_burst_past_capacity_runs_only_k_and_leaves_the_rest_pending(
     )
 
 
-def test_two_queues_with_the_same_command_are_independent(
-    dispatching: Configure, monkeypatch: pytest.MonkeyPatch,
+def test_two_workflows_are_independent(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    """One queue at capacity does not borrow or block on the other's slots."""
-    dispatching(
-        a=dict(command="workhorse-loop-runner", concurrency=1),
-        b=dict(command="workhorse-loop-runner", concurrency=1),
-    )
-    procs = {"a": _FakeProc(pid=1), "b": _FakeProc(pid=2)}
-    launched: list[str] = []
+    """One workflow at capacity does not block the other."""
+    dispatching("a", "b")
+    procs = [FakeProc(pid=1), FakeProc(pid=2)]
+    launched = launching(monkeypatch, procs)
+    item_a = enqueue_one("a", tmp_path)
+    item_b = enqueue_one("b", tmp_path)
 
-    def _launch(item_id: str, command: str, params: dict[str, Any]) -> _FakeProc:
-        queue_name = "a" if len(launched) == 0 else "b"
-        launched.append(item_id)
-        return procs[queue_name]
+    wait_for(lambda: len(launched) == 2, "both workflows to launch independently")
+    assert status_of(item_a["item_id"]) == dispatch_ledger.DISPATCH_RUNNING
+    assert status_of(item_b["item_id"]) == dispatch_ledger.DISPATCH_RUNNING
 
-    monkeypatch.setattr(dispatch, "_launch", _launch)
-    item_a = dispatch.enqueue("a")
-    item_b = dispatch.enqueue("b")
-
-    _await(lambda: len(launched) == 2, "both queues to launch independently")
-    assert _status(item_a["item_id"]) == dispatch_ledger.DISPATCH_RUNNING
-    assert _status(item_b["item_id"]) == dispatch_ledger.DISPATCH_RUNNING
-
-    procs["a"].done.set()
-    procs["b"].done.set()
+    for proc in procs:
+        proc.done.set()
 
 
-def test_cancelling_a_pending_item_never_spawns_it(
-    dispatching: Configure, monkeypatch: pytest.MonkeyPatch,
+def test_concurrency_raised_in_config_starts_the_next_item_without_restart(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    """A queue at capacity: the item behind it is dropped before its turn ever comes."""
-    dispatching(q=dict(command="workhorse-loop-runner", concurrency=1))
-    holder = _FakeProc(pid=1)
-    monkeypatch.setattr(dispatch, "_launch", lambda item_id, command, params: holder)
+    dispatching("q")
+    procs = [FakeProc(pid=1), FakeProc(pid=2)]
+    calls = launching(monkeypatch, procs)
+    first = enqueue_one("q", tmp_path)
+    second = enqueue_one("q", tmp_path)
+    assert status_of(first["item_id"]) == dispatch_ledger.DISPATCH_RUNNING
+    assert status_of(second["item_id"]) == dispatch_ledger.DISPATCH_PENDING
 
-    first = dispatch.enqueue("q")
-    second = dispatch.enqueue("q")
-    assert _status(second["item_id"]) == dispatch_ledger.DISPATCH_PENDING
+    cat.write_concurrency(tmp_path, q=2)
+    third = enqueue_one("q", tmp_path)
 
-    assert dispatch.cancel_pending(second["item_id"]) is True
-    assert _status(second["item_id"]) == dispatch_ledger.DISPATCH_CANCELLED
-    assert dispatch.cancel_pending(first["item_id"]) is False
+    wait_for(lambda: len(calls) == 2, "the raised concurrency to start the next item")
+    assert status_of(second["item_id"]) == dispatch_ledger.DISPATCH_RUNNING
+    assert status_of(third["item_id"]) == dispatch_ledger.DISPATCH_PENDING
+
+
+def test_drain_all_starts_a_pending_item_after_concurrency_rises(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching("q")
+    procs = [FakeProc(pid=1), FakeProc(pid=2)]
+    calls = launching(monkeypatch, procs)
+    enqueue_one("q", tmp_path)
+    waiting = enqueue_one("q", tmp_path)
+    dispatch.drain_all()
+    assert status_of(waiting["item_id"]) == dispatch_ledger.DISPATCH_PENDING
+
+    cat.write_concurrency(tmp_path, q=2)
+    dispatch.drain_all()
+
+    assert len(calls) == 2
+    assert status_of(waiting["item_id"]) == dispatch_ledger.DISPATCH_RUNNING
+
+
+def test_launch_runs_the_queue_flow_in_the_items_launch_dir_without_worktree(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching("q")
+    captured: dict[str, Any] = {}
+
+    class _FakeSupervisor:
+        def spawn(self, argv: list[str], *_args: Any, **kwargs: Any) -> FakeProc:
+            captured.update(argv=argv, cwd=kwargs["cwd"])
+            return FakeProc()
+
+    monkeypatch.setattr(dispatch, "ProcessSupervisor", _FakeSupervisor)
+    dispatch._launch("item1", "workhorse-okf-book", "catch_up", str(tmp_path), {"services": ["services.a"]})
+
+    argv = captured["argv"]
+    assert argv[argv.index("workhorse-okf-book") + 1 : argv.index("--params")] == ["run", "catch_up"]
+    assert json.loads(argv[argv.index("--params") + 1]) == {"services": ["services.a"]}
+    assert argv[argv.index("--run-id") + 1] == "item1"
+    assert "--worktree" not in argv
+    assert "--cli" not in argv
+    assert captured["cwd"] == str(tmp_path)
+
+
+def test_launch_of_the_entry_flow_names_no_flow(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching("q")
+    captured: dict[str, Any] = {}
+
+    class _FakeSupervisor:
+        def spawn(self, argv: list[str], *_args: Any, **_kwargs: Any) -> FakeProc:
+            captured["argv"] = argv
+            return FakeProc()
+
+    monkeypatch.setattr(dispatch, "ProcessSupervisor", _FakeSupervisor)
+    dispatch._launch("item1", "workhorse-coder", "default", str(tmp_path), {})
+    argv = captured["argv"]
+    assert argv[argv.index("workhorse-coder") + 1] == "run"
+    assert argv[argv.index("run") + 1] == "--params"
+
+
+def test_cancel_drops_the_pending_item(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    """A workflow at capacity: the item behind it is deleted before its turn ever comes."""
+    dispatching("q")
+    holder = FakeProc(pid=1)
+    launching(monkeypatch, [holder])
+
+    first = enqueue_one("q", tmp_path)
+    second = enqueue_one("q", tmp_path)
+    assert status_of(second["item_id"]) == dispatch_ledger.DISPATCH_PENDING
+
+    assert dispatch.cancel_pending(second["item_id"], "q") is True
+    assert dispatch_ledger.dispatch_get(second["item_id"]) is None
+    assert dispatch.cancel_pending(first["item_id"], "q") is False
 
     holder.done.set()
-    _await(
-        lambda: _status(first["item_id"]) != dispatch_ledger.DISPATCH_RUNNING,
+    wait_for(
+        lambda: status_of(first["item_id"]) != dispatch_ledger.DISPATCH_RUNNING,
         "the running item to finish",
     )
-    assert _status(second["item_id"]) == dispatch_ledger.DISPATCH_CANCELLED
+    assert dispatch_ledger.dispatch_get(second["item_id"]) is None
 
 
-def test_stop_kills_a_running_item_and_frees_its_slot(dispatching: Configure):
-    """Not a way to abandon an item — it flips terminal and its slot is handed onward."""
-    dispatching(q=dict(command="workhorse-loop-runner", concurrency=1))
-    dispatch_ledger.dispatch_enqueue("i1", queue="q", command="workhorse-loop-runner", params={})
-    proc = _sleeper()
-    dispatch._slot("q", 1).acquire()
-    dispatch_ledger.dispatch_start("i1", run_id="i1", pid=proc.pid)
-    try:
-        assert dispatch.stop("i1") is True
-        assert proc.wait(timeout=WAIT_S) != 0
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait(timeout=WAIT_S)
-    row = dispatch_ledger.dispatch_get("i1")
-    assert row is not None
-    assert row["status"] == dispatch_ledger.DISPATCH_CANCELLED
-    assert dispatch.stop("i1") is False
-    assert dispatch._slot("q", 1).acquire(blocking=False) is True
+def test_cancel_refuses_an_item_it_does_not_hold_by_name(dispatching: Configure, tmp_path: Path):
+    dispatching("q", "other")
+    with pytest.raises(dispatch.UnknownItem) as refused:
+        dispatch.cancel_pending("ghost", "q")
+    assert "ghost" in str(refused.value)
 
 
-def test_stop_sends_the_group_the_signal_ctrl_c_sends(dispatching: Configure, tmp_path: Path):
-    """A run reads SIGINT as an interruption it records, so a stop reads interrupted, not dead."""
-    dispatching(q=dict(command="workhorse-loop-runner", concurrency=1))
-    dispatch_ledger.dispatch_enqueue("i1", queue="q", command="workhorse-loop-runner", params={})
+def test_stop_sends_sigint_and_leaves_the_row_to_its_owner(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    """A run reads SIGINT as an interruption it records. Stop writes no row: the thread that waits on the process does."""
+    dispatching("q")
     marker = tmp_path / "signal"
     ready = tmp_path / "ready"
     code = (
         "import pathlib, signal, sys, time\n"
-        f"signal.signal(signal.SIGINT, lambda *_: (pathlib.Path({str(marker)!r}).write_text('INT'), sys.exit(0)))\n"
+        f"signal.signal(signal.SIGINT, lambda *_: (pathlib.Path({str(marker)!r}).write_text('INT'), sys.exit(130)))\n"
         f"signal.signal(signal.SIGTERM, lambda *_: (pathlib.Path({str(marker)!r}).write_text('TERM'), sys.exit(0)))\n"
         f"pathlib.Path({str(ready)!r}).write_text('up')\n"
         "time.sleep(60)\n"
     )
     proc = subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
-    dispatch._slot("q", 1).acquire()
-    dispatch_ledger.dispatch_start("i1", run_id="i1", pid=proc.pid)
+    monkeypatch.setattr(dispatch, "_launch", lambda *_args: proc)
+    writers: list[str] = []
+    finish = dispatch_ledger.dispatch_finish
+
+    def _recording_finish(*args: Any, **kwargs: Any) -> bool:
+        writers.append(threading.current_thread().name)
+        return finish(*args, **kwargs)
+
+    monkeypatch.setattr(dispatch_ledger, "dispatch_finish", _recording_finish)
+    item = enqueue_one("q", tmp_path)
+    item_id = item["item_id"]
     try:
-        _await(ready.exists, "the child to install its handlers")
-        assert dispatch.stop("i1") is True
-        assert proc.wait(timeout=WAIT_S) == 0
+        wait_for(ready.exists, "the child to install its handlers")
+        assert dispatch.stop(item_id, "q") is True
+        wait_for(lambda: status_of(item_id) != dispatch_ledger.DISPATCH_RUNNING, "the owner to record the exit")
     finally:
         if proc.poll() is None:
             proc.kill()
             proc.wait(timeout=WAIT_S)
     assert marker.read_text() == "INT"
+    row = dispatch_ledger.dispatch_get(item_id)
+    assert row is not None
+    assert (row["status"], row["exit_code"]) == (dispatch_ledger.DISPATCH_FAILED, 130)
+    assert writers == [f"dispatch-own-{item_id}"]
 
 
-def test_stop_prevails_over_the_killed_process_own_exit_code(
-    dispatching: Configure, monkeypatch: pytest.MonkeyPatch,
+def test_stop_does_not_touch_a_row_that_is_not_running(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    """`stop()` marks the row `cancelled` the moment it sends the kill."""
-    dispatching(q=dict(command="workhorse-loop-runner", concurrency=1))
-    proc = _FakeProc(pid=100, code=-15)
-    monkeypatch.setattr(dispatch, "_launch", lambda item_id, command, params: proc)
-
-    item = dispatch.enqueue("q")
-    item_id = item["item_id"]
-    _await(lambda: _status(item_id) == dispatch_ledger.DISPATCH_RUNNING, "the item to start running")
-
-    assert dispatch.stop(item_id) is True
-    assert _status(item_id) == dispatch_ledger.DISPATCH_CANCELLED
-
-    proc.done.set()
-    _await(lambda: dispatch._slot("q", 1).acquire(blocking=False), "the slot to free exactly once")
-    assert dispatch._slot("q", 1).acquire(blocking=False) is False
-    assert _status(item_id) == dispatch_ledger.DISPATCH_CANCELLED
+    dispatching("q")
+    holder = FakeProc(pid=1)
+    launching(monkeypatch, [holder])
+    first = enqueue_one("q", tmp_path)
+    second = enqueue_one("q", tmp_path)
+    assert dispatch.stop(second["item_id"], "q") is False
+    assert status_of(second["item_id"]) == dispatch_ledger.DISPATCH_PENDING
+    holder.done.set()
+    wait_for(lambda: status_of(first["item_id"]) != dispatch_ledger.DISPATCH_RUNNING, "the item to finish")
+    assert dispatch.stop(first["item_id"], "q") is False
 
 
-def test_boot_recovery_leaves_an_alive_item_running_and_fails_a_dead_one(
-    dispatching: Configure,
+def test_stop_refuses_an_item_of_another_workflow(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    """Alive → the row stays `running` under an orphan watcher; dead without a receipt → `failed`."""
+    dispatching("q", "other")
+    holder = FakeProc(pid=os.getpid())
+    launching(monkeypatch, [holder])
+    item = enqueue_one("q", tmp_path)
+    with pytest.raises(dispatch.UnknownItem) as refused:
+        dispatch.stop(item["item_id"], "other")
+    assert item["item_id"] in str(refused.value)
+    assert "other" in str(refused.value)
+    assert status_of(item["item_id"]) == dispatch_ledger.DISPATCH_RUNNING
+
+
+def test_stopped_item_reads_interrupted_from_its_run(dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    dispatching("q")
+    holder = FakeProc(pid=os.getpid(), code=130)
+    launching(monkeypatch, [holder])
+    item = enqueue_one("q", tmp_path)
+    now = time.time()
+    state.RUNS[item["item_id"]] = RunTelemetry(
+        run_id=item["item_id"],
+        first_seen_ts=now - 30,
+        last_beat_ts=now - 1,
+        terminal="interrupted",
+        terminal_ts=now - 1,
+    )
+    holder.done.set()
+    wait_for(lambda: status_of(item["item_id"]) == dispatch_ledger.DISPATCH_FAILED, "the owner to record the exit")
+
+    row = next(each for each in dispatch.items("q") if each["item_id"] == item["item_id"])
+    assert row["state"] == "interrupted"
+
+
+def test_an_item_without_telemetry_reads_its_process(dispatching: Configure, tmp_path: Path):
+    dispatching("q")
+    dispatch_ledger.dispatch_enqueue("p", queue="q", command="c")
+    dispatch_ledger.dispatch_enqueue("r", queue="q", command="c")
+    dispatch_ledger.dispatch_start("r", run_id="r", pid=os.getpid())
+    dispatch_ledger.dispatch_enqueue("d", queue="q", command="c")
+    dispatch_ledger.dispatch_start("d", run_id="d", pid=1)
+    dispatch_ledger.dispatch_finish("d", status=dispatch_ledger.DISPATCH_DONE, exit_code=0)
+    dispatch_ledger.dispatch_enqueue("f", queue="q", command="c")
+    dispatch_ledger.dispatch_start("f", run_id="f", pid=1)
+    dispatch_ledger.dispatch_finish("f", status=dispatch_ledger.DISPATCH_FAILED, exit_code=2)
+
+    states = {row["item_id"]: row["state"] for row in dispatch.items("q")}
+
+    assert states == {"p": "pending", "r": "running", "d": "done", "f": "failed"}
+
+
+def test_boot_recovery_leaves_an_alive_item_running_and_fails_a_dead_one(dispatching: Configure):
+    """Alive: the row stays `running` under an orphan watcher. Dead without a receipt: `failed`."""
     dispatching()
-    alive = _sleeper()
+    alive = sleeper()
     dead = subprocess.Popen([sys.executable, "-c", ""])
     dead.wait(timeout=WAIT_S)
     try:
@@ -288,37 +351,29 @@ def test_boot_recovery_leaves_an_alive_item_running_and_fails_a_dead_one(
 
         assert dispatch.recover_orphans() == 1
 
-        assert _status("i1") == dispatch_ledger.DISPATCH_RUNNING
-        assert _status("i2") == dispatch_ledger.DISPATCH_FAILED
+        assert status_of("i1") == dispatch_ledger.DISPATCH_RUNNING
+        assert status_of("i2") == dispatch_ledger.DISPATCH_FAILED
     finally:
         alive.kill()
         alive.wait(timeout=WAIT_S)
 
 
-def test_boot_recovery_seeds_the_slot_so_the_cap_still_holds(
-    dispatching: Configure, monkeypatch: pytest.MonkeyPatch,
+def test_boot_recovery_counts_an_alive_orphan_against_the_cap(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    """An alive orphan left `running` still occupies a real slot somewhere — a fresh process must not hand out its queue's full concurrency on top of it."""
-    dispatching(q=dict(command="workhorse-loop-runner", concurrency=2))
-    alive = _sleeper()
+    """An alive orphan left `running` still holds a slot, so a fresh process must not hand out the full concurrency on top of it."""
+    dispatching("q", q=2)
+    alive = sleeper()
     try:
-        dispatch_ledger.dispatch_enqueue("orphan", queue="q", command="workhorse-loop-runner", params={})
+        dispatch_ledger.dispatch_enqueue("orphan", queue="q", command="workhorse-q", params={})
         dispatch_ledger.dispatch_start("orphan", run_id="orphan", pid=alive.pid)
         assert dispatch.recover_orphans() == 0
 
-        procs = [_FakeProc(pid=200 + i) for i in range(2)]
-        calls: list[str] = []
+        procs = [FakeProc(pid=200 + i) for i in range(2)]
+        calls = launching(monkeypatch, procs)
+        ids = [enqueue_one("q", tmp_path)["item_id"] for _ in range(2)]
 
-        def _launch(item_id: str, command: str, params: dict[str, Any]) -> _FakeProc:
-            calls.append(item_id)
-            return procs[len(calls) - 1]
-
-        monkeypatch.setattr(dispatch, "_launch", _launch)
-        items = [dispatch.enqueue("q") for _ in range(2)]
-        ids = [item["item_id"] for item in items]
-
-        _await(lambda: len(calls) == 1, "only one new item to launch alongside the orphan")
-        assert len(calls) == 1
+        wait_for(lambda: len(calls) == 1, "only one new item to launch alongside the orphan")
         rows = {row["item_id"]: row["status"] for row in dispatch_ledger.dispatch_list("q")}
         assert sorted(rows[i] for i in ids) == [dispatch_ledger.DISPATCH_PENDING, dispatch_ledger.DISPATCH_RUNNING]
 
@@ -326,114 +381,3 @@ def test_boot_recovery_seeds_the_slot_so_the_cap_still_holds(
     finally:
         alive.kill()
         alive.wait(timeout=WAIT_S)
-
-
-def _client() -> TestClient:
-    with patch.object(discovery, "scan", return_value=[]), \
-         patch.object(discovery, "present_container_ids", return_value=None):
-        client = TestClient(app=groom_app.create_app())
-        client.__enter__()
-    return client
-
-
-def _reset_fleet() -> None:
-    state.WORKFLOWS.clear()
-    state.RUNS.clear()
-    state.SCANNING = False
-
-
-def test_get_queues_reports_concurrency_and_occupancy_under_load(
-    dispatching: Configure, monkeypatch: pytest.MonkeyPatch,
-):
-    """The one endpoint the dashboard pane and `groom dispatch queues` both read."""
-    dispatching(q=dict(command="workhorse-loop-runner", concurrency=2))
-    procs = [_FakeProc(pid=os.getpid()) for _ in range(3)]
-    calls: list[str] = []
-
-    def _launch(item_id: str, command: str, params: dict[str, Any]) -> _FakeProc:
-        calls.append(item_id)
-        return procs[len(calls) - 1]
-
-    monkeypatch.setattr(dispatch, "_launch", _launch)
-    for _ in range(3):
-        dispatch.enqueue("q")
-    _await(lambda: len(calls) == 2, "two items to launch at the configured cap")
-
-    _reset_fleet()
-    client = _client()
-    try:
-        resp = client.get("/api/dispatch/queues")
-        assert resp.status_code == 200
-        rows = {row["name"]: row for row in resp.json()["queues"]}
-        assert rows["q"]["concurrency"] == 2
-        assert rows["q"]["running"] == 2
-        assert rows["q"]["command"] == "workhorse-loop-runner"
-    finally:
-        client.__exit__(None, None, None)
-        for proc in procs:
-            proc.done.set()
-
-
-def test_queue_status_exposes_the_configured_params_schema(dispatching: Configure):
-    """The dashboard's enqueue form renders straight off this — no hardcoded fields."""
-    dispatching(
-        q=dict(
-            command="workhorse-loop-runner",
-            params=[
-                dict(name="plan", label="Plan path", required=True),
-                dict(name="cli", label="Agent CLI", type="select", options=["claude", "codex"]),
-            ],
-        )
-    )
-    rows = dispatch.queue_status()
-    row = next(r for r in rows if r["name"] == "q")
-    params = {p["name"]: p for p in row["params"]}
-    assert params["plan"]["label"] == "Plan path"
-    assert params["plan"]["required"] is True
-    assert params["cli"]["type"] == "select"
-    assert params["cli"]["options"] == ["claude", "codex"]
-    assert "template" not in params["plan"]
-
-
-def test_enqueue_expands_a_param_with_a_template_before_storing_it(
-    dispatching: Configure, monkeypatch: pytest.MonkeyPatch,
-):
-    """A queue-config `template` composes the operator's raw input into whatever the target workflow's prompt actually needs — no per-workflow logic in `dispatch.py`."""
-    dispatching(
-        q=dict(
-            command="workhorse-loop-runner",
-            params=[
-                dict(
-                    name="plan",
-                    label="Plan path",
-                    template="/goal implement all phases of plan {value}. Commit your work before finishing",
-                )
-            ],
-        )
-    )
-    monkeypatch.setattr(dispatch, "_launch", lambda item_id, command, params: _FakeProc())
-    item = dispatch.enqueue("q", {"plan": "docs/plans/x.md"})
-    assert item["params"]["plan"] == (
-        "/goal implement all phases of plan docs/plans/x.md. Commit your work before finishing"
-    )
-
-
-def test_launch_forwards_cli_as_its_own_flag_not_inside_params(
-    dispatching: Configure, monkeypatch: pytest.MonkeyPatch,
-):
-    """`--cli` is `workhorse run`'s own flag, not a workflow param — a `cli` key in the enqueue params must not leak into the `--params` JSON blob `_launch` builds."""
-    dispatching(q=dict(command="workhorse-loop-runner"))
-    captured: dict[str, Any] = {}
-
-    class _FakeSupervisor:
-        def spawn(self, argv: list[str], *_args: Any, **_kwargs: Any) -> _FakeProc:
-            captured["argv"] = argv
-            return _FakeProc()
-
-    monkeypatch.setattr(dispatch, "ProcessSupervisor", _FakeSupervisor)
-    dispatch._launch("item1", "workhorse-loop-runner", {"plan": "x", "cli": "codex"})
-    argv = captured["argv"]
-    assert "--cli" in argv
-    assert argv[argv.index("--cli") + 1] == "codex"
-    params_json = argv[argv.index("--params") + 1]
-    assert "cli" not in json.loads(params_json)
