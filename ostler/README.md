@@ -319,6 +319,7 @@ artifacts folder.
 ```bash
 ostler book check   services.api          # build everything the book declares, no stack; 0 findings or 1
 ostler book run     services.api          # every journey, cell and input class; exit 0, 1, 2 or 3
+ostler book run     services.api --out out   # reports in out/, and the video of every journey and cell arrangement of a screen book in out/videos
 ostler book run     services.api --no-stack --only AddTodo,FindTodos
 ostler book run     services.api --fresh-data   # reload the data first: the stack's `fresh` command, else a reset of the `ostler env` copy, else a refusal
 ostler book explore services.api --seed-only   # walk the model's state graph, no app
