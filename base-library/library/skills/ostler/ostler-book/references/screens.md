@@ -458,8 +458,7 @@ state](#a-screen-that-changes-with-its-state) says. `check` builds every screen 
 interaction. `run` plays the journeys, then the lifecycle cells.
 
 A web run records a video of each journey and each cell arrangement under `<out>/videos`. It keeps
-the video of one with a failed or known step, or all of them with `--keep-videos`, and the run
-lists each failed or known step with the video path and the offset to seek to.
+every video. The run lists each failed or known step with the video path and the offset to seek to.
 
 ## Typed inputs
 
