@@ -1336,6 +1336,8 @@ dev = [
     { name = "pillow" },
     { name = "playwright" },
     { name = "pytest" },
+    { name = "pytest-timeout" },
+    { name = "pytest-xdist" },
 ]
 qa = [
     { name = "playwright" },
@@ -1369,6 +1371,8 @@ requires-dist = [
     { name = "playwright", marker = "extra == 'vet'", specifier = ">=1.40" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
+    { name = "pytest-timeout", marker = "extra == 'dev'", specifier = ">=2.3" },
+    { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.5" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "tokenizers", marker = "extra == 'vectors'", specifier = ">=0.15" },
     { name = "tomlkit", specifier = ">=0.13" },
