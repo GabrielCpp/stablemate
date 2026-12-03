@@ -179,6 +179,13 @@ def status(run: str = "", as_json: bool = False) -> None:
     if as_json:
         print(_json.dumps(rows, indent=2))
         return
+    if any("status" not in row for row in rows):
+        print(
+            f"groom serve at {_serve_url()} is older than this groom: its live rows carry no status.\n"
+            "  Restart it with `groom serve`, or read the rows as they are with --json.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
     print(_format_status(rows, time.time(), detail=bool(run)))
 
 
