@@ -116,7 +116,7 @@ to use the working tree instead of the installed copy.
 
 ## Dispatch
 
-Groom holds a queue for each installed workflow, read from the workflow catalog. `groom dispatch
+Groom holds a queue for each installed workflow. It lists every `workhorse-*` script on `PATH`, runs `SCRIPT catalog` on each and keeps the entries that answer, so the catalog reads the same programs a dispatch launches. A script that fails, times out or prints no entry is skipped with a log warning. `groom dispatch
 queues`, `enqueue`, `items`, `cancel` and `stop` drive them, and the dashboard and `groom tui`
 show the same queues. The home config sets one key per queue, read at the next start:
 
