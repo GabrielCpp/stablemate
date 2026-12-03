@@ -12,6 +12,6 @@ workflow = (
     .add_blueprints(blueprint)
     .add_flows(python_book=WritePythonBook, catch_up=CatchUpBooks)
 )
-main = console_script(workflow.entry_point(WritePythonBook))
+main = console_script(workflow.entry_point(WritePythonBook).queue_flow("catch_up"))
 
 __all__ = ["CatchUpBooks", "WritePythonBook", "main", "workflow"]

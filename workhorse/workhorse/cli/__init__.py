@@ -13,6 +13,7 @@ class ConsoleEntry(Protocol):
     """What a `[project.scripts]` target is: a callable that also carries a name."""
 
     __name__: str
+    registry: Registry
 
     def __call__(self, argv: list[str] | None = None) -> None: ...
 
@@ -55,15 +56,20 @@ def console_script(workflow: Registry) -> ConsoleEntry:
             f"{type(workflow).__name__}. A name is no longer enough: workhorse resolves "
             "no workflow by name, so the script must carry the registry it runs."
         )
-    name = workflow.name
+    return _Console(workflow)
 
-    def entry(argv: list[str] | None = None) -> None:
-        main(argv, workflow=name, registry=workflow)
 
-    entry.__name__ = f"workhorse_{name.replace('-', '_')}"
-    entry.__qualname__ = entry.__name__
-    entry.__doc__ = f"Console-script entry point for the '{name}' workflow."
-    return entry
+class _Console:
+    """A console script's callable, carrying the registry it runs."""
+
+    def __init__(self, registry: Registry) -> None:
+        self.registry = registry
+        self.__name__ = f"workhorse_{registry.name.replace('-', '_')}"
+        self.__qualname__ = self.__name__
+        self.__doc__ = f"Console-script entry point for the '{registry.name}' workflow."
+
+    def __call__(self, argv: list[str] | None = None) -> None:
+        main(argv, workflow=self.registry.name, registry=self.registry)
 
 
 __all__ = ["build_parser", "console_script", "main"]

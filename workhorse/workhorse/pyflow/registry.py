@@ -36,6 +36,7 @@ class Registry:
         self.blueprints: list[Blueprint] = []
         self.flows: dict[str, type[Workflow]] = {}
         self.entry: type[Workflow] | None = None
+        self.queue_flow_name: str | None = None
         self.nodes: NameIndex[NodeSpec] = NameIndex("node", owner=f"workflow {name!r}")
         self.agent_stubs: dict[str, Any] = {}
 
@@ -120,6 +121,12 @@ class Registry:
         self.flows.setdefault("default", entry)
         return self
 
+
+    def queue_flow(self, flow_name: str) -> "Registry":
+        """Name the flow a queue item starts, when it is not the entry flow."""
+        self.flow(flow_name)
+        self.queue_flow_name = flow_name
+        return self
 
     def flow(self, flow_name: str | None) -> type[Workflow]:
         """The workflow class a `<flow>` argument names, or the entry point."""
