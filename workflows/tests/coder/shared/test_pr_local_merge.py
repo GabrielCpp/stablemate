@@ -1,4 +1,4 @@
-"""The PR boundary merges a repo with no origin locally, leaves one with an origin alone, and lands the book branch after the code."""
+"""The PR boundary never merges into a base: a repo with no origin keeps the epic branch, and the book lands with the code."""
 from __future__ import annotations
 
 import logging
@@ -55,33 +55,30 @@ def workspace(
 
 def _run(api: Path) -> None:
     open_run_prs(
-        logging.getLogger("test.pr"), "feat/x", "main", repo_dir=str(api), workspace="acme"
+        logging.getLogger("test.pr"), "epic/x", "main", repo_dir=str(api), workspace="acme"
     )
 
 
 def _book_branch(git: Git, api: Path, name: str) -> Path:
-    book = book_branch.open_book_branch(api, "feat/x")
+    book = book_branch.open_book_branch(api, "epic/x")
     (book / name).write_text(name, encoding="utf-8")
     git(book, "add", "-A")
     git(book, "commit", "-qm", f"add {name}")
     return book
 
 
-def test_a_local_merge_of_the_code_lands_the_book_by_rebase_with_no_merge_commit(
-    workspace: dict[str, Path], git: Git
-) -> None:
-    artifacts = workspace["artifacts"]
-    _commit_on(git, workspace["api"], "feat/x", "svc.py", create=True)
-    book = _book_branch(git, workspace["api"], "epic.md")
-    _commit_on(git, artifacts, "main", "other.md", create=False)
+def test_a_local_run_never_merges_into_the_base(workspace: dict[str, Path], git: Git) -> None:
+    api, artifacts = workspace["api"], workspace["artifacts"]
+    _commit_on(git, api, "epic/x", "svc.py", create=True)
+    book = _book_branch(git, api, "epic.md")
 
-    _run(workspace["api"])
+    _run(api)
 
-    assert git(artifacts, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() == "main"
-    assert (artifacts / "epic.md").is_file() and (artifacts / "other.md").is_file()
-    assert git(artifacts, "rev-list", "--merges", "--count", "main").stdout.strip() == "0"
-    assert not book.exists()
-    assert git(artifacts, "branch", "--list", "feat/x").stdout.strip() == ""
+    git(api, "checkout", "-q", "main")
+    assert not (api / "svc.py").exists()
+    assert git(api, "branch", "--list", "epic/x").stdout.strip() != ""
+    assert book.is_dir()
+    assert not (artifacts / "epic.md").exists()
 
 
 def test_a_code_pr_keeps_a_local_book_branch_and_names_the_land_command(
@@ -95,7 +92,7 @@ def test_a_code_pr_keeps_a_local_book_branch_and_names_the_land_command(
     bare = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
     git(api, "remote", "add", "origin", str(bare))
-    _commit_on(git, api, "feat/x", "svc.py", create=True)
+    _commit_on(git, api, "epic/x", "svc.py", create=True)
     book = _book_branch(git, api, "epic.md")
     monkeypatch.setattr(pr, "_push_and_pr", lambda *args: ("opened", "https://example.com/pr/1"))
     monkeypatch.setattr(pr, "resolve_github_token", lambda path: "token")
@@ -104,9 +101,9 @@ def test_a_code_pr_keeps_a_local_book_branch_and_names_the_land_command(
     _run(api)
 
     assert book.is_dir()
-    assert git(workspace["artifacts"], "branch", "--list", "feat/x").stdout.strip() != ""
+    assert git(workspace["artifacts"], "branch", "--list", "epic/x").stdout.strip() != ""
     assert not (workspace["artifacts"] / "epic.md").exists()
-    assert "ostler book land --branch feat/x" in caplog.text
+    assert "ostler book land --branch epic/x" in caplog.text
 
 
 def test_an_artifacts_repo_with_origin_and_token_gets_its_book_pr(
@@ -117,7 +114,7 @@ def test_an_artifacts_repo_with_origin_and_token_gets_its_book_pr(
         bare = tmp_path / name
         subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
         git(repo, "remote", "add", "origin", str(bare))
-    _commit_on(git, api, "feat/x", "svc.py", create=True)
+    _commit_on(git, api, "epic/x", "svc.py", create=True)
     book = _book_branch(git, api, "epic.md")
     recorded: list[tuple[Path, str, str]] = []
 
@@ -130,8 +127,8 @@ def test_an_artifacts_repo_with_origin_and_token_gets_its_book_pr(
 
     _run(api)
 
-    assert (book.resolve(), "feat/x", "main") in recorded
-    assert (api.resolve(), "feat/x", "main") in recorded
+    assert (book.resolve(), "epic/x", "main") in recorded
+    assert (api.resolve(), "epic/x", "main") in recorded
     assert book.is_dir()
 
 
@@ -142,7 +139,7 @@ def test_a_member_with_an_origin_is_not_merged_locally(
     bare = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
     git(api, "remote", "add", "origin", str(bare))
-    _commit_on(git, api, "feat/x", "svc.py", create=True)
+    _commit_on(git, api, "epic/x", "svc.py", create=True)
 
     _run(api)
 

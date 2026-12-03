@@ -80,35 +80,17 @@ def test_branch_code_repos_includes_shared_packages_and_falls_back_to_trunk(
     assert git(workspace.web, "branch", "--show-current").stdout.strip() == "main"
 
 
-def test_open_run_prs_targets_stacked_base_where_present_and_trunk_elsewhere(
+def test_an_epic_opens_one_pr_per_repo_from_the_epic_branch(
     workspace: Workspace, tmp_path: Path, logger: logging.Logger, git: Git, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for repo, name in ((workspace.api, "api.git"), (workspace.web, "web.git")):
         bare = tmp_path / name
         subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
         git(repo, "remote", "add", "origin", str(bare))
-
-    _commit_on(git, workspace.api, "feat/parent", "parent_api.py", create=True)
-    git(workspace.api, "checkout", "-q", "main")
-
-    branches.branch_code_repos(
-        logger,
-        branch="feat/child",
-        repo_dir=str(workspace.api),
-        workspace="acme",
-        plan={
-            "services": [
-                {"repo": "api", "path": ".", "type": "go", "plan_file": "plan.md"},
-                {"repo": "web", "path": ".", "type": "ts", "plan_file": "plan.md"},
-            ]
-        },
-        base_branch="feat/parent",
-    )
-    for repo, filename in ((workspace.api, "child_api.py"), (workspace.web, "child_web.ts")):
-        tree = config.checkout_on(repo, "feat/child")
-        (tree / filename).write_text(filename + "\n", encoding="utf-8")
-        git(tree, "add", "-A")
-        git(tree, "commit", "-qm", f"add {filename}")
+    _commit_on(git, workspace.api, "epic/ACME-1", "api.py", create=True)
+    _commit_on(git, workspace.web, "epic/ACME-1", "web.ts", create=True)
+    for repo in (workspace.api, workspace.web):
+        git(repo, "checkout", "-q", "main")
 
     recorded: list[tuple[str, str, str, str]] = []
 
@@ -120,18 +102,11 @@ def test_open_run_prs_targets_stacked_base_where_present_and_trunk_elsewhere(
     monkeypatch.setattr(pr, "resolve_github_token", lambda _path: "token")
 
     out = open_run_prs(
-        logger,
-        "feat/child",
-        "feat/parent",
-        stories=["acme-2"],
-        repo_dir=str(workspace.api),
-        workspace="acme",
-        stack_base="feat/parent",
+        logger, "epic/ACME-1", "main", stories=["acme-2"], repo_dir=str(workspace.api), workspace="acme"
     )
 
     assert out.status == "opened"
     by_repo = {name: (head_b, base_b, body) for name, head_b, base_b, body in recorded}
-    assert by_repo[workspace.api.name][:2] == ("feat/child", "feat/parent")
-    assert "Stacked on `feat/parent`" in by_repo[workspace.api.name][2]
-    assert by_repo[workspace.web.name][:2] == ("feat/child", "main")
-    assert "Stacked on" not in by_repo[workspace.web.name][2]
+    assert by_repo[workspace.api.name][:2] == ("epic/ACME-1", "main")
+    assert by_repo[workspace.web.name][:2] == ("epic/ACME-1", "main")
+    assert all("Stacked on" not in body for _, _, body in by_repo.values())

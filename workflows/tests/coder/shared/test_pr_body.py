@@ -11,10 +11,3 @@ def test_a_story_with_a_review_shows_its_line_and_one_without_keeps_the_bare_lin
 
     assert f"- `STORY-1`: {TOP}" in body, body
     assert "- `STORY-2`\n" in body + "\n", body
-
-
-def test_a_stacked_body_keeps_the_line_and_names_the_parent() -> None:
-    body = _pr_body(["STORY-1"], stacked_on="feat/parent", reviews={"STORY-1": TOP})
-
-    assert f"- `STORY-1`: {TOP}" in body, body
-    assert "Stacked on `feat/parent`." in body, body

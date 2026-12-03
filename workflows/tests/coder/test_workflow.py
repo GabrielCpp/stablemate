@@ -831,7 +831,7 @@ def test_an_opened_pr_goes_to_the_ship_lane_for_ci_and_stays_open(
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The ship lane gets CI green on the run branch, and with no base it merges nothing."""
+    """The ship lane gets CI green on the epic branch, and with no base it merges nothing."""
     repo = epic()
     subprocess.run(["git", "remote", "add", "origin", "https://example.com/acme.git"], cwd=repo, check=True)
     sub = _Sub(repo).install(monkeypatch)
@@ -849,10 +849,10 @@ def test_an_opened_pr_goes_to_the_ship_lane_for_ci_and_stays_open(
     result = drive_flow(Coder(epic=EPIC, operator_mode="human"), env(), _Agent())
 
     [(branch, base, title, body)] = opened
-    assert (branch, base, title) == ("story/STORY-1", "main", "feat(acme): epic One")
+    assert (branch, base, title) == ("epic/EPIC-1", "main", "feat(acme): epic One")
     assert "- `STORY-1`" in body, body
     (lane,) = sub.calls_to("FixCi")
-    assert (lane.branch, lane.base, lane.operator_mode) == ("story/STORY-1", "", "human")
+    assert (lane.branch, lane.base, lane.operator_mode) == ("epic/EPIC-1", "", "human")
     assert result.status == "passed", result
 
 

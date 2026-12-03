@@ -158,6 +158,11 @@ class Coder(Workflow):
         except NodeNotRunError:
             return None
 
+    def _epic_branch(self) -> str:
+        """The epic branch of the last story opened, the one the run's PRs come from."""
+        opened = self._opened()
+        return opened.epic_branch if opened is not None else ""
+
     def _copy(self) -> str:
         """The stack copy every lane of this run plays on."""
         return copy_lease(self.run_id)
@@ -430,19 +435,17 @@ class Coder(Workflow):
             self._release_run_copy()
             return Done(None)
         story = self._launched_story()
-        kwargs = {"stack_base": self.base_branch} if self.base_branch else {}
         prs = self.call(
             open_run_prs,
-            self._branch(),
+            opened.epic_branch,
             opened.base_branch,
             "" if self.epic == ALL_EPICS or self._mode == "story" else self.epic,
             story.story_path if story else "",
             story.story_slug if story else "",
             work.delivered(self._worklist),
-            **kwargs,
         )
         if not prs.pr_urls:
-            self.logger.info("no PR opened for %s — nothing to wait on", self._branch())
+            self.logger.info("no PR opened for %s — nothing to wait on", opened.epic_branch)
             self._release_run_copy()
             return Done(prs)
         return Continue(prs, self.ship)
@@ -451,12 +454,12 @@ class Coder(Workflow):
         """Hand the run's PRs to the ship lane, which gets CI green and leaves the merge to a reviewer."""
         shipped = self.handoff(
             FixCi,
-            branch=self._branch(),
+            branch=self._epic_branch(),
             base="",
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
         )
-        self.logger.info("shipped %s: %s", self._branch(), shipped.summary)
+        self.logger.info("shipped %s: %s", self._epic_branch(), shipped.summary)
         self._release_run_copy()
         return Done(shipped)
 

@@ -1,9 +1,11 @@
 """One CI owner gets each workspace repo's epic branch green, then the lane merges the epic."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import ClassVar
 
 from ostler import Ostler
+from workhorse._vendor.stablemate_core import config as core_config
 from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Await, Continue, Done, NodeNotRunError
 from workhorse_workflows.coder.shared import paths, roles
@@ -71,7 +73,7 @@ class FixCi(Resolving):
             loop=lap.model_copy(
                 update={
                     "repo": pick.repo,
-                    "repo_dir": pick.repo_cwd,
+                    "repo_dir": str(core_config.checkout_on(Path(pick.repo_cwd), self.branch)),
                     "processed": pick.processed,
                     "laps": 0,
                 }
