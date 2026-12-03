@@ -337,6 +337,17 @@ def test_an_item_without_telemetry_reads_its_process(dispatching: Configure, tmp
     assert states == {"p": "pending", "r": "running", "d": "done", "f": "failed"}
 
 
+def test_a_stopped_item_reads_interrupted_after_a_restart_lost_its_telemetry(dispatching: Configure):
+    dispatching("q")
+    dispatch_ledger.dispatch_enqueue("s", queue="q", command="c")
+    dispatch_ledger.dispatch_start("s", run_id="s", pid=1)
+    dispatch_ledger.dispatch_finish("s", status=dispatch_ledger.DISPATCH_FAILED, exit_code=130)
+
+    states = {row["item_id"]: row["state"] for row in dispatch.items("q")}
+
+    assert states == {"s": "interrupted"}
+
+
 def test_boot_recovery_leaves_an_alive_item_running_and_fails_a_dead_one(dispatching: Configure):
     """Alive: the row stays `running` under an orphan watcher. Dead without a receipt: `failed`."""
     dispatching()

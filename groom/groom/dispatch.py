@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 EXIT_DIR = "dispatch-exits"
 ORPHAN_POLL_S = 0.1
+INTERRUPTED_EXIT = 130
 
 
 class UnknownWorkflow(Exception):
@@ -327,7 +328,10 @@ def item_state(row: dict[str, Any]) -> str:
         return status.label_of(status.of_run(telemetry, time.time(), telemetry.wait_kind))
     if row.get("status") == dispatch_ledger.DISPATCH_RUNNING and procs.alive(row.get("pid")):
         return status.label_of(status.RunStatus.ALIVE)
-    return status.label_of(status.RunStatus.DONE if row.get("exit_code") == 0 else status.RunStatus.FAILED)
+    code = row.get("exit_code")
+    if code == INTERRUPTED_EXIT:
+        return status.label_of(status.RunStatus.INTERRUPTED)
+    return status.label_of(status.RunStatus.DONE if code == 0 else status.RunStatus.FAILED)
 
 
 def items(workflow: str, limit: int = 200) -> list[dict[str, Any]]:
