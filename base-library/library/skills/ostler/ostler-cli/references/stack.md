@@ -38,6 +38,7 @@ services:
 | `reaches` | book | the books, or `book:name` services, a play of this book reaches that its own services do not need to start. A bring-up of the book (not of one `book:name`) brings them up too. It adds no start order and no cycle. A play that reaches a service its own services do not need goes here, never in `needs` |
 | `default-fixtures` | book | the fixture sets loaded when a bring-up names none |
 | `device` | book | the steps that boot a device and install the app before a mobile book plays, in order. Each step is `name`, `run`, an optional `working-directory` resolved against the repo root (`repo://` allowed) and an optional `timeout` in seconds. A step runs with the copy's `STABLEMATE_LEASE` and `STABLEMATE_ADDRESS_BOOK`, so `ostler env address NAME` in it names the run's copy |
+| `phone` | book | the app a mobile book plays and how to put it on a phone: `app-id`, the `ports` the app calls on the host, and `android:` or `ios:` or both, each with `app` (the built file), `build`, an optional `working-directory` and `timeout`. `android:` takes an `emulator` AVD and `ios:` a `simulator` name to boot when no phone is attached, and `ios:` a `device-app` for a physical iPhone. See [Phones](#phones) |
 | `about` | service | one line on what the service is, required. `ostler env ls` shows it |
 | `define` | service | the template that renders to this service's compose block |
 | `needs` | service | the services that must be up first. `name` is this book's, `book:name` another book's |
@@ -55,6 +56,56 @@ services:
 Paths are read from the folder the file sits in, which is `ops/`. `ostler env schema` prints a
 JSON Schema for the file, for an editor to validate it with. It comes from the same key table as
 the rows above.
+
+## Phones
+
+A mobile book names its app under `phone:`, and the bring-up of its stack puts the app on a phone
+before any play. The coder workflow's stack step does the same under the run's lease.
+
+```yaml
+phone:
+  app-id: com.acme.app
+  ports: [19080, 19099]
+  android:
+    build: flutter build apk --debug --dart-define=API_HOST=$STABLEMATE_PHONE_HOST
+    app: build/app/outputs/flutter-apk/app-debug.apk
+    working-directory: repo://mobile-app
+    emulator: Pixel_7_API_34
+  ios:
+    build: flutter build ios --simulator --debug --dart-define=API_HOST=$STABLEMATE_PHONE_HOST
+    app: build/ios/iphonesimulator/Runner.app
+    device-app: build/ios/iphoneos/Runner.app
+    simulator: iPhone 15
+```
+
+The bring-up picks one phone among those attached and for which the book builds:
+
+- A physical phone comes before an emulator or a simulator.
+- Android comes before iOS, and the lower id comes first.
+- With no phone attached, it boots the `emulator` AVD, else the `simulator` on macOS.
+
+Physical Android phones are listed by `adb devices`, physical iPhones by `xcrun devicectl`,
+and booted simulators by `xcrun simctl`. The bring-up then runs `build` with these variables set,
+installs `app`, and opens each port:
+
+| variable | what it holds |
+| --- | --- |
+| `STABLEMATE_PHONE` | the chosen phone's serial or udid |
+| `STABLEMATE_PHONE_PLATFORM` | `android` or `ios` |
+| `STABLEMATE_PHONE_KIND` | `physical` or `virtual` |
+| `STABLEMATE_PHONE_HOST` | the host the app calls the stack at: `localhost`, or this machine's LAN address on a physical iPhone |
+| `ANDROID_SERIAL` | the serial, on Android |
+
+On Android `adb reverse` maps each port on the phone to the same port on this machine, so the
+app calls `localhost` on an emulator and on a USB phone alike. An iOS simulator shares this
+machine's network. A physical iPhone calls the LAN address, so what listens on a port must bind
+every interface.
+
+The bring-up records the choice as `phone.json` beside the copy's address book. Maestro flows,
+the resident reader and the book's `device:` steps then drive that phone. A book play through
+`ostler book run` drives the chosen Android phone, and an attached Android device when the
+bring-up chose an iPhone. A QA plan whose target drives the other platform is blocked. Recording the screen of a physical iPhone is unsupported,
+so its plays set `recording: {required: false}`.
 
 ## What `ops/` is for
 
