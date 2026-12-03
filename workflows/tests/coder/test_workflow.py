@@ -782,9 +782,9 @@ def test_the_story_and_epic_branches_are_named_by_the_ids_they_carry(
 
 def test_coder_has_no_commit_delivery() -> None:
     with pytest.raises(ValidationError):
-        Coder(delivery="commit")
+        Coder.model_validate({"delivery": "commit"})
     with pytest.raises(ValidationError):
-        Coder(branch="ACME-3")
+        Coder.model_validate({"branch": "ACME-3"})
 
 
 def test_a_finished_epic_leaves_the_milestones_as_they_were(
