@@ -127,3 +127,20 @@ def test_the_artifacts_epic_branch_is_cut_when_the_epic_starts(
 
     assert git(artifacts, "rev-parse", opened.epic_branch).stdout == base
     assert git(planned, "rev-parse", opened.epic_branch).stdout == git(planned, "rev-parse", "main").stdout
+
+
+def test_the_books_story_branch_starts_at_the_books_epic_branch(
+    planned: Path, logger: logging.Logger, git: Git
+) -> None:
+    artifacts = Path(os.environ["STABLEMATE_ARTIFACTS_DIR"])
+    git(artifacts, "init", "-q", "-b", "main")
+    git(artifacts, "add", "-A")
+    git(artifacts, "commit", "-qm", "the planned epic")
+    git(artifacts, "checkout", "-q", "-b", "epic/EPIC-1")
+    git(artifacts, "commit", "-q", "--allow-empty", "-m", "an earlier story merged")
+    git(artifacts, "checkout", "-q", "main")
+    epic = git(artifacts, "rev-parse", "epic/EPIC-1").stdout
+
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned))
+
+    assert git(artifacts, "rev-parse", opened.story_branch).stdout == epic

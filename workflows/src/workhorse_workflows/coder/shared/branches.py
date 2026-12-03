@@ -129,15 +129,16 @@ def _cut(repo: Path, branch: str, start: str, epic: str) -> None:
         raise WorkflowFailed(f"cannot cut {branch} in {repo.name}: {exc}") from exc
 
 
-def _cut_book_epic(logger: logging.Logger, epic: str) -> None:
-    """Put the epic branch in the artifacts repository at its head, the base the book's story branches start from."""
+def _cut_book_epic(logger: logging.Logger, epic: str, branch: str) -> None:
+    """Put the epic branch in the artifacts repository at its head and the story's book branch at the epic branch."""
     top = core_config.artifacts_toplevel()
     if top is None:
         return
     try:
         ensure_branch(top, epic, "HEAD")
+        ensure_branch(top, branch, epic)
     except RuntimeError as exc:
-        raise WorkflowFailed(f"cannot cut {epic} in {top.name}: {exc}") from exc
+        raise WorkflowFailed(f"cannot cut {branch} in {top.name}: {exc}") from exc
     logger.info("the book's %s starts at the head of %s", epic, top.name)
 
 
@@ -189,7 +190,7 @@ def open_story(
     elif not branch_exists(main, start):
         start = _resolve_trunk(main)
     _cut(main, branch, start, epic)
-    _cut_book_epic(logger, epic)
+    _cut_book_epic(logger, epic, branch)
     try:
         tree = ensure_worktree(main, branch)
     except BranchHeld as held:
