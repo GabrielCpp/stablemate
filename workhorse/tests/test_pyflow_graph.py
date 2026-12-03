@@ -226,6 +226,29 @@ class Converging(Workflow):
         return Done(None)
 
 
+class Helpers(Workflow):
+    def start(self) -> Transition:
+        return self._first() or self._second() or self._third() or Done(None).because("all helpers passed")
+
+    def _first(self) -> Transition | None:
+        return Continue(None, self.finish).because("the first helper stopped") if self.run_id else None
+
+    def _second(self) -> Transition | None:
+        return Continue(None, self.finish).because("the second helper stopped") if self.run_id else None
+
+    def _third(self) -> Transition | None:
+        return Continue(None, self.finish).because("the third helper stopped") if self.run_id else None
+
+    def finish(self) -> Transition:
+        return Done(None).because("finished")
+
+
+def test_every_helper_edge_keeps_its_reason_however_often_the_graph_is_read():
+    bare = {(e.target, e.kind) for _ in range(300) for e in _state(Helpers, "start").edges if not e.reason}
+
+    assert bare == set()
+
+
 def test_a_chained_because_is_read_as_the_edge_reason():
     start = {(e.target, e.kind, e.reason) for e in _state(Reasoned, "start").edges}
     assert start == {("hold", "continue", "a run id was given"), ("finish", "continue", "")}

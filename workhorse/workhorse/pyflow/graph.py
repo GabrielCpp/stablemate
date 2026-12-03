@@ -168,7 +168,7 @@ class _Found:
 
     edges: list[Edge] = field(default_factory=list)
     steps: list[Step] = field(default_factory=list)
-    consumed: set[int] = field(default_factory=set)
+    consumed: set[ast.AST] = field(default_factory=set)
 
 
 def _read_state(cls: type[Workflow], spec: StateSpec, workflow_dir: Path | None) -> StateNode:
@@ -195,11 +195,11 @@ def _scan(
 ) -> None:
     """Record every seam this body reaches, following its own private helpers."""
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or id(node) in found.consumed:
+        if not isinstance(node, ast.Call) or node in found.consumed:
             continue
         inner, reason = _unwrap_because(node)
         if inner is not None:
-            found.consumed.add(id(inner))
+            found.consumed.add(inner)
             node = inner
         dotted = _dotted(node.func)
         if dotted is None:
