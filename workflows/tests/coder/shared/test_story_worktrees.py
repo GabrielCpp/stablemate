@@ -7,29 +7,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from _epics import epics_root
 from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder.shared import branches
 
 Git = Callable[..., subprocess.CompletedProcess]
 
-EPIC = "EPIC-1"
 STORY = "STORY-1"
-
-
-@pytest.fixture
-def planned(repo: Path, write: Callable[[Path, str], Path]) -> Path:
-    """The repo, and an epic with one story in the artifacts folder."""
-    write(
-        epics_root() / EPIC / "epic.md",
-        f"---\nid: {EPIC}\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n### {STORY}\n\n- title: One\n",
-    )
-    write(
-        epics_root() / EPIC / "stories" / STORY / "story.md",
-        f"---\nid: {STORY}\ntype: story\n---\n\n# One\n",
-    )
-    return repo
 
 
 def _state(git: Git, repo: Path) -> tuple[str, str, str]:
@@ -57,7 +41,7 @@ def test_a_story_run_leaves_the_operator_checkout_on_its_branch(
 def test_the_story_branch_starts_at_the_epic_branch(planned: Path, logger: logging.Logger, git: Git) -> None:
     opened = branches.open_story(logger, STORY, repo_dir=str(planned))
 
-    assert opened.epic_branch == f"epic/{EPIC}"
+    assert opened.epic_branch == "epic/EPIC-1"
     epic = git(planned, "rev-parse", opened.epic_branch).stdout
     assert git(planned, "rev-parse", opened.story_branch).stdout == epic
     assert epic == git(planned, "rev-parse", "main").stdout

@@ -11,7 +11,7 @@ from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.plan import get_affected_repos, plan_context
 from workhorse_workflows.coder.shared.schemas.dev import BranchOutcome
-from workhorse_workflows.coder.shared.schemas.queue import StoryCheckout
+from workhorse_workflows.coder.shared.schemas.queue import StoryMerge, StoryCheckout
 from workhorse_workflows.coder.shared.story import resolve_story
 from workhorse_workflows.kit import (
     active_branch,
@@ -49,6 +49,16 @@ def held_question(checkouts: list[str], branch: str) -> str:
     """What the run asks the operator when a checkout of theirs has a branch the run needs."""
     where = ", ".join(checkouts)
     return f"Switch {where} off {branch} so the run can work on it."
+
+
+def merge_question(outcome: StoryMerge) -> str:
+    """What the run asks the operator when a story's merge into its epic branch stopped."""
+    lines = [f"{repo}: {', '.join(files)}" for repo, files in outcome.conflicts.items()]
+    if lines:
+        lines.insert(0, "The story conflicts with its epic branch. Resolve these files on the epic branch, then answer.")
+    if outcome.held:
+        lines.append(held_question(outcome.held, "the epic branch"))
+    return "\n".join(lines)
 
 
 def _resolve_trunk(root: Path) -> str:
@@ -236,5 +246,6 @@ __all__ = [
     "held_question",
     "is_artifacts_repo",
     "land_book",
+    "merge_question",
     "open_story",
 ]

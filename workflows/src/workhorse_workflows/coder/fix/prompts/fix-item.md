@@ -23,6 +23,9 @@ stored records are read there, after that code applied.
 - QA directory: `{{ workhorse_var('qa_dir') }}`
 - Target environment: `{{ workhorse_var('target_env') }}`
 
+When `ostler path notes {{ workhorse_var('story_id') }}` names a file that exists, it holds a
+reviewer's feedback on an earlier run of this story. Read it first.
+
 Fix **only** the item above, against the story at that path. Do not search the backlog or git
 history for something else to repair, and do not substitute a different item.
 

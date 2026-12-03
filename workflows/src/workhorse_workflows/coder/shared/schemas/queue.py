@@ -40,6 +40,14 @@ class StoryCheckout(CoderResult):
     held: str = ""
 
 
+class StoryMerge(CoderResult):
+    """`merge_story` — the repos a story branch merged into its epic branch, and the files that stopped it."""
+
+    merged: list[str] = []
+    conflicts: dict[str, list[str]] = {}
+    held: list[str] = []
+
+
 class StoryCommitted(CoderResult):
     """`commit-story.py` — did the story's *work* land in any affected repo?"""
 

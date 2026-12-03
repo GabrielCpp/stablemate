@@ -18,7 +18,8 @@ from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.qa.nodes import release_copy
 from workhorse_workflows.kit.qa.runner import copy_lease
-from workhorse_workflows.coder.shared.branches import held_question, open_story
+from workhorse_workflows.coder.shared.branches import held_question, merge_question, open_story
+from workhorse_workflows.coder.shared.merges import check_dependencies, merge_story
 from workhorse_workflows.coder.shared.owner import TURN_MINUTES
 from workhorse_workflows.coder.shared.judge import (
     Judge,
@@ -169,6 +170,7 @@ class Coder(Workflow):
         """Open the item's story worktree, resolve the story to paths, and record what was already dirty."""
         item = self._item
         if self.delivery == "pr":
+            self.call(check_dependencies, work.story_of(item), repo_dir=self.repo_dir or "")
             opened = self._open_story(work.story_of(item))
             if opened.held:
                 return Await(
@@ -371,7 +373,16 @@ class Coder(Workflow):
                 story.story_path,
                 story_id=story.story_id,
             )
-        return Continue(state, self.standing)
+        return Continue(state, self.merge)
+
+    def merge(self) -> Continue | Await:
+        """Merge the passed story into its epic branch, or park on the files that stopped it."""
+        if self.delivery != "pr":
+            return Continue(None, self.standing)
+        outcome = self.call(merge_story, work.story_of(self._item))
+        if outcome.conflicts or outcome.held:
+            return Await(self.run_dir / "merge-held.md", merge_question(outcome), self.merge)
+        return Continue(outcome, self.standing)
 
     def reprove(self, dirty: list[str] | None = None) -> Continue:
         """Rerun the proof the leftovers reopen, then commit them, or send what failed back to the dev owner."""

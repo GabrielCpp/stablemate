@@ -936,6 +936,26 @@ def test_the_operators_uncommitted_files_never_reach_a_story_worktree(
     assert _dirty(repo) == before
 
 
+def test_an_epic_run_leaves_one_merge_commit_per_story_on_the_epic_branch(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A passed story merges into its epic branch before the next one opens."""
+    repo = epic(count=2)
+    _Sub(repo).install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    merged = subprocess.run(
+        ["git", "log", "--merges", "--format=%s", "--reverse", f"epic/{EPIC}"],
+        cwd=repo, check=True, capture_output=True, text=True,
+    ).stdout.splitlines()
+    assert merged == ["Story STORY-1", "Story STORY-2"], merged
+    assert not (repo / "src" / "STORY-1.py").exists()
+
+
 def test_a_story_run_leaves_the_operator_checkout_on_its_branch(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
