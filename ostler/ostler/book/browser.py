@@ -148,20 +148,16 @@ class Browser(ListReader):
         """Seconds from the start of the recording to now, or None when nothing is recording."""
         return time.monotonic() - self._began if self._recording else None
 
-    def finish(self, keep: bool) -> str:
-        """Ends the recording. The video is kept as `<video_dir>/<name>.webm` and its path returned, or deleted."""
+    def finish(self) -> str:
+        """Ends the recording. The video is kept as `<video_dir>/<name>.webm` and its path returned."""
         if not self._recording or self.video_dir is None:
             return ""
         name, self._recording = self._recording, ""
         video = self.page.video
         self.context.close()
         written = video.path()
-        kept = ""
-        if keep:
-            kept = os.path.join(self.video_dir, re.sub(r"[^A-Za-z0-9_.-]+", "-", name) + ".webm")
-            os.replace(written, kept)
-        else:
-            os.remove(written)
+        kept = os.path.join(self.video_dir, re.sub(r"[^A-Za-z0-9_.-]+", "-", name) + ".webm")
+        os.replace(written, kept)
         self._make()
         return kept
 

@@ -399,15 +399,10 @@ def test_a_failing_journey_keeps_its_video_and_the_report_names_it_with_an_offse
     assert re.search(r"## Videos\n\n- EditKeepsWhatWasTyped: EditTodo .*: \d+:\d\d\.\d of \S+\.webm", report), report
 
 
-def test_a_passing_journey_leaves_no_video_unless_asked(todo_web, tmp_path: Path):
+def test_a_passing_journey_keeps_its_video(todo_web, tmp_path: Path):
     done = _run(todo_web, tmp_path, "ClearTheList")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert list((tmp_path / "out" / "videos").iterdir()) == []
-    api, page = todo_web
-    kept = run_book(["run", "services.web", "--no-stack", "--journey", "ClearTheList", "--partial", "--keep-videos",
-                     "--out", str(tmp_path / "kept")], api.port, web=page.port)
-    assert kept.returncode == 0, kept.stdout + kept.stderr
-    assert [v.name for v in (tmp_path / "kept" / "videos").iterdir()] == ["ClearTheList.webm"]
+    assert [v.name for v in (tmp_path / "out" / "videos").iterdir()] == ["ClearTheList.webm"]
 
 
 def _todo_base():

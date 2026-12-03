@@ -108,7 +108,6 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     run.add_argument("--journey", action="append")
     run.add_argument("--out", default=None, help=OUT_HELP)
     run.add_argument("--no-stack", action="store_true")
-    run.add_argument("--keep-videos", action="store_true")
     run.add_argument("--fresh-data", action="store_true", help="reload the application's data through the book's stack `fresh` command before any call is played")
     run.add_argument("--order", choices=("declared", "reversed", "shuffled"), default="declared",
                      help="the order the journeys are taken in on the one long-lived account")
@@ -540,7 +539,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             result = walk(journey, model, surface) if model is not None else blocked(journey, surface, why)
             finish = getattr(surface, "finish", None)
             if callable(finish):
-                result.video = str(finish(args.keep_videos or not result.ok or bool(result.defects)))
+                result.video = str(finish())
             results.append(result)
             progress.journey(at, len(journeys), journey.title(), result.verdict, lap)
             print(f"{result.verdict}  {journey.title()}  ({len(result.steps)} steps, {time.time() - started:.1f}s)"
@@ -565,8 +564,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             began = time.time()
             lap = progress.phase("cells")
             played = play(service.matrices, surface, lambda: fresh(service, surface, resets),
-                          keep=lambda axes, scene, name: not names or aims(service, axes, scene, name, names),
-                          keep_videos=args.keep_videos)
+                          keep=lambda axes, scene, name: not names or aims(service, axes, scene, name, names))
             progress.done("cells", lap)
             cells_took = time.time() - began
         else:

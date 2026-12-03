@@ -100,8 +100,8 @@ class Device(ListReader):
         """Seconds from the start of the recording to now, or None when nothing is recording."""
         return time.monotonic() - self._began if self._recording is not None else None
 
-    def finish(self, keep: bool) -> str:
-        """Ends the recording. The video is kept as `<video_dir>/<name>.mp4` and its path returned, or deleted."""
+    def finish(self) -> str:
+        """Ends the recording. The video is kept as `<video_dir>/<name>.mp4` and its path returned."""
         recording, self._recording = self._recording, None
         if recording is None:
             return ""
@@ -112,7 +112,7 @@ class Device(ListReader):
             raise BookError(f"the screen recording failed: {recording.error}")
         paths = [path for path, _start, _end in recording.segments]
         kept = ""
-        if keep and paths:
+        if paths:
             kept = str(Path(self.video_dir or ".") / (re.sub(r"[^A-Za-z0-9_.-]+", "-", self._name) + ".mp4"))
             joined(paths, kept)
         for path in paths:

@@ -290,7 +290,7 @@ def test_the_segments_of_a_recording_are_pulled_in_order(calls: Calls, tmp_path:
     assert ["adb", "-s", "emulator-5580", "shell", "screenrecord", "--time-limit", "170", "/sdcard/ostler-7-001.mp4"] in calls.argv
 
 
-def test_a_finished_recording_is_kept_or_deleted(calls: Calls, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_finished_recording_is_kept(calls: Calls, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     class Done(ScreenRecording):
         def start(self) -> None:
             clip = tmp_path / "clip-001.mp4"
@@ -305,10 +305,7 @@ def test_a_finished_recording_is_kept_or_deleted(calls: Calls, tmp_path: Path, m
     assert device.offset() is None
     device.begin("a journey")
     assert device.offset() is not None
-    assert device.finish(keep=False) == ""
-    assert not (tmp_path / "clip-001.mp4").exists()
-    device.begin("a journey")
-    kept = device.finish(keep=True)
+    kept = device.finish()
 
     assert kept == str(tmp_path / "a-journey.mp4")
     assert device.offset() is None

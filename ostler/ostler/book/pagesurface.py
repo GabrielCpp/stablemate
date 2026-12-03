@@ -69,9 +69,9 @@ class PageSurface:
             self.browser.begin(name)
             self.open()
 
-    def finish(self, keep: bool) -> str:
-        """Ends the video and returns its path, or "" when it was not kept."""
-        return self.browser.finish(keep)
+    def finish(self) -> str:
+        """Ends the video and returns its path, or "" when nothing was recording."""
+        return self.browser.finish()
 
     def offset(self) -> float | None:
         """Where the video is now, in seconds from its start."""

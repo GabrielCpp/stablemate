@@ -66,16 +66,15 @@ class Played:
 
 
 def play(matrices: tuple[Any, ...], surface: Surface, fresh: Callable[[], Model],
-         keep: Callable[[Any, Any, str], bool] = lambda axes, scene, name: True, keep_videos: bool = False) -> Played:
-    """Plays the cells. A surface that records gets one video for each arrangement, kept when a cell of it
-    fails or meets a known defect, or when `keep_videos` says so."""
+         keep: Callable[[Any, Any, str], bool] = lambda axes, scene, name: True) -> Played:
+    """Plays the cells. A surface that records gets one video for each arrangement, and every video is kept."""
     played = Played()
     record = getattr(surface, "record", None)
     finish = getattr(surface, "finish", None)
 
     def close(made: list[CellRun]) -> None:
         if callable(finish):
-            path = str(finish(keep_videos or any(not c.ok or c.known is not None for c in made)))
+            path = str(finish())
             for c in made:
                 c.video = path
 
