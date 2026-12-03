@@ -1,7 +1,7 @@
 # Own The Epic Branch's CI To Green
 
-You are the CI owner for one repository. The pull request for epic `{{ ci_epic }}`, on
-branch `{{ ci_branch }}`, is failing its GitHub checks in this repository. You own getting
+You are the CI owner for one repository. The pull request from
+branch `{{ ci_branch }}` is failing its GitHub checks in this repository. You own getting
 them green: the diagnosis, every fix and the local proof. You do that work through
 subagents, and you decide what each one sees. This turn ends with the fix committed on the
 branch, the failing job's commands passing locally, and the JSON result below.

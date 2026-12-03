@@ -36,16 +36,6 @@ EPIC_PREFIX = "epic/"
 STORY_PREFIX = "story/"
 
 
-def epic_branch(epic: str) -> str:
-    """The `epic/<epic id>` branch a run's stories merge into, and the one its PR is opened from."""
-    return f"{EPIC_PREFIX}{epic}" if epic else ""
-
-
-def epic_of_branch(branch: str) -> str:
-    """The epic an epic branch belongs to, `epic_branch` read the other way."""
-    return branch.removeprefix(EPIC_PREFIX)
-
-
 def held_question(checkouts: list[str], branch: str) -> str:
     """What the run asks the operator when a checkout of theirs has a branch the run needs."""
     where = ", ".join(checkouts)
@@ -219,7 +209,7 @@ def branch_code_repos(
     docs_root = find_docs_root(repo_dir)
     repos = resolve_workspace(workspace, repo_dir)
     plan_ctx, _ = plan_context(plan, spec_dir, docs_root, repos, logger)
-    epic_ref = epic_branch(epic)
+    epic_ref = Ostler(docs_root).branch(epic) if epic else ""
 
     requested = base_branch.strip()
     branched: list[str] = []
@@ -256,8 +246,6 @@ def branch_code_repos(
 __all__ = [
     "book_worktree",
     "branch_code_repos",
-    "epic_branch",
-    "epic_of_branch",
     "held_question",
     "is_artifacts_repo",
     "land_book",

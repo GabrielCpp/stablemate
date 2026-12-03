@@ -13,7 +13,6 @@ from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.branches import (
     book_worktree,
-    epic_of_branch,
     is_artifacts_repo,
     land_book,
 )
@@ -159,7 +158,7 @@ def _run_description(root: Path, branch: str, epic: str, story_path: str, story_
             return commits.story_description(root, okf_path.display_path(root, epic_md), name)
         except (OSError, ValueError, RuntimeError):
             return commits.describe(name)
-    return commits.describe(epic_of_branch(branch))
+    return commits.describe(branch)
 
 
 def _review_lines(docs_root: Path, stories: list[str]) -> dict[str, str]:

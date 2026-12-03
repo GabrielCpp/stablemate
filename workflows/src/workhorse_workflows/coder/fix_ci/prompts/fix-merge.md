@@ -2,7 +2,7 @@
 
 You are running the **resolve merge** stage of the autonomous epic workflow.
 
-The pull request for epic `{{ ci_epic }}` (branch `{{ ci_branch }}` → base `{{ ci_base }}`) **could not be merged**: GitHub refused `gh pr merge` (typically a merge conflict, the branch is behind `{{ ci_base }}` under a "require branch up to date" rule, or — see Step 0 — the remote branch is a stale duplicate of already-integrated work). Your job is to make the branch cleanly mergeable into `{{ ci_base }}`, then commit the result on this branch. A later step pushes your commit and re-attempts the merge — do **not** push, and do **not** run `gh pr merge` yourself, **except** in the Step 0 remediation, which is explicitly allowed to push because there is nothing left to merge.
+The pull request from branch `{{ ci_branch }}` into base `{{ ci_base }}` **could not be merged**: GitHub refused `gh pr merge` (typically a merge conflict, the branch is behind `{{ ci_base }}` under a "require branch up to date" rule, or — see Step 0 — the remote branch is a stale duplicate of already-integrated work). Your job is to make the branch cleanly mergeable into `{{ ci_base }}`, then commit the result on this branch. A later step pushes your commit and re-attempts the merge — do **not** push, and do **not** run `gh pr merge` yourself, **except** in the Step 0 remediation, which is explicitly allowed to push because there is nothing left to merge.
 
 {% if operator_context %}
 ## Operator answer (authoritative ground truth)

@@ -12,7 +12,7 @@ lap budget in `coder/shared/owner.py`.
 
 A blocked owner, a spent budget, a push that does not land or CI the token cannot read asks
 upward. The shared resolver answers it from what is written down, or the run parks on a
-gate at `.agents/operator/ci-fix/<epic>/context.md` under the launch repo. The answer
+gate at `.agents/operator/ci-fix/<branch, slashes as dashes>/context.md` under the launch repo. The answer
 resumes the owner's session. `operator_mode` set to `human` or `operator` skips the
 resolver.
 

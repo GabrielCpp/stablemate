@@ -43,7 +43,7 @@ def _book(git: Git, workspace: Workspace) -> Path:
 def test_merge_pr_lands_the_book_branch_after_the_code_merges(merging: Workspace, git: Git) -> None:
     book = _book(git, merging)
 
-    outcome = merge.merge_pr(logging.getLogger("test.merge"), "EPIC-1", "main", repo_dir=str(merging.api))
+    outcome = merge.merge_pr(logging.getLogger("test.merge"), "epic/EPIC-1", "main", repo_dir=str(merging.api))
 
     assert outcome.merge_status == "merged"
     assert (merging.artifacts / "epic.md").is_file()
@@ -57,7 +57,7 @@ def test_merge_pr_leaves_the_book_branch_when_the_artifacts_repo_has_an_origin(
     git(merging.artifacts, "remote", "add", "origin", "https://github.com/acme/book.git")
     book = _book(git, merging)
 
-    merge.merge_pr(logging.getLogger("test.merge"), "EPIC-1", "main", repo_dir=str(merging.api))
+    merge.merge_pr(logging.getLogger("test.merge"), "epic/EPIC-1", "main", repo_dir=str(merging.api))
 
     assert book.is_dir()
     assert not (merging.artifacts / "epic.md").exists()

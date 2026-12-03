@@ -9,7 +9,6 @@ from workhorse._vendor.stablemate_core import config as core_config
 from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Await, Continue, Done, NodeNotRunError
 from workhorse_workflows.coder.shared import paths, roles
-from workhorse_workflows.coder.shared.branches import epic_of_branch
 from workhorse_workflows.coder.shared.ci import (
     poll_pr_checks,
     push_ci_fix,
@@ -108,7 +107,6 @@ class FixCi(Resolving):
                 args=turn.args
                 | {
                     "ci_branch": self.branch,
-                    "ci_epic": epic_of_branch(self.branch),
                     "report": report,
                     "operator_context": operator_context,
                 },
@@ -132,14 +130,13 @@ class FixCi(Resolving):
         self, loop: CiLoop, operator_context: str = "", blocks: int = 0
     ) -> Continue | Await | Done:
         """Land the epic's PR once every repo is green, or hand the refusal to the merge turn."""
-        epic = epic_of_branch(self.branch)
-        outcome = self.call(merge_pr, epic, self.base)
+        outcome = self.call(merge_pr, self.branch, self.base)
         if outcome.merge_status in ("merged", "unavailable"):
             self.reset_session(self._merge_session())
             return self._finish(loop, f"merge {outcome.merge_status}")
         if loop.merges >= MAX_LAPS:
             notes = (
-                f"`{epic}` still does not merge into `{self.base}` after "
+                f"`{self.branch}` still does not merge into `{self.base}` after "
                 f"{loop.merges} attempt(s)."
             )
             return self._block(outcome, loop, notes, "the merge", blocks)
@@ -151,8 +148,7 @@ class FixCi(Resolving):
         self, loop: CiLoop, operator_context: str = "", blocks: int = 0
     ) -> Continue | Await:
         """Run the merge turn: it makes the branch merge cleanly, then CI is read again."""
-        epic = epic_of_branch(self.branch)
-        self.logger.info("resolving the merge for %s", epic, extra={"activity": True})
+        self.logger.info("resolving the merge for %s", self.branch, extra={"activity": True})
         try:
             result = self.agent(
                 "fix_ci/prompts/fix-merge.md",
@@ -165,7 +161,6 @@ class FixCi(Resolving):
                 session=self._merge_session(),
                 add_dirs=list(self.ctx.dirs),
                 args={
-                    "ci_epic": epic,
                     "ci_branch": self.branch,
                     "ci_base": self.base,
                     "operator_context": operator_context,
@@ -225,7 +220,7 @@ class FixCi(Resolving):
         flag: bool = True,
     ) -> Await:
         if loop.merging and flag:
-            self.call(flag_merge_failure, epic_of_branch(self.branch), self.base, str(loop.merges))
+            self.call(flag_merge_failure, self.branch, self.base, str(loop.merges))
         gate = escalation(
             self,
             block_kind="ci",
@@ -283,13 +278,11 @@ class FixCi(Resolving):
 
     def _gate(self) -> StoryPaths:
         """Where this branch's CI gate lives, since a CI fix has no story folder to park in."""
-        epic = epic_of_branch(self.branch)
         folder = paths.launch_repo_root(self.repo_dir) / paths.OPERATOR_DIR / "ci-fix"
-        name = epic.replace("/", "-") or "unnamed-branch"
+        name = self.branch.replace("/", "-") or "unnamed-branch"
         return StoryPaths(
             story_path=str(folder / name / "gate.md"),
             story_slug=self.branch,
-            story_epic=epic,
             story_id=self._branch_story_id(),
         )
 
@@ -307,7 +300,7 @@ class FixCi(Resolving):
 
     def _merge_session(self) -> str:
         """The merge turn's conversation for this epic."""
-        return f"merge-fix:{epic_of_branch(self.branch)}"
+        return f"merge-fix:{self.branch}"
 
     def _finish(self, loop: CiLoop, reason: str) -> Done:
         try:

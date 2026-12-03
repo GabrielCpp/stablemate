@@ -250,10 +250,9 @@ def test_a_red_branch_is_fixed_pushed_and_re_polled_until_it_is_green(
     assert rendered is not None and "fixed" in rendered, rendered
     assert turn.calls[0] == {
         "ci_branch": BRANCH,
-        "ci_epic": EPIC,
         "report": "build#7(failure)",
         "operator_context": "",
-    }, "the branch is the ref to check out, the epic is what the commit trailer names"
+    }, "the branch is the ref to check out"
     node = turn.nodes[0]
     assert node.power == "high"
     assert node.cwd == str(workspace["api"])
@@ -282,7 +281,7 @@ def test_checks_that_stay_red_past_the_lap_budget_park_instead_of_failing(
     assert github.polls == MAX_LAPS + 2
 
     ((path, gate),) = seen
-    assert path == workspace["docs"] / ".agents/operator/ci-fix" / EPIC / "context.md", path
+    assert path == workspace["docs"] / ".agents/operator/ci-fix" / BRANCH.replace("/", "-") / "context.md", path
     assert (
         f"CI is still red for {BRANCH} in api after {MAX_LAPS} repair turn(s): build#7(failure)"
         in gate
@@ -411,9 +410,9 @@ def _merging(merges: list[str], landed: dict[str, bool]) -> Any:
 
     @Blueprint("merge-test").node
     def merge_pr(
-        logger: Any, epic: str = "", base_branch: str = "main", repo_dir: str = ""
+        logger: Any, branch: str = "", base_branch: str = "main", repo_dir: str = ""
     ) -> MergeOutcome:
-        merges.append(epic)
+        merges.append(branch)
         if landed["yes"]:
             return MergeOutcome(merge_status="merged", base_branch=base_branch)
         return MergeOutcome(merge_status="failed", base_branch=base_branch)
@@ -464,7 +463,7 @@ def test_the_ship_lane_merges_once_every_repo_is_read(
 
     result = drive_flow(FixCi(branch=BRANCH, base="main"), env(), turn)
 
-    assert merges == [EPIC], merges
+    assert merges == [BRANCH], merges
     assert turn.calls == [], turn.stems
     assert result.summary.startswith("merge merged"), result
 
@@ -486,7 +485,7 @@ def test_a_refused_merge_gets_a_merge_turn_and_ci_is_read_again_before_the_retry
 
     assert turn.counts()["fix-merge"] == 1, turn.stems
     assert turn.calls[0]["ci_base"] == "main", turn.calls[0]
-    assert merges == [EPIC, EPIC], merges
+    assert merges == [BRANCH, BRANCH], merges
     assert _walk(run_env) == ["api", "web"]
     assert result.summary.startswith("merge merged"), result
 
@@ -511,7 +510,7 @@ def test_a_merge_turn_that_cannot_decide_parks_instead_of_spending_the_budget(
         result = drive_flow(FixCi(branch=BRANCH, base="main"), env(), turn)
 
     assert turn.counts()["fix-merge"] == 1, turn.stems
-    assert merges == [EPIC, EPIC], merges
+    assert merges == [BRANCH, BRANCH], merges
     assert len(seen) == 1, seen
     assert OWNER_NOTE in seen[0][1], seen[0][1]
     assert result.summary.startswith("merge merged"), result
@@ -556,12 +555,12 @@ def test_a_cut_merge_turn_parks_without_flagging_the_merge(
     @Blueprint("flag-test").node
     def flag_merge_failure(
         logger: Any,
-        epic: str = "",
+        branch: str = "",
         base_branch: str = "main",
         attempts: str = "?",
         repo_dir: str = "",
     ) -> MergeFlagged:
-        flagged.append(epic)
+        flagged.append(branch)
         return MergeFlagged()
 
     monkeypatch.setattr(fix_ci_flow, "flag_merge_failure", flag_merge_failure)

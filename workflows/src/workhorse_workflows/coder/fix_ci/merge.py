@@ -6,7 +6,7 @@ from pathlib import Path
 
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse_workflows.coder.shared.blueprint import blueprint
-from workhorse_workflows.coder.shared.branches import book_worktree, epic_branch, land_book
+from workhorse_workflows.coder.shared.branches import book_worktree, land_book
 from workhorse_workflows.coder.shared.schemas.pr import MergeFlagged, MergeOutcome
 from workhorse_workflows.kit import (
     find_open_pr,
@@ -21,13 +21,11 @@ from workhorse_workflows.kit import (
 
 @blueprint.node
 def merge_pr(
-    logger: logging.Logger, epic: str = "", base_branch: str = "main", repo_dir: str = ""
+    logger: logging.Logger, branch: str = "", base_branch: str = "main", repo_dir: str = ""
 ) -> MergeOutcome:
     """Merge the epic's PR into its base, then move the local checkout to the merged tip."""
-    branch = epic_branch(epic)
-
-    if not epic:
-        logger.info("no epic given — nothing to merge")
+    if not branch:
+        logger.info("no epic branch given — nothing to merge")
         return MergeOutcome(merge_status="unavailable", base_branch=base_branch)
 
     root = find_repo_root(repo_dir)
@@ -130,32 +128,30 @@ def _find_merged_pr(repo, branch: str):
 @blueprint.node
 def flag_merge_failure(
     logger: logging.Logger,
-    epic: str = "",
+    branch: str = "",
     base_branch: str = "main",
     attempts: str = "?",
     repo_dir: str = "",
 ) -> MergeFlagged:
     """The PR could not be merged within the conflict-resolution budget."""
-    branch = epic_branch(epic)
     root = find_repo_root(repo_dir)
 
     logger.warning(
         "%s\n"
         "⛔ MERGE FAILED — operator input required (expected, NOT a crash).\n"
-        "The PR for epic '%s' (branch %s → %s) could not be merged after\n"
+        "The PR from %s into %s could not be merged after\n"
         "%s automated conflict-resolution attempts. The run is stopping so\n"
         "you can investigate (merge conflict, branch protection, required reviews, or\n"
         "required CI checks that have not run).\n"
         "Resolve the merge on %s, then re-run the workflow to resume.\n"
         "%s",
-        "=" * 60, epic, branch, base_branch, attempts, branch, "=" * 60,
+        "=" * 60, branch, base_branch, attempts, branch, "=" * 60,
     )
 
     return MergeFlagged(
         merge_flagged=_comment_on_pr(
             logger,
             root,
-            epic,
             branch,
             f"⛔ This PR could not be merged after {attempts} automated conflict-resolution "
             f"attempts. The coder run paused here for manual review (merge conflict, branch "
@@ -165,11 +161,11 @@ def flag_merge_failure(
 
 
 def _comment_on_pr(
-    logger: logging.Logger, root: Path, epic: str, branch: str, body: str
+    logger: logging.Logger, root: Path, branch: str, body: str
 ) -> bool:
     """Post the give-up note on the epic's open PR."""
     token = resolve_github_token(root)
-    if not epic or not token:
+    if not branch or not token:
         return False
     repo, _ = resolve_repo(root, token)
     pr = find_open_pr(repo, branch) if repo is not None else None
