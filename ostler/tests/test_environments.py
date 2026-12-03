@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from ostler._vendor.stablemate_core import config as core_config
-from ostler.environments import cli, commands, keys, runtime, secrets, spec
+from ostler.environments import cli, commands, keys, process, runtime, secrets, spec
 from ostler.environments import render as render_mod
 from ostler.qa import addresses
 
@@ -2112,3 +2112,10 @@ def test_up_refuses_a_second_copy_that_does_not_fit_beside_a_running_one(tmp_pat
     assert not outcome.ok
     assert "no room for story-1" in outcome.message and "other (5)" in outcome.message
     assert not [call for call in _compose_calls(docker) if "up" in call]
+
+
+def test_docker_commands_run_with_build_attestations_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BUILDX_NO_DEFAULT_ATTESTATIONS", raising=False)
+    outcome = runtime.run_command(["sh", "-c", "echo $BUILDX_NO_DEFAULT_ATTESTATIONS"], capture=True)
+    assert outcome.stdout.strip() == "1"
+    assert process.docker_env()["BUILDX_NO_DEFAULT_ATTESTATIONS"] == "1"

@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ostler.environments import commands, spec
+from ostler.environments import commands, process, spec
 from ostler.environments.render import SHARED
 from ostler.qa import addresses
 
@@ -107,7 +107,7 @@ def run(args: argparse.Namespace, root: Path) -> int:
         if isinstance(argv, commands.EnvOutcome):
             print(argv.message, file=sys.stderr)
             return 1
-        return subprocess.run(argv, check=False).returncode
+        return subprocess.run(argv, check=False, env=process.docker_env()).returncode
     if op == "exec":
         rest = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
         if not rest:
