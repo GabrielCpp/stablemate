@@ -112,3 +112,18 @@ def test_a_fresh_worktree_whose_hook_generates_files_does_not_park_the_story(
     )
 
     assert verdict.dirty == []
+
+
+def test_the_artifacts_epic_branch_is_cut_when_the_epic_starts(
+    planned: Path, logger: logging.Logger, git: Git
+) -> None:
+    artifacts = Path(os.environ["STABLEMATE_ARTIFACTS_DIR"])
+    git(artifacts, "init", "-q", "-b", "main")
+    git(artifacts, "add", "-A")
+    git(artifacts, "commit", "-qm", "the planned epic")
+    base = git(artifacts, "rev-parse", "HEAD").stdout
+
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned))
+
+    assert git(artifacts, "rev-parse", opened.epic_branch).stdout == base
+    assert git(planned, "rev-parse", opened.epic_branch).stdout == git(planned, "rev-parse", "main").stdout

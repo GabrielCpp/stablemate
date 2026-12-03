@@ -8,7 +8,7 @@ from typing import Any, ClassVar, TypeVar
 from pydantic import BaseModel, PositiveInt
 from workhorse import worklist as wl
 from workhorse._vendor.stablemate_core import books
-from workhorse.pyflow import AgentTimeout, Await, Continue, Done, WorkflowFailed
+from workhorse.pyflow import AgentTimeout, Await, Continue, Done
 
 from workhorse_workflows.coder.dev.gates import first_failure
 from workhorse_workflows.coder.dev.report import (
@@ -126,6 +126,7 @@ class Dev(Resolving):
     lease: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
     branch: str = ""
+    epic_branch: str = ""
     base_branch: str = ""
     work_id: str = ""
     follow_up_title: str = ""
@@ -347,7 +348,7 @@ class Dev(Resolving):
             self.branch,
             plan=plan,
             base_branch=self.base_branch,
-            epic=self.epic,
+            epic_branch=self.epic_branch,
         )
         if outcome.branched:
             self.call(resolve_workspace_dirs)
@@ -513,6 +514,19 @@ class Dev(Resolving):
                     ]
                 )
                 return self._block(recorded, notes, "the stack builds", blocks, phase="review")
+            document = self.output(record_plan).document
+            self.call(resolve_impl_context, self.ctx.spec_dir, plan=document)
+            held = self._branch_planned(document)
+            if held:
+                return Await(
+                    context_path(self),
+                    held_question(held, self.branch),
+                    self.check,
+                    plan=plan,
+                    laps=laps,
+                    blocks=blocks,
+                    rechecked=rechecked,
+                )
             failures = self._gate_failures(laps) + settle_failures(self, self._worklist, self._work_id, self._state_dir) + self._leftovers()
             failures += self._walk_failures()
             if not failures:
@@ -562,11 +576,6 @@ class Dev(Resolving):
         return Continue(recorded, self.review, laps=laps, blocks=blocks, number=number).because("repair findings filed: answer them")
 
     def _gate_failures(self, lap: int) -> list[str]:
-        document = self.output(record_plan).document
-        self.call(resolve_impl_context, self.ctx.spec_dir, plan=document)
-        held = self._branch_planned(document)
-        if held:
-            raise WorkflowFailed(held_question(held, self.branch))
         report = first_failure(self, lap)
         return [] if report is None else [report_text(report)]
 

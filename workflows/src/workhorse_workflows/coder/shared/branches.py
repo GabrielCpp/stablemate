@@ -129,6 +129,18 @@ def _cut(repo: Path, branch: str, start: str, epic: str) -> None:
         raise WorkflowFailed(f"cannot cut {branch} in {repo.name}: {exc}") from exc
 
 
+def _cut_book_epic(logger: logging.Logger, epic: str) -> None:
+    """Put the epic branch in the artifacts repository at its head, the base the book's story branches start from."""
+    top = core_config.artifacts_toplevel()
+    if top is None:
+        return
+    try:
+        ensure_branch(top, epic, "HEAD")
+    except RuntimeError as exc:
+        raise WorkflowFailed(f"cannot cut {epic} in {top.name}: {exc}") from exc
+    logger.info("the book's %s starts at the head of %s", epic, top.name)
+
+
 def _install_checkout(logger: logging.Logger, tree: Path) -> None:
     """Run the install the operator's checkout had in a fresh worktree, so the files it generates are there before the story's first snapshot."""
     if not (tree / "agents.yml").is_file():
@@ -177,6 +189,7 @@ def open_story(
     elif not branch_exists(main, start):
         start = _resolve_trunk(main)
     _cut(main, branch, start, epic)
+    _cut_book_epic(logger, epic)
     try:
         tree = ensure_worktree(main, branch)
     except BranchHeld as held:
@@ -203,13 +216,12 @@ def branch_code_repos(
     workspace: str = "",
     plan: dict[str, Any] | None = None,
     base_branch: str = "",
-    epic: str = "",
+    epic_branch: str = "",
 ) -> BranchOutcome:
     """Open a worktree of the story branch in every code repo the plan names, cutting the epic branch it starts from."""
     docs_root = find_docs_root(repo_dir)
     repos = resolve_workspace(workspace, repo_dir)
     plan_ctx, _ = plan_context(plan, spec_dir, docs_root, repos, logger)
-    epic_ref = Ostler(docs_root).branch(epic) if epic else ""
 
     requested = base_branch.strip()
     branched: list[str] = []
@@ -229,7 +241,7 @@ def branch_code_repos(
                 fallback = _repo_trunk(repo_path, repo_name, repos)
                 start = fallback if branch_exists(repo_path, fallback) else "HEAD"
         main = main_folder(repo_path)
-        _cut(main, branch, start, epic_ref)
+        _cut(main, branch, start, epic_branch)
         try:
             tree = ensure_worktree(main, branch)
         except BranchHeld as exc:

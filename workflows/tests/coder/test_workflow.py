@@ -194,6 +194,7 @@ class _StubFlow(Workflow):
     sandbox: bool = False
     repo: str = ""
     branch: str = ""
+    epic_branch: str = ""
     base: str = ""
     base_branch: str = ""
     work_id: str = ""
@@ -834,6 +835,48 @@ def test_an_opened_pr_goes_to_the_ship_lane_for_ci_and_stays_open(
     (lane,) = sub.calls_to("FixCi")
     assert (lane.branch, lane.base, lane.operator_mode) == ("epic/EPIC-1", "", "human")
     assert result.status == "passed", result
+
+
+def test_a_run_over_two_epics_opens_and_ships_each_epics_pr(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    write: Callable[[Path, str], Path],
+    git: Callable[..., subprocess.CompletedProcess],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every epic the run delivered a story of gets its own PR and its own ship lane, not only the last one."""
+    repo = epic()
+    write(
+        epics_root() / "EPIC-2" / "epic.md",
+        "---\nid: EPIC-2\ntitle: Epic Two\nstatus: active\n---\n\n# Epic Two\n\n## Stories\n\n### STORY-2\n\n- title: Story STORY-2\n",
+    )
+    write(
+        epics_root() / "EPIC-2" / "stories" / "STORY-2" / "story.md",
+        STORY_MD.format(slug="STORY-2", title="Story STORY-2", status="Not started", services=""),
+    )
+    _milestone(repo, EPIC, "EPIC-2")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "Plan a second epic", "--allow-empty")
+    git(repo, "remote", "add", "origin", "https://example.com/acme.git")
+    sub = _Sub(repo).install(monkeypatch)
+    opened: list[tuple[str, str, str, str]] = []
+
+    def _push_and_pr(
+        logger: Any, path: Path, branch: str, base: str, title: str, body: str, token: str
+    ) -> tuple[str, str]:
+        opened.append((branch, base, title, body))
+        return "opened", f"https://example.com/{path.name}/pull/{len(opened)}"
+
+    monkeypatch.setattr(pr, "resolve_github_token", lambda path: "token")
+    monkeypatch.setattr(pr, "_push_and_pr", _push_and_pr)
+
+    drive_flow(Coder(operator_mode="human"), env(), _Agent())
+
+    assert [item[0] for item in opened] == ["epic/EPIC-1", "epic/EPIC-2"], opened
+    assert "- `STORY-1`" in opened[0][3] and "- `STORY-2`" not in opened[0][3], opened[0][3]
+    assert "- `STORY-2`" in opened[1][3], opened[1][3]
+    assert [lane.branch for lane in sub.calls_to("FixCi")] == ["epic/EPIC-1", "epic/EPIC-2"]
 
 
 def test_the_epic_reaches_the_sub_flows_and_story_mode_passes_its_own(

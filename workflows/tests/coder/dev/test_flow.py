@@ -1189,3 +1189,31 @@ def test_turn_minutes_sets_the_owner_deadline(
 
     assert {n.deadline for n in agent.nodes if "dev" in n.id} == {420.0}
     assert {n.timeout for n in agent.nodes if "dev" in n.id} == {420.0}
+
+
+def test_a_branch_held_at_the_check_asks_the_operator_instead_of_failing(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A checkout that takes the story branch after the plan parks the run on a question, and the answer resumes the check."""
+    real = Dev._branch_planned
+    calls: list[int] = []
+
+    def held_once(self: Dev, plan: dict[str, Any] | None) -> list[str]:
+        calls.append(1)
+        if len(calls) == 2:
+            return ["/operator/checkout"]
+        return real(self, plan)
+
+    monkeypatch.setattr(Dev, "_branch_planned", held_once)
+    seen: list[str] = []
+
+    with patch.object(pyflow_park, "wait_for_answer", _answers(seen)):
+        result = drive_flow(make_dev(docs), env(), FakeAgent(workspace))
+
+    assert result.status == "ready", result
+    (gate,) = seen
+    assert "/operator/checkout" in gate, gate

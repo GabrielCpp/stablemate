@@ -13,7 +13,7 @@ from workhorse_workflows.coder.shared.branches import is_artifacts_repo
 from workhorse_workflows.coder.shared.schemas.queue import StoryMerge
 from workhorse_workflows.coder.shared.story import resolve_story
 from workhorse_workflows.kit import find_docs_root, find_repo_root, resolve_workspace
-from workhorse_workflows.kit.worktrees import BranchHeld, ensure_branch, ensure_worktree, has_branch, main_folder, remove_worktree
+from workhorse_workflows.kit.worktrees import BranchHeld, ensure_worktree, has_branch, main_folder, remove_worktree
 
 
 def _folders(repo_dir: str, workspace: str) -> list[Path]:
@@ -69,7 +69,6 @@ def merge_story(
     for folder in _folders(repo_dir, workspace):
         if not has_branch(folder, branch):
             continue
-        ensure_branch(folder, epic, "HEAD")
         if _is_ancestor(folder, branch, epic):
             continue
         try:

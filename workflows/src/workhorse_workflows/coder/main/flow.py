@@ -172,6 +172,8 @@ class Coder(Workflow):
                 held_question([opened.held], opened.story_branch),
                 self.prepare,
             )
+        with self._opened_log().open("a", encoding="utf-8") as log:
+            log.write(f"{opened.epic_branch}\t{item.payload.get('story_id') or item.id}\n")
         self.call(snapshot_worktree_state)
         story = self.call(prepare_story, work.story_of(item), self._epic)
         self.logger.info("preparing %s%s", item.id, self._progress(), extra={"activity": True})
@@ -212,6 +214,7 @@ class Coder(Workflow):
             target_env=self.target_env,
             lease=self._copy(),
             branch=self._branch(),
+            epic_branch=self._epic_branch(),
             base_branch=self.base_branch,
             work_id=item.id,
             follow_up_title=str(item.payload.get("title") or ""),
@@ -415,40 +418,69 @@ class Coder(Workflow):
         return Continue(None, self.route)
 
     def deliver(self) -> Continue | Done:
-        """Open the run branch's PR in every repo it changed."""
+        """Open each touched epic's PR in every repo it changed."""
         opened = self._opened()
         if opened is None:
             self.logger.info("no story was opened — nothing to deliver")
             self._release_run_copy()
             return Done(None)
         story = self._launched_story()
-        prs = self.call(
-            open_run_prs,
-            opened.epic_branch,
-            opened.base_branch,
-            "" if self.epic == ALL_EPICS or self._mode == "story" else self.epic,
-            story.story_path if story else "",
-            story.story_slug if story else "",
-            work.delivered(self._worklist),
-        )
-        if not prs.pr_urls:
-            self.logger.info("no PR opened for %s — nothing to wait on", opened.epic_branch)
+        urls: list[str] = []
+        last = None
+        for branch, epic, stories in self._epics_touched():
+            last = self.call(
+                open_run_prs,
+                branch,
+                opened.base_branch,
+                "" if self._mode == "story" else epic,
+                story.story_path if story else "",
+                story.story_slug if story else "",
+                stories,
+            )
+            if not last.pr_urls:
+                self.logger.info("no PR opened for %s — nothing to wait on", branch)
+            urls.extend(last.pr_urls)
+        if not urls:
             self._release_run_copy()
-            return Done(prs)
-        return Continue(prs, self.ship)
+            return Done(last)
+        return Continue(last, self.ship)
 
     def ship(self) -> Done:
-        """Hand the run's PRs to the ship lane, which gets CI green and leaves the merge to a reviewer."""
-        shipped = self.handoff(
-            FixCi,
-            branch=self._epic_branch(),
-            base="",
-            operator_mode=self.operator_mode,
-            turn_minutes=self.turn_minutes,
-        )
-        self.logger.info("shipped %s: %s", self._epic_branch(), shipped.summary)
+        """Hand each epic's PRs to the ship lane, which gets CI green and leaves the merge to a reviewer."""
+        shipped = None
+        for branch, _, _ in self._epics_touched():
+            shipped = self.handoff(
+                FixCi,
+                branch=branch,
+                base="",
+                operator_mode=self.operator_mode,
+                turn_minutes=self.turn_minutes,
+            )
+            self.logger.info("shipped %s: %s", branch, shipped.summary)
         self._release_run_copy()
         return Done(shipped)
+
+    def _epics_touched(self) -> list[tuple[str, str, list[str]]]:
+        """Each epic the run delivered a story of, as its branch, its id and its delivered story ids, in the order the run reached them."""
+        delivered = {
+            str(it.payload.get("story_id") or it.id): str(it.payload.get("epic") or "")
+            for it in self._worklist.items(work.STORY)
+        }
+        done = work.delivered(self._worklist)
+        log = self._opened_log()
+        lines = log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+        grouped: dict[str, tuple[str, list[str]]] = {}
+        for line in lines:
+            branch, _, story_id = line.partition("\t")
+            if story_id in done:
+                held = grouped.setdefault(branch, (delivered.get(story_id, ""), []))[1]
+                if story_id not in held:
+                    held.append(story_id)
+        return [(branch, epic, stories) for branch, (epic, stories) in grouped.items()]
+
+    def _opened_log(self) -> Path:
+        """The file that pairs each story the run opened with the epic branch it was cut off."""
+        return self.run_dir / "epic-branches.tsv"
 
     def _specify(self) -> DocsResult:
         """The `Docs` handoff: the spec pass before dev."""
