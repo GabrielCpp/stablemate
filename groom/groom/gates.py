@@ -252,6 +252,21 @@ def probe_socket_block_sync(
     return _parse_questions_reply(reply, workflow_id, now=now)
 
 
+def probe_socket_state_sync(run_dir: str) -> dict[str, Any] | None:
+    """A native run's `status` reply over its control socket, or ``None`` when nothing answers."""
+    if not _has_control_socket(run_dir):
+        return None
+    try:
+        reply = control.send(
+            run_dir,
+            control.Request(action=control.STATUS),
+            timeout=_SOCKET_TIMEOUT_S,
+        )
+    except (FileNotFoundError, control.ControlProtocolError, control.Unanswered, OSError):
+        return None
+    return dict(reply) if isinstance(reply, dict) and reply.get("state") else None
+
+
 async def probe_sidecar_blocks(
     workflows: Iterable[WorkflowContainer], now: float | None = None
 ) -> dict[str, LiveBlock]:

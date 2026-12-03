@@ -93,6 +93,16 @@ def _process_lines(row: dict, detail: bool) -> str:
     return ""
 
 
+def _socket_lines(row: dict) -> str:
+    if "socket" not in row:
+        return ""
+    reply = row["socket"]
+    if not reply:
+        return "\n  socket  : the control socket gave no answer, so only the telemetry node is known"
+    place = f"{reply['flow']}.{reply['state']}" if reply.get("flow") else reply["state"]
+    return f"\n  state   : {place}  (control socket: the run's checkpointed state, a layer above the telemetry node)"
+
+
 def _question_lines(row: dict) -> str:
     if not row.get("question"):
         return ""
@@ -114,7 +124,7 @@ def _format_status(rows: list[dict], now: float, detail: bool = False) -> str:
         lines.append(
             f"{row['run_id']}  [{row['workflow'] or '?'}]\n"
             f"  node    : {row['node'] or '(between nodes)'}"
-            f"  ({int(row['node_elapsed_s'])}s in node)\n"
+            f"  ({int(row['node_elapsed_s'])}s in node, from telemetry)\n"
             f"  status  : {_verdict(row, beat_age)}  (last beat {int(beat_age)}s ago)\n"
             + (
                 f"  agent   : idle {int(row['turn_idle_s'])}s"
@@ -128,6 +138,7 @@ def _format_status(rows: list[dict], now: float, detail: bool = False) -> str:
                 if row["workflow"] and row["run_dir"]
                 else ""
             )
+            + _socket_lines(row)
             + _question_lines(row)
             + _process_lines(row, detail)
         )
@@ -186,6 +197,10 @@ def status(run: str = "", as_json: bool = False) -> None:
             file=sys.stderr,
         )
         raise SystemExit(1)
+    from groom import gates
+
+    for row in rows:
+        row["socket"] = gates.probe_socket_state_sync(row.get("run_dir") or "") or {}
     print(_format_status(rows, time.time(), detail=bool(run)))
 
 
