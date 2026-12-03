@@ -15,6 +15,7 @@ from yaml.resolver import BaseResolver
 
 from ostler._vendor.stablemate_core import books
 from ostler.environments.checkout import locate, main_checkout
+from ostler.environments.device import DEVICE, read_device
 from ostler.environments.graph import check_cycles, check_needs, check_shared
 from ostler.qa import addresses
 
@@ -43,18 +44,6 @@ _SECRETS: dict[str, Any] = {
     "additionalProperties": False,
     "oneOf": [{"required": ["file"]}, {"required": ["decrypt"]}, {"required": ["saddlebag"]}],
 }
-_DEVICE: dict[str, Any] = {
-    "type": "array",
-    "items": {
-        "type": "object",
-        "properties": {"name": {"type": "string"}, "run": {"type": "string"},
-                       "working-directory": {"type": "string"},
-                       "timeout": {"type": "integer", "minimum": 1}},
-        "required": ["name", "run"],
-        "additionalProperties": False,
-    },
-}
-_DEVICE_KEYS = frozenset(_DEVICE["items"]["properties"])
 
 KEYS: tuple[Key, ...] = (
     Key("book", "services", {"type": "object"},
@@ -73,7 +62,7 @@ KEYS: tuple[Key, ...] = (
         "follows from it"),
     Key("book", "default-fixtures", _STRINGS,
         "the fixture sets loaded when a bring-up names none"),
-    Key("book", "device", _DEVICE,
+    Key("book", "device", DEVICE,
         "the steps, in order, that boot the device and install the app before a mobile book "
         "plays; `{name}` in a step reads a served address"),
     Key("service", "about", {"type": "string"},
@@ -102,6 +91,8 @@ KEYS: tuple[Key, ...] = (
         "the host port the shared copy keeps"),
     Key("service", "scheme", {"type": "string"},
         "the address's URL scheme, `http` unless stated"),
+    Key("service", "browser", {"type": "boolean"},
+        "true when the service's code runs in the reader's browser, so an address ostler writes into its settings is the one this machine publishes"),
     Key("service", "host", {"type": "string"},
         "the host name the address's URL carries, `localhost` unless stated. A name under `.localhost` reaches this machine, so an app that reads its tenant from the host name is played at its own"),
 )
@@ -170,6 +161,7 @@ class Service:
     host_port: int = 0
     scheme: str = "http"
     host: str = "localhost"
+    browser: bool = False
     once: bool = False
     outputs: tuple[str, ...] = ()
     files: dict[str, Path] = field(default_factory=dict)
@@ -345,38 +337,8 @@ def _read_book(
         reaches=tuple(str(item) for item in _as_list(raw.get("reaches"))),
         default_fixtures=defaults,
         services=tuple(refs),
-        device=_read_device(catalog, where, raw.get("device")),
+        device=read_device(catalog.errors, where, raw.get("device")),
     )
-
-
-def _read_device(catalog: Catalog, where: str, raw: object) -> tuple[dict[str, Any], ...]:
-    if raw is None:
-        return ()
-    if not isinstance(raw, list):
-        catalog.errors.append(f"{where}: `device:` is not a list of steps")
-        return ()
-    steps: list[dict[str, Any]] = []
-    for index, item in enumerate(raw, 1):
-        if not isinstance(item, dict):
-            catalog.errors.append(f"{where}: device step {index} is not a mapping")
-            continue
-        step: dict[str, Any] = {str(key): value for key, value in item.items()}
-        label = step.get("name") if isinstance(step.get("name"), str) else str(index)
-        problems = [f"`{key}` is not a device key ({_listing(_DEVICE_KEYS)})"
-                    for key in sorted(str(key) for key in step) if key not in _DEVICE_KEYS]
-        problems += [f"`{key}` is not a string" for key in ("name", "run")
-                     if not isinstance(step.get(key), str)]
-        if "working-directory" in step and not isinstance(step["working-directory"], str):
-            problems.append("`working-directory` is not a string")
-        timeout = step.get("timeout")
-        if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, int)
-                                    or timeout < 1):
-            problems.append("`timeout` is not a positive number of seconds")
-        for problem in problems:
-            catalog.errors.append(f"{where}: device step `{label}`: {problem}")
-        if not problems:
-            steps.append(step)
-    return tuple(steps)
 
 
 def _check_default_fixtures(
@@ -461,6 +423,7 @@ def _read_service(
         host_port=_as_port(catalog, where, "host-port", body.get("host-port")),
         scheme=str(body.get("scheme") or "http"),
         host=str(body.get("host") or "localhost"),
+        browser=bool(body.get("browser")),
         once=bool(body.get("once")),
         outputs=outputs,
         files=placed,
