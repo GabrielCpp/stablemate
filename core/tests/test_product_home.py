@@ -23,6 +23,7 @@ def test_a_repository_in_no_workspace_files_under_its_own_name(world):
     assert books.product_home(code) == artifacts / "products" / name
     assert books.milestones_home(code) == artifacts / "products" / name / "milestones"
     assert books.designs_home(code) == artifacts / "products" / name / "designs"
+    assert books.manuals_home(code) == artifacts / "products" / name / "manuals"
 
 
 def test_a_workspace_member_files_under_its_member_name(world, tmp_path, monkeypatch):
@@ -38,6 +39,7 @@ def test_the_book_product_key_routes_to_that_product(world):
 
     assert books.milestones_home(code) == world["artifacts"] / "products" / "acme" / "milestones"
     assert books.designs_home(code) == world["artifacts"] / "products" / "acme" / "designs"
+    assert books.manuals_home(code) == world["artifacts"] / "products" / "acme" / "manuals"
 
 
 def test_a_book_kept_in_the_repository_does_not_move_them(world):
@@ -59,3 +61,4 @@ def test_a_start_inside_the_artifacts_folder_has_no_product(world):
     assert books.product_home(artifacts) is None
     assert books.milestones_home(artifacts) is None
     assert books.designs_home(artifacts) is None
+    assert books.manuals_home(artifacts) is None

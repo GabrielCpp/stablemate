@@ -26,7 +26,24 @@ makes. A feature, a command, a setting, a format, a generated artifact. It fires
 small additions: a special case, a threshold, a clamp, a fallback, a retry, a mode, a flag, a
 correction pass. Each one is a rule in the manual whether or not anyone writes it there.
 
-## 1. Write the manual before the design
+## 1. Find the manual that exists
+
+Manuals live in the product's `manuals/` folder in the artifacts folder. Run
+`ostler path manual <slug>` from the code repository: it prints the file for that slug, and
+its folder holds every manual of the product. List that folder and read each manual whose
+subject the change touches, before you write a line.
+
+One manual covers one thing the person uses: a command, a screen, a feature, a generated
+artifact. Its slug names that thing, such as `map-pack`. When a manual covers the thing you
+are changing, it is the one you edit, and its rules are the base of your manual diff. Write a
+new manual only for a thing no manual covers. When the thing exists and has no manual, write
+its current manual from the code first, so the diff has a base. Two manuals that state rules
+for the same behaviour merge into one.
+
+Done when: you have named the manual you will edit or the new slug, and listed every manual
+in the folder whose rules your change moves.
+
+## 2. Write the manual before the design
 
 Write it in the person's words, for the person, before any mechanism. It names no module,
 function or internal concept.
@@ -40,10 +57,10 @@ function or internal concept.
 A rule whose sentence needs "unless", "except" or "but" is two rules. Count both.
 
 The manual has a **rule count**. For a change to something that exists, write the manual
-diff: the rules added, removed and changed, and the count before and after. Write the
-current manual first when none exists, from the code, so the diff has a base.
+diff: the rules added, removed and changed, and the count before and after. A change that
+moves a rule in another manual edits that manual too.
 
-## 2. List every use case and travel it
+## 3. List every use case and travel it
 
 A use case is one person with one goal, numbered U1, U2 and on:
 
@@ -59,12 +76,12 @@ change or undo what they did.
 Under each use case write its **route**: numbered steps, each one thing the person does and
 what they see, each citing the rule that tells them, such as `(R3)`. The route ends on what
 the person observes when the goal is met, and how they know it is met. A step no rule
-supports is a rule missing from the manual. Add it, and step 3 prices it.
+supports is a rule missing from the manual. Add it, and step 4 prices it.
 
 Done when: every person and every choice in "What you do" starts at least one use case, every
 route cites only rules in the manual, and every rule is cited by at least one route.
 
-## 3. Pay for every rule
+## 4. Pay for every rule
 
 Each rule costs the person one more thing to learn and one more way to be surprised. It earns
 its line by the routes that cite it and the person who travels them. A rule no route cites
@@ -95,7 +112,7 @@ longer than its goal deserves is a design finding too: shorten the design, not t
 Done when: every rule left is cited by a route, and the count is at or below the count before
 the change, or each rule above it names the use case it serves.
 
-## 4. Let a small model travel it
+## 5. Let a small model travel it
 
 You wrote the manual and you know the design, so you read the gaps as filled. A small model
 with fresh context reads only what is on the page, as the person will.
@@ -143,38 +160,50 @@ design both support. Anything else **fails**:
 
 Every failure is the manual's. The small model is the reader the manual is written for, so
 arguing that it misread is arguing that the person will misread too. Fix the manual. When the
-fix adds a rule, run step 3 on it, and ask whether the design should change instead so the
+fix adds a rule, run step 4 on it, and ask whether the design should change instead so the
 rule is not needed. Then start a new subagent, never the same one, because the first one
 learned the answers. Send every use case again, because a fix for one can break another.
 
 Done when: one fresh small model travels every use case to its result with no question. After
 three rounds with a use case still failing, the design is too complex for a manual its person
-can follow. Stop fixing the wording. Report it under step 5 with a simpler design.
+can follow. Stop fixing the wording. Report it under step 6 with a simpler design.
 
-## 5. Present the manual, not the mechanism
+## 6. Present the manual, not the mechanism
 
 The manual leads whenever the design goes to the person who asked: the purpose, the rules,
 the count and its diff, the use cases with their routes, and the small-model rounds, one line
 each with what failed and what changed. The mechanism follows, as far as the reader asks. A
 design its requester can judge only by reading the mechanism is not ready to present.
 
+Present every use case as a walkthrough, never as a rule range such as "R10 to R13 are the
+commands". Each walkthrough gives:
+
+- Who, the goal and the start, in one line.
+- Each step as the exact thing the person types, clicks or writes: the full command with its
+  arguments filled for the example, the file and the lines added, the control pressed.
+- What the person sees after each step: the output, the screen, the report line.
+- Where the step sits in the flow: what must run before it, what runs beside it in another
+  terminal, and what ends it.
+- The result that tells the person the goal is met.
+
+Every command, file and control the manual names appears in at least one walkthrough with
+its usage written out. One that appears in none is undefined for the reader.
+
 A design that needs a long manual or failed the small model three times is a finding. Report
 it, put the simpler design beside it, and say what the simpler one gives up.
 
-## 6. Ship the manual with the code
+## 7. Keep the manual true to the product
 
-The manual and the routes land where the project keeps the docs its people read: a README
-section, a docs page, the command's help. The routes become the how-to section. The repo's
-`AGENTS.md` may name the home. [[ostler-repo-docs]] decides when it does not.
+The manual file holds the purpose, the rules, the use cases and their routes, at the path
+`ostler path manual <slug>` printed. Save it there before the code changes.
 
-- The manual and the code change in the same commit.
-- Behaviour the code has and the manual lacks is a defect. Add its rule and run steps 3 and 4
+- Behaviour the code has and the manual lacks is a defect. Add its rule and run steps 4 and 5
   on it, or remove the behaviour.
 - After building, travel every route on the built product. A step that does not show what
   the route says is a surprise. Fix the code or fix the rule, then travel it again.
 
-Done when: every route travels on the built product as written, and the commit that changes
-the behaviour carries the manual.
+Done when: every route travels on the built product as written, and the saved manual states
+the rules the built product follows.
 
 ## Smells
 
@@ -187,5 +216,7 @@ the behaviour carries the manual.
 - A small-model failure was waved off as the small model's mistake.
 - A fallback, retry or repair pass the manual never mentions.
 - A flag added so both designs can ship.
+- The presentation names a command or a rule range and never shows it used in a flow.
 - The rule count rose and nothing was cut.
+- A new manual written beside an existing one for the same thing.
 - A behaviour is described only in a commit message, a design note or the code.

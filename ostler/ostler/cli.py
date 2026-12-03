@@ -370,6 +370,8 @@ def _build_parser() -> argparse.ArgumentParser:
     pa_milestone.add_argument("slug")
     pa_design = pas.add_parser("design", help="design note file of this product for a slug, created by nothing")
     pa_design.add_argument("slug")
+    pa_manual = pas.add_parser("manual", help="manual file of this product for a slug, created by nothing")
+    pa_manual.add_argument("slug")
     pa_branch = pas.add_parser("branch", help="git branch name for a story id or an epic id")
     pa_branch.add_argument("ref", help="the story id or the epic id")
     pa_branch.add_argument(
@@ -1214,7 +1216,7 @@ def _story_folder(cwd: Path, ref: str) -> Path | None:
 
 
 def _cmd_path_kept(cwd: Path, args) -> int:
-    """Print where the notes or the design note *slug* of the repository at *cwd* live in the artifacts folder; nothing is created."""
+    """Print where the notes, the design note or the manual *slug* of the repository at *cwd* live in the artifacts folder; nothing is created."""
     if args.what == "notes":
         story = _story_folder(cwd, args.slug)
         if story is not None:
@@ -1226,9 +1228,9 @@ def _cmd_path_kept(cwd: Path, args) -> int:
     if problem:
         _out(f"error: {problem}")
         return 1
-    home = books.designs_home(cwd)
+    home = books.manuals_home(cwd) if args.what == "manual" else books.designs_home(cwd)
     if home is None:
-        _out("error: run from the code repository the design is for (`ostler -C <repo>`)")
+        _out(f"error: run from the code repository the {args.what} is for (`ostler -C <repo>`)")
         return 1
     _out(str(home / f"{args.slug}.md"))
     return 0
@@ -1250,7 +1252,7 @@ def _main(argv: list[str] | None) -> int:
         return env_cli.run(args, _env_root(cwd if cwd is not None else Path.cwd()))
     if args.command == "layout":
         return _cmd_layout()
-    if args.command == "path" and args.what in ("notes", "design"):
+    if args.command == "path" and args.what in ("notes", "design", "manual"):
         return _cmd_path_kept(cwd if cwd is not None else Path.cwd(), args)
     if args.command == "doctor" and args.verify_index:
         return _cmd_verify_index(cwd, args)

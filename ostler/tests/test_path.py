@@ -177,3 +177,22 @@ def test_path_design_refuses_a_slug_that_is_not_kebab_case(tmp_path, capsys):
 
     assert code == 1
     assert "kebab-case" in capsys.readouterr().out
+
+
+def test_path_manual_names_the_file_in_the_product_and_creates_nothing(tmp_path, capsys):
+    code = main(["-C", str(tmp_path), "path", "manual", "map-pack"])
+
+    home = books.manuals_home(tmp_path)
+    assert home is not None
+    expected = home / "map-pack.md"
+    assert code == 0
+    assert capsys.readouterr().out.strip() == str(expected)
+    assert expected.parent.name == "manuals"
+    assert not expected.parent.exists()
+
+
+def test_path_manual_refuses_a_slug_that_is_not_kebab_case(tmp_path, capsys):
+    code = main(["-C", str(tmp_path), "path", "manual", "../Escape"])
+
+    assert code == 1
+    assert "kebab-case" in capsys.readouterr().out
