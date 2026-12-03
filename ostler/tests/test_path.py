@@ -135,6 +135,7 @@ def test_path_notes_names_the_repository_folder_and_creates_nothing(tmp_path, ca
 def test_path_notes_of_a_story_id_prints_its_notes_file(tmp_path, capsys):
     graph, story = _minted_story(tmp_path)
     capsys.readouterr()
+    assert story.story_md is not None
 
     code = main(["-C", str(tmp_path), "path", "notes", story.eid])
 
