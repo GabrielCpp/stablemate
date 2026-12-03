@@ -48,7 +48,7 @@ class _SingleRepoPlanAgent(FakeAgent):
         return super()._dev_build(data, nth)
 
 
-def test_dev_plan_branches_only_planned_repo_from_stacked_base_before_build(
+def test_dev_plan_branches_only_planned_repo_from_the_epic_branch_before_build(
     tmp_path: Path,
     docs: Path,
     workspace: dict[str, Path],
@@ -58,7 +58,7 @@ def test_dev_plan_branches_only_planned_repo_from_stacked_base_before_build(
     drive_flow: Callable[..., Any],
     git: Git,
 ) -> None:
-    """When `story_services` is empty and the planner selects `api`, only `api` gets branched before build."""
+    """When `story_services` is empty and the planner selects `api`, only `api` gets a story branch before build, cut from its epic branch."""
     story_file = epics_root() / EPIC / "stories" / STORY / "story.md"
     story_file.write_text(
         STORY_MD.replace("services: [api, web]\n", ""), encoding="utf-8"
@@ -73,10 +73,10 @@ def test_dev_plan_branches_only_planned_repo_from_stacked_base_before_build(
     two_repos = {"api": workspace["api"], "web": web}
     name_workspace(two_repos)
 
-    git(two_repos["api"], "checkout", "-q", "-b", "ACME-2")
+    git(two_repos["api"], "checkout", "-q", "-b", "epic/EPIC-1")
     (two_repos["api"] / "parent.go").write_text("package links\n", encoding="utf-8")
     git(two_repos["api"], "add", "-A")
-    git(two_repos["api"], "commit", "-qm", "parent api commit")
+    git(two_repos["api"], "commit", "-qm", "api epic commit")
     api_base_sha = git(two_repos["api"], "rev-parse", "HEAD").stdout.strip()
 
     git(two_repos["web"], "checkout", "-q", "-b", "ACME-1")
@@ -90,16 +90,17 @@ def test_dev_plan_branches_only_planned_repo_from_stacked_base_before_build(
         epic=EPIC,
         operator_mode="auto",
         branch="ACME-3",
+        epic_branch="epic/EPIC-1",
     )
 
     result = drive_flow(flow, env(), agent)
 
     assert isinstance(result, DevOutcome)
     assert result.status == "ready"
-    assert agent.build_start_branches == {"api": "ACME-2", "web": "ACME-1"}
+    assert agent.build_start_branches == {"api": "epic/EPIC-1", "web": "ACME-1"}
     story_tree = core_config.checkout_on(two_repos["api"], "ACME-3")
     assert story_tree != two_repos["api"]
     assert git(story_tree, "rev-parse", "HEAD").stdout.strip() == api_base_sha
-    assert git(two_repos["api"], "branch", "--show-current").stdout.strip() == "ACME-2"
+    assert git(two_repos["api"], "branch", "--show-current").stdout.strip() == "epic/EPIC-1"
     assert git(two_repos["web"], "branch", "--show-current").stdout.strip() == "ACME-1"
     assert git(two_repos["web"], "branch", "--list", "ACME-3").stdout.strip() == ""
