@@ -230,6 +230,11 @@ Every done-when re-measures each row of section 5b on the same inputs and states
 and after values. A row outside its holds-when fails the slice, even when the slice's own
 target holds.
 
+Pair the slices with a **Proof plan** using [[proof-of-work]]. Each slice's done-when names the
+real user boundary, realistic input and raw evidence that proves its step, and the finished
+whole carries the locked proof cases for section 1, failure paths and section 5b. Declare any
+environment-bound Human check here before coding starts.
+
 ### 7. Assumptions
 
 Never block on a question. When the problem, the domain facts or the code leave a choice
@@ -244,8 +249,8 @@ what must already be true for it to work:
   shows value in minutes assumes the work finishes in minutes.
 - **Inputs**: what must exist before it starts, and who or what produces that input.
 - **Environment**: the machine, the credentials, the network and the data it needs.
-- **Proof**: whether what a demo, a test or a first run shows is the value section 1
-  promised, or a stand-in for it.
+- **Proof**: whether each case in the [[proof-of-work]] plan shows the value section 1
+  promised at the real user boundary, or a stand-in for it.
 
 Each answer the problem or the code does not state becomes a numbered assumption. An answer
 already known to be false is a change to the design, not an assumption. Test each one
@@ -296,3 +301,4 @@ mapping leaves the design and the code disagreeing on paper before a line is wri
 - Section 5b is empty on a change that moves a count, a rate, a threshold or an order.
 - A row in section 5b has no measured before-value.
 - A done-when measures only the slice's own target.
+- A slice's done-when rests on unit or integration tests instead of user-boundary proof.
