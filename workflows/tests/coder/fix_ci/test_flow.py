@@ -27,7 +27,7 @@ from workhorse_workflows.coder.shared.owner import MAX_LAPS
 from workhorse_workflows.coder.shared.schemas.pr import MergeFlagged, MergeOutcome
 
 EPIC = "EPIC-1"
-BRANCH = f"feat/{EPIC}"
+BRANCH = f"epic/{EPIC}"
 
 RED: tuple[int, int, int, str] = (1, 0, 1, "build#7(failure)")
 GREEN: tuple[int, int, int, str] = (1, 0, 0, "")

@@ -19,7 +19,7 @@ def _repo_name(path: Path) -> str:
     """A repo's name: its agents.yml `repo.name` when set, else its directory name, normalized the same way farrier's repo_prefix() derives the install prefix, so the key here and the prefix on that repo's installed skills are the same string by construction."""
     manifest = read_manifest(path)
     named = manifest.repo.name if manifest is not None else None
-    return core_config.repo_slug(named if named else path.name)
+    return core_config.repo_slug(named if named else core_config.repository_identity(path).main_folder.name)
 
 
 def resolve_workspace(

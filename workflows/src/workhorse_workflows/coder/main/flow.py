@@ -1,11 +1,13 @@
 """`coder`: the run that works its launch's stories off one worklist, one dev owner per item."""
 from __future__ import annotations
 
+import inspect
+from collections.abc import Callable
 from typing import Any, ClassVar, Literal
 
 from pydantic import PositiveInt
 from workhorse import worklist as wl
-from workhorse.pyflow import Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
+from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
 from workhorse_workflows.coder.shared import causes, paths, roles, work
 from workhorse_workflows.coder.docs import Docs
 from workhorse_workflows.coder.fix import Fix
@@ -16,7 +18,7 @@ from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.qa.nodes import release_copy
 from workhorse_workflows.kit.qa.runner import copy_lease
-from workhorse_workflows.coder.shared.branches import cut_run_branch
+from workhorse_workflows.coder.shared.branches import held_question, open_story
 from workhorse_workflows.coder.shared.owner import TURN_MINUTES
 from workhorse_workflows.coder.shared.judge import (
     Judge,
@@ -44,7 +46,7 @@ from workhorse_workflows.coder.shared.story_commit import (
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.docs import DocsResult
 from workhorse_workflows.coder.shared.schemas.qa import QaFlowResult
-from workhorse_workflows.coder.shared.schemas.queue import LaunchSet, ReplanResult
+from workhorse_workflows.coder.shared.schemas.queue import ReplanResult, StoryCheckout
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths, WorkspaceDirs
 
 
@@ -87,7 +89,7 @@ class Coder(Workflow):
 
 
     def start(self) -> Continue:
-        """File every story the launch names, in order, and cut the branch a PR run lands on."""
+        """File every story the launch names, in order."""
         self.call(begin_run, str(self.run_dir))
         launch = self.call(resolve_launch, self.epic, self.story)
         filed = work.file(
@@ -99,10 +101,8 @@ class Coder(Workflow):
         if self.delivery == "commit":
             self.logger.info("commit delivery: every item commits on the current branch")
             return Continue(launch, self.route)
-        kwargs = {"base_branch": self.base_branch} if self.base_branch else {}
-        branch = self.call(cut_run_branch, self._run_name(launch), **kwargs)
-        self.logger.info("pr delivery: %s off %s", branch.branch, branch.base_branch)
-        return Continue(branch, self.route)
+        self.logger.info("pr delivery: each story works on its own branch")
+        return Continue(launch, self.route)
 
     def route(self) -> Continue | Done:
         """Take the next story or follow-up off the worklist, or deliver the run when none is left."""
@@ -117,6 +117,46 @@ class Coder(Workflow):
         self._release_run_copy()
         return Done(None)
 
+    def _open_story(self, story: str) -> StoryCheckout:
+        """Cut the story's branch and worktree from the operator's own checkout, whichever worktree the last story used."""
+        kwargs = {"base_branch": self.base_branch} if self.base_branch else {}
+        return self.call(open_story, story, repo_dir=self.repo_dir or "", **kwargs)
+
+    def _fill(
+        self,
+        target: Callable[..., Any],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        *,
+        skip: int = 0,
+    ) -> dict[str, Any]:
+        """The ambient fields, with `repo_dir` the story's worktree once one is open."""
+        filled = super()._fill(target, args, kwargs, skip=skip)
+        tree = self._story_tree()
+        if not tree or "repo_dir" in kwargs:
+            return filled
+        try:
+            params = inspect.signature(target).parameters
+        except (TypeError, ValueError):
+            return filled
+        if "repo_dir" in params and "repo_dir" not in list(params)[skip : skip + len(args)]:
+            filled["repo_dir"] = tree
+        return filled
+
+    def _story_tree(self) -> str:
+        """The worktree the story in hand works in, or nothing before one is opened."""
+        opened = self._opened()
+        return opened.worktree if opened is not None else ""
+
+    def _opened(self) -> StoryCheckout | None:
+        """The last story opened, or nothing before one is."""
+        if self.delivery != "pr":
+            return None
+        try:
+            return self.output(open_story)
+        except NodeNotRunError:
+            return None
+
     def _copy(self) -> str:
         """The stack copy every lane of this run plays on."""
         return copy_lease(self.run_id)
@@ -125,9 +165,17 @@ class Coder(Workflow):
         """Tear down this run's own stack copy at its end, and leave the shared one serving."""
         self.call(release_copy, near="", lease=self._copy())
 
-    def prepare(self) -> Continue:
-        """Resolve the item's story to paths, and record what was already dirty."""
+    def prepare(self) -> Continue | Await:
+        """Open the item's story worktree, resolve the story to paths, and record what was already dirty."""
         item = self._item
+        if self.delivery == "pr":
+            opened = self._open_story(work.story_of(item))
+            if opened.held:
+                return Await(
+                    self.run_dir / "branch-held.md",
+                    held_question([opened.held], opened.story_branch),
+                    self.prepare,
+                )
         self.call(snapshot_worktree_state)
         story = self.call(prepare_story, work.story_of(item), self._epic)
         self.logger.info("preparing %s%s", item.id, self._progress(), extra={"activity": True})
@@ -365,12 +413,17 @@ class Coder(Workflow):
 
     def deliver(self) -> Continue | Done:
         """Open the run branch's PR in every repo it changed."""
+        opened = self._opened()
+        if opened is None:
+            self.logger.info("no story was opened — nothing to deliver")
+            self._release_run_copy()
+            return Done(None)
         story = self._launched_story()
         kwargs = {"stack_base": self.base_branch} if self.base_branch else {}
         prs = self.call(
             open_run_prs,
             self._branch(),
-            self.output(cut_run_branch).base_branch,
+            opened.base_branch,
             "" if self.epic == ALL_EPICS or self._mode == "story" else self.epic,
             story.story_path if story else "",
             story.story_slug if story else "",
@@ -488,15 +541,8 @@ class Coder(Workflow):
         """The branch planned code repos are put on, or nothing when every repo keeps its own."""
         if self.delivery == "commit":
             return self.branch
-        return self.output(cut_run_branch).branch
-
-    def _run_name(self, launch: LaunchSet) -> str:
-        """What the run branch is named for: the story, else the epic, else the run itself."""
-        if launch.mode == "story":
-            return launch.entries[0].slug if launch.entries else self.story
-        if self.epic != ALL_EPICS:
-            return self.epic
-        return self.run_id
+        opened = self._opened()
+        return opened.story_branch if opened is not None else ""
 
     def _launched_story(self) -> StoryPaths | None:
         """The story a story launch worked, as `prepare` resolved it, or nothing for an epic launch."""

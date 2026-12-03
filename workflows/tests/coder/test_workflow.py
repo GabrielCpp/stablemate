@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
+from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.artifacts import ArtifactWriter
 from workhorse.pyflow import Done, Workflow, WorkflowFailed
 from workhorse.pyflow.driver import read_resume
@@ -27,7 +28,7 @@ from workhorse_workflows.coder.shared.schemas.book_qa import ServiceCalls
 from workhorse_workflows.coder.main.nodes import pr
 from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
 from workhorse_workflows.coder.main.nodes.pr import open_run_prs
-from workhorse_workflows.coder.shared.branches import cut_run_branch
+from workhorse_workflows.coder.shared.branches import open_story
 from workhorse_workflows.coder.shared import work
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, resolve_launch
 from workhorse_workflows.coder.shared.story_commit import (
@@ -135,7 +136,7 @@ def epic(
         stories = "\n".join(f"### {slug}\n\n- title: Story {slug}\n" for slug in slugs)
         write(
             epics_root() / EPIC / "epic.md",
-            f"---\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n{stories}",
+            f"---\nid: {EPIC}\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n{stories}",
         )
         for slug in slugs:
             write(
@@ -288,20 +289,25 @@ class _Sub:
         return [c for n, c in zip(self.calls, self.seen, strict=True) if n == name]
 
 
+    def _tree(self, child: _StubFlow) -> Path:
+        """Where the lane works: the story worktree it was handed, else the checkout."""
+        return Path(child.repo_dir) if child.repo_dir else self.repo
+
     def _dev(self, child: _StubFlow) -> DevOutcome:
-        self.dirty_at_dev = _dirty(self.repo).splitlines()
+        tree = self._tree(child)
+        self.dirty_at_dev = _dirty(tree).splitlines()
         if self.changes:
-            path = self.repo / "src" / f"{child.story}.py"
+            path = tree / "src" / f"{child.story}.py"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"# {child.story}\n", encoding="utf-8")
             if not (self.leave_dirty and self.calls.count("Dev") == 1):
                 commit_paths(
-                    self.repo,
+                    tree,
                     _story_message(self.repo.name, child.story),
                     f"src/{child.story}.py",
                 )
         if self.leftover and self.calls.count("Dev") == 1:
-            extra = self.repo / self.leftover.format(story=child.story)
+            extra = tree / self.leftover.format(story=child.story)
             extra.parent.mkdir(parents=True, exist_ok=True)
             extra.write_text("# left behind\n", encoding="utf-8")
         if child.worklist_dir:
@@ -311,14 +317,16 @@ class _Sub:
         return DevOutcome(status=self.dev_status, operator_notes="rescope to the epic")
 
     def _docs(self, child: _StubFlow) -> DocsResult:
+        tree = self._tree(child)
         if self.spec_page:
-            page = self.repo / self.spec_page
+            page = tree / self.spec_page
             page.parent.mkdir(parents=True, exist_ok=True)
             page.write_text("JOURNEY = 1\n", encoding="utf-8")
         return DocsResult(status=self.docs_status, notes=self.docs_notes)
 
     def _qa(self, child: _StubFlow) -> QaFlowResult:
-        self.dirty_at_qa = _dirty(self.repo).splitlines()
+        tree = self._tree(child)
+        self.dirty_at_qa = _dirty(tree).splitlines()
         status = self.qa_statuses.pop(0) if self.qa_statuses else self.qa_status
         return QaFlowResult(
             status=status,
@@ -349,7 +357,7 @@ class _Sub:
     def _fix(self, child: _StubFlow) -> FixPick:
         """The drain, run to dry — which is the only shape `Fix` ever returns to a parent."""
         if self.late and self.calls.count("Fix") == 1:
-            extra = self.repo / self.late
+            extra = self._tree(child) / self.late
             extra.parent.mkdir(parents=True, exist_ok=True)
             extra.write_text("# written after qa passed\n", encoding="utf-8")
         return FixPick(has_fix=False, reason="the backlog is dry")
@@ -407,6 +415,21 @@ def _head(repo: Path) -> str:
     ).stdout.strip()
 
 
+def _on(repo: Path, branch: str) -> Path:
+    """The worktree *branch* is checked out in."""
+    return core_config.checkout_on(repo, branch)
+
+
+def _checkout_state(repo: Path) -> tuple[str, str, str]:
+    """HEAD, branch and porcelain status of one checkout."""
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout
+
+    return git("rev-parse", "HEAD"), git("branch", "--show-current"), git("status", "--porcelain", "-uall")
+
+
 def _dirty(repo: Path) -> str:
     return subprocess.run(
         ["git", "status", "--porcelain"], cwd=repo, check=True, capture_output=True, text=True
@@ -415,7 +438,7 @@ def _dirty(repo: Path) -> str:
 
 def _subjects(repo: Path) -> list[str]:
     return subprocess.run(
-        ["git", "log", "--format=%s"], cwd=repo, check=True, capture_output=True, text=True
+        ["git", "log", "--all", "--format=%s"], cwd=repo, check=True, capture_output=True, text=True
     ).stdout.splitlines()
 
 
@@ -439,7 +462,8 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     assert _output(run_env, check_repos_clean)["clean"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
-    assert (repo / "src" / "STORY-1.py").is_file()
+    assert (_on(repo, "story/STORY-1") / "src" / "STORY-1.py").is_file()
+    assert not (repo / "src" / "STORY-1.py").exists()
     assert _output(run_env, resolve_launch)["mode"] == "epic"
 
 
@@ -633,7 +657,7 @@ def test_the_dev_owner_is_handed_its_work_item_and_the_branch_it_lands_on(
 
     [dev] = sub.calls_to("Dev")
     assert dev.work_id == "STORY-1"
-    assert dev.branch == _output(run_env, cut_run_branch)["branch"] == "feat/t"
+    assert dev.branch == _output(run_env, open_story)["story_branch"] == "story/STORY-1"
     assert "session_id" not in _StubFlow.model_fields
 
 
@@ -654,7 +678,7 @@ def test_the_story_commits_as_a_conventional_commit_and_its_status_stamp_does_no
     assert story == "feat(acme): story STORY-1", story
     assert not any("QA passed" in s for s in subjects), subjects
     bodies = subprocess.run(
-        ["git", "log", "--format=%b"], cwd=repo, check=True, capture_output=True, text=True
+        ["git", "log", "--all", "--format=%b"], cwd=repo, check=True, capture_output=True, text=True
     ).stdout
     assert f"Epic: {EPIC}" not in bodies, bodies
     assert "Story: STORY-1" in bodies, bodies
@@ -682,7 +706,7 @@ def test_a_fresh_run_drops_the_worklist_and_answers_a_previous_run_left_in_the_r
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert _output(run_env, begin_run)["cleared"] == [work.WORKLIST_FILE, work.ANSWER_LOG]
-    assert (repo / "src" / "STORY-1.py").is_file()
+    assert (_on(repo, "story/STORY-1") / "src" / "STORY-1.py").is_file()
     assert not (run_env.writer.run_dir / work.ANSWER_LOG).exists()
     assert result.status == "skipped", result
 
@@ -706,50 +730,53 @@ def test_the_story_is_stamped_and_the_next_selection_reads_it_as_done(
     assert "- **Status**: QA passed" in story, story
 
 
-def test_a_pr_run_lands_every_item_on_one_branch_and_opens_no_pr_offline(
+def test_a_pr_run_gives_each_story_its_own_branch_and_opens_no_pr_offline(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The worklist sets how much one PR carries, not the story count."""
+    """Each story is worked on a branch of its own, cut off the one epic branch."""
     repo = epic(count=2)
     sub = _Sub(repo).install(monkeypatch)
     run_env = env()
 
     result = drive_flow(Coder(), run_env, _Agent())
 
-    assert [c.branch for c in sub.calls_to("Dev")] == ["feat/t", "feat/t"], sub.calls
-    assert _output(run_env, cut_run_branch) == {"base_branch": "main", "branch": "feat/t"}
+    assert [c.branch for c in sub.calls_to("Dev")] == ["story/STORY-1", "story/STORY-2"], sub.calls
+    assert _output(run_env, open_story) == {
+        "base_branch": "main",
+        "epic_branch": f"epic/{EPIC}",
+        "story_branch": "story/STORY-2",
+        "worktree": _output(run_env, open_story)["worktree"],
+        "held": "",
+    }
     assert _head(repo) == "main"
     assert {"feat(acme): story STORY-1", "feat(acme): story STORY-2"} <= set(_subjects(repo))
     assert result.status == "skipped", result
     assert "FixCi" not in sub.calls, sub.calls
 
 
-@pytest.mark.parametrize(
-    ("launched", "story", "branch"),
-    [(EPIC, "", f"feat/{EPIC}"), (ALL_EPICS, "STORY-1", "feat/STORY-1")],
-)
-def test_the_run_branch_is_named_for_what_the_run_was_launched_on(
+@pytest.mark.parametrize(("launched", "story"), [(EPIC, ""), (ALL_EPICS, "STORY-1")])
+def test_the_story_and_epic_branches_are_named_by_the_ids_they_carry(
     launched: str,
     story: str,
-    branch: str,
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """One epic or one story names the branch, and a run over every epic names it for itself."""
+    """A launch of one epic or of one story cuts the same two branches, named by id, and leaves the checkout alone."""
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
 
     drive_flow(Coder(epic=launched, story=story), env(), _Agent())
 
     assert _head(repo) == "main"
-    assert subprocess.run(
-        ["git", "branch", "--list", branch], cwd=repo, check=True, capture_output=True, text=True
-    ).stdout.strip()
+    for branch in ("story/STORY-1", f"epic/{EPIC}"):
+        assert subprocess.run(
+            ["git", "branch", "--list", branch], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout.strip(), branch
     assert sub.calls == ["Docs", "Dev", "Qa", "Fix"], sub.calls
 
 
@@ -770,10 +797,10 @@ def test_a_commit_run_stays_on_the_current_branch_and_names_each_story(
     assert _head(repo) == "main"
     assert [c.branch for c in sub.calls_to("Dev")] == ["", ""], sub.calls
     assert "FixCi" not in sub.calls, sub.calls
-    assert not (run_env.writer.run_dir / cut_run_branch.__name__).exists()
+    assert not (run_env.writer.run_dir / open_story.__name__).exists()
     assert not (run_env.writer.run_dir / open_run_prs.__name__).exists()
     bodies = subprocess.run(
-        ["git", "log", "--format=%b"], cwd=repo, check=True, capture_output=True, text=True
+        ["git", "log", "--all", "--format=%b"], cwd=repo, check=True, capture_output=True, text=True
     ).stdout
     assert "Story: STORY-1" in bodies and "Story: STORY-2" in bodies, bodies
 
@@ -822,10 +849,10 @@ def test_an_opened_pr_goes_to_the_ship_lane_for_ci_and_stays_open(
     result = drive_flow(Coder(epic=EPIC, operator_mode="human"), env(), _Agent())
 
     [(branch, base, title, body)] = opened
-    assert (branch, base, title) == (f"feat/{EPIC}", "main", "feat(acme): epic One")
+    assert (branch, base, title) == ("story/STORY-1", "main", "feat(acme): epic One")
     assert "- `STORY-1`" in body, body
     (lane,) = sub.calls_to("FixCi")
-    assert (lane.branch, lane.base, lane.operator_mode) == (f"feat/{EPIC}", "", "human")
+    assert (lane.branch, lane.base, lane.operator_mode) == ("story/STORY-1", "", "human")
     assert result.status == "passed", result
 
 
@@ -886,29 +913,45 @@ def test_a_launch_that_still_sets_review_minutes_is_refused() -> None:
         _instantiate(Coder, {"review_minutes": 20})
 
 
-def test_both_flows_that_diff_the_worktree_are_told_what_was_already_dirty(
+def test_the_operators_uncommitted_files_never_reach_a_story_worktree(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`Docs` and `Qa` both tell a story's changes from what was already dirty, so both need the snapshot."""
+    """A story starts in a worktree cut from a commit, so no lane has anything already dirty to subtract."""
     repo = epic()
     orphan = repo / "src" / "abandoned.py"
     orphan.parent.mkdir(parents=True, exist_ok=True)
     orphan.write_text("def strand():\n    return 1\n", encoding="utf-8")
+    before = _dirty(repo)
     sub = _Sub(repo).install(monkeypatch)
 
     drive_flow(Coder(story="STORY-1"), env(), _Agent())
 
-    recorded = [c.preexisting for c in sub.calls_to("Docs")] + [
-        c.preexisting for c in sub.calls_to("Qa")
-    ]
-    assert recorded, sub.calls
-    for snapshot in recorded:
-        assert any(entry.startswith("src/abandoned.py\0") for entry in snapshot), snapshot
+    lanes = [*sub.calls_to("Docs"), *sub.calls_to("Dev"), *sub.calls_to("Qa")]
+    assert lanes, sub.calls
+    assert all(lane.preexisting == () for lane in lanes), [lane.preexisting for lane in lanes]
+    assert not (_on(repo, "story/STORY-1") / "src" / "abandoned.py").exists()
+    assert _dirty(repo) == before
 
 
+def test_a_story_run_leaves_the_operator_checkout_on_its_branch(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    write: Callable[[Path, str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The operator's HEAD, branch and uncommitted files are what they were before the run, byte for byte."""
+    repo = epic(count=2)
+    write(repo / "notes.txt", "mine\n")
+    snapshot = _checkout_state(repo)
+    _Sub(repo).install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    assert _checkout_state(repo) == snapshot
 
 
 def test_re_verifying_given_up_stories_moves_each_status_to_passed(
@@ -1030,44 +1073,6 @@ def test_a_red_rerun_of_a_leftover_goes_back_to_refix(
     assert len(sub.calls_to("Qa")) >= 2, sub.calls
     assert sub.calls_to("Qa")[1].rerun is True
     assert len(sub.calls_to("Dev")) >= 2, sub.calls
-
-
-def test_the_dev_owner_is_told_what_was_already_dirty(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    write: Callable[[Path, str], Path],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The dev lane subtracts the same snapshot before it calls a path the story's."""
-    repo = epic()
-    write(repo / "src" / "scratch.py", "# mine, not the run's\n")
-    sub = _Sub(repo).install(monkeypatch)
-
-    drive_flow(Coder(), env(), _Agent())
-
-    (dev,) = sub.calls_to("Dev")
-    assert any(entry.startswith("src/scratch.py\0") for entry in dev.preexisting), dev.preexisting
-
-
-def test_the_operators_own_uncommitted_files_are_not_the_storys_to_answer_for(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    write: Callable[[Path, str], Path],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`preexisting` subtracted, which is the difference between this check and `git status`."""
-    repo = epic()
-    write(repo / "src" / "scratch.py", "# mine, not the run's\n")
-    _Sub(repo).install(monkeypatch)
-    run_env = env()
-
-    result = drive_flow(Coder(), run_env, _Agent())
-
-    assert result.status == "skipped", result
-    assert _output(run_env, check_repos_clean)["clean"] is True
-    assert _dirty(repo) == "?? src/scratch.py", _dirty(repo)
 
 
 def test_a_refix_files_qas_findings_and_sends_the_story_back_to_its_dev_owner(

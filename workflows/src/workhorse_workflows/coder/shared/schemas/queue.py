@@ -30,11 +30,14 @@ class LaunchSet(CoderResult):
     entries: list[LaunchEntry] = []
 
 
-class RunBranch(CoderResult):
-    """`cut_run_branch` — the `feat/<name>` branch the run lands on, and the base its PRs target."""
+class StoryCheckout(CoderResult):
+    """`open_story` — a story's branch, the epic branch it starts from, the base its PRs target and the worktree it works in."""
 
     base_branch: str = ""
-    branch: str = ""
+    epic_branch: str = ""
+    story_branch: str = ""
+    worktree: str = ""
+    held: str = ""
 
 
 class StoryCommitted(CoderResult):
@@ -92,7 +95,7 @@ __all__ = [
     "LaunchEntry",
     "LaunchSet",
     "ReplanResult",
-    "RunBranch",
+    "StoryCheckout",
     "ProofScope",
     "RunScope",
     "ScopeKind",

@@ -7,6 +7,7 @@ from pathlib import Path
 from ostler import registry
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import WorkflowFailed
+from workhorse_workflows.kit.worktrees import main_folder
 from workhorse_workflows.coder.shared import commits, paths, story_status
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.plan import get_affected_repos, load_plan_context
@@ -72,7 +73,7 @@ def _stamp_status(
             specs.append(rel)
     stamp = commits.message(
         "docs",
-        commits.scope(root.name),
+        commits.scope_of(root),
         f"mark {slug} {DONE_STATUS}",
         story=story_id or slug,
     )
@@ -91,7 +92,7 @@ def _commit_roots(
 ) -> list[tuple[str, Path]]:
     """Which checkouts this story's commit covers — the caller's list, or the plan's."""
     if roots:
-        return [(Path(p).name, Path(p)) for p in roots]
+        return [(main_folder(Path(p)).name, Path(p)) for p in roots]
     return _affected_roots(logger, root, spec_dir, workspace, repo_dir)
 
 
@@ -104,7 +105,7 @@ def _affected_roots(
     affected = get_affected_repos(plan_ctx, repos)
     if not affected:
         logger.info("no affected repos resolved from plan-context — falling back to the repo root")
-        return [(root.name, root)]
+        return [(main_folder(root).name, root)]
 
     found: list[tuple[str, Path]] = []
     for name in affected:
@@ -368,7 +369,7 @@ def commit_book_delta(
         return StoryCommitted(committed=False)
     message = commits.message(
         "docs",
-        commits.scope(find_docs_root(repo_dir).name),
+        commits.scope_of(find_docs_root(repo_dir)),
         f"specify {slug} in the book",
         story=story_id or slug,
     )
@@ -420,7 +421,7 @@ def commit_plan_record(
         return StoryCommitted()
     message = commits.message(
         "docs",
-        commits.scope(root.name),
+        commits.scope_of(root),
         f"record the plan of {slug}",
         story=story_id or slug,
     )

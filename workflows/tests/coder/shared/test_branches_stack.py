@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from _workspace import Workspace
-from workhorse.pyflow import WorkflowFailed
+from workhorse._vendor.stablemate_core import config
 
 from workhorse_workflows.coder.main.nodes import pr
 from workhorse_workflows.coder.main.nodes.pr import open_run_prs
@@ -18,83 +18,12 @@ from workhorse_workflows.coder.shared import branches
 Git = Callable[..., subprocess.CompletedProcess]
 
 
-@pytest.fixture
-def worktrees(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "worktrees"
-    path = tmp_path / "home-config.toml"
-    existing = path.read_text(encoding="utf-8") if path.is_file() else ""
-    path.write_text(f'worktree_dir = "{folder}"\n' + existing, encoding="utf-8")
-    monkeypatch.setenv("STABLEMATE_CONFIG", str(path))
-    return folder
-
-
-def _lone(tmp_path: Path, git: Git) -> Path:
-    root = tmp_path / "lone"
-    root.mkdir()
-    (root / "agents.yml").write_text("repo:\n  id_prefix: X\nbook:\n  home: repo\n", encoding="utf-8")
-    git(root, "init", "-q", "-b", "main")
-    git(root, "add", "-A")
-    git(root, "commit", "-qm", "Initial commit")
-    return root
-
-
 def _commit_on(git: Git, root: Path, branch: str, filename: str, *, create: bool) -> str:
     git(root, "checkout", "-q", *(["-b"] if create else []), branch)
     (root / filename).write_text(filename + "\n", encoding="utf-8")
     git(root, "add", "-A")
     git(root, "commit", "-qm", f"add {filename}")
     return git(root, "rev-parse", "HEAD").stdout.strip()
-
-
-def test_cut_run_branch_stacks_lone_repo_on_requested_base_branch(
-    tmp_path: Path, worktrees: Path, logger: logging.Logger, git: Git
-) -> None:
-    lone = _lone(tmp_path, git)
-    parent_sha = _commit_on(git, lone, "feat/parent", "parent.py", create=True)
-    git(lone, "checkout", "-q", "main")
-
-    cut = branches.cut_run_branch(
-        logger, "child", repo_dir=str(lone), base_branch="feat/parent"
-    )
-
-    assert cut.branch == "feat/child"
-    assert cut.base_branch == "feat/parent"
-    assert git(lone, "branch", "--show-current").stdout.strip() == "feat/child"
-    assert git(lone, "rev-parse", "HEAD").stdout.strip() == parent_sha
-    assert (lone / "parent.py").is_file()
-
-
-def test_cut_run_branch_refuses_unknown_base_branch(
-    tmp_path: Path, worktrees: Path, logger: logging.Logger, git: Git
-) -> None:
-    lone = _lone(tmp_path, git)
-
-    with pytest.raises(WorkflowFailed, match="feat/missing"):
-        branches.cut_run_branch(
-            logger, "child", repo_dir=str(lone), base_branch="feat/missing"
-        )
-
-
-def test_cut_run_branch_leaves_workspace_code_repos_unbranched_until_planning(
-    workspace: Workspace, logger: logging.Logger, git: Git
-) -> None:
-    _commit_on(git, workspace.api, "feat/parent", "parent_api.py", create=True)
-    git(workspace.api, "checkout", "-q", "main")
-
-    cut = branches.cut_run_branch(
-        logger,
-        "child",
-        repo_dir=str(workspace.api),
-        workspace="acme",
-        base_branch="feat/parent",
-    )
-
-    assert cut.branch == "feat/child"
-    assert cut.base_branch == "feat/parent"
-    assert git(workspace.api, "branch", "--show-current").stdout.strip() == "main"
-    assert git(workspace.web, "branch", "--show-current").stdout.strip() == "main"
-    assert git(workspace.api, "branch", "--list", "feat/child").stdout.strip() == ""
-    assert git(workspace.web, "branch", "--list", "feat/child").stdout.strip() == ""
 
 
 def test_branch_code_repos_stacks_only_planned_repos_and_skips_untouched_ones(
@@ -112,8 +41,10 @@ def test_branch_code_repos_stacks_only_planned_repos_and_skips_untouched_ones(
     )
 
     assert outcome.branched == ["web"]
-    assert git(workspace.web, "branch", "--show-current").stdout.strip() == "ACME-3"
-    assert git(workspace.web, "rev-parse", "HEAD").stdout.strip() == web_parent_sha
+    tree = config.checkout_on(workspace.web, "ACME-3")
+    assert tree != workspace.web
+    assert git(tree, "rev-parse", "HEAD").stdout.strip() == web_parent_sha
+    assert git(workspace.web, "branch", "--show-current").stdout.strip() == "feat/parent-web"
     assert git(workspace.api, "branch", "--show-current").stdout.strip() == "feat/parent-api"
     assert git(workspace.api, "branch", "--list", "ACME-3").stdout.strip() == ""
     assert api_parent_sha != web_parent_sha
@@ -139,10 +70,14 @@ def test_branch_code_repos_includes_shared_packages_and_falls_back_to_trunk(
     )
 
     assert outcome.branched == ["api", "web"]
-    assert git(workspace.api, "branch", "--show-current").stdout.strip() == "feat/child"
-    assert git(workspace.api, "rev-parse", "HEAD").stdout.strip() == api_parent_sha
-    assert git(workspace.web, "branch", "--show-current").stdout.strip() == "feat/child"
-    assert git(workspace.web, "rev-parse", "HEAD").stdout.strip() == web_main_sha
+    api_tree = config.checkout_on(workspace.api, "feat/child")
+    web_tree = config.checkout_on(workspace.web, "feat/child")
+    assert api_tree != workspace.api
+    assert web_tree != workspace.web
+    assert git(api_tree, "rev-parse", "HEAD").stdout.strip() == api_parent_sha
+    assert git(web_tree, "rev-parse", "HEAD").stdout.strip() == web_main_sha
+    assert git(workspace.api, "branch", "--show-current").stdout.strip() == "main"
+    assert git(workspace.web, "branch", "--show-current").stdout.strip() == "main"
 
 
 def test_open_run_prs_targets_stacked_base_where_present_and_trunk_elsewhere(
@@ -156,13 +91,6 @@ def test_open_run_prs_targets_stacked_base_where_present_and_trunk_elsewhere(
     _commit_on(git, workspace.api, "feat/parent", "parent_api.py", create=True)
     git(workspace.api, "checkout", "-q", "main")
 
-    branches.cut_run_branch(
-        logger,
-        "child",
-        repo_dir=str(workspace.api),
-        workspace="acme",
-        base_branch="feat/parent",
-    )
     branches.branch_code_repos(
         logger,
         branch="feat/child",
@@ -176,8 +104,11 @@ def test_open_run_prs_targets_stacked_base_where_present_and_trunk_elsewhere(
         },
         base_branch="feat/parent",
     )
-    _commit_on(git, workspace.api, "feat/child", "child_api.py", create=False)
-    _commit_on(git, workspace.web, "feat/child", "child_web.ts", create=False)
+    for repo, filename in ((workspace.api, "child_api.py"), (workspace.web, "child_web.ts")):
+        tree = config.checkout_on(repo, "feat/child")
+        (tree / filename).write_text(filename + "\n", encoding="utf-8")
+        git(tree, "add", "-A")
+        git(tree, "commit", "-qm", f"add {filename}")
 
     recorded: list[tuple[str, str, str, str]] = []
 

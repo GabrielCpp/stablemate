@@ -911,7 +911,7 @@ def commit_service_book(
         return StoryCommitted()
     message = commits.message(
         "test",
-        commits.scope(find_docs_root(repo_dir).name),
+        commits.scope_of(find_docs_root(repo_dir)),
         f"play {slug} in the service book",
         story=story_id or slug,
     )

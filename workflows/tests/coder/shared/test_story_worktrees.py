@@ -1,0 +1,97 @@
+"""A story runs in a worktree of its own branch and the operator's checkout is left as it was."""
+from __future__ import annotations
+
+import logging
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from _epics import epics_root
+from workhorse.pyflow import WorkflowFailed
+
+from workhorse_workflows.coder.shared import branches
+
+Git = Callable[..., subprocess.CompletedProcess]
+
+EPIC = "EPIC-1"
+STORY = "STORY-1"
+
+
+@pytest.fixture
+def planned(repo: Path, write: Callable[[Path, str], Path]) -> Path:
+    """The repo, and an epic with one story in the artifacts folder."""
+    write(
+        epics_root() / EPIC / "epic.md",
+        f"---\nid: {EPIC}\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n### {STORY}\n\n- title: One\n",
+    )
+    write(
+        epics_root() / EPIC / "stories" / STORY / "story.md",
+        f"---\nid: {STORY}\ntype: story\n---\n\n# One\n",
+    )
+    return repo
+
+
+def _state(git: Git, repo: Path) -> tuple[str, str, str]:
+    return (
+        git(repo, "rev-parse", "HEAD").stdout,
+        git(repo, "branch", "--show-current").stdout,
+        git(repo, "status", "--porcelain", "-uall").stdout,
+    )
+
+
+def test_a_story_run_leaves_the_operator_checkout_on_its_branch(
+    planned: Path, logger: logging.Logger, git: Git
+) -> None:
+    (planned / "notes.txt").write_text("mine\n", encoding="utf-8")
+    before = _state(git, planned)
+
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned))
+
+    assert _state(git, planned) == before
+    assert opened.story_branch == f"story/{STORY}"
+    assert Path(opened.worktree) != planned
+    assert git(Path(opened.worktree), "branch", "--show-current").stdout.strip() == opened.story_branch
+
+
+def test_the_story_branch_starts_at_the_epic_branch(planned: Path, logger: logging.Logger, git: Git) -> None:
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned))
+
+    assert opened.epic_branch == f"epic/{EPIC}"
+    epic = git(planned, "rev-parse", opened.epic_branch).stdout
+    assert git(planned, "rev-parse", opened.story_branch).stdout == epic
+    assert epic == git(planned, "rev-parse", "main").stdout
+
+
+def test_a_checkout_holding_the_story_branch_parks_the_run_on_a_question(
+    planned: Path, logger: logging.Logger, git: Git
+) -> None:
+    git(planned, "branch", f"story/{STORY}")
+    git(planned, "checkout", "-q", f"story/{STORY}")
+
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned))
+
+    assert opened.held == str(planned)
+    assert opened.worktree == ""
+    assert str(planned) in branches.held_question([opened.held], opened.story_branch)
+
+
+def test_a_story_stacks_on_a_requested_base_branch(planned: Path, logger: logging.Logger, git: Git) -> None:
+    git(planned, "checkout", "-q", "-b", "feat/parent")
+    (planned / "parent.py").write_text("x\n", encoding="utf-8")
+    git(planned, "add", "-A")
+    git(planned, "commit", "-qm", "add parent.py")
+    parent = git(planned, "rev-parse", "HEAD").stdout
+    git(planned, "checkout", "-q", "main")
+
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned), base_branch="feat/parent")
+
+    assert git(planned, "rev-parse", opened.story_branch).stdout == parent
+    assert (Path(opened.worktree) / "parent.py").is_file()
+    assert git(planned, "branch", "--show-current").stdout.strip() == "main"
+
+
+def test_a_story_refuses_an_unknown_base_branch(planned: Path, logger: logging.Logger) -> None:
+    with pytest.raises(WorkflowFailed, match="feat/missing"):
+        branches.open_story(logger, STORY, repo_dir=str(planned), base_branch="feat/missing")
+

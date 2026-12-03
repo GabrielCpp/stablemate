@@ -8,7 +8,7 @@ from typing import Any, ClassVar, TypeVar
 from pydantic import BaseModel, PositiveInt
 from workhorse import worklist as wl
 from workhorse._vendor.stablemate_core import books
-from workhorse.pyflow import AgentTimeout, Await, Continue, Done
+from workhorse.pyflow import AgentTimeout, Await, Continue, Done, WorkflowFailed
 
 from workhorse_workflows.coder.dev.gates import first_failure
 from workhorse_workflows.coder.dev.report import (
@@ -32,7 +32,7 @@ from workhorse_workflows.coder.dev.settling import product_work, settle_failures
 from workhorse_workflows.coder.review import Review
 from workhorse_workflows.coder.shared import causes, paths, roles, work
 from workhorse_workflows.coder.shared.backlog import file_follow_up_backlog
-from workhorse_workflows.coder.shared.branches import branch_code_repos
+from workhorse_workflows.coder.shared.branches import branch_code_repos, held_question
 from workhorse_workflows.coder.shared.conversation import (
     brief_dir,
     brief_ledger,
@@ -320,12 +320,38 @@ class Dev(Resolving):
             return self._ask(cut_notes("The plan turn", exc), "the plan turn", blocks, phase="plan")
         if result.status == "blocked":
             return self._block(result, result.notes, "the plan turn", blocks, phase="plan")
-        self._branch_planned(plan_arg(result))
-        return Continue(result, self.build, blocks=blocks)
+        return Continue(result, self.branch_repos, plan=plan_arg(result), blocks=blocks)
 
-    def _branch_planned(self, plan: dict[str, Any] | None) -> None:
-        if self.branch:
-            self.call(branch_code_repos, self.ctx.spec_dir, self.branch, plan=plan, base_branch=self.base_branch)
+    def branch_repos(
+        self, plan: dict[str, Any] | None = None, blocks: int = 0
+    ) -> Continue | Await:
+        """Open the story's worktree in every repo the plan names, or ask the operator to free a branch."""
+        held = self._branch_planned(plan)
+        if held:
+            return Await(
+                context_path(self),
+                held_question(held, self.branch),
+                self.branch_repos,
+                plan=plan,
+                blocks=blocks,
+            )
+        return Continue(None, self.build, blocks=blocks)
+
+    def _branch_planned(self, plan: dict[str, Any] | None) -> list[str]:
+        """The checkouts that hold the story branch the run needs, after opening it everywhere it can."""
+        if not self.branch:
+            return []
+        outcome = self.call(
+            branch_code_repos,
+            self.ctx.spec_dir,
+            self.branch,
+            plan=plan,
+            base_branch=self.base_branch,
+            epic=self.epic,
+        )
+        if outcome.branched:
+            self.call(resolve_workspace_dirs)
+        return outcome.held
 
     def build(
         self,
@@ -538,7 +564,9 @@ class Dev(Resolving):
     def _gate_failures(self, lap: int) -> list[str]:
         document = self.output(record_plan).document
         self.call(resolve_impl_context, self.ctx.spec_dir, plan=document)
-        self._branch_planned(document)
+        held = self._branch_planned(document)
+        if held:
+            raise WorkflowFailed(held_question(held, self.branch))
         report = first_failure(self, lap)
         return [] if report is None else [report_text(report)]
 

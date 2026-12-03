@@ -19,7 +19,7 @@ from workhorse_workflows.coder.shared.schemas.story import (
 from workhorse_workflows.kit import resolve_workspace
 
 
-def _resolve(facade: Ostler, ref: str) -> tuple[Epic, Story]:
+def resolve_story(facade: Ostler, ref: str) -> tuple[Epic, Story]:
     """The story a launch handle names: its id, or the slug a worklist or fix seed carries."""
     try:
         found = facade.graph.find_story(ref) or facade.graph.story_by_slug(ref)
@@ -93,7 +93,7 @@ def prepare_story(
 
     docs_root = find_docs_root(repo_dir)
     facade = Ostler(docs_root)
-    found_epic, found = _resolve(facade, story)
+    found_epic, found = resolve_story(facade, story)
     slug = found.slug
     story_id = found.eid
     epic = epic or found_epic.name
@@ -205,7 +205,7 @@ def sync_story_fixtures(
     slug = found[1].slug if found else story_id
     message = commits.message(
         "docs",
-        commits.scope(root.name),
+        commits.scope_of(root),
         f"state the fixtures the {slug} qa plan uses",
         story=story_id,
     )
@@ -228,6 +228,7 @@ __all__ = [
     "guard_story_file",
     "prepare_fix_story",
     "prepare_story",
+    "resolve_story",
     "resolve_workspace_dirs",
     "stamp_specs",
     "sync_story_fixtures",

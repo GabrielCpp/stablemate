@@ -5,16 +5,17 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from ostler import Ostler
 from workhorse._vendor.stablemate_core import book_branch, config as core_config
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.plan import get_affected_repos, plan_context
 from workhorse_workflows.coder.shared.schemas.dev import BranchOutcome
-from workhorse_workflows.coder.shared.schemas.queue import RunBranch
+from workhorse_workflows.coder.shared.schemas.queue import StoryCheckout
+from workhorse_workflows.coder.shared.story import resolve_story
 from workhorse_workflows.kit import (
     active_branch,
     branch_exists,
-    checkout,
     current_branch,
     default_branch,
     find_docs_root,
@@ -23,18 +24,31 @@ from workhorse_workflows.kit import (
     local_branch_exists,
     resolve_workspace,
 )
+from workhorse_workflows.kit.worktrees import (
+    BranchHeld,
+    ensure_branch,
+    ensure_worktree,
+    main_folder,
+)
 
-EPIC_PREFIX = "feat/"
+EPIC_PREFIX = "epic/"
+STORY_PREFIX = "story/"
 
 
 def epic_branch(epic: str) -> str:
-    """The `feat/<name>` branch a run's work lives on, and the one its PR is opened from."""
+    """The `epic/<epic id>` branch a run's stories merge into, and the one its PR is opened from."""
     return f"{EPIC_PREFIX}{epic}" if epic else ""
 
 
 def epic_of_branch(branch: str) -> str:
-    """The epic an epic branch belongs to — `epic_branch` read the other way."""
+    """The epic an epic branch belongs to, `epic_branch` read the other way."""
     return branch.removeprefix(EPIC_PREFIX)
+
+
+def held_question(checkouts: list[str], branch: str) -> str:
+    """What the run asks the operator when a checkout of theirs has a branch the run needs."""
+    where = ", ".join(checkouts)
+    return f"Switch {where} off {branch} so the run can work on it."
 
 
 def _resolve_trunk(root: Path) -> str:
@@ -52,42 +66,10 @@ def _resolve_trunk(root: Path) -> str:
 def _resolve_base(logger: logging.Logger, root: Path) -> str:
     """The branch the run's PR targets: the active branch, or trunk when that is a feature branch."""
     base = active_branch(root)
-    if not base or base.startswith((EPIC_PREFIX, "rewrite/")):
+    if not base or base.startswith((EPIC_PREFIX, STORY_PREFIX, "rewrite/")):
         base = _resolve_trunk(root)
     logger.info("base branch is '%s'", base)
     return base
-
-
-def _branch_repo(
-    repo_path: Path,
-    repo_name: str,
-    branch: str,
-    logger: logging.Logger,
-    *,
-    start_point: str = "",
-) -> str:
-    """Put one repo on `branch`: `branched`, `already_on_branch` or `skipped`."""
-    if not (repo_path / ".git").exists():
-        logger.warning("%s: not a git repo, skipping", repo_name)
-        return "skipped"
-    if current_branch(repo_path) == branch:
-        logger.info("%s: already on %s", repo_name, branch)
-        return "already_on_branch"
-    if local_branch_exists(repo_path, branch):
-        checkout(repo_path, branch)
-        logger.info("%s: checked out existing %s", repo_name, branch)
-    else:
-        if not checkout(repo_path, branch, create=True, start_point=start_point):
-            raise WorkflowFailed(
-                f"cannot cut {branch} in {repo_name} from {start_point or 'HEAD'}"
-            )
-        logger.info(
-            "%s: created %s%s",
-            repo_name,
-            branch,
-            f" from {start_point}" if start_point else "",
-        )
-    return "branched"
 
 
 def _stack_start_ref(repo_path: Path, requested_base: str) -> str | None:
@@ -136,64 +118,65 @@ def land_book(logger: logging.Logger, branch: str) -> None:
     logger.info("book %s %s: %s%s", landing.action, branch, landing.reason, files)
 
 
+def _cut(repo: Path, branch: str, start: str, epic: str) -> None:
+    """Put the epic branch at *start* and *branch* at the epic branch, in *repo*'s repository, without a checkout."""
+    try:
+        if epic:
+            ensure_branch(repo, epic, start)
+        ensure_branch(repo, branch, epic or start)
+    except RuntimeError as exc:
+        raise WorkflowFailed(f"cannot cut {branch} in {repo.name}: {exc}") from exc
+
+
 @blueprint.node
-def cut_run_branch(
+def open_story(
     logger: logging.Logger,
-    name: str = "",
+    story: str = "",
     repo_dir: str = "",
     workspace: str = "",
     base_branch: str = "",
-) -> RunBranch:
-    """Put the docs repo on `feat/<name>`, the one branch every item of the run lands on, and open the book branch beside it."""
+) -> StoryCheckout:
+    """Cut the story branch off its epic branch and open its worktree beside the operator's checkout, which stays where it is."""
     docs_root = find_docs_root(repo_dir)
     repo = find_repo_root(repo_dir)
-    identity = core_config.repository_identity(repo)
+    main = main_folder(repo)
+    facade = Ostler(docs_root)
+    _, found = resolve_story(facade, story)
+    epic = facade.branch(found.eid, epic=True)
+    branch = facade.branch(found.eid)
     requested = base_branch.strip()
-    if not requested:
-        if identity.folder != identity.main_folder:
-            branch = current_branch(repo)
-            logger.info("a worktree run keeps its branch %s; nothing is cut", branch)
-            book_branch.open_book_branch(repo, branch)
-            return RunBranch(base_branch=_resolve_base(logger, docs_root), branch=branch)
-        base = _resolve_base(logger, docs_root)
-        branch = epic_branch(name)
-        if not is_artifacts_repo(docs_root):
-            if _branch_repo(docs_root, docs_root.name, branch, logger) == "skipped":
-                raise WorkflowFailed(f"cannot cut {branch}: {docs_root} is not a git repo")
+    base = requested or _resolve_base(logger, main)
+    if is_artifacts_repo(main):
         book_branch.open_book_branch(repo, branch)
-        return RunBranch(base_branch=base, branch=branch)
+        return StoryCheckout(base_branch=base, epic_branch=epic, story_branch=branch)
 
-    repos = resolve_workspace(workspace, repo_dir)
-    candidates: list[Path] = []
-    if not is_artifacts_repo(docs_root):
-        if not (docs_root / ".git").exists():
-            raise WorkflowFailed(f"cannot cut {epic_branch(name)}: {docs_root} is not a git repo")
-        candidates.append(docs_root.resolve())
-    for info in repos.values():
-        repo_path = Path(info.get("path", ""))
-        if (repo_path / ".git").exists() and repo_path.resolve() not in candidates:
-            candidates.append(repo_path.resolve())
-
-    resolved_refs = {path: _stack_start_ref(path, requested) for path in candidates}
-    if not any(ref is not None for ref in resolved_refs.values()):
-        raise WorkflowFailed(
-            f"cannot stack on '{requested}': branch does not exist in any target repository"
+    start = base
+    if requested:
+        repos = resolve_workspace(workspace, repo_dir)
+        candidates = [main, *(main_folder(Path(info["path"])) for info in repos.values())]
+        refs = [_stack_start_ref(path, requested) for path in dict.fromkeys(candidates)]
+        if not any(ref is not None for ref in refs):
+            raise WorkflowFailed(
+                f"cannot stack on '{requested}': branch does not exist in any target repository"
+            )
+        start = _stack_start_ref(main, requested) or _resolve_trunk(main)
+    elif not branch_exists(main, start):
+        start = _resolve_trunk(main)
+    _cut(main, branch, start, epic)
+    try:
+        tree = ensure_worktree(main, branch)
+    except BranchHeld as held:
+        logger.info("%s has %s checked out", held.checkout, branch)
+        return StoryCheckout(
+            base_branch=base, epic_branch=epic, story_branch=branch, held=str(held.checkout)
         )
-    if identity.folder != identity.main_folder:
-        branch = current_branch(repo)
-        logger.info("a worktree run keeps its branch %s stacked on %s", branch, requested)
-        book_branch.open_book_branch(repo, branch)
-        return RunBranch(base_branch=requested, branch=branch)
-
-    branch = epic_branch(name)
-    if not is_artifacts_repo(docs_root):
-        start_ref = resolved_refs[docs_root.resolve()]
-        if start_ref is None:
-            fallback = _resolve_trunk(docs_root)
-            start_ref = fallback if branch_exists(docs_root, fallback) else ""
-        _branch_repo(docs_root, docs_root.name, branch, logger, start_point=start_ref)
-    book_branch.open_book_branch(repo, branch)
-    return RunBranch(base_branch=requested, branch=branch)
+    except RuntimeError as exc:
+        raise WorkflowFailed(f"cannot open a worktree of {branch} in {main.name}: {exc}") from exc
+    book_branch.open_book_branch(tree, branch)
+    logger.info("story %s works in %s, off %s", branch, tree, epic)
+    return StoryCheckout(
+        base_branch=base, epic_branch=epic, story_branch=branch, worktree=str(tree)
+    )
 
 
 @blueprint.node
@@ -205,50 +188,53 @@ def branch_code_repos(
     workspace: str = "",
     plan: dict[str, Any] | None = None,
     base_branch: str = "",
+    epic: str = "",
 ) -> BranchOutcome:
-    """Put every code repo the plan names onto the run branch."""
+    """Open a worktree of the story branch in every code repo the plan names, cutting the epic branch it starts from."""
     docs_root = find_docs_root(repo_dir)
     repos = resolve_workspace(workspace, repo_dir)
     plan_ctx, _ = plan_context(plan, spec_dir, docs_root, repos, logger)
-
-    if not branch:
-        if (docs_root / ".git").exists():
-            branch = current_branch(docs_root)
-        else:
-            branch = "main"
-            logger.warning(
-                "docs root %s is not a git repo and no branch given — defaulting to 'main'",
-                docs_root,
-            )
+    epic_ref = epic_branch(epic)
 
     requested = base_branch.strip()
     branched: list[str] = []
     already: list[str] = []
+    held: list[str] = []
     for repo_name in get_affected_repos(plan_ctx, repos):
         repo_path = Path(repos[repo_name]["path"])
         if repo_path == docs_root:
             continue
-        start_ref = ""
-        if requested:
-            start_ref = _stack_start_ref(repo_path, requested) or ""
-            if not start_ref:
-                fallback = _repo_trunk(repo_path, repo_name, repos)
-                start_ref = fallback if branch_exists(repo_path, fallback) else ""
-        result = _branch_repo(repo_path, repo_name, branch, logger, start_point=start_ref)
-        if result == "branched":
-            branched.append(repo_name)
-        elif result == "already_on_branch":
+        if current_branch(repo_path) == branch:
             already.append(repo_name)
+            continue
+        start = "HEAD"
+        if requested:
+            start = _stack_start_ref(repo_path, requested) or ""
+            if not start:
+                fallback = _repo_trunk(repo_path, repo_name, repos)
+                start = fallback if branch_exists(repo_path, fallback) else "HEAD"
+        main = main_folder(repo_path)
+        _cut(main, branch, start, epic_ref)
+        try:
+            tree = ensure_worktree(main, branch)
+        except BranchHeld as exc:
+            held.append(str(exc.checkout))
+            continue
+        except RuntimeError as exc:
+            raise WorkflowFailed(f"cannot open a worktree of {branch} in {repo_name}: {exc}") from exc
+        logger.info("%s: %s works in %s", repo_name, branch, tree)
+        branched.append(repo_name)
 
-    return BranchOutcome(branched=branched, already_on_branch=already)
+    return BranchOutcome(branched=branched, already_on_branch=already, held=held)
 
 
 __all__ = [
     "book_worktree",
     "branch_code_repos",
-    "cut_run_branch",
     "epic_branch",
     "epic_of_branch",
+    "held_question",
     "is_artifacts_repo",
     "land_book",
+    "open_story",
 ]

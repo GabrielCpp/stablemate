@@ -277,3 +277,10 @@ reasons = [
   "test_flow.py drives the whole dev flow and asserts its phase counts, so each test repeats the drive and the status check",
   "test_self_check.py drives the same flow to assert the scoped rerun, so each test repeats the drive and the status check on its own scenario",
 ]
+
+[[check-clones.coincidence]]
+files = ["workflows/src/workhorse_workflows/coder/main/flow.py", "workhorse/workhorse/pyflow/workflow.py"]
+reasons = [
+  "flow.py overrides _fill, so its signature repeats the base one that the engine calls and a subclass must match",
+  "workflow.py declares the base _fill that fills the ambient fields every flow shares",
+]

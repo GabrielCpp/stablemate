@@ -33,7 +33,7 @@ def merging(workspace: Workspace, tmp_path: Path, git: Git, monkeypatch: pytest.
 
 
 def _book(git: Git, workspace: Workspace) -> Path:
-    book = book_branch.open_book_branch(workspace.api, "feat/EPIC-1")
+    book = book_branch.open_book_branch(workspace.api, "epic/EPIC-1")
     (book / "epic.md").write_text("epic", encoding="utf-8")
     git(book, "add", "-A")
     git(book, "commit", "-qm", "add epic")

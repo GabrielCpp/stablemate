@@ -8,6 +8,7 @@ from github import GithubException
 from ostler import Ostler, path as okf_path
 from workhorse._vendor.stablemate_core import books, config as core_config
 from workhorse_workflows.coder.review.nodes import stored_review
+from workhorse_workflows.kit.worktrees import main_folder
 from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.branches import (
@@ -154,11 +155,12 @@ def _targets(
     requested = stack_base.strip()
     targets: list[tuple[str, Path, str, str]] = []
     if not is_artifacts_repo(docs_root):
-        trunk = _repo_base_branch(docs_root, docs_root.name, repos, fallback=base_branch)
+        name = main_folder(docs_root).name
+        trunk = _repo_base_branch(docs_root, name, repos, fallback=base_branch)
         if requested and _has_branch_or_remote(docs_root, requested):
-            targets.append((docs_root.name, docs_root, requested, requested if requested != trunk else ""))
+            targets.append((name, docs_root, requested, requested if requested != trunk else ""))
         else:
-            targets.append((docs_root.name, docs_root, base_branch, ""))
+            targets.append((name, docs_root, base_branch, ""))
     seen = {docs_root.resolve()}
     for name, info in repos.items():
         path = Path(info.get("path", ""))

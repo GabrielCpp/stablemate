@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from workhorse._vendor.stablemate_core import config as core_config
+
 SUBJECT_LIMIT = 72
 
 _SCOPE_STRIP = re.compile(r"[^a-z0-9._-]+")
@@ -15,6 +17,11 @@ def scope(name: str) -> str:
     """The Conventional Commit scope for a repo/package name (`""` when nothing survives)."""
     cleaned = _SCOPE_STRIP.sub("-", name.strip().lower()).strip("-.")
     return cleaned
+
+
+def scope_of(root: Path) -> str:
+    """The scope of the repository *root* is a checkout of, whichever worktree of it that is."""
+    return scope(core_config.repository_identity(root).main_folder.name)
 
 
 def describe(text: str) -> str:

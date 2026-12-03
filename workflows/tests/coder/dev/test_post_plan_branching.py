@@ -9,6 +9,7 @@ from typing import Any
 from _epics import epics_root
 from coder.dev.fake_agent import FakeAgent
 from coder.dev.story import EPIC, STORY, STORY_MD
+from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows.coder.dev.flow import Dev
@@ -95,9 +96,11 @@ def test_dev_plan_branches_only_planned_repo_from_stacked_base_before_build(
 
     assert isinstance(result, DevOutcome)
     assert result.status == "ready"
-    assert agent.build_start_branches == {"api": "ACME-3", "web": "ACME-1"}
-    assert agent.build_start_heads["api"] == api_base_sha
-    assert git(two_repos["api"], "branch", "--show-current").stdout.strip() == "ACME-3"
+    assert agent.build_start_branches == {"api": "ACME-2", "web": "ACME-1"}
+    story_tree = core_config.checkout_on(two_repos["api"], "ACME-3")
+    assert story_tree != two_repos["api"]
+    assert git(story_tree, "rev-parse", "HEAD").stdout.strip() == api_base_sha
+    assert git(two_repos["api"], "branch", "--show-current").stdout.strip() == "ACME-2"
     assert git(two_repos["web"], "branch", "--show-current").stdout.strip() == "ACME-1"
     assert git(two_repos["web"], "branch", "--list", "ACME-3").stdout.strip() == ""
 
