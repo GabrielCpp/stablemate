@@ -10,11 +10,13 @@ from typing import Any, Callable, ClassVar, Generic, Sequence, TypeVar, cast
 
 from ostler.book.asked import Asked
 from ostler.book.cast import KEEP, SOLE, Actor
+from ostler.book.dependencies import Flag
 from ostler.book.domain import Action, Fixture
 from ostler.book.errors import BookError
 from ostler.book.http import Field as Wire
 from ostler.book.labels import T as T, as_label as as_label
 from ostler.book.pagedata import Handed
+from ostler.book.roles import ROLES
 from ostler.book.phases import (
     CHECKED as CHECKED,
     EXPANDED as EXPANDED,
@@ -29,27 +31,6 @@ from ostler.book.phases import (
     Viewport as Viewport,
     When as When,
 )
-
-
-ROLES = {
-    "field": "textbox",
-    "textarea": "textbox",
-    "date": "textbox",
-    "button": "button",
-    "select": "combobox",
-    "form": "form",
-    "check": "checkbox",
-    "heading": "heading",
-    "menuitem": "menuitem",
-    "link": "link",
-    "option": "option",
-    "banner": "alert",
-    "spinner": "progressbar",
-    "tab": "tab",
-    "image": "img",
-    "group": "group",
-    "radios": "radiogroup",
-}
 
 
 @dataclass(frozen=True)
@@ -284,6 +265,7 @@ class Screen:
     phases: tuple[Phase, ...] = ()
     transitions: tuple[Transition, ...] = ()
     sends: tuple[Callable[[Any], bool], ...] = ()
+    reads: tuple[Flag, ...] = ()
     api: str = ""
     source: ClassVar[tuple[str, ...]] = ()
 

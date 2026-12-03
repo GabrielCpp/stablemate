@@ -4,7 +4,6 @@ each step to."""
 
 from __future__ import annotations
 
-import dataclasses
 from dataclasses import replace
 from typing import Any, Callable, Iterable, cast
 
@@ -14,15 +13,18 @@ from ostler.book.backstage import CannotArrange
 from ostler.book.boundary import Needs
 from ostler.book.cast import SOLE, Actor
 from ostler.book.delivery import faults as detail_faults
-from ostler.book.domain import Action, State
+from ostler.book.domain import Action
 from ostler.book.entries import says
 from ostler.book.errors import BookError, Unhealthy
+from ostler.book.dependencies import Answers, SetFlag
 from ostler.book.event import Event
-from ostler.book.http import Client, Endpoint, Identities, OffShape, Undeclared
+from ostler.book.http import Endpoint, OffShape, Undeclared
 from ostler.book.journey import (Check, Given, Journey, JourneyResult, Listed, OwnerRefused, Refused, Relates, Same, Seen, Shows,
                                  StepResult, Undo, difference, masked)
+from ostler.book.gating import Gating
 from ostler.book.landing import judge
 from ostler.book.model import Defect, Model
+from ostler.book.runids import run_ids
 from ostler.book.owners import Owners
 from ostler.book.outcome import CannotReach, Done, Flawed, Outcome, Refusal, Unreachable
 from ostler.book.screen import Interaction
@@ -50,6 +52,7 @@ def walk(journey: type[Journey], model: Model, surface: Surface) -> JourneyResul
     baseline = model.rows()
     seen: dict[int, Seen] = {}
     cover(surface, None, [], model)
+    Gating.prepare(journey, model, surface)
     if Owners.pending:
         Owners.world(surface)
     Owners.journey()
@@ -68,6 +71,7 @@ def walk(journey: type[Journey], model: Model, surface: Surface) -> JourneyResul
             for given in reversed(journey.given):
                 if isinstance(given, Given) and given.undo is not None:
                     attempt(Undo(given), model, surface, baseline)
+        Gating.finish()
     result.state = model.describe()
     return result
 
@@ -115,6 +119,7 @@ def attempt(step: object, model: Model, surface: Surface, baseline: tuple[object
         note = "; ".join(faults)
         result.note = f"{result.note}; {note}" if result.note else note
         result.ok = False
+    Gating.record(result)
     return result
 
 
@@ -159,6 +164,8 @@ def take(step: object, model: Model, surface: Surface, baseline: tuple[object, .
          seen: dict[int, Seen]) -> StepResult:
     if isinstance(step, (Same, Relates, Shows)):
         return relation(step, model, seen)
+    if isinstance(step, (SetFlag, Answers)):
+        return Gating.set_flag(step, model)
     if isinstance(step, Refused):
         return refused(step, model, surface)
     if isinstance(step, OwnerRefused):
@@ -364,6 +371,7 @@ def hand_over(surface: Surface, wanted: dict[str, tuple[Any, ...]], asked: dict[
 
 
 def perform(step: object, request: object, model: Model, surface: Surface) -> StepResult:
+    Gating.dress(request)
     Owners.play_as(surface, request)
     wanted = expectations(request, model)
     fed = asked_feeds(request)
@@ -458,6 +466,7 @@ def move(step: object, request: object, model: Model, surface: Surface) -> StepR
     cover(surface, request, owed, model)
     hearing = delivered(request)
     action = emitter(request)
+    watch = Gating.watch(request, surface)
     if action is not None:
         Deliveries.watch()
     detail: dict[str, Any] = {}
@@ -475,7 +484,7 @@ def move(step: object, request: object, model: Model, surface: Surface) -> StepR
     reduced = trace(model)
     try:
         if hearing is not None and Deliveries.role is not None and hearing.heard is not None:
-            Deliveries.role.place(hearing.heard, detail)
+            issued(surface, hearing, Deliveries.role.place(hearing.heard, detail))
             app_outcome: Outcome = Done()
         elif action is not None and action.clock and isinstance(request, Arrange):
             app_outcome = Done()
@@ -494,6 +503,8 @@ def move(step: object, request: object, model: Model, surface: Surface) -> StepR
         app_rows, reads = surface.rows(), 1
     if callable(express) and hearing is None and not isinstance(request, Arrange) and isinstance(model_outcome, Done) and isinstance(app_outcome, Done):
         answered = difference(express(request, model_outcome), app_outcome.view) or ""
+    if answered and watch is not None and Gating.settling and Gating.reading(model):
+        answered = Gating.settled(surface, request, model_outcome, answered, express)
     ok = agree(model_outcome, app_outcome) and model_rows == app_rows and not answered
     note = ""
     if not agree(model_outcome, app_outcome):
@@ -512,7 +523,16 @@ def move(step: object, request: object, model: Model, surface: Surface) -> StepR
         note = emissions(action, expected, request, model, surface)
         ok = not note
     ok, note, known = settle(ok, note, *judged(request, owed, model, surface))
-    return StepResult(step, model_outcome, app_outcome, model_rows, app_rows, ok, note, reduced, known=known)
+    result = StepResult(step, model_outcome, app_outcome, model_rows, app_rows, ok, note, reduced, known=known)
+    return Gating.judge(watch, result, model) if watch is not None else result
+
+
+def issued(surface: Surface, hearing: Arrange[Any], event_id: str | None) -> None:
+    """The id the stream gave a delivered event is the app's id of the record the hearing makes, when that record has an `id`."""
+    ids = getattr(getattr(surface, "client", None), "ids", None)
+    record = hearing.of
+    if event_id and ids is not None and record is not None and getattr(record, "id", None) is not None:
+        ids.learn(type(record), str(record.id), event_id)
 
 
 def repeated(hearing: Arrange[Any], detail: dict[str, Any], request: object, model: Model, surface: Surface,
@@ -550,29 +570,6 @@ def emitter(request: object) -> type[Action[Any, Any]] | None:
     """The action this request carries, when it emits an event."""
     action = getattr(type(request), "carries", None)
     return action if isinstance(action, type) and issubclass(action, Action) and action.emits else None
-
-
-class Held(Identities):
-    """The registry of a surface that issues no ids: an id is the run's when the model keeps a record that holds it."""
-
-    def __init__(self, model: Model) -> None:
-        super().__init__()
-        self.model = model
-
-    def model_of(self, kind: type, real: str) -> str | None:
-        if not isinstance(self.model, State):
-            return None
-        for name in self.model.collections():
-            for entity in getattr(self.model, name):
-                values = [getattr(entity, f.name) for f in dataclasses.fields(entity)] if dataclasses.is_dataclass(entity) else list(vars(entity).values())
-                if any(str(value) == real for value in values):
-                    return real
-        return None
-
-
-def run_ids(surface: Surface, model: Model) -> Identities:
-    client = getattr(surface, "client", None)
-    return client.ids if isinstance(client, Client) else Held(model)
 
 
 def expected_emissions(action: type[Action[Any, Any]], request: object, model: Model) -> tuple[type[Event], ...]:

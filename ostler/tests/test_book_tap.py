@@ -16,6 +16,7 @@ import pytest
 from ostler.book import BookError, Bus, Delivery
 from ostler.book import tapping
 from ostler.book.runner import perform
+from ostler.book.scope import Scope
 from ostler.book.tapping import Deliveries, Landings
 
 from book_desk import Breaches, Desk, Emitter, Lapses, Opens, OpensAndAudits, OpensQuietly, ScanTap, Scanner, Tap, Tickets, ToQueue, Upserts, Writes
@@ -128,9 +129,9 @@ def test_the_tap_opens_once_for_a_run_and_closes_on_close():
 def test_the_tap_takes_over_sigterm_while_open_and_gives_it_back_on_close():
     before = signal.getsignal(signal.SIGTERM)
     _run(Opens("T-14"))
-    assert signal.getsignal(signal.SIGTERM) == Deliveries.terminated
+    assert signal.getsignal(signal.SIGTERM) == Scope.terminated
     with pytest.raises(SystemExit):
-        Deliveries.terminated(signal.SIGTERM, None)
+        Scope.terminated(signal.SIGTERM, None)
     Deliveries.close()
     assert signal.getsignal(signal.SIGTERM) == before
 

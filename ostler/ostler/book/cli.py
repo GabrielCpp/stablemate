@@ -51,6 +51,9 @@ from ostler.book.listing import account, claims_by, read_by
 from ostler.book.matrix import matrix
 from ostler.book.model import Model
 from ostler.book.owners import Owners
+from ostler.book.resets import Resets
+from ostler.book.gating import Gating
+from ostler.book.scope import Scope
 from ostler.book.played import never_played, record as record_plays, skipped_names, stated_by
 from ostler.book.planner import plan
 from ostler.book.platformplay import play_platform
@@ -344,6 +347,7 @@ def made_ready(service: Service[Any], args: argparse.Namespace) -> tuple[Surface
         return 0
     Owners.begin(args.environment, lambda owner: _surface(owner, args.environment), fresh, service.person)
     Deliveries.begin(args.environment.delivery)
+    Gating.begin(service, args.environment)
     Leaving.begin()
     return surface, stack
 
@@ -370,6 +374,7 @@ def reloaded(stack: Stack, environment: Environment) -> tuple[str, int]:
 def stopped(surface: Surface, stack: Stack, args: argparse.Namespace) -> None:
     """Ends what `made_ready` began: the owners' surfaces, the surface and the stack."""
     Owners.close()
+    Scope.close()
     surface.stop()
     if not args.no_stack:
         stack.stop()
@@ -623,6 +628,8 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         print(line)
     if Deliveries.line():
         print(Deliveries.line())
+    for line in Gating.lines():
+        print(line)
     if Leaving.line():
         print(Leaving.line())
     for t in tried.twins:
@@ -642,7 +649,8 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     record_plays(plays, results, played, tried)
     plays.save(args.out, service.name)
     judged = never_played(service, plays, actions_of(service, args.service), bool(names) or args.partial,
-                          skipped_names(results, played, tried, day), unplayed_lines(service))
+                          skipped_names(results, played, tried, day),
+                          [*unplayed_lines(service), *([] if names or args.partial else Gating.unplayed())])
     for line in judged.lines:
         print(line)
     stale = never_met(found, met(everything))
@@ -745,34 +753,6 @@ def unhealthy(service: Service[Any], surface: Surface, resets: Resets | None = N
         if bad is not None:
             return f"the health journey {journey.title()} fails at: {bad.text}: {bad.note}"
     return ""
-
-
-@dataclasses.dataclass
-class Resets:
-    """What the surface's resets cost in one run, and whether the world is still as the last reset left it."""
-
-    count: int = 0
-    seconds: float = 0.0
-    clean: bool = False
-
-    def reset(self, surface: Surface) -> None:
-        began = time.time()
-        self.clean = False
-        try:
-            surface.reset()
-            self.clean = True
-        finally:
-            self.count += 1
-            self.seconds += time.time() - began
-
-    def ensure(self, surface: Surface) -> None:
-        if not self.clean:
-            self.reset(surface)
-
-    def line(self) -> str:
-        if not self.count:
-            return "resets 0"
-        return f"resets {self.count}, {self.seconds:.1f} s ({self.seconds / self.count:.1f} s each)"
 
 
 def renewed(service: Service[Any], surface: Surface, resets: Resets | None = None,
@@ -928,6 +908,7 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
     if data:
         lines += [data, ""]
     lines += section(results, found or [], complete)
+    lines += Gating.section()
     for result in results:
         lines.append(f"## {result.verdict} {result.journey.title()}")
         lines.append("")
@@ -943,6 +924,8 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
             lines.append(f"| {n} | {step.text} | {model} | {step.trace} | {app}{mark} | {listed} |")
             if step.note:
                 lines.append(f"| | | | | {step.note} | |")
+            if step.reads:
+                lines.append(f"| | | | | flag reads: {'; '.join(step.reads)} | |")
         lines.append("")
         lines.append("The model at the end:")
         lines.append("")

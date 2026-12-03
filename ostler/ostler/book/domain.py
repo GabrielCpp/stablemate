@@ -19,6 +19,7 @@ from datetime import date
 from typing import Any, Callable, ClassVar, Generic, Hashable, Iterable, Iterator, Mapping, Self, TypeVar, cast
 
 from ostler.book.cast import SOLE, Actor
+from ostler.book.dependencies import Answered, Flag, HttpService, Request, Told
 from ostler.book.entries import says
 from ostler.book.errors import BookError
 from ostler.book.event import Event
@@ -102,21 +103,6 @@ class App:
     roots: tuple[str, ...]
     verified: str
     ignore: tuple[str, ...] = ("*_test.go", "mocks/*", "*/testdata/*")
-
-
-@dataclasses.dataclass(frozen=True)
-class Documentation:
-    """The documentation a book of an outside system is written from: the web address prefixes
-    every source pointer of the book lies under."""
-
-    sites: tuple[str, ...]
-
-    def __post_init__(self) -> None:
-        if not self.sites:
-            raise BookError("Documentation needs at least one site: give Documentation(sites=(\"https://vendor.example.com/docs\",))")
-        for site in self.sites:
-            if not site.startswith(("https://", "http://")) or site in ("https://", "http://"):
-                raise BookError(f"Documentation site {site!r} is no http(s) address")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -375,6 +361,8 @@ class Action(Generic[A, S]):
     emits: ClassVar[tuple[type[Event], ...]] = ()
     clock: ClassVar[str] = ""
     source: ClassVar[tuple[str, ...]] = ()
+    reads: ClassVar[tuple[Flag, ...]] = ()
+    calls: ClassVar[tuple[Request, ...]] = ()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -488,6 +476,7 @@ class State(Model):
         super().__init__(today)
         self.log: list[Entry] = []
         self.view: tuple[object, ...] | None = None
+        self.told = Told()
         for name, declared in self.collections().items():
             setattr(self, name, declared.fresh())
 
@@ -504,6 +493,12 @@ class State(Model):
         """This state's instance of a collection, whichever state built the primitive."""
         return getattr(self, collection.name)
 
+    def flag(self, flag: Flag, by: Actor | None) -> str:
+        return self.told.flag(flag, by)
+
+    def answer(self, service: HttpService, method: str, path: str) -> Answered:
+        return self.told.answer(service, method, path)
+
     def lookup(self, fixture: object) -> object | None:
         """The entity a fixture stands for, by its unique key, in whichever collection keeps it."""
         for name in self.collections():
@@ -519,6 +514,7 @@ class State(Model):
     def copy(self) -> Self:
         twin = copy.copy(self)
         twin.log = []
+        twin.told = self.told.copy()
         for name in self.collections():
             setattr(twin, name, getattr(self, name).copy())
         return twin

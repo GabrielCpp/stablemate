@@ -15,7 +15,7 @@ from ostler.book.browser import Browser, Received
 from ostler.book.wanted import action, answer, refusal, request
 from ostler.book.cast import SOLE, Actor
 from ostler.book.delivery import Again, Bus, Delivery
-from ostler.book.domain import (Action, App, Become, Change, Collection, Create, Delete, Documentation, Entry, Fixture, Heard, Index, MoveToday,
+from ostler.book.domain import (Action, App, Become, Change, Collection, Create, Delete, Entry, Fixture, Heard, Index, MoveToday,
                                 Select, Show, State, Total, Transaction, Unique, Update)
 from ostler.book.command import STDERR, Command, CommandSurface, Exit, Files, Flag, Lines, Mark, Outside, Positional, Sandbox, Seed, Switch, Watched
 from ostler.book.entries import in_order, no_repeat, of_pairs
@@ -37,7 +37,7 @@ from ostler.book.rpc import STATUS, GrpcClient, GrpcSurface, Rpc
 from ostler.book.screen import Aspect, Component, Condition, Form, Interaction, Is, Phase, Screen, Stored, T, Transition, Viewport, When
 from ostler.book.platform import Grant, Held, PlatformSurface, Resource, Runtime, response_headers
 from ostler.book.routing import Route, Router
-from ostler.book.service import Service
+from ostler.book.service import Documentation, Service
 from ostler.book.signed import Signed
 from ostler.book.stack import Fresh, Process, Stack
 from ostler.book.state import Axes, Impossible, Scene

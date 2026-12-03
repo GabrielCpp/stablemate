@@ -22,6 +22,7 @@ from ostler.qa.addresses import LEASE_ENV
 
 if TYPE_CHECKING:
     from ostler.book.delivery import Delivery
+    from ostler.book.dependencies import HttpService, LaunchDarkly, StandIn, Vendor
 
 OSTLER = "ostler:"
 PREFIX = "BOOK_SECRET_"
@@ -45,6 +46,8 @@ class Environment:
     leased: str = ""
     delivery: Delivery | None = None
     names: dict[str, str] = field(default_factory=dict)
+    flags: StandIn | LaunchDarkly | None = None
+    services: dict[HttpService, StandIn | Vendor] = field(default_factory=dict)
     runner: Runner = field(default=run_command, repr=False, compare=False)
     _roots: dict[str, Path] = field(default_factory=dict, init=False, repr=False, compare=False)
     _books: dict[str, tuple[int, dict[str, str]]] = field(default_factory=dict, init=False, repr=False, compare=False)

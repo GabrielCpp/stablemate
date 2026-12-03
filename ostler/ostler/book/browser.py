@@ -22,7 +22,8 @@ from ostler.book.listjudge import ListJudge, ListReader, Unfed
 from ostler.book.outcome import CannotReach, cut_by_limit
 from ostler.book.pagedata import Handed, decode, on_route
 from ostler.book.pagescripts import ENTRIES, FIELDS, MARKED, ON_SCREEN
-from ostler.book.screen import ROLES, Aspect, Component, Screen, Viewport
+from ostler.book.roles import ROLES
+from ostler.book.screen import Aspect, Component, Screen, Viewport
 from ostler.book.wanted import Wanted
 from ostler.qa.harness_host import load_harness_module
 

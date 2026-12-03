@@ -3,13 +3,12 @@ off the tap, and the proof that an action's emissions arrived."""
 
 from __future__ import annotations
 
-import atexit
-import signal
 from typing import Any, Iterable, cast
 
 from ostler.book.delivery import Delivery
 from ostler.book.event import Event
 from ostler.book.http import Id, Identities, List, Object, Shape, canonical
+from ostler.book.scope import Held, Scope
 
 RETAKES = 1000
 PATIENCE = 50
@@ -81,8 +80,7 @@ class Deliveries:
     tapping = False
     cannot = False
     buffer: list[tuple[str, Any]] = []
-    hooked = False
-    handler: Any = None
+    held: Held | None = None
 
     @classmethod
     def begin(cls, role: Delivery | None) -> None:
@@ -105,17 +103,7 @@ class Deliveries:
             cls.cannot = True
             return
         cls.tapping = True
-        if not cls.hooked:
-            atexit.register(cls.close)
-            cls.hooked = True
-        try:
-            cls.handler = signal.signal(signal.SIGTERM, cls.terminated)
-        except ValueError:
-            cls.handler = None
-
-    @staticmethod
-    def terminated(signum: int, frame: object) -> None:
-        raise SystemExit(128 + signum)
+        cls.held = Scope.hold(cls.role.close_tap, f"removed tap {getattr(cls.role, 'tap_name', '')}".rstrip())
 
     @classmethod
     def close(cls) -> None:
@@ -123,10 +111,10 @@ class Deliveries:
         if not cls.tapping:
             return
         cls.tapping = False
-        if cls.handler is not None:
-            signal.signal(signal.SIGTERM, cls.handler)
-            cls.handler = None
-        if cls.role is not None:
+        held, cls.held = cls.held, None
+        if held is not None:
+            Scope.release(held)
+        elif cls.role is not None:
             cls.role.close_tap()
 
     @classmethod

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator, cast
 
 from ostler._vendor.stablemate_core import books
-from ostler.book import decisions, links, platformcheck, questions
+from ostler.book import decisions, depcheck, links, platformcheck, questions
 from ostler.book.arrange import Arrange
 from ostler.book.explore import _overrides, attempts, moves
 from ostler.book.graph import dot
@@ -340,30 +340,12 @@ def registration_faults(service: Service[Any], module: str) -> list[Finding]:
     return found
 
 
-def delivery_faults(service: Service[Any], module: str) -> list[Finding]:
-    """A hearing that builds a detail is delivered only where an environment names a delivery, and a delivery serves such a
-    hearing or taps an event an action emits."""
-    from ostler.book.sources import actions
-
-    building = [o for o in service.outside if o.delivers()]
-    delivering = [e for e in service.environments.values() if e.delivery is not None]
-    emitting = any(getattr(a, "emits", ()) for a in actions(service))
-    out: list[Finding] = []
-    if building and not delivering:
-        out += [Finding(f"outside {module}.{o.__name__}", "builds the detail of its event and no environment names a delivery: "
-                        "the hearing is performed by the surface until an environment names a delivery", told=True) for o in building]
-    if delivering and not building and not emitting:
-        out += [Finding(f"environment {e.name}", "names a delivery, no outside event builds a detail and no action emits: "
-                        "nothing is delivered or tapped", told=True) for e in delivering]
-    return out
-
-
 def event_faults(service: Service[Any], module: str) -> list[Finding]:
     """What this book's events and outside events say that another book under the root contradicts or leaves unanswered."""
     from ostler.book.event import bare
     from ostler.book.eventmap import books, hearers, owner_of
 
-    out = delivery_faults(service, module)
+    out = depcheck.delivery_faults(service, module)
     if not service.events and not any(o.heard is not None for o in service.outside):
         return out
     found, skipped = books(module, service)
@@ -885,6 +867,7 @@ def check(service: Service[Any], module: str, app: str | None = None) -> list[Fi
     attempt(found, "matrices", lambda: found.extend(matrix_faults(service)) or "done")
     attempt(found, "scene reach", lambda: found.extend(reach_faults(service)) or "done")
     attempt(found, "events", lambda: found.extend(event_faults(service, module)) or "done")
+    attempt(found, "dependencies", lambda: found.extend(depcheck.dependency_faults(service, module)) or "done")
     attempt(found, "boundary", lambda: found.extend(f for f in boundary_faults(service, module) if f not in found) or "done")
     attempt(found, "links", lambda: found.extend(links.link_faults(service, module)) or "done")
     attempt(found, "platform", lambda: found.extend(platformcheck.platform_faults(service, module)) or "done")

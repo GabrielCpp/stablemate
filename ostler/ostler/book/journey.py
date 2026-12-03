@@ -238,6 +238,8 @@ class StepResult:
     known: Any = None
     skipped: str = ""
     at: float | None = None
+    reads: tuple[str, ...] = ()
+    gated: tuple[tuple[str, Any, str], ...] = ()
 
 
 @dataclass

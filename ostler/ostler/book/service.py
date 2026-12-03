@@ -13,7 +13,8 @@ from typing import Any, Callable, Generic, Mapping, TypeVar
 from ostler.book.arrange import Arrange
 from ostler.book.boundary import Person
 from ostler.book.cast import SOLE, Actor
-from ostler.book.domain import App, Documentation
+from ostler.book.dependencies import Dependency
+from ostler.book.domain import App
 from ostler.book.environment import OSTLER, Environment
 from ostler.book.errors import BookError
 from ostler.book.event import Event
@@ -32,6 +33,21 @@ from ostler.book.witness import Unseen
 from ostler.qa.addresses import LEASE_ENV
 
 S = TypeVar("S", bound=Model)
+
+
+@dataclass(frozen=True)
+class Documentation:
+    """The documentation a book of an outside system is written from: the web address prefixes
+    every source pointer of the book lies under."""
+
+    sites: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not self.sites:
+            raise BookError("Documentation needs at least one site: give Documentation(sites=(\"https://vendor.example.com/docs\",))")
+        for site in self.sites:
+            if not site.startswith(("https://", "http://")) or site in ("https://", "http://"):
+                raise BookError(f"Documentation site {site!r} is no http(s) address")
 
 
 @dataclass
@@ -64,6 +80,7 @@ class Service(Generic[S]):
     default_environment: str = ""
     languages: tuple[str, ...] = ()
     person: Person | None = None
+    dependencies: tuple[Dependency, ...] = ()
 
     def __post_init__(self) -> None:
         self.declared()
