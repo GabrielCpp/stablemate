@@ -9,13 +9,14 @@ import os
 import queue
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, cast
+from typing import Any, Callable, cast
 from urllib.parse import unquote, urlsplit
 
 FLAGS_ENV = "STANDIN_FLAGS"
 PARTS = "parts"
 READ_KINDS = ("feature", "debug")
 HEARTBEAT_SECONDS = 15
+Frames = queue.Queue[tuple[str, dict[str, Any]]]
 
 
 class Flags:
@@ -27,26 +28,32 @@ class Flags:
         self.versions = dict.fromkeys(self.values, 1)
         self.users: dict[str, dict[str, str]] = {key: {} for key in self.values}
         self.reads: list[dict[str, Any]] = []
-        self.streams: set[queue.Queue[tuple[str, dict[str, Any]]]] = set()
+        self.streams: dict[Frames, Callable[[str], tuple[str, dict[str, Any]]]] = {}
 
-    def subscribe(self) -> queue.Queue[tuple[str, dict[str, Any]]]:
-        stream: queue.Queue[tuple[str, dict[str, Any]]] = queue.Queue()
+    def subscribe(self, user: str | None = None) -> Frames:
+        """A stream of SDK frames: the whole of every flag for a server SDK, or one user's values for a client SDK
+        when `user` is given. It opens with a `put` and gets a `patch` for each change after."""
+        stream: Frames = queue.Queue()
         with self.lock:
-            self.streams.add(stream)
-            stream.put(("put", {"path": "/", "data": self.snapshot()}))
+            if user is None:
+                self.streams[stream] = lambda key: ("patch", {"path": f"/flags/{key}", "data": self.config(key)})
+                stream.put(("put", {"path": "/", "data": self.snapshot()}))
+            else:
+                self.streams[stream] = lambda key: ("patch", {"key": key, **self.evaluation(key, user)})
+                stream.put(("put", {key: self.evaluation(key, user) for key in self.values}))
         return stream
 
     def unsubscribe(self, stream: queue.Queue[tuple[str, dict[str, Any]]]) -> None:
         with self.lock:
-            self.streams.discard(stream)
+            self.streams.pop(stream, None)
 
     def snapshot(self) -> dict[str, Any]:
         return {"flags": {key: self.config(key) for key in self.values}, "segments": {}}
 
     def changed(self, key: str) -> None:
         self.versions[key] += 1
-        for stream in self.streams:
-            stream.put(("patch", {"path": f"/flags/{key}", "data": self.config(key)}))
+        for stream, frame in self.streams.items():
+            stream.put(frame(key))
 
     def new_user(self, key: str) -> str:
         return self.values[key][-1]
@@ -105,12 +112,12 @@ class Flags:
 
     def evaluated(self, user: str) -> dict[str, Any]:
         with self.lock:
-            out = {}
-            for key, values in self.values.items():
-                value = self.users[key].get(user, values[-1])
-                out[key] = {"value": value, "variation": values.index(value),
-                            "version": self.versions[key], "trackEvents": True}
-            return out
+            return {key: self.evaluation(key, user) for key in self.values}
+
+    def evaluation(self, key: str, user: str) -> dict[str, Any]:
+        values = self.values[key]
+        value = self.users[key].get(user, values[-1])
+        return {"value": value, "variation": values.index(value), "version": self.versions[key], "trackEvents": True}
 
 
 def context_key(context: Any) -> str:
@@ -203,7 +210,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def sdk(self, method: str, part: str, segments: list[str], raw: bytes) -> None:
         if method == "GET" and segments == ["all"]:
-            self.stream()
+            self.stream(self.flags.subscribe())
+        elif method == "GET" and len(segments) == 3 and segments[0] == "eval":
+            self.stream(self.flags.subscribe(context_key(decode_context(segments[2]))))
+        elif method == "REPORT" and len(segments) == 2 and segments[0] == "eval":
+            self.stream(self.flags.subscribe(context_key(json.loads(raw))))
         elif method == "GET" and segments in (["sdk", "latest-all"], ["sdk", "latest-flags"]):
             everything = self.flags.all_configs()
             self.send(200, everything if segments[1] == "latest-all" else everything["flags"])
@@ -215,12 +226,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, self.flags.evaluated(context_key(json.loads(raw))))
         elif method == "POST" and (segments[:1] == ["bulk"] or segments[:2] == ["events", "bulk"]):
             self.events(part, raw)
-        elif method == "POST" and segments[:1] == ["diagnostic"]:
+        elif method == "POST" and (segments[:1] == ["diagnostic"] or segments[:2] == ["events", "diagnostic"]):
             self.send(202, None)
+        elif method == "GET" and len(segments) == 3 and segments[:2] == ["sdk", "goals"]:
+            self.send(200, [])
         else:
             self.send(404, {"error": "not found"})
 
-    def stream(self) -> None:
+    def stream(self, stream: Frames) -> None:
         self.close_connection = True
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -229,7 +242,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.flush()
-        stream = self.flags.subscribe()
         try:
             while True:
                 try:

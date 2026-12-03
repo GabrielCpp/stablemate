@@ -167,6 +167,11 @@ def test_client_report_returns_the_user_value(standin: Client) -> None:
     assert status == 200 and body["checkout"]["value"] == "on"
 
 
+def test_the_client_sdk_finds_no_goals_and_its_diagnostics_are_taken(standin: Client) -> None:
+    assert standin.call("GET", "/parts/web/sdk/goals/env-local") == (200, [])
+    assert standin.call("POST", "/parts/web/events/diagnostic/env-local", {"kind": "diagnostic"}) == (202, None)
+
+
 def open_stream(standin: Client, part: str = "api") -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
     connection = http.client.HTTPConnection("127.0.0.1", standin.port, timeout=10)
     connection.request("GET", f"/parts/{part}/all")
@@ -203,6 +208,30 @@ def test_a_stream_opens_with_every_flag_then_patches_each_change(standin: Client
     standin.call("DELETE", "/admin/flags/checkout/users/bob")
     event, data = next_frame(response)
     assert event == "patch" and data["data"]["targets"] == []
+    connection.close()
+
+
+def open_client_stream(standin: Client, user: str, part: str = "web") -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+    context = base64.urlsafe_b64encode(json.dumps({"kind": "user", "key": user}).encode()).decode().rstrip("=")
+    connection = http.client.HTTPConnection("127.0.0.1", standin.port, timeout=10)
+    connection.request("GET", f"/parts/{part}/eval/env-local/{context}")
+    return connection, connection.getresponse()
+
+
+def test_a_client_stream_opens_with_the_user_values_then_patches_each_change_as_that_user_reads_it(standin: Client) -> None:
+    connection, response = open_client_stream(standin, "ann")
+    assert response.status == 200 and response.getheader("Content-Type") == "text/event-stream"
+    event, data = next_frame(response)
+    assert event == "put" and data["checkout"]["value"] == "off" and data["banner"]["value"] == "c"
+    standin.call("PUT", "/admin/flags/checkout/users/ann", {"value": "on"})
+    event, data = next_frame(response)
+    assert event == "patch" and data["key"] == "checkout" and data["value"] == "on" and data["variation"] == 0
+    standin.call("PUT", "/admin/flags/checkout/users/bob", {"value": "on"})
+    event, data = next_frame(response)
+    assert data["key"] == "checkout" and data["value"] == "on"
+    standin.call("DELETE", "/admin/flags/checkout/users/ann")
+    event, data = next_frame(response)
+    assert data["value"] == "off"
     connection.close()
 
 
@@ -257,3 +286,40 @@ def test_the_go_server_sdk_polls_the_flags_and_its_read_is_recorded(standin: Cli
     reads = standin.call("GET", "/admin/reads?since=0")[1]
     assert [(r["flag"], r["user"], r["part"], r["value"]) for r in reads] == [
         ("checkout", "ann", "api", "on")]
+
+
+JS_FIXTURE = Path(__file__).parent / "fixtures" / "standin_js"
+JS_CLIENT = """async ([base, key]) => {
+  const client = LDClient.initialize("env-local", {kind: "user", key: "ann"},
+    {baseUrl: base, streamUrl: base, eventsUrl: base, streaming: true, flushInterval: 200});
+  await client.waitForInitialization(10);
+  window.seen = [client.variation(key, "default")];
+  client.on("change:" + key, () => window.seen.push(client.variation(key, "default")));
+  await client.flush();
+  return window.seen[0];
+}"""
+
+
+@pytest.mark.skipif(os.environ.get("OSTLER_SLOW") != "1" or not shutil.which("npm"),
+                    reason="set OSTLER_SLOW=1 with npm installed")
+def test_the_js_client_sdk_streams_a_change_to_the_page_and_its_read_is_recorded(standin: Client) -> None:
+    from playwright.sync_api import sync_playwright
+
+    subprocess.run(["npm", "install", "--no-audit", "--no-fund"], cwd=JS_FIXTURE, check=True,
+                   capture_output=True, timeout=300)
+    bundle = JS_FIXTURE / "node_modules" / "launchdarkly-js-client-sdk" / "dist" / "ldclient.min.js"
+    base = f"http://127.0.0.1:{standin.port}/parts/web"
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        seen: list[Any] = []
+        page.on("response", lambda response: seen.append(response))
+        page.add_script_tag(path=str(bundle))
+        assert page.evaluate(JS_CLIENT, [base, "checkout"]) == "off"
+        standin.call("PUT", "/admin/flags/checkout/users/ann", {"value": "on"})
+        page.wait_for_function("window.seen.length === 2", timeout=5000)
+        assert page.evaluate("window.seen") == ["off", "on"]
+        assert not [r for r in seen if r.status >= 400], seen
+        browser.close()
+    reads = standin.call("GET", "/admin/reads?since=0")[1]
+    assert ("checkout", "ann", "web", "off") in [(r["flag"], r["user"], r["part"], r["value"]) for r in reads]

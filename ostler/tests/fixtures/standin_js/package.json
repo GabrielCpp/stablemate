@@ -1,0 +1,7 @@
+{
+  "name": "standin-js-client",
+  "private": true,
+  "dependencies": {
+    "launchdarkly-js-client-sdk": "3.9.7"
+  }
+}
