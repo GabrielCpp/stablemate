@@ -208,7 +208,9 @@ def test_a_workflow_without_params_still_asks_for_the_directory():
             await support.until(lambda: dp.ids(dp.item_list(screen)) == ["r-run"])
             await pilot.press("n")
             await support.until(lambda: isinstance(app.screen, EnqueueForm))
-            assert labels(app.screen) == ["Run in *"]
+            form = app.screen
+            assert isinstance(form, EnqueueForm)
+            assert labels(form) == ["Run in *"]
             assert link.post_log == []
             await pilot.press("ctrl+s")
             await support.until(lambda: link.post_log)
