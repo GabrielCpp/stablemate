@@ -2100,7 +2100,14 @@ def test_admit_waits_for_room_beside_another_copy_and_refuses_when_none_comes(mo
 def test_up_refuses_a_second_copy_that_does_not_fit_beside_a_running_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(runtime.BUDGET_ENV, "1")
     root = _repo(tmp_path)
-    docker = FakeDocker(ps="other\n" * 5)
+    class Idle(FakeDocker):
+        def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+            if list(argv)[:3] == ["docker", "compose", "ls"]:
+                self.calls.append(list(argv))
+                return subprocess.CompletedProcess(list(argv), 0, "[]", "")
+            return super().__call__(argv, capture=capture, stdin=stdin)
+
+    docker = Idle(ps="other\n" * 5)
     outcome = commands.cmd_up(root, ["web"], copy_name="story-1", wait_seconds=0, runner=docker)
     assert not outcome.ok
     assert "no room for story-1" in outcome.message and "other (5)" in outcome.message
