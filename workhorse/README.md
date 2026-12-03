@@ -125,9 +125,9 @@ package is refused at startup rather than failing later as a missing template.
 
 The subcommands each command carries are `run`, [`dot`](#checking-and-diagramming-a-workflow),
 [`control`](#reaching-a-run-that-is-already-going), `inbox`, [`replay`](https://github.com/GabrielCpp/stablemate/blob/main/workhorse/docs/RUNS.md),
-`environment` and `version` — what the operator of a workflow needs: run it, draw it, steer
+`environment`, `catalog` and `version` — what the operator of a workflow needs: run it, draw it, steer
 the live process, read or answer the messages a run left at its operator gates, run one
-recorded turn again, prove that a turn loads the operator's whole environment, and say which
+recorded turn again, prove that a turn loads the operator's whole environment, print the workflow's catalog entry as JSON for groom, and say which
 engine version did it.
 
 `workhorse-<name> environment [--profile NAME]` starts `claude -p` and one engine turn from

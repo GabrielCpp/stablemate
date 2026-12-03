@@ -5,7 +5,7 @@ import argparse
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from workhorse.cli import control, dot, environment, inbox, replay, run, version
+from workhorse.cli import catalog, control, dot, environment, inbox, replay, run, version
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +25,7 @@ COMMANDS: tuple[Command, ...] = (
     Command(inbox.NAME, inbox.HELP, inbox.add_arguments, inbox.run),
     Command(replay.NAME, replay.HELP, replay.add_arguments, replay.run),
     Command(environment.NAME, environment.HELP, environment.add_arguments, environment.run),
+    Command(catalog.NAME, catalog.HELP, catalog.add_arguments, catalog.run),
     Command(version.NAME, version.HELP, version.add_arguments, version.run),
 )
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib
+import json
+import sys
 from typing import Literal
 
 catalog = importlib.import_module("workhorse.catalog")
@@ -10,6 +12,7 @@ pyflow = importlib.import_module("workhorse.pyflow")
 Registry = pyflow.Registry
 Workflow = pyflow.Workflow
 Done = pyflow.Done
+cli_mod = importlib.import_module("workhorse.cli")
 
 
 class _Everything(Workflow):
@@ -65,3 +68,18 @@ def test_queue_flow_picks_the_named_flow_over_the_entry():
     entry = catalog.entry_for(registry, "workhorse-demo")
     assert entry.flow == "other"
     assert [param.name for param in entry.params] == ["only"]
+
+
+def test_the_catalog_command_prints_the_entry_of_the_scripts_registry(monkeypatch, capsys):
+    class _Own(Workflow):
+        only: str = ""
+
+        def start(self):
+            return Done(None)
+
+    registry = Registry("demo").entry_point(_Own)
+    monkeypatch.setattr(sys, "argv", ["/venv/bin/workhorse-demo", "catalog"])
+    cli_mod.main(None, workflow="demo", registry=registry)
+    printed = json.loads(capsys.readouterr().out)
+    assert printed == catalog.entry_for(registry, "workhorse-demo").model_dump(mode="json")
+    assert printed["command"] == "workhorse-demo"

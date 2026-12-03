@@ -1,10 +1,7 @@
-"""The installed workflows and the params each one's queue flow takes, as groom reads them."""
+"""A workflow's catalog entry: the params its queue flow takes, as groom reads them from the script."""
 from __future__ import annotations
 
-import json
-import sys
 import typing
-from importlib import metadata
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -15,7 +12,6 @@ from workhorse.pyflow.registry import Registry
 
 ParamType = Literal["string", "integer", "boolean", "select", "list", "json"]
 
-_SCRIPT_PREFIX = "workhorse-"
 _SEQUENCES = (list, tuple)
 
 
@@ -69,24 +65,3 @@ def entry_for(registry: Registry, command: str) -> CatalogEntry:
         if name not in injected
     ]
     return CatalogEntry(workflow=registry.name, command=command, flow=flow_name, params=params)
-
-
-def entries() -> list[CatalogEntry]:
-    """Each installed `workhorse-*` console script that carries a registry."""
-    found: dict[str, CatalogEntry] = {}
-    for script in metadata.entry_points(group="console_scripts"):
-        if not script.name.startswith(_SCRIPT_PREFIX) or script.name in found:
-            continue
-        registry = getattr(script.load(), "registry", None)
-        if isinstance(registry, Registry):
-            found[script.name] = entry_for(registry, script.name)
-    return sorted(found.values(), key=lambda entry: entry.workflow)
-
-
-def main(argv: list[str] | None = None) -> None:
-    del argv
-    print(json.dumps([entry.model_dump(mode="json") for entry in entries()]))
-
-
-if __name__ == "__main__":
-    main(sys.argv[1:])
