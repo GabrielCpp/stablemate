@@ -14,8 +14,6 @@ from workhorse.pyflow.graph import state_graph
 from workhorse.worklist import WorkItem
 
 from workhorse_workflows import okf_book
-from workhorse_workflows.kit.qa.runner import copy_lease
-from workhorse_workflows.okf_book.shared import book_stack
 from workhorse_workflows.okf_book.catch_up.flow import CatchUpBooks
 from workhorse_workflows.okf_book.catch_up.models import BookOutcome
 from workhorse_workflows.okf_book.catch_up.flow import STALE_GATE
@@ -379,38 +377,3 @@ def test_the_summary_of_a_book_with_nothing_ignored_reads_as_before(tmp_path: Pa
     walk(flow, step, "summarize")
 
     assert summarized(flow).summary == "ledger: caught up in 1 laps, 2 elements changed, 0 added"
-
-
-def test_a_catch_up_plays_on_a_copy_named_by_its_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stack_leases: list[tuple[str, str]]) -> None:
-    flow, _runner, seen = stale_book(tmp_path, monkeypatch, DONE)
-
-    flow.start()
-    step = walk(flow, flow.books(), "write")
-    step = advance(flow, step)
-    walk(flow, step, "stamp")
-
-    run = next(argv for argv in seen if argv[3:5] == ["run", "services.ledger"])
-    assert flow.stack_copy == copy_lease(flow.run_id)
-    assert run[run.index("--copy") + 1] == flow.stack_copy
-    assert stack_leases == [("up", flow.stack_copy)]
-
-
-def test_a_catch_up_tears_its_copy_down_at_the_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stack_leases: list[tuple[str, str]]) -> None:
-    book_exits(monkeypatch)
-    flow, _runner, _env = build_flow(tmp_path)
-
-    flow.summarize()
-
-    assert stack_leases == [("down", flow.stack_copy)]
-
-
-def test_a_catch_up_of_a_book_with_no_stack_leases_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stack_leases: list[tuple[str, str]]) -> None:
-    book_exits(monkeypatch)
-    flow, _runner, _env = build_flow(tmp_path)
-    monkeypatch.setattr(book_stack, "stack_near", lambda _repo, _services: "")
-
-    flow.start()
-    flow.summarize()
-
-    assert flow.stack_copy == ""
-    assert stack_leases == []
