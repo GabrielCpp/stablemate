@@ -66,6 +66,7 @@ groom feed --run <run_id> --every 30m            # from a shell: a digest every 
   answer. A `wait` exits after one event, so start a new one. The feed keeps running.
 - **`<run_id>` is groom's id, not the run dir's name.** The engine may prefix the dir
   with the workflow name. `groom status --json` prints both.
+- **Launch a coder run without `--worktree`.** The run cuts a worktree per story off the repo itself and moves no checkout of yours. Its stories merge into `epic/<id>`. List the stories not yet merged with `git branch --list 'story/*' --no-merged epic/<id>`.
 - **`--worktree` in a workspace or a lone repository** cuts a worktree of the artifacts repo and
   of every member on one branch. With `book.home: repo` it cuts the repository's worktree only. On success the book branch lands on the artifacts base, rebased first when the
   base moved. A conflict keeps the book worktree and its branch and names the files. Each member

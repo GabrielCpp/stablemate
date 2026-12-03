@@ -327,11 +327,9 @@ def checkout(
 def launch_flow(
     run: Run, repo: Path, flow: str, *, run_id: str, story: str, budget: float, runs_dir: Path
 ) -> CommandResult:
-    """Drive `workhorse-coder run <flow>`, or the whole story with commit delivery, over the trial tree at *repo*, under the workspace a folder of repos carries."""
+    """Drive `workhorse-coder run <flow>`, or the whole story, over the trial tree at *repo*, under the workspace a folder of repos carries."""
     launch = tree.launch(run, repo)
     params: dict[str, str] = {"story": story, "repo_dir": str(launch.repo_dir)}
-    if flow == "story":
-        params["delivery"] = "commit"
     return run.cli(
         *sm.uv_run(sm.stablemate_checkout(run), "workhorse-workflows"),
         "workhorse-coder", "run", *(() if flow == "story" else (flow,)),

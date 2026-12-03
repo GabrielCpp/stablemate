@@ -103,15 +103,3 @@ def test_dev_plan_branches_only_planned_repo_from_stacked_base_before_build(
     assert git(two_repos["api"], "branch", "--show-current").stdout.strip() == "ACME-2"
     assert git(two_repos["web"], "branch", "--show-current").stdout.strip() == "ACME-1"
     assert git(two_repos["web"], "branch", "--list", "ACME-3").stdout.strip() == ""
-
-
-def test_coder_commit_delivery_forwards_explicit_branch() -> None:
-    """`Coder(delivery='commit')` keeps `branch=''` by default and forwards an explicit `branch`."""
-    from workhorse_workflows.coder.main.flow import Coder
-
-    default_coder = Coder(delivery="commit")
-    assert default_coder._branch() == ""
-
-    lazy_coder = Coder(delivery="commit", branch="ACME-3")
-    assert lazy_coder._branch() == "ACME-3"
-

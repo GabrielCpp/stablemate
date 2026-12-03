@@ -63,8 +63,6 @@ class Coder(Workflow):
     epic: str = ALL_EPICS
     operator_mode: Literal["auto", "human", "operator"] = "auto"
     target_env: Literal["local", "dev"] = "local"
-    delivery: Literal["pr", "commit"] = "pr"
-    branch: str = ""
     base_branch: str = ""
     book_play_minutes: int = 15
     turn_minutes: PositiveInt = TURN_MINUTES
@@ -84,7 +82,6 @@ class Coder(Workflow):
             "work_id": item.id if item else self.story,
             "epic": self._epic,
             "mode": self._mode,
-            "delivery": self.delivery,
             "progress": work.progress(self._worklist, item.id if item else None).progress,
         }
 
@@ -99,10 +96,7 @@ class Coder(Workflow):
             by="launch",
         )
         self.logger.info("filed %d of %d launch stories", len(filed), len(launch.entries))
-        if self.delivery == "commit":
-            self.logger.info("commit delivery: every item commits on the current branch")
-            return Continue(launch, self.route)
-        self.logger.info("pr delivery: each story works on its own branch")
+        self.logger.info("each story works on its own branch")
         return Continue(launch, self.route)
 
     def route(self) -> Continue | Done:
@@ -113,10 +107,7 @@ class Coder(Workflow):
         if taken:
             return Continue(None, self.prepare)
         self.logger.info("the worklist is done")
-        if self.delivery == "pr":
-            return Continue(None, self.deliver)
-        self._release_run_copy()
-        return Done(None)
+        return Continue(None, self.deliver)
 
     def _open_story(self, story: str) -> StoryCheckout:
         """Cut the story's branch and worktree from the operator's own checkout, whichever worktree the last story used."""
@@ -151,8 +142,6 @@ class Coder(Workflow):
 
     def _opened(self) -> StoryCheckout | None:
         """The last story opened, or nothing before one is."""
-        if self.delivery != "pr":
-            return None
         try:
             return self.output(open_story)
         except NodeNotRunError:
@@ -174,15 +163,14 @@ class Coder(Workflow):
     def prepare(self) -> Continue | Await:
         """Open the item's story worktree, resolve the story to paths, and record what was already dirty."""
         item = self._item
-        if self.delivery == "pr":
-            self.call(check_dependencies, work.story_of(item), repo_dir=self.repo_dir or "")
-            opened = self._open_story(work.story_of(item))
-            if opened.held:
-                return Await(
-                    self.run_dir / "branch-held.md",
-                    held_question([opened.held], opened.story_branch),
-                    self.prepare,
-                )
+        self.call(check_dependencies, work.story_of(item), repo_dir=self.repo_dir or "")
+        opened = self._open_story(work.story_of(item))
+        if opened.held:
+            return Await(
+                self.run_dir / "branch-held.md",
+                held_question([opened.held], opened.story_branch),
+                self.prepare,
+            )
         self.call(snapshot_worktree_state)
         story = self.call(prepare_story, work.story_of(item), self._epic)
         self.logger.info("preparing %s%s", item.id, self._progress(), extra={"activity": True})
@@ -382,8 +370,6 @@ class Coder(Workflow):
 
     def merge(self) -> Continue | Await:
         """Merge the passed story into its epic branch, or park on the files that stopped it."""
-        if self.delivery != "pr":
-            return Continue(None, self.standing)
         outcome = self.call(merge_story, work.story_of(self._item))
         if outcome.conflicts or outcome.held:
             return Await(self.run_dir / "merge-held.md", merge_question(outcome), self.merge)
@@ -553,8 +539,6 @@ class Coder(Workflow):
 
     def _branch(self) -> str:
         """The branch planned code repos are put on, or nothing when every repo keeps its own."""
-        if self.delivery == "commit":
-            return self.branch
         opened = self._opened()
         return opened.story_branch if opened is not None else ""
 

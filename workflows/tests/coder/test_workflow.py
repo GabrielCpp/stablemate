@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
+from pydantic import ValidationError
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.artifacts import ArtifactWriter
 from workhorse.pyflow import Done, Workflow, WorkflowFailed
@@ -27,7 +28,6 @@ from workhorse_workflows.coder.book_qa import nodes as book_nodes
 from workhorse_workflows.coder.shared.schemas.book_qa import ServiceCalls
 from workhorse_workflows.coder.main.nodes import pr
 from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
-from workhorse_workflows.coder.main.nodes.pr import open_run_prs
 from workhorse_workflows.coder.shared.branches import open_story
 from workhorse_workflows.coder.shared import work
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, resolve_launch
@@ -780,34 +780,14 @@ def test_the_story_and_epic_branches_are_named_by_the_ids_they_carry(
     assert sub.calls == ["Docs", "Dev", "Qa", "Fix"], sub.calls
 
 
-def test_a_commit_run_stays_on_the_current_branch_and_names_each_story(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """No branch, no PR, no CI wait: each story is a commit on the branch the run found."""
-    repo = epic(count=2)
-    sub = _Sub(repo).install(monkeypatch)
-    run_env = env()
-
-    result = drive_flow(Coder(delivery="commit"), run_env, _Agent())
-
-    assert result is None, result
-    assert _head(repo) == "main"
-    assert [c.branch for c in sub.calls_to("Dev")] == ["", ""], sub.calls
-    assert "FixCi" not in sub.calls, sub.calls
-    assert not (run_env.writer.run_dir / open_story.__name__).exists()
-    assert not (run_env.writer.run_dir / open_run_prs.__name__).exists()
-    bodies = subprocess.run(
-        ["git", "log", "--all", "--format=%b"], cwd=repo, check=True, capture_output=True, text=True
-    ).stdout
-    assert "Story: STORY-1" in bodies and "Story: STORY-2" in bodies, bodies
+def test_coder_has_no_commit_delivery() -> None:
+    with pytest.raises(ValidationError):
+        Coder(delivery="commit")
+    with pytest.raises(ValidationError):
+        Coder(branch="ACME-3")
 
 
-@pytest.mark.parametrize("delivery", ["pr", "commit"])
 def test_a_finished_epic_leaves_the_milestones_as_they_were(
-    delivery: Literal["pr", "commit"],
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -818,7 +798,7 @@ def test_a_finished_epic_leaves_the_milestones_as_they_were(
     _Sub(repo).install(monkeypatch)
     before = (milestone_folder(repo, MILESTONE) / "milestone.md").read_text(encoding="utf-8")
 
-    drive_flow(Coder(delivery=delivery), env(), _Agent())
+    drive_flow(Coder(), env(), _Agent())
 
     assert (milestone_folder(repo, MILESTONE) / "milestone.md").read_text(encoding="utf-8") == before
     assert not [s for s in _subjects(repo) if "prune" in s], _subjects(repo)
