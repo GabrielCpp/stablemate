@@ -222,6 +222,8 @@ class Workflow(BaseModel, WorkflowAgentCli):
             if type(self).PROTECT_WORKTREE and not engine.worktree_dispatched
             else nullcontext()
         )
+        if self.repo_dir and options.get("cwd") is None:
+            options["cwd"] = self.repo_dir
         with guard:
             return engine.agent(prompt, returns=returns, args=args or {}, **options)
 
