@@ -287,7 +287,21 @@ class Compose:
         return ps
 
     def down(self, *, keep_data: bool) -> subprocess.CompletedProcess[str]:
-        return self.run(["down", "--remove-orphans", *(() if keep_data else ("--volumes",))])
+        outcome = self.run(["down", "--remove-orphans", *(() if keep_data else ("--volumes",))])
+        swept = self.sweep()
+        return outcome if outcome.returncode != 0 else swept
+
+    def sweep(self) -> subprocess.CompletedProcess[str]:
+        """Remove what the project's label still owns after `down`: containers the rendered file no longer names, then its networks."""
+        label = f"label=com.docker.compose.project={self.copy.project}"
+        listed = self.runner(["docker", "ps", "--all", "--quiet", "--filter", label], capture=True)
+        ids = listed.stdout.split() if listed.returncode == 0 else []
+        last = self.runner(["docker", "rm", "--force", *ids], capture=True) if ids else listed
+        if last.returncode != 0:
+            return last
+        found = self.runner(["docker", "network", "ls", "--quiet", "--filter", label], capture=True)
+        nets = found.stdout.split() if found.returncode == 0 else []
+        return self.runner(["docker", "network", "rm", *nets], capture=True) if nets else found
 
     def port(self, service: str, port: int) -> str:
         """The host `address:port` compose published *service*'s *port* on, or empty."""

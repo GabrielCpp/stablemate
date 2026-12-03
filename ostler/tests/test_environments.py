@@ -628,17 +628,45 @@ def test_down_removes_the_copy_and_drops_its_data_unless_kept(tmp_path: Path) ->
     up = commands.cmd_up(root, ["web"], copy_name="story-1", runner=docker)
     outcome = commands.cmd_down(root, copy_name="story-1", runner=docker)
     assert outcome.ok
-    assert "--volumes" in docker.calls[-1]
+    assert "--volumes" in _downs(docker)[-1]
     assert not Path(up.data["directory"]).exists()
     kept = commands.cmd_up(root, ["web"], copy_name="story-1", runner=docker)
     (Path(kept.data["directory"]) / runtime.SECRETS_DIR).mkdir()
     commands.cmd_down(root, copy_name="story-1", keep_data=True, runner=docker)
-    assert "--volumes" not in docker.calls[-1]
+    assert "--volumes" not in _downs(docker)[-1]
     assert not (Path(kept.data["directory"]) / runtime.SECRETS_DIR).exists()
     assert [copy.name for copy in runtime.copies(root)] == ["story-1"]
     commands.cmd_down(root, copy_name="story-1", runner=docker)
-    assert "--volumes" in docker.calls[-1]
+    assert "--volumes" in _downs(docker)[-1]
     assert runtime.copies(root) == []
+
+
+def _downs(docker: FakeDocker) -> list[list[str]]:
+    return [call for call in docker.calls if call[:2] == ["docker", "compose"] and "down" in call]
+
+
+class LeftoverDocker(FakeDocker):
+    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+        outcome = super().__call__(argv, capture=capture, stdin=stdin)
+        args = list(argv)
+        if args[:3] == ["docker", "ps", "--all"]:
+            return subprocess.CompletedProcess(args, 0, "orphan1\n", "")
+        if args[:3] == ["docker", "network", "ls"]:
+            return subprocess.CompletedProcess(args, 0, "net1\n", "")
+        return outcome
+
+
+def test_down_removes_what_the_project_label_still_owns_after_compose_is_done(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    docker = LeftoverDocker()
+    commands.cmd_up(root, ["web"], copy_name="story-1", runner=docker)
+    outcome = commands.cmd_down(root, copy_name="story-1", runner=docker)
+    assert outcome.ok
+    removals = [call for call in docker.calls if call[:2] in (["docker", "rm"], ["docker", "network"]) and "rm" in call]
+    assert removals == [["docker", "rm", "--force", "orphan1"], ["docker", "network", "rm", "net1"]]
+    label = "label=com.docker.compose.project=acme-story-1"
+    assert all(label in call for call in docker.calls if call[:3] in (["docker", "ps", "--all"], ["docker", "network", "ls"]))
+    assert docker.calls.index(_downs(docker)[-1]) < docker.calls.index(removals[0])
 
 
 def test_a_copy_name_that_cannot_name_containers_is_refused(tmp_path: Path) -> None:
