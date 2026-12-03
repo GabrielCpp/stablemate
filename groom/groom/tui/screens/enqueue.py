@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from rich.text import Text
 from textual import on
@@ -8,12 +9,12 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Select, Static
+from textual.widgets import Button, Checkbox, Input, Select, Static
 
-from groom.tui.dispatch import Field, fields, label_text, missing
+from groom.tui.dispatch import RUN_IN_LABEL, Field, coerce, fields, label_text, missing
 from groom.tui.link import Frame
 
-Send = Callable[[dict[str, str]], Awaitable[bool]]
+Send = Callable[[dict[str, object], str], Awaitable[bool]]
 
 
 class EnqueueForm(ModalScreen[None]):
@@ -44,12 +45,16 @@ class EnqueueForm(ModalScreen[None]):
                 for index, field in enumerate(self.form):
                     yield Static(Text(label_text(field)), classes="enqueue-label")
                     yield self._control(index, field)
+                yield Static(Text(RUN_IN_LABEL), classes="enqueue-label")
+                yield Input(value=str(Path.cwd()), id="enqueue-dir")
             with Horizontal():
                 yield Button("Enqueue", id="enqueue-send", variant="primary")
                 yield Button("Cancel", id="enqueue-cancel")
             yield Static(Text("ctrl+s enqueue · escape cancel", style="dim"))
 
-    def _control(self, index: int, field: Field) -> Input | Select[str]:
+    def _control(self, index: int, field: Field) -> Input | Select[str] | Checkbox:
+        if field.kind == "boolean":
+            return Checkbox(value=field.default == "True", id=f"enqueue-{index}")
         if not field.select:
             return Input(value=field.default, id=f"enqueue-{index}")
         options = [(Text(option), option) for option in field.options]
@@ -61,12 +66,12 @@ class EnqueueForm(ModalScreen[None]):
         if self.form:
             self.query_one("#enqueue-0").focus()
 
-    def _values(self) -> dict[str, str]:
-        values = {}
+    def _values(self) -> dict[str, str | bool]:
+        values: dict[str, str | bool] = {}
         for index, field in enumerate(self.form):
             control = self.query_one(f"#enqueue-{index}")
-            value = control.value if isinstance(control, Input | Select) else ""
-            values[field.name] = value if isinstance(value, str) else ""
+            value = control.value if isinstance(control, Input | Select | Checkbox) else ""
+            values[field.name] = value if isinstance(value, str | bool) else ""
         return values
 
     def action_cancel(self) -> None:
@@ -81,11 +86,20 @@ class EnqueueForm(ModalScreen[None]):
             self.app.notify(f"{empty.label} is required.", title="groom", severity="warning", markup=False)
             self.query_one(f"#enqueue-{self.form.index(empty)}").focus()
             return
+        directory = self.query_one("#enqueue-dir", Input)
+        if not directory.value.strip():
+            self.app.notify("Run in is required.", title="groom", severity="warning", markup=False)
+            directory.focus()
+            return
+        params, invalid = coerce(self.form, values)
+        if invalid is not None:
+            self.app.notify(invalid, title="groom", severity="warning", markup=False)
+            return
         self.sending = True
-        self.run_worker(self._send(values), exit_on_error=False)
+        self.run_worker(self._send(params, directory.value.strip()), exit_on_error=False)
 
-    async def _send(self, values: dict[str, str]) -> None:
-        accepted = await self.send(values)
+    async def _send(self, params: dict[str, object], directory: str) -> None:
+        accepted = await self.send(params, directory)
         self.sending = False
         if accepted and self.is_attached:
             self.dismiss(None)

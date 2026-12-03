@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import _attend_support as at
 import _dispatch_support as dp
@@ -12,7 +13,6 @@ from textual.widgets import Input, OptionList, Select, Static
 from groom import app as groom_app
 from groom import dispatch_ledger, state
 from groom.tui.link import LinkError
-from groom.tui.screens.confirm import Confirm
 from groom.tui.screens.enqueue import EnqueueForm
 
 
@@ -64,7 +64,7 @@ def test_the_form_has_one_field_per_param_with_its_name_default_and_star():
         link = await stocked()
         async with dp.booted(link) as (app, pilot):
             form = await open_form(app, pilot, link)
-            assert labels(form) == ["plan_path *", "cli", "note", "mode"]
+            assert labels(form) == ["plan_path *", "cli", "note", "mode", "Run in *"]
             plan, note = form.query_one("#enqueue-0", Input), form.query_one("#enqueue-2", Input)
             assert (plan.value, note.value) == ("", "nightly")
             cli, mode = form.query_one("#enqueue-1", Select), form.query_one("#enqueue-3", Select)
@@ -117,8 +117,8 @@ def test_ctrl_s_posts_every_field_as_a_string_then_closes_toasts_and_refetches()
             await pilot.press("ctrl+s")
             await support.until(lambda: link.post_log)
             assert link.post_log == [(dp.items_path("plans"), {"params": {
-                "plan_path": "docs/x.md", "cli": "codex", "note": "nightly", "mode": "",
-            }})]
+                "plan_path": "docs/x.md", "cli": "codex", "note": "nightly",
+            }, "launch_dir": str(Path.cwd())})]
             await support.until(lambda: app.screen is not form)
             assert dp.toasts(app) == ["Enqueued p-new on plans."]
             await support.until(lambda: link.gets.count(dp.QUEUES) > before)
@@ -198,7 +198,7 @@ def test_an_ok_false_reply_keeps_the_form_open_with_groom_s_reason():
     dp.run(scenario)
 
 
-def test_a_queue_without_params_asks_and_yes_posts_an_empty_params_object():
+def test_a_workflow_without_params_still_asks_for_the_directory():
     async def scenario() -> None:
         link = await stocked()
         link.post_replies[dp.items_path("reviews")] = accepted("r-new")
@@ -207,31 +207,13 @@ def test_a_queue_without_params_asks_and_yes_posts_an_empty_params_object():
             dp.queue_list(screen).highlighted = 1
             await support.until(lambda: dp.ids(dp.item_list(screen)) == ["r-run"])
             await pilot.press("n")
-            await support.until(lambda: isinstance(app.screen, Confirm))
-            assert "Enqueue on reviews?" in at.screen_text(app.screen)
+            await support.until(lambda: isinstance(app.screen, EnqueueForm))
+            assert labels(app.screen) == ["Run in *"]
             assert link.post_log == []
-            await pilot.press("y")
+            await pilot.press("ctrl+s")
             await support.until(lambda: link.post_log)
-            assert link.post_log == [(dp.items_path("reviews"), {"params": {}})]
+            assert link.post_log == [(dp.items_path("reviews"), {"params": {}, "launch_dir": str(Path.cwd())})]
             await support.until(lambda: dp.toasts(app) == ["Enqueued r-new on reviews."])
-
-    dp.run(scenario)
-
-
-@pytest.mark.parametrize("key", ["n", "escape"])
-def test_no_or_escape_on_the_enqueue_confirm_posts_nothing(key):
-    async def scenario() -> None:
-        link = await stocked()
-        async with dp.booted(link) as (app, pilot):
-            screen = await dp.open_dispatch(app, pilot, link)
-            dp.queue_list(screen).highlighted = 1
-            await support.until(lambda: dp.ids(dp.item_list(screen)) == ["r-run"])
-            await pilot.press("n")
-            await support.until(lambda: isinstance(app.screen, Confirm))
-            await pilot.press(key)
-            await support.until(lambda: app.screen is screen)
-            await dp.settle(app)
-            assert link.post_log == []
 
     dp.run(scenario)
 

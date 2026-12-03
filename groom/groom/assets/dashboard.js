@@ -78,7 +78,7 @@ const store = {
     // the attendant: a per-run summary rides every `state` frame, the log does not
     attend: { mode: "off", by_run: {}, rev: 0, status: "idle", sessions: [], selected: null, record: null },
     revs: { dispatch: 0, history: 0 },
-    dispatch: { status: "idle", queues: [], selectedQueue: null, items: [], selectedItem: null },
+    dispatch: { status: "idle", queues: [], selectedQueue: null, items: [], selectedItem: null, errors: {} },
     settings: { status: "idle", attend: null, saving: false },
     historySeen: readHistorySeen(),
     history: { status: "idle", runs: [], totals: null, medians: {}, endings: [], filters: NO_HISTORY_FILTERS, selected: null, detail: null },
@@ -3598,7 +3598,7 @@ function saveAttendEnabled(enabled) {
 }
 
 // --------------------------------------------------------------------------- //
-// Dispatch panel — config-declared work queues
+// Dispatch panel — one queue per installed workflow
 // --------------------------------------------------------------------------- //
 // The pane refetches when `revs.dispatch` on the fleet frames moves. It never polls.
 
@@ -3624,7 +3624,7 @@ function DispatchQueues() {
   if (dispatch.status === "error") return html`<div class="empty">failed to load</div>`;
   if (!dispatch.queues.length) {
     return html`<div class="empty">
-      No dispatch queues configured — add a [groom.dispatch.${"<name>"}] section to enable one.
+      No workflows installed.
     </div>`;
   }
   return dispatch.queues.map((row) => html`<${DispatchQueueRow} key=${row.name} row=${row} />`);
@@ -3635,17 +3635,75 @@ function DispatchQueues() {
 // a plan path). The form is uncontrolled, like `AnswerForm`: Preact never owns the
 // input values, so `wireDispatchEnqueueForm`'s delegated submit handler reads them
 // straight off the DOM via `FormData` at submit time.
-function DispatchEnqueueField({ param }) {
+const DISPATCH_RUN_IN_KEY = "groom.dispatch.launch_dir";
+
+function dispatchRunInDefault() {
+  try {
+    return localStorage.getItem(DISPATCH_RUN_IN_KEY) || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function DispatchFieldError({ id, message }) {
+  if (!message) return null;
+  return html`<div class="dispatch-field-error" id=${id + "-error"} role="alert">${message}</div>`;
+}
+
+function DispatchEnqueueControl({ param, id, message }) {
+  const common = {
+    id,
+    name: param.name,
+    "aria-required": param.required ? "true" : null,
+    "aria-invalid": message ? "true" : null,
+    "aria-describedby": message ? id + "-error" : null,
+  };
+  if (param.type === "select") {
+    return html`<select ...${common} defaultValue=${param.default || ""}>
+      ${param.default ? null : html`<option value="">select…</option>`}
+      ${(param.choices || []).map((opt) => html`<option value=${opt}>${opt}</option>`)}
+    </select>`;
+  }
+  if (param.type === "boolean") {
+    return html`<input type="checkbox" ...${common} defaultChecked=${param.default === true} />`;
+  }
+  if (param.type === "integer") {
+    return html`<input type="number" step="1" ...${common} defaultValue=${param.default ?? ""} />`;
+  }
+  if (param.type === "json") {
+    const text = param.default === null || param.default === undefined ? "" : JSON.stringify(param.default, null, 2);
+    return html`<textarea rows="4" ...${common} defaultValue=${text}></textarea>`;
+  }
+  if (param.type === "list") {
+    const text = Array.isArray(param.default) ? param.default.join(", ") : "";
+    return html`<input type="text" placeholder="comma separated" ...${common} defaultValue=${text} />`;
+  }
+  return html`<input type="text" ...${common} defaultValue=${param.default ?? ""} />`;
+}
+
+function DispatchEnqueueField({ param, message }) {
   const id = "dispatch-field-" + param.name;
-  const label = html`<label class="dispatch-field-label" for=${id}>${param.label || param.name}${param.required ? " *" : ""}</label>`;
-  const control =
-    param.type === "select"
-      ? html`<select id=${id} name=${param.name} required=${param.required} defaultValue=${param.default || ""}>
-          ${param.default ? null : html`<option value="">select…</option>`}
-          ${(param.choices || []).map((opt) => html`<option value=${opt}>${opt}</option>`)}
-        </select>`
-      : html`<input type="text" id=${id} name=${param.name} required=${param.required} defaultValue=${param.default} />`;
-  return html`<div class="dispatch-field">${label}${control}</div>`;
+  const label = html`<label class="dispatch-field-label" for=${id}>${param.name}${param.required ? " *" : ""}</label>`;
+  return html`<div class="dispatch-field">
+    ${label}<${DispatchEnqueueControl} param=${param} id=${id} message=${message} /><${DispatchFieldError} id=${id} message=${message} />
+  </div>`;
+}
+
+function DispatchRunInField({ message }) {
+  const id = "dispatch-field-launch_dir";
+  return html`<div class="dispatch-field">
+    <label class="dispatch-field-label" for=${id}>Run in *</label>
+    <input
+      type="text"
+      id=${id}
+      name="launch_dir"
+      aria-required="true"
+      aria-invalid=${message ? "true" : null}
+      aria-describedby=${message ? id + "-error" : null}
+      defaultValue=${dispatchRunInDefault()}
+    />
+    <${DispatchFieldError} id=${id} message=${message} />
+  </div>`;
 }
 
 function DispatchEnqueueForm() {
@@ -3653,27 +3711,80 @@ function DispatchEnqueueForm() {
   const queue = dispatch.selectedQueue;
   if (!queue) return null;
   const row = dispatch.queues.find((q) => q.name === queue);
-  const params = (row && row.params) || [];
-  if (!params.length) return null;
+  if (!row) return null;
+  const params = row.params || [];
+  const errors = dispatch.errors || {};
   return html`<form class="dispatch-enqueue" data-dispatch-enqueue key=${queue}>
     <input type="hidden" name="queue" value=${queue} />
-    ${params.map((param) => html`<${DispatchEnqueueField} key=${param.name} param=${param} />`)}
+    ${params.map((param) => html`<${DispatchEnqueueField} key=${param.name} param=${param} message=${errors[param.name]} />`)}
+    <${DispatchRunInField} message=${errors.launch_dir} />
     <div class="dispatch-enqueue-actions"><button type="submit" class="btn">Enqueue</button></div>
   </form>`;
 }
 
-function enqueueDispatchItem(queue, params) {
+function dispatchParamValue(param, form) {
+  const el = form.elements[param.name];
+  if (!el) return { skip: true };
+  if (param.type === "boolean") return { value: el.checked };
+  const raw = el.value.trim();
+  if (raw === "") return { skip: true };
+  if (param.type === "integer") {
+    const n = Number(raw);
+    return Number.isInteger(n) ? { value: n } : { error: "must be a whole number" };
+  }
+  if (param.type === "list") return { value: raw.split(",").map((part) => part.trim()).filter(Boolean) };
+  if (param.type === "json") {
+    try {
+      return { value: JSON.parse(raw) };
+    } catch (e) {
+      return { error: "must be valid JSON" };
+    }
+  }
+  return { value: el.value };
+}
+
+function dispatchFormValues(queue, form) {
+  const row = store.get().dispatch.queues.find((q) => q.name === queue);
+  const params = {};
+  const errors = {};
+  for (const param of (row && row.params) || []) {
+    const got = dispatchParamValue(param, form);
+    if (got.error) errors[param.name] = got.error;
+    else if (!got.skip) params[param.name] = got.value;
+  }
+  return { params, errors };
+}
+
+function dispatchRefusalErrors(status, body) {
+  const errors = {};
+  for (const name of body.missing || []) errors[name] = "is required";
+  for (const name of body.unknown || []) errors[name] = "is not a param of this workflow";
+  if (!Object.keys(errors).length && body.error) {
+    if (/^launch_dir/.test(body.error)) errors.launch_dir = body.error.replace(/^launch_dir /, "");
+  }
+  return errors;
+}
+
+function enqueueDispatchItem(queue, params, launchDir) {
   return fetch("/api/dispatch/" + encodeURIComponent(queue) + "/items", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ params: params }),
+    body: JSON.stringify({ params: params, launch_dir: launchDir }),
   })
-    .then((r) => r.json())
-    .then((body) => {
+    .then((r) => r.json().then((body) => ({ status: r.status, body })))
+    .then(({ status, body }) => {
       loadDispatchItems(queue);
       loadDispatchQueues();
-      if (body.ok) closeDispatchEnqueue();
-      else pushToast("blocked", "✗ not enqueued", "groom did not accept the item.", 7000);
+      if (body.ok) {
+        setIn("dispatch", { errors: {} });
+        closeDispatchEnqueue();
+        return body;
+      }
+      const errors = dispatchRefusalErrors(status, body);
+      setIn("dispatch", { errors });
+      if (!Object.keys(errors).length) {
+        pushToast("blocked", "✗ not enqueued", body.error || "groom did not accept the item.", 7000);
+      }
       return body;
     })
     .catch(() => {
@@ -3688,24 +3799,25 @@ function wireDispatchEnqueueForm() {
     const form = e.target.closest("form[data-dispatch-enqueue]");
     if (!form) return;
     e.preventDefault();
-    const data = new FormData(form);
-    const queue = data.get("queue");
-    data.delete("queue");
-    const params = {};
-    data.forEach((value, key) => {
-      params[key] = value;
-    });
-    // Read the fields before clearing them: the form is uncontrolled, so this is
-    // the only place its values ever exist, and the operator expects a blank form
-    // back the moment they hit submit rather than their last plan path lingering.
-    form.reset();
-    enqueueDispatchItem(queue, params);
+    const queue = form.elements["queue"].value;
+    const launchDir = form.elements["launch_dir"].value.trim();
+    const { params, errors } = dispatchFormValues(queue, form);
+    if (!launchDir) errors.launch_dir = "is required";
+    if (Object.keys(errors).length) {
+      setIn("dispatch", { errors });
+      return;
+    }
+    try {
+      localStorage.setItem(DISPATCH_RUN_IN_KEY, launchDir);
+    } catch (err) {}
+    enqueueDispatchItem(queue, params, launchDir);
   });
 }
 
 function DispatchItemRow({ item, queue, active }) {
-  const pending = item.status === "pending";
-  const running = item.status === "running";
+  const state = item.state || item.status;
+  const pending = state === "pending";
+  const running = state === "running" || state === "waiting on you";
   return html`<div class=${"dispatch-item-row" + (active ? " active" : "")}>
     <button
       type="button"
@@ -3713,7 +3825,7 @@ function DispatchItemRow({ item, queue, active }) {
       aria-current=${active ? "true" : null}
       onClick=${() => selectDispatchItem(item.item_id)}
     >
-      <span class=${"attend-status " + item.status}>${item.status}</span>
+      <span class=${"attend-status " + state.replace(/ /g, "-")}>${state}</span>
       <span class="wid">${item.item_id}</span>
       <span class="attend-meta">${item.exit_code === null || item.exit_code === undefined ? "" : "exit " + item.exit_code}</span>
     </button>
@@ -3764,8 +3876,9 @@ function DispatchItemDetail() {
     <div class="at-head-line">
       <span class="repo-branch">${item.queue || dispatch.selectedQueue || ""}</span>
       <span class="wid">${item.item_id}</span>
-      <span class=${"attend-status " + item.status}>${item.status}</span>
+      <span class=${"attend-status " + (item.state || item.status).replace(/ /g, "-")}>${item.state || item.status}</span>
     </div>
+    <div class="dispatch-detail-row"><span class="dispatch-detail-label">run in</span><span class="attend-meta">${item.launch_dir || "—"}</span></div>
     <div class="dispatch-detail-row"><span class="dispatch-detail-label">command</span><span class="attend-meta">${item.command || ""}</span></div>
     <div class="dispatch-detail-row"><span class="dispatch-detail-label">pid</span><span class="attend-meta">${item.pid ?? "—"}</span></div>
     <div class="dispatch-detail-row"><span class="dispatch-detail-label">exit code</span><span class="attend-meta">${
@@ -3795,7 +3908,7 @@ function loadDispatchItems(queue) {
 }
 
 function selectDispatchQueue(queue) {
-  setIn("dispatch", { selectedQueue: queue, items: [], selectedItem: null });
+  setIn("dispatch", { selectedQueue: queue, items: [], selectedItem: null, errors: {} });
   loadDispatchItems(queue);
   document.getElementById("btn-dispatch-new").disabled = false;
 }

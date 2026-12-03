@@ -1,0 +1,102 @@
+"""The dispatch form the operator fills in, measured on the page: one field per param, a directory, a refusal under its field."""
+from __future__ import annotations
+
+import contextlib
+import os
+import re
+from pathlib import Path
+from unittest.mock import patch
+
+import _catalog_support as cat
+from test_a11y_dynamic import (
+    _DISPATCH_CONFIG,
+    _UNAVAILABLE,
+    _live,
+    _open,
+    teardown_module,  # noqa: F401
+)
+
+
+@contextlib.contextmanager
+def _coder_installed():
+    coder = cat.entry(
+        "coder",
+        cat.param("epic", required=True),
+        cat.param("story"),
+        cat.param("rounds", "integer", default=3),
+        cat.param("dry_run", "boolean"),
+        cat.param("repos", "list"),
+        cat.param("extra", "json"),
+        cat.param("cli", "select", choices=["fast", "slow"], default="fast"),
+        command="true",
+    )
+    with patch("groom.catalog.load", lambda: {"coder": coder}), patch("groom.dispatch.drain_all", lambda: None):
+        yield
+
+
+def _open_form(live):
+    page = _open(live)
+    page.click('.act-btn[data-mode="dispatch"]')
+    page.get_by_role("button", name=re.compile("coder")).click()
+    page.get_by_role("button", name="New run", exact=True).click()
+    return page, page.get_by_role("dialog", name="New dispatch run")
+
+
+def _configured(live) -> dict[str, str]:
+    config = Path(live.tmp.name) / "dispatch-form.toml"
+    config.write_text(_DISPATCH_CONFIG.replace("plans", "coder"))
+    return {"STABLEMATE_CONFIG": str(config)}
+
+
+def test_coder_form_shows_epic_story_and_a_run_in_field():
+    from playwright.sync_api import expect
+
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    with patch.dict(os.environ, _configured(live)), _coder_installed():
+        page, dialog = _open_form(live)
+        try:
+            epic = dialog.get_by_role("textbox", name="epic *")
+            expect(epic).to_have_attribute("aria-required", "true")
+            expect(dialog.get_by_role("textbox", name="story", exact=True)).to_be_visible()
+            expect(dialog.get_by_role("spinbutton", name="rounds")).to_have_value("3")
+            expect(dialog.get_by_role("checkbox", name="dry_run")).not_to_be_checked()
+            expect(dialog.get_by_role("textbox", name="repos")).to_be_visible()
+            expect(dialog.get_by_role("textbox", name="extra")).to_be_visible()
+            expect(dialog.get_by_role("combobox", name="cli")).to_have_value("fast")
+            run_in = dialog.get_by_role("textbox", name="Run in *")
+            expect(run_in).to_have_attribute("aria-required", "true")
+            expect(run_in).to_have_value("")
+            run_in.fill(live.tmp.name)
+            epic.fill("EPIC-1")
+            dialog.get_by_role("button", name="Enqueue").click()
+            expect(dialog).to_be_hidden()
+            page.get_by_role("button", name="New run", exact=True).click()
+            expect(dialog.get_by_role("textbox", name="Run in *")).to_have_value(live.tmp.name)
+        finally:
+            page.close()
+
+
+def test_refusal_names_the_param_under_its_field():
+    from playwright.sync_api import expect
+
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    with patch.dict(os.environ, _configured(live)), _coder_installed():
+        page, dialog = _open_form(live)
+        try:
+            dialog.get_by_role("textbox", name="Run in *").fill(live.tmp.name)
+            dialog.get_by_role("button", name="Enqueue").click()
+            epic = dialog.get_by_role("textbox", name="epic *")
+            expect(epic).to_have_attribute("aria-invalid", "true")
+            error = dialog.locator("#dispatch-field-epic-error")
+            expect(error).to_have_text("is required")
+            expect(epic).to_have_attribute("aria-describedby", "dispatch-field-epic-error")
+            expect(dialog).to_be_visible()
+
+            epic.fill("EPIC-1")
+            dialog.get_by_role("textbox", name="Run in *").fill("/no/such/dir")
+            dialog.get_by_role("button", name="Enqueue").click()
+            expect(dialog.locator("#dispatch-field-launch_dir-error")).to_contain_text("not a directory")
+        finally:
+            page.close()

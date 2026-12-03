@@ -10,7 +10,7 @@ from groom.tui.clean import clean
 from groom.tui.link import Frame
 
 LOADING_TEXT = "Loading queues…"
-EMPTY_TEXT = "No dispatch queues configured. Add a [groom.dispatch.<name>] section to enable one."
+EMPTY_TEXT = "No workflows installed."
 NO_QUEUE_TEXT = "Select a queue to see its items."
 NO_ITEMS_TEXT = "No items on this queue."
 NO_ITEM_TEXT = "Select an item to see its parameters."
@@ -18,20 +18,29 @@ GONE_TEXT = "That item is no longer on this queue."
 STATUS_STYLE = {
     "pending": "yellow",
     "running": "bold green",
+    "waiting on you": "bold yellow",
     "done": "dim",
     "failed": "red",
-    "cancelled": "dim",
+    "interrupted": "red",
+    "dead": "red",
 }
+RUN_IN_LABEL = "Run in *"
+RUN_IN_NAME = "launch_dir"
 
 
 @dataclass(frozen=True)
 class Field:
     name: str
     label: str
+    kind: str
     select: bool
     required: bool
     default: str
     options: tuple[str, ...]
+
+
+def state_of(item: Frame) -> str:
+    return clean(item.get("state") or item.get("status"))
 
 
 def queue_row(row: Frame) -> Text:
@@ -44,8 +53,8 @@ def queue_row(row: Frame) -> Text:
 
 def item_row(item: Frame) -> Text:
     text = Text(no_wrap=True, overflow="ellipsis")
-    status = clean(item.get("status"))
-    text.append(status, style=STATUS_STYLE.get(status, ""))
+    state = state_of(item)
+    text.append(state, style=STATUS_STYLE.get(state, ""))
     text.append("  " + clean(item.get("item_id")))
     if item.get("exit_code") is not None:
         text.append(f"  exit {clean(item['exit_code'])}", style="dim")
@@ -64,9 +73,10 @@ def detail_text(item: Frame, queue: str) -> Text:
     text = Text()
     text.append(clean(item.get("queue") or queue), style="bold")
     text.append("  " + clean(item.get("item_id")))
-    status = clean(item.get("status"))
-    text.append("  " + status, style=STATUS_STYLE.get(status, ""))
+    state = state_of(item)
+    text.append("  " + state, style=STATUS_STYLE.get(state, ""))
     rows = [
+        ("run in", clean(item.get("launch_dir")) or "—"),
         ("command", clean(item.get("command"))),
         ("pid", _value(item.get("pid"))),
         ("exit code", _value(item.get("exit_code"))),
@@ -90,6 +100,7 @@ def fields(params: list[Frame]) -> list[Field]:
         result.append(Field(
             name=str(entry["name"]),
             label=clean(entry.get("label") or entry["name"]),
+            kind=str(entry.get("type") or "string"),
             select=entry.get("type") == "select",
             required=bool(entry.get("required")),
             default=clean(entry.get("default")),
@@ -102,5 +113,39 @@ def label_text(field: Field) -> str:
     return field.label + (" *" if field.required else "")
 
 
-def missing(form: list[Field], values: dict[str, str]) -> Field | None:
-    return next((field for field in form if field.required and not values[field.name].strip()), None)
+def missing(form: list[Field], values: dict[str, str | bool]) -> Field | None:
+    return next(
+        (
+            field
+            for field in form
+            if field.required and field.kind != "boolean" and not str(values[field.name]).strip()
+        ),
+        None,
+    )
+
+
+def coerce(form: list[Field], values: dict[str, str | bool]) -> tuple[dict[str, object], str | None]:
+    params: dict[str, object] = {}
+    for field in form:
+        raw = values[field.name]
+        if field.kind == "boolean":
+            params[field.name] = raw is True
+            continue
+        text = raw.strip() if isinstance(raw, str) else ""
+        if not text:
+            continue
+        if field.kind == "integer":
+            try:
+                params[field.name] = int(text)
+            except ValueError:
+                return params, f"{field.label} must be a whole number."
+        elif field.kind == "list":
+            params[field.name] = [part.strip() for part in text.split(",") if part.strip()]
+        elif field.kind == "json":
+            try:
+                params[field.name] = json.loads(text)
+            except ValueError:
+                return params, f"{field.label} must be valid JSON."
+        else:
+            params[field.name] = raw
+    return params, None

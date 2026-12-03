@@ -80,7 +80,7 @@ def test_no_configured_queue_says_how_to_add_one(tmp_path, monkeypatch):
             await support.until(lambda: dp.QUEUES in link.gets)
             await support.until(lambda: dp.note(app.screen, "queues"))
             assert dp.note(app.screen, "queues") == (
-                "No dispatch queues configured. Add a [groom.dispatch.<name>] section to enable one."
+                "No workflows installed."
             )
             assert dp.note(app.screen, "items") == "Select a queue to see its items."
 
@@ -177,6 +177,7 @@ def test_the_detail_shows_the_loaded_row_with_its_fields():
             gets = len(link.gets)
             assert dp.detail(screen).splitlines() == [
                 "plans  p-done  done",
+                "run in    —",
                 "command   workhorse-plans-runner",
                 "pid       4242",
                 "exit code 0",

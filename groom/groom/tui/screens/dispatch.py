@@ -197,7 +197,9 @@ class DispatchScreen(Panel):
             return self._queue_row() is not None
         if action in ("cancel_item", "stop_item"):
             row = self._item_row()
-            return row is not None and row.get("status") == ("pending" if action == "cancel_item" else "running")
+            return row is not None and dispatch.state_of(row) in (
+                ("pending",) if action == "cancel_item" else ("running", "waiting on you")
+            )
         return True
 
     def action_cursor_down(self) -> None:
@@ -214,19 +216,13 @@ class DispatchScreen(Panel):
             return
         queue = self.queue
         params: list[Frame] = row.get("params") or []
-        if dispatch.fields(params):
-            self.app.push_screen(EnqueueForm(queue, params, lambda values: self._enqueue(queue, values)))
-            return
-
-        def decided(yes: bool | None) -> None:
-            if yes:
-                self.run_worker(self._enqueue(queue, {}), exit_on_error=False)
-
-        self.app.push_screen(Confirm(f"Enqueue on {clean(queue)}?"), decided)
+        self.app.push_screen(
+            EnqueueForm(queue, params, lambda values, directory: self._enqueue(queue, values, directory))
+        )
 
     def action_cancel_item(self) -> None:
         row = self._item_row()
-        if row is None or row.get("status") != "pending":
+        if row is None or dispatch.state_of(row) != "pending":
             return
         queue, item_id = self.queue, str(row["item_id"])
 
@@ -238,7 +234,7 @@ class DispatchScreen(Panel):
 
     def action_stop_item(self) -> None:
         row = self._item_row()
-        if row is None or row.get("status") != "running":
+        if row is None or dispatch.state_of(row) not in ("running", "waiting on you"):
             return
         queue, item_id = self.queue, str(row["item_id"])
 
@@ -251,10 +247,12 @@ class DispatchScreen(Panel):
     def _toast(self, message: str, severity: SeverityLevel = "warning") -> None:
         self.app.notify(message, title="groom", severity=severity, markup=False)
 
-    async def _enqueue(self, queue: str, values: dict[str, str]) -> bool:
+    async def _enqueue(self, queue: str, values: dict[str, object], directory: str) -> bool:
         accepted = False
         try:
-            reply = await self.link.post(route(BASE, queue) + "/items", {"params": values})
+            reply = await self.link.post(
+                route(BASE, queue) + "/items", {"params": values, "launch_dir": directory}
+            )
         except LinkError as exc:
             self._toast(f"groom did not accept the item: {clean(exc)}", "error")
         else:
