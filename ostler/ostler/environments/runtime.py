@@ -8,7 +8,9 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import time
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -31,6 +33,8 @@ IDLE_AFTER = timedelta(hours=24)
 PORT_INTERVAL = 1.0
 PORT_TIMEOUT = 2.0
 PORT_FLOOR = 5.0
+TEE = "tee"
+TEE_LINES = 50
 _PROJECT_CHARS = re.compile(r"[^a-z0-9_-]+")
 _PUBLISHED = re.compile(r":(\d+)->")
 _OCCUPANT_FORMAT = "\t".join([
@@ -42,12 +46,26 @@ class Runner(Protocol):
     """Runs one command and returns its outcome, so a test can stand in for docker."""
 
     def __call__(
-        self, argv: Sequence[str], *, capture: bool, stdin: str | None = None,
+        self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None,
     ) -> subprocess.CompletedProcess[str]: ...
 
 
-def run_command(argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(list(argv), capture_output=capture, text=True, check=False, input=stdin)
+def run_command(argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    """Run *argv*; `capture=TEE` echoes its stderr line by line as it arrives and returns the last lines of it."""
+    if capture != TEE:
+        return subprocess.run(list(argv), capture_output=bool(capture), text=True, check=False, input=stdin)
+    tail: deque[str] = deque(maxlen=TEE_LINES)
+    with subprocess.Popen(list(argv), stderr=subprocess.PIPE, text=True,
+                          stdin=subprocess.PIPE if stdin is not None else None) as child:
+        if stdin is not None and child.stdin is not None:
+            child.stdin.write(stdin)
+            child.stdin.close()
+        assert child.stderr is not None
+        for line in child.stderr:
+            sys.stderr.write(line)
+            sys.stderr.flush()
+            tail.append(line)
+    return subprocess.CompletedProcess(child.args, child.returncode, "", "".join(tail))
 
 
 def home() -> Path:
@@ -272,10 +290,10 @@ class Compose:
                 "--project-directory", str(self.copy.directory), "--file", str(self.copy.directory / COMPOSE_FILE),
                 *envs, *args]
 
-    def run(self, args: Sequence[str], *, capture: bool = False) -> subprocess.CompletedProcess[str]:
+    def run(self, args: Sequence[str], *, capture: bool | str = False) -> subprocess.CompletedProcess[str]:
         return self.runner(self.argv(args), capture=capture)
 
-    def up(self, *, wait_seconds: int, services: Sequence[str] = (), once: Sequence[str] = (), capture: bool = False) -> subprocess.CompletedProcess[str]:
+    def up(self, *, wait_seconds: int, services: Sequence[str] = (), once: Sequence[str] = (), capture: bool | str = False) -> subprocess.CompletedProcess[str]:
         """Bring the services up, then block until each job named in *once* has exited. The outcome is the first job's that failed."""
         outcome = self.run(["up", "--detach", "--build", "--remove-orphans", "--wait",
                             "--wait-timeout", str(wait_seconds), *services], capture=capture)

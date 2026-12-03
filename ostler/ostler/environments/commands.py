@@ -206,11 +206,8 @@ def _bring_up(
         if problem:
             return _fail(problem, copy=copy.name)
     pins = bool(prepared.pinned)
-    outcome = compose.up(wait_seconds=wait_seconds, capture=True, once=[s.compose_name for s in prepared.services if s.once])
+    outcome = compose.up(wait_seconds=wait_seconds, capture=runtime.TEE, once=[s.compose_name for s in prepared.services if s.once])
     _drop_raw_outputs(copy, jobs)
-    for text in (outcome.stdout, outcome.stderr):
-        if text:
-            print(text, end="" if text.endswith("\n") else "\n", file=sys.stderr)
     if outcome.returncode != 0:
         failure = StepFailure("compose", "up", tail_lines(outcome.stderr), copy.name)
         return _fail(f"docker compose could not bring {copy.name} up (exit {outcome.returncode}); "

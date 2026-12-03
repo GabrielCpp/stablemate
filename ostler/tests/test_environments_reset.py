@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -306,3 +307,37 @@ def test_the_command_line_names_the_copy_alone(tmp_path: Path, monkeypatch: pyte
     args = parser.parse_args(["env", "reset", "--copy", "story-5"])
     assert cli.run(args, root) == 1
     assert "no copy named story-5 is up" in capsys.readouterr().err
+
+
+def test_a_tee_run_echoes_each_stderr_line_before_the_child_exits_and_keeps_the_tail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    marker = tmp_path / "first-line-reached-stderr"
+
+    class Echo:
+        def __init__(self) -> None:
+            self.lines: list[str] = []
+
+        def write(self, text: str) -> int:
+            self.lines.append(text)
+            marker.touch()
+            return len(text)
+
+        def flush(self) -> None:
+            pass
+
+    echo = Echo()
+    monkeypatch.setattr("sys.stderr", echo)
+    child = (
+        "import pathlib, sys, time\n"
+        "sys.stderr.write(' Built\\n'); sys.stderr.flush()\n"
+        f"marker = pathlib.Path({str(marker)!r})\n"
+        "end = time.monotonic() + 10\n"
+        "while not marker.exists() and time.monotonic() < end: time.sleep(0.05)\n"
+        "sys.stderr.write(' Healthy\\n')\n"
+        "sys.exit(0 if marker.exists() else 3)\n"
+    )
+    done = runtime.run_command([sys.executable, "-c", child], capture=runtime.TEE)
+    assert done.returncode == 0
+    assert echo.lines == [" Built\n", " Healthy\n"]
+    assert done.stderr == " Built\n Healthy\n"
