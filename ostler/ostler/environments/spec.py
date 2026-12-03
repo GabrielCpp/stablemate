@@ -14,10 +14,12 @@ from yaml.constructor import ConstructorError
 from yaml.resolver import BaseResolver
 
 from ostler._vendor.stablemate_core import books
+from ostler.environments import mobile_blocks
 from ostler.environments.checkout import locate, main_checkout
 from ostler.environments.device import DEVICE, read_device
 from ostler.environments.graph import check_cycles, check_needs, check_shared
 from ostler.qa import addresses
+from ostler.qa.phones import PhoneSpec
 
 STACK_FILE = "stack.yml"
 _OUTPUT_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
@@ -45,6 +47,7 @@ _SECRETS: dict[str, Any] = {
     "oneOf": [{"required": ["file"]}, {"required": ["decrypt"]}, {"required": ["saddlebag"]}],
 }
 
+
 KEYS: tuple[Key, ...] = (
     Key("book", "services", {"type": "object"},
         "one entry per service this book defines, named in lowercase letters, digits and `-`"),
@@ -62,9 +65,16 @@ KEYS: tuple[Key, ...] = (
         "follows from it"),
     Key("book", "default-fixtures", _STRINGS,
         "the fixture sets loaded when a bring-up names none"),
-    Key("book", "device", DEVICE,
+    Key("book", "device", mobile_blocks.DEVICE,
         "the steps, in order, that boot the device and install the app before a mobile book "
         "plays; `{name}` in a step reads a served address"),
+    Key("book", "phone", mobile_blocks.SCHEMA,
+        "the phone a mobile book plays on: `app-id`, the `ports` the app calls on its host, and "
+        "per platform (`android:`, `ios:`) the `build` command, the `app` it leaves, the "
+        "`working-directory` both read from, and the `emulator:` or `simulator:` to boot when no "
+        "phone is attached. A physical phone wins over a virtual one. The build finds the phone "
+        "in `$STABLEMATE_PHONE_PLATFORM`, `$STABLEMATE_PHONE_KIND` and `$STABLEMATE_PHONE_HOST`, "
+        "the host the app must call; `device-app` is the iOS app built for an iPhone"),
     Key("service", "about", {"type": "string"},
         "one line on what the service is, the line `ostler env ls` shows for it"),
     Key("service", "define", {"type": "string"},
@@ -188,6 +198,7 @@ class Book:
     default_fixtures: tuple[str, ...] = ()
     services: tuple[str, ...] = ()
     device: tuple[dict[str, Any], ...] = ()
+    phone: PhoneSpec | None = None
 
 
 @dataclass(frozen=True)
@@ -337,8 +348,21 @@ def _read_book(
         reaches=tuple(str(item) for item in _as_list(raw.get("reaches"))),
         default_fixtures=defaults,
         services=tuple(refs),
-        device=read_device(catalog.errors, where, raw.get("device")),
+        device=_read_device(catalog, where, raw.get("device")),
+        phone=_read_phone(catalog, where, raw.get("phone")),
     )
+
+
+def _read_phone(catalog: Catalog, where: str, raw: object) -> PhoneSpec | None:
+    phone, problems = mobile_blocks.read(raw)
+    catalog.errors.extend(f"{where}: `phone:` {problem}" for problem in problems)
+    return phone
+
+
+def _read_device(catalog: Catalog, where: str, raw: object) -> tuple[dict[str, Any], ...]:
+    steps, problems = mobile_blocks.read_device(raw)
+    catalog.errors.extend(f"{where}: {problem}" for problem in problems)
+    return steps
 
 
 def _check_default_fixtures(

@@ -49,7 +49,7 @@ def test_a_device_start_says_no_android_device_is_attached_before_probing_the_ap
         _device_driver(repo)._start_device({"required": False})
 
     assert "no Android device is attached" in str(blocked.value)
-    assert "kind: prepare" in str(blocked.value)
+    assert "`phone:`" in str(blocked.value)
     assert APP_ID not in str(blocked.value)
 
 
@@ -62,8 +62,7 @@ def test_a_device_start_names_the_bundle_id_when_the_attached_device_lacks_the_a
         _device_driver(repo)._start_device({"required": False})
 
     assert f"app {APP_ID} is not installed" in str(blocked.value)
-    assert "kind: prepare" in str(blocked.value)
-    assert "adb install" in str(blocked.value)
+    assert "`phone:`" in str(blocked.value)
     assert "no Android device" not in str(blocked.value)
 
 

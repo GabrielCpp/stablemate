@@ -19,7 +19,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from ostler.untyped import JsonValue
-from ostler.qa import android
+from ostler.qa import android, phones
 from ostler.qa.android import ScreenRecording
 from ostler.qa.attribution import NO_ATTRIBUTION, SAMPLE_CHARS, Attribution, Cause, CheckEvidence, CommandEnding, attribute
 from ostler.qa import fixtures as qa_fixtures
@@ -225,44 +225,27 @@ class PythonDriver(QaDriver):
             raise DriverBlocked("maestro CLI is not installed")
         app_id = str(self.target.get("app_id", ""))
         device = self.target.get("device", "android")
+        try:
+            phone = phones.aimed(str(device), self.session.command_env())
+        except phones.PhoneError as error:
+            raise DriverBlocked(f"target '{self.target_id}': {error}") from None
+        serial = phone.id if phone else ""
         if device == "android" and shutil.which("adb"):
-            state = subprocess.run(
-                ["adb", "get-state"],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                check=False,
-            )
+            state = subprocess.run([*android.adb(serial), "get-state"], capture_output=True, text=True, timeout=15, check=False)
             if state.returncode or state.stdout.strip() != "device":
-                raise DriverBlocked(
-                    "no Android device is attached; the stack runbook boots one in a "
-                    "`kind: prepare` step"
-                )
-            probe = subprocess.run(  # noqa: S603 — fixed argv
-                ["adb", "shell", "pm", "path", app_id],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                check=False,
-            )
+                raise DriverBlocked("no Android device is attached; `phone:` in the book's stack.yml boots one when the stack comes up")
+            probe = subprocess.run([*android.adb(serial), "shell", "pm", "path", app_id], capture_output=True, text=True, timeout=15, check=False)
             if probe.returncode or not probe.stdout.strip():
                 raise DriverBlocked(
-                    f"app {app_id} is not installed on the Android device; the stack runbook "
-                    "installs it in a `kind: prepare` step, such as `adb install`, because "
-                    "prepare steps run before any scenario"
+                    f"app {app_id} is not installed on the Android device; `phone:` in the book's stack.yml "
+                    "installs it when the stack comes up, before any scenario"
                 )
-        elif device != "android" and shutil.which("xcrun"):
-            probe = subprocess.run(  # noqa: S603 — fixed argv
-                ["xcrun", "simctl", "get_app_container", "booted", app_id],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                check=False,
-            )
+        elif device != "android" and shutil.which("xcrun") and not (phone is not None and phone.physical):
+            probe = subprocess.run(["xcrun", "simctl", "get_app_container", serial or "booted", app_id], capture_output=True, text=True, timeout=15, check=False)
             if probe.returncode:
                 raise DriverBlocked(f"app {app_id} is unavailable on iOS simulator")
         if recording.get("required", True):
-            self._device_recorder = DeviceRecorder(self.session, self.target_id, self.target)
+            self._device_recorder = DeviceRecorder(self.session, self.target_id, self.target, phone)
             self._device_recorder.start()
 
     def stop(self) -> None:
@@ -665,6 +648,7 @@ class LocalLauncher(Launcher):
         started = time.monotonic()
         read_fd, write_fd = os.pipe()
         env = harness_env(driver.session.command_env())
+        env.update(phones.play_env(env))
         env["OSTLER_QA_RECORD_FD"] = str(write_fd)
         if driver.launch_env.get("DISPLAY"):
             env["DISPLAY"] = driver.launch_env["DISPLAY"]
@@ -915,15 +899,17 @@ class DisplayRecorder:
 
 
 class DeviceRecorder:
-    def __init__(self, session: QaSession, target_id: str, target: dict[str, Any]) -> None:
+    def __init__(self, session: QaSession, target_id: str, target: dict[str, Any], phone: phones.Phone | None = None) -> None:
         self.session = session
         self.target_id = target_id
         self.target = target
+        self.phone = phone
+        self.serial = phone.id if phone else ""
         self.process: subprocess.Popen[bytes] | None = None
         self.started = False
         self.start_offset = 0
         self.path = session.qa_dir / "videos" / f"{target_id}.mp4"
-        self._screen = ScreenRecording(self.path.parent, target_id, session.run_id, session.offset_ms)
+        self._screen = ScreenRecording(self.path.parent, target_id, session.run_id, session.offset_ms, self.serial)
         self._stop_event = self._screen.stop_event
         self._started_event = self._screen.started_event
         self._thread: threading.Thread | None = None
@@ -939,15 +925,17 @@ class DeviceRecorder:
         if self.target.get("device", "android") == "android":
             if shutil.which("adb") is None:
                 raise DriverBlocked("adb is required for Android recording")
-            if not android.ready():
+            if not android.ready(self.serial):
                 raise DriverBlocked("no available Android device for recording")
             self._thread = threading.Thread(target=self._android_loop, daemon=True)
             self._thread.start()
             self._started_event.wait(timeout=10)
         else:
+            if self.phone is not None and self.phone.physical:
+                raise DriverBlocked(f"the screen of the iPhone {self.phone.name or self.phone.id} cannot be recorded from this machine; set `recording: {{required: false}}` on the target to play it unrecorded")
             if shutil.which("xcrun") is None:
                 raise DriverBlocked("xcrun is required for iOS simulator recording")
-            self.process = subprocess.Popen(["xcrun", "simctl", "io", "booted", "recordVideo", str(self.path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.process = subprocess.Popen(["xcrun", "simctl", "io", self.serial or "booted", "recordVideo", str(self.path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.5)
         recorder = self._screen.process if self._thread is not None else self.process
         if self._thread_error or recorder is None or recorder.poll() is not None:

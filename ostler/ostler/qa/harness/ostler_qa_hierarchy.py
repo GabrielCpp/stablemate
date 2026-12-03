@@ -328,10 +328,10 @@ def _launch_maestro() -> subprocess.Popen[str]:
 
 
 def _adb_serial(timeout: float) -> str:
-    """The serial `maestro test` would pick: `ANDROID_SERIAL`, else the one attached device."""
-    if shutil.which("adb") is None:
+    """The phone `maestro test` drives: the one the stack's bring-up chose, else the one `adb get-serialno` names."""
+    if not os.environ.get("STABLEMATE_PHONE") and shutil.which("adb") is None:
         raise RuntimeError("the adb CLI is not installed on this machine")
-    return _run(["adb", "get-serialno"], timeout=timeout).strip()
+    return os.environ.get("STABLEMATE_PHONE") or _run(["adb", "get-serialno"], timeout=timeout).strip()
 
 
 class ResidentReader:

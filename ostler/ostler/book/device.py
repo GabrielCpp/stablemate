@@ -21,7 +21,7 @@ from ostler.book.listjudge import ListJudge, ListReader, Unfed
 from ostler.book.outcome import CannotReach, cut_by_limit
 from ostler.book.proxy import Recording
 from ostler.book.screen import ROLES, Component, Screen
-from ostler.qa import android
+from ostler.qa import android, phones
 from ostler.qa.android import ScreenRecording
 from ostler.qa.harness_host import load_harness_module
 
@@ -40,7 +40,7 @@ class Device(ListReader):
     def __init__(self, app_id: str, lang: str = "", serial: str = "", timeout: float = 20.0):
         self.app_id = app_id
         self.lang = lang
-        self.serial = serial
+        self.serial = serial or phones.android_serial()
         self.timeout = timeout
         self.video_dir: str | None = None
         self._recording: ScreenRecording | None = None

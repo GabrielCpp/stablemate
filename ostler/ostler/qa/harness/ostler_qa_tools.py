@@ -64,8 +64,9 @@ class Maestro:
         junit.parent.mkdir(parents=True, exist_ok=True)
         test_output = qa.dir / "generated" / f"{label}-maestro-output"
         test_output.mkdir(parents=True, exist_ok=True)
+        phone = os.environ.get("STABLEMATE_PHONE", "")
         command = [
-            "maestro", "test",
+            "maestro", *(("--device", phone) if phone else ()), "test",
             *(part for key, value in sorted((env or {}).items()) for part in ("-e", f"{key}={value}")),
             "--format", "junit",
             "--output", str(junit),
