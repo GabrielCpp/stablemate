@@ -52,14 +52,14 @@ def dependency_faults(service: Service[Any], module: str) -> list[Finding]:
         for flag in getattr(element, "reads", ()):
             if isinstance(flag, Flag) and flag.key not in keys:
                 out.append(Finding(f"{element.__name__}", f"reads flag {flag.key} and the service does not list it: add it to Service(dependencies=)"))
-    from ostler.book.domain import Action
-    from ostler.book.gating import serving_part
+    from ostler.book.gating import gates_of, serving_part
 
-    for endpoint in (*service.endpoints, *service.interactions):
-        action = getattr(endpoint, "carries", None)
-        if isinstance(action, type) and issubclass(action, Action) and action.reads and not serving_part(endpoint, action.reads):
-            out.append(Finding(f"{endpoint.__name__}", f"carries {action.__name__}, which a flag gates, and names no part that serves it, so "
-                               "no flag read can be compared: give it host=, or name one part in the settings of each flag it reads"))
+    for kind in (*service.endpoints, *service.interactions):
+        carried = getattr(getattr(kind, "carries", None), "__name__", "")
+        for gate in gates_of(kind):
+            if gate.element == carried and not gate.part:
+                out.append(Finding(f"{kind.__name__}", f"carries {carried}, which a flag gates, and names no part that serves it, so "
+                                   "no flag read can be compared: give it host=, or name one part in the settings of each flag it reads"))
     for screen in service.screens:
         reads = tuple(getattr(screen, "reads", ()))
         if reads and not serving_part(screen, reads):

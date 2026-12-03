@@ -15,7 +15,7 @@ from ostler.book.dependencies import Answers, Flag, SetFlag
 from ostler.book.domain import Action, Select
 from ostler.book.flags import FlagRead, FlagService, UnknownFlag, flag_service
 from ostler.book.journey import Journey, StepResult, difference
-from ostler.book.outcome import CannotReach, Done, Outcome
+from ostler.book.outcome import CannotReach, Done, Outcome, Refusal
 from ostler.book.scope import Held, Scope
 from ostler.book.tapping import Landings
 
@@ -98,14 +98,7 @@ class Gating:
 
     @staticmethod
     def gates(request: object, surface: Any) -> list[Gate]:
-        out: list[Gate] = []
-        action = getattr(type(request), "carries", None)
-        if isinstance(action, type) and issubclass(action, Action) and action.reads:
-            out.append(Gate(action.__name__, action.reads, serving_part(type(request), action.reads)))
-        screen = getattr(type(request), "screen", None)
-        if screen is not None and getattr(screen, "reads", ()):
-            out.append(Gate(screen.__name__, screen.reads, serving_part(screen, screen.reads)))
-        return out
+        return gates_of(type(request))
 
     @classmethod
     def prepare(cls, journey: type[Journey], model: Any, surface: Any) -> None:
@@ -179,6 +172,24 @@ class Gating:
                 return ""
         Landings.missed = True
         return answered
+
+    @staticmethod
+    def reshown(surface: Any, step: object, faults: list[str], check: Callable[[], list[str]]) -> list[str]:
+        """A screen shown right after a flag was set may show it from before the change: the step is played again until
+        every phase that holds shows as stated, at most `Landings.bound()` times, and the last showing is the one judged."""
+        for shows in range(2, Landings.bound() + 1):
+            try:
+                again = surface.perform(step)
+            except CannotReach:
+                return faults
+            if not isinstance(again, (Done, Refusal)):
+                return faults
+            faults = check()
+            if not faults:
+                Landings.longest = max(Landings.longest, shows)
+                return []
+        Landings.missed = True
+        return faults
 
     @classmethod
     def set_flag(cls, step: SetFlag | Answers, model: Any) -> StepResult:
@@ -295,11 +306,10 @@ class Gating:
         if service is None:
             return []
         found: dict[tuple[str, str], tuple[str, Flag]] = dict(cls.met)
-        for endpoint in (*service.endpoints, *service.interactions):
-            action = getattr(endpoint, "carries", None)
-            if isinstance(action, type) and issubclass(action, Action):
-                for flag in action.reads:
-                    found[(action.__name__, flag.key)] = (action.__name__, flag)
+        for kind in (*service.endpoints, *service.interactions):
+            for gate in gates_of(kind):
+                for flag in gate.flags:
+                    found[(gate.element, flag.key)] = (gate.element, flag)
         for screen in service.screens:
             for flag in getattr(screen, "reads", ()):
                 found[(screen.__name__, flag.key)] = (screen.__name__, flag)
@@ -362,3 +372,19 @@ def serving_part(element: type, reads: tuple[Flag, ...]) -> str:
         return host
     parts = {part for flag in reads for part in flag.settings}
     return next(iter(parts)) if len(parts) == 1 else ""
+
+
+def gates_of(kind: type) -> list[Gate]:
+    """The gates a call of this kind passes: its screen's for each flag the screen reads, the screen it leads to before
+    the one it is on, and its action's for each flag the action reads and the screen does not show."""
+    out: list[Gate] = []
+    screen = getattr(kind, "leads_to", None) or getattr(kind, "screen", None)
+    shown: tuple[Flag, ...] = tuple(getattr(screen, "reads", ())) if screen is not None else ()
+    action = getattr(kind, "carries", None)
+    if isinstance(action, type) and issubclass(action, Action):
+        unshown = tuple(flag for flag in action.reads if flag not in shown)
+        if unshown:
+            out.append(Gate(action.__name__, unshown, serving_part(kind, unshown)))
+    if screen is not None and shown:
+        out.append(Gate(screen.__name__, shown, serving_part(screen, shown)))
+    return out

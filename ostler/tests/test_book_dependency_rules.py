@@ -130,6 +130,22 @@ def test_the_check_names_a_gated_endpoint_whose_serving_part_it_cannot_tell():
         ListsSomewhere.host = ""
 
 
+class ShowsDetail:
+    host = "web"
+    reads = (DETAIL,)
+
+
+class OpensOnAScreenThatShowsTheFlag:
+    carries = ListItems
+    screen = ShowsDetail
+
+
+def test_the_check_asks_no_part_of_an_action_whose_flags_the_screen_it_opens_on_shows():
+    service = board_book()
+    service.interactions = cast(Any, (OpensOnAScreenThatShowsTheFlag,))
+    assert dependency_faults(service, __name__) == []
+
+
 def test_a_user_with_a_scope_undo_that_fails_does_not_stop_the_others(capsys):
     ran: list[str] = []
 

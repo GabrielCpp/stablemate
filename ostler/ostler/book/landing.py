@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any, Callable, cast
 
 from ostler.book.errors import BookError
+from ostler.book.gating import Gating
 from ostler.book.journey import StepResult
 from ostler.book.outcome import Done, Refusal
 from ostler.book.screen import Interaction, Screen
@@ -64,6 +65,8 @@ def judge(step: object, result: StepResult, surface: Surface, model: Any = None)
             result.note = _added(result.note, f"the act left {screen.__name__} and the book states no leads_to")
             return
     faults = phases(step, screen, surface, model)
+    if faults and Gating.settling and Gating.gates(step, surface):
+        faults = Gating.reshown(surface, step, faults, lambda: phases(step, screen, surface, model))
     if faults:
         result.ok = False
         result.note = _added(result.note, "; ".join(faults))
