@@ -13,6 +13,7 @@ from websockets.sync.client import connect
 
 from groom.attention import (
     RULE_EVENTS,
+    DEFAULT_EVENTS,
     AttentionEvent,
     DigestFrame,
     EventFrame,
@@ -61,11 +62,12 @@ def frames(socket: Receiver) -> Iterator[EventFrame | DigestFrame]:
 
 
 def wait(url: str, run: str, until: frozenset[EventName], as_json: bool) -> None:
-    """Connect once; a broken monitor fails rather than hiding a gap in coverage."""
+    """Connect once; a broken monitor fails rather than hiding a gap in coverage. The default events always wake it, and `until` widens them."""
+    watched = until | event_names(DEFAULT_EVENTS)
     try:
         with connect(endpoint(url, run), open_timeout=5, close_timeout=1) as socket:
             for frame in frames(socket):
-                if isinstance(frame, EventFrame) and frame.event.run_id == run and frame.event.event in until:
+                if isinstance(frame, EventFrame) and frame.event.run_id == run and frame.event.event in watched:
                     print(frame.event.model_dump_json() if as_json else event_line(frame.event))
                     return
     except KeyboardInterrupt:

@@ -146,7 +146,7 @@ def test_cli_ignores_other_runs_and_unselected_events(
 ) -> None:
     frames = [
         event_frame(AttentionEvent(run_id="globex", event="ended", terminal="success")),
-        event_frame(AttentionEvent(run_id="acme", event="blocked")),
+        event_frame(AttentionEvent(run_id="acme", event="churn")),
         event_frame(AttentionEvent(run_id="acme", event="ended", node="build", terminal="failed")),
     ]
     with frame_server(frames) as url:
@@ -158,6 +158,19 @@ def test_cli_ignores_other_runs_and_unselected_events(
     assert event["terminal"] == "failed"
     assert event["event"] == "ended"
     assert captured.err == ""
+
+
+def test_until_widens_the_default_events_and_still_wakes_on_blocked(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    state.RUNS["acme"] = RunTelemetry(run_id="acme", wait_kind="operator",
+                                      wait_gate_question="Proceed?", current_node="qa")
+    with frame_server(current_frames()) as url:
+        monkeypatch.setenv("GROOM_URL", url)
+        cli.main(["wait", "--run", "acme", "--until", "churn,watchdog,died", "--json"])
+    event = json.loads(capsys.readouterr().out)
+    assert event["event"] == "blocked"
+    assert event["question"] == "Proceed?"
 
 
 @pytest.mark.parametrize("frames", [[], [{"type": "state"}], [{"type": "event", "seq": 1, "ts": 1.0, "event": "invalid"}]])

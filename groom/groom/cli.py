@@ -813,7 +813,7 @@ def _main(argv: list[str] | None) -> None:
     )
     wait_parser.add_argument("--run", required=True, help="Exact run_id to monitor.")
     wait_parser.add_argument("--until", type=event_names, default=DEFAULT_EVENTS,
-                             help=f"Comma-separated events (default: {DEFAULT_EVENTS}).")
+                             help=f"Comma-separated events to wake on besides the defaults ({DEFAULT_EVENTS}).")
     wait_parser.add_argument("--json", action="store_true", dest="as_json")
 
     feed_parser = subparsers.add_parser(
