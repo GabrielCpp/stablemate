@@ -41,3 +41,5 @@ farrier config set profiles.claude.powers.high.compact_window=400000
 ## When a file is wrong
 
 A value of the wrong type stops the command and names the key path, such as `groom.dispatch.runner.concurrency`. A key no tool declares loads anyway. The tool logs one warning that names the key and the closest declared key, which usually catches a typo. A run that is already going keeps the last good config when a later edit fails to load.
+
+Groom queues each installed workflow. A queue takes one key, `[groom.dispatch.NAME] concurrency = N`, read at the next start. A `command`, `worktree` or `params` key in that table stops the load and names the line.

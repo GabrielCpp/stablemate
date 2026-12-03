@@ -114,6 +114,17 @@ to use the working tree instead of the installed copy.
 > `--host 0.0.0.0`. That choice prints a one-line exposure warning, and
 > `--allow-non-loopback` acknowledges it. Only do that on a trusted network.
 
+## Dispatch
+
+Groom holds a queue for each installed workflow, read from the workflow catalog. `groom dispatch
+queues`, `enqueue`, `items`, `cancel` and `stop` drive them, and the dashboard and `groom tui`
+show the same queues. The home config sets one key per queue, read at the next start:
+
+```toml
+[groom.dispatch.coder]
+concurrency = 2
+```
+
 ## Attach a run that is not in a container
 
 A run on another machine, with no Docker around it, can still show its Files and Diff

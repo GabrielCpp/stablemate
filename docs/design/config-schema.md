@@ -264,7 +264,8 @@ Machine config, by key group:
   run with no profile passes the whole config to `resolve_power`, which looks for top-level
   `powers` that no v2 file has, so no model mapping applies. The typed Document has no
   top-level `powers`, so this path becomes a type error and is fixed in slice 2.
-- `groom.attend.*`, `groom.dispatch.*`: `groom/groom/settings.py`.
+- `groom.attend.*`: `groom/groom/settings.py`.
+- `groom.dispatch.NAME.concurrency`: `groom/groom/settings.py`. Each installed workflow is a queue, and `[groom.dispatch.NAME] concurrency = N` is the only key a home sets. `command`, `worktree` and `params` under it are refused at load.
 - `user_library.<harness>.*`, `user_library.template`: `farrier/farrier/user_library.py`,
   `farrier/farrier/outputs.py:454`. Same selection keys as the manifest, so one Table model
   serves both Documents.
