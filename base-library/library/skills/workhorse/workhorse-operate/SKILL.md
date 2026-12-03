@@ -20,7 +20,7 @@ poll its run dir.
 
 ```bash
 curl -s -o /dev/null http://127.0.0.1:8787/ || setsid nohup groom serve > groom.log 2>&1 < /dev/null &
-workhorse-<workflow> run …                       # launch only once groom answers
+groom dispatch enqueue <workflow> --params '{…}' --dir <checkout> --json   # an agent launches here; prints run_id
 groom feed --run <run_id> --every 30m            # from a shell: a digest every half hour, never exits
 ```
 
@@ -137,6 +137,7 @@ paste. `groom status --run <run_id> --json` narrows to one run when the id is kn
 | `status --params` | prints `{state, flow, waiting_on, params}` from `checkpoint.json` | before a `rewind`, or when the socket does not answer | — |
 | `rewind --to STATE` | rewrites a **stopped** run's checkpoint to enter `STATE`, validated like a resume | the run is parked or looping in the wrong state, or its params carry a stale verdict | — |
 | `resume [CLI]` | relaunches a **stopped** run detached from `launch.json`, waits until it serves | after a `rewind`, or a run that died (`DEAD?` in groom) | — |
+| `groom dispatch enqueue W` | queues one run of an installed workflow and returns its `run_id`; `queues --json` lists the params, `cancel` drops a pending item, `stop` sends Ctrl-C | an agent launches a run | `POST /api/dispatch/{workflow}/items` |
 | `inbox read [--all]` | reads what the run left for its operator: a `failure` handoff, notes | on any wake, before diagnosing | `GET /api/run/{run_id}/inbox` |
 | `inbox reply` | appends an operator message the run reads on its next wait | handing a decision back to the run | `POST /api/run/{run_id}/inbox` |
 

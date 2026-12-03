@@ -68,6 +68,28 @@ submission is rejected. It then writes `STATUS: ANSWERED` and the text into the 
 running container's wait script wakes up in place, with no restart. A plain `docker start` is
 only the fallback for a container that is not running.
 
+## Dispatch
+
+`groom dispatch` launches a run of any installed workflow and follows it. Every installed
+workflow has a queue, read from the workflow catalog. The home config sets only
+`[groom.dispatch.NAME] concurrency = N`, read at the next start, so a changed value never
+stops a run in flight.
+
+```bash
+groom dispatch queues --json                                   # each workflow, its params, concurrency and occupancy
+groom dispatch enqueue coder --params '{"story":"S-1"}' --dir <checkout> --json   # prints {ok, item, run_id}
+groom status --run <run_id> --json                             # state, and the answer line when it waits on you
+groom wait --run <run_id> --json                               # returns on the first attention event
+groom dispatch items coder --json                              # items newest first, each with its state
+groom dispatch cancel coder <item_id>                          # deletes a pending item
+groom dispatch stop coder <item_id>                            # sends the run Ctrl-C
+```
+
+A param the workflow does not declare, a required one left out and a `--dir` that is no
+directory each exit non-zero and name the cause. An item's id is its run id. When the run
+waits on you, `groom status` prints the question and the exact `workhorse-<workflow> control
+answer` line to run.
+
 ## Notifications
 
 Client-side only: a `blocked` push broadcasts a `{"type": "notify", "message": ...}` JSON frame
