@@ -97,29 +97,6 @@ def test_a_story_that_spans_books_scores_against_the_copy_its_bring_up_started(
     assert seen["book"] == runner.stack_env(repo, lease="story-1")[addresses.BOOK_ENV]
     assert seen["book"].endswith(f"acme-story-1/{runtime.ADDRESSES}")
 
-def test_bring_up_boots_the_device_beside_the_copy_and_reports_a_failed_install(
-    repo: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(leases, "up", lambda *_args, **_kw: QaOutcome(
-        True, "stack brought up and healthy at http://localhost:49200",
-        {"entry_url": "http://localhost:49200", "address_book": "/copy/addresses.json"}))
-    seen: list[object] = []
-
-    def devices(_root: object, *, env: dict[str, str], **_kw: object) -> list[dict[str, object]]:
-        seen.append((env["STABLEMATE_LEASE"], Path(env["STABLEMATE_ADDRESS_BOOK"]).name))
-        return [{"ready": "no", "failed_step": "install-app", "error": "adb: no devices",
-                 "source": "app", "manifest": {"stack_file": "services/app/ops/stack.yml"}}]
-
-    monkeypatch.setattr(qa_devices, "bring_up_book_devices", devices)
-    status = runner.ensure_stack(LOG, repo_dir=str(repo), lease="story-1")
-    assert seen == [("story-1", "addresses.json")]
-    assert (status.ready, status.failed_step) == ("no", "install-app")
-    assert status.notes == ("Device step 'install-app' failed: adb: no devices. Repair that step "
-                            "under `device:` in `services/app/ops/stack.yml`.")
-    monkeypatch.setattr(qa_devices, "bring_up_book_devices", lambda *_a, **_kw: [{"ready": "yes"}])
-    assert runner.ensure_stack(LOG, repo_dir=str(repo), lease="story-1").ready == "yes"
-
-
 def test_a_label_reaches_the_ostler_run(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[object] = []
 

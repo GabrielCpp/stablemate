@@ -134,7 +134,11 @@ def ensure_stack(
             notes=device_failure(
                 last.get("failed_step", "unknown"), (last.get("error") or "").strip(),
                 (last.get("manifest") or {}).get("stack_file") or last.get("source", "")))
-    return _copy_status(copied)
+    status = _copy_status(copied)
+    phones = [result["said"] for result in booted if result.get("said")]
+    if phones:
+        status = status.model_copy(update={"notes": f"{status.notes} Plays drive the {', '.join(phones)}."})
+    return status
 
 
 def _copy_status(outcome: QaOutcome) -> StackStatus:
@@ -184,7 +188,10 @@ def stack_stopped(owned_pgids: tuple[str, ...]) -> str:
 
 
 def device_failure(step: str, error: str, stack_file: str) -> str:
-    """Why a device step failed, and the book's stack file whose step repairs it."""
+    """Why a phone or device step failed, and the book's stack file whose block repairs it."""
+    if step.startswith("phone "):
+        failed = f"The {step} failed" + (f": {error}" if error else "")
+        return f"{failed}. Attach a phone, or repair `phone:` in `{stack_file}`."
     failed = f"Device step '{step}' failed" + (f": {error}" if error else "")
     return f"{failed}. Repair that step under `device:` in `{stack_file}`."
 
