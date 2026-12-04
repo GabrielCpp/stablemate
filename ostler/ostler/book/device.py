@@ -72,7 +72,7 @@ class Device(ListReader):
 
     def launch(self) -> None:
         self.lists.forget_picks()
-        self.adb("shell", "monkey", "-p", self.app_id, "-c", "android.intent.category.LAUNCHER", "1")
+        self.adb("shell", "monkey", "--pct-syskeys", "0", "-p", self.app_id, "-c", "android.intent.category.LAUNCHER", "1")
 
     def restart(self) -> None:
         self.adb("shell", "am", "force-stop", self.app_id)

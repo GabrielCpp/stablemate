@@ -135,6 +135,19 @@ def test_a_list_item_below_the_screen_is_swiped_to_before_it_is_tapped(calls: Ca
     assert calls.argv[tap][-2:] == ["540", "1050"]
 
 
+def test_a_status_bar_read_before_the_app_window_leaves_the_app_on_screen(calls: Calls) -> None:
+    calls.shown = json.dumps({"attributes": {}, "children": [
+        node("[0,0][1080,142]", **{"class": "android.widget.FrameLayout"}),
+        node("[0,0][1080,2400]", **{"class": "android.widget.FrameLayout"}),
+        node("[40,1240][1040,1360]", **{"class": "android.widget.Button", "accessibilityText": "Save Changes"}),
+    ]})
+
+    page().press(Profile.save)
+
+    assert ["adb", "shell", "input", "tap", "540", "1300"] in calls.argv
+    assert not any("swipe" in argv for argv in calls.argv)
+
+
 def test_an_item_past_the_end_of_the_list_fails_as_off_screen(calls: Calls) -> None:
     calls.shown = long_list("[40,2600][1040,2700]")
 
@@ -142,6 +155,18 @@ def test_an_item_past_the_end_of_the_list_fails_as_off_screen(calls: Calls) -> N
         page().press(Profile.save)
 
     assert not any("tap" in argv for argv in calls.argv)
+
+
+def test_an_empty_layout_drawn_after_a_button_leaves_it_tappable(calls: Calls) -> None:
+    calls.shown = json.dumps({"attributes": {}, "children": [
+        node("[0,0][1080,2400]", **{"class": "android.view.View"}),
+        node("[40,500][1040,620]", **{"class": "android.widget.Button", "accessibilityText": "Save Changes"}),
+        node("[0,0][1080,2400]", **{"class": "android.view.View"}),
+    ]})
+
+    page().press(Profile.save)
+
+    assert ["adb", "shell", "input", "tap", "540", "560"] in calls.argv
 
 
 def test_a_tap_under_another_element_fails_naming_it(calls: Calls) -> None:

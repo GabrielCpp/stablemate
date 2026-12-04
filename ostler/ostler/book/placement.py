@@ -24,8 +24,11 @@ def current(node: Node, screen: list[Node]) -> Node | None:
 
 
 def display(screen: list[Node]) -> Box:
-    """The box the first node of a reading covers: the screen every node lies on."""
-    return screen[0].box
+    """The box the windows of a reading cover together: the nodes that start at the top-left corner, as every
+    window filling the screen does, else the first node."""
+    windows = [node.box for node in screen if node.box[:2] == (0, 0)] or [screen[0].box]
+    return (min(box[0] for box in windows), min(box[1] for box in windows),
+            max(box[2] for box in windows), max(box[3] for box in windows))
 
 
 def swipe_path(node: Node, screen: list[Node]) -> Swipe:
@@ -49,7 +52,8 @@ def described(node: Node) -> str:
 
 def uncovered(node: Node, screen: list[Node]) -> tuple[int, int]:
     x, y = node.centre
-    top = next(other for other in reversed(screen) if other.box[0] <= x < other.box[2] and other.box[1] <= y < other.box[3])
+    top = next(other for other in reversed(screen) if other.box[0] <= x < other.box[2] and other.box[1] <= y < other.box[3]
+               and (other.names or other.id or other == node))
     if top == node or top.inside(node):
         return x, y
     raise BookError(f"{described(node)} is not on screen: covered by {described(top)}")
