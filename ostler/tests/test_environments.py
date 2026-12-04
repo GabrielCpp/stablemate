@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from ostler._vendor.stablemate_core import config as core_config
-from ostler.environments import checkout, cli, commands, leases, runtime, secrets, spec
+from ostler.environments import checkout, cli, commands, keys, leases, runtime, secrets, spec
 from ostler.environments import render as render_mod
 from ostler.qa import addresses
 
@@ -708,7 +708,7 @@ def _reference_levels() -> set[tuple[str, str]]:
 
 
 def test_the_reference_lists_exactly_the_keys_the_loader_accepts() -> None:
-    assert _reference_levels() == {(key.name, key.level) for key in spec.KEYS}
+    assert _reference_levels() == {(key.name, key.level) for key in keys.KEYS}
 
 
 def test_the_schema_comes_from_the_key_table_and_refuses_an_unknown_key() -> None:
@@ -886,7 +886,7 @@ def test_the_book_near_a_file_beside_the_service_book_is_the_one_brought_up(
 
 
 def test_the_reference_tables_the_root_level_for_secrets() -> None:
-    assert ("secrets", "root") in {(key.name, key.level) for key in spec.KEYS}
+    assert ("secrets", "root") in {(key.name, key.level) for key in keys.KEYS}
     assert "stack root" in spec.schema()["properties"]["secrets"]["description"]
 
 
