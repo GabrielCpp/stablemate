@@ -66,6 +66,7 @@ class ReviewCompare(Reviewing):
                 Review,
                 repos=(tree,),
                 base=change.base,
+                repairs=change.repairs,
                 reviewer=reviewer,
                 strict=False,
                 depth=self.depth,

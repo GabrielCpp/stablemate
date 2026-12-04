@@ -48,6 +48,12 @@ UNCOUNTED: dict[str, tuple[Reviewer, ...]] = {
             arguments="{depth}",
             remedy="update Claude Code to a version that bundles the code-review skill",
         ),
+        Reviewer(
+            name="claude-plugin-code-review",
+            kind="skill",
+            skill="code-review:code-review",
+            remedy="install and enable the code-review plugin of the claude-plugins-official marketplace",
+        ),
     ),
     "codex": (
         Reviewer(

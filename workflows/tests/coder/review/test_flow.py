@@ -98,6 +98,19 @@ def test_claude_with_the_skill_reads_it_with_the_depth_alone(
     assert report.shortfalls == [], report.shortfalls
 
 
+def test_claude_reads_with_the_official_review_plugin_and_no_arguments(
+    workspace: dict[str, Path], env: Env, drive_as: Drive
+) -> None:
+    """The plugin's namespaced command reaches the read without `--comment`, so it posts nothing to the pull request."""
+    agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
+
+    report = drive_as(Review(base="main", reviewer="claude-plugin-code-review"), env(), agent, cli="claude")
+
+    first = agent.args_for(READ)[0]
+    assert (first["reviewer_kind"], first["skill"], first["arguments"]) == ("skill", "code-review:code-review", ""), first
+    assert report.reviewer == "claude-plugin-code-review", report
+
+
 def test_copilot_reads_with_the_agent_its_cli_ships(
     workspace: dict[str, Path], env: Env, drive_as: Drive
 ) -> None:

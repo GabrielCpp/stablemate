@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from workhorse.pyflow import WorkflowFailed
 from workhorse.pyflow.engine import RunEnv
+from workhorse.templates import render
 
 from coder.review.scripted import (
     READ,
@@ -21,11 +22,14 @@ from coder.review.scripted import (
     unavailable,
     verified,
 )
+import workhorse_workflows
 from workhorse_workflows.coder.review.compare import ReviewCompare
 
 Drive = Callable[..., Any]
 Env = Callable[..., RunEnv]
 Git = Callable[..., subprocess.CompletedProcess]
+
+CODER = Path(workhorse_workflows.__file__).parent / "coder"
 
 
 @pytest.fixture
@@ -109,6 +113,43 @@ def test_the_reviewers_param_narrows_the_roster(
 
     assert [r.reviewer for r in result.rows] == ["stablemate-brief"]
     assert agent.counts() == {READ: 1}
+
+
+def test_a_kept_change_hands_its_reading_the_findings_it_repairs(
+    kept: Path, env: Env, drive_as: Drive, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A kept repair is read as the dev flow reads one, with the findings it answers."""
+    with kept.open("a", encoding="utf-8") as out:
+        out.write(
+            '\n[[change.repairs]]\nid = "story/review-1.1"\ntarget = "main.go:1"\n'
+            'issue = "the package is named for the wrong layer"\nrepair = "rename it"\nanswer = "renamed"\n'
+        )
+    agent = ScriptedAgent({READ: [read()]})
+
+    drive_as(ReviewCompare(kept=str(kept), reviewers=("stablemate-brief",)), env(), agent, cli="claude")
+
+    repairs = agent.args[0]["repairs"]
+    assert [r["issue"] for r in repairs] == ["the package is named for the wrong layer"], repairs
+    rendered = _read_prompt(tmp_path, monkeypatch, repairs)
+    assert "## What this change repairs" in rendered, rendered
+    assert "the package is named for the wrong layer" in rendered
+    assert "renamed" in rendered
+    assert "## What this change repairs" not in _read_prompt(tmp_path, monkeypatch, [])
+
+
+def _read_prompt(root: Path, monkeypatch: pytest.MonkeyPatch, repairs: list[dict[str, Any]]) -> str:
+    monkeypatch.setenv("HOME", str(root / "home"))
+    monkeypatch.setenv("AGENT_CLI", "claude")
+    (root / "repo-root" / ".git").mkdir(parents=True, exist_ok=True)
+    context = {
+        "_node_cwd": str(root / "repo-root"),
+        "repos": [{"path": "/r", "base": "a", "head": "b", "dirty": False}],
+        "repairs": repairs,
+        "reviewer_kind": "brief",
+        "has_story": False,
+        "result_schema": "{}",
+    }
+    return render(Path("review/prompts/review-read.md"), context, CODER)
 
 
 def test_an_unread_reading_is_a_row_marked_unread_and_the_run_goes_on(

@@ -7,6 +7,7 @@ from pathlib import Path
 from pydantic import Field, PositiveInt, ValidationError, model_validator
 from workhorse.pyflow import WorkflowFailed
 
+from workhorse_workflows.coder.shared.schemas.review import ClosingFinding
 from workhorse_workflows.kit.result import Result
 
 PACKAGED = Path(__file__).parent / "kept-stablemate.toml"
@@ -28,6 +29,11 @@ class Change(Result):
     base: str = Field(min_length=1)
     head: str = Field(min_length=1)
     known: tuple[Known, ...] = Field(min_length=1)
+    repairs: tuple[ClosingFinding, ...] = Field(
+        default=(),
+        description="The findings an earlier reading confirmed and this change repairs, with the developer's answers, "
+        "as the dev flow hands them to the reading of a repair.",
+    )
 
 
 class KeptSet(Result):
