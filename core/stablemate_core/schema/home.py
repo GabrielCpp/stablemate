@@ -185,6 +185,11 @@ class GroomTable(Section):
         examples=[{"mode": "session", "cli": "claude"}],
         default_text="absent (every field takes its default)",
     )
+    workflows: list[str] = setting(
+        factory=list,
+        description="Extra workflow executables groom discovers alongside `workhorse-*` on PATH. Each entry is an executable path or name on PATH; a leading `~` and environment variables expand when groom reads it.",
+        examples=[["~/bin/my-workflow", "/opt/team/deploy-flow"]],
+    )
     dispatch: dict[str, DispatchQueue] = setting(
         factory=dict,
         description="The dispatch queues, keyed by installed workflow name.",

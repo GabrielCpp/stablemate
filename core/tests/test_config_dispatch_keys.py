@@ -43,3 +43,14 @@ def test_command_and_worktree_keys_outside_a_dispatch_section_still_load(cfg_fil
     )
 
     cfgmod.load_home_config()
+
+
+def test_groom_workflows_list_loads_and_persists(cfg_file):
+    _write_dispatch(cfg_file, "")
+    cfgmod.write_config_value("groom.workflows", ["/opt/bin/my-flow", "~/bin/other-flow"])
+
+    home = cfgmod.load_home_config()
+
+    assert home.groom is not None
+    assert home.groom.workflows == ["/opt/bin/my-flow", "~/bin/other-flow"]
+    assert home.groom.dispatch["coder"].concurrency == 2
