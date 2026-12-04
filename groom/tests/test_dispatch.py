@@ -1,7 +1,6 @@
 """groom's dispatch queues: one per installed workflow, started at its own concurrency."""
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -158,7 +157,7 @@ def test_drain_all_starts_a_pending_item_after_concurrency_rises(
     assert status_of(waiting["item_id"]) == dispatch_ledger.DISPATCH_RUNNING
 
 
-def test_launch_runs_the_queue_flow_in_the_items_launch_dir_without_worktree(
+def test_launch_runs_the_queue_flow_in_the_items_launch_dir_with_typed_flags(
     dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
     dispatching("q")
@@ -170,13 +169,22 @@ def test_launch_runs_the_queue_flow_in_the_items_launch_dir_without_worktree(
             return FakeProc()
 
     monkeypatch.setattr(dispatch, "ProcessSupervisor", _FakeSupervisor)
-    dispatch._launch("item1", "workhorse-okf-book", "catch_up", str(tmp_path), {"services": ["services.a"]})
+    dispatch._launch(
+        "item1",
+        "workhorse-okf-book",
+        "catch_up",
+        str(tmp_path),
+        {"services": ["services.a", "services.b"], "worktree": False},
+    )
 
     argv = captured["argv"]
-    assert argv[argv.index("workhorse-okf-book") + 1 : argv.index("--params")] == ["run", "catch_up"]
-    assert json.loads(argv[argv.index("--params") + 1]) == {"services": ["services.a"]}
+    cmd_idx = argv.index("workhorse-okf-book")
+    assert argv[cmd_idx + 1 : cmd_idx + 3] == ["run", "catch_up"]
+    assert "--params" not in argv
     assert argv[argv.index("--run-id") + 1] == "item1"
+    assert "--no-worktree" in argv
     assert "--worktree" not in argv
+    assert argv.count("--services") == 2
     assert "--cli" not in argv
     assert captured["cwd"] == str(tmp_path)
 
@@ -196,7 +204,8 @@ def test_launch_of_the_entry_flow_names_no_flow(
     dispatch._launch("item1", "workhorse-coder", "default", str(tmp_path), {})
     argv = captured["argv"]
     assert argv[argv.index("workhorse-coder") + 1] == "run"
-    assert argv[argv.index("run") + 1] == "--params"
+    assert argv[argv.index("run") + 1] == "--run-id"
+    assert "--params" not in argv
 
 
 def test_cancel_drops_the_pending_item(
@@ -335,17 +344,6 @@ def test_an_item_without_telemetry_reads_its_process(dispatching: Configure, tmp
     states = {row["item_id"]: row["state"] for row in dispatch.items("q")}
 
     assert states == {"p": "pending", "r": "running", "d": "done", "f": "failed"}
-
-
-def test_a_stopped_item_reads_interrupted_after_a_restart_lost_its_telemetry(dispatching: Configure):
-    dispatching("q")
-    dispatch_ledger.dispatch_enqueue("s", queue="q", command="c")
-    dispatch_ledger.dispatch_start("s", run_id="s", pid=1)
-    dispatch_ledger.dispatch_finish("s", status=dispatch_ledger.DISPATCH_FAILED, exit_code=130)
-
-    states = {row["item_id"]: row["state"] for row in dispatch.items("q")}
-
-    assert states == {"s": "interrupted"}
 
 
 def test_boot_recovery_leaves_an_alive_item_running_and_fails_a_dead_one(dispatching: Configure):

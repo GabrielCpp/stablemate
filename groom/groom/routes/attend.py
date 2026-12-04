@@ -12,8 +12,10 @@ from groom import (
     attend_transcript,
     dispatch,
     live,
+    settings,
 )
 from groom.settings import AttendSettings, write_attend_settings
+from workhorse._vendor.stablemate_core.config import ConfigError
 
 
 @get("/api/attend/queue", include_in_schema=False)
@@ -76,8 +78,50 @@ async def attend_settings_post(data: dict) -> dict:
 
 @get("/api/dispatch/queues", include_in_schema=False)
 async def dispatch_queues() -> dict:
-    """Every installed workflow, with its concurrency, occupancy and params."""
-    return {"queues": await asyncio.to_thread(dispatch.queue_status)}
+    """Every available workflow, with its concurrency, occupancy, params, and any config error."""
+    rows = await asyncio.to_thread(dispatch.queue_status)
+    err = await asyncio.to_thread(settings.config_error)
+    body: dict[str, object] = {"queues": rows}
+    if err:
+        body["config_error"] = err
+    return body
+
+
+@post("/api/dispatch/reload", include_in_schema=False)
+async def dispatch_reload() -> dict:
+    """Clear the catalog cache, drain pending queues against current config, and return fresh queues."""
+    rows = await asyncio.to_thread(dispatch.reload_queues)
+    err = await asyncio.to_thread(settings.config_error)
+    live.mark_fleet()
+    body: dict[str, object] = {"ok": True, "queues": rows}
+    if err:
+        body["config_error"] = err
+    return body
+
+
+@post("/api/dispatch/workflows", include_in_schema=False)
+async def dispatch_add_workflow(data: dict) -> Response:
+    """Register an external workflow executable by path."""
+    path = str(data.get("path") or "")
+    try:
+        added = await asyncio.to_thread(dispatch.add_workflow, path)
+    except (dispatch.InvalidWorkflowPath, ConfigError) as refused:
+        return _refusal(str(refused), 422)
+    live.mark_fleet()
+    return Response(content={"ok": True, **added}, status_code=201)
+
+
+@delete("/api/dispatch/workflows/{workflow:str}", include_in_schema=False, status_code=200)
+async def dispatch_remove_workflow(workflow: Annotated[str, PathParameter()]) -> Response:
+    """Unregister a manually added external workflow."""
+    try:
+        removed = await asyncio.to_thread(dispatch.remove_workflow, workflow)
+    except ConfigError as refused:
+        return _refusal(str(refused), 422)
+    if not removed:
+        return _refusal(f"workflow is not manually registered: {workflow}", 404)
+    live.mark_fleet()
+    return Response(content={"ok": True, "workflow": workflow}, status_code=200)
 
 
 def _refusal(error: str, status_code: int, **extra: object) -> Response:
@@ -94,9 +138,15 @@ async def dispatch_enqueue(workflow: Annotated[str, PathParameter()], data: dict
     except dispatch.UnknownWorkflow as refused:
         return _refusal(str(refused), 404)
     except dispatch.InvalidParams as refused:
-        return _refusal(str(refused), 422, unknown=refused.unknown, missing=refused.missing)
+        return _refusal(
+            str(refused),
+            422,
+            unknown=refused.unknown,
+            missing=refused.missing,
+            invalid=refused.invalid,
+        )
     except dispatch.InvalidLaunchDir as refused:
-        return _refusal(str(refused), 422, unknown=[], missing=[])
+        return _refusal(str(refused), 422, unknown=[], missing=[], invalid={})
     live.mark_fleet()
     return Response(content={"ok": True, "item": item, "run_id": item["run_id"]}, status_code=201)
 

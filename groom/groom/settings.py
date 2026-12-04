@@ -4,10 +4,17 @@ from __future__ import annotations
 
 import logging
 import os
+import tomllib
 from dataclasses import dataclass, field
 from typing import Any
 
-from workhorse._vendor.stablemate_core.config import load_home_config, write_config_section
+from workhorse._vendor.stablemate_core.config import (
+    ConfigError,
+    config_path,
+    load_home_config,
+    write_config_section,
+    write_config_value,
+)
 from workhorse._vendor.stablemate_core.schema import HomeConfig
 
 logger = logging.getLogger(__name__)
@@ -124,8 +131,52 @@ def write_attend_settings(settings: AttendSettings) -> None:
 
 
 DISPATCH_SECTION = "groom.dispatch"
+WORKFLOWS_KEY = "groom.workflows"
 
 DEFAULT_DISPATCH_CONCURRENCY = 1
+
+
+def config_mtime() -> float:
+    """Last modification time of the home config file, or 0.0 when absent."""
+    try:
+        return config_path().stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def config_error() -> str | None:
+    """Why the home config failed to load, or None when it is readable (or absent)."""
+    path = config_path()
+    if path.is_file():
+        try:
+            raw = tomllib.loads(path.read_text(encoding="utf-8"))
+            HomeConfig.model_validate(raw)
+        except Exception as exc:  # noqa: BLE001
+            return f"{path}: {exc}"
+    try:
+        load_home_config()
+    except ConfigError as exc:
+        return str(exc)
+    except Exception as exc:  # noqa: BLE001
+        return str(exc)
+    return None
+
+
+def registered_workflows(home: HomeConfig | None = None) -> list[str]:
+    """Manually registered workflow executable paths from ``[groom] workflows``."""
+    try:
+        document = home if home is not None else load_home_config()
+    except Exception:
+        logger.warning("dispatch: could not read registered workflows from home config")
+        return []
+    if document.groom is None:
+        return []
+    return [entry for entry in document.groom.workflows if str(entry).strip()]
+
+
+def write_registered_workflows(paths: list[str]) -> None:
+    """Persist ``[groom] workflows`` to the home config."""
+    write_config_value(WORKFLOWS_KEY, list(paths))
 
 
 def resolve_dispatch_concurrency(workflow: str, home: HomeConfig | None = None) -> int:

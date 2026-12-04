@@ -13,7 +13,7 @@ from groom.tui.clean import clean
 from groom.tui.link import Frame, Link, LinkError
 from groom.tui.route import route
 from groom.tui.screens.confirm import Confirm
-from groom.tui.screens.enqueue import EnqueueForm
+from groom.tui.screens.enqueue import AddWorkflowForm, EnqueueForm
 from groom.tui.screens.panel import Panel
 from groom.tui.widgets.options import sync_options
 
@@ -36,6 +36,9 @@ class DispatchScreen(Panel):
         Binding("n", "enqueue", "Enqueue"),
         Binding("c", "cancel_item", "Cancel item"),
         Binding("x", "stop_item", "Stop item"),
+        Binding("a", "add_workflow", "Add workflow"),
+        Binding("u", "remove_workflow", "Remove workflow"),
+        Binding("r", "reload_queues", "Reload"),
     ]
 
     def __init__(self, link: Link, rev: int = 0) -> None:
@@ -44,6 +47,7 @@ class DispatchScreen(Panel):
         self.rev = rev
         self.queues: list[Frame] | None = None
         self.qfail = ""
+        self.config_error = ""
         self.items: list[Frame] | None = None
         self.ifail = ""
         self.queue = ""
@@ -90,6 +94,7 @@ class DispatchScreen(Panel):
             self.qfail = clean(exc)
         else:
             self.qfail = ""
+            self.config_error = clean(body.get("config_error"))
             self.queues = list(body.get("queues") or [])
         self._show_queues()
 
@@ -120,6 +125,8 @@ class DispatchScreen(Panel):
             note = f"Could not load queues: {self.qfail}"
         elif self.queues is None:
             note = dispatch.LOADING_TEXT
+        elif self.config_error:
+            note = f"Config error: {self.config_error}"
         else:
             note = "" if rows else dispatch.EMPTY_TEXT
         items = [(str(row["name"]), dispatch.queue_row(row)) for row in rows if row.get("name")]
@@ -195,10 +202,18 @@ class DispatchScreen(Panel):
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if action == "enqueue":
             return self._queue_row() is not None
-        if action in ("cancel_item", "stop_item"):
+        if action == "remove_workflow":
+            row = self._queue_row()
+            return row is not None and bool(row.get("registered"))
+        if action == "cancel_item":
             row = self._item_row()
-            return row is not None and dispatch.state_of(row) in (
-                ("pending",) if action == "cancel_item" else ("running", "waiting on you")
+            return row is not None and (
+                row.get("status") == "pending" or dispatch.state_of(row) == "pending"
+            )
+        if action == "stop_item":
+            row = self._item_row()
+            return row is not None and (
+                row.get("status") == "running" or dispatch.state_of(row) in ("running", "waiting on you")
             )
         return True
 
@@ -234,7 +249,9 @@ class DispatchScreen(Panel):
 
     def action_stop_item(self) -> None:
         row = self._item_row()
-        if row is None or dispatch.state_of(row) not in ("running", "waiting on you"):
+        if row is None or (
+            row.get("status") != "running" and dispatch.state_of(row) not in ("running", "waiting on you")
+        ):
             return
         queue, item_id = self.queue, str(row["item_id"])
 
@@ -243,6 +260,24 @@ class DispatchScreen(Panel):
                 self.run_worker(self._stop(queue, item_id), exit_on_error=False)
 
         self.app.push_screen(Confirm(f"Stop {clean(item_id)}? Its process is killed."), decided)
+
+    def action_add_workflow(self) -> None:
+        self.app.push_screen(AddWorkflowForm(self._add_workflow))
+
+    def action_remove_workflow(self) -> None:
+        row = self._queue_row()
+        if row is None or not row.get("registered"):
+            return
+        workflow = self.queue
+
+        def decided(yes: bool | None) -> None:
+            if yes:
+                self.run_worker(self._remove_workflow(workflow), exit_on_error=False)
+
+        self.app.push_screen(Confirm(f"Remove {clean(workflow)}? It is unregistered from config."), decided)
+
+    def action_reload_queues(self) -> None:
+        self.run_worker(self._reload_queues(), group="dispatch-poll", exclusive=True, exit_on_error=False)
 
     def _toast(self, message: str, severity: SeverityLevel = "warning") -> None:
         self.app.notify(message, title="groom", severity=severity, markup=False)
@@ -285,3 +320,45 @@ class DispatchScreen(Panel):
             if not reply.get("ok"):
                 self._toast("That item was already gone.")
         await self._load()
+
+    async def _add_workflow(self, path: str) -> bool:
+        accepted = False
+        try:
+            reply = await self.link.post(f"{BASE}/workflows", {"path": path})
+        except LinkError as exc:
+            self._toast(f"groom did not add the workflow: {clean(exc)}", "error")
+        else:
+            accepted = bool(reply.get("ok"))
+            if accepted:
+                self._toast(f"Added {clean(reply.get('workflow'))}.", "information")
+            else:
+                reason = clean(reply.get("error")) or "no reason given"
+                self._toast(f"groom did not add the workflow: {reason}", "error")
+        await self._load()
+        return accepted
+
+    async def _remove_workflow(self, workflow: str) -> None:
+        try:
+            reply = await self.link.delete(route(f"{BASE}/workflows", workflow))
+        except LinkError as exc:
+            self._toast(f"groom did not remove the workflow: {clean(exc)}", "error")
+        else:
+            if reply.get("ok"):
+                self._toast(f"Removed {clean(workflow)}.", "information")
+            else:
+                self._toast(clean(reply.get("error")) or "Could not remove workflow.")
+        await self._load()
+
+    async def _reload_queues(self) -> None:
+        try:
+            body = await self.link.post(f"{BASE}/reload")
+        except LinkError as exc:
+            self._toast(f"groom did not reload queues: {clean(exc)}", "error")
+            return
+        self.qfail = ""
+        self.config_error = clean(body.get("config_error"))
+        if "queues" in body:
+            self.queues = list(body.get("queues") or [])
+        self._show_queues()
+        if self.queue:
+            await self._fetch_items(self.queue)

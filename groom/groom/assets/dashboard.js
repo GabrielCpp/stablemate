@@ -78,7 +78,7 @@ const store = {
     // the attendant: a per-run summary rides every `state` frame, the log does not
     attend: { mode: "off", by_run: {}, rev: 0, status: "idle", sessions: [], selected: null, record: null },
     revs: { dispatch: 0, history: 0 },
-    dispatch: { status: "idle", queues: [], selectedQueue: null, items: [], selectedItem: null, errors: {} },
+    dispatch: { status: "idle", queues: [], configError: "", selectedQueue: null, items: [], selectedItem: null, errors: {} },
     settings: { status: "idle", attend: null, saving: false },
     historySeen: readHistorySeen(),
     history: { status: "idle", runs: [], totals: null, medians: {}, endings: [], filters: NO_HISTORY_FILTERS, selected: null, detail: null },
@@ -3613,6 +3613,20 @@ function DispatchQueueRow({ row }) {
       <span class="wid">${row.running}/${row.concurrency} running</span>
       <span class="attend-meta">${row.command}</span>
     </button>
+    ${row.registered
+      ? html`<button
+          type="button"
+          class="attend-stop"
+          onClick=${(e) =>
+            openDispatchConfirm(
+              `Remove ${row.name}? It will no longer be registered in config.toml.`,
+              () => removeDispatchWorkflow(row.name),
+              e.currentTarget
+            )}
+        >
+          Remove
+        </button>`
+      : null}
   </div>`;
 }
 
@@ -3622,12 +3636,15 @@ function DispatchQueues() {
     return html`<div class="empty loading"><span class="spin"></span>Loading queues…</div>`;
   }
   if (dispatch.status === "error") return html`<div class="empty">failed to load</div>`;
+  const configBanner = dispatch.configError
+    ? html`<div class="dispatch-config-error" role="alert">Config error: ${dispatch.configError}</div>`
+    : null;
   if (!dispatch.queues.length) {
-    return html`<div class="empty">
+    return html`${configBanner}<div class="empty">
       No workflows installed.
     </div>`;
   }
-  return dispatch.queues.map((row) => html`<${DispatchQueueRow} key=${row.name} row=${row} />`);
+  return html`${configBanner}${dispatch.queues.map((row) => html`<${DispatchQueueRow} key=${row.name} row=${row} />`)}`;
 }
 
 // One control per `params` entry the selected queue's config declares — a select
@@ -3659,9 +3676,12 @@ function DispatchEnqueueControl({ param, id, message }) {
     "aria-describedby": message ? id + "-error" : null,
   };
   if (param.type === "select") {
-    return html`<select ...${common} defaultValue=${param.default || ""}>
-      ${param.default ? null : html`<option value="">select…</option>`}
-      ${(param.choices || []).map((opt) => html`<option value=${opt}>${opt}</option>`)}
+    const hasDefault = param.default !== null && param.default !== undefined && param.default !== "";
+    return html`<select ...${common}>
+      ${hasDefault ? null : html`<option value="">select…</option>`}
+      ${(param.choices || []).map(
+        (opt) => html`<option value=${String(opt)} selected=${hasDefault && String(opt) === String(param.default)}>${String(opt)}</option>`
+      )}
     </select>`;
   }
   if (param.type === "boolean") {
@@ -3669,6 +3689,9 @@ function DispatchEnqueueControl({ param, id, message }) {
   }
   if (param.type === "integer") {
     return html`<input type="number" step="1" ...${common} defaultValue=${param.default ?? ""} />`;
+  }
+  if (param.type === "number") {
+    return html`<input type="number" step="any" ...${common} defaultValue=${param.default ?? ""} />`;
   }
   if (param.type === "json") {
     const text = param.default === null || param.default === undefined ? "" : JSON.stringify(param.default, null, 2);
@@ -3690,13 +3713,13 @@ function DispatchEnqueueField({ param, message }) {
 }
 
 function DispatchRunInField({ message }) {
-  const id = "dispatch-field-launch_dir";
+  const id = "dispatch-field-__launch_dir";
   return html`<div class="dispatch-field">
     <label class="dispatch-field-label" for=${id}>Run in *</label>
     <input
       type="text"
       id=${id}
-      name="launch_dir"
+      name="__launch_dir"
       aria-required="true"
       aria-invalid=${message ? "true" : null}
       aria-describedby=${message ? id + "-error" : null}
@@ -3715,9 +3738,9 @@ function DispatchEnqueueForm() {
   const params = row.params || [];
   const errors = dispatch.errors || {};
   return html`<form class="dispatch-enqueue" data-dispatch-enqueue key=${queue}>
-    <input type="hidden" name="queue" value=${queue} />
+    <input type="hidden" name="__queue" value=${queue} />
     ${params.map((param) => html`<${DispatchEnqueueField} key=${param.name} param=${param} message=${errors[param.name]} />`)}
-    <${DispatchRunInField} message=${errors.launch_dir} />
+    <${DispatchRunInField} message=${errors.__launch_dir} />
     <div class="dispatch-enqueue-actions"><button type="submit" class="btn">Enqueue</button></div>
   </form>`;
 }
@@ -3731,6 +3754,10 @@ function dispatchParamValue(param, form) {
   if (param.type === "integer") {
     const n = Number(raw);
     return Number.isInteger(n) ? { value: n } : { error: "must be a whole number" };
+  }
+  if (param.type === "number") {
+    const n = Number(raw);
+    return Number.isFinite(n) ? { value: n } : { error: "must be a number" };
   }
   if (param.type === "list") return { value: raw.split(",").map((part) => part.trim()).filter(Boolean) };
   if (param.type === "json") {
@@ -3759,8 +3786,9 @@ function dispatchRefusalErrors(status, body) {
   const errors = {};
   for (const name of body.missing || []) errors[name] = "is required";
   for (const name of body.unknown || []) errors[name] = "is not a param of this workflow";
+  for (const [name, why] of Object.entries(body.invalid || {})) errors[name] = why;
   if (!Object.keys(errors).length && body.error) {
-    if (/^launch_dir/.test(body.error)) errors.launch_dir = body.error.replace(/^launch_dir /, "");
+    if (/^launch_dir/.test(body.error)) errors.__launch_dir = body.error.replace(/^launch_dir /, "");
   }
   return errors;
 }
@@ -3796,13 +3824,27 @@ function enqueueDispatchItem(queue, params, launchDir) {
 // selected queue's items change, so a handler bound per-form would go stale.
 function wireDispatchEnqueueForm() {
   document.addEventListener("submit", (e) => {
+    const addForm = e.target.closest("#dispatch-add-form");
+    if (addForm) {
+      e.preventDefault();
+      const input = addForm.elements["path"];
+      const rawPath = input ? input.value.trim() : "";
+      const errEl = document.getElementById("dispatch-add-error");
+      if (!rawPath) {
+        if (errEl) errEl.textContent = "is required";
+        return;
+      }
+      if (errEl) errEl.textContent = "";
+      addDispatchWorkflow(rawPath);
+      return;
+    }
     const form = e.target.closest("form[data-dispatch-enqueue]");
     if (!form) return;
     e.preventDefault();
-    const queue = form.elements["queue"].value;
-    const launchDir = form.elements["launch_dir"].value.trim();
+    const queue = form.elements["__queue"].value;
+    const launchDir = form.elements["__launch_dir"].value.trim();
     const { params, errors } = dispatchFormValues(queue, form);
-    if (!launchDir) errors.launch_dir = "is required";
+    if (!launchDir) errors.__launch_dir = "is required";
     if (Object.keys(errors).length) {
       setIn("dispatch", { errors });
       return;
@@ -3816,8 +3858,8 @@ function wireDispatchEnqueueForm() {
 
 function DispatchItemRow({ item, queue, active }) {
   const state = item.state || item.status;
-  const pending = state === "pending";
-  const running = state === "running" || state === "waiting on you";
+  const pending = item.status === "pending" || state === "pending";
+  const stoppable = item.status === "running";
   return html`<div class=${"dispatch-item-row" + (active ? " active" : "")}>
     <button
       type="button"
@@ -3830,12 +3872,30 @@ function DispatchItemRow({ item, queue, active }) {
       <span class="attend-meta">${item.exit_code === null || item.exit_code === undefined ? "" : "exit " + item.exit_code}</span>
     </button>
     ${pending
-      ? html`<button type="button" class="attend-stop" onClick=${() => cancelDispatchItem(queue, item.item_id)}>
+      ? html`<button
+          type="button"
+          class="attend-stop"
+          onClick=${(e) =>
+            openDispatchConfirm(
+              `Cancel ${item.item_id}? It never starts.`,
+              () => cancelDispatchItem(queue, item.item_id),
+              e.currentTarget
+            )}
+        >
           Cancel
         </button>`
       : null}
-    ${running
-      ? html`<button type="button" class="attend-stop" onClick=${() => stopDispatchItem(queue, item.item_id)}>
+    ${stoppable
+      ? html`<button
+          type="button"
+          class="attend-stop"
+          onClick=${(e) =>
+            openDispatchConfirm(
+              `Stop ${item.item_id}? Its process is killed.`,
+              () => stopDispatchItem(queue, item.item_id),
+              e.currentTarget
+            )}
+        >
           Stop
         </button>`
       : null}
@@ -3894,8 +3954,58 @@ function loadDispatchQueues() {
   setIn("dispatch", { status: store.get().dispatch.status === "ready" ? "ready" : "loading" });
   fetch("/api/dispatch/queues")
     .then((r) => r.json())
-    .then((body) => setIn("dispatch", { status: "ready", queues: body.queues || [] }))
-    .catch(() => setIn("dispatch", { status: "error", queues: [] }));
+    .then((body) =>
+      setIn("dispatch", { status: "ready", queues: body.queues || [], configError: body.config_error || "" })
+    )
+    .catch(() => setIn("dispatch", { status: "error", queues: [], configError: "" }));
+}
+
+function reloadDispatchQueues() {
+  fetch("/api/dispatch/reload", { method: "POST" })
+    .then((r) => r.json())
+    .then((body) => {
+      setIn("dispatch", { status: "ready", queues: body.queues || [], configError: body.config_error || "" });
+      const selected = store.get().dispatch.selectedQueue;
+      if (selected) loadDispatchItems(selected);
+    })
+    .catch(() => pushToast("blocked", "✗ reload failed", "Could not reload dispatch queues.", 5000));
+}
+
+function addDispatchWorkflow(path) {
+  const errEl = document.getElementById("dispatch-add-error");
+  fetch("/api/dispatch/workflows", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ path }),
+  })
+    .then((r) => r.json())
+    .then((body) => {
+      if (body.ok) {
+        if (errEl) errEl.textContent = "";
+        const input = document.getElementById("dispatch-add-path");
+        if (input) input.value = "";
+        closeDispatchAdd();
+        loadDispatchQueues();
+        return;
+      }
+      if (errEl) errEl.textContent = body.error || "Could not add workflow.";
+    })
+    .catch(() => {
+      if (errEl) errEl.textContent = "Could not add workflow.";
+    });
+}
+
+function removeDispatchWorkflow(workflow) {
+  fetch("/api/dispatch/workflows/" + encodeURIComponent(workflow), { method: "DELETE" })
+    .then((r) => r.json())
+    .then((body) => {
+      if (!body.ok) pushToast("blocked", "✗ not removed", body.error || "Could not remove workflow.", 5000);
+      if (store.get().dispatch.selectedQueue === workflow) {
+        setIn("dispatch", { selectedQueue: null, items: [], selectedItem: null, errors: {} });
+        document.getElementById("btn-dispatch-new").disabled = true;
+      }
+      loadDispatchQueues();
+    });
 }
 
 function loadDispatchItems(queue) {
@@ -4332,18 +4442,25 @@ function closePalette() {
 // Dispatch "new run" dialog
 // --------------------------------------------------------------------------- //
 const dispatchModal = document.getElementById("dispatch-enqueue-modal");
-let dispatchModalInvoker = null; // focus goes back here on close — never dropped to <body>
+const dispatchAddModal = document.getElementById("dispatch-add-modal");
+const dispatchConfirmModal = document.getElementById("dispatch-confirm-modal");
+let dispatchModalInvoker = null;
+let dispatchAddInvoker = null;
+let dispatchConfirmInvoker = null;
+let dispatchConfirmAction = null;
 
-function dispatchModalFocusables() {
+function modalFocusables(modal) {
   return [].slice.call(
-    dispatchModal.querySelectorAll("button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled])")
+    modal.querySelectorAll(
+      "button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])"
+    )
   );
 }
 
 function openDispatchEnqueue(invoker) {
   dispatchModalInvoker = invoker || document.activeElement;
   dispatchModal.classList.add("open");
-  const focusables = dispatchModalFocusables();
+  const focusables = modalFocusables(dispatchModal);
   const firstField = focusables.find((el) => el.tagName !== "BUTTON") || focusables[0];
   if (firstField) firstField.focus();
 }
@@ -4356,12 +4473,48 @@ function closeDispatchEnqueue() {
   if (dispatchModalInvoker && dispatchModalInvoker.focus && dropped) dispatchModalInvoker.focus();
 }
 
-function trapDispatchModalTab(e) {
-  const focusables = dispatchModalFocusables();
+function openDispatchAdd(invoker) {
+  dispatchAddInvoker = invoker || document.activeElement;
+  const errEl = document.getElementById("dispatch-add-error");
+  if (errEl) errEl.textContent = "";
+  dispatchAddModal.classList.add("open");
+  const input = document.getElementById("dispatch-add-path");
+  if (input) input.focus();
+}
+
+function closeDispatchAdd() {
+  if (!dispatchAddModal.classList.contains("open")) return;
+  dispatchAddModal.classList.remove("open");
+  const focus = document.activeElement;
+  const dropped = !focus || focus === document.body || dispatchAddModal.contains(focus);
+  if (dispatchAddInvoker && dispatchAddInvoker.focus && dropped) dispatchAddInvoker.focus();
+}
+
+function openDispatchConfirm(message, onConfirm, invoker) {
+  dispatchConfirmInvoker = invoker || document.activeElement;
+  dispatchConfirmAction = onConfirm;
+  const textEl = document.getElementById("dispatch-confirm-text");
+  if (textEl) textEl.textContent = message;
+  dispatchConfirmModal.classList.add("open");
+  const okBtn = document.getElementById("dispatch-confirm-ok");
+  if (okBtn) okBtn.focus();
+}
+
+function closeDispatchConfirm() {
+  if (!dispatchConfirmModal.classList.contains("open")) return;
+  dispatchConfirmModal.classList.remove("open");
+  dispatchConfirmAction = null;
+  const focus = document.activeElement;
+  const dropped = !focus || focus === document.body || dispatchConfirmModal.contains(focus);
+  if (dispatchConfirmInvoker && dispatchConfirmInvoker.focus && dropped) dispatchConfirmInvoker.focus();
+}
+
+function trapModalTab(modal, e) {
+  const focusables = modalFocusables(modal);
   if (!focusables.length) return;
   const first = focusables[0];
   const last = focusables[focusables.length - 1];
-  const inside = dispatchModal.contains(document.activeElement);
+  const inside = modal.contains(document.activeElement);
   if (e.shiftKey && (!inside || document.activeElement === first)) {
     e.preventDefault();
     last.focus();
@@ -4474,12 +4627,36 @@ function wireEvents() {
       openDispatchEnqueue(newRunBtn);
       return;
     }
-    if (e.target.closest(".dispatch-enqueue-close")) {
+    const reloadDispatchBtn = e.target.closest("#btn-dispatch-reload");
+    if (reloadDispatchBtn) {
+      reloadDispatchQueues();
+      return;
+    }
+    const addWorkflowBtn = e.target.closest("#btn-dispatch-add");
+    if (addWorkflowBtn) {
+      openDispatchAdd(addWorkflowBtn);
+      return;
+    }
+    if (e.target.closest(".dispatch-enqueue-close") || e.target === dispatchModal) {
       closeDispatchEnqueue();
       return;
     }
-    if (e.target === dispatchModal) {
-      closeDispatchEnqueue();
+    if (e.target.closest(".dispatch-add-close") || e.target === dispatchAddModal) {
+      closeDispatchAdd();
+      return;
+    }
+    if (
+      e.target.closest(".dispatch-confirm-close") ||
+      e.target.closest("#dispatch-confirm-cancel") ||
+      e.target === dispatchConfirmModal
+    ) {
+      closeDispatchConfirm();
+      return;
+    }
+    if (e.target.closest("#dispatch-confirm-ok")) {
+      const fn = dispatchConfirmAction;
+      closeDispatchConfirm();
+      if (fn) fn();
       return;
     }
   });
@@ -4501,6 +4678,8 @@ function wireEvents() {
     if (e.key === "Escape") {
       closePalette();
       closeDispatchEnqueue();
+      closeDispatchAdd();
+      closeDispatchConfirm();
       return;
     }
     // modal focus trap: the palette's only focusable element is its input
@@ -4510,7 +4689,15 @@ function wireEvents() {
       return;
     }
     if (dispatchModal.classList.contains("open") && e.key === "Tab") {
-      trapDispatchModalTab(e);
+      trapModalTab(dispatchModal, e);
+      return;
+    }
+    if (dispatchAddModal.classList.contains("open") && e.key === "Tab") {
+      trapModalTab(dispatchAddModal, e);
+      return;
+    }
+    if (dispatchConfirmModal.classList.contains("open") && e.key === "Tab") {
+      trapModalTab(dispatchConfirmModal, e);
       return;
     }
     if (pal.classList.contains("open") && e.key === "Enter") {

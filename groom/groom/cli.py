@@ -1107,52 +1107,9 @@ def _main(argv: list[str] | None) -> None:
         "--json", action="store_true", dest="as_json", help="Machine-readable."
     )
 
-    dispatch_parser = subparsers.add_parser(
-        "dispatch",
-        help="One queue per installed workflow: enqueue a run, watch it, cancel or stop it. "
-        "Only the queue's concurrency is configured ([groom.dispatch.NAME]). "
-        "Asks the running `groom serve` over HTTP.",
-    )
-    dispatch_verbs = dispatch_parser.add_subparsers(dest="verb", required=True)
+    from groom import dispatch_cli
 
-    dp_queues = dispatch_verbs.add_parser(
-        "queues", help="List every installed workflow, its concurrency, and occupancy."
-    )
-    dp_queues.add_argument(
-        "--json", action="store_true", dest="as_json", help="Machine-readable."
-    )
-
-    dp_enqueue = dispatch_verbs.add_parser(
-        "enqueue", help="Enqueue one run of an installed workflow."
-    )
-    dp_enqueue.add_argument("queue", help="The workflow's name.")
-    dp_enqueue.add_argument(
-        "--params", default="{}", help="JSON object passed to the workflow (default: {})."
-    )
-    dp_enqueue.add_argument(
-        "--dir", default="", help="Directory the run starts in (default: the current one)."
-    )
-    dp_enqueue.add_argument(
-        "--json", action="store_true", dest="as_json", help="Machine-readable."
-    )
-
-    dp_items = dispatch_verbs.add_parser("items", help="List a queue's items, newest first.")
-    dp_items.add_argument("queue", help="The queue's configured name.")
-    dp_items.add_argument(
-        "--json", action="store_true", dest="as_json", help="Machine-readable."
-    )
-
-    dp_cancel = dispatch_verbs.add_parser(
-        "cancel", help="Drop a still-pending item before it ever spawns."
-    )
-    dp_cancel.add_argument("queue", help="The queue's configured name.")
-    dp_cancel.add_argument("item", help="The item id, from `enqueue` or `items`.")
-
-    dp_stop = dispatch_verbs.add_parser(
-        "stop", help="Send a running item Ctrl-C; its run records the interruption."
-    )
-    dp_stop.add_argument("queue", help="The queue's configured name.")
-    dp_stop.add_argument("item", help="The item id, from `enqueue` or `items`.")
+    dispatch_cli.register_subparser(subparsers)
 
     args = parser.parse_args(argv)
     if args.command == "serve":
@@ -1260,10 +1217,14 @@ def _main(argv: list[str] | None) -> None:
 
         if args.verb == "queues":
             dispatch_cli.queues(as_json=args.as_json)
+        elif args.verb == "reload":
+            dispatch_cli.reload_queues(as_json=args.as_json)
+        elif args.verb == "add":
+            dispatch_cli.add(path=args.path, as_json=args.as_json)
+        elif args.verb == "remove":
+            dispatch_cli.remove(workflow=args.workflow)
         elif args.verb == "enqueue":
-            dispatch_cli.enqueue(
-                queue=args.queue, params=args.params, launch_dir=args.dir, as_json=args.as_json
-            )
+            dispatch_cli.enqueue(queue=args.queue, extra=args.extra)
         elif args.verb == "items":
             dispatch_cli.items(queue=args.queue, as_json=args.as_json)
         elif args.verb == "cancel":

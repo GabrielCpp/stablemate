@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS dispatch_items (
     exit_code     INTEGER,
     enqueued_at   REAL NOT NULL DEFAULT 0,
     started_at    REAL,
-    ended_at      REAL
+    ended_at      REAL,
+    stop_requested INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS dispatch_queue_status ON dispatch_items(queue, status);
 CREATE INDEX IF NOT EXISTS dispatch_recent ON dispatch_items(enqueued_at DESC);
@@ -33,6 +34,7 @@ CREATE INDEX IF NOT EXISTS dispatch_recent ON dispatch_items(enqueued_at DESC);
 _DISPATCH_ADDED = (
     ("flow", "TEXT NOT NULL DEFAULT ''"),
     ("launch_dir", "TEXT NOT NULL DEFAULT ''"),
+    ("stop_requested", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 register_table("dispatch_items", _DISPATCH_DDL, _DISPATCH_ADDED)
@@ -128,6 +130,17 @@ def dispatch_finish(
                 DISPATCH_PENDING,
                 DISPATCH_RUNNING,
             ),
+        )
+        return cursor.rowcount > 0
+
+
+@resilient
+def dispatch_mark_stop_requested(item_id: str) -> bool:
+    """Record that the operator requested a stop on a currently `running` item."""
+    with STORE.writing() as conn:
+        cursor = conn.execute(
+            "UPDATE dispatch_items SET stop_requested = 1 WHERE item_id = ? AND status = ?",
+            (item_id, DISPATCH_RUNNING),
         )
         return cursor.rowcount > 0
 

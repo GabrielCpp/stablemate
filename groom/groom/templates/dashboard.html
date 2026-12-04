@@ -82,16 +82,16 @@
         <div id="attend-detail"><div class="detail-empty">Select an attendance to read what the agent did.</div></div>
       </div>
 
-      <!-- 3) DISPATCH: config-declared work queues. Occupancy per queue at the
-           top, its items (newest first) below — an item's row carries its own
-           cancel/stop button, live-updated the same way the runs list is.
-           Clicking an item opens its params/pid on the right, the same
-           list+detail split the attendant pane uses. -->
+      <!-- 3) DISPATCH: one queue per discovered or registered workflow. -->
       <div id="dispatch-pane" class="pane">
         <div id="dispatch-list-panel">
           <div class="pane-head">
-            <span>Dispatch — config-declared work queues</span>
-            <button type="button" class="btn" id="btn-dispatch-new" disabled>New run</button>
+            <span>Dispatch</span>
+            <div class="dispatch-head-actions">
+              <button type="button" class="btn" id="btn-dispatch-reload">Reload</button>
+              <button type="button" class="btn" id="btn-dispatch-add">Add workflow</button>
+              <button type="button" class="btn" id="btn-dispatch-new" disabled>New run</button>
+            </div>
           </div>
           <div id="dispatch-queues" role="log" aria-live="polite" aria-label="Dispatch queues"></div>
           <div id="dispatch-items" role="log" aria-live="polite" aria-label="Dispatch items"></div>
@@ -133,6 +133,43 @@
         <button type="button" class="dispatch-enqueue-close" aria-label="Close">✕</button>
       </div>
       <div id="dispatch-enqueue"></div>
+    </div>
+  </div>
+
+  <!-- dispatch "add workflow" dialog: register an external workflow executable by path -->
+  <div id="dispatch-add-modal" role="dialog" aria-modal="true" aria-label="Add external workflow">
+    <div class="dispatch-enqueue-box">
+      <div class="dispatch-enqueue-head">
+        <span>Add workflow</span>
+        <button type="button" class="dispatch-add-close" aria-label="Close">✕</button>
+      </div>
+      <form class="dispatch-enqueue" id="dispatch-add-form">
+        <div class="dispatch-field">
+          <label class="dispatch-field-label" for="dispatch-add-path">Workflow executable *</label>
+          <input type="text" id="dispatch-add-path" name="path" placeholder="/path/to/my-workflow" aria-required="true" />
+          <div class="dispatch-field-error" id="dispatch-add-error" role="alert"></div>
+        </div>
+        <div class="dispatch-enqueue-actions">
+          <button type="submit" class="btn">Add</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- dispatch confirmation dialog for Cancel, Stop, and Remove -->
+  <div id="dispatch-confirm-modal" role="dialog" aria-modal="true" aria-label="Confirm dispatch action">
+    <div class="dispatch-enqueue-box">
+      <div class="dispatch-enqueue-head">
+        <span>Confirm</span>
+        <button type="button" class="dispatch-confirm-close" aria-label="Close">✕</button>
+      </div>
+      <div class="dispatch-enqueue">
+        <div id="dispatch-confirm-text"></div>
+        <div class="dispatch-enqueue-actions">
+          <button type="button" class="btn" id="dispatch-confirm-cancel">Cancel</button>
+          <button type="button" class="btn" id="dispatch-confirm-ok">Confirm</button>
+        </div>
+      </div>
     </div>
   </div>
 

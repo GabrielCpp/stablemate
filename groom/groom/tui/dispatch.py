@@ -36,6 +36,7 @@ class Field:
     select: bool
     required: bool
     default: str
+    default_bool: bool
     options: tuple[str, ...]
 
 
@@ -97,13 +98,15 @@ def fields(params: list[Frame]) -> list[Field]:
         if not isinstance(entry, dict) or not entry.get("name"):
             continue
         options = entry.get("choices")
+        raw_default = entry.get("default")
         result.append(Field(
             name=str(entry["name"]),
             label=clean(entry.get("label") or entry["name"]),
             kind=str(entry.get("type") or "string"),
             select=entry.get("type") == "select",
             required=bool(entry.get("required")),
-            default=clean(entry.get("default")),
+            default=clean(raw_default),
+            default_bool=raw_default is True,
             options=tuple(clean(option) for option in options) if isinstance(options, list) else (),
         ))
     return result
@@ -139,6 +142,11 @@ def coerce(form: list[Field], values: dict[str, str | bool]) -> tuple[dict[str, 
                 params[field.name] = int(text)
             except ValueError:
                 return params, f"{field.label} must be a whole number."
+        elif field.kind == "number":
+            try:
+                params[field.name] = float(text)
+            except ValueError:
+                return params, f"{field.label} must be a number."
         elif field.kind == "list":
             params[field.name] = [part.strip() for part in text.split(",") if part.strip()]
         elif field.kind == "json":

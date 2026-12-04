@@ -232,3 +232,44 @@ def test_hostile_queue_command_item_and_params_reach_the_widgets_without_control
             assert dp.toasts(app) == ["groom did not answer the stop: HTTP 500: eviltext"]
 
     dp.run(scenario)
+
+
+def test_x_is_enabled_on_a_dead_item_whose_ledger_status_is_still_running():
+    async def scenario() -> None:
+        link = await stocked()
+        for row in link.get_replies[dp.items_path("plans")]["items"]:
+            if row["item_id"] == "p-run":
+                row["state"] = "dead"
+                row["status"] = "running"
+        link.post_replies[dp.item_path("plans", "p-run") + "/stop"] = {"ok": True}
+        async with dp.booted(link) as (app, pilot):
+            screen = await open_on(app, pilot, link, "p-run")
+            assert screen.check_action("stop_item", ()) is True
+            await pilot.press("x")
+            await support.until(lambda: isinstance(app.screen, Confirm))
+            await pilot.press("y")
+            await support.until(lambda: link.post_log)
+            assert link.post_log == [(dp.item_path("plans", "p-run") + "/stop", None)]
+
+    dp.run(scenario)
+
+
+def test_r_reloads_and_u_removes_a_registered_workflow():
+    async def scenario() -> None:
+        link = await stocked()
+        for row in link.get_replies[dp.QUEUES]["queues"]:
+            if row["name"] == "plans":
+                row["registered"] = True
+        link.post_replies[f"{dp.BASE}/reload"] = {"ok": True, "queues": link.get_replies[dp.QUEUES]["queues"]}
+        link.delete_replies[f"{dp.BASE}/workflows/plans"] = {"ok": True}
+        async with dp.booted(link) as (app, pilot):
+            screen = await dp.open_dispatch(app, pilot, link)
+            assert screen.check_action("remove_workflow", ()) is True
+            await pilot.press("r")
+            await support.until(lambda: (f"{dp.BASE}/reload", None) in link.post_log)
+            await pilot.press("u")
+            await support.until(lambda: isinstance(app.screen, Confirm))
+            await pilot.press("y")
+            await support.until(lambda: f"{dp.BASE}/workflows/plans" in link.deletes)
+
+    dp.run(scenario)

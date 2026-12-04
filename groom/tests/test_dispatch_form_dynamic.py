@@ -25,9 +25,10 @@ def _coder_installed():
         cat.param("story"),
         cat.param("rounds", "integer", default=3),
         cat.param("dry_run", "boolean"),
+        cat.param("worktree", "boolean", default=True),
         cat.param("repos", "list"),
         cat.param("extra", "json"),
-        cat.param("cli", "select", choices=["fast", "slow"], default="fast"),
+        cat.param("cli", "select", choices=["slow", "fast"], default="fast"),
         command="true",
     )
     with patch("groom.catalog.load", lambda: {"coder": coder}), patch("groom.dispatch.drain_all", lambda: None):
@@ -61,6 +62,7 @@ def test_coder_form_shows_epic_story_and_a_run_in_field():
             expect(dialog.get_by_role("textbox", name="story", exact=True)).to_be_visible()
             expect(dialog.get_by_role("spinbutton", name="rounds")).to_have_value("3")
             expect(dialog.get_by_role("checkbox", name="dry_run")).not_to_be_checked()
+            expect(dialog.get_by_role("checkbox", name="worktree")).to_be_checked()
             expect(dialog.get_by_role("textbox", name="repos")).to_be_visible()
             expect(dialog.get_by_role("textbox", name="extra")).to_be_visible()
             expect(dialog.get_by_role("combobox", name="cli")).to_have_value("fast")
@@ -97,6 +99,54 @@ def test_refusal_names_the_param_under_its_field():
             epic.fill("EPIC-1")
             dialog.get_by_role("textbox", name="Run in *").fill("/no/such/dir")
             dialog.get_by_role("button", name="Enqueue").click()
-            expect(dialog.locator("#dispatch-field-launch_dir-error")).to_contain_text("not a directory")
+            expect(dialog.locator("#dispatch-field-__launch_dir-error")).to_contain_text("not a directory")
+        finally:
+            page.close()
+
+
+def test_launch_dir_param_does_not_collide_with_run_in_and_cancel_uses_confirm_dialog():
+    from playwright.sync_api import expect
+
+    from groom import dispatch_ledger
+
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    research = cat.entry(
+        "research",
+        cat.param("launch_dir", default="/param/dir"),
+        cat.param("worktree", "boolean", default=True),
+        command="true",
+    )
+    with (
+        patch.dict(os.environ, _configured(live)),
+        patch("groom.catalog.load", lambda: {"research": research}),
+        patch("groom.dispatch._drain", lambda _wf: None),
+    ):
+        page = _open(live)
+        try:
+            page.click('.act-btn[data-mode="dispatch"]')
+            page.get_by_role("button", name=re.compile("research")).click()
+            page.get_by_role("button", name="New run", exact=True).click()
+            dialog = page.get_by_role("dialog", name="New dispatch run")
+            param_field = dialog.get_by_role("textbox", name="launch_dir", exact=True)
+            run_in = dialog.get_by_role("textbox", name="Run in *")
+            expect(param_field).to_have_value("/param/dir")
+            param_field.fill("/target/work")
+            run_in.fill(live.tmp.name)
+            dialog.get_by_role("button", name="Enqueue").click()
+            expect(dialog).to_be_hidden()
+
+            rows = dispatch_ledger.dispatch_list("research")
+            assert rows
+            assert rows[0]["launch_dir"] == live.tmp.name
+            assert rows[0]["params"]["launch_dir"] == "/target/work"
+
+            cancel_btn = page.get_by_role("button", name="Cancel", exact=True).first
+            expect(cancel_btn).to_be_visible()
+            cancel_btn.click()
+            confirm = page.get_by_role("dialog", name="Confirm dispatch action")
+            expect(confirm).to_be_visible()
+            confirm.get_by_role("button", name="Confirm").click()
+            expect(confirm).to_be_hidden()
         finally:
             page.close()

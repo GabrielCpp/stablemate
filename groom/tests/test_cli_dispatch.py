@@ -62,48 +62,99 @@ def serve(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Serve]:
 
 ITEM = {"item_id": "abc123", "run_id": "abc123", "queue": "coder", "status": "running"}
 
+CODER_QUEUE = {
+    "name": "coder",
+    "command": "workhorse-coder",
+    "flow": "default",
+    "concurrency": 1,
+    "running": 0,
+    "pending": 0,
+    "registered": False,
+    "params": [
+        {"name": "mode", "type": "select", "required": False, "default": "all", "choices": ["all", "epic", "story"]},
+        {"name": "epic", "type": "string", "required": False, "default": "", "choices": None},
+        {"name": "worktree", "type": "boolean", "required": False, "default": True, "choices": None},
+    ],
+}
+
 
 def test_enqueue_json_prints_item_and_run_id(serve: _Serve, capsys: pytest.CaptureFixture[str], tmp_path: Path):
+    serve.replies[("GET", "/api/dispatch/queues")] = (200, {"queues": [CODER_QUEUE]})
     serve.replies[("POST", "/api/dispatch/coder/items")] = (201, {"ok": True, "item": ITEM, "run_id": "abc123"})
 
-    cli.main(["dispatch", "enqueue", "coder", "--params", '{"epic": "E1"}', "--dir", str(tmp_path), "--json"])
+    cli.main(["dispatch", "enqueue", "coder", "--mode", "epic", "--epic", "E1", "--no-worktree", "--dir", str(tmp_path), "--json"])
 
     assert json.loads(capsys.readouterr().out) == {"item_id": "abc123", "run_id": "abc123", "workflow": "coder"}
-    assert serve.calls == [
-        ("POST", "/api/dispatch/coder/items", {"params": {"epic": "E1"}, "launch_dir": str(tmp_path)})
-    ]
+    assert serve.calls[-1] == (
+        "POST",
+        "/api/dispatch/coder/items",
+        {"params": {"mode": "epic", "epic": "E1", "worktree": False}, "launch_dir": str(tmp_path)},
+    )
 
 
 def test_enqueue_prints_the_item_and_its_run_for_a_person(serve: _Serve, capsys: pytest.CaptureFixture[str]):
+    serve.replies[("GET", "/api/dispatch/queues")] = (200, {"queues": [CODER_QUEUE]})
     serve.replies[("POST", "/api/dispatch/coder/items")] = (201, {"ok": True, "item": ITEM, "run_id": "abc123"})
 
-    cli.main(["dispatch", "enqueue", "coder", "--params", "{}"])
+    cli.main(["dispatch", "enqueue", "coder"])
 
     assert capsys.readouterr().out.strip() == "enqueued abc123 onto coder, run abc123"
 
 
-def test_enqueue_refusal_names_the_param_and_exits_1(serve: _Serve, capsys: pytest.CaptureFixture[str]):
-    serve.replies[("POST", "/api/dispatch/coder/items")] = (
-        422,
-        {"ok": False, "error": "unknown param: colour", "unknown": ["colour"], "missing": []},
-    )
+def test_enqueue_refuses_unknown_flag_and_invalid_choice(serve: _Serve, capsys: pytest.CaptureFixture[str]):
+    serve.replies[("GET", "/api/dispatch/queues")] = (200, {"queues": [CODER_QUEUE]})
 
     with pytest.raises(SystemExit) as refused:
-        cli.main(["dispatch", "enqueue", "coder", "--params", '{"colour": "x"}'])
+        cli.main(["dispatch", "enqueue", "coder", "--colour", "x"])
+    assert refused.value.code == 2
 
-    assert refused.value.code == 1
-    assert "unknown param: colour" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as bad_choice:
+        cli.main(["dispatch", "enqueue", "coder", "--mode", "bogus"])
+    assert bad_choice.value.code == 2
+    assert "all, epic, story" in capsys.readouterr().err
 
 
 def test_enqueue_sends_cwd_as_launch_dir(
     serve: _Serve, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
+    serve.replies[("GET", "/api/dispatch/queues")] = (200, {"queues": [CODER_QUEUE]})
     serve.replies[("POST", "/api/dispatch/coder/items")] = (201, {"ok": True, "item": ITEM, "run_id": "abc123"})
     monkeypatch.chdir(tmp_path)
 
-    cli.main(["dispatch", "enqueue", "coder", "--params", "{}"])
+    cli.main(["dispatch", "enqueue", "coder"])
 
-    assert serve.calls[0][2] == {"params": {}, "launch_dir": os.getcwd()}
+    assert serve.calls[-1][2] == {"params": {}, "launch_dir": os.getcwd()}
+
+
+def test_add_remove_and_reload_dispatch_workflows(serve: _Serve, capsys: pytest.CaptureFixture[str]):
+    serve.replies[("POST", "/api/dispatch/workflows")] = (
+        201,
+        {"ok": True, "workflow": "ext", "path": "/opt/ext", "command": "/opt/ext", "flow": "default"},
+    )
+    serve.replies[("DELETE", "/api/dispatch/workflows/ext")] = (200, {"ok": True, "workflow": "ext"})
+    serve.replies[("POST", "/api/dispatch/reload")] = (200, {"ok": True, "queues": [CODER_QUEUE]})
+
+    cli.main(["dispatch", "add", "/opt/ext"])
+    cli.main(["dispatch", "remove", "ext"])
+    cli.main(["dispatch", "reload"])
+
+    out = capsys.readouterr().out
+    assert "added ext (/opt/ext)" in out
+    assert "removed ext" in out
+    assert "coder" in out
+
+
+def test_cancel_and_stop_exit_1_when_item_is_in_wrong_state(serve: _Serve, capsys: pytest.CaptureFixture[str]):
+    serve.replies[("DELETE", "/api/dispatch/coder/items/abc123")] = (200, {"ok": False})
+    serve.replies[("POST", "/api/dispatch/coder/items/abc123/stop")] = (201, {"ok": False})
+
+    with pytest.raises(SystemExit) as c_exit:
+        cli.main(["dispatch", "cancel", "coder", "abc123"])
+    assert c_exit.value.code == 1
+
+    with pytest.raises(SystemExit) as s_exit:
+        cli.main(["dispatch", "stop", "coder", "abc123"])
+    assert s_exit.value.code == 1
 
 
 def test_items_shows_each_items_state(serve: _Serve, capsys: pytest.CaptureFixture[str]):
@@ -150,10 +201,13 @@ def test_an_unknown_item_is_refused_by_name_and_exits_1(serve: _Serve, capsys: p
     "argv",
     [
         ["dispatch", "queues"],
-        ["dispatch", "enqueue", "coder", "--params", "{}"],
+        ["dispatch", "enqueue", "coder"],
         ["dispatch", "items", "coder"],
         ["dispatch", "cancel", "coder", "abc123"],
         ["dispatch", "stop", "coder", "abc123"],
+        ["dispatch", "add", "/opt/ext"],
+        ["dispatch", "remove", "ext"],
+        ["dispatch", "reload"],
     ],
 )
 def test_dispatch_verbs_say_serve_is_down_and_change_nothing(

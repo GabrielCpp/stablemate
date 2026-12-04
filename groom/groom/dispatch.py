@@ -1,4 +1,4 @@
-"""groom's dispatch queues: one per installed workflow, each started at its own concurrency and read from the workflow's own catalog entry."""
+"""groom's dispatch queues: one per discovered or registered workflow, started with typed CLI flags."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from workhorse.catalog import CatalogEntry
+from workhorse.catalog import CatalogEntry, ParamValidationError, encode_param_flags, validate_params
 from workhorse.config_run import AgentResilience
 from workhorse.runner.process import ProcessSupervisor
 
@@ -27,7 +27,7 @@ INTERRUPTED_EXIT = 130
 
 
 class UnknownWorkflow(Exception):
-    """Enqueued against a workflow that is not installed."""
+    """Enqueued against a workflow that is not discovered or registered."""
 
     def __init__(self, name: str) -> None:
         super().__init__(f"no such workflow: {name}")
@@ -44,17 +44,26 @@ class UnknownItem(Exception):
 
 
 class InvalidParams(Exception):
-    """Params the workflow does not declare, or required ones the call left out."""
+    """Params the workflow does not declare, required ones left out, or values failing type/choice checks."""
 
-    def __init__(self, unknown: list[str], missing: list[str]) -> None:
-        reasons = []
-        if unknown:
-            reasons.append("unknown param: " + ", ".join(unknown))
-        if missing:
-            reasons.append("missing param: " + ", ".join(missing))
+    def __init__(
+        self,
+        unknown: list[str] | None = None,
+        missing: list[str] | None = None,
+        invalid: dict[str, str] | None = None,
+    ) -> None:
+        self.unknown = list(unknown or [])
+        self.missing = list(missing or [])
+        self.invalid = dict(invalid or {})
+        reasons: list[str] = []
+        if self.unknown:
+            reasons.append("unknown param: " + ", ".join(self.unknown))
+        if self.missing:
+            reasons.append("missing param: " + ", ".join(self.missing))
+        if self.invalid:
+            parts = [f"{name} ({why})" for name, why in sorted(self.invalid.items())]
+            reasons.append("invalid param: " + ", ".join(parts))
         super().__init__("; ".join(reasons))
-        self.unknown = unknown
-        self.missing = missing
 
 
 class InvalidLaunchDir(Exception):
@@ -63,6 +72,10 @@ class InvalidLaunchDir(Exception):
     def __init__(self, launch_dir: str) -> None:
         super().__init__(f"launch_dir is not a directory: {launch_dir}")
         self.launch_dir = launch_dir
+
+
+class InvalidWorkflowPath(Exception):
+    """A workflow executable path that does not exist, is not executable, or fails `catalog`."""
 
 
 _OWNED: set[str] = set()
@@ -82,7 +95,7 @@ def reset() -> None:
 
 
 def queues() -> dict[str, CatalogEntry]:
-    """Every installed workflow, keyed by name."""
+    """Every available workflow, keyed by name."""
     return catalog.load()
 
 
@@ -117,15 +130,20 @@ def _consume_exit_receipt(item_id: str) -> tuple[int | None, float | None]:
 
 
 def _launch(
-    item_id: str, command: str, flow: str, launch_dir: str, params: dict[str, Any]
+    item_id: str,
+    command: str,
+    flow: str,
+    launch_dir: str,
+    params: dict[str, Any],
 ) -> subprocess.Popen[str]:
-    """Spawn ``<command> run [<flow>] --params <json> --run-id <item_id>`` in ``launch_dir``, inside a co-grouped receipt wrapper so its exit code survives a groom restart."""
+    """Spawn ``<command> run [<flow>] <typed-flags> --run-id <item_id>`` in ``launch_dir``, inside a co-grouped receipt wrapper so its exit code survives a groom restart."""
     receipt = _exit_receipt_path(item_id)
     receipt.unlink(missing_ok=True)
     argv = [sys.executable, "-m", "groom.dispatch_runner", str(receipt), command, "run"]
     if flow and flow != "default":
         argv.append(flow)
-    argv.extend(["--params", json.dumps(params), "--run-id", item_id])
+    argv.extend(encode_param_flags((), params))
+    argv.extend(["--run-id", item_id])
     supervisor = ProcessSupervisor()
     return supervisor.spawn(
         argv,
@@ -201,23 +219,15 @@ def _own_orphan(item_id: str, queue: str, pid: int, stop_event: threading.Event)
     threading.Thread(target=_watch, name=f"dispatch-orphan-{item_id}", daemon=True).start()
 
 
-def _present(value: Any) -> bool:
-    return value is not None and not (isinstance(value, str) and not value.strip())
-
-
 def enqueue(workflow: str, params: dict[str, Any] | None, launch_dir: str) -> dict[str, Any]:
     """Record a new item as `pending`, start it when its workflow has room, and return the row with its run id."""
     entry = queues().get(workflow)
     if entry is None:
         raise UnknownWorkflow(workflow)
-    given = params or {}
-    declared = {param.name: param for param in entry.params}
-    unknown = sorted(name for name in given if name not in declared)
-    missing = sorted(
-        name for name, param in declared.items() if param.required and not _present(given.get(name))
-    )
-    if unknown or missing:
-        raise InvalidParams(unknown, missing)
+    try:
+        validated = validate_params(entry.params, params or {}, apply_defaults=True)
+    except ParamValidationError as refused:
+        raise InvalidParams(refused.unknown, refused.missing, refused.invalid) from None
     if not launch_dir or not Path(launch_dir).is_dir():
         raise InvalidLaunchDir(launch_dir)
     item_id = uuid.uuid4().hex[:12]
@@ -227,7 +237,7 @@ def enqueue(workflow: str, params: dict[str, Any] | None, launch_dir: str) -> di
         command=entry.command,
         flow=entry.flow,
         launch_dir=launch_dir,
-        params=given,
+        params=validated,
     )
     live.bump_threadsafe("dispatch")
     _drain(workflow)
@@ -287,12 +297,39 @@ def cancel_pending(item_id: str, workflow: str) -> bool:
 
 
 def stop(item_id: str, workflow: str) -> bool:
-    """Send a running item's process group the signal Ctrl-C sends, and leave its row to the thread that owns it."""
+    """Record the stop request, send the running item's process group Ctrl-C, and leave its row to its watcher."""
     row = _item_of(item_id, workflow)
     if row.get("status") != dispatch_ledger.DISPATCH_RUNNING:
         return False
+    dispatch_ledger.dispatch_mark_stop_requested(item_id)
     procs.interrupt_group(row.get("pid"))
     return True
+
+
+def add_workflow(raw_path: str) -> dict[str, Any]:
+    """Validate an external workflow executable, persist it in `[groom] workflows`, and refresh the catalog."""
+    try:
+        added = catalog.register_workflow(raw_path)
+    except ValueError as exc:
+        raise InvalidWorkflowPath(str(exc)) from None
+    live.bump_threadsafe("dispatch")
+    return added
+
+
+def remove_workflow(workflow: str) -> bool:
+    """Remove a manually registered workflow from `[groom] workflows` and refresh the catalog."""
+    removed = catalog.unregister_workflow(workflow)
+    if removed:
+        live.bump_threadsafe("dispatch")
+    return removed
+
+
+def reload_queues() -> list[dict[str, Any]]:
+    """Invalidate the catalog cache, drain pending queues with current config, and return fresh queue status."""
+    catalog.reset()
+    drain_all()
+    live.bump_threadsafe("dispatch")
+    return queue_status()
 
 
 def recover_orphans() -> int:
@@ -320,9 +357,12 @@ def recover_orphans() -> int:
 
 
 def item_state(row: dict[str, Any]) -> str:
-    """What an item shows: pending until it starts, then its run's own state, else what its process says."""
+    """What an item shows: pending until start, interrupted if stopped and exited non-zero, else its run's state or process exit."""
     if row.get("status") == dispatch_ledger.DISPATCH_PENDING:
         return "pending"
+    ended_in_ledger = row.get("status") in (dispatch_ledger.DISPATCH_DONE, dispatch_ledger.DISPATCH_FAILED)
+    if ended_in_ledger and row.get("stop_requested") and row.get("exit_code") != 0:
+        return status.label_of(status.RunStatus.INTERRUPTED)
     telemetry = state.RUNS.get(str(row.get("item_id") or ""))
     if telemetry is not None:
         return status.label_of(status.of_run(telemetry, time.time(), telemetry.wait_kind))
@@ -340,18 +380,19 @@ def items(workflow: str, limit: int = 200) -> list[dict[str, Any]]:
 
 
 def queue_status() -> list[dict[str, Any]]:
-    """Every installed workflow with its concurrency, occupancy and params — the whole answer to `GET /api/dispatch/queues`."""
-    result = []
-    for name, entry in sorted(queues().items()):
-        result.append(
-            {
-                "name": name,
-                "command": entry.command,
-                "flow": entry.flow,
-                "concurrency": resolve_dispatch_concurrency(name),
-                "running": len(dispatch_ledger.dispatch_running_for_queue(name)),
-                "pending": len(dispatch_ledger.dispatch_pending_for_queue(name)),
-                "params": [param.model_dump(mode="json") for param in entry.params],
-            }
-        )
-    return result
+    """Every available workflow with its concurrency, occupancy, params, and registration status."""
+    entries = sorted(queues().items())
+    registered = catalog.registered_names()
+    return [
+        {
+            "name": name,
+            "command": entry.command,
+            "flow": entry.flow,
+            "concurrency": resolve_dispatch_concurrency(name),
+            "running": len(dispatch_ledger.dispatch_running_for_queue(name)),
+            "pending": len(dispatch_ledger.dispatch_pending_for_queue(name)),
+            "registered": name in registered,
+            "params": [param.model_dump(mode="json") for param in entry.params],
+        }
+        for name, entry in entries
+    ]

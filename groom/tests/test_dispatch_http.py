@@ -97,6 +97,7 @@ def test_the_enqueue_route_refuses_by_name_and_answers_with_the_run_id(
         assert refused.json()["error"] == "unknown param: colour"
         assert refused.json()["unknown"] == ["colour"]
         assert refused.json()["missing"] == []
+        assert refused.json()["invalid"] == {}
 
         accepted = client.post(
             "/api/dispatch/q/items", json={"params": {"plan": "p"}, "launch_dir": str(tmp_path)}
@@ -115,3 +116,98 @@ def test_the_enqueue_route_refuses_by_name_and_answers_with_the_run_id(
     finally:
         client.__exit__(None, None, None)
         holder.done.set()
+
+
+def test_enqueue_route_reports_invalid_typed_params(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching()
+    cat.install(
+        monkeypatch,
+        cat.entry(
+            "q",
+            cat.param("mode", "select", choices=["all", "epic", "story"], default="all"),
+            cat.param("worktree", "boolean", default=True),
+        ),
+    )
+    _reset_fleet()
+    client = _client()
+    try:
+        refused = client.post(
+            "/api/dispatch/q/items",
+            json={"params": {"mode": "bad", "worktree": "nope"}, "launch_dir": str(tmp_path)},
+        )
+        assert refused.status_code == 422
+        body = refused.json()
+        assert body["ok"] is False
+        assert "mode" in body["invalid"]
+        assert "worktree" in body["invalid"]
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_external_workflow_register_reload_remove_and_config_error_over_http(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    import stat
+    import sys
+
+    from groom import catalog, store
+
+    db = tmp_path / "groom.db"
+    cfg = tmp_path / "config.toml"
+    cfg.write_text("", encoding="utf-8")
+    script = tmp_path / "custom-tool"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "if sys.argv[1:] == ['catalog']:\n"
+        "    print(json.dumps({'workflow': 'custom', 'command': 'custom-tool', 'flow': 'default', "
+        "'params': [{'name': 'mode', 'type': 'select', 'required': False, 'default': 'a', 'choices': ['a', 'b']}] }))\n",
+        encoding="utf-8",
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+
+    monkeypatch.setenv("GROOM_DB", str(db))
+    monkeypatch.setenv("STABLEMATE_CONFIG", str(cfg))
+    monkeypatch.setenv("PATH", "")
+    store.reset()
+    dispatch.reset()
+    catalog.reset()
+    _reset_fleet()
+    client = _client()
+    try:
+        bad = client.post("/api/dispatch/workflows", json={"path": str(tmp_path / "missing")})
+        assert bad.status_code == 422
+        assert bad.json()["ok"] is False
+
+        added = client.post("/api/dispatch/workflows", json={"path": str(script)})
+        assert added.status_code == 201
+        assert added.json()["workflow"] == "custom"
+
+        listed = client.get("/api/dispatch/queues").json()
+        assert not listed.get("config_error")
+        rows = {row["name"]: row for row in listed["queues"]}
+        assert rows["custom"]["registered"] is True
+        assert rows["custom"]["command"] == str(script.resolve())
+
+        reloaded = client.post("/api/dispatch/reload")
+        assert reloaded.status_code == 201
+        assert reloaded.json()["ok"] is True
+
+        removed = client.delete("/api/dispatch/workflows/custom")
+        assert removed.status_code == 200
+        assert removed.json()["ok"] is True
+
+        missing = client.delete("/api/dispatch/workflows/custom")
+        assert missing.status_code == 404
+
+        cfg.write_text("[groom\nbroken = [", encoding="utf-8")
+        errored = client.get("/api/dispatch/queues")
+        assert errored.status_code == 200
+        assert errored.json()["config_error"]
+    finally:
+        client.__exit__(None, None, None)
+        dispatch.reset()
+        catalog.reset()
+        store.reset()

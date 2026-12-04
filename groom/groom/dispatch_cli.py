@@ -1,12 +1,17 @@
-"""The `groom dispatch` verbs: one HTTP round trip each to the running `groom serve`."""
+"""The `groom dispatch` verbs: HTTP round trips to the running `groom serve` with dynamic typed workflow flags."""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
 import urllib.error
 import urllib.request
 from typing import Any
+
+from workhorse.catalog import CatalogParam, add_param_arguments, extract_param_values
+
+_RESERVED_ENQUEUE_DESTS = frozenset({"dir", "as_json"})
 
 
 def _request(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
@@ -40,9 +45,9 @@ def _refused(result: dict[str, Any], fallback: str) -> SystemExit:
     return SystemExit(1)
 
 
-def queues(as_json: bool = False) -> None:
-    """List every installed workflow, its concurrency, and how many items are running."""
-    _, result = _request("GET", "queues")
+def _print_queues(result: dict[str, Any], as_json: bool = False) -> None:
+    if result.get("config_error"):
+        print(f"warning: config error: {result['config_error']}", file=sys.stderr)
     rows = result.get("queues", [])
     if as_json:
         print(json.dumps(rows, indent=2))
@@ -60,20 +65,75 @@ def queues(as_json: bool = False) -> None:
     print("\n".join(lines))
 
 
-def enqueue(queue: str, params: str = "{}", launch_dir: str = "", as_json: bool = False) -> None:
-    """Enqueue one run of an installed workflow, started in `launch_dir` (the current directory by default)."""
-    try:
-        parsed = json.loads(params)
-    except json.JSONDecodeError as exc:
-        print(f"--params is not valid JSON: {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
-    body = {"params": parsed, "launch_dir": launch_dir or os.getcwd()}
+def queues(as_json: bool = False) -> None:
+    """List every available workflow, its concurrency, and how many items are running."""
+    _, result = _request("GET", "queues")
+    _print_queues(result, as_json=as_json)
+
+
+def reload_queues(as_json: bool = False) -> None:
+    """Refresh discovered and registered workflows and drain pending queues."""
+    _, result = _request("POST", "reload")
+    _print_queues(result, as_json=as_json)
+
+
+def add(path: str, as_json: bool = False) -> None:
+    """Register an external workflow executable by path."""
+    _, result = _request("POST", "workflows", {"path": path})
+    if not result.get("ok"):
+        raise _refused(result, f"could not add workflow: {path}")
+    if as_json:
+        print(json.dumps(result, indent=2))
+        return
+    print(f"added {result['workflow']} ({result['path']})")
+
+
+def remove(workflow: str) -> None:
+    """Unregister a manually added external workflow."""
+    status, result = _request("DELETE", f"workflows/{workflow}")
+    if status >= 400 or not result.get("ok"):
+        raise _refused(result, f"workflow is not manually registered: {workflow}")
+    print(f"removed {workflow}")
+
+
+def _catalog_params_for(workflow: str) -> list[CatalogParam] | None:
+    _, result = _request("GET", "queues")
+    for row in result.get("queues", []):
+        if row.get("name") == workflow:
+            return [CatalogParam.model_validate(item) for item in (row.get("params") or [])]
+    return None
+
+
+def enqueue(queue: str, extra: list[str] | None = None) -> None:
+    """Enqueue one run of a workflow using one typed flag per declared parameter."""
+    raw_args = list(extra or [])
+    params_schema = _catalog_params_for(queue)
+    if params_schema is None:
+        if "-h" in raw_args or "--help" in raw_args:
+            print(f"usage: groom dispatch enqueue {queue} [--dir PATH] [--json] [<workflow flags>...]")
+            raise SystemExit(0)
+        raise _refused({"error": f"no such workflow: {queue}"}, f"no such workflow: {queue}")
+
+    parser = argparse.ArgumentParser(
+        prog=f"groom dispatch enqueue {queue}",
+        description=f"Enqueue one run of the '{queue}' workflow.",
+        allow_abbrev=False,
+    )
+    parser.add_argument(
+        "--dir", default="", help="Directory the run starts in (default: the current one)."
+    )
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Machine-readable.")
+    add_param_arguments(parser, params_schema, skip=_RESERVED_ENQUEUE_DESTS)
+
+    parsed = parser.parse_args(raw_args)
+    param_values = extract_param_values(parsed, params_schema, skip=_RESERVED_ENQUEUE_DESTS)
+    body = {"params": param_values, "launch_dir": parsed.dir or os.getcwd()}
     _, result = _request("POST", f"{queue}/items", body)
     if not result.get("ok"):
         raise _refused(result, "enqueue failed")
     item_id = result["item"]["item_id"]
     run_id = result.get("run_id") or item_id
-    if as_json:
+    if parsed.as_json:
         print(json.dumps({"item_id": item_id, "run_id": run_id, "workflow": queue}, indent=2))
         return
     print(f"enqueued {item_id} onto {queue}, run {run_id}")
@@ -110,8 +170,9 @@ def cancel(queue: str, item: str) -> None:
         raise _refused(result, f"no such item on {queue}: {item}")
     if result.get("ok"):
         print(f"cancelled {item}")
-    else:
-        print(f"{item} was not pending (already running or already terminal)")
+        return
+    print(f"{item} was not pending (already running or already terminal)", file=sys.stderr)
+    raise SystemExit(1)
 
 
 def stop(queue: str, item: str) -> None:
@@ -121,5 +182,53 @@ def stop(queue: str, item: str) -> None:
         raise _refused(result, f"no such item on {queue}: {item}")
     if result.get("ok"):
         print(f"stopped {item}")
-    else:
-        print(f"{item} was not running")
+        return
+    print(f"{item} was not running", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def register_subparser(subparsers: argparse._SubParsersAction[Any]) -> None:
+    """Attach the `groom dispatch` subcommand tree to the root CLI parser."""
+    dispatch_parser = subparsers.add_parser(
+        "dispatch",
+        help="One queue per discovered or registered workflow: enqueue with typed flags, watch, cancel, stop, or register external workflows. "
+        "Asks the running `groom serve` over HTTP.",
+    )
+    dispatch_verbs = dispatch_parser.add_subparsers(dest="verb", required=True)
+
+    dp_queues = dispatch_verbs.add_parser(
+        "queues", help="List every available workflow, its concurrency, and occupancy."
+    )
+    dp_queues.add_argument("--json", action="store_true", dest="as_json", help="Machine-readable.")
+
+    dp_reload = dispatch_verbs.add_parser(
+        "reload", help="Refresh workflow discovery and drain pending queues against current config."
+    )
+    dp_reload.add_argument("--json", action="store_true", dest="as_json", help="Machine-readable.")
+
+    dp_add = dispatch_verbs.add_parser("add", help="Register an external workflow executable by path.")
+    dp_add.add_argument("path", help="Path to an executable workflow program (or program name on PATH).")
+    dp_add.add_argument("--json", action="store_true", dest="as_json", help="Machine-readable.")
+
+    dp_remove = dispatch_verbs.add_parser("remove", help="Unregister a manually added external workflow.")
+    dp_remove.add_argument("workflow", help="The registered workflow's name.")
+
+    dp_enqueue = dispatch_verbs.add_parser(
+        "enqueue",
+        help="Enqueue one run of a workflow using one flag per declared parameter. Run `groom dispatch enqueue <workflow> --help` for its flags.",
+        add_help=False,
+    )
+    dp_enqueue.add_argument("queue", help="The workflow's name.")
+    dp_enqueue.add_argument("extra", nargs=argparse.REMAINDER)
+
+    dp_items = dispatch_verbs.add_parser("items", help="List a workflow's items, newest first.")
+    dp_items.add_argument("queue", help="The workflow's name.")
+    dp_items.add_argument("--json", action="store_true", dest="as_json", help="Machine-readable.")
+
+    dp_cancel = dispatch_verbs.add_parser("cancel", help="Drop a still-pending item before it ever spawns.")
+    dp_cancel.add_argument("queue", help="The workflow's name.")
+    dp_cancel.add_argument("item", help="The item id, from `enqueue` or `items`.")
+
+    dp_stop = dispatch_verbs.add_parser("stop", help="Send a running item Ctrl-C; its run records the interruption.")
+    dp_stop.add_argument("queue", help="The workflow's name.")
+    dp_stop.add_argument("item", help="The item id, from `enqueue` or `items`.")
