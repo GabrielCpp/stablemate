@@ -10,7 +10,7 @@ DEVICE: dict[str, Any] = {
     "items": {
         "type": "object",
         "properties": {"name": {"type": "string"}, "run": {"type": "string"},
-                       "working-directory": {"type": "string"},
+                       "working-directory": {"type": "string"}, "undo": {"type": "string"},
                        "timeout": {"type": "integer", "minimum": 1}},
         "required": ["name", "run"],
         "additionalProperties": False,
@@ -122,8 +122,8 @@ def read_device(raw: object) -> tuple[tuple[dict[str, Any], ...], list[str]]:
                     for key in sorted(str(key) for key in step) if key not in _DEVICE_KEYS]
         problems += [f"`{key}` is not a string" for key in ("name", "run")
                      if not isinstance(step.get(key), str)]
-        if "working-directory" in step and not isinstance(step["working-directory"], str):
-            problems.append("`working-directory` is not a string")
+        problems += [f"`{key}` is not a string" for key in ("working-directory", "undo")
+                     if key in step and not isinstance(step[key], str)]
         timeout = step.get("timeout")
         if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, int)
                                     or timeout < 1):

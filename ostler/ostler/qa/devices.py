@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from collections.abc import Callable, Mapping
@@ -10,6 +11,7 @@ from typing import Any
 
 from ostler._vendor.stablemate_core import books
 from ostler.environments import spec as spec_mod
+from ostler.environments.device import DEVICE_UNDO_FILE
 from ostler.qa import addresses, phones
 from ostler.qa import stack as stack_mod
 
@@ -60,6 +62,7 @@ def bring_up_book_devices(root: Path, *, near: Path | None = None,
     that phone. A step that fails stops the bring-up."""
     log = logger or logging.getLogger(__name__)
     results: list[dict[str, Any]] = []
+    undo: list[dict[str, Any]] = []
     with addresses.leased(env or {}):
         for book in _device_books(root, near, code):
             stack_file = str((book.ops_dir / spec_mod.STACK_FILE).relative_to(root))
@@ -71,6 +74,8 @@ def bring_up_book_devices(root: Path, *, near: Path | None = None,
                     break
                 aimed = outcome["phone"]
             if book.device:
+                undo += _undo_entries(root, book.device, aimed, code)
+                _record_undo(env or {}, undo)
                 manifest = {"source": book.name, "app_cwd": str(root), "repo_root": str(root),
                             "stack_file": stack_file,
                             "prepare": [_device_step(root, step, code) for step in book.device]}
@@ -80,6 +85,22 @@ def bring_up_book_devices(root: Path, *, near: Path | None = None,
                 if ran and ran[-1].get("ready") != "yes":
                     break
     return results
+
+
+def _undo_entries(root: Path, steps: Any, aimed: Mapping[str, str], code: Path | None) -> list[dict[str, Any]]:
+    return [{"name": step["name"], "run": step["undo"], "env": dict(aimed),
+             "working-directory": str(resolve_directory(root, step.get("working-directory", "."), code))}
+            for step in steps if step.get("undo")]
+
+
+def _record_undo(env: Mapping[str, str], entries: list[dict[str, Any]]) -> None:
+    """Write the undo commands beside the copy's address book, before the steps run, for `ostler env down` to run."""
+    book = env.get(addresses.BOOK_ENV, "")
+    if not book:
+        return
+    path = Path(book).parent / DEVICE_UNDO_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
 
 
 def _bring_up_phone(root: Path, spec: phones.PhoneSpec, code: Path | None, env: Mapping[str, str],

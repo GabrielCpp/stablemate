@@ -16,6 +16,7 @@ from ostler.environments import listing
 from ostler.environments import render as render_mod
 from ostler.environments import runtime, secrets
 from ostler.environments import spec
+from ostler.environments.device import run_undo
 from ostler.environments.render import SHARED, Copy, RenderError
 from ostler.environments.runtime import Compose, Runner, run_command
 from ostler.qa import addresses
@@ -420,6 +421,7 @@ def _down(copy: Copy, *, keep_data: bool, runner: Runner) -> EnvOutcome:
     if not (copy.directory / render_mod.COMPOSE_FILE).is_file():
         runtime.remove(copy)
         return EnvOutcome(True, f"{copy.name} is not up", {"ok": True, "copy": copy.name})
+    run_undo(copy.directory)
     outcome = Compose(copy, runner).down(keep_data=keep_data)
     if outcome.returncode != 0:
         return _fail(f"docker compose could not tear {copy.name} down (exit {outcome.returncode})",

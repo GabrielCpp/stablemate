@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -9,7 +10,8 @@ import pytest
 
 from conftest import write
 from ostler._vendor.stablemate_core import config as core_config
-from ostler.qa import devices
+from ostler.environments.device import DEVICE_UNDO_FILE
+from ostler.qa import addresses, devices
 
 
 @pytest.fixture
@@ -105,3 +107,36 @@ def test_bring_up_stacks_stops_at_the_first_failure(tmp_path: Path, monkeypatch:
 
     assert calls == ["a"]
     assert [r["ready"] for r in results] == ["no"]
+
+
+def test_bring_up_records_the_undo_of_each_step_beside_the_address_book(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / ".git").mkdir()
+    stack = tmp_path / "services" / "app" / "ops" / "stack.yml"
+    stack.parent.mkdir(parents=True)
+    stack.write_text(
+        "services: {}\n"
+        "phone:\n"
+        "  app-id: com.acme.app\n"
+        "  android:\n"
+        "    app: app.apk\n"
+        "device:\n"
+        "  - name: proxy\n"
+        "    run: \"true\"\n"
+        "    working-directory: tools\n"
+        "    undo: adb shell settings put global http_proxy :0\n"
+        "  - name: plain\n"
+        "    run: \"true\"\n", encoding="utf-8")
+    (tmp_path / "tools").mkdir()
+    phone_env = {"ANDROID_SERIAL": "emulator-5554"}
+    monkeypatch.setattr(devices, "_bring_up_phone", lambda *_args: {"ready": "yes", "phone": phone_env})
+    copy = tmp_path / "copy"
+    book = {addresses.BOOK_ENV: str(copy / "addresses.json")}
+
+    results = devices.bring_up_book_devices(tmp_path, env=book)
+
+    assert [r["ready"] for r in results] == ["yes", "yes"], results
+    recorded = json.loads((copy / DEVICE_UNDO_FILE).read_text(encoding="utf-8"))
+    assert recorded == [{"name": "proxy", "run": "adb shell settings put global http_proxy :0",
+                         "working-directory": str((tmp_path / "tools").resolve()), "env": phone_env}]
