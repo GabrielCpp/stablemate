@@ -10,23 +10,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from farrier._vendor.stablemate_core.schema import HomeConfig, Selection
 from farrier.antigravity_bridge import (
-    ANTIGRAVITY_BRIDGE,
-    ANTIGRAVITY_BRIDGE_TEXT,
-    ANTIGRAVITY_GUARDS,
-    ANTIGRAVITY_HOOK,
-    ANTIGRAVITY_TOOLS,
+    ANTIGRAVITY_BRIDGE, ANTIGRAVITY_BRIDGE_TEXT, ANTIGRAVITY_GUARDS,
+    ANTIGRAVITY_HOOK, ANTIGRAVITY_TOOLS,
 )
 from farrier.copilot_bridge import COPILOT_BRIDGE, COPILOT_BRIDGE_TEXT, COPILOT_GUARDS
-from farrier.home_entries import (
-    DONE_CONTAINER,
-    GUARD_CONTAINER,
-    Entry,
-)
+from farrier.home_entries import DONE_CONTAINER, GUARD_CONTAINER, Entry
 from farrier.layers import find_in_layers, layer_dirs, searched_layers
 from farrier.renderer import Rendered
-from farrier.sources import load_pack, read_yaml
+from farrier.sources import load_pack
 from farrier.ts_guards import OPENCODE_BRIDGE, PI_BRIDGE
 from farrier.user_library import user_library_tables
 
@@ -79,60 +74,29 @@ class GuardDialect:
 GUARD_DIALECTS = {
     "claude": GuardDialect(
         ".claude/settings.json",
-        {
-            "shell": "Bash",
-            "edit": "Write|Edit|MultiEdit",
-            "read": "Read",
-            "search": "Grep",
-            "mcp": "mcp__.*",
-        },
+        {"shell": "Bash", "edit": "Write|Edit|MultiEdit", "read": "Read", "search": "Grep", "mcp": "mcp__.*"},
     ),
     "codex": GuardDialect(CODEX_GUARDS, {"shell": "Bash", "edit": "apply_patch"}),
     "copilot": GuardDialect(
         COPILOT_GUARDS,
-        {
-            "shell": "bash",
-            "edit": "edit|create|str_replace_editor|apply_patch",
-            "read": "view",
-            "search": "grep|rg",
-        },
+        {"shell": "bash", "edit": "edit|create|str_replace_editor|apply_patch", "read": "view", "search": "grep|rg"},
         bridge=lambda guards, harness, home: copilot_guard_files(guards, harness, home),
     ),
     "antigravity": GuardDialect(
         ANTIGRAVITY_GUARDS,
         ANTIGRAVITY_TOOLS,
-        bridge=lambda guards, harness, home: antigravity_guard_files(
-            guards, harness, home
-        ),
+        bridge=lambda guards, harness, home: antigravity_guard_files(guards, harness, home),
     ),
     "opencode": GuardDialect(
         BRIDGE_FILE,
-        {
-            "shell": "bash",
-            "edit": "edit|write|apply_patch",
-            "read": "read",
-            "search": "grep",
-        },
-        bridge=lambda guards, harness, home: {
-            home / BRIDGE_FILE: Rendered(
-                bridge_text(guards, harness, home), verbatim=True
-            )
-        },
+        {"shell": "bash", "edit": "edit|write|apply_patch", "read": "read", "search": "grep"},
+        bridge=lambda guards, harness, home: {home / BRIDGE_FILE: Rendered(bridge_text(guards, harness, home), verbatim=True)},
         at_done=False,
     ),
     "pi": GuardDialect(
         PI_BRIDGE_FILE,
-        {
-            "shell": "bash",
-            "edit": "edit|write",
-            "read": "read",
-            "search": "grep|find",
-        },
-        bridge=lambda guards, harness, home: {
-            home / PI_BRIDGE_FILE: Rendered(
-                bridge_text(guards, harness, home), verbatim=True
-            )
-        },
+        {"shell": "bash", "edit": "edit|write", "read": "read", "search": "grep|find"},
+        bridge=lambda guards, harness, home: {home / PI_BRIDGE_FILE: Rendered(bridge_text(guards, harness, home), verbatim=True)},
         at_done=False,
     ),
 }
@@ -150,18 +114,10 @@ def guard_catalog() -> list[str]:
     )
 
 
-def load_guard(name: str) -> Guard:
-    """The guard record ``library/hooks/<name>/hook.yml`` from the highest layer holding it."""
-    hit = find_in_layers("library", "hooks", name, GUARD_RECORD)
-    if hit is None:
-        available = ", ".join(guard_catalog()) or "none"
-        raise SystemExit(
-            f"error: unknown guard {name!r}. Available: {available}.\n"
-            f"Searched these library layers:\n{searched_layers()}"
-        )
-    _layer, path = hit
-    data = read_yaml(path)
-    unknown = sorted(set(data) - RECORD_KEYS)
+def _parse_guard(name: str, path: Path, data: Any) -> Guard:
+    if not isinstance(data, dict):
+        raise SystemExit(f"error: {path} entry must be a YAML mapping.")
+    unknown = sorted(str(key) for key in data if key not in RECORD_KEYS)
     if unknown:
         raise SystemExit(f"error: {path} has unknown keys: {', '.join(unknown)}.")
     command = data.get("command")
@@ -196,6 +152,26 @@ def load_guard(name: str) -> Guard:
     )
 
 
+def load_guards(name: str) -> list[Guard]:
+    """The guard record(s) in ``library/hooks/<name>/hook.yml`` from the highest layer holding it."""
+    hit = find_in_layers("library", "hooks", name, GUARD_RECORD)
+    if hit is None:
+        available = ", ".join(guard_catalog()) or "none"
+        raise SystemExit(
+            f"error: unknown guard {name!r}. Available: {available}.\n"
+            f"Searched these library layers:\n{searched_layers()}"
+        )
+    _layer, path = hit
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if isinstance(raw, dict):
+        entries = [raw]
+    elif isinstance(raw, list) and raw:
+        entries = raw
+    else:
+        raise SystemExit(f"error: {path} must hold a YAML mapping or a non-empty list of mappings.")
+    return [_parse_guard(name, path, entry) for entry in entries]
+
+
 def guard_names(table: Selection) -> set[str]:
     """The guards one harness table selects, directly or through its packs."""
     names = set(table.hooks)
@@ -211,11 +187,11 @@ def selected_guards(home: HomeConfig) -> dict[str, list[Guard]]:
         names = guard_names(table)
         if not names:
             continue
-        guards = [load_guard(name) for name in sorted(names)]
+        guards = [guard for name in sorted(names) for guard in load_guards(name)]
         if not GUARD_DIALECTS[harness].at_done:
-            unserved = [
-                g.name for g in guards if g.when == "done" and harness not in g.not_on
-            ]
+            unserved = sorted(
+                {g.name for g in guards if g.when == "done" and harness not in g.not_on}
+            )
             if unserved:
                 raise SystemExit(
                     f"error: guard {', '.join(unserved)} runs at `done`, and farrier reaches "
@@ -282,12 +258,17 @@ def guard_entries(config: HomeConfig, home: Path) -> list[Entry]:
 
 def excepted_guards(config: HomeConfig) -> list[str]:
     """A line per guard a table selects and the guard's record says it cannot serve."""
-    return [
-        f"Left out on {harness}: guard {guard.name}, whose record says it cannot serve {harness}"
-        for harness, guards in selected_guards(config).items()
-        for guard in guards
-        if harness in guard.not_on
-    ]
+    lines: list[str] = []
+    for harness, guards in selected_guards(config).items():
+        by_name: dict[str, list[Guard]] = {}
+        for guard in guards:
+            by_name.setdefault(guard.name, []).append(guard)
+        for name, group in by_name.items():
+            if all(harness in guard.not_on for guard in group):
+                lines.append(
+                    f"Left out on {harness}: guard {name}, whose record says it cannot serve {harness}"
+                )
+    return lines
 
 
 def bridge_text(guards: list[Guard], harness: str, home: Path) -> str:
@@ -372,14 +353,17 @@ def antigravity_guard_files(
 def guard_files(config: HomeConfig, home: Path) -> dict[Path, Rendered]:
     """The record and the scripts of every guard some harness installs, and each bridge."""
     outputs: dict[Path, Rendered] = {}
+    copied: set[tuple[str, Path]] = set()
     for harness, guards in selected_guards(config).items():
         served = [guard for guard in guards if harness not in guard.not_on]
         dialect = GUARD_DIALECTS[harness]
         if dialect.bridge is not None and served:
             outputs.update(dialect.bridge(served, harness, home))
-        for guard in guards:
-            if harness in guard.not_on:
+        for guard in served:
+            key = (guard.name, guard.folder)
+            if key in copied:
                 continue
+            copied.add(key)
             target = home / GUARD_HOME / guard.name
             for path in sorted(guard.folder.rglob("*")):
                 rel = path.relative_to(guard.folder)
@@ -390,8 +374,6 @@ def guard_files(config: HomeConfig, home: Path) -> dict[Path, Rendered]:
                 outputs[target / rel] = (
                     Rendered(GUARD_MARK + text, verbatim=True)
                     if rel.as_posix() == GUARD_RECORD
-                    else Rendered(
-                        text, verbatim=True, executable=os.access(path, os.X_OK)
-                    )
+                    else Rendered(text, verbatim=True, executable=os.access(path, os.X_OK))
                 )
     return outputs

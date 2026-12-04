@@ -33,6 +33,8 @@ def pending_guards(config: HomeConfig, home: Path) -> list[str]:
     state = read_entry_file(home / CODEX_CONFIG).entries("hooks").get("state", {})
     pending: list[str] = []
     for guard in selected_guards(config).get("codex", []):
+        if "codex" in guard.not_on or guard.name in pending:
+            continue
         key = keys.get(installed_command(guard, home, "codex"))
         if key is not None and not state.get(key, {}).get("trusted_hash"):
             pending.append(guard.name)
