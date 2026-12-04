@@ -7,18 +7,18 @@ Pick the surface the user crosses. Every surface requires **retained raw artifac
 - **Boundary:** Real built and served application in a real browser, simulator, or device. Start from the real entry screen and real authentication or navigation flow.
 - **Required retained artifacts:**
   - Saved screenshots (`.png` or `.jpg`) of entry state, key interaction, final result, and at least one error or empty state, captured with realistic populated data (not empty or minimal stubs).
-  - For web UI changes, saved screenshots opened and inspected at both desktop (`1920x1080`) and compact laptop (`1280x720`) viewports, including every opened modal, drawer, or popover.
+  - Saved screenshots opened and inspected across the app's supported viewports or screen sizes (for example wide and compact desktop viewports, or mobile sizes when responsive), including every opened modal, drawer, or popover.
   - Saved video or screen recording (`.webm`, `.mp4`, or interactive browser trace) for multi-step flows, transitions, animations, scroll or drag interactions, or timing-sensitive UI behaviour where stills miss state changes or visual glitches.
-  - Saved browser console log and network trace (for example HAR or request/response log) proving zero uncaught exceptions, zero failed requests, and zero 5xx responses during the flow.
-  - Saved accessibility scan output (axe report) covering initial load and every newly added or opened interactive state (modals, drawers, tabs).
-  - Visual inspection notes paired with the linked artifacts confirming readable text, layout, alignment, no clipping or overflow, active modals contained inside viewport bounds with visible footer actions, dark-theme native controls (`<select>`, `<option>`, checkboxes) rendering dark computed backgrounds, and correct state after reload when persistence applies.
+  - Saved runtime or browser console log and network trace (for example HAR or request/response log) proving zero uncaught exceptions, zero failed requests, and zero 5xx responses during the flow.
+  - Saved accessibility check output (for example an axe report on web, or the platform's accessibility scan) covering initial load and every newly added or opened interactive state (modals, drawers, tabs).
+  - Visual inspection notes paired with the linked artifacts confirming readable text, layout, alignment, no clipping or overflow, opened overlays and modals contained inside viewport bounds with all actions visible and reachable, native controls and surfaces matching the active theme with readable contrast, and correct state after reload when persistence applies.
   - For new screens or major layout rewrites, include a fresh-context visual audit by a subagent given only the saved screenshots or recordings and the UI skills.
 - **Stand-ins to reject:**
-  - Prose descriptions of how the UI looked without saved screenshots or recordings, console and network logs, and axe output.
+  - Prose descriptions of how the UI looked without saved screenshots or recordings, console and network logs, and accessibility check output.
   - Component test DOM snapshots or mocked API responses that skip real backend wiring.
   - Deep-linking directly to a target screen past broken navigation or auth.
   - Saving screenshots without opening and visually inspecting them.
-  - Running axe only on initial page load while leaving new modals or dynamic states unscanned.
+  - Running accessibility checks only on initial page load while leaving new modals or dynamic states unscanned.
 
 ## CLI or developer tool
 

@@ -1,6 +1,6 @@
 ---
 name: ui-design-system
-description: "Design system and UI styling contract: named tokens for palette, type, spacing, radii, shadows, motion, and dark-theme native controls. Load when creating or extending a theme, or styling forms, modals, dark themes, or any UI surface."
+description: "Design system and UI styling contract: named tokens for palette, type, spacing, radii, shadows, motion, and themed native controls. Load when creating or extending a theme, or styling forms, modals, or any UI surface."
 applyTo: "**/*theme*.ts,**/*theme*.tsx,**/*theme*.dart,**/*Theme*.kt,**/designsystem/**,**/theme/**,**/design_system.dart,**/root.tsx"
 tags: [standards]
 ---
@@ -70,13 +70,13 @@ a brand palette, or the UI kit's baseline. Extract, don't invent:
 - **Elevation / shadow** — a named set, not per-component box-shadows.
 - **Motion** — standard durations and easings if the app animates.
 
-Capture light **and** dark values for theme-variant tokens from the start if the
-app supports dark mode; retrofitting dark mode onto value-named tokens is painful.
-On dark themes, declare `color-scheme: dark` and style native form controls
-(`<select>`, `<option>`, checkboxes, scrollbars) with theme tokens so browser
-defaults never render white popups or bright inputs. Keep filled accent tokens
-(button fills) separate from AA-contrast accent ink tokens (text and badges on
-dark surfaces).
+Capture values for every supported theme mode (for example light and dark) from
+the start if the app switches modes; retrofitting modes onto value-named tokens
+is painful. Bind native form controls (such as selects, checkboxes, inputs, and
+scrollbars) and platform color-scheme hints to the active theme tokens so OS or
+browser defaults never clash with the app's surfaces. Keep filled accent tokens
+(such as button fills) separate from AA-contrast accent ink tokens (text and
+badges on themed surfaces).
 
 ## Step 2 — Structure the token layer
 
