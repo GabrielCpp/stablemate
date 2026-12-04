@@ -18,6 +18,7 @@ from typing import Any, Callable, cast
 from ostler.book.errors import BookError
 from ostler.book.nodes import Node, appeared, named, nodes_of
 from ostler.book.listjudge import ListJudge, ListReader, Unfed
+from ostler.book import placement
 from ostler.book.outcome import CannotReach, cut_by_limit
 from ostler.book.proxy import Recording
 from ostler.book.screen import ROLES, Component, Screen
@@ -172,31 +173,8 @@ class Device(ListReader):
         x, y = self.on_screen(node)
         self.adb("shell", "input", "tap", str(x), str(y))
 
-    @staticmethod
-    def same(a: Node, b: Node) -> bool:
-        return (a.id, a.names, a.kind, a.text) == (b.id, b.names, b.kind, b.text) and a.box[2] - a.box[0] == b.box[2] - b.box[0] \
-            and a.box[3] - a.box[1] == b.box[3] - b.box[1]
-
-    def current(self, node: Node, screen: list[Node]) -> Node | None:
-        """The node of a fresh reading that is `node`: the same name, kind and size, nearest to where it was."""
-        like = [other for other in screen if self.same(node, other)]
-        if not like:
-            return None
-        return min(like, key=lambda other: abs(other.box[1] - node.box[1]) + abs(other.box[0] - node.box[0]))
-
     def swipe(self, node: Node, screen: list[Node]) -> None:
-        left, top, right, bottom = screen[0].box
-        x, y = node.centre
-        middle_x, middle_y = (left + right) // 2, (top + bottom) // 2
-        reach_x, reach_y = (right - left) // 4, (bottom - top) // 4
-        if y >= bottom:
-            start, end = (middle_x, middle_y + reach_y), (middle_x, middle_y - reach_y)
-        elif y < top:
-            start, end = (middle_x, middle_y - reach_y), (middle_x, middle_y + reach_y)
-        elif x >= right:
-            start, end = (middle_x + reach_x, middle_y), (middle_x - reach_x, middle_y)
-        else:
-            start, end = (middle_x - reach_x, middle_y), (middle_x + reach_x, middle_y)
+        start, end = placement.swipe_path(node, screen)
         self.adb("shell", "input", "swipe", str(start[0]), str(start[1]), str(end[0]), str(end[1]), "300")
 
     def on_screen(self, node: Node) -> tuple[int, int]:
@@ -205,30 +183,19 @@ class Device(ListReader):
         covers it."""
         screen = self.nodes()
         for _swipe in range(SWIPES):
-            now = self.current(node, screen)
+            now = placement.current(node, screen)
             if now is None:
-                raise BookError(f"{self.described(node)} is not on screen: it is gone from the screen")
-            left, top, right, bottom = screen[0].box
+                raise BookError(f"{placement.described(node)} is not on screen: it is gone from the screen")
+            left, top, right, bottom = placement.display(screen)
             x, y = now.centre
             if left <= x < right and top <= y < bottom:
-                return self.uncovered(now, screen)
+                return placement.uncovered(now, screen)
             self.swipe(now, screen)
             after = self.nodes()
             if after == screen:
                 break
             screen = after
-        raise BookError(f"{self.described(node)} is not on screen: off screen, and the screen stops moving")
-
-    def uncovered(self, node: Node, screen: list[Node]) -> tuple[int, int]:
-        x, y = node.centre
-        top = next(other for other in reversed(screen) if other.box[0] <= x < other.box[2] and other.box[1] <= y < other.box[3])
-        if top == node or top.inside(node):
-            return x, y
-        raise BookError(f"{self.described(node)} is not on screen: covered by {self.described(top)}")
-
-    @staticmethod
-    def described(node: Node) -> str:
-        return repr(node.shown) if node.shown else node.id or node.kind
+        raise BookError(f"{placement.described(node)} is not on screen: off screen, and the screen stops moving")
 
     def press(self, component: Component, within: Component | None = None) -> None:
         self.tap(self.locate(component, within))

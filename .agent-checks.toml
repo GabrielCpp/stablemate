@@ -154,7 +154,6 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "ostler/ostler/book/check.py" = 940
 "ostler/ostler/book/cli.py" = 1195
 "ostler/ostler/book/command.py" = 426
-"ostler/ostler/book/device.py" = 423
 "ostler/ostler/book/domain.py" = 597
 "ostler/ostler/book/exploration.py" = 461
 "ostler/ostler/book/inputs.py" = 849
