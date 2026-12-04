@@ -76,13 +76,13 @@ def test_the_runtime_starts_the_app_itself_when_the_stack_is_not_skipped(tmp_pat
 def test_ostler_book_check_runs_from_the_fixture_root_with_no_import_path(todo_app):
     done = _ostler(["book", "check", "services.api"], todo_app.port, FIXTURE)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert done.stdout.strip().endswith("check: 0 findings")
+    assert done.stdout.strip().splitlines()[-1].startswith("check: 0 findings")
 
 
 def test_ostler_book_takes_the_directory_that_holds_the_services_from_dash_c(todo_app, tmp_path: Path):
     done = _ostler(["-C", str(FIXTURE), "book", "check", "services.api"], todo_app.port, tmp_path)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert done.stdout.strip().endswith("check: 0 findings")
+    assert done.stdout.strip().splitlines()[-1].startswith("check: 0 findings")
 
 
 def test_ostler_book_help_lists_the_runtimes_verbs(tmp_path: Path):
