@@ -53,7 +53,7 @@ tier1 = [
 "core/stablemate_core/proc.py" = """
 reads /proc/<pid>/stat behind a sys.platform == linux guard as the Linux fast path for process state and start time, while macOS, BSD and Windows use ps and kernel32. The /proc path is never taken on another host."""
 
-"ostler/ostler/qa/phones.py" = """
+"ostler/ostler/qa/phone_kit.py" = """
 holds the one POSIX branch of the emulator launch, which starts the emulator with start_new_session so it outlives the stack bring-up, while the Windows branch uses CREATE_NEW_PROCESS_GROUP and DETACHED_PROCESS. Exit condition: none, a booted emulator is meant to outlive its launcher on every platform."""
 
 "workflows/src/workhorse_workflows/kit/tools.py" = """
