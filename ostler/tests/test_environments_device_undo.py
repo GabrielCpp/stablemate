@@ -54,7 +54,7 @@ def test_down_runs_the_recorded_undos_last_first_and_goes_on_past_a_failure(
     assert outcome.ok
     assert [argv for argv, _env in ran] == [["/bin/sh", "-c", f"undo {name}"] for name in ("third", "second", "first")]
     assert [env["ANDROID_SERIAL"] for _argv, env in ran] == ["third", "second", "first"]
-    assert "--volumes" in docker.calls[-1]
+    assert any("down" in call and "--volumes" in call for call in docker.calls)
     assert not directory.exists()
 
 

@@ -12,9 +12,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
-from ostler.environments import listing
+from ostler.environments import admission, listing, projects, runtime, secrets, spec
 from ostler.environments import render as render_mod
-from ostler.environments import runtime, secrets, spec
 from ostler.environments.device import run_undo
 from ostler.environments.render import SHARED, Copy, RenderError
 from ostler.environments.process import TEE, Runner, run_command
@@ -182,7 +181,7 @@ def _bring_up(
         return _fail(str(exc), copy=copy.name)
     except secrets.SecretError as exc:
         return _fail(str(exc), copy=copy.name)
-    running = runtime.project_states(runner).running(copy.project)
+    running = projects.project_states(runner).running(copy.project)
     started_by: dict[str, object] | None = None
     if keep is not None:
         started_by = _record(keep, "started_by")
@@ -201,15 +200,11 @@ def _bring_up(
            holder_record=_record(keep, "holder") if keep is not None
            else runtime.holder_stamp(holder or os.getpid()) if not copy.shared else None)
     runtime.touch_used(copy.directory)
-    if not running:
-        refused = runtime.admit(copy.project, len(rendered.compose.get("services", {})),
-                                wait_seconds=wait_seconds, runner=runner)
-        if refused:
-            return _fail(f"no room for {copy.name}: {refused}", copy=copy.name)
-    if jobs:
-        problem = _run_jobs(prepared, jobs, produced, compose, wait_seconds)
-        if problem:
-            return _fail(problem, copy=copy.name)
+    if not running and (refused := admission.admit(copy.project, len(rendered.compose.get("services", {})),
+                                                   wait_seconds=wait_seconds, runner=runner)):
+        return _fail(f"no room for {copy.name}: {refused}", copy=copy.name)
+    if jobs and (problem := _run_jobs(prepared, jobs, produced, compose, wait_seconds)):
+        return _fail(problem, copy=copy.name)
     pins = bool(prepared.pinned)
     outcome = compose.up(wait_seconds=wait_seconds, capture=TEE, once=[s.compose_name for s in prepared.services if s.once])
     _drop_raw_outputs(copy, jobs)
@@ -392,7 +387,7 @@ def _reclaim(*, keep: Copy | None, runner: Runner) -> tuple[list[str], list[dict
 def prune(*, keep: Copy | None = None, dry_run: bool = False, runner: Runner = run_command,
           now: datetime | None = None) -> list[dict[str, str]]:
     """Tear down each orphaned copy and stop each idle running one, keeping its data; name what was acted on."""
-    status: runtime.ProjectStates | None = None
+    status: projects.ProjectStates | None = None
     acted: list[dict[str, str]] = []
     for copy, manifest in runtime.held_copies():
         if keep is not None and copy.directory == keep.directory:
@@ -403,7 +398,7 @@ def prune(*, keep: Copy | None = None, dry_run: bool = False, runner: Runner = r
                     "worktree": str(manifest.get("worktree", ""))}
             keep_data = False
         elif runtime.idle(manifest, now) and (
-                status := status if status is not None else runtime.project_states(runner)
+                status := status if status is not None else projects.project_states(runner)
         ).running(copy.project):
             ago = runtime.used_ago(manifest, now)
             row |= {"reason": "idle", "action": "stop", "idle": listing.span(ago)}
@@ -442,7 +437,7 @@ def _down(copy: Copy, *, keep_data: bool, runner: Runner) -> EnvOutcome:
 def cmd_ls(root: Path, *, runner: Runner = run_command, code: Path | None = None) -> EnvOutcome:
     """Every service of this repo's stack with what it is and the copies running it, then the copies."""
     catalog = spec.load(root, code)
-    status = runtime.project_states(runner)
+    status = projects.project_states(runner)
     rows: list[dict[str, Any]] = []
     copy_lines: list[str] = []
     by_ref: dict[str, list[str]] = {}
@@ -477,7 +472,7 @@ def cmd_ls(root: Path, *, runner: Runner = run_command, code: Path | None = None
 
 def cmd_ls_all(*, runner: Runner = run_command, now: datetime | None = None) -> EnvOutcome:
     """Every copy on this machine, of any repo, with its worktree, state, age, last use and mark."""
-    status = runtime.project_states(runner)
+    status = projects.project_states(runner)
     moment = now or datetime.now(UTC)
     rows: list[dict[str, Any]] = []
     for copy, manifest in runtime.held_copies():

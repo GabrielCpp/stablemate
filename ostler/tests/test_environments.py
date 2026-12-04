@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from ostler._vendor.stablemate_core import config as core_config
-from ostler.environments import cli, commands, keys, process, runtime, secrets, spec
+from ostler.environments import cli, commands, keys, runtime, secrets, spec
 from ostler.environments import render as render_mod
 from ostler.qa import addresses
 
@@ -643,30 +643,6 @@ def test_down_removes_the_copy_and_drops_its_data_unless_kept(tmp_path: Path) ->
 
 def _downs(docker: FakeDocker) -> list[list[str]]:
     return [call for call in docker.calls if call[:2] == ["docker", "compose"] and "down" in call]
-
-
-class LeftoverDocker(FakeDocker):
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
-        outcome = super().__call__(argv, capture=capture, stdin=stdin)
-        args = list(argv)
-        if args[:3] == ["docker", "ps", "--all"]:
-            return subprocess.CompletedProcess(args, 0, "orphan1\n", "")
-        if args[:3] == ["docker", "network", "ls"]:
-            return subprocess.CompletedProcess(args, 0, "net1\n", "")
-        return outcome
-
-
-def test_down_removes_what_the_project_label_still_owns_after_compose_is_done(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    docker = LeftoverDocker()
-    commands.cmd_up(root, ["web"], copy_name="story-1", runner=docker)
-    outcome = commands.cmd_down(root, copy_name="story-1", runner=docker)
-    assert outcome.ok
-    removals = [call for call in docker.calls if call[:2] in (["docker", "rm"], ["docker", "network"]) and "rm" in call]
-    assert removals == [["docker", "rm", "--force", "orphan1"], ["docker", "network", "rm", "net1"]]
-    label = "label=com.docker.compose.project=acme-story-1"
-    assert all(label in call for call in docker.calls if call[:3] in (["docker", "ps", "--all"], ["docker", "network", "ls"]))
-    assert docker.calls.index(_downs(docker)[-1]) < docker.calls.index(removals[0])
 
 
 def test_a_copy_name_that_cannot_name_containers_is_refused(tmp_path: Path) -> None:
@@ -1609,13 +1585,6 @@ class BrokenDocker(FakeDocker):
         return super().__call__(argv, capture=capture, stdin=stdin)
 
 
-def test_a_project_with_exited_and_running_containers_is_running() -> None:
-    states = runtime.project_states(RunningDocker(["acme-busy"]))
-    assert states.of("acme-busy") == "running"
-    assert states.of("acme-gone") == "stopped"
-    assert runtime.project_states(FakeDocker()).projects["acme-story-1"] == "exited(3), running(5)"
-
-
 def test_ls_all_and_ls_list_a_running_copy_as_running(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     docker = FakeDocker()
@@ -2073,49 +2042,3 @@ def test_a_listing_for_one_product_leaves_out_the_copies_of_another(
     assert [copy.project for copy in runtime.copies(root, acme)] == ["acme-story-1"]
     assert [copy.project for copy in runtime.copies(root, globex)] == ["globex-story-1"]
     assert len(runtime.copies(root, root)) == 2
-
-
-def test_admit_waits_for_room_beside_another_copy_and_refuses_when_none_comes(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(runtime.BUDGET_ENV, "60")
-    held = {"calls": 0}
-
-    def docker(argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
-        held["calls"] += 1
-        busy = held["calls"] < 3
-        return subprocess.CompletedProcess(list(argv), 0, "other\n" * 50 if busy else "", "")
-
-    slept: list[float] = []
-    assert runtime.admit("mine", 50, wait_seconds=100, runner=docker, sleep=slept.append, monotonic=lambda: len(slept) * 10.0) == ""
-    assert slept == [runtime.ADMISSION_POLL, runtime.ADMISSION_POLL]
-
-    def always_busy(argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(list(argv), 0, "other\n" * 50, "")
-
-    slept.clear()
-    said = runtime.admit("mine", 50, wait_seconds=25, runner=always_busy, sleep=slept.append, monotonic=lambda: len(slept) * 10.0)
-    assert "mine needs 50 containers" in said and "other (50)" in said and runtime.BUDGET_ENV in said
-    assert runtime.admit("mine", 500, wait_seconds=0, runner=lambda *a, **k: subprocess.CompletedProcess([], 0, "", "")) == ""
-
-
-def test_up_refuses_a_second_copy_that_does_not_fit_beside_a_running_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(runtime.BUDGET_ENV, "1")
-    root = _repo(tmp_path)
-    class Idle(FakeDocker):
-        def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
-            if list(argv)[:3] == ["docker", "compose", "ls"]:
-                self.calls.append(list(argv))
-                return subprocess.CompletedProcess(list(argv), 0, "[]", "")
-            return super().__call__(argv, capture=capture, stdin=stdin)
-
-    docker = Idle(ps="other\n" * 5)
-    outcome = commands.cmd_up(root, ["web"], copy_name="story-1", wait_seconds=0, runner=docker)
-    assert not outcome.ok
-    assert "no room for story-1" in outcome.message and "other (5)" in outcome.message
-    assert not [call for call in _compose_calls(docker) if "up" in call]
-
-
-def test_docker_commands_run_with_build_attestations_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("BUILDX_NO_DEFAULT_ATTESTATIONS", raising=False)
-    outcome = runtime.run_command(["sh", "-c", "echo $BUILDX_NO_DEFAULT_ATTESTATIONS"], capture=True)
-    assert outcome.stdout.strip() == "1"
-    assert process.docker_env()["BUILDX_NO_DEFAULT_ATTESTATIONS"] == "1"

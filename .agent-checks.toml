@@ -165,7 +165,6 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "ostler/ostler/crud.py" = 671
 "ostler/ostler/doctor.py" = 610
 "ostler/ostler/environments/commands.py" = 707
-"ostler/ostler/environments/runtime.py" = 419
 "ostler/ostler/environments/spec.py" = 550
 "ostler/ostler/index.py" = 423
 "ostler/ostler/markdown.py" = 639
