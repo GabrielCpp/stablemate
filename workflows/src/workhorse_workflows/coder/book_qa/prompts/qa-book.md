@@ -76,11 +76,12 @@ earlier assumption in the story, the book or a finding. Do not raise the same bl
    show. For each, find the record that states and checks it, or add it the way the skill
    says. State each claim in a journey class or call class the story adds or edits, because
    those are what the workflow plays.
-5. **Keep the intent.** Where the app does not do what the story says, keep the story's
+5. **Walk the behaviour model.** {% if has_skill("behaviour-model") %}Load the skill: {{ skill_command("behaviour-model") }}. {% endif %}Read `{{ workhorse_var('spec_dir') }}/model.md` when it exists. It lists the story's records, actions and inputs, such as each feature flag value, and a state by action matrix. For each cell and each input value the story names, find the journey or call that plays it and write the pair in the coverage plan. A cell no journey or call plays is an unreached state. Add the coverage for it in a journey or call class the story adds or edits. A flag value is a state: set it with a step of the book before the calls that need it, and never rely on the default. List a cell only in `unreached` when no call or backstage step can arrange it, with the reason. When `model.md` is missing, derive the states from the story's scenarios and say so in the plan.
+6. **Keep the intent.** Where the app does not do what the story says, keep the story's
    intent in the model, declare the app's answer as a known defect the way the skill says,
    and report one finding per claim: the claim in the story's words, the call, the observed
    answer.
-6. **Restructure when the book's shape is in the way.** When a call can show a claim but the
+7. **Restructure when the book's shape is in the way.** When a call can show a claim but the
    book cannot arrange the world it needs, change the book until it can. A fact every journey
    shares may be one the claim needs absent, so give the journeys that need it their own records,
    created by the backstage with run-unique names. A fixture shape may not hold the case. The
@@ -91,7 +92,7 @@ earlier assumption in the story, the book or a finding. Do not raise the same bl
    and call classes the story added or edited, and the calls whose `source=` names a changed file or function. The journeys
    play first, within one limit. A restructure that breaks a journey outside that selection is owed to a scheduled whole play
    and does not come back to this seat.
-7. **Name what no call reaches.** `unreached` is only for a claim no call or backstage step can
+8. **Name what no call reaches.** `unreached` is only for a claim no call or backstage step can
    observe, such as a screen of an app with no screen book, a source-level test, a count of
    internal calls or a request between two other services. A claim left out because the world could not be arranged is not
    `unreached`: restructure the book for it. Put a claim that is out of reach in `notes` with the
@@ -99,19 +100,20 @@ earlier assumption in the story, the book or a finding. Do not raise the same bl
    example "no request reaches the report service". After the plays pass,
    an end review judges each acceptance criterion of the story. It reads `unreached` to know
    which claims no play observes. A claim you stated in the book and played is not listed.
-8. **Run until green.** Run `ostler book check`, then the targeted run, until the run exits
+9. **Run until green.** Run `ostler book check`, then the targeted run, until the run exits
    0. Never run the whole book yourself: the workflow plays only what the diff selects. Run one at a time. Exit 3 means the environment is not
    healthy. Report `blocked` and repair nothing.
-9. **Stay in the book.** Edit only under `{{ workhorse_var('service_books') }}/<name>/` of the covered services. Put no
+10. **Stay in the book.** Edit only under `{{ workhorse_var('service_books') }}/<name>/` of the covered services. Put no
    sleep, timer or retry loop in the book, except the wire retry on a signal the app documents as "send it again",
    which the skill's rule on that call holds.
    No document pass runs after this turn, so you keep every touched endpoint's `source=` pointers current with the code the story changed.
-10. **Leave the register alone.** `{{ workhorse_var('service_books') }}/<name>/UNDERSPECIFIED.md` is the product owner's list of
+11. **Leave the register alone.** `{{ workhorse_var('service_books') }}/<name>/UNDERSPECIFIED.md` is the product owner's list of
     fields the book models no dimension for. A scheduled whole play, outside any story, adds a finding there when it lies
     outside the calls the story's diff selects, and reports it as known. A finding on a call it selects is yours:
     model the dimension or return a finding. Never edit or delete an entry, and never declare
     `ignores=` on a field outside the story's calls.
-11. **Report.** Return the findings and the notes. The workflow selects the plays, so name no call for it.
+12. **Write the coverage plan.** Write `{{ workhorse_var('spec_dir') }}/qa-coverage.md` the way a manual QA plan reads: a title, the fixed context (services, environment, story base), then a table with one row per state or scenario the story names. The columns are the state (flag values and inputs), the action, the expected result, the journey or call that plays it, and whether it was `covered` before your turn, `added` by you, or `unreached` with the reason. Close with two short lists, what you added and what stays unreached. Write it after the targeted run is green, so it states what the run played.
+13. **Report.** Return the findings and the notes. The workflow selects the plays, so name no call for it.
 
 ## The checks after this turn
 

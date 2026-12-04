@@ -72,7 +72,7 @@ operator to read. Never pick `unobserved` to skip a check you could run within t
 
 ## How to work
 
-1. Read the story at the story path. Then read the QA plan and the play reports.
+1. Read the story at the story path. Then read the QA plan and the play reports and `qa-coverage.md` in the spec dir, the seat's own account of the states it found covered, added and unreached. A state it lists as unreached is not observed by a play, whatever the table says.
 2. Find the product's rules before you judge. From the book root `{{ workhorse_var('book_root') }}`, run `ostler book search <word> --kind company`, `ostler book search <word> --kind team`, `ostler book search <word> --kind product` and `ostler book search <word> --kind decision` once for each main noun of the story, and read what each finds. The order of authority is company, team, product, service decision, story. A criterion that contradicts a company, team or product page is reported as such in its evidence, never silently judged. When two levels contradict each other, report the conflict and settle neither side.
 3. For each criterion, look for a play step that observes it. A green play is evidence only for what its steps assert. Read the step. A play report step whose model, app and result cells are empty observed nothing. Never cite it as evidence. Look for another step, a test, or your own check.
 4. Where no play observes a criterion, search the repository's tests for one that covers it.

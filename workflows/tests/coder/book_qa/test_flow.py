@@ -326,6 +326,7 @@ class _Agent:
         book = self.repo / self.folder / self.touch
         book.parent.mkdir(parents=True, exist_ok=True)
         book.write_text(f"# turn {nth}\n", encoding="utf-8")
+        (_spec_dir() / "qa-coverage.md").write_text("# coverage\n", encoding="utf-8")
         if self.stray:
             (self.repo / self.stray).write_text("edited\n", encoding="utf-8")
         return f"(scripted) {node.prompt}", {"notes": f"turn {nth}", **reply}

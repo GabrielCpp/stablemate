@@ -59,6 +59,8 @@ from workhorse_workflows.kit.qa.runner import copy_lease
 ENVIRONMENT_EXIT = 3
 AFFECTED_USAGE_EXIT = 2
 
+COVERAGE_FILE = "qa-coverage.md"
+
 
 def _gate(gate: str, notes: str) -> str:
     """One failed check, as the seat's next turn reads it."""
@@ -177,6 +179,13 @@ class BookQa(QaOwner):
             return self._lap(
                 result,
                 [_gate("the seat's findings", "The turn reported `findings` and listed none. List each claim the app does not meet.")],
+                laps,
+                blocks,
+            )
+        if not (Path(self.ctx.spec_dir) / COVERAGE_FILE).is_file():
+            return self._lap(
+                result,
+                [_gate("the coverage plan", f"`{COVERAGE_FILE}` is missing from the spec dir. Walk the behaviour model and write it.")],
                 laps,
                 blocks,
             )
