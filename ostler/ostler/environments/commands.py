@@ -500,9 +500,14 @@ def cmd_ls_all(*, runner: Runner = run_command, now: datetime | None = None) -> 
 
 
 def cmd_address(root: Path, name: str, *, copy_name: str = SHARED,
-                code: Path | None = None) -> EnvOutcome:
-    """The URL the copy publishes *name* at."""
+                code: Path | None = None, book_file: Path | None = None) -> EnvOutcome:
+    """The URL the copy publishes *name* at, read from *book_file* when the run that leased the copy names it."""
     copy = runtime.copy_for(root, copy_name, code)
+    if book_file is not None:
+        try:
+            return lookup(copy, addresses.read_book(book_file), name)
+        except addresses.AddressError:
+            pass
     return lookup(copy, read_book(copy), name)
 
 

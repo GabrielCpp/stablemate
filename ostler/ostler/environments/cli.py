@@ -88,6 +88,14 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     compose.add_argument("compose_args", nargs=argparse.REMAINDER, metavar="-- ARGS")
 
 
+def _run_book(args: argparse.Namespace, copy_name: str) -> Path | None:
+    """The address book the run that leased *copy_name* handed this command, unless `--copy` names another copy."""
+    book = os.environ.get(addresses.BOOK_ENV, "")
+    if not book or getattr(args, "copy", "") or os.environ.get(addresses.LEASE_ENV, "") != copy_name:
+        return None
+    return Path(book)
+
+
 def run(args: argparse.Namespace, root: Path) -> int:
     named = args.name if args.env_op == "down" else ""
     copy_name = named or getattr(args, "copy", "") or os.environ.get(addresses.LEASE_ENV, "") or SHARED
@@ -127,7 +135,8 @@ def run(args: argparse.Namespace, root: Path) -> int:
         outcome = commands.cmd_render(root, args.targets, copy_name=copy_name, fixtures=fixtures,
                                    code=Path.cwd())
     elif op == "address":
-        outcome = commands.cmd_address(root, args.name, copy_name=copy_name, code=Path.cwd())
+        outcome = commands.cmd_address(root, args.name, copy_name=copy_name, code=Path.cwd(),
+                                       book_file=_run_book(args, copy_name))
     else:
         outcome = commands.cmd_check(root, code=Path.cwd())
     if args.json:

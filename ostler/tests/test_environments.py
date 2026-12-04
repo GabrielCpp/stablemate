@@ -592,6 +592,24 @@ def test_up_writes_the_address_book_from_the_published_ports(tmp_path: Path) -> 
         ("story-1", "running")]
 
 
+def test_env_address_reads_the_book_the_lease_holder_handed_it_from_any_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _repo(tmp_path)
+    outcome = commands.cmd_up(root, ["web"], copy_name="story-1", runner=FakeDocker())
+    assert outcome.ok, outcome.message
+    elsewhere = tmp_path / "artifacts"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setenv(addresses.LEASE_ENV, "story-1")
+    monkeypatch.setenv(addresses.BOOK_ENV, outcome.data["address_book"])
+    monkeypatch.setenv(runtime.HOME_ENV, str(tmp_path / "other-home"))
+    parser = argparse.ArgumentParser()
+    cli.add_parser(parser.add_subparsers(dest="command"))
+    assert cli.run(parser.parse_args(["env", "address", "gateway"]), root) == 0
+    assert capsys.readouterr().out.strip() == "http://localhost:49200"
+
+
 def test_an_address_carries_the_host_name_its_service_names(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     target = root / SERVICES / "web" / spec.OPS_DIR / spec.STACK_FILE
