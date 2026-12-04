@@ -129,3 +129,15 @@ def test_the_prompts_render_the_red_plays_of_the_books_as_they_stood(tmp_path: P
     assert "1. `api`, journey `Onboard staff`: `r.md`" in review
     for verdict in ("claimed", "book", "repaired", "regression"):
         assert f"`{verdict}`" in review, verdict
+
+
+def test_the_seat_plays_held_values_and_a_failed_load_against_the_base(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    coder = Path(roles.__file__).resolve().parent.parent
+
+    seat = render("book_qa/prompts/qa-book.md", {"_node_cwd": str(repo), "services": ["api"], "story_base": "abc123"}, coder)
+
+    assert "already holds a value the new options leave out" in seat
+    assert "a load of the options that fails" in seat
+    assert "never from the story's changed code" in seat
