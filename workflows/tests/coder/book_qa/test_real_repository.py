@@ -15,7 +15,7 @@ SERVICE = """from ostler.book import App, Screen, Service
 
 {screens}
 service = Service(
-    name="{name}",
+    name="{title}",
     new_model=lambda today: None,
     surface=lambda env: None,
     journeys=(),
@@ -39,11 +39,11 @@ def _write(root: Path, rel: str, text: str) -> None:
     target.write_text(text, encoding="utf-8")
 
 
-def _book(root: Path, name: str, files: tuple[str, ...]) -> None:
+def _book(root: Path, name: str, files: tuple[str, ...], title: str = "") -> None:
     classes = [file.capitalize() for file in files]
     screens = "".join(SCREEN.format(cls=cls, name=name, file=file) for cls, file in zip(classes, files, strict=True))
     _write(root, f"services/{name}/__init__.py", "")
-    _write(root, f"services/{name}/service.py", SERVICE.format(name=name, screens=screens, names="".join(f"{cls}, " for cls in classes)))
+    _write(root, f"services/{name}/service.py", SERVICE.format(name=name, title=title or name, screens=screens, names="".join(f"{cls}, " for cls in classes)))
     for file in files:
         _write(root, f"src/{name}/{file}.py", "one\n")
 
@@ -142,6 +142,22 @@ def test_the_selection_runs_for_real_over_the_story_diff(books: Path, logger: lo
     assert plan.service == "b" and plan.uncovered == [], plan
     assert plan.changed == 1, plan
     assert (tmp_path / "spec" / "qa" / "book" / "b-affected.json").is_file()
+
+
+def test_the_selection_reads_the_report_of_a_book_named_apart_from_its_folder(
+    books: Path, git: Git, logger: logging.Logger, tmp_path: Path
+) -> None:
+    _book(books, "d", ("page",), title="repo-d")
+    _commit(git, books, "chore: add d", "services/d", "src/d")
+    _write(books, "services/d/VERIFIED", _head(git, books) + "\n")
+    _commit(git, books, "chore: verify d", "services/d")
+    _write(books, "src/d/page.py", "two\n")
+    _commit(git, books, "feat: change d for the story\n\nStory: S-3", "src/d/page.py")
+
+    plan = book_nodes.book_plan(logger, "d", str(tmp_path / "spec"), story_slug="s-3", story_id="S-3", repo_dir=str(books))
+
+    assert plan.exit_code == 0, plan.output
+    assert plan.plan != "none" and plan.changed == 1, plan
 
 
 def test_on_a_shared_trunk_a_foreign_commits_unnamed_file_leaves_the_stamp_and_sends_no_refusal(

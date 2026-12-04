@@ -493,8 +493,9 @@ def owed_summary(reasons: list[str], cap: int = OWED_CAP) -> str:
     return f"{kept}; and {len(reasons) - cap} more" if len(reasons) > cap else kept
 
 
-def _affected_report(folder: Path, service: str, multi: bool) -> dict[str, Any] | None:
-    found = sorted(folder.glob("*-affected.json")) if multi else [folder / f"{service}-affected.json"]
+def _affected_report(folder: Path, service: str, multi: bool, printed: str = "") -> dict[str, Any] | None:
+    written = [Path(line.removeprefix("written: ")) for line in printed.splitlines() if line.startswith("written: ")]
+    found = written or (sorted(folder.glob("*-affected.json")) if multi else [folder / f"{service}-affected.json"])
     for path in found:
         if path.is_file():
             return json.loads(path.read_text(encoding="utf-8"))
@@ -561,7 +562,7 @@ def book_plan(
         if play.exit_code == 2:
             exit_code = 2
             continue
-        report = _affected_report(folder, leaf, multi)
+        report = _affected_report(folder, leaf, multi, play.output)
         if report is None and play.exit_code == 0 and OUTSIDE_SYSTEM in play.output:
             reason = f"{module} describes an outside system: the story's QA turn plays it against the stack, and a play against the live system after shipping shows whether the stack still holds"
             if reason not in reasons:
