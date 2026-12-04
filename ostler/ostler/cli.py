@@ -918,6 +918,11 @@ def _cmd_artifact(graph, args) -> int:
     return 0 if outcome.status == "clean" else 1
 
 
+def _qa_report(result, as_json: bool) -> int:
+    _out(json.dumps(result.data, indent=2) if as_json else result.message)
+    return 0 if result.ok else 1
+
+
 def _cmd_qa(graph, args) -> int:  # noqa: C901 — flat QA subcommand dispatch
     root = graph.root
     op = args.op
@@ -1029,27 +1034,15 @@ def _cmd_qa(graph, args) -> int:  # noqa: C901 — flat QA subcommand dispatch
 
     if op == "lint":
         result = qa_mod.cmd_lint(args.plan_file, root=root)
-        if args.json:
-            _out(json.dumps(result.data, indent=2))
-        else:
-            _out(result.message)
-        return 0 if result.ok else 1
+        return _qa_report(result, args.json)
 
     if op == "validate":
-        spec_dir = args.spec
-        if spec_dir is not None and not spec_dir.is_absolute():
-            spec_dir = root / spec_dir
+        spec_dir = _resolve_out(args.spec)
         result = qa_mod.cmd_validate(args.plan_file, spec_dir, root=root)
-        if args.json:
-            _out(json.dumps(result.data, indent=2))
-        else:
-            _out(result.message)
-        return 0 if result.ok else 1
+        return _qa_report(result, args.json)
 
     if op == "run":
-        spec_dir = args.spec
-        if spec_dir is not None and not spec_dir.is_absolute():
-            spec_dir = root / spec_dir
+        spec_dir = _resolve_out(args.spec)
         result = qa_mod.cmd_run(
             args.plan_file,
             spec_dir,
@@ -1058,19 +1051,11 @@ def _cmd_qa(graph, args) -> int:  # noqa: C901 — flat QA subcommand dispatch
             label=args.out_dir,
             root=root,
         )
-        if getattr(args, "json", False):
-            _out(json.dumps(result.data, indent=2))
-        else:
-            _out(result.message)
-        return 0 if result.ok else 1
+        return _qa_report(result, getattr(args, "json", False))
 
     if op == "clean":
         result = qa_mod.cmd_clean(_resolve_spec(args.spec), apply=args.apply)
-        if args.json:
-            _out(json.dumps(result.data, indent=2))
-        else:
-            _out(result.message)
-        return 0 if result.ok else 1
+        return _qa_report(result, args.json)
 
     return 2
 
