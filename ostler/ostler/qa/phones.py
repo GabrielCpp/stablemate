@@ -196,9 +196,9 @@ def artifact(app: PlatformApp, phone: Phone, where: Path) -> Path:
 
 
 def install(path: Path, phone: Phone, tools: Tools) -> None:
-    """Install the app on the phone, replacing an older install."""
+    """Install the app on the phone, replacing any install, a newer one included."""
     if phone.platform == "android":
-        argv = ["adb", "-s", phone.id, "install", "-r", str(path)]
+        argv = ["adb", "-s", phone.id, "install", "-r", "-d", str(path)]
     elif phone.physical:
         argv = ["xcrun", "devicectl", "device", "install", "app", "--device", phone.id, str(path)]
     else:
@@ -272,12 +272,18 @@ def bring_up(spec: PhoneSpec, directory: Callable[[str], Path], *, tools: Tools 
              environ: Mapping[str, str] | None = None) -> Phone:
     """Pick or boot the phone, build and install the app for it, open the app's ports and record the choice.
 
+    An `ANDROID_SERIAL` in *environ* narrows the pick to that phone, so an operator aims a run past an attached one.
+
     *directory* resolves a platform's `working-directory`. The build runs with the phone's variables in its
     environment, so a book bakes `$STABLEMATE_PHONE_HOST` into the app it builds."""
     kit = tools or Tools()
     env = os.environ if environ is None else environ
     platforms = tuple(name for name in PLATFORMS if name in spec.platforms)
-    phone = pick(attached(kit), platforms) or boot(spec, kit)
+    found = attached(kit)
+    wanted = env.get("ANDROID_SERIAL", "")
+    if wanted:
+        found = [phone for phone in found if phone.id == wanted]
+    phone = pick(found, platforms) or boot(spec, kit)
     app = spec.platforms[phone.platform]
     where = directory(app.working_directory)
     build(app, phone, where, kit)

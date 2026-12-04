@@ -167,7 +167,7 @@ def test_an_android_bring_up_builds_installs_opens_each_port_and_records_the_pho
     built = machine.ran("/bin/sh", "-c")
     assert built and built[0][2].endswith("touch app.apk")
     assert machine.envs[machine.calls.index(built[0])]["STABLEMATE_PHONE_HOST"] == "localhost"
-    assert machine.ran("adb", "-s", PIXEL, "install", "-r", str(tmp_path / "app.apk"))
+    assert machine.ran("adb", "-s", PIXEL, "install", "-r", "-d", str(tmp_path / "app.apk"))
     assert machine.ran("adb", "-s", PIXEL, "reverse") == [
         ["adb", "-s", PIXEL, "reverse", "tcp:19080", "tcp:19080"],
         ["adb", "-s", PIXEL, "reverse", "tcp:19099", "tcp:19099"],
