@@ -6,19 +6,28 @@ from datetime import date
 from typing import Any
 
 from ostler.book.arrange import Arrange
+from ostler.book.boundary import Needs
 from ostler.book.inputs import plays
+from ostler.book.journey import Given
 from ostler.book.service import Service
 
 
 def touches(service: Service[Any], journey: Any, names: frozenset[str]) -> bool:
     """Whether the journey calls one of the named endpoints, or arranges one of the named outside happenings,
     found on the model alone. A journey the model cannot walk is kept, so a broken one is never left out."""
+    from ostler.book.owners import Owners
+
     model = service.new_model(date.today())
+    seeded = dict(Owners.seeded)
+    prior_held = [(g, g.held) for g in journey.given if isinstance(g, Needs)]
     try:
         for given in journey.given:
-            if type(given.request).__name__ in names:
-                return True
-            model.perform(given.request)
+            if isinstance(given, Given):
+                if type(given.request).__name__ in names:
+                    return True
+                model.perform(given.request)
+            elif isinstance(given, Needs):
+                Owners.seed(given, model)
         for step in journey().steps(model.today):
             if not plays(type(step)) and not isinstance(step, Arrange):
                 continue
@@ -28,6 +37,10 @@ def touches(service: Service[Any], journey: Any, names: frozenset[str]) -> bool:
                 model.perform(step)
     except Exception:
         return True
+    finally:
+        for needed, held in prior_held:
+            needed.held = held
+        Owners.seeded = seeded
     return False
 
 

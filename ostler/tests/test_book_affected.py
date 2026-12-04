@@ -572,6 +572,46 @@ def test_run_skip_journey_without_only_is_refused(monkeypatch, tmp_path, capsys)
         run_shelf(monkeypatch, sourced_book({}), tmp_path, capsys, "--skip-journey", Shelving.title())
 
 
+def test_touches_seeds_needs_given_without_selecting_unrelated_journeys(monkeypatch):
+    from ostler.book.boundary import Foreign, Needs
+    from ostler.book.journey import Journey
+    from ostler.book.owners import Owners
+    from ostler.book.state import Axes, Scene
+    from ostler.book.touching import touches
+    from book_fakes import Item, PutItem, RemoveItem, SHELF_DAY, Shelf
+
+    owner = shelf_book(
+        matrices=(
+            Axes[Shelf](
+                "item",
+                SHELF_DAY,
+                (Scene("stocked", "one item on the shelf", lambda today: (PutItem("a"),)),),
+                {},
+                lambda s: "stocked",
+                entities=lambda s: tuple(s.items),
+                state_of=lambda s, e: "stocked",
+            ),
+        ),
+    )
+    monkeypatch.setattr(Owners, "book", classmethod(lambda cls, mod: owner))
+    foreign_item = Foreign(Item, owner="services.owner", reads=("id",))
+    needed = Needs(foreign_item, "stocked")
+
+    class UsesNeededForRemove(Journey):
+        """Removes the item supplied by the owner."""
+
+        item = needed
+        given = (item,)
+
+        def steps(self, today):
+            yield RemoveItem(self.item.id)
+
+    book = shelf_book(journeys=(Shelving, UsesNeededForRemove))
+    assert not touches(book, UsesNeededForRemove, frozenset({"PutItem"}))
+    assert touches(book, UsesNeededForRemove, frozenset({"RemoveItem"}))
+    assert needed.held is None
+
+
 IFACE = ("package shelf\n\ntype Repository interface {\n\tCreate(id string) error\n}\n\n"
          "func Use(r Repository) error {\n\treturn r.Get()\n}\n\n"
          "func (s *Service) Create(id string) error {\n\treturn nil\n}\n\n"
