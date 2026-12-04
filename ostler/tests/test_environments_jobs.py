@@ -17,7 +17,7 @@ def _waits(docker: FakeDocker) -> list[list[str]]:
 
 
 class FailingJob(FakeDocker):
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         outcome = super().__call__(argv, capture=capture, stdin=stdin)
         return subprocess.CompletedProcess(outcome.args, 0, "3\n", "") if outcome.args[:2] == ["docker", "wait"] else outcome
 

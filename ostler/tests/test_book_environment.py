@@ -148,7 +148,7 @@ class Docker:
         self.containers = containers
         self.gone = gone
 
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         command = list(argv)
         self.calls.append((command, stdin))
         if "ps" in command:
@@ -211,7 +211,7 @@ def test_a_container_still_gone_after_a_second_look_is_returned_not_raised(stack
 def test_a_failing_command_is_returned_not_raised(stack: Path):
     publish(stack, "books-own", {})
 
-    def fail(argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def fail(argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         command = list(argv)
         return subprocess.CompletedProcess(command, 0 if "ps" in command else 3, "abc\n", "boom")
 

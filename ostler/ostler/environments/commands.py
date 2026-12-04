@@ -14,11 +14,11 @@ from typing import Any, NoReturn
 
 from ostler.environments import listing
 from ostler.environments import render as render_mod
-from ostler.environments import runtime, secrets
-from ostler.environments import spec
+from ostler.environments import runtime, secrets, spec
 from ostler.environments.device import run_undo
 from ostler.environments.render import SHARED, Copy, RenderError
-from ostler.environments.runtime import Compose, Runner, run_command
+from ostler.environments.process import TEE, Runner, run_command
+from ostler.environments.runtime import Compose
 from ostler.qa import addresses
 from ostler.qa.outcome import StepFailure, tail_lines
 
@@ -206,7 +206,7 @@ def _bring_up(
         if problem:
             return _fail(problem, copy=copy.name)
     pins = bool(prepared.pinned)
-    outcome = compose.up(wait_seconds=wait_seconds, capture=runtime.TEE, once=[s.compose_name for s in prepared.services if s.once])
+    outcome = compose.up(wait_seconds=wait_seconds, capture=TEE, once=[s.compose_name for s in prepared.services if s.once])
     _drop_raw_outputs(copy, jobs)
     if outcome.returncode != 0:
         failure = StepFailure("compose", "up", tail_lines(outcome.stderr), copy.name)

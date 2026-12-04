@@ -140,7 +140,7 @@ class FakeDecrypt(FakeDocker):
         super().__init__()
         self.status = status
 
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         if argv[0] == "sh":
             self.calls.append(list(argv))
             return subprocess.CompletedProcess(

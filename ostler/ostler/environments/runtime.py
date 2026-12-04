@@ -8,19 +8,17 @@ import re
 import shutil
 import socket
 import subprocess
-import sys
 import time
-from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Protocol
 
 from platformdirs import user_state_dir
 
 from ostler._vendor.stablemate_core import books, config
 from ostler._vendor.stablemate_core.proc import pid_alive, pid_start_token
+from ostler.environments.process import Runner, run_command
 from ostler.environments.render import COMPOSE_FILE, SHARED, Copy
 
 HOME_ENV = "OSTLER_ENV_HOME"
@@ -33,39 +31,11 @@ IDLE_AFTER = timedelta(hours=24)
 PORT_INTERVAL = 1.0
 PORT_TIMEOUT = 2.0
 PORT_FLOOR = 5.0
-TEE = "tee"
-TEE_LINES = 50
 _PROJECT_CHARS = re.compile(r"[^a-z0-9_-]+")
 _PUBLISHED = re.compile(r":(\d+)->")
 _OCCUPANT_FORMAT = "\t".join([
     "{{.Names}}", '{{.Label "com.docker.compose.project"}}',
     '{{.Label "stablemate.ostler.service"}}', "{{.Ports}}"])
-
-
-class Runner(Protocol):
-    """Runs one command and returns its outcome, so a test can stand in for docker."""
-
-    def __call__(
-        self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None,
-    ) -> subprocess.CompletedProcess[str]: ...
-
-
-def run_command(argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
-    """Run *argv*; `capture=TEE` echoes its stderr line by line as it arrives and returns the last lines of it."""
-    if capture != TEE:
-        return subprocess.run(list(argv), capture_output=bool(capture), text=True, check=False, input=stdin)
-    tail: deque[str] = deque(maxlen=TEE_LINES)
-    with subprocess.Popen(list(argv), stderr=subprocess.PIPE, text=True,
-                          stdin=subprocess.PIPE if stdin is not None else None) as child:
-        if stdin is not None and child.stdin is not None:
-            child.stdin.write(stdin)
-            child.stdin.close()
-        assert child.stderr is not None
-        for line in child.stderr:
-            sys.stderr.write(line)
-            sys.stderr.flush()
-            tail.append(line)
-    return subprocess.CompletedProcess(child.args, child.returncode, "", "".join(tail))
 
 
 def home() -> Path:

@@ -13,7 +13,7 @@ import pytest
 import yaml
 from test_environments import FakeDocker, RunningDocker, _gone_pid, _repo
 
-from ostler.environments import cli, commands, leases, runtime
+from ostler.environments import cli, commands, leases, process, runtime
 from ostler.qa import addresses
 
 
@@ -206,7 +206,7 @@ class PickingDocker(FakeDocker):
         self.published: dict[tuple[str, str], str] = {}
         self.refuse = refuse
 
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         args = list(argv)
         if "up" in args and self.refuse:
             self.calls.append(args)
@@ -337,7 +337,7 @@ def test_a_tee_run_echoes_each_stderr_line_before_the_child_exits_and_keeps_the_
         "sys.stderr.write(' Healthy\\n')\n"
         "sys.exit(0 if marker.exists() else 3)\n"
     )
-    done = runtime.run_command([sys.executable, "-c", child], capture=runtime.TEE)
+    done = runtime.run_command([sys.executable, "-c", child], capture=process.TEE)
     assert done.returncode == 0
     assert echo.lines == [" Built\n", " Healthy\n"]
     assert done.stderr == " Built\n Healthy\n"

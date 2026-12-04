@@ -459,7 +459,7 @@ class FakeDocker:
         self.calls: list[list[str]] = []
         self.ps = ps
 
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         args = list(argv)
         tail = args[args.index("--") + 1:] if args[:2] == ["saddlebag", "exec"] and "--" in args else args
         self.calls.append(args)
@@ -1043,7 +1043,7 @@ class FakeJobs(FakeDocker):
         self.writes = writes
         self.seen: list[str] = []
 
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         args = list(argv)
         if "up" in args and "api-provision" in args:
             directory = Path(args[args.index("--project-directory") + 1])
@@ -1111,7 +1111,7 @@ class FakeSaddlebag(FakeDocker):
                          "tags": [["environment", "local"]], "fields": ["value"]}] if secrets is None else secrets
         self.status = status
 
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         if argv[:2] == ["saddlebag", "list"]:
             self.calls.append(list(argv))
             return subprocess.CompletedProcess(
@@ -1340,7 +1340,7 @@ class RunningDocker(FakeDocker):
         super().__init__()
         self.running = list(running)
 
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         args = list(argv)
         if args[:3] == ["docker", "compose", "ls"]:
             self.calls.append(args)
@@ -1572,7 +1572,7 @@ class BrokenDocker(FakeDocker):
         self.returncode = returncode
         self.error = error
 
-    def __call__(self, argv: Sequence[str], *, capture: bool, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: Sequence[str], *, capture: bool | str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         args = list(argv)
         if args[:3] == ["docker", "compose", "ls"]:
             if self.error:
