@@ -150,9 +150,10 @@ class _Book:
         hangs: tuple[int, ...] = (),
         on_run: Callable[[], None] | None = None,
         outside: tuple[str, ...] = (),
+        reports: dict[int, str] | None = None,
     ) -> None:
         self.script = {"check": check, "run": run, "verified": verified, "affected": affected}
-        self.plans = plans or {}
+        self.plans, self.reports = plans or {}, reports or {}
         self.hang = hang
         self.hangs = hangs
         self.on_run = on_run
@@ -192,6 +193,9 @@ class _Book:
                 self.on_run()
             if self.hang or len(self.argv["run"]) in self.hangs:
                 raise subprocess.TimeoutExpired(argv, timeout or 0, output="half a report\n", stderr="")
+            if (text := self.reports.get(len(self.argv["run"]))) is not None:
+                (out := Path(argv[argv.index("--out") + 1])).mkdir(parents=True, exist_ok=True)
+                (out / "report.md").write_text(text, encoding="utf-8")
         codes = self.script[verb]
         code = codes[min(len(self.argv[verb]), len(codes)) - 1]
         if verb == "affected" and argv[argv.index("affected") + 1] in self.outside:
@@ -369,8 +373,8 @@ def stack(monkeypatch: pytest.MonkeyPatch) -> _Stack:
     return _Stack().install(monkeypatch)
 
 
-def _flow(**kwargs: Any) -> BookQa:
-    return BookQa(story=STORY, operator_mode="human", **kwargs)
+def _flow(book_base_play: bool = False, **kwargs: Any) -> BookQa:
+    return BookQa(story=STORY, operator_mode="human", book_base_play=book_base_play, **kwargs)
 
 
 def _commits(repo: Path, git: Callable[..., subprocess.CompletedProcess[str]]) -> list[str]:

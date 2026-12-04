@@ -17,7 +17,7 @@ from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import cut_short
 from workhorse_workflows.coder.book_qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
-from workhorse_workflows.coder.book_qa.review import by_criterion, owed_claims
+from workhorse_workflows.coder.book_qa.review import owed_claims
 from workhorse_workflows.coder.shared import commits, paths
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.provenance import story_base
@@ -70,11 +70,11 @@ CHANGE_SECTIONS = frozenset(
     }
 )
 RECORD_FILE = "book-qa.json"
-REVIEW_FILE = "qa-review.md"
 BOOK_OUT = Path("qa") / "book"
 UNREACHED_FILE = "qa-unreached.json"
 PLAN_FILE = "qa-plan.md"
 TIMEOUT_EXIT = 3
+AFFECTED_USAGE_EXIT = 2
 WHOLE_PLAYS_NEVER_RUN = "whole plays are never run for a story; what the selection could not narrow is listed as owed"
 OWED_CAP = 10
 REACHED_CAUSE_CAP = 5
@@ -827,27 +827,6 @@ def write_book_record(
     return record
 
 
-def _cell(text: str) -> str:
-    return " ".join(text.replace("|", "\\|").split())
-
-
-@blueprint.node
-def write_qa_review(
-    logger: logging.Logger, spec_dir: str, criteria: list[str], verdicts: list[ReviewVerdict]
-) -> BookPlay:
-    """Write `qa-review.md` in the spec dir from the end review's verdicts, one row per acceptance criterion, with no agent involved."""
-    held = by_criterion(verdicts, len(criteria))
-    rows = [
-        f"| {n}. {_cell(text)} | {held[n].verdict if n in held else 'none'} | {_cell(held[n].evidence) if n in held else ''} |"
-        for n, text in enumerate(criteria, 1)
-    ]
-    lines = ["# QA review", "", "| criterion | verdict | evidence |", "| --- | --- | --- |", *rows]
-    target = Path(spec_dir) / REVIEW_FILE
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    logger.info("wrote the end review of %d criteria to %s", len(criteria), target)
-    return BookPlay(exit_code=0, output=str(target))
-
 
 @blueprint.node
 def write_unreached_claims(
@@ -931,7 +910,6 @@ def commit_service_book(
 __all__ = [
     "BOOK_OUT",
     "RECORD_FILE",
-    "REVIEW_FILE",
     "UNREACHED_FILE",
     "PLAN_FILE",
     "book_check",
@@ -951,6 +929,5 @@ __all__ = [
     "touched_services",
     "write_book_record",
     "write_qa_plan",
-    "write_qa_review",
     "write_unreached_claims",
 ]

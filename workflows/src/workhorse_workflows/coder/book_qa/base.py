@@ -1,0 +1,128 @@
+"""The books as they stood at story start, played against the story's app, and the review file that judges them."""
+from __future__ import annotations
+
+import logging
+import shutil
+from pathlib import Path
+
+from workhorse_workflows.coder.book_qa.nodes import AFFECTED_USAGE_EXIT, TIMEOUT_EXIT, book_plan, book_run
+from workhorse_workflows.coder.book_qa.review import by_criterion, by_red, red_label
+from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay, BaseRed, BaseVerdict, BookPlay, ReviewVerdict
+
+REVIEW_FILE = "qa-review.md"
+BASE_OUT = Path("qa") / "base"
+BASE_FILE = "qa-base.json"
+FAILED_JOURNEY = "## FAIL "
+FAILED_CALLS = "## Failures"
+
+
+def _cell(text: str) -> str:
+    return " ".join(text.replace("|", "\\|").split())
+
+
+@blueprint.node
+def play_base(
+    logger: logging.Logger,
+    services: list[str],
+    copy: str,
+    spec_dir: str,
+    limit_minutes: int,
+    story_slug: str = "",
+    story_id: str = "",
+    repo_dir: str = "",
+    workspace: str = "",
+) -> BasePlay:
+    """Play the story's selection on each covered book as it stands before the seat edits it, against the story's app, and keep the red plays in `qa-base.json`. Each red step is something a user could do before the story. A story plays its base once: a kept file is read back, never played again."""
+    kept = Path(spec_dir) / BASE_FILE
+    if kept.is_file():
+        return BasePlay.model_validate_json(kept.read_text(encoding="utf-8"))
+    out = Path(spec_dir) / BASE_OUT
+    shutil.rmtree(out, ignore_errors=True)
+    reds: list[BaseRed] = []
+    unjudged: list[str] = []
+    for name in services:
+        plan = book_plan(logger, name, spec_dir, story_slug=story_slug, story_id=story_id, repo_dir=repo_dir, workspace=workspace)
+        if plan.exit_code == AFFECTED_USAGE_EXIT:
+            unjudged.append(f"{name}: the selection refused the unedited book: {_first_line(plan.output)}")
+            continue
+        titles, calls = (plan.direct_journeys, plan.direct_only) if plan.direct else (plan.by_journey, plan.only)
+        if not titles and not calls:
+            continue
+        folder = out / name
+        play = book_run(
+            logger, name, calls, copy, str(folder), limit_minutes, titles, True,
+            repo_dir=repo_dir, direct=plan.direct, workspace=workspace,
+        )
+        if play.exit_code == TIMEOUT_EXIT:
+            unjudged.append(f"{name}: {_first_line(play.output)}")
+        elif play.exit_code:
+            reds.extend(_red_plays(name, folder) or [BaseRed(service=name, report=str(folder))])
+    logger.info("the books as they stood at story start played %d red play(s)", len(reds))
+    result = BasePlay(played=True, reds=reds, unjudged=unjudged)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(result.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    return result
+
+
+@blueprint.node
+def read_base_play(logger: logging.Logger, spec_dir: str) -> BasePlay:
+    """The red plays the story's base play kept, or an empty play when the story never played its base."""
+    kept = Path(spec_dir) / BASE_FILE
+    if not kept.is_file():
+        return BasePlay()
+    return BasePlay.model_validate_json(kept.read_text(encoding="utf-8"))
+
+
+def _first_line(text: str) -> str:
+    return next((line.strip() for line in text.splitlines() if line.strip()), "no output")
+
+
+def _red_plays(service: str, folder: Path) -> list[BaseRed]:
+    """The failed journeys and failed call plays the reports under `folder` name."""
+    reds: list[BaseRed] = []
+    for report in sorted(folder.rglob("*.md")):
+        lines = report.read_text(encoding="utf-8").splitlines()
+        reds += [BaseRed(service=service, journey=line.removeprefix(FAILED_JOURNEY).strip(), report=str(report)) for line in lines if line.startswith(FAILED_JOURNEY)]
+        if FAILED_CALLS in lines:
+            reds.append(BaseRed(service=service, report=str(report)))
+    return reds
+
+
+@blueprint.node
+def write_qa_review(
+    logger: logging.Logger,
+    spec_dir: str,
+    criteria: list[str],
+    verdicts: list[ReviewVerdict],
+    reds: list[BaseRed] | None = None,
+    base_verdicts: list[BaseVerdict] | None = None,
+) -> BookPlay:
+    """Write `qa-review.md` in the spec dir from the end review's verdicts, one row per acceptance criterion, then one row per red play of the books as they stood at story start, with no agent involved."""
+    held = by_criterion(verdicts, len(criteria))
+    rows = [
+        f"| {n}. {_cell(text)} | {held[n].verdict if n in held else 'none'} | {_cell(held[n].evidence) if n in held else ''} |"
+        for n, text in enumerate(criteria, 1)
+    ]
+    lines = ["# QA review", "", "| criterion | verdict | evidence |", "| --- | --- | --- |", *rows]
+    if reds:
+        judged = by_red(base_verdicts or [], len(reds))
+        lines += [
+            "",
+            "## What the books held before the story",
+            "",
+            "| red play | verdict | evidence |",
+            "| --- | --- | --- |",
+            *(
+                f"| {n}. {_cell(red_label(red))} | {judged[n].verdict if n in judged else 'none'} | {_cell(judged[n].evidence) if n in judged else ''} |"
+                for n, red in enumerate(reds, 1)
+            ),
+        ]
+    target = Path(spec_dir) / REVIEW_FILE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    logger.info("wrote the end review of %d criteria to %s", len(criteria), target)
+    return BookPlay(exit_code=0, output=str(target))
+
+
+__all__ = ["BASE_FILE", "BASE_OUT", "REVIEW_FILE", "play_base", "read_base_play", "write_qa_review"]

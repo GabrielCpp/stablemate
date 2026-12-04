@@ -8,7 +8,9 @@ from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import AgentTimeout, Await, Continue, Done
 
 from workhorse_workflows.coder.book_qa.apps import module_name, service_app
+from workhorse_workflows.coder.book_qa.base import play_base, read_base_play, write_qa_review
 from workhorse_workflows.coder.book_qa.nodes import (
+    AFFECTED_USAGE_EXIT,
     BOOK_OUT,
     OUTSIDE_SYSTEM,
     PLAN_FILE,
@@ -24,12 +26,12 @@ from workhorse_workflows.coder.book_qa.nodes import (
     story_base_of,
     write_book_record,
     write_qa_plan,
-    write_qa_review,
 )
+from workhorse_workflows.coder.book_qa.reports import earlier_findings, gate
 from workhorse_workflows.coder.book_qa.review import (
     REVIEW_LAPS,
-    missing_criteria,
-    missing_text,
+    regression_findings,
+    review_gaps,
     unmet_findings,
     unobserved,
 )
@@ -38,6 +40,8 @@ from workhorse_workflows.coder.shared.plan import resolve_impl_context
 from workhorse_workflows.coder.shared.owner import cut_notes
 from workhorse_workflows.coder.shared.qa_owner import QaOwner
 from workhorse_workflows.coder.shared.schemas.book_qa import (
+    BaseRed,
+    BaseVerdict,
     BookPlan,
     BookQaOwnerResult,
     QaReviewResult,
@@ -57,26 +61,8 @@ from workhorse_workflows.kit.leased_env import scoped_envs
 from workhorse_workflows.kit.qa.runner import copy_lease
 
 ENVIRONMENT_EXIT = 3
-AFFECTED_USAGE_EXIT = 2
 
 COVERAGE_FILE = "qa-coverage.md"
-
-
-def _gate(gate: str, notes: str) -> str:
-    """One failed check, as the seat's next turn reads it."""
-    return f"Check: {gate}\n\n{notes.strip() or 'the check reported no detail.'}"
-
-
-def _earlier_findings(findings: list[QaFinding]) -> str:
-    """The findings an earlier pass recorded, as the seat's next turn reads them."""
-    rows = "\n".join(f"- `{f.id}`, target `{f.target}`: {f.issue}" for f in findings)
-    return _gate(
-        "the findings of the earlier pass",
-        "An earlier pass of this story reported the findings below, and the developer has worked on the story since. "
-        "Judge each again against the running app. Report a finding again only when the app still fails it. "
-        "For each finding the app now meets, state the claim in the book as current behaviour and remove any "
-        "known-defect entry the earlier pass wrote for it.\n\n" + rows,
-    )
 
 
 class BookQa(QaOwner):
@@ -85,6 +71,7 @@ class BookQa(QaOwner):
     LABEL_PREFIX: ClassVar[str] = "book-qa"
 
     book_play_minutes: int = 15
+    book_base_play: bool = True
 
     def start(self) -> Continue | Await | Done:
         """Find the story's covered services, bring a stack copy up for them, and replay the recorded calls or call the seat."""
@@ -105,13 +92,15 @@ class BookQa(QaOwner):
         target = self.call(stack_target, self.ctx.story_slug, lease, services=list(covered.services))
         stack = self.call(ensure_stack, near=target.near, lease=target.lease)
         if stack.ready == "no":
-            notes = _gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
+            notes = gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
             return self._ask(notes, "the QA environment", 0)
         record = self.call(read_book_record, self.ctx.spec_dir)
         if record.services and record.findings:
-            return Continue(stack, self.work, report=_earlier_findings(record.findings))
+            return Continue(stack, self.work, report=earlier_findings(record.findings))
         if record.services:
             return Continue(record, self.check, unreached=list(record.unreached))
+        if self.book_base_play:
+            self.call(play_base, list(covered.services), target.lease, self.ctx.spec_dir, self.book_play_minutes, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
         return Continue(stack, self.work)
 
     @property
@@ -139,7 +128,12 @@ class BookQa(QaOwner):
             "services": self.output(covered_services).services,
             "story_base": self.output(story_base_of).base,
             "service_apps": self._service_apps(),
+            "base_reds": [red.model_dump() for red in self._base_reds()],
         }
+
+    def _base_reds(self) -> list[BaseRed]:
+        """The plays of the books as they stood at story start that the story's app failed."""
+        return self.call(read_base_play, self.ctx.spec_dir).reds
 
     def _service_apps(self) -> list[dict[str, str]]:
         """The module, code checkout and story base of each covered service."""
@@ -178,14 +172,14 @@ class BookQa(QaOwner):
         if result.status == "findings" and not result.findings:
             return self._lap(
                 result,
-                [_gate("the seat's findings", "The turn reported `findings` and listed none. List each claim the app does not meet.")],
+                [gate("the seat's findings", "The turn reported `findings` and listed none. List each claim the app does not meet.")],
                 laps,
                 blocks,
             )
         if not (Path(self.ctx.spec_dir) / COVERAGE_FILE).is_file():
             return self._lap(
                 result,
-                [_gate("the coverage plan", f"`{COVERAGE_FILE}` is missing from the spec dir. Walk the behaviour model and write it.")],
+                [gate("the coverage plan", f"`{COVERAGE_FILE}` is missing from the spec dir. Walk the behaviour model and write it.")],
                 laps,
                 blocks,
             )
@@ -219,12 +213,12 @@ class BookQa(QaOwner):
             label = module_name(sa.package if sa is not None else find_book_package(self.repo_dir), name)
             checked = self.call(book_check, name)
             if checked.exit_code:
-                return self._lap(checked, [_gate(f"ostler book check {label}", checked.output)], laps, blocks)
+                return self._lap(checked, [gate(f"ostler book check {label}", checked.output)], laps, blocks)
             plan = self.call(book_plan, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
             plans.append(plan)
             if plan.exit_code == AFFECTED_USAGE_EXIT:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
-                return self._lap(plan, [_gate(f"ostler book affected {label}", plan.output)], laps, blocks)
+                return self._lap(plan, [gate(f"ostler book affected {label}", plan.output)], laps, blocks)
             if plan.uncovered:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
                 listing = "\n".join(f"- `{entry}`" for entry in plan.uncovered)
@@ -233,7 +227,7 @@ class BookQa(QaOwner):
                     "Each changed file or function the story touched must be named by an element's `source=` or by an "
                     "ignore pattern of the book. The plays cannot be selected until it is."
                 )
-                return self._lap(plan, [_gate(f"ostler book affected {label}", text)], laps, blocks)
+                return self._lap(plan, [gate(f"ostler book affected {label}", text)], laps, blocks)
             scope = self.call(book_scope, name, list(self.preexisting))
             owed = [*(plan.owed_reasons if plan.plan == "whole" else []), *([", ".join(scope.shared)] if scope.shared else [])]
             if plan.plan == "whole" and not owed:
@@ -263,9 +257,9 @@ class BookQa(QaOwner):
                 self.logger.warning("the play of %s was cut: %s", name, play.owed)
             self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
             if play.exit_code == ENVIRONMENT_EXIT:
-                return self._ask(_gate(f"ostler book run {label}", play.output), "the QA environment", blocks)
+                return self._ask(gate(f"ostler book run {label}", play.output), "the QA environment", blocks)
             if play.exit_code:
-                return self._lap(play, [_gate(f"ostler book run {label}", play.output)], laps, blocks)
+                return self._lap(play, [gate(f"ostler book run {label}", play.output)], laps, blocks)
         self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
         total = sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason)
         owed_reasons = [f"- `{plan.service}`: {plan.owed}" for plan in plans if plan.owed and OUTSIDE_SYSTEM not in plan.reason]
@@ -275,7 +269,7 @@ class BookQa(QaOwner):
                 "to the scheduled whole play:\n\n" + "\n".join(owed_reasons) + "\n\n"
                 "State the change in an element a play reaches, so the selection can narrow to it."
             )
-            return self._lap(None, [_gate("the story's plays", text)], laps, blocks)
+            return self._lap(None, [gate("the story's plays", text)], laps, blocks)
         if not played and total:
             text = (
                 f"The story changed {total} files and the books select no play for them, so the book does not "
@@ -289,7 +283,7 @@ class BookQa(QaOwner):
                     "definitions, and the scheduled whole play owes them. Add or edit the journey that states the "
                     "story's claims, so the story plays it."
                 )
-            return self._lap(None, [_gate("the story's plays", text)], laps, blocks)
+            return self._lap(None, [gate("the story's plays", text)], laps, blocks)
         recorded = [
             ServiceCalls(service=plan.service, calls=plan.direct_only if plan.direct else plan.only).model_dump()
             for plan in plans
@@ -316,7 +310,8 @@ class BookQa(QaOwner):
     ) -> Continue | Await:
         """Run the end review: one turn judges each acceptance criterion of the story by the plays, the tests and the recorded evidence."""
         criteria = self.call(story_criteria, self.ctx.story_path).criteria
-        if not criteria:
+        reds = self._base_reds()
+        if not criteria and not reds:
             self.logger.info("%s lists no acceptance criterion, so the end review has nothing to judge", self.ctx.story_slug)
             return Continue(None, self.land, recorded=recorded, unreached=unreached, laps=laps, blocks=blocks).because(
                 "no acceptance criteria: skip review"
@@ -359,12 +354,12 @@ class BookQa(QaOwner):
                 change_read=change_read,
                 laps=laps,
             )
-        missing = missing_criteria(result.verdicts, len(criteria))
-        if missing and review_laps < REVIEW_LAPS:
+        gaps = review_gaps(result, len(criteria), len(reds))
+        if gaps and review_laps < REVIEW_LAPS:
             return Continue(
                 result,
                 self.review,
-                report=_gate("the end review", missing_text(missing)),
+                report=gate("the end review", gaps),
                 review_laps=review_laps + 1,
                 recorded=recorded,
                 unreached=unreached,
@@ -372,8 +367,8 @@ class BookQa(QaOwner):
                 laps=laps,
                 blocks=blocks,
             ).because("criteria missing verdicts: retry review")
-        if missing:
-            notes = _gate("the end review", missing_text(missing)) + "\n\nThe review still left them out after one more turn."
+        if gaps:
+            notes = gate("the end review", gaps) + "\n\nThe review still left them out after one more turn."
             return self._ask_review(
                 notes,
                 blocks,
@@ -389,6 +384,7 @@ class BookQa(QaOwner):
             unreached=unreached,
             criteria=criteria,
             verdicts=[v.model_dump() for v in result.verdicts],
+            base_verdicts=[v.model_dump() for v in result.base_verdicts],
             laps=laps,
             blocks=blocks,
         ).because("all criteria judged: land book results")
@@ -430,17 +426,20 @@ class BookQa(QaOwner):
         unreached: list[str] | None = None,
         criteria: list[str] | None = None,
         verdicts: list[dict[str, Any]] | None = None,
+        base_verdicts: list[dict[str, Any]] | None = None,
         laps: int = 0,
         blocks: int = 0,
     ) -> Continue | Await | Done:
         """Write the review, stamp the books when nothing failed, land the book commit and the record, and finish."""
         services = self.output(covered_services).services
         judged = [ReviewVerdict.model_validate(v) for v in verdicts or []]
+        based = [BaseVerdict.model_validate(v) for v in base_verdicts or []]
+        reds = self._base_reds() if based else []
         count = len(criteria or [])
-        unmet = unmet_findings(judged, criteria or [], self.ctx.story_path)
+        unmet = [*unmet_findings(judged, criteria or [], self.ctx.story_path), *regression_findings(based, reds)]
         unseen = unobserved(judged, count)
-        if judged:
-            self.call(write_qa_review, self.ctx.spec_dir, criteria or [], judged)
+        if judged or based:
+            self.call(write_qa_review, self.ctx.spec_dir, criteria or [], judged, reds, based)
         if unseen:
             self.logger.warning(
                 "the end review of %s observed %d of %d criteria nowhere: %s",
@@ -455,7 +454,7 @@ class BookQa(QaOwner):
                 stamp_books_verified, services, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id
             )
             if stamped.exit_code:
-                return self._lap(stamped, [_gate("ostler book verified", stamped.output)], laps, blocks)
+                return self._lap(stamped, [gate("ostler book verified", stamped.output)], laps, blocks)
         landed = self.call(
             commit_service_book,
             services,
@@ -466,7 +465,7 @@ class BookQa(QaOwner):
         )
         if landed.refused:
             self.logger.warning("the book commit was refused: %s", landed.refused)
-            return self._lap(landed, [_gate("the book commit", landed.refused)], laps, blocks)
+            return self._lap(landed, [gate("the book commit", landed.refused)], laps, blocks)
         self.call(
             write_book_record,
             self.ctx.spec_dir,

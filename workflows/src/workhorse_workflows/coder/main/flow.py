@@ -51,6 +51,7 @@ class Coder(Workflow):
     target_env: Literal["local", "dev"] = "local"
     base_branch: str = ""
     book_play_minutes: int = 15
+    book_base_play: bool = True
     turn_minutes: PositiveInt = TURN_MINUTES
 
     injects: ClassVar[tuple[str, ...]] = paths.AMBIENT
@@ -231,6 +232,7 @@ class Coder(Workflow):
             target_env=self.target_env,
             lease=self._copy(),
             book_play_minutes=self.book_play_minutes,
+            book_base_play=self.book_base_play,
             preexisting=self._preexisting(),
         )
 

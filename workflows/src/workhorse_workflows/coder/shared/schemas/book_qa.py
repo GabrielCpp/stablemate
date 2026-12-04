@@ -77,6 +77,22 @@ class BookPlay(CoderResult):
     owed: str = ""
 
 
+class BaseRed(Result):
+    """One play of the book as it stood at story start that the story's app failed."""
+
+    service: str = ""
+    journey: str = ""
+    report: str = ""
+
+
+class BasePlay(CoderResult):
+    """`play_base`: the story's selection played on the books as they stood at story start, against the story's app, before the seat edits them."""
+
+    played: bool = False
+    reds: list[BaseRed] = []
+    unjudged: list[str] = []
+
+
 class BookScope(CoderResult):
     """`book_scope`: whether a play of one service's book is the whole book, and the changed paths that decided it."""
 
@@ -111,12 +127,37 @@ class ReviewVerdict(Result):
     repair: str = Field(default="", description="On `unmet`, the smallest change that meets the criterion.")
 
 
+BaseVerdictKind = Literal["claimed", "book", "repaired", "regression"]
+
+
+class BaseVerdict(Result):
+    """One red play of the book as it stood at story start, as the end review judged it."""
+
+    red: int = Field(description="The red play's number in the list the prompt gives, from 1.")
+    verdict: BaseVerdictKind = Field(
+        description="`claimed` when an acceptance criterion of the story changes the behaviour the red step held. "
+        "`book` when the step failed on its own setup and a green step of the edited book shows the same user doing "
+        "the same thing with the same result. `repaired` when the same step, with the same actor, input and expected "
+        "answer, passes in this pass's plays. `regression` otherwise.",
+    )
+    evidence: str = Field(
+        default="",
+        description="The criterion quoted, the green step named, or on `regression` the user who loses what, the call "
+        "and the answer the app gives now.",
+    )
+    target: str = Field(default="", description="On `regression`, where the defect lives as `repo/path:line`.")
+    repair: str = Field(default="", description="On `regression`, the smallest change that gives the behaviour back.")
+
+
 @dry_run(verdicts=[])
 class QaReviewResult(CoderResult):
     """`book_qa/prompts/qa-review.md`: the end review's verdict on each acceptance criterion."""
 
     verdicts: list[ReviewVerdict] = Field(
         default=[], description="One entry per criterion of the list, each with its number."
+    )
+    base_verdicts: list[BaseVerdict] = Field(
+        default=[], description="One entry per red play of the book as it stood at story start, each with its number."
     )
     notes: str = Field(default="", description="What you read and ran, in a few lines.")
 
@@ -175,4 +216,4 @@ class UnreachedClaims(CoderResult):
     claims: list[str] = []
 
 
-__all__ = ["BookPaths", "BookPlan", "BookPlay", "BookQaOwnerResult", "BookQaRecord", "BookScope", "CoveredServices", "QaReviewResult", "ReviewVerdict", "ReviewVerdictKind", "ServiceCalls", "StoryBase", "StoryCriteria", "UnreachedClaims"]
+__all__ = ["BasePlay", "BaseRed", "BaseVerdict", "BaseVerdictKind", "BookPaths","BookPlan", "BookPlay", "BookQaOwnerResult", "BookQaRecord", "BookScope", "CoveredServices", "QaReviewResult", "ReviewVerdict", "ReviewVerdictKind", "ServiceCalls", "StoryBase", "StoryCriteria", "UnreachedClaims"]

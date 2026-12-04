@@ -171,8 +171,6 @@ def workspace(
     return root
 
 
-
-
 def _story_message(package: str, slug: str) -> str:
     """The subject a real dev agent is told to write, built from the shared helper."""
     return commits.message(
@@ -190,6 +188,7 @@ class _StubFlow(Workflow):
     target_env: str = ""
     lease: str = ""
     book_play_minutes: int = 15
+    book_base_play: bool = True
     turn_minutes: int = 180
     sandbox: bool = False
     repo: str = ""

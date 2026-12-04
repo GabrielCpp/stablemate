@@ -42,6 +42,27 @@ numbered from 1. Give exactly one verdict for each number.
 
 {% for text in criteria %}{{ loop.index }}. {{ text }}
 {% endfor %}
+{% if base_reds %}
+## What the books held before the story
+
+Before the seat edited the books, the workflow played the story's selection on the books as they stood when the story
+started, against the story's app. These plays went red, numbered from 1. Each red step is something a user could do
+before this story and cannot do now.
+
+{% for red in base_reds %}{{ loop.index }}. `{{ red.service }}`{% if red.journey %}, journey `{{ red.journey }}`{% endif %}: `{{ red.report }}`
+{% endfor %}
+Read each report and find the red steps. Give each red play exactly one verdict in `base_verdicts`, the first that
+its evidence supports:
+
+- `claimed`: an acceptance criterion of the story changes the behaviour the red step held. Quote the criterion. A
+  technical note, a plan or a review answer is not a criterion.
+- `book`: the step failed on its own setup, such as a fixture field the story's app now requires, and a green step of
+  this pass's plays shows the same actor doing the same thing with the same answer. Name that step.
+- `repaired`: the same step, with the same actor, input and expected answer, passes in this pass's plays. Name it.
+- `regression`: none of the above. Name the user who loses what, the call, and the answer the app gives now. Give
+  `target` and `repair` as for `unmet`. The workflow sends each regression to the developer.
+
+{% endif %}
 {% if report %}
 ## The workflow checked your last result
 

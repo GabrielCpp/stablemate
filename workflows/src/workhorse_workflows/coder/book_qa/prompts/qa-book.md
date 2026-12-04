@@ -50,6 +50,21 @@ earlier assumption in the story, the book or a finding. Do not raise the same bl
 
 {{ workhorse_var('operator_context') }}
 {% endif %}
+{% if base_reds %}
+
+## What the books held before this story
+
+Before your turn, the workflow played the story's selection on the books as they stood when the story started,
+against the story's app. These plays went red:
+
+{% for red in base_reds %}- `{{ red.service }}`{% if red.journey %}, journey `{{ red.journey }}`{% endif %}: `{{ red.report }}`
+{% endfor %}
+Each red step is something a user could do before this story and cannot do now. Read each report. Keep the step's
+actor, input and expected answer unless an acceptance criterion of the story changes that behaviour. When no criterion
+changes it, keep the step, declare the app's answer as a known defect the way the skill says, and report a finding:
+the user who lost what, the call, the answer the app gives now. Never hand the step to another actor or change its
+input so it passes. The end review judges each red play against the criteria.
+{% endif %}
 ## How to work
 
 1. **Load the contract.** {% if has_skill("ostler-book") %}Load the skill and follow it: {{ skill_command("ostler-book") }}.
@@ -88,7 +103,8 @@ earlier assumption in the story, the book or a finding. Do not raise the same bl
    backstage may have no step for the world yet, so add the step, and write SQL through the copy
    the way the existing steps do. The book's current structure is the last author's best guess,
    not a contract. Moving a fact, splitting a record or replacing a standing world is in scope,
-   as long as every journey still states what it stated before. The workflow plays only the journey
+   as long as every journey still states what it stated before: the same actor does the same thing and gets the same
+   answer. A step handed to another actor states something else. The workflow plays only the journey
    and call classes the story added or edited, and the calls whose `source=` names a changed file or function. The journeys
    play first, within one limit. A restructure that breaks a journey outside that selection is owed to a scheduled whole play
    and does not come back to this seat.
