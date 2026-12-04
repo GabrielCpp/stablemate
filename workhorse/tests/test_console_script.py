@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import json
 import os
 import sys
 import zipfile
@@ -21,6 +20,7 @@ cli_mod = importlib.import_module("workhorse.cli")
 parser_mod = importlib.import_module("workhorse.cli.parser")
 run_cmd = importlib.import_module("workhorse.cli.run")
 Registry = importlib.import_module("workhorse.pyflow").Registry
+Workflow = importlib.import_module("workhorse.pyflow").Workflow
 
 
 _WORKFLOW_MODULE = '''
@@ -195,6 +195,15 @@ class _StubRegistry(Registry):
     def __init__(self) -> None:
         super().__init__('demo')
 
+        class _StubQa(Workflow):
+            story: str = ""
+
+            def start(self):
+                return importlib.import_module("workhorse.pyflow").Done(None)
+
+        self.add_flows(qa=_StubQa)
+        self.entry_point(_StubQa)
+
     def directory(self) -> Path:
         return Path(__file__).resolve().parent
 
@@ -232,11 +241,10 @@ def _capture_run_call(argv: list[str], repo_dir_env: str | None = None) -> dict:
 
 
 def test_every_flag_reaches_the_engine(tmp_path: Path) -> None:
-    params = json.dumps({"story": "AUTH-12"})
     with patch.dict("os.environ", {}, clear=False):
         os.environ.pop("AGENT_REPO_DIR", None)
         seen = _capture_run_call(
-            ["run", "qa", "--run-id=test123", "--params", params, "--dry-run"]
+            ["run", "qa", "--run-id=test123", "--story", "AUTH-12", "--dry-run"]
         )
 
     assert seen["registry_is_the_bound_one"]
@@ -246,6 +254,13 @@ def test_every_flag_reaches_the_engine(tmp_path: Path) -> None:
     assert isinstance(params_seen.pop("library_dirs"), list)
     assert params_seen == {"story": "AUTH-12", "repo_dir": str(Path.cwd().resolve())}
     assert seen["dry_run"] is True
+
+
+def test_inline_params_json_flag_is_gone() -> None:
+    registry = _StubRegistry()
+    with pytest.raises(SystemExit) as refused:
+        cli_mod.main(["run", "qa", "--params", '{"story": "AUTH-12"}'], workflow="demo", registry=registry)
+    assert refused.value.code == 2
 
 
 def test_an_exported_repo_dir_beats_the_launch_directory() -> None:

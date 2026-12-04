@@ -5,6 +5,7 @@ import sys
 from typing import Protocol
 
 from workhorse._vendor.stablemate_core.config import ConfigError
+from workhorse.cli import run as run_cmd
 from workhorse.cli.parser import COMMANDS_BY_NAME, build_parser
 from workhorse.pyflow.registry import Registry
 
@@ -29,12 +30,23 @@ def main(
 ) -> None:
     """One workflow's whole command line."""
     argv = list(sys.argv[1:] if argv is None else argv)
-    parser = build_parser(prog=f"workhorse-{workflow}", workflow=workflow)
 
     if argv and argv[0] in ("-h", "--help"):
         pass
     elif not argv or argv[0] not in _SUBCOMMANDS:
         argv = [_DEFAULT_COMMAND] + list(argv)
+
+    flow_cls = None
+    if argv and argv[0] == _DEFAULT_COMMAND:
+        flow_name = run_cmd.selected_flow_name(argv[1:], registry)
+        flow_cls = registry.flows.get(flow_name) if flow_name else registry.entry
+
+    parser = build_parser(
+        prog=f"workhorse-{workflow}",
+        workflow=workflow,
+        registry=registry,
+        flow_cls=flow_cls,
+    )
 
     args = parser.parse_args(argv)
     args.registry = registry

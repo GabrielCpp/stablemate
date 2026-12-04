@@ -199,7 +199,6 @@ def test_the_recorded_resume_command_parses_back_onto_the_same_run():
         runs = Path(tmp) / "runs"
         launched = _invocation([
             "run", "--runs-dir", str(runs), "--run-id", "shakedown", "--no-cache",
-            "--params", json.dumps({"topic": "acme"}),
         ])
         assert launched.no_cache is True
         run_dir = runs / f"research-{launched.run_id}"

@@ -21,12 +21,14 @@ from workhorse._vendor.stablemate_core.books import book_in_repo
 from workhorse._vendor.stablemate_core.discovery import base_library_dir
 from workhorse._vendor.stablemate_core.harness import workhorse_harnesses
 from workhorse._vendor.stablemate_core.schema import HomeConfig
-from workhorse.cli.params import load_params
+from workhorse.catalog import add_param_arguments, extract_param_values, flow_params
+from workhorse.cli.params import load_params_file, selected_flow_name as selected_flow_name
 from workhorse.config_run import RunConfig
 from workhorse.manifest import load_context_manifest as _load_context_manifest
 from workhorse.packaged import PackagedWorkflowError
 from workhorse.profile import ProfileError, implied_profile, recorded_profile, select_backend
 from workhorse.pyflow.registry import Registry
+from workhorse.pyflow.workflow import Workflow
 from workhorse.pyflow.run import RunInvocation, run_pyflow
 from workhorse.records import PyflowCheckpoint, parse_checkpoint
 from workhorse.rundir import find_latest_resumable as _find_latest_resumable
@@ -37,8 +39,32 @@ from workhorse.runner.backends.registry import active_cli
 NAME = "run"
 HELP = "Execute a workflow (default)"
 
+ENGINE_PARAM_DESTS = frozenset({
+    "flow",
+    "runs_dir",
+    "run_id",
+    "params_file",
+    "cli",
+    "profile",
+    "config",
+    "workspace",
+    "repo_dir",
+    "dry_run",
+    "worktree",
+    "worktree_branch",
+    "worktree_base",
+    "resume_run",
+    "resume_latest",
+    "no_cache",
+})
 
-def add_arguments(parser: argparse.ArgumentParser) -> None:
+
+def add_arguments(
+    parser: argparse.ArgumentParser,
+    *,
+    registry: Registry | None = None,
+    flow_cls: type[Workflow] | None = None,
+) -> None:
     parser.add_argument(
         "flow",
         nargs="?",
@@ -56,23 +82,15 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--run-id",
         default=None,
         help="Name the stable run dir (<workflow>-<run-id>). Default: a digest of "
-        "--params (so distinct params get distinct dirs and never collide on one "
-        "run), or 'default' when no params are given. Use distinct ids to keep "
-        "separate runs of the same workflow side by side.",
-    )
-    parser.add_argument(
-        "--params",
-        default=None,
-        metavar="JSON",
-        help="Inline JSON object of workflow params (key→value) merged into the "
-        "starting context, overriding the workflow's own vars. Combined with "
-        "--params-file when both are given (inline wins).",
+        "the run's parameters (so distinct inputs get distinct dirs and never collide "
+        "on one run), or 'default' when no parameters are given. Use distinct ids to "
+        "keep separate runs of the same workflow side by side.",
     )
     parser.add_argument(
         "--params-file",
         default=None,
         metavar="PATH",
-        help="Path to a JSON file of workflow params (same effect as --params).",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "--cli",
@@ -118,6 +136,12 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "this flag restores the workspace the run recorded.",
     )
     parser.add_argument(
+        "--repo-dir",
+        default=None,
+        metavar="PATH",
+        help="Repository directory the workflow operates on (default: AGENT_REPO_DIR or cwd).",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Check the workflow without running it, and exit non-zero if anything "
@@ -127,7 +151,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--worktree",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=False,
         help="Cut a fresh branch and git worktree for this run and dispatch it "
         "there instead of the invoking repo. Requires a configured worktree_dir "
         "(see `farrier config set-worktree`). Ignored, with a printed note, on a "
@@ -167,6 +192,19 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         help="Delete the stable run directory before starting, forcing a clean run "
         "from scratch. Mutually exclusive with --resume-run and --resume-latest.",
     )
+    target = flow_cls or (registry.entry if registry is not None else None)
+    if target is not None:
+        declared = flow_params(target)
+        if declared:
+            group = parser.add_argument_group(f"{target.__name__} parameters")
+            add_param_arguments(group, declared, skip=ENGINE_PARAM_DESTS)
+    if registry is not None:
+        subflows = sorted(name for name in registry.flows if name != "default")
+        if subflows:
+            parser.epilog = (
+                f"Sub-flows: {', '.join(subflows)}. "
+                "Run `<cmd> run <flow> --help` to see a sub-flow's parameters."
+            )
 
 
 def run(args: argparse.Namespace) -> None:
@@ -209,7 +247,13 @@ def invocation(args: argparse.Namespace) -> RunInvocation:
         profile_name = implied_profile(home, active_cli(args.cli, home))
     backend = _select_backend(home, profile_name, args.cli)
 
-    params = load_params(args.params, args.params_file)
+    params = load_params_file(getattr(args, "params_file", None))
+    flow_cls = registry.flows.get(flow) if flow else registry.entry
+    if flow_cls is not None:
+        params.update(extract_param_values(args, flow_params(flow_cls), skip=ENGINE_PARAM_DESTS))
+    repo_dir_arg = getattr(args, "repo_dir", None)
+    if repo_dir_arg:
+        params["repo_dir"] = repo_dir_arg
     workspace_name = (getattr(args, "workspace", None) or "").strip()
     if workspace_name:
         _enter_workspace(workspace_name)

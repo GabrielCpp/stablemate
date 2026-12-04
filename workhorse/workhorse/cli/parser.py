@@ -6,6 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from workhorse.cli import catalog, control, dot, environment, inbox, replay, run, version
+from workhorse.pyflow.registry import Registry
+from workhorse.pyflow.workflow import Workflow
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,14 +34,25 @@ COMMANDS: tuple[Command, ...] = (
 COMMANDS_BY_NAME: dict[str, Command] = {command.name: command for command in COMMANDS}
 
 
-def build_parser(prog: str, workflow: str) -> argparse.ArgumentParser:
+def build_parser(
+    prog: str,
+    workflow: str,
+    *,
+    registry: Registry | None = None,
+    flow_cls: type[Workflow] | None = None,
+) -> argparse.ArgumentParser:
     """The parser for one workflow's console script."""
     parser = argparse.ArgumentParser(
         prog=prog,
         description=f"Run the '{workflow}' workflow — a fail-soft agent workflow "
         "written as a Python state machine.",
+        allow_abbrev=False,
     )
     sub = parser.add_subparsers(dest="command")
     for command in COMMANDS:
-        command.add_arguments(sub.add_parser(command.name, help=command.help))
+        subparser = sub.add_parser(command.name, help=command.help, allow_abbrev=False)
+        if command.name == run.NAME:
+            run.add_arguments(subparser, registry=registry, flow_cls=flow_cls)
+        else:
+            command.add_arguments(subparser)
     return parser
