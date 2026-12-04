@@ -78,7 +78,22 @@ const store = {
     // the attendant: a per-run summary rides every `state` frame, the log does not
     attend: { mode: "off", by_run: {}, rev: 0, status: "idle", sessions: [], selected: null, record: null },
     revs: { dispatch: 0, history: 0 },
-    dispatch: { status: "idle", queues: [], configError: "", selectedQueue: null, items: [], selectedItem: null, errors: {} },
+    dispatch: {
+      status: "idle",
+      queues: [],
+      configError: "",
+      selectedQueue: null,
+      items: [],
+      itemsStatus: "idle",
+      selectedItem: null,
+      errors: {},
+      enqueueNonce: 0,
+      enqueuing: false,
+      adding: false,
+      reloading: false,
+      busyItems: {},
+      busyQueues: {},
+    },
     settings: { status: "idle", attend: null, saving: false },
     historySeen: readHistorySeen(),
     history: { status: "idle", runs: [], totals: null, medians: {}, endings: [], filters: NO_HISTORY_FILTERS, selected: null, detail: null },
@@ -3602,40 +3617,84 @@ function saveAttendEnabled(enabled) {
 // --------------------------------------------------------------------------- //
 // The pane refetches when `revs.dispatch` on the fleet frames moves. It never polls.
 
-function DispatchQueueRow({ row }) {
-  return html`<div class="dispatch-queue-row">
+const DISPATCH_RUN_OPTIONS = new Set(["worktree", "workspace", "cli", "profile"]);
+
+let dispatchQueuesSeq = 0;
+let dispatchItemsSeq = 0;
+let dispatchEnqueueSession = 0;
+let dispatchAddSession = 0;
+
+function announceDispatch(text) {
+  const liveEl = document.getElementById("dispatch-live");
+  if (liveEl) liveEl.textContent = text;
+}
+
+function readJsonResponse(r) {
+  return r
+    .text()
+    .then((raw) => {
+      let body = {};
+      if (raw) {
+        try {
+          body = JSON.parse(raw);
+        } catch (e) {
+          body = { ok: false, error: raw.slice(0, 200) };
+        }
+      }
+      return { ok: r.ok, status: r.status, body };
+    });
+}
+
+function focusFirstDispatchError(modal) {
+  requestAnimationFrame(() => {
+    const firstBad = modal && modal.querySelector('[aria-invalid="true"]');
+    if (firstBad && firstBad.focus) firstBad.focus();
+  });
+}
+
+function DispatchQueueRow({ row, active, busy }) {
+  return html`<li class="dispatch-queue-row">
     <button
       type="button"
-      class=${"dispatch-queue-open" + (store.get().dispatch.selectedQueue === row.name ? " active" : "")}
+      class=${"dispatch-queue-open" + (active ? " active" : "")}
+      aria-current=${active ? "true" : null}
       onClick=${() => selectDispatchQueue(row.name)}
     >
-      <span class="repo-branch">${row.name}</span>
-      <span class="wid">${row.running}/${row.concurrency} running</span>
-      <span class="attend-meta">${row.command}</span>
+      <span class="dispatch-queue-main">
+        <span class="dispatch-queue-name">${row.name}</span>
+        <span class="dispatch-queue-cmd">${row.command}</span>
+      </span>
+      <span class="dispatch-queue-counts">
+        <span>${row.running}/${row.concurrency} running</span>
+        ${row.pending > 0 ? html`<span class="dispatch-pending-chip">${row.pending} pending</span>` : null}
+      </span>
     </button>
     ${row.registered
       ? html`<button
           type="button"
           class="attend-stop"
+          aria-label=${"Remove workflow " + row.name}
+          disabled=${busy}
           onClick=${(e) =>
             openDispatchConfirm(
               `Remove ${row.name}? It will no longer be registered in config.toml.`,
               () => removeDispatchWorkflow(row.name),
-              e.currentTarget
+              e.currentTarget,
+              "Remove workflow"
             )}
         >
-          Remove
+          ${busy ? "Removing…" : "Remove"}
         </button>`
       : null}
-  </div>`;
+  </li>`;
 }
 
 function DispatchQueues() {
   const { dispatch } = useStore();
   if (dispatch.status === "idle" || dispatch.status === "loading") {
-    return html`<div class="empty loading"><span class="spin"></span>Loading queues…</div>`;
+    return html`<div class="empty loading"><span class="spin" aria-hidden="true"></span>Loading queues…</div>`;
   }
-  if (dispatch.status === "error") return html`<div class="empty">failed to load</div>`;
+  if (dispatch.status === "error") return html`<div class="empty">Failed to load queues.</div>`;
   const configBanner = dispatch.configError
     ? html`<div class="dispatch-config-error" role="alert">Config error: ${dispatch.configError}</div>`
     : null;
@@ -3644,14 +3703,19 @@ function DispatchQueues() {
       No workflows installed.
     </div>`;
   }
-  return html`${configBanner}${dispatch.queues.map((row) => html`<${DispatchQueueRow} key=${row.name} row=${row} />`)}`;
+  return html`${configBanner}<ul class="dispatch-list">${dispatch.queues.map(
+    (row) => html`<${DispatchQueueRow}
+      key=${row.name}
+      row=${row}
+      active=${dispatch.selectedQueue === row.name}
+      busy=${Boolean((dispatch.busyQueues || {})[row.name])}
+    />`
+  )}</ul>`;
 }
 
-// One control per `params` entry the selected queue's config declares — a select
-// for a fixed choice (e.g. which agent CLI to run on), a text input otherwise (e.g.
-// a plan path). The form is uncontrolled, like `AnswerForm`: Preact never owns the
-// input values, so `wireDispatchEnqueueForm`'s delegated submit handler reads them
-// straight off the DOM via `FormData` at submit time.
+// One control per `params` entry the selected queue's catalog declares. The form
+// stays uncontrolled and remounts via `enqueueNonce` on each open so prior input
+// never bleeds into a later run.
 const DISPATCH_RUN_IN_KEY = "groom.dispatch.launch_dir";
 
 function dispatchRunInDefault() {
@@ -3678,7 +3742,7 @@ function DispatchEnqueueControl({ param, id, message }) {
   if (param.type === "select") {
     const hasDefault = param.default !== null && param.default !== undefined && param.default !== "";
     return html`<select ...${common}>
-      ${hasDefault ? null : html`<option value="">select…</option>`}
+      ${hasDefault ? null : html`<option value="">Default (auto)</option>`}
       ${(param.choices || []).map(
         (opt) => html`<option value=${String(opt)} selected=${hasDefault && String(opt) === String(param.default)}>${String(opt)}</option>`
       )}
@@ -3706,7 +3770,18 @@ function DispatchEnqueueControl({ param, id, message }) {
 
 function DispatchEnqueueField({ param, message }) {
   const id = "dispatch-field-" + param.name;
-  const label = html`<label class="dispatch-field-label" for=${id}>${param.name}${param.required ? " *" : ""}</label>`;
+  if (param.type === "boolean") {
+    return html`<div class="dispatch-field">
+      <label class="dispatch-check" for=${id}>
+        <${DispatchEnqueueControl} param=${param} id=${id} message=${message} />
+        <span>${param.name}</span>
+      </label>
+      <${DispatchFieldError} id=${id} message=${message} />
+    </div>`;
+  }
+  const label = html`<label class="dispatch-field-label" for=${id}>
+    ${param.name}${param.required ? html` <span class="req-mark" aria-hidden="true">*</span>` : null}
+  </label>`;
   return html`<div class="dispatch-field">
     ${label}<${DispatchEnqueueControl} param=${param} id=${id} message=${message} /><${DispatchFieldError} id=${id} message=${message} />
   </div>`;
@@ -3715,11 +3790,12 @@ function DispatchEnqueueField({ param, message }) {
 function DispatchRunInField({ message }) {
   const id = "dispatch-field-__launch_dir";
   return html`<div class="dispatch-field">
-    <label class="dispatch-field-label" for=${id}>Run in *</label>
+    <label class="dispatch-field-label" for=${id}>Run in <span class="req-mark" aria-hidden="true">*</span></label>
     <input
       type="text"
       id=${id}
       name="__launch_dir"
+      placeholder="/path/to/workspace"
       aria-required="true"
       aria-invalid=${message ? "true" : null}
       aria-describedby=${message ? id + "-error" : null}
@@ -3736,12 +3812,33 @@ function DispatchEnqueueForm() {
   const row = dispatch.queues.find((q) => q.name === queue);
   if (!row) return null;
   const params = row.params || [];
+  const workflowParams = params
+    .filter((p) => !DISPATCH_RUN_OPTIONS.has(p.name))
+    .sort((a, b) => Number(Boolean(b.required)) - Number(Boolean(a.required)));
+  const runOptionParams = params.filter((p) => DISPATCH_RUN_OPTIONS.has(p.name));
+  const hasCliAndProfile =
+    runOptionParams.some((p) => p.name === "cli") && runOptionParams.some((p) => p.name === "profile");
   const errors = dispatch.errors || {};
-  return html`<form class="dispatch-enqueue" data-dispatch-enqueue key=${queue}>
+  const busy = Boolean(dispatch.enqueuing);
+  return html`<form class="dispatch-enqueue" data-dispatch-enqueue novalidate key=${queue + ":" + dispatch.enqueueNonce}>
     <input type="hidden" name="__queue" value=${queue} />
-    ${params.map((param) => html`<${DispatchEnqueueField} key=${param.name} param=${param} message=${errors[param.name]} />`)}
-    <${DispatchRunInField} message=${errors.__launch_dir} />
-    <div class="dispatch-enqueue-actions"><button type="submit" class="btn">Enqueue</button></div>
+    <div class="dispatch-form-body">
+      ${workflowParams.map((param) => html`<${DispatchEnqueueField} key=${param.name} param=${param} message=${errors[param.name]} />`)}
+      ${runOptionParams.length
+        ? html`<details class="dispatch-section" open>
+            <summary>Run options</summary>
+            <div class="dispatch-section-body">
+              <${DispatchRunInField} message=${errors.__launch_dir} />
+              ${runOptionParams.map((param) => html`<${DispatchEnqueueField} key=${param.name} param=${param} message=${errors[param.name]} />`)}
+              ${hasCliAndProfile ? html`<div class="dispatch-field-hint">Set either cli or profile, not both.</div>` : null}
+            </div>
+          </details>`
+        : html`<${DispatchRunInField} message=${errors.__launch_dir} />`}
+    </div>
+    <div class="dispatch-enqueue-actions">
+      <button type="button" class="btn ghost" disabled=${busy} onClick=${closeDispatchEnqueue}>Cancel</button>
+      <button type="submit" class="btn" disabled=${busy}>${busy ? "Enqueueing…" : "Enqueue"}</button>
+    </div>
   </form>`;
 }
 
@@ -3749,6 +3846,9 @@ function dispatchParamValue(param, form) {
   const el = form.elements[param.name];
   if (!el) return { skip: true };
   if (param.type === "boolean") return { value: el.checked };
+  if ((param.type === "integer" || param.type === "number") && el.validity && el.validity.badInput) {
+    return { error: param.type === "integer" ? "must be a whole number" : "must be a number" };
+  }
   const raw = el.value.trim();
   if (raw === "") return { skip: true };
   if (param.type === "integer") {
@@ -3794,29 +3894,42 @@ function dispatchRefusalErrors(status, body) {
 }
 
 function enqueueDispatchItem(queue, params, launchDir) {
+  if (store.get().dispatch.enqueuing) return Promise.resolve();
+  const session = dispatchEnqueueSession;
+  setIn("dispatch", { enqueuing: true, errors: {} });
   return fetch("/api/dispatch/" + encodeURIComponent(queue) + "/items", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ params: params, launch_dir: launchDir }),
   })
-    .then((r) => r.json().then((body) => ({ status: r.status, body })))
-    .then(({ status, body }) => {
+    .then(readJsonResponse)
+    .then(({ ok, status, body }) => {
       loadDispatchItems(queue);
       loadDispatchQueues();
-      if (body.ok) {
-        setIn("dispatch", { errors: {} });
-        closeDispatchEnqueue();
+      if (ok && body.ok) {
+        announceDispatch("Enqueued run " + (body.run_id || "") + " on " + queue + ".");
+        if (session === dispatchEnqueueSession) {
+          setIn("dispatch", { errors: {} });
+          closeDispatchEnqueue();
+        }
         return body;
       }
       const errors = dispatchRefusalErrors(status, body);
-      setIn("dispatch", { errors });
-      if (!Object.keys(errors).length) {
-        pushToast("blocked", "✗ not enqueued", body.error || "groom did not accept the item.", 7000);
+      if (session === dispatchEnqueueSession) {
+        setIn("dispatch", { errors });
+        if (Object.keys(errors).length) {
+          focusFirstDispatchError(dispatchModal);
+        } else {
+          pushToast("blocked", "✗ not enqueued", body.error || "groom did not accept the item.", 7000);
+        }
       }
       return body;
     })
     .catch(() => {
       pushToast("blocked", "✗ not enqueued", "groom did not accept the item.", 7000);
+    })
+    .finally(() => {
+      setIn("dispatch", { enqueuing: false });
     });
 }
 
@@ -3827,26 +3940,34 @@ function wireDispatchEnqueueForm() {
     const addForm = e.target.closest("#dispatch-add-form");
     if (addForm) {
       e.preventDefault();
+      if (store.get().dispatch.adding) return;
       const input = addForm.elements["path"];
       const rawPath = input ? input.value.trim() : "";
       const errEl = document.getElementById("dispatch-add-error");
       if (!rawPath) {
         if (errEl) errEl.textContent = "is required";
+        if (input) {
+          input.setAttribute("aria-invalid", "true");
+          input.focus();
+        }
         return;
       }
       if (errEl) errEl.textContent = "";
+      if (input) input.removeAttribute("aria-invalid");
       addDispatchWorkflow(rawPath);
       return;
     }
     const form = e.target.closest("form[data-dispatch-enqueue]");
     if (!form) return;
     e.preventDefault();
+    if (store.get().dispatch.enqueuing) return;
     const queue = form.elements["__queue"].value;
     const launchDir = form.elements["__launch_dir"].value.trim();
     const { params, errors } = dispatchFormValues(queue, form);
     if (!launchDir) errors.__launch_dir = "is required";
     if (Object.keys(errors).length) {
       setIn("dispatch", { errors });
+      focusFirstDispatchError(dispatchModal);
       return;
     }
     try {
@@ -3856,50 +3977,58 @@ function wireDispatchEnqueueForm() {
   });
 }
 
-function DispatchItemRow({ item, queue, active }) {
+function DispatchItemRow({ item, queue, active, busy }) {
   const state = item.state || item.status;
   const pending = item.status === "pending" || state === "pending";
   const stoppable = item.status === "running";
-  return html`<div class=${"dispatch-item-row" + (active ? " active" : "")}>
+  return html`<li class=${"dispatch-item-row" + (active ? " active" : "")}>
     <button
       type="button"
       class="dispatch-item-open"
       aria-current=${active ? "true" : null}
       onClick=${() => selectDispatchItem(item.item_id)}
     >
-      <span class=${"attend-status " + state.replace(/ /g, "-")}>${state}</span>
+      <span class=${"dispatch-status " + state.replace(/ /g, "-")}>${state}</span>
       <span class="wid">${item.item_id}</span>
-      <span class="attend-meta">${item.exit_code === null || item.exit_code === undefined ? "" : "exit " + item.exit_code}</span>
+      ${item.exit_code === null || item.exit_code === undefined
+        ? null
+        : html`<span class="dispatch-item-exit">exit ${item.exit_code}</span>`}
     </button>
     ${pending
       ? html`<button
           type="button"
           class="attend-stop"
+          aria-label=${"Cancel item " + item.item_id}
+          disabled=${busy}
           onClick=${(e) =>
             openDispatchConfirm(
               `Cancel ${item.item_id}? It never starts.`,
               () => cancelDispatchItem(queue, item.item_id),
-              e.currentTarget
+              e.currentTarget,
+              "Cancel item"
             )}
         >
-          Cancel
+          ${busy ? "Cancelling…" : "Cancel"}
         </button>`
       : null}
     ${stoppable
       ? html`<button
           type="button"
           class="attend-stop"
+          aria-label=${"Stop item " + item.item_id}
+          disabled=${busy}
           onClick=${(e) =>
             openDispatchConfirm(
               `Stop ${item.item_id}? Its process is killed.`,
               () => stopDispatchItem(queue, item.item_id),
-              e.currentTarget
+              e.currentTarget,
+              "Stop run"
             )}
         >
-          Stop
+          ${busy ? "Stopping…" : "Stop"}
         </button>`
       : null}
-  </div>`;
+  </li>`;
 }
 
 function DispatchItems() {
@@ -3907,17 +4036,35 @@ function DispatchItems() {
   if (!dispatch.selectedQueue) {
     return html`<div class="detail-empty">Select a queue to see its items.</div>`;
   }
-  if (!dispatch.items.length) {
-    return html`<div class="empty">no items on this queue.</div>`;
+  const countLabel =
+    dispatch.itemsStatus === "loading"
+      ? "loading…"
+      : dispatch.items.length === 1
+        ? "1 item"
+        : dispatch.items.length + " items";
+  const head = html`<div class="dispatch-subhead">
+    <span>${dispatch.selectedQueue}</span>
+    <span class="dispatch-subhead-count">${countLabel}</span>
+  </div>`;
+  if (dispatch.itemsStatus === "loading") {
+    return html`${head}<div class="empty loading"><span class="spin" aria-hidden="true"></span>Loading items…</div>`;
   }
-  return dispatch.items.map(
+  if (dispatch.itemsStatus === "error") {
+    return html`${head}<div class="empty">Failed to load items.</div>`;
+  }
+  if (!dispatch.items.length) {
+    return html`${head}<div class="empty">No items on this queue.</div>`;
+  }
+  const busyItems = dispatch.busyItems || {};
+  return html`${head}<ul class="dispatch-list">${dispatch.items.map(
     (item) => html`<${DispatchItemRow}
       key=${item.item_id}
       item=${item}
       queue=${dispatch.selectedQueue}
       active=${dispatch.selectedItem === item.item_id}
+      busy=${Boolean(busyItems[item.item_id])}
     />`
-  );
+  )}</ul>`;
 }
 
 // The item detail: params and pid, read straight off the already-loaded items
@@ -3932,95 +4079,203 @@ function DispatchItemDetail() {
   if (!item) {
     return html`<div class="detail-empty">That item is no longer on this queue.</div>`;
   }
+  const state = item.state || item.status;
   return html`
-    <div class="at-head-line">
-      <span class="repo-branch">${item.queue || dispatch.selectedQueue || ""}</span>
+    <div class="dispatch-detail-head">
+      <span class="dispatch-queue-name">${item.queue || dispatch.selectedQueue || ""}</span>
       <span class="wid">${item.item_id}</span>
-      <span class=${"attend-status " + (item.state || item.status).replace(/ /g, "-")}>${item.state || item.status}</span>
+      <span class=${"dispatch-status " + state.replace(/ /g, "-")}>${state}</span>
     </div>
-    <div class="dispatch-detail-row"><span class="dispatch-detail-label">run in</span><span class="attend-meta">${item.launch_dir || "—"}</span></div>
-    <div class="dispatch-detail-row"><span class="dispatch-detail-label">command</span><span class="attend-meta">${item.command || ""}</span></div>
-    <div class="dispatch-detail-row"><span class="dispatch-detail-label">pid</span><span class="attend-meta">${item.pid ?? "—"}</span></div>
-    <div class="dispatch-detail-row"><span class="dispatch-detail-label">exit code</span><span class="attend-meta">${
-      item.exit_code === null || item.exit_code === undefined ? "—" : item.exit_code
-    }</span></div>
-    <div class="dispatch-detail-row"><span class="dispatch-detail-label">started</span><span class="attend-meta">${attendWhen(item.started_at)}</span></div>
-    <div class="dispatch-detail-label">params</div>
-    <pre class="at-tool-body">${JSON.stringify(item.params || {}, null, 2)}</pre>
+    <dl class="dispatch-facts">
+      <dt>Run in</dt>
+      <dd>${item.launch_dir || "—"}</dd>
+      <dt>Command</dt>
+      <dd>${item.command || "—"}</dd>
+      <dt>PID</dt>
+      <dd>${item.pid ?? "—"}</dd>
+      <dt>Exit code</dt>
+      <dd>${item.exit_code === null || item.exit_code === undefined ? "—" : item.exit_code}</dd>
+      <dt>Started</dt>
+      <dd>${attendWhen(item.started_at) || "—"}</dd>
+    </dl>
+    <h2 class="dispatch-params-label">Parameters</h2>
+    <pre class="dispatch-params-pre">${JSON.stringify(item.params || {}, null, 2)}</pre>
   `;
 }
 
+function applyDispatchQueues(body) {
+  const queues = body.queues || [];
+  const snap = store.get().dispatch;
+  const patch = { status: "ready", queues, configError: body.config_error || "" };
+  if (snap.selectedQueue && !queues.some((q) => q.name === snap.selectedQueue)) {
+    patch.selectedQueue = null;
+    patch.items = [];
+    patch.itemsStatus = "idle";
+    patch.selectedItem = null;
+    patch.errors = {};
+  }
+  setIn("dispatch", patch);
+}
+
 function loadDispatchQueues() {
+  const seq = ++dispatchQueuesSeq;
   setIn("dispatch", { status: store.get().dispatch.status === "ready" ? "ready" : "loading" });
   fetch("/api/dispatch/queues")
-    .then((r) => r.json())
-    .then((body) =>
-      setIn("dispatch", { status: "ready", queues: body.queues || [], configError: body.config_error || "" })
-    )
-    .catch(() => setIn("dispatch", { status: "error", queues: [], configError: "" }));
+    .then(readJsonResponse)
+    .then(({ ok, body }) => {
+      if (seq !== dispatchQueuesSeq) return;
+      if (!ok) {
+        setIn("dispatch", { status: "error", queues: [], configError: "" });
+        return;
+      }
+      applyDispatchQueues(body);
+    })
+    .catch(() => {
+      if (seq !== dispatchQueuesSeq) return;
+      setIn("dispatch", { status: "error", queues: [], configError: "" });
+    });
 }
 
 function reloadDispatchQueues() {
+  if (store.get().dispatch.reloading) return;
+  const seq = ++dispatchQueuesSeq;
+  setIn("dispatch", { reloading: true });
   fetch("/api/dispatch/reload", { method: "POST" })
-    .then((r) => r.json())
-    .then((body) => {
-      setIn("dispatch", { status: "ready", queues: body.queues || [], configError: body.config_error || "" });
+    .then(readJsonResponse)
+    .then(({ ok, body }) => {
+      if (seq !== dispatchQueuesSeq) return;
+      if (!ok || !body.ok) {
+        pushToast("blocked", "✗ reload failed", body.error || "Could not reload dispatch queues.", 5000);
+        return;
+      }
+      applyDispatchQueues(body);
+      announceDispatch("Dispatch queues reloaded.");
       const selected = store.get().dispatch.selectedQueue;
       if (selected) loadDispatchItems(selected);
     })
-    .catch(() => pushToast("blocked", "✗ reload failed", "Could not reload dispatch queues.", 5000));
+    .catch(() => {
+      if (seq !== dispatchQueuesSeq) return;
+      pushToast("blocked", "✗ reload failed", "Could not reload dispatch queues.", 5000);
+    })
+    .finally(() => {
+      setIn("dispatch", { reloading: false });
+    });
 }
 
 function addDispatchWorkflow(path) {
+  if (store.get().dispatch.adding) return;
+  const session = dispatchAddSession;
   const errEl = document.getElementById("dispatch-add-error");
+  const input = document.getElementById("dispatch-add-path");
+  setIn("dispatch", { adding: true });
   fetch("/api/dispatch/workflows", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ path }),
   })
-    .then((r) => r.json())
-    .then((body) => {
-      if (body.ok) {
-        if (errEl) errEl.textContent = "";
-        const input = document.getElementById("dispatch-add-path");
-        if (input) input.value = "";
-        closeDispatchAdd();
+    .then(readJsonResponse)
+    .then(({ ok, body }) => {
+      if (ok && body.ok) {
+        announceDispatch("Added workflow " + (body.workflow || "") + ".");
+        if (session === dispatchAddSession) {
+          if (errEl) errEl.textContent = "";
+          if (input) {
+            input.value = "";
+            input.removeAttribute("aria-invalid");
+          }
+          closeDispatchAdd();
+        }
         loadDispatchQueues();
         return;
       }
-      if (errEl) errEl.textContent = body.error || "Could not add workflow.";
+      if (session === dispatchAddSession) {
+        if (errEl) errEl.textContent = body.error || "Could not add workflow.";
+        if (input) {
+          input.setAttribute("aria-invalid", "true");
+          input.focus();
+        }
+      }
     })
     .catch(() => {
-      if (errEl) errEl.textContent = "Could not add workflow.";
+      if (session === dispatchAddSession) {
+        if (errEl) errEl.textContent = "Could not add workflow.";
+        if (input) {
+          input.setAttribute("aria-invalid", "true");
+          input.focus();
+        }
+      }
+    })
+    .finally(() => {
+      setIn("dispatch", { adding: false });
     });
+}
+
+function setDispatchBusy(bucket, key, on) {
+  const next = Object.assign({}, store.get().dispatch[bucket] || {});
+  if (on) next[key] = true;
+  else delete next[key];
+  setIn("dispatch", { [bucket]: next });
+}
+
+function recoverLostDispatchFocus() {
+  requestAnimationFrame(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    const target =
+      document.querySelector("#dispatch-items button:not([disabled])") ||
+      document.querySelector("#dispatch-queues button:not([disabled])") ||
+      document.getElementById("btn-dispatch-reload");
+    if (target && target.focus) target.focus();
+  });
 }
 
 function removeDispatchWorkflow(workflow) {
+  if ((store.get().dispatch.busyQueues || {})[workflow]) return;
+  setDispatchBusy("busyQueues", workflow, true);
   fetch("/api/dispatch/workflows/" + encodeURIComponent(workflow), { method: "DELETE" })
-    .then((r) => r.json())
-    .then((body) => {
-      if (!body.ok) pushToast("blocked", "✗ not removed", body.error || "Could not remove workflow.", 5000);
+    .then(readJsonResponse)
+    .then(({ ok, body }) => {
+      if (!ok || !body.ok) {
+        pushToast("blocked", "✗ not removed", body.error || "Could not remove workflow.", 5000);
+        return;
+      }
+      announceDispatch("Removed workflow " + workflow + ".");
       if (store.get().dispatch.selectedQueue === workflow) {
-        setIn("dispatch", { selectedQueue: null, items: [], selectedItem: null, errors: {} });
-        document.getElementById("btn-dispatch-new").disabled = true;
+        setIn("dispatch", { selectedQueue: null, items: [], itemsStatus: "idle", selectedItem: null, errors: {} });
       }
       loadDispatchQueues();
+      recoverLostDispatchFocus();
+    })
+    .catch(() => {
+      pushToast("blocked", "✗ not removed", "Could not remove workflow.", 5000);
+    })
+    .finally(() => {
+      setDispatchBusy("busyQueues", workflow, false);
     });
 }
 
-function loadDispatchItems(queue) {
+function loadDispatchItems(queue, showLoading) {
+  const seq = ++dispatchItemsSeq;
+  if (showLoading) setIn("dispatch", { itemsStatus: "loading" });
   fetch("/api/dispatch/" + encodeURIComponent(queue) + "/items")
-    .then((r) => r.json())
-    .then((body) => {
-      if (store.get().dispatch.selectedQueue !== queue) return; // a later click won
-      setIn("dispatch", { items: body.items || [] });
+    .then(readJsonResponse)
+    .then(({ ok, body }) => {
+      if (seq !== dispatchItemsSeq || store.get().dispatch.selectedQueue !== queue) return;
+      if (!ok) {
+        setIn("dispatch", { itemsStatus: "error" });
+        return;
+      }
+      setIn("dispatch", { items: body.items || [], itemsStatus: "ready" });
+    })
+    .catch(() => {
+      if (seq !== dispatchItemsSeq || store.get().dispatch.selectedQueue !== queue) return;
+      setIn("dispatch", { itemsStatus: "error" });
     });
 }
 
 function selectDispatchQueue(queue) {
-  setIn("dispatch", { selectedQueue: queue, items: [], selectedItem: null, errors: {} });
-  loadDispatchItems(queue);
-  document.getElementById("btn-dispatch-new").disabled = false;
+  setIn("dispatch", { selectedQueue: queue, items: [], itemsStatus: "loading", selectedItem: null, errors: {} });
+  loadDispatchItems(queue, false);
 }
 
 function selectDispatchItem(itemId) {
@@ -4028,26 +4283,51 @@ function selectDispatchItem(itemId) {
 }
 
 function cancelDispatchItem(queue, itemId) {
+  if ((store.get().dispatch.busyItems || {})[itemId]) return;
+  setDispatchBusy("busyItems", itemId, true);
   fetch("/api/dispatch/" + encodeURIComponent(queue) + "/items/" + encodeURIComponent(itemId), {
     method: "DELETE",
   })
-    .then((r) => r.json())
-    .then((body) => {
-      if (!body.ok) pushToast("blocked", "✗ not cancelled", "That item was already running or done.", 5000);
-      loadDispatchItems(queue);
+    .then(readJsonResponse)
+    .then(({ ok, body }) => {
+      if (!ok || !body.ok) {
+        pushToast("blocked", "✗ not cancelled", body.error || "That item was already running or done.", 5000);
+      } else {
+        announceDispatch("Cancelled item " + itemId + ".");
+        recoverLostDispatchFocus();
+      }
+      loadDispatchItems(queue, false);
       loadDispatchQueues();
+    })
+    .catch(() => {
+      pushToast("blocked", "✗ not cancelled", "Could not cancel item.", 5000);
+    })
+    .finally(() => {
+      setDispatchBusy("busyItems", itemId, false);
     });
 }
 
 function stopDispatchItem(queue, itemId) {
+  if ((store.get().dispatch.busyItems || {})[itemId]) return;
+  setDispatchBusy("busyItems", itemId, true);
   fetch("/api/dispatch/" + encodeURIComponent(queue) + "/items/" + encodeURIComponent(itemId) + "/stop", {
     method: "POST",
   })
-    .then((r) => r.json())
-    .then((body) => {
-      if (!body.ok) pushToast("blocked", "✗ not stopped", "That item was already gone.", 5000);
-      loadDispatchItems(queue);
+    .then(readJsonResponse)
+    .then(({ ok, body }) => {
+      if (!ok || !body.ok) {
+        pushToast("blocked", "✗ not stopped", body.error || "That item was already gone.", 5000);
+      } else {
+        announceDispatch("Stopped item " + itemId + ".");
+      }
+      loadDispatchItems(queue, false);
       loadDispatchQueues();
+    })
+    .catch(() => {
+      pushToast("blocked", "✗ not stopped", "Could not stop item.", 5000);
+    })
+    .finally(() => {
+      setDispatchBusy("busyItems", itemId, false);
     });
 }
 
@@ -4055,7 +4335,7 @@ function loadDispatch() {
   notePaneFetch("dispatch");
   loadDispatchQueues();
   const selected = store.get().dispatch.selectedQueue;
-  if (selected) loadDispatchItems(selected);
+  if (selected) loadDispatchItems(selected, false);
 }
 
 let historySeq = 0;
@@ -4423,6 +4703,7 @@ function PaletteResults() {
 function openPalette(invoker) {
   palInvoker = invoker || document.activeElement;
   pal.classList.add("open");
+  syncModalInert();
   palIn.setAttribute("aria-expanded", "true");
   palIn.value = "";
   setIn("palette", { open: true, query: "", active: 0 });
@@ -4431,16 +4712,19 @@ function openPalette(invoker) {
 
 function closePalette() {
   if (!pal.classList.contains("open")) return;
+  const hadFocus = pal.contains(document.activeElement);
   pal.classList.remove("open");
+  syncModalInert();
   palIn.setAttribute("aria-expanded", "false");
   palIn.removeAttribute("aria-activedescendant");
   setIn("palette", { open: false });
-  if (palInvoker && palInvoker.focus && pal.contains(document.activeElement)) palInvoker.focus();
+  if (hadFocus && palInvoker && palInvoker.isConnected && palInvoker.focus) palInvoker.focus();
 }
 
 // --------------------------------------------------------------------------- //
 // Dispatch "new run" dialog
 // --------------------------------------------------------------------------- //
+const appRoot = document.querySelector(".app");
 const dispatchModal = document.getElementById("dispatch-enqueue-modal");
 const dispatchAddModal = document.getElementById("dispatch-add-modal");
 const dispatchConfirmModal = document.getElementById("dispatch-confirm-modal");
@@ -4449,64 +4733,107 @@ let dispatchAddInvoker = null;
 let dispatchConfirmInvoker = null;
 let dispatchConfirmAction = null;
 
+function activeModal() {
+  if (dispatchConfirmModal && dispatchConfirmModal.classList.contains("open")) return dispatchConfirmModal;
+  if (dispatchAddModal && dispatchAddModal.classList.contains("open")) return dispatchAddModal;
+  if (dispatchModal && dispatchModal.classList.contains("open")) return dispatchModal;
+  if (pal && pal.classList.contains("open")) return pal;
+  return null;
+}
+
+function syncModalInert() {
+  if (appRoot) appRoot.inert = Boolean(activeModal());
+}
+
+function restoreModalFocus(modal, invoker) {
+  const focus = document.activeElement;
+  const dropped = !focus || focus === document.body || modal.contains(focus);
+  if (!dropped) return;
+  if (invoker && invoker.isConnected && invoker.focus) {
+    invoker.focus();
+    return;
+  }
+  recoverLostDispatchFocus();
+}
+
 function modalFocusables(modal) {
   return [].slice.call(
     modal.querySelectorAll(
-      "button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])"
+      "summary, button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])"
     )
-  );
+  ).filter((el) => el.offsetParent !== null);
 }
 
 function openDispatchEnqueue(invoker) {
+  const snap = store.get().dispatch;
+  if (!snap.selectedQueue || !snap.queues.some((q) => q.name === snap.selectedQueue)) return;
   dispatchModalInvoker = invoker || document.activeElement;
+  dispatchEnqueueSession++;
+  setIn("dispatch", { errors: {}, enqueueNonce: snap.enqueueNonce + 1 });
   dispatchModal.classList.add("open");
-  const focusables = modalFocusables(dispatchModal);
-  const firstField = focusables.find((el) => el.tagName !== "BUTTON") || focusables[0];
-  if (firstField) firstField.focus();
+  syncModalInert();
+  requestAnimationFrame(() => {
+    if (!dispatchModal.classList.contains("open")) return;
+    const focusables = modalFocusables(dispatchModal);
+    const firstField = focusables.find((el) => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) || focusables[0];
+    if (firstField) firstField.focus();
+  });
 }
 
 function closeDispatchEnqueue() {
   if (!dispatchModal.classList.contains("open")) return;
+  dispatchEnqueueSession++;
+  const invoker = dispatchModalInvoker;
   dispatchModal.classList.remove("open");
-  const focus = document.activeElement;
-  const dropped = !focus || focus === document.body || dispatchModal.contains(focus);
-  if (dispatchModalInvoker && dispatchModalInvoker.focus && dropped) dispatchModalInvoker.focus();
+  syncModalInert();
+  setIn("dispatch", { errors: {} });
+  restoreModalFocus(dispatchModal, invoker);
 }
 
 function openDispatchAdd(invoker) {
   dispatchAddInvoker = invoker || document.activeElement;
+  dispatchAddSession++;
   const errEl = document.getElementById("dispatch-add-error");
   if (errEl) errEl.textContent = "";
-  dispatchAddModal.classList.add("open");
   const input = document.getElementById("dispatch-add-path");
+  if (input) {
+    input.value = "";
+    input.removeAttribute("aria-invalid");
+  }
+  dispatchAddModal.classList.add("open");
+  syncModalInert();
   if (input) input.focus();
 }
 
 function closeDispatchAdd() {
   if (!dispatchAddModal.classList.contains("open")) return;
+  dispatchAddSession++;
+  const invoker = dispatchAddInvoker;
   dispatchAddModal.classList.remove("open");
-  const focus = document.activeElement;
-  const dropped = !focus || focus === document.body || dispatchAddModal.contains(focus);
-  if (dispatchAddInvoker && dispatchAddInvoker.focus && dropped) dispatchAddInvoker.focus();
+  syncModalInert();
+  restoreModalFocus(dispatchAddModal, invoker);
 }
 
-function openDispatchConfirm(message, onConfirm, invoker) {
+function openDispatchConfirm(message, onConfirm, invoker, confirmLabel) {
   dispatchConfirmInvoker = invoker || document.activeElement;
   dispatchConfirmAction = onConfirm;
   const textEl = document.getElementById("dispatch-confirm-text");
   if (textEl) textEl.textContent = message;
-  dispatchConfirmModal.classList.add("open");
   const okBtn = document.getElementById("dispatch-confirm-ok");
-  if (okBtn) okBtn.focus();
+  if (okBtn) okBtn.textContent = confirmLabel || "Confirm";
+  dispatchConfirmModal.classList.add("open");
+  syncModalInert();
+  const cancelBtn = document.getElementById("dispatch-confirm-cancel");
+  if (cancelBtn) cancelBtn.focus();
 }
 
 function closeDispatchConfirm() {
   if (!dispatchConfirmModal.classList.contains("open")) return;
+  const invoker = dispatchConfirmInvoker;
   dispatchConfirmModal.classList.remove("open");
+  syncModalInert();
   dispatchConfirmAction = null;
-  const focus = document.activeElement;
-  const dropped = !focus || focus === document.body || dispatchConfirmModal.contains(focus);
-  if (dispatchConfirmInvoker && dispatchConfirmInvoker.focus && dropped) dispatchConfirmInvoker.focus();
+  restoreModalFocus(dispatchConfirmModal, invoker);
 }
 
 function trapModalTab(modal, e) {
@@ -4605,6 +4932,28 @@ function wireEvents() {
   // Worker selection + the status-bar/settings buttons, delegated: the rows are
   // re-rendered on every push, and a delegated handler outlives every one of them.
   document.body.addEventListener("click", (e) => {
+    if (e.target.closest(".dispatch-enqueue-close") || e.target === dispatchModal) {
+      closeDispatchEnqueue();
+      return;
+    }
+    if (e.target.closest(".dispatch-add-close") || e.target === dispatchAddModal) {
+      closeDispatchAdd();
+      return;
+    }
+    if (
+      e.target.closest(".dispatch-confirm-close") ||
+      e.target.closest("#dispatch-confirm-cancel") ||
+      e.target === dispatchConfirmModal
+    ) {
+      closeDispatchConfirm();
+      return;
+    }
+    if (e.target.closest("#dispatch-confirm-ok")) {
+      const fn = dispatchConfirmAction;
+      closeDispatchConfirm();
+      if (fn) fn();
+      return;
+    }
     if (e.target.closest("form")) return; // don't hijack the answer form
     if (e.target.closest(".fd-tree")) return; // panel-local handlers own these
     const node = e.target.closest("[data-worker-id]");
@@ -4628,35 +4977,13 @@ function wireEvents() {
       return;
     }
     const reloadDispatchBtn = e.target.closest("#btn-dispatch-reload");
-    if (reloadDispatchBtn) {
+    if (reloadDispatchBtn && !reloadDispatchBtn.disabled) {
       reloadDispatchQueues();
       return;
     }
     const addWorkflowBtn = e.target.closest("#btn-dispatch-add");
     if (addWorkflowBtn) {
       openDispatchAdd(addWorkflowBtn);
-      return;
-    }
-    if (e.target.closest(".dispatch-enqueue-close") || e.target === dispatchModal) {
-      closeDispatchEnqueue();
-      return;
-    }
-    if (e.target.closest(".dispatch-add-close") || e.target === dispatchAddModal) {
-      closeDispatchAdd();
-      return;
-    }
-    if (
-      e.target.closest(".dispatch-confirm-close") ||
-      e.target.closest("#dispatch-confirm-cancel") ||
-      e.target === dispatchConfirmModal
-    ) {
-      closeDispatchConfirm();
-      return;
-    }
-    if (e.target.closest("#dispatch-confirm-ok")) {
-      const fn = dispatchConfirmAction;
-      closeDispatchConfirm();
-      if (fn) fn();
       return;
     }
   });
@@ -4669,44 +4996,38 @@ function wireEvents() {
   });
 
   document.addEventListener("keydown", (e) => {
+    const open = activeModal();
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (open && open !== pal) return;
       e.preventDefault();
       if (pal.classList.contains("open")) closePalette();
       else openPalette();
       return;
     }
     if (e.key === "Escape") {
-      closePalette();
-      closeDispatchEnqueue();
-      closeDispatchAdd();
-      closeDispatchConfirm();
+      if (open === dispatchConfirmModal) closeDispatchConfirm();
+      else if (open === dispatchAddModal) closeDispatchAdd();
+      else if (open === dispatchModal) closeDispatchEnqueue();
+      else if (open === pal) closePalette();
       return;
     }
-    // modal focus trap: the palette's only focusable element is its input
-    if (pal.classList.contains("open") && e.key === "Tab") {
-      e.preventDefault();
-      palIn.focus();
+    if (open && e.key === "Tab") {
+      if (open === pal) {
+        e.preventDefault();
+        palIn.focus();
+      } else {
+        trapModalTab(open, e);
+      }
       return;
     }
-    if (dispatchModal.classList.contains("open") && e.key === "Tab") {
-      trapModalTab(dispatchModal, e);
-      return;
-    }
-    if (dispatchAddModal.classList.contains("open") && e.key === "Tab") {
-      trapModalTab(dispatchAddModal, e);
-      return;
-    }
-    if (dispatchConfirmModal.classList.contains("open") && e.key === "Tab") {
-      trapModalTab(dispatchConfirmModal, e);
-      return;
-    }
-    if (pal.classList.contains("open") && e.key === "Enter") {
+    if (open === pal && e.key === "Enter") {
       const snap = store.get();
       const hits = paletteHits(snap.runs, snap.palette.query);
       const hit = hits[Math.max(0, Math.min(hits.length - 1, snap.palette.active))];
       if (hit) choosePaletteHit(hit.id);
       return;
     }
+    if (open) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
     const mine = store.get();
     const timelineShown = mine.tab === "activity" && (mine.mode === "runs" || mine.mode === "history");
@@ -4825,6 +5146,29 @@ function paintHistoryBadge(snap) {
 }
 store.subscribe(paintHistoryBadge);
 paintHistoryBadge(store.get());
+
+const dispatchNewBtn = document.getElementById("btn-dispatch-new");
+const dispatchReloadBtn = document.getElementById("btn-dispatch-reload");
+const dispatchAddSubmitBtn = document.getElementById("dispatch-add-submit");
+const dispatchEnqueueTitle = document.getElementById("dispatch-enqueue-title");
+function paintDispatchControls(snap) {
+  const dp = snap.dispatch;
+  const hasSelected = Boolean(dp.selectedQueue && dp.queues.some((q) => q.name === dp.selectedQueue));
+  if (dispatchNewBtn) dispatchNewBtn.disabled = !hasSelected;
+  if (dispatchReloadBtn) {
+    dispatchReloadBtn.disabled = Boolean(dp.reloading);
+    dispatchReloadBtn.textContent = dp.reloading ? "Reloading…" : "Reload";
+  }
+  if (dispatchAddSubmitBtn) {
+    dispatchAddSubmitBtn.disabled = Boolean(dp.adding);
+    dispatchAddSubmitBtn.textContent = dp.adding ? "Adding…" : "Add";
+  }
+  if (dispatchEnqueueTitle) {
+    dispatchEnqueueTitle.textContent = hasSelected ? "New run · " + dp.selectedQueue : "New run";
+  }
+}
+store.subscribe(paintDispatchControls);
+paintDispatchControls(store.get());
 
 wireEvents();
 wireAnswerForm();

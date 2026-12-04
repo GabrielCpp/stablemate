@@ -88,15 +88,16 @@
           <div class="pane-head">
             <span>Dispatch</span>
             <div class="dispatch-head-actions">
-              <button type="button" class="btn" id="btn-dispatch-reload">Reload</button>
-              <button type="button" class="btn" id="btn-dispatch-add">Add workflow</button>
-              <button type="button" class="btn" id="btn-dispatch-new" disabled>New run</button>
+              <button type="button" class="btn ghost sm" id="btn-dispatch-reload">Reload</button>
+              <button type="button" class="btn ghost sm" id="btn-dispatch-add">Add workflow</button>
+              <button type="button" class="btn sm" id="btn-dispatch-new" disabled>New run</button>
             </div>
           </div>
-          <div id="dispatch-queues" role="log" aria-live="polite" aria-label="Dispatch queues"></div>
-          <div id="dispatch-items" role="log" aria-live="polite" aria-label="Dispatch items"></div>
+          <div id="dispatch-queues" role="region" aria-label="Dispatch queues"></div>
+          <div id="dispatch-items" role="region" aria-label="Dispatch items"></div>
+          <div id="dispatch-live" class="sr-only" role="status" aria-live="polite" aria-label="Dispatch status"></div>
         </div>
-        <div id="dispatch-detail"><div class="detail-empty">Select an item to see its parameters.</div></div>
+        <div id="dispatch-detail" role="region" aria-label="Dispatch item detail"><div class="detail-empty">Select an item to see its parameters.</div></div>
       </div>
 
       <!-- settings -->
@@ -129,7 +130,7 @@
   <div id="dispatch-enqueue-modal" role="dialog" aria-modal="true" aria-label="New dispatch run">
     <div class="dispatch-enqueue-box">
       <div class="dispatch-enqueue-head">
-        <span>New run</span>
+        <h2 id="dispatch-enqueue-title">New run</h2>
         <button type="button" class="dispatch-enqueue-close" aria-label="Close">✕</button>
       </div>
       <div id="dispatch-enqueue"></div>
@@ -140,34 +141,39 @@
   <div id="dispatch-add-modal" role="dialog" aria-modal="true" aria-label="Add external workflow">
     <div class="dispatch-enqueue-box">
       <div class="dispatch-enqueue-head">
-        <span>Add workflow</span>
+        <h2>Add workflow</h2>
         <button type="button" class="dispatch-add-close" aria-label="Close">✕</button>
       </div>
-      <form class="dispatch-enqueue" id="dispatch-add-form">
-        <div class="dispatch-field">
-          <label class="dispatch-field-label" for="dispatch-add-path">Workflow executable *</label>
-          <input type="text" id="dispatch-add-path" name="path" placeholder="/path/to/my-workflow" aria-required="true" />
-          <div class="dispatch-field-error" id="dispatch-add-error" role="alert"></div>
+      <form class="dispatch-enqueue" id="dispatch-add-form" novalidate>
+        <div class="dispatch-form-body">
+          <div class="dispatch-field">
+            <label class="dispatch-field-label" for="dispatch-add-path">Workflow executable <span class="req-mark" aria-hidden="true">*</span></label>
+            <input type="text" id="dispatch-add-path" name="path" placeholder="/path/to/my-workflow" aria-required="true" aria-describedby="dispatch-add-error" />
+            <div class="dispatch-field-error" id="dispatch-add-error" role="alert"></div>
+          </div>
         </div>
         <div class="dispatch-enqueue-actions">
-          <button type="submit" class="btn">Add</button>
+          <button type="button" class="btn ghost dispatch-add-close">Cancel</button>
+          <button type="submit" class="btn" id="dispatch-add-submit">Add</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- dispatch confirmation dialog for Cancel, Stop, and Remove -->
-  <div id="dispatch-confirm-modal" role="dialog" aria-modal="true" aria-label="Confirm dispatch action">
+  <div id="dispatch-confirm-modal" role="dialog" aria-modal="true" aria-label="Confirm dispatch action" aria-describedby="dispatch-confirm-text">
     <div class="dispatch-enqueue-box">
       <div class="dispatch-enqueue-head">
-        <span>Confirm</span>
+        <h2 id="dispatch-confirm-title">Confirm</h2>
         <button type="button" class="dispatch-confirm-close" aria-label="Close">✕</button>
       </div>
       <div class="dispatch-enqueue">
-        <div id="dispatch-confirm-text"></div>
+        <div class="dispatch-form-body">
+          <div id="dispatch-confirm-text"></div>
+        </div>
         <div class="dispatch-enqueue-actions">
-          <button type="button" class="btn" id="dispatch-confirm-cancel">Cancel</button>
-          <button type="button" class="btn" id="dispatch-confirm-ok">Confirm</button>
+          <button type="button" class="btn ghost" id="dispatch-confirm-cancel">Cancel</button>
+          <button type="button" class="btn danger" id="dispatch-confirm-ok">Confirm</button>
         </div>
       </div>
     </div>

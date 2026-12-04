@@ -57,7 +57,8 @@ def test_coder_form_shows_epic_story_and_a_run_in_field():
     with patch.dict(os.environ, _configured(live)), _coder_installed():
         page, dialog = _open_form(live)
         try:
-            epic = dialog.get_by_role("textbox", name="epic *")
+            expect(dialog.get_by_role("heading", name="New run · coder")).to_be_visible()
+            epic = dialog.get_by_role("textbox", name="epic")
             expect(epic).to_have_attribute("aria-required", "true")
             expect(dialog.get_by_role("textbox", name="story", exact=True)).to_be_visible()
             expect(dialog.get_by_role("spinbutton", name="rounds")).to_have_value("3")
@@ -66,7 +67,7 @@ def test_coder_form_shows_epic_story_and_a_run_in_field():
             expect(dialog.get_by_role("textbox", name="repos")).to_be_visible()
             expect(dialog.get_by_role("textbox", name="extra")).to_be_visible()
             expect(dialog.get_by_role("combobox", name="cli")).to_have_value("fast")
-            run_in = dialog.get_by_role("textbox", name="Run in *")
+            run_in = dialog.get_by_role("textbox", name="Run in")
             expect(run_in).to_have_attribute("aria-required", "true")
             expect(run_in).to_have_value("")
             run_in.fill(live.tmp.name)
@@ -74,7 +75,8 @@ def test_coder_form_shows_epic_story_and_a_run_in_field():
             dialog.get_by_role("button", name="Enqueue").click()
             expect(dialog).to_be_hidden()
             page.get_by_role("button", name="New run", exact=True).click()
-            expect(dialog.get_by_role("textbox", name="Run in *")).to_have_value(live.tmp.name)
+            expect(dialog.get_by_role("textbox", name="Run in")).to_have_value(live.tmp.name)
+            expect(dialog.get_by_role("textbox", name="epic")).to_have_value("")
         finally:
             page.close()
 
@@ -87,19 +89,25 @@ def test_refusal_names_the_param_under_its_field():
     with patch.dict(os.environ, _configured(live)), _coder_installed():
         page, dialog = _open_form(live)
         try:
-            dialog.get_by_role("textbox", name="Run in *").fill(live.tmp.name)
+            dialog.get_by_role("textbox", name="Run in").fill(live.tmp.name)
             dialog.get_by_role("button", name="Enqueue").click()
-            epic = dialog.get_by_role("textbox", name="epic *")
+            epic = dialog.get_by_role("textbox", name="epic")
             expect(epic).to_have_attribute("aria-invalid", "true")
+            expect(epic).to_be_focused()
             error = dialog.locator("#dispatch-field-epic-error")
             expect(error).to_have_text("is required")
             expect(epic).to_have_attribute("aria-describedby", "dispatch-field-epic-error")
             expect(dialog).to_be_visible()
 
             epic.fill("EPIC-1")
-            dialog.get_by_role("textbox", name="Run in *").fill("/no/such/dir")
+            dialog.get_by_role("textbox", name="Run in").fill("/no/such/dir")
             dialog.get_by_role("button", name="Enqueue").click()
             expect(dialog.locator("#dispatch-field-__launch_dir-error")).to_contain_text("not a directory")
+
+            dialog.get_by_role("button", name="Cancel").click()
+            expect(dialog).to_be_hidden()
+            page.get_by_role("button", name="New run", exact=True).click()
+            expect(dialog.locator("#dispatch-field-__launch_dir-error")).to_have_count(0)
         finally:
             page.close()
 
@@ -129,7 +137,7 @@ def test_launch_dir_param_does_not_collide_with_run_in_and_cancel_uses_confirm_d
             page.get_by_role("button", name="New run", exact=True).click()
             dialog = page.get_by_role("dialog", name="New dispatch run")
             param_field = dialog.get_by_role("textbox", name="launch_dir", exact=True)
-            run_in = dialog.get_by_role("textbox", name="Run in *")
+            run_in = dialog.get_by_role("textbox", name="Run in")
             expect(param_field).to_have_value("/param/dir")
             param_field.fill("/target/work")
             run_in.fill(live.tmp.name)
@@ -141,12 +149,71 @@ def test_launch_dir_param_does_not_collide_with_run_in_and_cancel_uses_confirm_d
             assert rows[0]["launch_dir"] == live.tmp.name
             assert rows[0]["params"]["launch_dir"] == "/target/work"
 
-            cancel_btn = page.get_by_role("button", name="Cancel", exact=True).first
+            cancel_btn = page.get_by_role("button", name=f"Cancel item {rows[0]['item_id']}")
             expect(cancel_btn).to_be_visible()
             cancel_btn.click()
             confirm = page.get_by_role("dialog", name="Confirm dispatch action")
             expect(confirm).to_be_visible()
-            confirm.get_by_role("button", name="Confirm").click()
+            expect(confirm.get_by_role("button", name="Cancel", exact=True)).to_be_focused()
+            confirm.get_by_role("button", name="Cancel item", exact=True).click()
             expect(confirm).to_be_hidden()
+        finally:
+            page.close()
+
+
+def test_modal_fits_laptop_viewport_uses_dark_inputs_and_blocks_background_hotkeys():
+    from playwright.sync_api import expect
+
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    tall = cat.entry(
+        "coder",
+        cat.param("mode", "select", choices=["all", "epic", "story"], default="all"),
+        cat.param("epic"),
+        cat.param("story"),
+        cat.param("operator_mode", "select", choices=["auto", "human", "operator"], default="auto"),
+        cat.param("target_env", "select", choices=["local", "dev"], default="local"),
+        cat.param("base_branch"),
+        cat.param("book_play_minutes", "integer", default=15),
+        cat.param("turn_minutes", "integer", default=180),
+        cat.param("worktree", "boolean", default=True),
+        cat.param("workspace"),
+        cat.param("cli", "select", choices=["claude", "codex"]),
+        cat.param("profile"),
+        command="true",
+    )
+    with (
+        patch.dict(os.environ, _configured(live)),
+        patch("groom.catalog.load", lambda: {"coder": tall}),
+        patch("groom.dispatch._drain", lambda _wf: None),
+    ):
+        page = _open(live)
+        page.set_viewport_size({"width": 1280, "height": 720})
+        try:
+            page.click('.act-btn[data-mode="dispatch"]')
+            queue_btn = page.get_by_role("button", name=re.compile("coder"))
+            queue_btn.click()
+            expect(queue_btn).to_have_attribute("aria-current", "true")
+            page.get_by_role("button", name="New run", exact=True).click()
+            dialog = page.get_by_role("dialog", name="New dispatch run")
+            expect(dialog).to_be_visible()
+
+            enqueue_box = dialog.get_by_role("button", name="Enqueue").bounding_box()
+            assert enqueue_box is not None
+            assert enqueue_box["y"] + enqueue_box["height"] <= 720
+
+            bg = dialog.get_by_role("textbox", name="epic").evaluate(
+                "el => getComputedStyle(el).backgroundColor"
+            )
+            assert bg != "rgb(255, 255, 255)", f"expected dark input background, got {bg}"
+
+            worktree_box = dialog.get_by_role("checkbox", name="worktree").bounding_box()
+            dialog_box = dialog.locator(".dispatch-enqueue-box").bounding_box()
+            assert worktree_box is not None and dialog_box is not None
+            assert worktree_box["x"] - dialog_box["x"] < 60, "checkbox should be left-aligned, not centered"
+
+            dialog.get_by_role("button", name="Enqueue").focus()
+            page.keyboard.press("j")
+            assert page.locator(".app").get_attribute("data-mode") == "dispatch"
         finally:
             page.close()

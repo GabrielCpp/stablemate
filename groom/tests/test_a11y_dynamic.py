@@ -1126,7 +1126,7 @@ def test_the_dispatch_pane_is_operable_by_keyboard_and_its_dialog_holds_focus():
         try:
             page.click('.act-btn[data-mode="dispatch"]')
             page.get_by_role("button", name=re.compile("plans")).click()
-            item = page.get_by_role("button", name=re.compile("item-pending"))
+            item = page.get_by_role("button", name="pending item-pending")
             item.focus()
             page.keyboard.press("Enter")
             expect(item).to_have_attribute("aria-current", "true")
