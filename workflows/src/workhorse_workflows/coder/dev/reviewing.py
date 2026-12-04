@@ -68,6 +68,35 @@ def closing_failures(flow: Dev) -> list[str]:
     return [f"The review's closing check holds these findings open:\n{lines}"]
 
 
+def review_repair_key(work_id: str) -> str:
+    """The name the reading of a work item's review repair is recorded under, apart from any QA send-back."""
+    return "review-" + hashlib.sha256(work_id.encode()).hexdigest()[:12]
+
+
+def review_repair_bases(spec_dir: str) -> dict[str, str]:
+    """The head each repo held when the review read it, for each repo that moved since, and none when the review filed no finding."""
+    held = stored_review(spec_dir)
+    if held is None or not held.filed:
+        return {}
+    return {r.path: r.head for r in held.report.reviewed if head_sha(r.path) != r.head}
+
+
+def review_repair_reading(flow: Dev, work_id: str, state_dir: str) -> tuple[str, dict[str, str]] | None:
+    """The key and the bases of the review findings' repair while it is unread, none when the review filed nothing or nothing moved."""
+    key = review_repair_key(work_id)
+    if flow.call(send_back_state, state_dir, key).read:
+        return None
+    bases = review_repair_bases(flow.ctx.spec_dir)
+    return (key, bases) if bases else None
+
+
+def send_back_reading(flow: Dev, w: wl.WorkList, work_id: str, state_dir: str) -> tuple[str, dict[str, str]] | None:
+    """The key and the bases of the QA send-back's repair while it is unread, none when QA sent nothing back."""
+    key = send_back_key(w, work_id)
+    held = flow.call(send_back_state, state_dir, key) if key else None
+    return None if held is None or held.read or not held.bases else (key, held.bases)
+
+
 def send_back_key(w: wl.WorkList, work_id: str) -> str:
     """A name for the QA send-back the work item is on, empty when QA filed nothing against it."""
     ids = sorted(it.id for it in work.findings_of(w, work_id) if it.payload.get("source") == "qa")

@@ -48,7 +48,7 @@ def test_the_story_is_read_by_the_review_flow_and_its_confirmed_findings_are_fil
 
     result = drive_flow(make_dev(docs), env(), agent)
 
-    assert agent.review_counts()["review-read"] == 1, agent.review_counts()
+    assert agent.review_counts()["review-read"] == 2, agent.review_counts()
     assert agent.review_counts()["review-verify"] == 1, agent.review_counts()
     assert agent.review_args_for("review-read")[0]["has_story"] is True
     (turn,) = agent.args_for("dev-review")
@@ -74,16 +74,16 @@ def test_a_review_that_read_nothing_blocks_to_the_operator_with_its_top_line(
     assert agent.review_counts()["review-verify"] == 0, agent.review_counts()
 
 
-def test_a_repair_lap_does_not_read_the_change_again(
+def test_a_red_gate_lap_does_not_read_the_change_again(
     docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
 ) -> None:
-    """The review reads the build once. A red gate sends only the dev owner back."""
+    """The review reads the build once and its repair once. A red gate sends only the dev owner back."""
     agent = FakeAgent(workspace, red=1)
 
     drive_flow(make_dev(docs), env(), agent)
 
     assert agent.counts()["dev-review"] == 2, agent.counts()
-    assert agent.review_counts()["review-read"] == 1, agent.review_counts()
+    assert agent.review_counts()["review-read"] == 2, agent.review_counts()
 
 
 def test_checks_that_pass_with_confirmed_findings_hand_the_repair_to_the_closing_reading(
@@ -147,6 +147,44 @@ def test_the_closing_reading_failing_twice_holds_every_finding_open(
     assert "failed twice" in str(second["report"]), second
 
 
+def test_the_repair_of_the_review_findings_is_read_from_the_heads_the_review_read(
+    docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
+) -> None:
+    """A fix can break what worked before it, so the repair is read once after it closes, and what that reading confirms is answered before the story finishes."""
+    agent = FakeAgent(workspace, repair_finds=True)
+
+    result = drive_flow(make_dev(docs), env(), agent)
+
+    first, second = agent.review_args_for("review-read")
+    assert second["repos"][0]["base"] == first["repos"][0]["head"], second["repos"]
+    assert agent.counts()["dev-review"] == 2, agent.counts()
+    assert "refuses a caller the check let through before" in str(agent.args_for("dev-review")[1]["findings"])
+    assert result.status == "ready", result
+
+
+def test_the_repair_reading_runs_once_whatever_laps_follow_it(
+    docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
+) -> None:
+    """The lap that answers the repair reading's findings is closed, not read again."""
+    agent = FakeAgent(workspace, repair_finds=True)
+
+    drive_flow(make_dev(docs), env(), agent)
+
+    assert agent.review_counts()["review-read"] == 2, agent.review_counts()
+    assert agent.review_counts()["review-close"] == 2, agent.review_counts()
+
+
+def test_a_review_that_confirmed_nothing_leaves_no_repair_to_read(
+    docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
+) -> None:
+    """With no finding filed there is no repair, so the build is read once."""
+    agent = FakeAgent(workspace, clean=True)
+
+    drive_flow(make_dev(docs), env(), agent)
+
+    assert agent.review_counts()["review-read"] == 1, agent.review_counts()
+
+
 def test_the_findings_are_on_the_work_list_under_the_review_round(
     docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive, tmp_path: Path
 ) -> None:
@@ -187,7 +225,7 @@ def test_a_qa_send_back_whose_repair_draws_a_finding_gets_one_more_review_lap(
 
     result = drive_flow(make_dev(docs, worklist_dir=str(parent)), env(), agent)
 
-    assert agent.review_counts()["review-read"] == 1, agent.review_counts()
+    assert agent.review_counts()["review-read"] == 2, agent.review_counts()
     assert agent.review_args_for("review-read")[0]["repos"][0]["base"] == head
     assert agent.counts()["dev-review"] == 2, agent.counts()
     assert f"{STORY}/review-1.1" in str(agent.args_for("dev-review")[1]["findings"])
@@ -210,14 +248,14 @@ def test_a_clean_send_back_repair_finishes_after_exactly_one_read(
 def test_a_repair_lap_after_the_send_back_read_does_not_read_it_again(
     tmp_path: Path, docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
 ) -> None:
-    """The send-back is read once, whatever laps follow it."""
+    """The send-back is read once and the repair of what that reading filed once, whatever laps follow them."""
     parent = _sent_back(tmp_path)
     agent = FakeAgent(workspace, also_fixed=(f"{STORY}/qa-1.1",), unanswered=1)
 
     drive_flow(make_dev(docs, worklist_dir=str(parent)), env(), agent)
 
     assert agent.counts()["dev-review"] >= 3, agent.counts()
-    assert agent.review_counts()["review-read"] == 1, agent.review_counts()
+    assert agent.review_counts()["review-read"] == 2, agent.review_counts()
 
 
 def test_a_confirmed_finding_merged_into_an_open_one_is_still_read_under_its_own_id(

@@ -25,8 +25,9 @@ from workhorse_workflows.coder.dev.reviewing import (
     file_review,
     mark_send_back_read,
     record_send_back,
+    review_repair_reading,
     send_back_key,
-    send_back_state,
+    send_back_reading,
 )
 from workhorse_workflows.coder.dev.settling import product_work, settle_failures
 from workhorse_workflows.coder.review import Review
@@ -533,10 +534,14 @@ class Dev(Resolving):
                 failures = self._self_check(rechecked)
                 rechecked = rechecked or bool(failures)
             if not failures:
-                again = self._read_repair(recorded, laps, blocks)
+                again = self._read_repair(send_back_reading(self, self._worklist, self._work_id, str(self._state_dir)), recorded, laps, blocks)
                 if again is not None:
                     return again
                 failures = closing_failures(self)
+            if not failures:
+                again = self._read_repair(review_repair_reading(self, self._work_id, str(self._state_dir)), recorded, laps, blocks)
+                if again is not None:
+                    return again
         if not failures:
             return Continue(recorded, self.finish)
         text = "\n\n".join(failures)
@@ -553,19 +558,14 @@ class Dev(Resolving):
             rechecked=rechecked,
         )
 
-    def _read_repair(self, recorded: object, laps: int, blocks: int) -> Continue | Await | None:
-        """Once per QA send-back, have the review flow read the repair from the heads recorded before it, and send what it confirms back to the dev owner."""
-        key = send_back_key(self._worklist, self._work_id)
-        held = self.call(send_back_state, str(self._state_dir), key) if key else None
-        if held is None or held.read or not held.bases:
+    def _read_repair(
+        self, reading: tuple[str, dict[str, str]] | None, recorded: object, laps: int, blocks: int
+    ) -> Continue | Await | None:
+        """Have the review flow read a repair once from the heads before it, and send what it confirms back to the dev owner."""
+        if reading is None:
             return None
-        report: ReviewReport = self.handoff(
-            Review,
-            story=self.story,
-            epic=self.epic,
-            bases=held.bases,
-            strict=False,
-        )
+        key, bases = reading
+        report: ReviewReport = self.handoff(Review, story=self.story, epic=self.epic, bases=bases, strict=False)
         if report.status == "unread":
             return self._block(report, report.summary, "the review", blocks, phase="review")
         self.call(mark_send_back_read, str(self._state_dir), key)

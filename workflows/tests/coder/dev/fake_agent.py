@@ -49,6 +49,14 @@ FINDINGS: list[dict[str, Any]] = [
     },
 ]
 
+REPAIR_FINDING: dict[str, Any] = {
+    "target": "api/links.go:2",
+    "issue": "the fix refuses a caller the check let through before",
+    "repair": "keep the earlier callers allowed",
+    "category": "Bug",
+    "score": 85,
+}
+
 
 def git_head(repo: Path) -> str:
     return subprocess.run(
@@ -89,8 +97,10 @@ class FakeAgent:
         close_fails: int = 0,
         unverified: bool = False,
         clean: bool = False,
+        repair_finds: bool = False,
     ) -> None:
         self.clean = clean
+        self.repair_finds = repair_finds
         self.close_fails = close_fails
         self.unverified = unverified
         self.marks = list(marks)
@@ -172,13 +182,15 @@ class FakeAgent:
         return [a for s, a in zip(self.reviews, self.review_args, strict=True) if s == stem]
 
     def _review_read(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
-        """The review's reading: the candidates of `FINDINGS` on its first turn."""
+        """The review's reading: the candidates of `FINDINGS` on its first turn, and `REPAIR_FINDING` on its second when `repair_finds`."""
         found = [
             {**f, "target": f["target"].replace("api/", f"{self.repo}/", 1)}
             for f in FINDINGS
         ]
         if self.unverified:
             found.append({**found[0], "target": f"{self.repo}/links.go:9", "issue": "a third claim nobody checked"})
+        if nth == 2 and self.repair_finds:
+            return {"status": "read", "candidates": [{**REPAIR_FINDING, "target": f"{self.repo}/links.go:2"}]}
         return {"status": "read", "candidates": found if nth == 1 and not self.clean else []}
 
     def _review_verify(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
