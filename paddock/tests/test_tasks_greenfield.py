@@ -166,7 +166,7 @@ def test_genesis_scaffolds_each_surface_in_its_member(tmp_path: Path, monkeypatc
 
     assert [cwd for _, cwd in calls] == [run.stage / PRODUCTS[0], run.stage / PRODUCTS[1]]
     for argv, cwd in calls:
-        assert json.loads(argv[argv.index("--params") + 1])["target"] == str(cwd)
+        assert argv[argv.index("--target") + 1] == str(cwd)
     home = run.stage / DOCS
     kept = list(home.glob(f"products/*/milestones/m1/{greenfield.MILESTONE_FILE}"))
     assert len(kept) == 1, kept
@@ -344,7 +344,7 @@ def test_an_unfinished_phase_shows_in_the_report() -> None:
 
 def test_genesis_accepts_every_param_the_round_passes(tmp_path: Path) -> None:
     genesis = pytest.importorskip("workhorse_workflows.coder.genesis.flow").Genesis
-    params = json.loads(FIXTURE.params(tmp_path, FIXTURE.surfaces[0]))
+    params = FIXTURE.params(tmp_path, FIXTURE.surfaces[0])
     assert set(params) <= set(genesis.model_fields)
     assert params["assistants"] == "claude,codex"
 

@@ -100,10 +100,10 @@ class Fixture:
     def slug(self) -> str:
         return Path(self.milestone).name
 
-    def params(self, repo: Path, surface: Surface) -> str:
+    def params(self, repo: Path, surface: Surface) -> dict[str, str]:
         """The flow params for one `workhorse-coder run genesis` invocation."""
         joined = lambda *xs: ",".join(x for x in xs if x)  # noqa: E731
-        return json.dumps({
+        return {
             "target": str(repo),
             "service": surface.service,
             "service_root": surface.service_root,
@@ -112,11 +112,10 @@ class Fixture:
             "init_cmd": surface.init_cmd,
             "marker": surface.marker,
             "assistants": "claude,codex",
-        })
+        }
 
-
-
-
+    def flags(self, repo: Path, surface: Surface) -> list[str]:
+        return [t for k, v in self.params(repo, surface).items() if v for t in (f"--{k.replace('_', '-')}", v)]
 def artifacts_of(run: Run) -> Path:
     """Where the round's epics and specs live: the artifacts folder its phases are launched with."""
     return Path(tree.launch(run, run.stage).env[ARTIFACTS_DIR_ENV])
@@ -287,7 +286,7 @@ def run_genesis(run: Run, fixture: Fixture) -> None:
             ["workhorse-coder", "run", "genesis",
              "--runs-dir", str(runs_dir(run)),
              "--config", str(effective(run)),
-             "--params", fixture.params(surface_root(run, surface), surface)],
+             *fixture.flags(surface_root(run, surface), surface)],
             cwd=surface_root(run, surface),
             env=phase_env(run, fixture, "genesis"),
         )
@@ -423,7 +422,7 @@ def run_coder(run: Run, fixture: Fixture) -> None:
         run_phase(
             run, fixture, "coder",
             "workhorse-coder", "run",
-            "--params", json.dumps({"repo_dir": str(home_of(run))}),
+            "--repo-dir", str(home_of(run)),
         )
     finally:
         stop.set()

@@ -329,13 +329,15 @@ def launch_flow(
 ) -> CommandResult:
     """Drive `workhorse-coder run <flow>`, or the whole story, over the trial tree at *repo*, under the workspace a folder of repos carries."""
     launch = tree.launch(run, repo)
-    params: dict[str, str] = {"story": story, "repo_dir": str(launch.repo_dir)}
+    mode_flags = ("--mode", "story") if flow == "story" else ()
     return run.cli(
         *sm.uv_run(sm.stablemate_checkout(run), "workhorse-workflows"),
         "workhorse-coder", "run", *(() if flow == "story" else (flow,)),
         "--runs-dir", str(runs_dir), "--run-id", run_id,
         *launch.flags(),
-        "--params", json.dumps(params),
+        *mode_flags,
+        "--story", story,
+        "--repo-dir", str(launch.repo_dir),
         cwd=launch.repo_dir,
         env={
             **launch.env,
