@@ -7,7 +7,7 @@ import subprocess
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import patch
 
 import pytest
@@ -737,7 +737,7 @@ def test_human_operator_modes_wait_on_the_story_context_file(
     ostler: Callable[..., _Ostler],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    operator_mode: str,
+    operator_mode: Literal["auto", "human", "operator"],
 ) -> None:
     """Canonical `human` and legacy `operator` block on `<story>/context.md`."""
     ostler()

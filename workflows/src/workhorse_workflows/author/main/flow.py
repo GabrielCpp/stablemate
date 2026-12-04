@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from workhorse.pyflow import Await, Continue, Done, Workflow, WorkflowFailed
 from workhorse.worklist import WorkItem
@@ -35,12 +35,12 @@ STAGES = ("epic", "story-split", "story")
 class Author(Workflow):
     """Compose independently runnable author stages over one milestone."""
 
-    mode: str = "epic"
+    mode: Literal["epic", "story"] = "epic"
     epic: str = ""
     record: str = ""
     layers: str = ""
     services: str = ""
-    operator_mode: str = "auto"
+    operator_mode: Literal["auto", "human", "operator"] = "auto"
 
     def setup(self) -> RunContext:
         """Resolve the paths every handed-off stage works against."""

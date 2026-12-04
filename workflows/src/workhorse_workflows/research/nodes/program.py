@@ -214,7 +214,7 @@ def load_program(
     if not program_dir:
         raise WorkflowFailed(
             f"no program selected. Set a top-level `program:` in "
-            f"{repo_root / 'agents.yml'}, pass --params '{{\"program\": \"<dir>\"}}', "
+            f"{repo_root / 'agents.yml'}, pass --program <dir>, "
             "or launch from inside a program folder (one containing program.yml)."
         )
     logger.info(
@@ -251,7 +251,7 @@ def load_program(
         raise WorkflowFailed(
             f"program {program_dir} is {ledger.status} — a prior run concluded it and "
             f"recorded that in {program_dir}/{LEDGER_NAME}. Read the result first. To "
-            "continue it anyway, relaunch with --params '{\"reauthorize\": true}', or "
+            "continue it anyway, relaunch with --reauthorize, or "
             f"set `status: active` in {program_dir}/{LEDGER_NAME}."
         )
     if ledger.status in CONCLUDED:

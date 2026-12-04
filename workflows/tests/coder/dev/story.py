@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from workhorse_workflows.coder.dev.flow import Dev
 
@@ -46,5 +47,5 @@ Users need links that only point inside the site.
 """
 
 
-def make_dev(docs: Path, operator_mode: str = "auto") -> Dev:
+def make_dev(docs: Path, operator_mode: Literal["auto", "human", "operator"] = "auto") -> Dev:
     return Dev(story=STORY, epic=EPIC, operator_mode=operator_mode)

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from pydantic import PositiveInt
 from workhorse._vendor.stablemate_core import books
@@ -55,9 +55,9 @@ class Docs(Resolving):
 
     story: str = ""
     epic: str = ""
-    target_env: str = "local"
+    target_env: Literal["local", "dev"] = "local"
     preexisting: tuple[str, ...] = ()
-    operator_mode: str = "auto"
+    operator_mode: Literal["auto", "human", "operator"] = "auto"
     turn_minutes: PositiveInt = TURN_MINUTES
 
     injects: ClassVar[tuple[str, ...]] = paths.AMBIENT

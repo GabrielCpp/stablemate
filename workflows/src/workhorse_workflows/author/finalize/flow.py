@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from workhorse.pyflow import Await, Continue, Done, Workflow, WorkflowFailed
 from workhorse_workflows.author.finalize.nodes import (
@@ -27,7 +28,7 @@ UNBOUNDED = float("inf")
 class Finalize(Workflow):
     """Run the normal epic-mode validation and commit the epics it passed."""
 
-    operator_mode: str = "auto"
+    operator_mode: Literal["auto", "human", "operator"] = "auto"
     baseline: str = ""
 
     def setup(self) -> RunContext:

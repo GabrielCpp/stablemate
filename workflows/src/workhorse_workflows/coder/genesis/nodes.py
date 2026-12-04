@@ -59,7 +59,7 @@ def resolve_genesis_target(
         logger.error("no target directory was provided")
         return TargetClassification(
             note="no target directory was provided; "
-                 "pass --params '{\"target\":\"<path>\", ...}'",
+                 "pass --target <path>",
         )
 
     root = Path(target).expanduser().resolve()
@@ -188,7 +188,7 @@ def write_agents_yml(
     if declared and not service:
         drops.append(f"gate(s) {', '.join(sorted(declared))} dropped — a services: block is "
                      f"keyed on a service name and none was passed; re-run with "
-                     f"--params '{{\"service\":\"<name>\", ...}}' to declare them")
+                     f"--service <name> to declare them")
 
     repo_name = target.name
     path = target / "agents.yml"
@@ -302,7 +302,7 @@ def init_skeleton(
         return Skeleton(note=(
             f"no init_cmd was provided and {marker_rel or '<no marker>'} does not exist — "
             f"pass the stack's native init command as a flow param, e.g. "
-            f"--params '{{\"init_cmd\":\"go mod init example.com/api\",\"marker\":\"go.mod\"}}'"
+            f"--init-cmd \"go mod init example.com/api\" --marker go.mod"
         ))
 
     logger.info("running init in %s: %s", service_dir, init_cmd)

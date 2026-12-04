@@ -1,6 +1,8 @@
 """Story-level edit entry point; epic-edit owns the resulting reconciliation."""
 from __future__ import annotations
 
+from typing import Literal
+
 from workhorse.pyflow import Done, Workflow, dry_run
 from workhorse_workflows.author.epic_edit import EpicEdit
 from workhorse_workflows.author.shared.nodes import load_config
@@ -12,13 +14,13 @@ from workhorse_workflows.author.story_edit.nodes import resolve_story_intent
 class StoryEdit(Workflow):
     """Translate one story add/remove command into an epic-edit handoff."""
 
-    action: str = "add"
+    action: Literal["add", "remove"] = "add"
     epic: str = ""
     record: str = ""
     story: str = ""
     reason: str = ""
     force: bool = False
-    operator_mode: str = "auto"
+    operator_mode: Literal["auto", "human", "operator"] = "auto"
 
     def setup(self) -> Config:
         return self.call(load_config, mode="story-edit")

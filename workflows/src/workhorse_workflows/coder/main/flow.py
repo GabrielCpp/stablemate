@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
-from pydantic import PositiveInt
+from pydantic import PositiveInt, model_validator
 from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
 from workhorse_workflows.coder.shared import causes, paths, roles, work
@@ -22,29 +22,13 @@ from workhorse_workflows.kit.qa.runner import copy_lease
 from workhorse_workflows.coder.shared.branches import held_question, merge_question, open_story
 from workhorse_workflows.coder.shared.merges import check_dependencies, merge_story
 from workhorse_workflows.coder.shared.owner import TURN_MINUTES
-from workhorse_workflows.coder.shared.judge import (
-    Judge,
-    Question,
-    ReadingJudge,
-    RuleJudge,
-    Tiered,
-    judge_args,
-    JUDGE_PROFILE,
-    accepting,
-)
+from workhorse_workflows.coder.shared.judge import JUDGE_PROFILE, Judge, Question, ReadingJudge, RuleJudge, Tiered, accepting, judge_args
 from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.main.nodes.pr import open_run_prs
 from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, resolve_launch
-from workhorse_workflows.coder.shared.story_commit import (
-    check_repos_clean,
-    commit_book_delta,
-    commit_leftovers,
-    proof_scope,
-    snapshot_proven_state,
-    stamp_story_passed,
-)
+from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_book_delta, commit_leftovers, proof_scope, snapshot_proven_state, stamp_story_passed
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.docs import DocsResult
 from workhorse_workflows.coder.shared.schemas.qa import QaFlowResult
@@ -60,8 +44,9 @@ def _documented(result: DocsResult) -> bool:
 class Coder(Workflow):
     """Work every story the launch names, in order, each by one dev owner, and deliver the run."""
 
+    mode: Literal["all", "epic", "story"] = "all"
+    epic: str = ""
     story: str = ""
-    epic: str = ALL_EPICS
     operator_mode: Literal["auto", "human", "operator"] = "auto"
     target_env: Literal["local", "dev"] = "local"
     base_branch: str = ""
@@ -71,6 +56,13 @@ class Coder(Workflow):
     injects: ClassVar[tuple[str, ...]] = paths.AMBIENT
 
     max_transitions: ClassVar[int] = 4000
+
+    @model_validator(mode="after")
+    def _infer_mode(self) -> Coder:
+        if "mode" not in self.model_fields_set:
+            inferred = "story" if self.story and (not self.epic or self.epic == ALL_EPICS) else ("epic" if self.epic and self.epic != ALL_EPICS and not self.story else self.mode)
+            object.__setattr__(self, "mode", inferred)
+        return self
 
     def setup(self) -> WorkspaceDirs:
         """Resolve every directory this run's agent turns may read, once."""
@@ -90,7 +82,7 @@ class Coder(Workflow):
     def start(self) -> Continue:
         """File every story the launch names, in order."""
         self.call(begin_run, str(self.run_dir))
-        launch = self.call(resolve_launch, self.epic, self.story)
+        launch = self.call(resolve_launch, self.epic, self.story, mode=self.mode)
         filed = work.file(
             self._worklist,
             work.story_items([entry.model_dump() for entry in launch.entries]),
@@ -316,9 +308,9 @@ class Coder(Workflow):
             },
         )
         if self._mode == "story":
-            launch = self.call(resolve_launch, self.epic, self.story)
+            launch = self.call(resolve_launch, self.epic, self.story, mode="story")
         else:
-            launch = self.call(resolve_launch, epic)
+            launch = self.call(resolve_launch, epic, mode="epic" if epic and epic != ALL_EPICS else "all")
         filed = work.amend(
             self._worklist, epic, [entry.model_dump() for entry in launch.entries]
         )

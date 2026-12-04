@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, Literal, ClassVar
 
 from workhorse.pyflow import Await, Continue, Done, Workflow, WorkflowFailed, dry_run
 from workhorse_workflows.author.epic_edit.nodes import (
@@ -49,7 +49,7 @@ class EpicEdit(Workflow):
     change: str = ""
     intent: EditIntent = EditIntent()
     force: bool = False
-    operator_mode: str = "auto"
+    operator_mode: Literal["auto", "human", "operator"] = "auto"
 
     def setup(self) -> RunContext:
         cfg = self.call(load_config, mode="epic-edit")

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import patch
 
 from workhorse._vendor.stablemate_core import config as core_config
@@ -28,7 +28,11 @@ def _answers(seen: list[str]) -> Callable[..., None]:
     return answered
 
 
-def make_dev(docs: Path, operator_mode: str = "auto", worklist_dir: str = "") -> Dev:
+def make_dev(
+    docs: Path,
+    operator_mode: Literal["auto", "human", "operator"] = "auto",
+    worklist_dir: str = "",
+) -> Dev:
     return Dev(story=STORY, epic=EPIC, operator_mode=operator_mode, worklist_dir=worklist_dir)
 
 

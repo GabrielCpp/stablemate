@@ -635,11 +635,11 @@ def test_epic_mode_stops_before_any_turn_when_no_milestone_is_approved(
 def test_a_mode_the_author_does_not_run_stops_before_any_turn(
     backlogged: Path, tmp_path: Path, mode: str
 ) -> None:
-    from workhorse.pyflow import WorkflowFailed
+    from pydantic import ValidationError
 
     agent = _Agent(backlogged)
 
-    with pytest.raises(WorkflowFailed, match=rf"unknown author mode '{mode}'.*epic, story"):
+    with pytest.raises(ValidationError, match=r"Input should be 'epic' or 'story'"):
         _drive(_env(tmp_path), agent, mode=mode)
 
     assert agent.calls == []

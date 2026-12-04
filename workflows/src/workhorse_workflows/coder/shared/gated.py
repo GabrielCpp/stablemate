@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, Literal
 
 from pydantic import PositiveInt
 from workhorse.pyflow import Await, Continue, Done
@@ -27,8 +27,8 @@ from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 class Gated(Resolving):
     """The base of a flow whose blocks reach the operator. Its subclass names the block kind and writes `read_operator`."""
 
-    target_env: str = "local"
-    operator_mode: str = "auto"
+    target_env: Literal["local", "dev"] = "local"
+    operator_mode: Literal["auto", "human", "operator"] = "auto"
     turn_minutes: PositiveInt = TURN_MINUTES
 
     injects: ClassVar[tuple[str, ...]] = paths.AMBIENT

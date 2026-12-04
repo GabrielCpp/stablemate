@@ -17,7 +17,7 @@ The real run starts an agent that edits your repo and runs commands without aski
 
 ## Parameters
 
-Pass these with `--params '{"max_rounds": 8}'`.
+Pass these as flags, for example `--max-rounds 8`.
 
 - `check`: the shell command that decides when the work is done. Default: `__CHECK__`.
 - `task`: extra instructions for the agent. Empty means "make the check pass".

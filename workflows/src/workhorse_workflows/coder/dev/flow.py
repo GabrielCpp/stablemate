@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import Any, ClassVar, TypeVar
+from typing import Any, ClassVar, Literal, TypeVar
 
 from pydantic import BaseModel, PositiveInt
 from workhorse import worklist as wl
@@ -121,8 +121,8 @@ class Dev(Resolving):
 
     story: str = ""
     epic: str = ""
-    operator_mode: str = "auto"
-    target_env: str = "local"
+    operator_mode: Literal["auto", "human", "operator"] = "auto"
+    target_env: Literal["local", "dev"] = "local"
     lease: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
     branch: str = ""

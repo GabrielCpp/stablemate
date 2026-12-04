@@ -62,13 +62,30 @@ def resolve_launch(
     epic: str = ALL_EPICS,
     story: str = "",
     repo_dir: str = "",
+    mode: str = "",
 ) -> LaunchSet:
     """Every story this launch works, in order, or a launch error before any turn runs."""
-    grain = epic.strip() or ALL_EPICS
+    raw_epic = epic.strip()
+    grain = raw_epic or ALL_EPICS
     if story and grain != ALL_EPICS:
         raise WorkflowFailed(
             f"the launch names both story={story!r} and epic={epic!r}: name one of them"
         )
+    if mode == "story":
+        if not story:
+            raise WorkflowFailed("mode='story' requires a story")
+    elif mode == "epic":
+        if not raw_epic or grain == ALL_EPICS:
+            raise WorkflowFailed("mode='epic' requires an epic")
+        if story:
+            raise WorkflowFailed(
+                f"the launch names both mode='epic' and story={story!r}: name one of them"
+            )
+    elif mode == "all":
+        if story or (raw_epic and grain != ALL_EPICS):
+            raise WorkflowFailed(
+                "mode='all' cannot be combined with a specific epic or story"
+            )
     root = find_docs_root(repo_dir)
     facade = ostler_for(repo_dir)
     if story:

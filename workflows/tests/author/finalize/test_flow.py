@@ -3,7 +3,7 @@ from __future__ import annotations
 import subprocess
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import patch
 
 import pytest
@@ -227,7 +227,9 @@ class _Checks:
         self.gates.append(path.read_text(encoding="utf-8"))
 
 
-def _verify(repo: Path, tmp_path: Path, checks: _Checks, mode: str = "auto") -> Any:
+def _verify(
+    repo: Path, tmp_path: Path, checks: _Checks, mode: Literal["auto", "human", "operator"] = "auto"
+) -> Any:
     _planning_graph(repo, selectable=True)
     env = replace(_env(tmp_path), nodes=checks.nodes(), agent_runner=StubRunner(checks.agent))
     with patch.object(pyflow_park, "wait_for_answer", checks.answered):

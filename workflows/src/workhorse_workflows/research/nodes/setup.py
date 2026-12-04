@@ -26,8 +26,8 @@ def clone_repo(
     if not repo_url:
         if not repo_dir:
             raise WorkflowFailed(
-                "no repo to work on: pass --params '{\"repo_url\": \"<url>\"}' to clone, "
-                "or '{\"repo_dir\": \"<path>\"}' to work in place"
+                "no repo to work on: pass --repo-url <url> to clone, "
+                "or --repo-dir <path> to work in place"
             )
         allow_all_directories()
         logger.info("in-place mode: using existing repo at %s (no clone)", repo_dir)

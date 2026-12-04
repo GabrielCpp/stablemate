@@ -61,12 +61,12 @@ def seed_story(
     if not epic:
         raise WorkflowFailed(
             "no epic supplied — story mode needs the target epic slug "
-            "(--params '{\"mode\":\"story\",\"epic\":\"<slug>\",\"record\":\"<record id>\"}')"
+            "(--mode story --epic <slug> --record <record id>)"
         )
     if not record:
         raise WorkflowFailed(
             "no record supplied — story mode needs the id of an open register record "
-            "(--params '{\"mode\":\"story\",\"epic\":\"<slug>\",\"record\":\"<record id>\"}')"
+            "(--mode story --epic <slug> --record <record id>)"
         )
 
     root = agents_repo_root(repo_dir)

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from ostler import Ostler
 from workhorse._vendor.stablemate_core import config as core_config
@@ -43,7 +43,7 @@ class FixCi(Resolving):
     repo: str = ""
     branch: str = ""
     pr_number: str = ""
-    operator_mode: str = "auto"
+    operator_mode: Literal["auto", "human", "operator"] = "auto"
     base: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
 

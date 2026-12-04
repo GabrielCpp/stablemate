@@ -117,7 +117,7 @@ def main(logger: logging.Logger) -> None:
         "experiment too big for this machine is only found out by running it), then\n"
         "  workhorse-research run%s",
         gate,
-        "" if args.set_default else f" --params '{{\"program\":\"{program_dir}\"}}'",
+        "" if args.set_default else f" --program {program_dir}",
     )
 
 
