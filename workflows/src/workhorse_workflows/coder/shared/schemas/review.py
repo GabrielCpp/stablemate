@@ -257,10 +257,9 @@ class StoryReview(CoderResult):
 
 
 class SendBack(CoderResult):
-    """The heads each repo held before a repair the review reads again, a QA send-back's or the review findings', and whether that repair was read since."""
+    """The heads each repo held before a QA send-back's repair, where its reading starts when no earlier reading of the story is recorded."""
 
     bases: dict[str, str] = {}
-    read: bool = False
 
 
 class Feedback(CoderResult):

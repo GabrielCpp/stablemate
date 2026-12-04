@@ -232,7 +232,7 @@ def record_review(
                 "findings": [*held.report.findings, *(report.findings[n] for n in fresh)],
                 "dropped": [*held.report.dropped, *report.dropped],
                 "unverified": [*held.report.unverified, *report.unverified],
-                "reviewed": report.reviewed,
+                "reviewed": list({r.path: r for r in [*held.report.reviewed, *report.reviewed]}.values()),
                 "shortfalls": [*held.report.shortfalls, *(x for x in report.shortfalls if x not in held.report.shortfalls)],
             }
         )

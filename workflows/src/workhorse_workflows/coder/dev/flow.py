@@ -23,11 +23,9 @@ from workhorse_workflows.coder.book_qa.nodes import covered_services
 from workhorse_workflows.coder.dev.reviewing import (
     closing_failures,
     file_review,
-    mark_send_back_read,
     record_send_back,
-    review_repair_reading,
     send_back_key,
-    send_back_reading,
+    unread_bases,
 )
 from workhorse_workflows.coder.dev.settling import product_work, settle_failures
 from workhorse_workflows.coder.review import Review
@@ -534,12 +532,9 @@ class Dev(Resolving):
                 failures = self._self_check(rechecked)
                 rechecked = rechecked or bool(failures)
             if not failures:
-                again = self._read_repair(send_back_reading(self, self._worklist, self._work_id, str(self._state_dir)), recorded, laps, blocks)
-                if again is not None:
-                    return again
                 failures = closing_failures(self)
             if not failures:
-                again = self._read_repair(review_repair_reading(self, self._work_id, str(self._state_dir)), recorded, laps, blocks)
+                again = self._read_unread(recorded, laps, blocks)
                 if again is not None:
                     return again
         if not failures:
@@ -558,22 +553,22 @@ class Dev(Resolving):
             rechecked=rechecked,
         )
 
-    def _read_repair(
-        self, reading: tuple[str, dict[str, str]] | None, recorded: object, laps: int, blocks: int
-    ) -> Continue | Await | None:
-        """Have the review flow read a repair once from the heads before it, and send what it confirms back to the dev owner."""
-        if reading is None:
+    def _read_unread(self, recorded: object, laps: int, blocks: int) -> Continue | Await | None:
+        """Have the review flow read every commit since the story's last reading, and send what it confirms back to the dev owner as a repair lap."""
+        bases = unread_bases(self, self._worklist, self._work_id, str(self._state_dir))
+        if not bases:
             return None
-        key, bases = reading
         report: ReviewReport = self.handoff(Review, story=self.story, epic=self.epic, bases=bases, strict=False)
         if report.status == "unread":
             return self._block(report, report.summary, "the review", blocks, phase="review")
-        self.call(mark_send_back_read, str(self._state_dir), key)
-        if not report.findings and not report.unverified:
-            return None
         number = self._next_round()
         file_review(self, self._judge(), self._worklist, self._work_id, report, number)
-        return Continue(recorded, self.review, laps=laps, blocks=blocks, number=number).because("repair findings filed: answer them")
+        if not report.findings and not report.unverified:
+            return None
+        if laps >= MAX_LAPS:
+            notes = f"{report.summary}\n\nThe review still confirms findings after {laps} repair turn(s)."
+            return self._block(recorded, notes, "the review", blocks, phase="review")
+        return Continue(recorded, self.review, laps=laps + 1, blocks=blocks, number=number).because("repair findings filed: answer them")
 
     def _gate_failures(self, lap: int) -> list[str]:
         report = first_failure(self, lap)

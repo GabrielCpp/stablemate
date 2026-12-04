@@ -2,19 +2,26 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 from unittest.mock import patch
 
+import pytest
+
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.engine import RunEnv
 
-from coder.dev.fake_agent import FINDINGS, OPERATOR_ANSWER, FakeAgent, git_head
+from coder.dev.fake_agent import FINDINGS, OPERATOR_ANSWER, REPAIR_FINDING, FakeAgent, git_head
 from coder.dev.story import EPIC, STORY
 from workhorse_workflows.coder.dev.flow import Dev
+from workhorse_workflows.coder.dev.reviewing import _code_moved
+from workhorse_workflows.coder.review.nodes import record_review, stored_review
 from workhorse_workflows.coder.shared import work
+from workhorse_workflows.coder.shared.owner import MAX_LAPS
+from workhorse_workflows.coder.shared.schemas.review import RepoRange, ReviewReport
 
 Drive = Callable[..., Any]
 Env = Callable[..., RunEnv]
@@ -74,16 +81,18 @@ def test_a_review_that_read_nothing_blocks_to_the_operator_with_its_top_line(
     assert agent.review_counts()["review-verify"] == 0, agent.review_counts()
 
 
-def test_a_red_gate_lap_does_not_read_the_change_again(
+def test_a_red_gate_lap_is_read_with_the_rest_of_the_repair_once_the_checks_pass(
     docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
 ) -> None:
-    """The review reads the build once and its repair once. A red gate sends only the dev owner back."""
+    """A red gate sends only the dev owner back, and the reading after the checks pass covers every lap."""
     agent = FakeAgent(workspace, red=1)
 
     drive_flow(make_dev(docs), env(), agent)
 
     assert agent.counts()["dev-review"] == 2, agent.counts()
-    assert agent.review_counts()["review-read"] == 2, agent.review_counts()
+    first, second = agent.review_args_for("review-read")
+    assert second["repos"][0]["base"] == first["repos"][0]["head"], second["repos"]
+    assert second["repos"][0]["head"] == git_head(workspace["api"]), second["repos"]
 
 
 def test_checks_that_pass_with_confirmed_findings_hand_the_repair_to_the_closing_reading(
@@ -150,39 +159,69 @@ def test_the_closing_reading_failing_twice_holds_every_finding_open(
 def test_the_repair_of_the_review_findings_is_read_from_the_heads_the_review_read(
     docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
 ) -> None:
-    """A fix can break what worked before it, so the repair is read once after it closes, and what that reading confirms is answered before the story finishes."""
+    """A fix can break what worked before it, so the repair is read after it closes, and what that reading confirms is answered before the story finishes."""
     agent = FakeAgent(workspace, repair_finds=True)
 
     result = drive_flow(make_dev(docs), env(), agent)
 
-    first, second = agent.review_args_for("review-read")
+    first, second, *_ = agent.review_args_for("review-read")
     assert second["repos"][0]["base"] == first["repos"][0]["head"], second["repos"]
     assert agent.counts()["dev-review"] == 2, agent.counts()
     assert "refuses a caller the check let through before" in str(agent.args_for("dev-review")[1]["findings"])
     assert result.status == "ready", result
 
 
-def test_the_repair_reading_runs_once_whatever_laps_follow_it(
+def test_the_repair_of_a_repair_is_read_too(
     docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
 ) -> None:
-    """The lap that answers the repair reading's findings is closed, not read again."""
+    """Each reading starts where the last one ended, so the lap that answers the repair reading is read before the story finishes."""
     agent = FakeAgent(workspace, repair_finds=True)
 
     drive_flow(make_dev(docs), env(), agent)
 
-    assert agent.review_counts()["review-read"] == 2, agent.review_counts()
-    assert agent.review_counts()["review-close"] == 2, agent.review_counts()
+    reads = agent.review_args_for("review-read")
+    assert len(reads) == 3, agent.review_counts()
+    assert [r["repos"][0]["base"] for r in reads[1:]] == [r["repos"][0]["head"] for r in reads[:-1]], reads
+    assert reads[-1]["repos"][0]["head"] == git_head(workspace["api"])
 
 
-def test_a_review_that_confirmed_nothing_leaves_no_repair_to_read(
+def test_a_reading_that_keeps_finding_blocks_after_the_lap_budget(
     docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
 ) -> None:
-    """With no finding filed there is no repair, so the build is read once."""
+    """A reviewer that confirms something in every repair sends the story to the operator, not round forever."""
+    agent = _EveryReadFinds(workspace)
+    seen: list[str] = []
+
+    def gate(path: Path, **kwargs: Any) -> None:
+        seen.append(path.read_text(encoding="utf-8"))
+        raise _Stopped
+
+    with patch.object(pyflow_park, "wait_for_answer", gate), pytest.raises(_Stopped):
+        drive_flow(make_dev(docs, operator_mode="human"), env(), agent)
+
+    assert "still confirms findings" in seen[0], seen
+    assert agent.counts()["dev-review"] == MAX_LAPS + 1, agent.counts()
+
+
+class _Stopped(Exception):
+    pass
+
+
+class _EveryReadFinds(FakeAgent):
+    def _review_read(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
+        return {"status": "read", "candidates": [{**REPAIR_FINDING, "issue": f"repair {nth} breaks a caller"}]}
+
+
+def test_a_commit_after_a_clean_reading_is_read_before_the_story_finishes(
+    docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
+) -> None:
+    """A review turn that commits after a reading that confirmed nothing still leaves unread code, so it is read."""
     agent = FakeAgent(workspace, clean=True)
 
     drive_flow(make_dev(docs), env(), agent)
 
-    assert agent.review_counts()["review-read"] == 1, agent.review_counts()
+    first, second = agent.review_args_for("review-read")
+    assert second["repos"][0]["base"] == first["repos"][0]["head"], second["repos"]
 
 
 def test_the_findings_are_on_the_work_list_under_the_review_round(
@@ -225,7 +264,6 @@ def test_a_qa_send_back_whose_repair_draws_a_finding_gets_one_more_review_lap(
 
     result = drive_flow(make_dev(docs, worklist_dir=str(parent)), env(), agent)
 
-    assert agent.review_counts()["review-read"] == 2, agent.review_counts()
     assert agent.review_args_for("review-read")[0]["repos"][0]["base"] == head
     assert agent.counts()["dev-review"] == 2, agent.counts()
     assert f"{STORY}/review-1.1" in str(agent.args_for("dev-review")[1]["findings"])
@@ -245,17 +283,50 @@ def test_a_clean_send_back_repair_finishes_after_exactly_one_read(
     assert agent.counts()["dev-review"] == 1, agent.counts()
 
 
-def test_a_repair_lap_after_the_send_back_read_does_not_read_it_again(
+def test_the_readings_of_a_send_back_cover_each_commit_once(
     tmp_path: Path, docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
 ) -> None:
-    """The send-back is read once and the repair of what that reading filed once, whatever laps follow them."""
+    """However many laps a send-back takes, each reading starts where the last ended and the last ends at the final head."""
     parent = _sent_back(tmp_path)
+    head = git_head(workspace["api"])
     agent = FakeAgent(workspace, also_fixed=(f"{STORY}/qa-1.1",), unanswered=1)
 
     drive_flow(make_dev(docs, worklist_dir=str(parent)), env(), agent)
 
-    assert agent.counts()["dev-review"] >= 3, agent.counts()
-    assert agent.review_counts()["review-read"] == 2, agent.review_counts()
+    reads = [r["repos"][0] for r in agent.review_args_for("review-read")]
+    assert [r["base"] for r in reads] == [head, *(r["head"] for r in reads[:-1])], reads
+    assert reads[-1]["head"] == git_head(workspace["api"]), reads
+
+
+def test_a_later_reading_keeps_the_heads_of_the_repos_it_did_not_read(tmp_path: Path) -> None:
+    """A reading of one repo leaves the other repo's last read head where it was."""
+    log = logging.getLogger("test")
+    spec = str(tmp_path / "spec")
+    first = [RepoRange(path="/w/api", base="a0", head="a1", dirty=False), RepoRange(path="/w/web", base="w0", head="w1", dirty=False)]
+    record_review(log, ReviewReport(status="clean", reviewed=first), [], spec)
+    record_review(log, ReviewReport(status="clean", reviewed=[RepoRange(path="/w/api", base="a1", head="a2", dirty=False)]), [], spec)
+
+    held = stored_review(spec)
+
+    assert held is not None
+    assert {r.path: r.head for r in held.report.reviewed} == {"/w/api": "a2", "/w/web": "w1"}
+
+
+def test_a_commit_of_the_spec_dir_alone_leaves_nothing_unread(
+    workspace: dict[str, Path], git: Callable[..., Any], write: Callable[[Path, str], Path]
+) -> None:
+    """The run commits its own plan records, so only a change outside the spec dir counts as unread code."""
+    api = workspace["api"]
+    base = git_head(api)
+    write(api / "specs" / "story" / "review.json", "{}\n")
+    git(api, "add", "-A")
+    git(api, "commit", "-qm", "docs: record the plan")
+
+    assert not _code_moved(str(api), base, str(api / "specs" / "story"))
+    write(api / "links.go", "package links\n")
+    git(api, "add", "-A")
+    git(api, "commit", "-qm", "fix: a repair")
+    assert _code_moved(str(api), base, str(api / "specs" / "story"))
 
 
 def test_a_confirmed_finding_merged_into_an_open_one_is_still_read_under_its_own_id(

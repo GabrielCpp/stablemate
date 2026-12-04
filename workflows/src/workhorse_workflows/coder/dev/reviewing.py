@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from git.exc import GitError
 from workhorse import worklist as wl
 
 from workhorse_workflows.coder.review import ReviewClosing
@@ -15,7 +16,7 @@ from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.review import ANSWERS_FILE, answer_sections
 from workhorse_workflows.coder.shared.schemas.review import ClosingFinding, RepoRange, ReviewReport, SendBack
 from workhorse_workflows.coder.shared.story_commit import commit_plan_record
-from workhorse_workflows.kit import head_sha
+from workhorse_workflows.kit import head_sha, open_repo
 
 if TYPE_CHECKING:
     from workhorse_workflows.coder.dev.flow import Dev
@@ -68,33 +69,27 @@ def closing_failures(flow: Dev) -> list[str]:
     return [f"The review's closing check holds these findings open:\n{lines}"]
 
 
-def review_repair_key(work_id: str) -> str:
-    """The name the reading of a work item's review repair is recorded under, apart from any QA send-back."""
-    return "review-" + hashlib.sha256(work_id.encode()).hexdigest()[:12]
-
-
-def review_repair_bases(spec_dir: str) -> dict[str, str]:
-    """The head each repo held when the review read it, for each repo that moved since, and none when the review filed no finding."""
-    held = stored_review(spec_dir)
-    if held is None or not held.filed:
-        return {}
-    return {r.path: r.head for r in held.report.reviewed if head_sha(r.path) != r.head}
-
-
-def review_repair_reading(flow: Dev, work_id: str, state_dir: str) -> tuple[str, dict[str, str]] | None:
-    """The key and the bases of the review findings' repair while it is unread, none when the review filed nothing or nothing moved."""
-    key = review_repair_key(work_id)
-    if flow.call(send_back_state, state_dir, key).read:
-        return None
-    bases = review_repair_bases(flow.ctx.spec_dir)
-    return (key, bases) if bases else None
-
-
-def send_back_reading(flow: Dev, w: wl.WorkList, work_id: str, state_dir: str) -> tuple[str, dict[str, str]] | None:
-    """The key and the bases of the QA send-back's repair while it is unread, none when QA sent nothing back."""
+def unread_bases(flow: Dev, w: wl.WorkList, work_id: str, state_dir: str) -> dict[str, str]:
+    """The head each repo held when the story was last read, for each repo whose code moved since, so no commit reaches the end of the story unread."""
+    held = stored_review(flow.ctx.spec_dir)
     key = send_back_key(w, work_id)
-    held = flow.call(send_back_state, state_dir, key) if key else None
-    return None if held is None or held.read or not held.bases else (key, held.bases)
+    seed = _read_send_back(state_dir, key).bases if key else {}
+    bases = seed | ({r.path: r.head for r in held.report.reviewed} if held else {})
+    return {path: base for path, base in bases.items() if _code_moved(path, base, flow.ctx.spec_dir)}
+
+
+def _code_moved(path: str, base: str, spec_dir: str) -> bool:
+    """Whether the repo's head differs from `base` outside the story's spec dir, whose records the run commits itself."""
+    if head_sha(path) == base:
+        return False
+    try:
+        spec = Path(spec_dir).resolve().relative_to(Path(path).resolve())
+    except ValueError:
+        return True
+    try:
+        return bool(open_repo(path).git.diff("--name-only", base, "HEAD", "--", ".", f":(exclude){spec}"))
+    except GitError:
+        return True
 
 
 def send_back_key(w: wl.WorkList, work_id: str) -> str:
@@ -123,21 +118,8 @@ def _write_send_back(state_dir: str, key: str, held: SendBack) -> SendBack:
 
 @blueprint.node
 def record_send_back(logger: logging.Logger, state_dir: str, key: str, paths: list[str]) -> SendBack:
-    """Record each repo's head before a send-back's repair turn, keeping the heads an earlier visit of the same send-back recorded."""
+    """Record each repo's head before a send-back's repair turn, where its reading starts when the story holds no earlier reading."""
     if _send_back_file(state_dir, key).is_file():
         return _read_send_back(state_dir, key)
     logger.info("recorded the heads of %d repo(s) before the repair of send-back %s", len(paths), key)
     return _write_send_back(state_dir, key, SendBack(bases={path: head_sha(path) for path in paths}))
-
-
-@blueprint.node
-def send_back_state(logger: logging.Logger, state_dir: str, key: str) -> SendBack:
-    """The heads recorded for a send-back and whether its repair was read, empty when none was recorded."""
-    return _read_send_back(state_dir, key)
-
-
-@blueprint.node
-def mark_send_back_read(logger: logging.Logger, state_dir: str, key: str) -> SendBack:
-    """Record that a send-back's repair was read, so a resume or a later lap does not read it again."""
-    held = _read_send_back(state_dir, key)
-    return _write_send_back(state_dir, key, held.model_copy(update={"read": True}))
