@@ -6,13 +6,17 @@ Pick the surface the user crosses. Use the repository's own stack or QA skills f
 
 - **Boundary:** Real built and served application in a real browser, simulator, or device. Start from the real entry screen and real authentication or navigation flow.
 - **Evidence:**
-  - Screenshots or recordings of entry state, key interaction, final result, and at least one error or empty state.
-  - Visual inspection notes confirming readable text, layout, alignment, no clipping or overflow, and correct state after reload when persistence applies.
+  - Screenshots or recordings of entry state, key interaction, final result, and at least one error or empty state, captured with realistic populated data (not empty or minimal stubs).
+  - For web UI changes, capture and open screenshots at both desktop (`1920x1080`) and compact laptop (`1280x720`) viewports, including every opened modal, drawer, or popover.
+  - Visual inspection notes confirming readable text, layout, alignment, no clipping or overflow, active modals contained inside viewport bounds with visible footer actions, dark-theme native controls (`<select>`, `<option>`, checkboxes) rendering dark computed backgrounds, and correct state after reload when persistence applies.
+  - Accessibility scan (axe) run on every newly added or opened interactive state (modals, drawers, tabs), not only initial page load.
   - Clean console and network logs: zero uncaught exceptions, zero failed requests or 5xx responses during the flow.
+  - For new screens or major layout rewrites, include a fresh-context visual audit by a subagent given only the rendered screenshots and the UI skills.
 - **Stand-ins to reject:**
   - Component test DOM snapshots or mocked API responses that skip real backend wiring.
   - Deep-linking directly to a target screen past broken navigation or auth.
   - Saving screenshots without opening and visually inspecting them.
+  - Running axe only on initial page load while leaving new modals or dynamic states unscanned.
 
 ## CLI or developer tool
 

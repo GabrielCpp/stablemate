@@ -11,7 +11,7 @@ This is the framework-neutral definition of what "accessible" means. It states t
 the concrete mechanics of meeting it are framework-specific — pair this with the matching framework
 skill for the stack you're in:
 
-- HTMX / server-rendered HTML / vanilla JS → the `python-htmx-accessibility` skill
+- HTMX / server-rendered HTML with `hx-swap` → the `python-htmx-accessibility` skill (skip for JSON-driven Preact/SPA islands)
 - React Router + MUI → the `react-router-a11y` skill
 - Flutter → the `flutter-a11y` skill
 - React Native → the `react-native-a11y` skill
@@ -107,8 +107,10 @@ Every piece of UI you touch owes all five. None is optional, none substitutes fo
 
 - **Automated (cheap, mechanical):** run an accessibility scan on the touched surface as part of QA
   — axe (`@axe-core/playwright`, `jest-axe`), `pa11y`, or a static HTML linter with a11y rules
-  (`html-validate`). This catches missing names/roles and contrast without a human. This is what the
-  coder-workflow lint/QA gate runs; see the framework skill for the exact command.
+  (`html-validate`). Run axe against every newly added or opened interactive state (modals,
+  drawers, popovers, tabs), not only initial page load. This catches missing names/roles and
+  contrast without a human. This is what the coder-workflow lint/QA gate runs; see the framework
+  skill for the exact command.
 - **Manual smoke:** Tab through the touched surface with the mouse untouched — confirm every control
   is reachable, operable, and its purpose is announced by focus alone.
 - **Know static lint's two blind spots and close them.** A template/JSX linter cannot see
