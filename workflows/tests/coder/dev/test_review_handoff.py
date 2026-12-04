@@ -185,6 +185,20 @@ def test_the_repair_of_a_repair_is_read_too(
     assert reads[-1]["repos"][0]["head"] == git_head(workspace["api"])
 
 
+def test_the_reading_of_a_repair_is_handed_the_findings_it_repairs(
+    docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
+) -> None:
+    """The reader of a repair sees what the earlier reading confirmed, so it can check the repair against what worked before."""
+    agent = FakeAgent(workspace, repair_finds=True)
+
+    drive_flow(make_dev(docs), env(), agent)
+
+    first, second, third = agent.review_args_for("review-read")
+    assert first["repairs"] == [], first["repairs"]
+    assert [r["issue"] for r in second["repairs"]] == [f["issue"] for f in FINDINGS], second
+    assert REPAIR_FINDING["issue"] in [r["issue"] for r in third["repairs"]], third["repairs"]
+
+
 def test_a_reading_that_keeps_finding_blocks_after_the_lap_budget(
     docs: Path, workspace: dict[str, Path], env: Env, drive_flow: Drive
 ) -> None:

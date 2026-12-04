@@ -41,13 +41,7 @@ def closing_failures(flow: Dev) -> list[str]:
     if held is None:
         return []
     marked = {m.id for m in held.marks if m.outcome != "open"}
-    path = Path(flow.ctx.spec_dir) / ANSWERS_FILE
-    answers = answer_sections(path.read_text(encoding="utf-8") if path.is_file() else "")
-    todo = [
-        ClosingFinding(id=fid, target=v.target, issue=v.issue, repair=v.repair, answer=answers.get(fid, ""))
-        for fid, v in zip(held.filed, held.report.confirmed, strict=False)
-        if fid not in marked
-    ]
+    todo = [f for f in answered_findings(flow.ctx.spec_dir) if f.id not in marked]
     if not todo:
         return []
     ranges = tuple(
@@ -67,6 +61,19 @@ def closing_failures(flow: Dev) -> list[str]:
         return []
     lines = "\n".join(f"- `{m.id}`: {m.evidence}" for m in still)
     return [f"The review's closing check holds these findings open:\n{lines}"]
+
+
+def answered_findings(spec_dir: str) -> tuple[ClosingFinding, ...]:
+    """Each finding the story's review confirmed and filed, with the developer's answer to it, so a later reading knows what the change repairs."""
+    held = stored_review(spec_dir)
+    if held is None:
+        return ()
+    path = Path(spec_dir) / ANSWERS_FILE
+    answers = answer_sections(path.read_text(encoding="utf-8") if path.is_file() else "")
+    return tuple(
+        ClosingFinding(id=fid, target=v.target, issue=v.issue, repair=v.repair, answer=answers.get(fid, ""))
+        for fid, v in zip(held.filed, held.report.confirmed, strict=False)
+    )
 
 
 def unread_bases(flow: Dev, w: wl.WorkList, work_id: str, state_dir: str) -> dict[str, str]:

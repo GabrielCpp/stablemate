@@ -21,6 +21,7 @@ from workhorse_workflows.coder.dev.report import (
 )
 from workhorse_workflows.coder.book_qa.nodes import covered_services
 from workhorse_workflows.coder.dev.reviewing import (
+    answered_findings,
     closing_failures,
     file_review,
     record_send_back,
@@ -558,7 +559,10 @@ class Dev(Resolving):
         bases = unread_bases(self, self._worklist, self._work_id, str(self._state_dir))
         if not bases:
             return None
-        report: ReviewReport = self.handoff(Review, story=self.story, epic=self.epic, bases=bases, strict=False)
+        repairs = answered_findings(self.ctx.spec_dir)
+        report: ReviewReport = self.handoff(
+            Review, story=self.story, epic=self.epic, bases=bases, repairs=repairs, strict=False
+        )
         if report.status == "unread":
             return self._block(report, report.summary, "the review", blocks, phase="review")
         number = self._next_round()

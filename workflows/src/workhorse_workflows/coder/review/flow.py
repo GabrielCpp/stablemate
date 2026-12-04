@@ -20,6 +20,7 @@ from workhorse_workflows.coder.review.turns import args, options
 from workhorse_workflows.coder.review.turns import reason as _reason
 from workhorse_workflows.coder.shared.schemas.review import (
     Candidate,
+    ClosingFinding,
     Decided,
     Progress,
     Reading,
@@ -44,6 +45,7 @@ class Review(Reviewing):
     epic: str = ""
     depth: Literal["low", "medium", "high", "xhigh", "max"] = "high"
     bases: dict[str, str] | None = None
+    repairs: tuple[ClosingFinding, ...] = ()
     reviewer: str = ""
     strict: bool = True
     repos: tuple[str, ...] = ()

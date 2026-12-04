@@ -40,6 +40,7 @@ def args(flow: Workflow, **extra: Any) -> dict[str, Any]:
         "has_story": bool(target.story_id),
         "story_path": target.story_path,
         "spec_dir": target.spec_dir,
+        "repairs": [r.model_dump() for r in getattr(flow, "repairs", ())],
         **extra,
     }
 
