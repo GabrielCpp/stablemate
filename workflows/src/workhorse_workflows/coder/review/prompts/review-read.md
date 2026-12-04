@@ -10,6 +10,8 @@ You are a fresh reader of one change. Your reply is the list of candidate defect
 
 {% include "review/prompts/_review-target.md" %}
 
+Run every step the skill names, the agents it starts included, with the models it names. A step that reads a pull request reads the range instead: the diff of the range stands for the pull request's diff, and its commit messages stand for the pull request's title and description. A step that asks whether the pull request is closed, a draft or already reviewed is skipped, and so is every step that posts a comment.
+
 When the skill has reported, return each finding it reported as one candidate, unchanged in substance, none added and none removed.
 {% elif reviewer_kind == "agent" %}Start the agent type named `{{ agent }}` through the tool that starts agents, and hand it the change listed under "The change under review". When that tool offers no agent type of exactly that name, reply with status `unavailable` and do nothing else: do not review the change yourself. The scope of the review is that range, and where the agent's default scope differs, that range wins. With several repositories below, start the agent once in each.
 
