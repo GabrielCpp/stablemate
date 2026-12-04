@@ -8,10 +8,11 @@ import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
+from ostler.environments import listing
 from ostler.environments import render as render_mod
 from ostler.environments import runtime, secrets
 from ostler.environments import spec
@@ -21,7 +22,6 @@ from ostler.qa import addresses
 
 DEFAULT_WAIT_SECONDS = 900
 OUTPUTS_ENV = "outputs.env"
-ABOUT_WIDTH = 45
 
 
 @dataclass
@@ -241,7 +241,7 @@ def _bring_up(
                   if service.address), "")
     lines = [f"{name}: {url}" for name, url in sorted(book.items())]
     lines += [f"reclaimed {name}, whose run is gone" for name in reclaimed or []]
-    lines += [_prune_line(row) for row in pruned or []]
+    lines += [listing.prune_line(row) for row in pruned or []]
     return EnvOutcome(True, "\n".join([f"{copy.name} is up", *lines]),
                       _summary(prepared, addresses=book, address_book=str(book_file),
                                entry_url=entry, reclaimed=reclaimed or [], pruned=pruned or []))
@@ -400,7 +400,7 @@ def prune(*, keep: Copy | None = None, dry_run: bool = False, runner: Runner = r
                 status := status if status is not None else runtime.project_states(runner)
         ).running(copy.project):
             ago = runtime.used_ago(manifest, now)
-            row |= {"reason": "idle", "action": "stop", "idle": _span(ago)}
+            row |= {"reason": "idle", "action": "stop", "idle": listing.span(ago)}
             keep_data = True
         else:
             continue
@@ -409,27 +409,10 @@ def prune(*, keep: Copy | None = None, dry_run: bool = False, runner: Runner = r
     return acted
 
 
-def _prune_line(row: dict[str, str]) -> str:
-    if row["reason"] == "orphaned":
-        return f"{row['project']}: orphaned, its worktree {row['worktree']} is gone; tear down and drop its data"
-    return f"{row['project']}: idle for {row['idle']}; stop and keep its data"
-
-
-def _span(span: timedelta | None) -> str:
-    if span is None:
-        return "unknown"
-    minutes = int(span.total_seconds() // 60)
-    if minutes < 60:
-        return f"{minutes}m"
-    if minutes < 60 * 48:
-        return f"{minutes // 60}h"
-    return f"{minutes // (60 * 24)}d"
-
-
 def cmd_prune(*, dry_run: bool = False, runner: Runner = run_command) -> EnvOutcome:
     """Tear down the orphaned copies of this machine and stop the idle ones, or only say which."""
     rows = prune(dry_run=dry_run, runner=runner)
-    message = "\n".join(_prune_line(row) for row in rows) or "nothing to prune"
+    message = "\n".join(listing.prune_line(row) for row in rows) or "nothing to prune"
     return EnvOutcome(True, message, {"ok": True, "dry_run": dry_run, "pruned": rows})
 
 
@@ -474,8 +457,8 @@ def cmd_ls(root: Path, *, runner: Runner = run_command, code: Path | None = None
             "addresses": read_book(copy),
         })
         copy_lines.append(f"{copy.name}  {state}  {', '.join(targets)}")
-    services = [_service_row(service, by_ref.get(service.ref, [])) for service in catalog.services.values()]
-    lines = _service_lines(catalog, services, states) if services else [
+    services = [listing.service_row(service, by_ref.get(service.ref, [])) for service in catalog.services.values()]
+    lines = listing.service_lines(catalog, services, states) if services else [
         f"no book has an {spec.OPS_DIR}/{spec.STACK_FILE}", *copy_lines]
     if catalog.errors:
         lines += ["", "the stack files do not fit together:", *(f"- {error}" for error in catalog.errors)]
@@ -492,7 +475,7 @@ def cmd_ls_all(*, runner: Runner = run_command, now: datetime | None = None) -> 
     rows: list[dict[str, Any]] = []
     for copy, manifest in runtime.held_copies():
         mark = "orphaned" if runtime.orphaned(manifest) else "idle" if runtime.idle(manifest, moment) else ""
-        rendered = _stamp(manifest.get("rendered_at"))
+        rendered = listing.stamp(manifest.get("rendered_at"))
         rows.append({
             "repo": str(manifest.get("repo", "")),
             "copy": copy.name,
@@ -500,9 +483,9 @@ def cmd_ls_all(*, runner: Runner = run_command, now: datetime | None = None) -> 
             "worktree": str(manifest.get("worktree", "")),
             "state": status.of(copy.project),
             "rendered_at": manifest.get("rendered_at", ""),
-            "age": _span(moment - rendered) if rendered else "unknown",
+            "age": listing.span(moment - rendered) if rendered else "unknown",
             "used_at": manifest.get("used_at", ""),
-            "unused": _span(runtime.used_ago(manifest, moment)),
+            "unused": listing.span(runtime.used_ago(manifest, moment)),
             "mark": mark,
         })
     cells = [[row["repo"], row["copy"], row["worktree"] or "unknown", row["state"],
@@ -514,54 +497,6 @@ def cmd_ls_all(*, runner: Runner = run_command, now: datetime | None = None) -> 
         lines.append(f"state unknown: {status.error}")
     return EnvOutcome(True, "\n".join(lines) or "no copy exists on this machine",
                       {"ok": True, "copies": rows, "status_error": status.error})
-
-
-def _stamp(value: object) -> datetime | None:
-    try:
-        then = datetime.fromisoformat(str(value))
-    except ValueError:
-        return None
-    return then if then.tzinfo else None
-
-
-def _service_row(service: spec.Service, copies: list[str]) -> dict[str, Any]:
-    return {
-        "ref": service.ref,
-        "book": service.book,
-        "name": service.name,
-        "about": service.about,
-        "address": service.address,
-        "host_port": service.host_port,
-        "copies": copies,
-    }
-
-
-def _service_lines(catalog: spec.Catalog, services: list[dict[str, Any]],
-                   states: dict[str, str]) -> list[str]:
-    cells = [(row["book"], row["ref"], _short(row["about"]), _published(row),
-              ", ".join(name if states[name] == "running" else f"{name} ({states[name]})"
-                        for name in row["copies"])) for row in services]
-    widths = [max(len(cell[column]) for cell in cells) for column in (1, 2, 3)]
-    lines: list[str] = []
-    for book in sorted(catalog.books):
-        owned = [cell for cell in cells if cell[0] == book]
-        if not owned:
-            continue
-        lines.append(book)
-        lines += ["  " + "  ".join(
-            [cell[1].ljust(widths[0]), cell[2].ljust(widths[1]), cell[3].ljust(widths[2]),
-             cell[4]]).rstrip() for cell in owned]
-    return lines
-
-
-def _published(row: dict[str, Any]) -> str:
-    if not row["address"]:
-        return ""
-    return f"{row['address']} :{row['host_port']}" if row["host_port"] else str(row["address"])
-
-
-def _short(about: str) -> str:
-    return about if len(about) <= ABOUT_WIDTH else about[:ABOUT_WIDTH - 1].rstrip() + "…"
 
 
 def cmd_address(root: Path, name: str, *, copy_name: str = SHARED,
