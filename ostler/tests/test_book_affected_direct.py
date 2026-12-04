@@ -9,7 +9,7 @@ import pytest
 
 from book_fakes import affected_report, app_repo, commit_files, committed_book, sourced_book, story_affected
 from ostler.book.affected import Affected, reached_line
-from test_book_affected import HANDLERS
+from test_book_affected_reach import HANDLERS
 
 API = "services/api"
 STORY = "feat: x\n\nStory: ACME-1"
