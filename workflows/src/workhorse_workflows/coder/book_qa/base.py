@@ -5,6 +5,7 @@ import logging
 import shutil
 from pathlib import Path
 
+from workhorse_workflows.coder.book_qa.dependents import BASE_FILE, DEPENDENTS_OUT, play_dependents
 from workhorse_workflows.coder.book_qa.nodes import AFFECTED_USAGE_EXIT, TIMEOUT_EXIT, book_plan, book_run
 from workhorse_workflows.coder.book_qa.review import by_criterion, by_red, red_label
 from workhorse_workflows.coder.shared.blueprint import blueprint
@@ -12,7 +13,6 @@ from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay, BaseRed, 
 
 REVIEW_FILE = "qa-review.md"
 BASE_OUT = Path("qa") / "base"
-BASE_FILE = "qa-base.json"
 FAILED_JOURNEY = "## FAIL "
 FAILED_CALLS = "## Failures"
 
@@ -58,6 +58,10 @@ def play_base(
             unjudged.append(f"{name}: {_first_line(play.output)}")
         elif play.exit_code:
             reds.extend(_red_plays(name, folder) or [BaseRed(service=name, report=str(folder))])
+        calling = play_dependents(logger, name, plan.dependents, copy, str(folder), limit_minutes, services, stop=False, repo_dir=repo_dir, workspace=workspace)
+        unjudged += calling.owed
+        for module in calling.red:
+            reds.extend(_red_plays(module, folder / DEPENDENTS_OUT / module) or [BaseRed(service=module, report=str(folder / DEPENDENTS_OUT / module))])
     logger.info("the books as they stood at story start played %d red play(s)", len(reds))
     result = BasePlay(played=True, reds=reds, unjudged=unjudged)
     kept.parent.mkdir(parents=True, exist_ok=True)

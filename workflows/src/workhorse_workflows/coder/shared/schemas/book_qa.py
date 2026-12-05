@@ -177,6 +177,25 @@ class BookQaRecord(CoderResult):
     unobserved: list[ReviewVerdict] = []
 
 
+class DependentBook(Result):
+    """A book of another app whose screens ask an endpoint the story changed, and the interactions that play them."""
+
+    module: str = ""
+    only: list[str] = []
+    askers: list[str] = []
+    endpoints: list[str] = []
+    unplayed: list[str] = []
+
+
+class DependentPlays(CoderResult):
+    """`play_dependents`: the dependent books played, the red ones, and the plays owed because the copy could not judge them."""
+
+    exit_code: int = 0
+    output: str = ""
+    red: list[str] = []
+    owed: list[str] = []
+
+
 class BookPlan(CoderResult):
     """`book_plan`: what `ostler book affected` selects to play for one service, merged over its modules."""
 
@@ -190,6 +209,7 @@ class BookPlan(CoderResult):
     reached_calls: int = 0
     reached_journeys: int = 0
     reached_causes: list[str] = []
+    dependents: list[DependentBook] = []
     cut: str = ""
     whole: bool = False
     reason: str = ""
@@ -216,4 +236,4 @@ class UnreachedClaims(CoderResult):
     claims: list[str] = []
 
 
-__all__ = ["BasePlay", "BaseRed", "BaseVerdict", "BaseVerdictKind", "BookPaths","BookPlan", "BookPlay", "BookQaOwnerResult", "BookQaRecord", "BookScope", "CoveredServices", "QaReviewResult", "ReviewVerdict", "ReviewVerdictKind", "ServiceCalls", "StoryBase", "StoryCriteria", "UnreachedClaims"]
+__all__ = ["BasePlay", "BaseRed", "BaseVerdict", "BaseVerdictKind", "BookPaths","BookPlan", "DependentBook", "DependentPlays", "BookPlay", "BookQaOwnerResult", "BookQaRecord", "BookScope", "CoveredServices", "QaReviewResult", "ReviewVerdict", "ReviewVerdictKind", "ServiceCalls", "StoryBase", "StoryCriteria", "UnreachedClaims"]

@@ -9,6 +9,7 @@ from workhorse.pyflow import AgentTimeout, Await, Continue, Done
 
 from workhorse_workflows.coder.book_qa.apps import module_name, service_app
 from workhorse_workflows.coder.book_qa.base import play_base, read_base_play, write_qa_review
+from workhorse_workflows.coder.book_qa.dependents import play_dependents
 from workhorse_workflows.coder.book_qa.nodes import (
     AFFECTED_USAGE_EXIT,
     BOOK_OUT,
@@ -260,6 +261,11 @@ class BookQa(QaOwner):
                 return self._ask(gate(f"ostler book run {label}", play.output), "the QA environment", blocks)
             if play.exit_code:
                 return self._lap(play, [gate(f"ostler book run {label}", play.output)], laps, blocks)
+            calling = self.call(play_dependents, name, plan.dependents, target.lease, out_dir, self.book_play_minutes, list(services), self.ctx.spec_dir)
+            if calling.owed:
+                plans[-1] = plan = plan.model_copy(update={"owed_reasons": [*plan.owed_reasons, *calling.owed], "owed": owed_summary([*plan.owed_reasons, *calling.owed])})
+            if calling.exit_code:
+                return self._lap(calling, [gate(f"the books that ask {label}", calling.output)], laps, blocks)
         self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
         total = sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason)
         owed_reasons = [f"- `{plan.service}`: {plan.owed}" for plan in plans if plan.owed and OUTSIDE_SYSTEM not in plan.reason]

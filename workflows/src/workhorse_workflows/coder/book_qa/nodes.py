@@ -28,6 +28,7 @@ from workhorse_workflows.coder.shared.schemas.book_qa import (
     BookQaRecord,
     BookScope,
     CoveredServices,
+    DependentBook,
     ReviewVerdict,
     ServiceCalls,
     StoryBase,
@@ -543,6 +544,7 @@ def book_plan(
     direct = True
     direct_journeys: list[str] = []
     direct_only: list[str] = []
+    dependents: dict[str, DependentBook] = {}
     reached_calls = reached_journeys = 0
     causes: dict[str, list[int]] = {}
     read_any = False
@@ -581,6 +583,8 @@ def book_plan(
         direct = direct and "direct_journeys" in report
         direct_journeys += [title for title in report.get("direct_journeys", []) if title not in direct_journeys]
         direct_only += [call for call in report.get("direct_only", []) if call not in direct_only]
+        for held in (DependentBook.model_validate(d) for d in report.get("dependents") or []):
+            dependents[held.module] = held if held.module not in dependents else _joined(dependents[held.module], held)
         reached = report.get("reached") or {}
         reached_calls += int(reached.get("calls", 0))
         reached_journeys += int(reached.get("journeys", 0))
@@ -624,6 +628,7 @@ def book_plan(
         reached_calls=reached_calls,
         reached_journeys=reached_journeys,
         reached_causes=[f"{cause} ({c} calls, {j} journeys)" for cause, (c, j) in top],
+        dependents=list(dependents.values()),
         whole=kind == "whole",
         reason="; ".join(reasons),
         owed_reasons=list(dict.fromkeys(owed_reasons)),
@@ -634,6 +639,10 @@ def book_plan(
         exit_code=exit_code,
         output=_tail("\n".join(outputs)),
     )
+
+
+def _joined(one: DependentBook, other: DependentBook) -> DependentBook:
+    return DependentBook(module=one.module, **{k: sorted({*getattr(one, k), *getattr(other, k)}) for k in ("only", "askers", "endpoints", "unplayed")})
 
 
 @blueprint.node
@@ -689,6 +698,7 @@ def book_run(
     repo_dir: str = "",
     direct: bool = False,
     workspace: str = "",
+    module: str = "",
 ) -> BookPlay:
     """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. One budget of `limit_minutes` minutes covers the plays of the service, and a direct calls play that follows green journeys gets the whole budget again and skips the journeys that passed, and a play still running when it is spent is killed and exits 3. The first play of the service reloads the data when `fresh`. A direct calls play cut at the limit after green journeys comes back green with the cut in `owed`."""
     root = find_book_root(repo_dir)
@@ -697,7 +707,7 @@ def book_run(
         return BookPlay(exit_code=2, output=NO_HOLDER.format(name=service))
     package = sa.package
     where = sa.cwd if books.namespaced(find_repo_root(repo_dir)) else sa.app
-    modules = book_modules(root, package, service) or (module_name(package, service),)
+    modules = (module,) if module else book_modules(root, package, service) or (module_name(package, service),)
     wanted = list(journeys or [])
     if not only and not wanted:
         return BookPlay(exit_code=0, output="nothing selected to play")
