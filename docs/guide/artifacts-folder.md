@@ -23,6 +23,7 @@ hand.
   services/<repo>/<name>/                         service book of one service of one repository
     decisions/<slug>.md                           why, tied to an element of that service
   services/<repo>/ops/stack.yml                   the repository's stack root
+  services/third_party/<vendor>/                  shared third-party vendor book (Documentation, no app)
 
   epics/<epic-id>/epic.md                         untracked from here down
   epics/<epic-id>/stories/<story-id>/story.md
@@ -66,6 +67,11 @@ book:
   The name is the workspace member name, else the folder name in lower case.
 - **The product name** files what several codebases share: the product pages, the milestones,
   the design notes and the manuals under `products/<product>/`.
+
+- **Third-party vendor books** shared by several products live under `services/third_party/<vendor>/`
+  with `Documentation(sites=(...))` and no `app`, referenced from any product book via
+  `book="services.third_party.<vendor>"`. A vendor book specific to one product may stay under
+  `services/<repo>/<vendor>/`.
 
 A product with an API repository and a web repository gives both the same `book.product`. Each
 keeps its own service books. Both read the same product pages and the same milestones.
