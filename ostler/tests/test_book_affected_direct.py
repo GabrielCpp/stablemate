@@ -48,9 +48,10 @@ def test_an_edited_endpoint_class_is_a_direct_call_and_the_print_leads_with_the_
     _, found, lines = story_affected(root, tmp_path, capsys)
     assert (found["direct_only"], found["direct_journeys"]) == (["AddTodo"], [])
     assert lines[2:5] == ["direct journeys: none", "direct calls (1): AddTodo", "reached beyond that: 0 calls, 0 journeys"]
-    assert lines[5].startswith("changed: ")
-    assert lines[6] == "calls (1): AddTodo"
-    assert lines[-1] == "ostler book run services.api --only AddTodo"
+    assert lines[5] == "dependent services.web: AddForm ask AddTodo; play AddTodo"
+    assert lines[6].startswith("changed: ")
+    assert lines[7] == "calls (1): AddTodo"
+    assert lines[-2:] == ["ostler book run services.api --only AddTodo", "ostler book run services.web --only AddTodo"]
 
 
 def test_an_element_whose_source_names_the_changed_function_is_direct_and_one_reached_through_a_hop_is_not(monkeypatch, tmp_path, capsys):

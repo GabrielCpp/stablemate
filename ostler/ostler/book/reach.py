@@ -29,6 +29,11 @@ def arrivals(service: Service[Any], screen: type[Screen]) -> list[type[Interacti
     return [i for i in service.interactions if i.leads_to is screen]
 
 
+def screen_calls(service: Service[Any], screen: type[Screen]) -> set[str]:
+    """The interactions a play of the screen goes through: those on it and those that lead to it."""
+    return {i.__name__ for i in service.interactions if i.screen is screen} | {i.__name__ for i in arrivals(service, screen)}
+
+
 def hosted(service: Service[Any], screen: type[Screen]) -> list[type[Screen]]:
     return [s for s in service.screens if s.inside is screen]
 
