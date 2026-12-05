@@ -329,7 +329,7 @@ wheels = [
 
 [[package]]
 name = "farrier"
-version = "8.1.0"
+version = "8.2.0"
 source = { editable = "farrier" }
 dependencies = [
     { name = "jinja2" },
@@ -1315,7 +1315,7 @@ wheels = [
 
 [[package]]
 name = "ostler"
-version = "8.1.0"
+version = "8.2.0"
 source = { editable = "ostler" }
 dependencies = [
     { name = "jinja2" },
@@ -2146,7 +2146,7 @@ wheels = [
 
 [[package]]
 name = "stablemate"
-version = "0.3.1"
+version = "0.3.2"
 source = { editable = "stablemate" }
 dependencies = [
     { name = "farrier" },
@@ -2202,7 +2202,7 @@ provides-extras = ["test"]
 
 [[package]]
 name = "stablemate-groom"
-version = "2.4.0"
+version = "2.5.0"
 source = { editable = "groom" }
 dependencies = [
     { name = "jinja2" },
@@ -2242,7 +2242,7 @@ provides-extras = ["test"]
 
 [[package]]
 name = "stablemate-saddlebag"
-version = "5.0.0"
+version = "5.1.0"
 source = { editable = "saddlebag" }
 dependencies = [
     { name = "hvac" },
@@ -2657,7 +2657,7 @@ wheels = [
 
 [[package]]
 name = "workhorse-agent"
-version = "8.1.0"
+version = "8.2.0"
 source = { editable = "workhorse" }
 dependencies = [
     { name = "jinja2" },
@@ -2695,7 +2695,7 @@ provides-extras = ["test", "otel"]
 
 [[package]]
 name = "workhorse-workflows"
-version = "5.3.0"
+version = "5.4.0"
 source = { editable = "workflows" }
 dependencies = [
     { name = "gitpython" },
