@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.2](https://github.com/GabrielCpp/stablemate/compare/stablemate-v0.3.1...stablemate-v0.3.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **stablemate:** require stablemate-saddlebag 5.1.0 ([3597a2c](https://github.com/GabrielCpp/stablemate/commit/3597a2c8d608af9b6775a928f4168531f10bc34c))
+* **stablemate:** require the newest release of each tool ([5e8673e](https://github.com/GabrielCpp/stablemate/commit/5e8673ee4ef3ef0363b9eec02f15e62e742fc467))
+* **stablemate:** require workhorse-workflows 5.4.0, farrier 8.2.0 ([50127d6](https://github.com/GabrielCpp/stablemate/commit/50127d6405bbd548ae02257a6562ac97dee665e3))
+
 ## [0.3.1](https://github.com/GabrielCpp/stablemate/compare/stablemate-v0.3.0...stablemate-v0.3.1) (2026-11-30)
 
 

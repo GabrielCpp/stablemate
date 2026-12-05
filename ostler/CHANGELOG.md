@@ -1,5 +1,86 @@
 # Changelog
 
+## [8.2.0](https://github.com/GabrielCpp/stablemate/compare/ostler-v8.1.0...ostler-v8.2.0) (2026-12-05)
+
+
+### Features
+
+* **core:** add groom.workflows list to home config schema ([b62a333](https://github.com/GabrielCpp/stablemate/commit/b62a33324d3bb7a6214a38cfbb061b2c9036742b))
+* **groom:** queue each installed workflow from its catalog entry ([0dfe909](https://github.com/GabrielCpp/stablemate/commit/0dfe9098b8e909adb6f29fd413d46370499896dd))
+* improvement to review and QA ([d874580](https://github.com/GabrielCpp/stablemate/commit/d8745809920d39ebf117b4d7b3500987380f1349))
+* **ostler:** add --skip-journey to book run ([d1ed098](https://github.com/GabrielCpp/stablemate/commit/d1ed09846cd93a507b8d5255083e7d4b7727e5cc))
+* **ostler:** add path manual for the product manuals folder ([dc92db9](https://github.com/GabrielCpp/stablemate/commit/dc92db985d4073a60608b69780c910956c55ad6e))
+* **ostler:** compare the requests a call predicts with those that came ([33217ac](https://github.com/GabrielCpp/stablemate/commit/33217acc1a5f44f75c6e8a35bd493cd2ba91864d))
+* **ostler:** env check fails a service with a missing build path ([7ecb735](https://github.com/GabrielCpp/stablemate/commit/7ecb735afc14390b59cf40d28309765807041e85))
+* **ostler:** follow a page's request to the endpoint that answers it ([5171b9a](https://github.com/GabrielCpp/stablemate/commit/5171b9aa4304e17239a417b3ad2bd0f17658cbda))
+* **ostler:** forward and record the requests to a book's HTTP services ([e6bd9f7](https://github.com/GabrielCpp/stablemate/commit/e6bd9f7ec539573dc3e0c3bdbba37a1c3afbe202))
+* **ostler:** gate book actions on feature flags and undo what plays set ([cccaec7](https://github.com/GabrielCpp/stablemate/commit/cccaec7ce6db226ef3186c4b9c75393866db609e))
+* **ostler:** keep every book run video and drop --keep-videos ([7c88200](https://github.com/GabrielCpp/stablemate/commit/7c88200ee89c99450cfb5c38c993e12db1779ea8))
+* **ostler:** let a page surface trust a self-signed certificate ([7f591c7](https://github.com/GabrielCpp/stablemate/commit/7f591c7b825a6f0eb29e054a43833829f7e2a0aa))
+* **ostler:** list the books whose screens ask a changed endpoint ([6d27449](https://github.com/GabrielCpp/stablemate/commit/6d27449bf0e7b84eefbbb9f8b9e421d41a8e57a7))
+* **ostler:** list the flags the code reads that the book does not name ([d032212](https://github.com/GabrielCpp/stablemate/commit/d03221297079aa094f6434ab248f4c454d723906))
+* **ostler:** list the views a changed book leaves stale ([503fd90](https://github.com/GabrielCpp/stablemate/commit/503fd90f493d2ea9dbc7dfe9437609e38cedae72))
+* **ostler:** list, read, hold, send and tail a book's dependencies ([af08e3c](https://github.com/GabrielCpp/stablemate/commit/af08e3c7040fbcdc2c7bf373232d20a57374934c))
+* **ostler:** name a branch by the id it carries ([58ae9bc](https://github.com/GabrielCpp/stablemate/commit/58ae9bc5b08c2eb750a603cedf32880fed34cded))
+* **ostler:** print a story's notes file for path notes ([cc0e51a](https://github.com/GabrielCpp/stablemate/commit/cc0e51a96e2d27ef58713d1d3ab73f6fb506e12f))
+* **ostler:** print what the plan said of a step over what ran in it ([9945eae](https://github.com/GabrielCpp/stablemate/commit/9945eae7be1542f26746b317cfdbf2898c2b1c83))
+* **ostler:** prove a flag on the screen that reads it ([5ac0a8f](https://github.com/GabrielCpp/stablemate/commit/5ac0a8fbce9b4631991252116053397460607079))
+* **ostler:** put the app on one phone when a book's stack comes up ([5070e6f](https://github.com/GabrielCpp/stablemate/commit/5070e6f6659350a3ecf2be5a791ec653259d135d))
+* **ostler:** rank search by meaning beside the word ranking ([cef70ec](https://github.com/GabrielCpp/stablemate/commit/cef70ece7bdd45073d370da577e84708bc3ca323))
+* **ostler:** read and set LaunchDarkly flags through its REST API ([2ba60be](https://github.com/GabrielCpp/stablemate/commit/2ba60be95b6795f116cba7127a5c31c0c5a2897d))
+* **ostler:** reclaim a copy whose holder is gone, and down it by run id ([f824de4](https://github.com/GabrielCpp/stablemate/commit/f824de4c3da468838b09c049124c92ea9b2e971f))
+* **ostler:** record what a qa scenario sent and what came back ([63bdec6](https://github.com/GabrielCpp/stablemate/commit/63bdec60de46e1958fb4e0ae4c7541c05711b8a5))
+* **ostler:** refuse a qa-plan.md nobody can follow against the plan ([6f8bd99](https://github.com/GabrielCpp/stablemate/commit/6f8bd99a53741398142e70eb0baa14f6598b1d07))
+* **ostler:** refuse an observed value typed into a qa plan ([bda2a10](https://github.com/GabrielCpp/stablemate/commit/bda2a107ff307811cc3751b81a77c2322ebed994))
+* **ostler:** serve flags from a stand-in and render its address ([be4c85a](https://github.com/GabrielCpp/stablemate/commit/be4c85a98b3e302dda58c32cbc28579d8fcdd947))
+* **ostler:** show a pointer and click rings in every recorded video ([f71f267](https://github.com/GabrielCpp/stablemate/commit/f71f267efd8bc1c214f856c54a0a901db8de422b))
+* **ostler:** show the step and the acted-on element in a qa recording ([f0e9e02](https://github.com/GabrielCpp/stablemate/commit/f0e9e023720bef5ae722b0e979915aaa3a5dab60))
+* **ostler:** state the runtimes and resources of a product in a book ([e96ddd9](https://github.com/GabrielCpp/stablemate/commit/e96ddd9c34ff54ef85bcabd7733526902b178079))
+* **ostler:** stop recreating containers and admit by budget ([e288c93](https://github.com/GabrielCpp/stablemate/commit/e288c9320406759ca1d669cb129aab18be23e3f9))
+* **ostler:** stream flag values to a browser's flag client ([bf456d3](https://github.com/GabrielCpp/stablemate/commit/bf456d335b76cfddf524d6995b785b3d0a4fbb31))
+* **ostler:** tail the requests an HTTP service receives ([d594201](https://github.com/GabrielCpp/stablemate/commit/d59420143dacb2a458daaee60ffcf45bb137e436))
+* **ostler:** undo device steps when an environment goes down ([0d1965b](https://github.com/GabrielCpp/stablemate/commit/0d1965bce8fb0c2539cfb59bef4b25933eaf2ef0))
+* **ostler:** wait for room before a copy comes up beside another ([42828e4](https://github.com/GabrielCpp/stablemate/commit/42828e4a32c9a72caf99613a615c70a6afc0f01f))
+* **ostler:** write hosts.json beside addresses.json on env up ([b63ced1](https://github.com/GabrielCpp/stablemate/commit/b63ced1bdf8026d57b60028d0f32e53a08c837ca))
+* **workflows:** merge each passed story into its epic branch ([aa54fed](https://github.com/GabrielCpp/stablemate/commit/aa54fed271f63ee026cf873bfd67edf0554eb1df))
+
+
+### Bug Fixes
+
+* **core:** give the groom workflows example a portable path ([eb37d9e](https://github.com/GabrielCpp/stablemate/commit/eb37d9ee885dec9e06feb9d38b6fe62ded707892))
+* **ostler:** act in a book run only on what is on screen ([9c09beb](https://github.com/GabrielCpp/stablemate/commit/9c09bebcae16677334c71172c3dafae457a787af))
+* **ostler:** build without attestations to keep image ids stable ([824ac73](https://github.com/GabrielCpp/stablemate/commit/824ac73fc1caf1834252ce7c5c534910d915c5bb))
+* **ostler:** compare each value of a map the way a record is compared ([f4c85a7](https://github.com/GabrielCpp/stablemate/commit/f4c85a75fe98e91b382173c24335bb268e6355b8))
+* **ostler:** cover split-window screens and skip nameless overlays ([0165f6a](https://github.com/GabrielCpp/stablemate/commit/0165f6ab8565b7bfd468fede1b448e19989e5012))
+* **ostler:** give a run's copy to every env verb through its environment ([a588b3c](https://github.com/GabrielCpp/stablemate/commit/a588b3c9ea541cd15ad9241f2c7d83ab5863776c))
+* **ostler:** install the phone app over a newer build ([390d88e](https://github.com/GabrielCpp/stablemate/commit/390d88ec76b3320b393ccaf02f03eb2e54d1dcc5))
+* **ostler:** keep a password or a token in a body out of the qa trail ([d13481b](https://github.com/GabrielCpp/stablemate/commit/d13481b764095720acc555a3bdd5c363bb8e4ea6))
+* **ostler:** keep the shared browser up while a run stays connected ([dd19b76](https://github.com/GabrielCpp/stablemate/commit/dd19b76ce7c19a64f2dd05b9cc2d6866b2392303))
+* **ostler:** learn the bus event id as the id of the record heard ([5cd508a](https://github.com/GabrielCpp/stablemate/commit/5cd508ad3cd3812e784239a9cf4cd2cd4a38727f))
+* **ostler:** name the failed step and leased copy in the gate ([8ffc21b](https://github.com/GabrielCpp/stablemate/commit/8ffc21b98178c9e0d32a8593aa6d770718d2cca5))
+* **ostler:** name the key, the clearing and keep the caption off the act ([8db911d](https://github.com/GabrielCpp/stablemate/commit/8db911d3b5cba7c683e78873c2ac1df0fc84628b))
+* **ostler:** read the book of the lease holder in env address ([e01c7bb](https://github.com/GabrielCpp/stablemate/commit/e01c7bba00e7759b25a46033ba277168d296cd01))
+* **ostler:** seed Needs givens when filtering journeys with --only ([0fdd41d](https://github.com/GabrielCpp/stablemate/commit/0fdd41d4e89f1c193ed56265f5c7da95adff0047))
+* **ostler:** split names into words for search ([a58e4c0](https://github.com/GabrielCpp/stablemate/commit/a58e4c0d03402057f343da1e56966d28da5525a4))
+* **ostler:** stream compose stderr live while keeping its tail ([967935e](https://github.com/GabrielCpp/stablemate/commit/967935e2d1091f58731c53a5eed0aa6548a1f8aa))
+* **ostler:** sweep labelled leftovers after compose down ([6b6722d](https://github.com/GabrielCpp/stablemate/commit/6b6722d700009fcbb1fb3f20bf0b8c0deb5da699))
+* **ostler:** wait for run-once jobs before env up reports the copy up ([5e8e880](https://github.com/GabrielCpp/stablemate/commit/5e8e880a6483e2667088f6708defde28699a2ec1))
+* **ostler:** wait on exited once jobs and check rendered Dockerfiles ([521dd6d](https://github.com/GabrielCpp/stablemate/commit/521dd6df825c3e7ad3e140cc9b7aa5834845dfe6))
+* **workhorse:** give every agent turn one flat 3 h deadline ([731fef8](https://github.com/GabrielCpp/stablemate/commit/731fef87da20edc2d20803b1a2c49ed6deda0562))
+
+
+### Code Refactoring
+
+* **ostler:** build the flag stand-in image from the package ([6832427](https://github.com/GabrielCpp/stablemate/commit/68324276bb0a4a6ae0b562405a87bf72713cf571))
+* **ostler:** move book placement helpers out of device ([9ea56d0](https://github.com/GabrielCpp/stablemate/commit/9ea56d0026a094e23e9ce64f5687c21f293a8d49))
+* **ostler:** move env listing helpers out of commands ([d2e8080](https://github.com/GabrielCpp/stablemate/commit/d2e8080325faff965ccf35aa79de15c9492bb3d2))
+* **ostler:** move the phone types and process helpers to phone_kit ([d654d70](https://github.com/GabrielCpp/stablemate/commit/d654d707f36b5d0bdb187471bfb2b5b5fa51f35d))
+* **ostler:** move the stack key table out of spec ([a97bddb](https://github.com/GabrielCpp/stablemate/commit/a97bddbb229c3bbb855cac257ac4e373381b9406))
+* **ostler:** share one result printer across the qa subcommands ([4ddaf23](https://github.com/GabrielCpp/stablemate/commit/4ddaf2314dab2d568cfed523a25eadbcf65f58d7))
+* **ostler:** split the scene reach tests out of test_book_affected ([1fb0a2c](https://github.com/GabrielCpp/stablemate/commit/1fb0a2c2eaebaec3b821275c5c2c9df7278c5fc5))
+* **ostler:** split the secrets tests out of test_environments ([f6de56e](https://github.com/GabrielCpp/stablemate/commit/f6de56ef4ce5bdd21fd10debdcd078612d8f8e99))
+* **ostler:** split two long files to meet the length gate ([f2624b0](https://github.com/GabrielCpp/stablemate/commit/f2624b05652c9135efb0c494904846b4fc8bb2ab))
+
 ## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/ostler-v8.0.0...ostler-v8.1.0) (2026-11-30)
 
 

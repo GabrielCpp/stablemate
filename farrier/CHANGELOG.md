@@ -1,5 +1,35 @@
 # Changelog
 
+## [8.2.0](https://github.com/GabrielCpp/stablemate/compare/farrier-v8.1.0...farrier-v8.2.0) (2026-12-05)
+
+
+### Features
+
+* **base-library:** add find-levers method skill ([dca21ed](https://github.com/GabrielCpp/stablemate/commit/dca21ed1953c9562982f0f6c051c4e274ee0506f))
+* **base-library:** add manual-first method skill ([78f135b](https://github.com/GabrielCpp/stablemate/commit/78f135b4be8f273a68809d6ad0c78344909695e9))
+* **base-library:** make the reader part of a request for a view ([a209ea6](https://github.com/GabrielCpp/stablemate/commit/a209ea6a7727e0bc3f615eacac3da61064cd3445))
+* **base-library:** point the by-hand review at the coder's review flow ([a1a9f7c](https://github.com/GabrielCpp/stablemate/commit/a1a9f7c145a4a01f494e99a1278e6acb72ebce49))
+* **base-library:** teach the book skills the system links and views ([a88d21f](https://github.com/GabrielCpp/stablemate/commit/a88d21ffb92b6d808cdc0d4917f52ec4067b11d6))
+* **base-library:** teach the views skill the page for an outside reader ([06430da](https://github.com/GabrielCpp/stablemate/commit/06430dac59a808776354d53193553c0abe1e477a))
+* **base-library:** test manual-first routes on a small model ([cf822fd](https://github.com/GabrielCpp/stablemate/commit/cf822fd11e6147a605460610d05c91ce70087af3))
+* **core:** add groom.workflows list to home config schema ([b62a333](https://github.com/GabrielCpp/stablemate/commit/b62a33324d3bb7a6214a38cfbb061b2c9036742b))
+* **farrier:** support multi-hook list entries in hook.yml ([6acb910](https://github.com/GabrielCpp/stablemate/commit/6acb910644e78a65cddba49cc1d7fbec48b735d0))
+* **groom:** queue each installed workflow from its catalog entry ([0dfe909](https://github.com/GabrielCpp/stablemate/commit/0dfe9098b8e909adb6f29fd413d46370499896dd))
+* improvement to review and QA ([d874580](https://github.com/GabrielCpp/stablemate/commit/d8745809920d39ebf117b4d7b3500987380f1349))
+* **ostler:** add path manual for the product manuals folder ([dc92db9](https://github.com/GabrielCpp/stablemate/commit/dc92db985d4073a60608b69780c910956c55ad6e))
+* **ostler:** serve flags from a stand-in and render its address ([be4c85a](https://github.com/GabrielCpp/stablemate/commit/be4c85a98b3e302dda58c32cbc28579d8fcdd947))
+
+
+### Bug Fixes
+
+* add mcp ([011e263](https://github.com/GabrielCpp/stablemate/commit/011e2637094e36c0d65ec0696050a595bbd5b219))
+* **base-library:** resolve the scratch tree before type checks run in it ([2733174](https://github.com/GabrielCpp/stablemate/commit/273317404fd6f738b21889e788a5a5d5700d3b62))
+* **base-library:** tell agents how to word an ostler search ([b80b3a9](https://github.com/GabrielCpp/stablemate/commit/b80b3a9d3fd1d58012b27d948abfd43c0464bec4))
+* **base-library:** tell agents when a search ranks by meaning ([d0ad459](https://github.com/GabrielCpp/stablemate/commit/d0ad459ef6226ea4cf70fc75718f41ec6a4c849b))
+* **base-library:** tell plan authors the lint refuses a typed value ([de86678](https://github.com/GabrielCpp/stablemate/commit/de866782711b925b2bd4e9c46aaf4524c9c01bdf))
+* **core:** give the groom workflows example a portable path ([eb37d9e](https://github.com/GabrielCpp/stablemate/commit/eb37d9ee885dec9e06feb9d38b6fe62ded707892))
+* **workhorse:** give every agent turn one flat 3 h deadline ([731fef8](https://github.com/GabrielCpp/stablemate/commit/731fef87da20edc2d20803b1a2c49ed6deda0562))
+
 ## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/farrier-v8.0.0...farrier-v8.1.0) (2026-11-30)
 
 
