@@ -135,6 +135,12 @@ def test_validate_params_enforces_types_choices_and_applies_defaults():
         catalog.validate_params(entry.params, {"name": "alpha", "worktree": "yes"})
     assert bad_bool.value.invalid == {"worktree": "must be true or false"}
 
+    empty_select = [catalog.CatalogParam(name="workspace", type="select", required=False, default=None, choices=[])]
+    assert catalog.validate_params(empty_select, {}) == {}
+    with pytest.raises(catalog.ParamValidationError) as no_choice:
+        catalog.validate_params(empty_select, {"workspace": "ghost"})
+    assert no_choice.value.invalid == {"workspace": "no choices configured"}
+
 
 def test_flag_codec_round_trips_every_param_type():
     entry = catalog.entry_for(_DEMO_REGISTRY, "workhorse-demo")

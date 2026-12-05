@@ -158,6 +158,8 @@ def _select_arg(choices: list[Any]):
         if raw in by_str:
             return by_str[raw]
         allowed = ", ".join(str(c) for c in choices)
+        if not allowed:
+            raise argparse.ArgumentTypeError(f"invalid choice: {raw!r} (no choices configured)")
         raise argparse.ArgumentTypeError(f"invalid choice: {raw!r} (choose from {allowed})")
 
     return _parse
@@ -273,6 +275,8 @@ def _check_value(param: CatalogParam, value: Any) -> tuple[Any, str | None]:
         choices = param.choices or []
         if value not in choices:
             allowed = ", ".join(str(c) for c in choices)
+            if not allowed:
+                return value, "no choices configured"
             return value, f"must be one of: {allowed}"
         return value, None
     if param.type == "list":
