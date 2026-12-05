@@ -1,5 +1,33 @@
 # Changelog
 
+## [8.2.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v8.1.0...workhorse-agent-v8.2.0) (2026-12-05)
+
+
+### Features
+
+* **core:** add groom.workflows list to home config schema ([b62a333](https://github.com/GabrielCpp/stablemate/commit/b62a33324d3bb7a6214a38cfbb061b2c9036742b))
+* **groom:** queue each installed workflow from its catalog entry ([0dfe909](https://github.com/GabrielCpp/stablemate/commit/0dfe9098b8e909adb6f29fd413d46370499896dd))
+* improvement to review and QA ([d874580](https://github.com/GabrielCpp/stablemate/commit/d8745809920d39ebf117b4d7b3500987380f1349))
+* **ostler:** add path manual for the product manuals folder ([dc92db9](https://github.com/GabrielCpp/stablemate/commit/dc92db985d4073a60608b69780c910956c55ad6e))
+* **workhorse:** list each installed workflow and its params ([8fc313e](https://github.com/GabrielCpp/stablemate/commit/8fc313e77e7790a4e472dab6a499652f4ab4cd37))
+* **workhorse:** name the flow and state of the open step on live gauges ([0b81e18](https://github.com/GabrielCpp/stablemate/commit/0b81e1891fa8138ede371a6102efef63f0682b65))
+* **workhorse:** print a workflow's catalog entry from its own script ([3125a84](https://github.com/GabrielCpp/stablemate/commit/3125a8496f1ae7bed4c44ab7aa6617609bf3b256))
+* **workhorse:** replace --params json with typed per-param cli flags ([6f34768](https://github.com/GabrielCpp/stablemate/commit/6f34768c662d6ce599643aa32410487079b28862))
+* **workhorse:** run an agent turn in the flow's repo dir ([72f77a1](https://github.com/GabrielCpp/stablemate/commit/72f77a1d9a532712f9f4e37a7f9f3fecc9264377))
+* **workhorse:** tell a flow which agent CLI runs it ([ed59992](https://github.com/GabrielCpp/stablemate/commit/ed5999222df409da4fa6e2284014e974527ebffb))
+
+
+### Bug Fixes
+
+* **core:** give the groom workflows example a portable path ([eb37d9e](https://github.com/GabrielCpp/stablemate/commit/eb37d9ee885dec9e06feb9d38b6fe62ded707892))
+* **workhorse:** count only the time a control wait spent asleep ([c7f7175](https://github.com/GabrielCpp/stablemate/commit/c7f717592ccfbd5768cdfb1f09b0f8d99dfb604c))
+* **workhorse:** give every agent turn one flat 3 h deadline ([731fef8](https://github.com/GabrielCpp/stablemate/commit/731fef87da20edc2d20803b1a2c49ed6deda0562))
+* **workhorse:** keep a process group owned until it is empty ([3a50d6d](https://github.com/GabrielCpp/stablemate/commit/3a50d6d4d314cf8ce437d73e6b6f0ceb1a7378c9))
+* **workhorse:** keep every edge reason when the graph reads helpers ([aa60840](https://github.com/GabrielCpp/stablemate/commit/aa608407fea64c9c7f392c4fb36d69b700941d49))
+* **workhorse:** keep the interrupt handler portable to Windows ([e888926](https://github.com/GabrielCpp/stablemate/commit/e888926906db31f0b5db5464de99b3dae33bbd46))
+* **workhorse:** kill every process group a run owns when it is signalled ([67f5176](https://github.com/GabrielCpp/stablemate/commit/67f5176023b4006cd86781bff89c8cc67338591b))
+* **workhorse:** stop control queries from shortening waits ([80132e7](https://github.com/GabrielCpp/stablemate/commit/80132e7508235fb5b481476df7ec1c6197c4f696))
+
 ## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v8.0.0...workhorse-agent-v8.1.0) (2026-11-30)
 
 

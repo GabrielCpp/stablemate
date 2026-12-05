@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.1.0](https://github.com/GabrielCpp/stablemate/compare/saddlebag-v5.0.0...saddlebag-v5.1.0) (2026-12-05)
+
+
+### Features
+
+* **core:** add groom.workflows list to home config schema ([b62a333](https://github.com/GabrielCpp/stablemate/commit/b62a33324d3bb7a6214a38cfbb061b2c9036742b))
+* **groom:** queue each installed workflow from its catalog entry ([0dfe909](https://github.com/GabrielCpp/stablemate/commit/0dfe9098b8e909adb6f29fd413d46370499896dd))
+* improvement to review and QA ([d874580](https://github.com/GabrielCpp/stablemate/commit/d8745809920d39ebf117b4d7b3500987380f1349))
+* **ostler:** add path manual for the product manuals folder ([dc92db9](https://github.com/GabrielCpp/stablemate/commit/dc92db985d4073a60608b69780c910956c55ad6e))
+
+
+### Bug Fixes
+
+* **core:** give the groom workflows example a portable path ([eb37d9e](https://github.com/GabrielCpp/stablemate/commit/eb37d9ee885dec9e06feb9d38b6fe62ded707892))
+* **workhorse:** give every agent turn one flat 3 h deadline ([731fef8](https://github.com/GabrielCpp/stablemate/commit/731fef87da20edc2d20803b1a2c49ed6deda0562))
+
 ## [5.0.0](https://github.com/GabrielCpp/stablemate/compare/saddlebag-v4.0.0...saddlebag-v5.0.0) (2026-11-27)
 
 
