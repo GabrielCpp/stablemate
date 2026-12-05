@@ -211,3 +211,72 @@ def test_external_workflow_register_reload_remove_and_config_error_over_http(
         dispatch.reset()
         catalog.reset()
         store.reset()
+
+
+def test_queues_and_reload_expose_artifacts_dir_and_configured_workspace_choices(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching()
+    artifacts = tmp_path / "ai-artifacts"
+    artifacts.mkdir()
+    repo_a = tmp_path / "acme-api"
+    repo_b = tmp_path / "globex-web"
+    repo_a.mkdir()
+    repo_b.mkdir()
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        f'artifacts_dir = "{artifacts}"\n\n'
+        f'[workspaces]\n'
+        f'globex = ["{repo_b}"]\n'
+        f'acme = ["{repo_a}"]\n',
+        encoding="utf-8",
+    )
+    cat.install(
+        monkeypatch,
+        cat.entry(
+            "coder",
+            cat.param("epic"),
+            cat.param("workspace", "string", default=""),
+        ),
+        cat.entry("plain", cat.param("note")),
+    )
+    holder = FakeProc(pid=os.getpid())
+    launching(monkeypatch, [holder])
+    _reset_fleet()
+    client = _client()
+    try:
+        listed = client.get("/api/dispatch/queues")
+        assert listed.status_code == 200
+        body = listed.json()
+        assert body["default_launch_dir"] == str(artifacts.resolve())
+        rows = {row["name"]: row for row in body["queues"]}
+        coder_params = {p["name"]: p for p in rows["coder"]["params"]}
+        assert coder_params["workspace"] == {
+            "name": "workspace",
+            "type": "select",
+            "required": False,
+            "default": None,
+            "choices": ["acme", "globex"],
+        }
+        assert "workspace" not in {p["name"] for p in rows["plain"]["params"]}
+
+        reloaded = client.post("/api/dispatch/reload")
+        assert reloaded.status_code == 201
+        assert reloaded.json()["default_launch_dir"] == str(artifacts.resolve())
+
+        bad_ws = client.post(
+            "/api/dispatch/coder/items",
+            json={"params": {"workspace": "ghost"}, "launch_dir": str(artifacts)},
+        )
+        assert bad_ws.status_code == 422
+        assert bad_ws.json()["invalid"] == {"workspace": "must be one of: acme, globex"}
+
+        ok_ws = client.post(
+            "/api/dispatch/coder/items",
+            json={"params": {"workspace": "acme"}, "launch_dir": str(artifacts)},
+        )
+        assert ok_ws.status_code == 201
+        assert ok_ws.json()["item"]["params"]["workspace"] == "acme"
+    finally:
+        client.__exit__(None, None, None)
+        holder.done.set()

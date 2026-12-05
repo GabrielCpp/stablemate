@@ -31,11 +31,12 @@ class EnqueueForm(ModalScreen[None]):
         Binding("escape", "cancel", "Cancel"),
     ]
 
-    def __init__(self, queue: str, params: list[Frame], send: Send) -> None:
+    def __init__(self, queue: str, params: list[Frame], send: Send, default_launch_dir: str = "") -> None:
         super().__init__()
         self.queue = queue
         self.form: list[Field] = fields(params)
         self.send = send
+        self.default_launch_dir = default_launch_dir or str(Path.cwd())
         self.sending = False
 
     def compose(self) -> ComposeResult:
@@ -46,7 +47,7 @@ class EnqueueForm(ModalScreen[None]):
                     yield Static(Text(label_text(field)), classes="enqueue-label")
                     yield self._control(index, field)
                 yield Static(Text(RUN_IN_LABEL), classes="enqueue-label")
-                yield Input(value=str(Path.cwd()), id="enqueue-dir")
+                yield Input(value=self.default_launch_dir, id="enqueue-dir")
             with Horizontal():
                 yield Button("Enqueue", id="enqueue-send", variant="primary")
                 yield Button("Cancel", id="enqueue-cancel")
@@ -60,7 +61,8 @@ class EnqueueForm(ModalScreen[None]):
         options = [(Text(option), option) for option in field.options]
         if field.default in field.options:
             return Select(options, allow_blank=False, value=field.default, id=f"enqueue-{index}")
-        return Select(options, prompt="select…", id=f"enqueue-{index}")
+        prompt = "no workspaces configured" if field.name == "workspace" and not options else "select…"
+        return Select(options, prompt=prompt, id=f"enqueue-{index}")
 
     def on_mount(self) -> None:
         if self.form:

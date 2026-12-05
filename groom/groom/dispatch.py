@@ -16,7 +16,7 @@ from workhorse.catalog import CatalogEntry, ParamValidationError, encode_param_f
 from workhorse.config_run import AgentResilience
 from workhorse.runner.process import ProcessSupervisor
 
-from groom import catalog, dispatch_ledger, live, procs, state, status, store
+from groom import catalog, dispatch_ledger, live, procs, settings, state, status, store
 from groom.settings import resolve_dispatch_concurrency
 
 logger = logging.getLogger(__name__)
@@ -225,7 +225,7 @@ def enqueue(workflow: str, params: dict[str, Any] | None, launch_dir: str) -> di
     if entry is None:
         raise UnknownWorkflow(workflow)
     try:
-        validated = validate_params(entry.params, params or {}, apply_defaults=True)
+        validated = validate_params(catalog.effective_params(entry), params or {}, apply_defaults=True)
     except ParamValidationError as refused:
         raise InvalidParams(refused.unknown, refused.missing, refused.invalid) from None
     if not launch_dir or not Path(launch_dir).is_dir():
@@ -383,6 +383,7 @@ def queue_status() -> list[dict[str, Any]]:
     """Every available workflow with its concurrency, occupancy, params, and registration status."""
     entries = sorted(queues().items())
     registered = catalog.registered_names()
+    workspaces = settings.configured_workspaces()
     return [
         {
             "name": name,
@@ -392,7 +393,7 @@ def queue_status() -> list[dict[str, Any]]:
             "running": len(dispatch_ledger.dispatch_running_for_queue(name)),
             "pending": len(dispatch_ledger.dispatch_pending_for_queue(name)),
             "registered": name in registered,
-            "params": [param.model_dump(mode="json") for param in entry.params],
+            "params": [param.model_dump(mode="json") for param in catalog.effective_params(entry, workspaces)],
         }
         for name, entry in entries
     ]

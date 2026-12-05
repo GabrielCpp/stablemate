@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from workhorse.catalog import CatalogEntry
+from workhorse.catalog import CatalogEntry, CatalogParam
 
 from groom import settings
 
@@ -194,6 +194,20 @@ def register_workflow(raw_path: str) -> dict[str, str]:
         "command": entry.command,
         "flow": entry.flow,
     }
+
+
+def _workspace_param(param: CatalogParam, workspaces: list[str]) -> CatalogParam:
+    default = param.default if isinstance(param.default, str) and param.default in workspaces else None
+    return param.model_copy(update={"type": "select", "default": default, "choices": list(workspaces)})
+
+
+def effective_params(entry: CatalogEntry, workspaces: list[str] | None = None) -> list[CatalogParam]:
+    """The entry's params with any string `workspace` param typed as a select of configured workspaces."""
+    names = settings.configured_workspaces() if workspaces is None else workspaces
+    return [
+        _workspace_param(param, names) if param.name == "workspace" and param.type == "string" else param
+        for param in entry.params
+    ]
 
 
 def unregister_workflow(workflow: str) -> bool:

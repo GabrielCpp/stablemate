@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import time
-from pathlib import Path
 
 import _attend_support as at
 import _dispatch_support as dp
@@ -11,7 +10,7 @@ import pytest
 from textual.widgets import Input, OptionList, Select, Static
 
 from groom import app as groom_app
-from groom import dispatch_ledger, state
+from groom import dispatch_ledger, settings, state
 from groom.tui.link import LinkError
 from groom.tui.screens.enqueue import EnqueueForm
 
@@ -118,7 +117,7 @@ def test_ctrl_s_posts_every_field_as_a_string_then_closes_toasts_and_refetches()
             await support.until(lambda: link.post_log)
             assert link.post_log == [(dp.items_path("plans"), {"params": {
                 "plan_path": "docs/x.md", "cli": "codex", "note": "nightly",
-            }, "launch_dir": str(Path.cwd())})]
+            }, "launch_dir": settings.default_launch_dir()})]
             await support.until(lambda: app.screen is not form)
             assert dp.toasts(app) == ["Enqueued p-new on plans."]
             await support.until(lambda: link.gets.count(dp.QUEUES) > before)
@@ -214,7 +213,7 @@ def test_a_workflow_without_params_still_asks_for_the_directory():
             assert link.post_log == []
             await pilot.press("ctrl+s")
             await support.until(lambda: link.post_log)
-            assert link.post_log == [(dp.items_path("reviews"), {"params": {}, "launch_dir": str(Path.cwd())})]
+            assert link.post_log == [(dp.items_path("reviews"), {"params": {}, "launch_dir": settings.default_launch_dir()})]
             await support.until(lambda: dp.toasts(app) == ["Enqueued r-new on reviews."])
 
     dp.run(scenario)

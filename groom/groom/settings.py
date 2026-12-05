@@ -6,12 +6,15 @@ import logging
 import os
 import tomllib
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from workhorse._vendor.stablemate_core.config import (
+    ARTIFACTS_DIR_ENV,
     ConfigError,
     config_path,
     load_home_config,
+    resolve_artifacts_dir,
     write_config_section,
     write_config_value,
 )
@@ -189,3 +192,28 @@ def resolve_dispatch_concurrency(workflow: str, home: HomeConfig | None = None) 
     section = document.groom.dispatch if document.groom is not None else {}
     queue = section.get(workflow)
     return max(1, queue.concurrency) if queue is not None else DEFAULT_DISPATCH_CONCURRENCY
+
+
+def configured_workspaces(home: HomeConfig | None = None) -> list[str]:
+    """Sorted workspace names declared under ``[workspaces]`` in the stablemate config."""
+    try:
+        document = home if home is not None else load_home_config()
+    except Exception:
+        logger.warning("dispatch: could not read workspaces from home config")
+        return []
+    return sorted(document.workspaces)
+
+
+def default_launch_dir(home: HomeConfig | None = None) -> str:
+    """Default ``Run in`` directory for dispatch forms: the resolved stablemate artifacts dir."""
+    env = os.environ.get(ARTIFACTS_DIR_ENV)
+    if env:
+        return str(Path(env).expanduser().resolve())
+    if home is not None:
+        if home.artifacts_dir:
+            return str(Path(home.artifacts_dir).expanduser().resolve())
+    try:
+        return str(resolve_artifacts_dir())
+    except Exception:
+        logger.warning("dispatch: could not resolve artifacts_dir from home config")
+        return ""

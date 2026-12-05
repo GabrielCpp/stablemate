@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import time
-from pathlib import Path
 
 import _dispatch_support as dp
 import _tui_support as support
 import pytest
-from textual.widgets import Checkbox, Input, OptionList
+from textual.widgets import Checkbox, Input, OptionList, Select
 
-from groom import dispatch_ledger, state
+from groom import dispatch_ledger, settings, state
 from groom.tui.screens.enqueue import EnqueueForm
 
 
@@ -61,7 +60,7 @@ def test_coder_form_sends_each_param_by_its_type_and_the_run_in_directory(tmp_pa
         link.post_replies[dp.items_path("coder")] = {"ok": True, "item": dispatch_ledger.dispatch_get("c-new")}
         async with dp.booted(link) as (app, pilot):
             form = await open_coder(app, pilot, link)
-            assert form.query_one("#enqueue-dir", Input).value == str(Path.cwd())
+            assert form.query_one("#enqueue-dir", Input).value == settings.default_launch_dir()
             form.query_one("#enqueue-0", Input).value = "EPIC-1"
             form.query_one("#enqueue-2", Input).value = "5"
             form.query_one("#enqueue-3", Checkbox).value = True
@@ -121,5 +120,43 @@ def test_a_refusal_names_the_params_groom_found_missing(tmp_path, monkeypatch):
             await support.until(lambda: dp.toasts(app))
             assert dp.toasts(app) == ["groom did not accept the item: missing param: epic"]
             assert app.screen is form
+
+    dp.run(scenario)
+
+
+def test_tui_form_uses_configured_artifacts_dir_and_workspace_picker(tmp_path, monkeypatch):
+    async def scenario() -> None:
+        artifacts = tmp_path / "ai-artifacts"
+        artifacts.mkdir()
+        repo = tmp_path / "acme-repo"
+        repo.mkdir()
+        (tmp_path / "config.toml").write_text(
+            f'artifacts_dir = "{artifacts}"\n\n'
+            f"[groom.dispatch.coder]\nconcurrency = 1\n\n"
+            f"[workspaces]\n"
+            f'globex = ["{repo}"]\n'
+            f'acme = ["{repo}"]\n',
+            encoding="utf-8",
+        )
+        dp.cat.install(
+            monkeypatch,
+            dp.cat.entry("coder", dp.cat.param("epic", required=True), dp.cat.param("workspace", "string", default="")),
+        )
+        link = await served(support.FakeLink())
+        dp.put("c-ws", "coder", "pending", at_=dp.T0)
+        link.post_replies[dp.items_path("coder")] = {"ok": True, "item": dispatch_ledger.dispatch_get("c-ws")}
+        async with dp.booted(link) as (app, pilot):
+            form = await open_coder(app, pilot, link)
+            assert form.query_one("#enqueue-dir", Input).value == str(artifacts.resolve())
+            ws = form.query_one("#enqueue-1", Select)
+            assert [value for _, value in ws._options if isinstance(value, str)] == ["acme", "globex"]
+            form.query_one("#enqueue-0", Input).value = "EPIC-1"
+            ws.value = "acme"
+            await pilot.press("ctrl+s")
+            await support.until(lambda: link.post_log)
+            assert link.post_log == [(
+                dp.items_path("coder"),
+                {"params": {"epic": "EPIC-1", "workspace": "acme"}, "launch_dir": str(artifacts.resolve())},
+            )]
 
     dp.run(scenario)

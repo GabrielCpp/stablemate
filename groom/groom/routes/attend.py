@@ -78,10 +78,11 @@ async def attend_settings_post(data: dict) -> dict:
 
 @get("/api/dispatch/queues", include_in_schema=False)
 async def dispatch_queues() -> dict:
-    """Every available workflow, with its concurrency, occupancy, params, and any config error."""
+    """Every available workflow, with its concurrency, occupancy, params, default launch dir, and any config error."""
     rows = await asyncio.to_thread(dispatch.queue_status)
+    default_dir = await asyncio.to_thread(settings.default_launch_dir)
     err = await asyncio.to_thread(settings.config_error)
-    body: dict[str, object] = {"queues": rows}
+    body: dict[str, object] = {"queues": rows, "default_launch_dir": default_dir}
     if err:
         body["config_error"] = err
     return body
@@ -91,9 +92,10 @@ async def dispatch_queues() -> dict:
 async def dispatch_reload() -> dict:
     """Clear the catalog cache, drain pending queues against current config, and return fresh queues."""
     rows = await asyncio.to_thread(dispatch.reload_queues)
+    default_dir = await asyncio.to_thread(settings.default_launch_dir)
     err = await asyncio.to_thread(settings.config_error)
     live.mark_fleet()
-    body: dict[str, object] = {"ok": True, "queues": rows}
+    body: dict[str, object] = {"ok": True, "queues": rows, "default_launch_dir": default_dir}
     if err:
         body["config_error"] = err
     return body

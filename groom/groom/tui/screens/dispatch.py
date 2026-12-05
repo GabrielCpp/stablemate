@@ -46,6 +46,7 @@ class DispatchScreen(Panel):
         self.link = link
         self.rev = rev
         self.queues: list[Frame] | None = None
+        self.default_launch_dir = ""
         self.qfail = ""
         self.config_error = ""
         self.items: list[Frame] | None = None
@@ -94,6 +95,7 @@ class DispatchScreen(Panel):
             self.qfail = clean(exc)
         else:
             self.qfail = ""
+            self.default_launch_dir = clean(body.get("default_launch_dir"))
             self.config_error = clean(body.get("config_error"))
             self.queues = list(body.get("queues") or [])
         self._show_queues()
@@ -232,7 +234,12 @@ class DispatchScreen(Panel):
         queue = self.queue
         params: list[Frame] = row.get("params") or []
         self.app.push_screen(
-            EnqueueForm(queue, params, lambda values, directory: self._enqueue(queue, values, directory))
+            EnqueueForm(
+                queue,
+                params,
+                lambda values, directory: self._enqueue(queue, values, directory),
+                default_launch_dir=self.default_launch_dir,
+            )
         )
 
     def action_cancel_item(self) -> None:
@@ -356,6 +363,7 @@ class DispatchScreen(Panel):
             self._toast(f"groom did not reload queues: {clean(exc)}", "error")
             return
         self.qfail = ""
+        self.default_launch_dir = clean(body.get("default_launch_dir"))
         self.config_error = clean(body.get("config_error"))
         if "queues" in body:
             self.queues = list(body.get("queues") or [])

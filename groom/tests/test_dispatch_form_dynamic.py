@@ -26,6 +26,7 @@ def _coder_installed():
         cat.param("rounds", "integer", default=3),
         cat.param("dry_run", "boolean"),
         cat.param("worktree", "boolean", default=True),
+        cat.param("workspace", "string", default=""),
         cat.param("repos", "list"),
         cat.param("extra", "json"),
         cat.param("cli", "select", choices=["slow", "fast"], default="fast"),
@@ -43,18 +44,36 @@ def _open_form(live):
     return page, page.get_by_role("dialog", name="New dispatch run")
 
 
-def _configured(live) -> dict[str, str]:
+def _configured(live, *, workspaces: dict[str, list[str]] | None = None, artifacts_dir: Path | None = None) -> dict[str, str]:
     config = Path(live.tmp.name) / "dispatch-form.toml"
-    config.write_text(_DISPATCH_CONFIG.replace("plans", "coder"))
+    lines: list[str] = []
+    if artifacts_dir is not None:
+        lines.append(f'artifacts_dir = "{artifacts_dir}"')
+    lines.append(_DISPATCH_CONFIG.replace("plans", "coder"))
+    if workspaces:
+        lines.append("[workspaces]")
+        for name, paths in workspaces.items():
+            joined = ", ".join(f'"{p}"' for p in paths)
+            lines.append(f"{name} = [{joined}]")
+    config.write_text("\n".join(lines) + "\n")
     return {"STABLEMATE_CONFIG": str(config)}
 
 
-def test_coder_form_shows_epic_story_and_a_run_in_field():
+def test_coder_form_shows_epic_story_workspace_picker_and_artifacts_default():
     from playwright.sync_api import expect
+
+    from groom import dispatch_ledger
 
     live = _live()
     assert live is not None, _UNAVAILABLE
-    with patch.dict(os.environ, _configured(live)), _coder_installed():
+    artifacts = Path(live.tmp.name) / "ai-artifacts"
+    artifacts.mkdir(exist_ok=True)
+    ws_env = _configured(
+        live,
+        artifacts_dir=artifacts,
+        workspaces={"globex": [live.tmp.name], "acme": [live.tmp.name]},
+    )
+    with patch.dict(os.environ, ws_env), _coder_installed():
         page, dialog = _open_form(live)
         try:
             expect(dialog.get_by_role("heading", name="New run · coder")).to_be_visible()
@@ -67,16 +86,57 @@ def test_coder_form_shows_epic_story_and_a_run_in_field():
             expect(dialog.get_by_role("textbox", name="repos")).to_be_visible()
             expect(dialog.get_by_role("textbox", name="extra")).to_be_visible()
             expect(dialog.get_by_role("combobox", name="cli")).to_have_value("fast")
+
+            workspace = dialog.get_by_role("combobox", name="workspace")
+            expect(workspace).to_be_visible()
+            expect(workspace).to_have_value("")
+            options = workspace.locator("option").all_text_contents()
+            assert options == ["Default (auto)", "acme", "globex"]
+
             run_in = dialog.get_by_role("textbox", name="Run in")
             expect(run_in).to_have_attribute("aria-required", "true")
-            expect(run_in).to_have_value("")
-            run_in.fill(live.tmp.name)
+            expect(run_in).to_have_value(str(artifacts.resolve()))
+
+            workspace.select_option("acme")
             epic.fill("EPIC-1")
             dialog.get_by_role("button", name="Enqueue").click()
             expect(dialog).to_be_hidden()
+
+            rows = dispatch_ledger.dispatch_list("coder")
+            assert rows
+            assert rows[0]["launch_dir"] == str(artifacts.resolve())
+            assert rows[0]["params"]["workspace"] == "acme"
+
             page.get_by_role("button", name="New run", exact=True).click()
-            expect(dialog.get_by_role("textbox", name="Run in")).to_have_value(live.tmp.name)
+            expect(dialog.get_by_role("textbox", name="Run in")).to_have_value(str(artifacts.resolve()))
+            expect(dialog.get_by_role("combobox", name="workspace")).to_have_value("")
             expect(dialog.get_by_role("textbox", name="epic")).to_have_value("")
+        finally:
+            page.close()
+
+
+def test_workspace_picker_with_no_workspaces_shows_empty_option_and_allows_enqueue():
+    from playwright.sync_api import expect
+
+    from groom import dispatch_ledger
+
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    artifacts = Path(live.tmp.name) / "ai-artifacts-empty"
+    artifacts.mkdir(exist_ok=True)
+    with patch.dict(os.environ, _configured(live, artifacts_dir=artifacts)), _coder_installed():
+        page, dialog = _open_form(live)
+        try:
+            workspace = dialog.get_by_role("combobox", name="workspace")
+            expect(workspace).to_be_visible()
+            assert workspace.locator("option").all_text_contents() == ["No workspaces configured"]
+            dialog.get_by_role("textbox", name="epic").fill("EPIC-2")
+            dialog.get_by_role("button", name="Enqueue").click()
+            expect(dialog).to_be_hidden()
+            rows = dispatch_ledger.dispatch_list("coder")
+            assert rows
+            assert "workspace" not in rows[0]["params"]
+            assert rows[0]["launch_dir"] == str(artifacts.resolve())
         finally:
             page.close()
 

@@ -81,6 +81,7 @@ const store = {
     dispatch: {
       status: "idle",
       queues: [],
+      defaultLaunchDir: "",
       configError: "",
       selectedQueue: null,
       items: [],
@@ -3716,16 +3717,6 @@ function DispatchQueues() {
 // One control per `params` entry the selected queue's catalog declares. The form
 // stays uncontrolled and remounts via `enqueueNonce` on each open so prior input
 // never bleeds into a later run.
-const DISPATCH_RUN_IN_KEY = "groom.dispatch.launch_dir";
-
-function dispatchRunInDefault() {
-  try {
-    return localStorage.getItem(DISPATCH_RUN_IN_KEY) || "";
-  } catch (e) {
-    return "";
-  }
-}
-
 function DispatchFieldError({ id, message }) {
   if (!message) return null;
   return html`<div class="dispatch-field-error" id=${id + "-error"} role="alert">${message}</div>`;
@@ -3740,10 +3731,13 @@ function DispatchEnqueueControl({ param, id, message }) {
     "aria-describedby": message ? id + "-error" : null,
   };
   if (param.type === "select") {
+    const choices = param.choices || [];
     const hasDefault = param.default !== null && param.default !== undefined && param.default !== "";
+    const emptyLabel =
+      param.name === "workspace" && !choices.length ? "No workspaces configured" : "Default (auto)";
     return html`<select ...${common}>
-      ${hasDefault ? null : html`<option value="">Default (auto)</option>`}
-      ${(param.choices || []).map(
+      ${hasDefault ? null : html`<option value="">${emptyLabel}</option>`}
+      ${choices.map(
         (opt) => html`<option value=${String(opt)} selected=${hasDefault && String(opt) === String(param.default)}>${String(opt)}</option>`
       )}
     </select>`;
@@ -3787,7 +3781,7 @@ function DispatchEnqueueField({ param, message }) {
   </div>`;
 }
 
-function DispatchRunInField({ message }) {
+function DispatchRunInField({ message, defaultValue }) {
   const id = "dispatch-field-__launch_dir";
   return html`<div class="dispatch-field">
     <label class="dispatch-field-label" for=${id}>Run in <span class="req-mark" aria-hidden="true">*</span></label>
@@ -3799,7 +3793,7 @@ function DispatchRunInField({ message }) {
       aria-required="true"
       aria-invalid=${message ? "true" : null}
       aria-describedby=${message ? id + "-error" : null}
-      defaultValue=${dispatchRunInDefault()}
+      defaultValue=${defaultValue || ""}
     />
     <${DispatchFieldError} id=${id} message=${message} />
   </div>`;
@@ -3820,6 +3814,7 @@ function DispatchEnqueueForm() {
     runOptionParams.some((p) => p.name === "cli") && runOptionParams.some((p) => p.name === "profile");
   const errors = dispatch.errors || {};
   const busy = Boolean(dispatch.enqueuing);
+  const defaultRunIn = dispatch.defaultLaunchDir || "";
   return html`<form class="dispatch-enqueue" data-dispatch-enqueue novalidate key=${queue + ":" + dispatch.enqueueNonce}>
     <input type="hidden" name="__queue" value=${queue} />
     <div class="dispatch-form-body">
@@ -3828,12 +3823,12 @@ function DispatchEnqueueForm() {
         ? html`<details class="dispatch-section" open>
             <summary>Run options</summary>
             <div class="dispatch-section-body">
-              <${DispatchRunInField} message=${errors.__launch_dir} />
+              <${DispatchRunInField} message=${errors.__launch_dir} defaultValue=${defaultRunIn} />
               ${runOptionParams.map((param) => html`<${DispatchEnqueueField} key=${param.name} param=${param} message=${errors[param.name]} />`)}
               ${hasCliAndProfile ? html`<div class="dispatch-field-hint">Set either cli or profile, not both.</div>` : null}
             </div>
           </details>`
-        : html`<${DispatchRunInField} message=${errors.__launch_dir} />`}
+        : html`<${DispatchRunInField} message=${errors.__launch_dir} defaultValue=${defaultRunIn} />`}
     </div>
     <div class="dispatch-enqueue-actions">
       <button type="button" class="btn ghost" disabled=${busy} onClick=${closeDispatchEnqueue}>Cancel</button>
@@ -3970,9 +3965,6 @@ function wireDispatchEnqueueForm() {
       focusFirstDispatchError(dispatchModal);
       return;
     }
-    try {
-      localStorage.setItem(DISPATCH_RUN_IN_KEY, launchDir);
-    } catch (err) {}
     enqueueDispatchItem(queue, params, launchDir);
   });
 }
@@ -4106,7 +4098,12 @@ function DispatchItemDetail() {
 function applyDispatchQueues(body) {
   const queues = body.queues || [];
   const snap = store.get().dispatch;
-  const patch = { status: "ready", queues, configError: body.config_error || "" };
+  const patch = {
+    status: "ready",
+    queues,
+    defaultLaunchDir: body.default_launch_dir || "",
+    configError: body.config_error || "",
+  };
   if (snap.selectedQueue && !queues.some((q) => q.name === snap.selectedQueue)) {
     patch.selectedQueue = null;
     patch.items = [];
