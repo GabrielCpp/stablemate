@@ -139,11 +139,15 @@ open: it covers `Screen`, components found by role and accessible name, `Interac
 `PageSurface`, how the run judges a page, and the states a screen takes from a backend's book
 instead of making its records.
 
-A page that sends a request, a front door between a page and the service that answers, and a
-book reached by `platform`, the book of what a product runs on, are written with
-[references/system-links.md](references/system-links.md) open: it covers a screen's `sends`, the surface's `calls`, `Router` and `Route`, the platform book
-with `Runtime`, `Resource` and `Grant`, what the run compares with the live platform, and
-`ostler book system`, which follows each request to the endpoint that answers it across books.
+A book that connects to another service book or third-party vendor book, a page or mobile app
+that sends requests, a front door, a platform book, a cross-book QA impact query, or a backfill of
+existing books into a connected graph are written with
+[references/system-links.md](references/system-links.md) open: it covers screen `sends` and
+`sends_none`, `PageSurface.calls`, `MobileSurface.listens`, `Router` and `Route`, backend HTTP and
+gRPC calls (`HttpService`, `Request`, `RpcCall`), CLI calls (`CliService`, `Invoke`), feature-flag
+links (`Flag.book`), shared third-party books under `services/third_party/`, `Service.standalone`,
+the platform book (`Runtime`, `Resource`, `Grant`), `ostler book system` (`--check`, `--impact`,
+`--audit`), cross-book `affected`, and the 5-step backfill procedure.
 
 Read [references/worked-example.md](references/worked-example.md) before the first file of a new book: it holds one small API book and one small web book, copied whole from a tested fixture.
 
@@ -188,7 +192,12 @@ service = Service(
 )
 ```
 
-A service declares `app` or `documentation`, never both. Each element's `source` is the
+A service declares `app` or `documentation`, never both. A third-party book shared across products
+lives under `services/third_party/<vendor>/` (module `services.third_party.<vendor>`); a
+product-specific vendor contract stays under `services/<repo>/<vendor>/`. Calling books link to it
+via `HttpService(..., book="services.third_party.<vendor>")` or `Flag(..., book=...)`, and
+`ostler book system <third-party-book> --impact <Element>` traces every upstream caller across
+products offline with no `--app`. Each element's `source` is the
 documentation address of what it states, with the usual `::<anchor>` suffix. `check` holds each
 pointer to the declared sites, a prefix match that calls no network, and refuses a file path.
 `stale`, `affected` and `missing` print `<name> describes an outside system: no code to compare, a play against the live system shows whether it still holds` and
