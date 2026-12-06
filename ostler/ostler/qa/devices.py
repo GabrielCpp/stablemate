@@ -122,7 +122,7 @@ def _device_books(root: Path, near: Path | None, code: Path | None = None) -> li
     found = [book for book in spec_mod.load(root, code).books.values() if book.device or book.phone is not None]
     if near is not None:
         where = near if near.is_absolute() else root / near
-        found = [book for book in found if where.resolve().is_relative_to(book.directory.resolve())] or found
+        found = [book for book in found if where.resolve().is_relative_to(book.directory.resolve())]
     return found
 
 

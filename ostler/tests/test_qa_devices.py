@@ -95,6 +95,20 @@ def test_bring_up_book_devices_is_empty_when_no_book_declares_device_steps(tmp_p
     assert devices.bring_up_book_devices(tmp_path) == []
 
 
+def test_bring_up_book_devices_skips_books_the_story_is_not_in(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    for name in ("phoneapp", "webapp"):
+        (tmp_path / "services" / name / "ops").mkdir(parents=True)
+    (tmp_path / "services" / "phoneapp" / "ops" / "stack.yml").write_text(
+        "services: {}\ndevice:\n  - name: boot\n    run: touch booted.marker\n", encoding="utf-8")
+    (tmp_path / "services" / "webapp" / "ops" / "stack.yml").write_text("services: {}\n", encoding="utf-8")
+
+    results = devices.bring_up_book_devices(tmp_path, near=tmp_path / "services" / "webapp")
+
+    assert results == []
+    assert not (tmp_path / "booted.marker").exists()
+
+
 def test_bring_up_stacks_stops_at_the_first_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
 
