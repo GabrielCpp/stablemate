@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import subprocess
 import sys
 import time
@@ -22,6 +23,7 @@ from workhorse_workflows.coder.shared import commits, paths
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.provenance import story_base
 from workhorse_workflows.coder.shared.schemas.book_qa import (
+    BookDecisions,
     BookPaths,
     BookPlan,
     BookPlay,
@@ -72,6 +74,7 @@ CHANGE_SECTIONS = frozenset(
 )
 RECORD_FILE = "book-qa.json"
 BOOK_OUT = Path("qa") / "book"
+CELLS_OUT = "cells"
 UNREACHED_FILE = "qa-unreached.json"
 PLAN_FILE = "qa-plan.md"
 TIMEOUT_EXIT = 3
@@ -110,12 +113,13 @@ def _printed(text: str | bytes | None) -> str:
     return text.decode("utf-8", "replace") if isinstance(text, bytes) else text or ""
 
 
-def _play(
+def play_tool(
     argv: list[str],
     cwd: Path,
     timeout: float | None = None,
     held: dict[str, str] | None = None,
     limit_text: str = "",
+    whole: bool = False,
 ) -> BookPlay:
     try:
         done = run_tool(argv, cwd=cwd, env={**BOOK_ENV, **(held or {})}, timeout=timeout)
@@ -127,7 +131,7 @@ def _play(
             output=f"{limit_text or f'the play did not end within {minutes} minutes'}\n{printed}".strip(),
             timed_out=True,
         )
-    return BookPlay(exit_code=done.returncode, output=_tail(done.stdout + done.stderr))
+    return BookPlay(exit_code=done.returncode, output=done.stdout + done.stderr if whole else _tail(done.stdout + done.stderr))
 
 
 def _check_argv(module: str, app: str) -> list[str]:
@@ -211,6 +215,12 @@ def _story_base(logger: logging.Logger, app: Path, story_slug: str, story_id: st
         return ""
 
 
+def story_reading(logger: logging.Logger, app: Path, story_slug: str, story_id: str) -> tuple[str, str]:
+    """The commit the story started from in `app`, and the story's id when a commit carries its trailer, else empty."""
+    base = _story_base(logger, app, story_slug, story_id)
+    return base, _story_with_commits(logger, str(app), story_id or story_slug, base) if base else ""
+
+
 def _story_with_commits(logger: logging.Logger, app: str, story: str, base: str) -> str:
     if _commits_of(logger, app, story, base):
         return story
@@ -255,7 +265,7 @@ def book_check(logger: logging.Logger, service: str, repo_dir: str = "", workspa
         return BookPlay(exit_code=2, output=NO_HOLDER.format(name=service))
     play = BookPlay(exit_code=0, output="")
     for module in book_modules(root, sa.package, service):
-        play = _play(_check_argv(module, str(sa.app)), sa.cwd)
+        play = play_tool(_check_argv(module, str(sa.app)), sa.cwd)
         logger.info("book check of %s exited %d", module, play.exit_code)
         if play.exit_code != 0:
             return BookPlay(exit_code=play.exit_code, output=f"{module}:\n{play.output}")
@@ -315,7 +325,7 @@ def stamp_books_verified(
             if since.returncode not in (0, STALE_EXIT) or not _entries(pending.stdout) <= _entries(since.stdout):
                 logger.info("the book of %s was behind before the story and is left to the catch-up flow", module)
                 continue
-            play = _play(_verified_argv(module, app, story), sa.cwd)
+            play = play_tool(_verified_argv(module, app, story), sa.cwd)
             logger.info("book verified of %s exited %d", module, play.exit_code)
             if play.exit_code == 0 and play.output.startswith("not stamped"):
                 logger.info("the book of %s is not stamped: %s", module, play.output.splitlines()[0])
@@ -347,7 +357,7 @@ def verify_book_spec(
             failures.append(f"B:{name}")
             continue
         for module in book_modules(root, sa.package, name):
-            play = _play(_check_argv(module, str(sa.app)), sa.cwd)
+            play = play_tool(_check_argv(module, str(sa.app)), sa.cwd)
             logger.info("book check of %s exited %d", module, play.exit_code)
             if play.exit_code != 0:
                 problems.append(f"`ostler book check {module}` exited {play.exit_code}:\n{play.output}")
@@ -558,7 +568,7 @@ def book_plan(
         folder = out / module if multi else out
         for stale in folder.glob("*-affected.json") if multi else [folder / f"{leaf}-affected.json"]:
             stale.unlink(missing_ok=True)
-        play = _play(_affected_argv(module, app, since, str(folder), story), sa.cwd)
+        play = play_tool(_affected_argv(module, app, since, str(folder), story), sa.cwd)
         logger.info("book affected of %s exited %d", module, play.exit_code)
         outputs.append(f"{module}:\n{play.output}" if multi else play.output)
         if play.exit_code == 2:
@@ -652,8 +662,9 @@ def write_qa_plan(
     spec_dir: str,
     plans: list[BookPlan],
     exits: dict[str, int] | None = None,
+    decisions: list[BookDecisions] | None = None,
 ) -> BookPlay:
-    """Write `qa-plan.md` in the spec dir from the plans the book selected and the exit of each play, with no agent involved."""
+    """Write `qa-plan.md` in the spec dir from the plans the book selected, the cells of the touched decisions and the exit of each play, with no agent involved."""
     exits = exits or {}
     lines = ["# QA plan", "", WHOLE_PLAYS_NEVER_RUN, ""]
     for plan in plans:
@@ -668,6 +679,11 @@ def write_qa_plan(
             f"- files not judged: {plan.not_judged}",
             f"- play exit: {exits[plan.service] if plan.service in exits else 'not played'}",
         ]
+        for held in (d for d in decisions or [] if d.service == plan.service and (d.played or d.unreached)):
+            lines += [
+                f"- cells: {'; '.join(held.played) or 'none'}",
+                f"- cells no scene reaches: {'; '.join(held.unreached) or 'none'}",
+            ]
         if plan.direct:
             if plan.cut:
                 lines.append(f"- owed: {plan.cut}")
@@ -700,6 +716,7 @@ def book_run(
     direct: bool = False,
     workspace: str = "",
     module: str = "",
+    cells: dict[str, str] | None = None,
 ) -> BookPlay:
     """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. One budget of `limit_minutes` minutes covers the plays of the service, and a direct calls play that follows green journeys gets the whole budget again and skips the journeys that passed, and a play still running when it is spent is killed and exits 3. The first play of the service reloads the data when `fresh`. A direct calls play cut at the limit after green journeys comes back green with the cut in `owed`."""
     root = find_book_root(repo_dir)
@@ -710,7 +727,7 @@ def book_run(
     where = sa.cwd if books.namespaced(find_repo_root(repo_dir)) else sa.app
     modules = (module,) if module else book_modules(root, package, service) or (module_name(package, service),)
     wanted = list(journeys or [])
-    if not only and not wanted:
+    if not only and not wanted and not cells:
         return BookPlay(exit_code=0, output="nothing selected to play")
     laps = [([], wanted), (only, [])] if direct else [(only, []), ([], wanted)]
     laps = [(calls, titles) for calls, titles in laps if calls or titles]
@@ -745,7 +762,7 @@ def book_run(
                 play = BookPlay(exit_code=TIMEOUT_EXIT, output=limit_text, timed_out=True)
             else:
                 began = _now()
-                play = _play(argv, where, left, stack_env(root, lease=copy, repo_dir=str(sa.app)), limit_text)
+                play = play_tool(argv, where, left, stack_env(root, lease=copy, repo_dir=str(sa.app)), limit_text)
                 spent += _now() - began
             what = f"{len(named)} call(s)" if named else f"{len(titles)} journey(s)"
             logger.info("book run of %s over %s exited %d", module, what, play.exit_code)
@@ -762,6 +779,22 @@ def book_run(
             outputs.append(play.output if len(modules) == 1 else f"{module}:\n{play.output}")
         if titles:
             journeys_green = True
+    for held, listing in (cells or {}).items():
+        if held not in modules:
+            continue
+        target = Path(out_dir) / CELLS_OUT / held
+        shutil.rmtree(target, ignore_errors=True)
+        left = budget - spent
+        if left <= 0:
+            return BookPlay(exit_code=TIMEOUT_EXIT, output=limit_text, timed_out=True)
+        began = _now()
+        play = play_tool(cells_argv(held, listing, copy, str(target), reload), where, left, stack_env(root, lease=copy, repo_dir=str(sa.app)), limit_text)
+        spent += _now() - began
+        reload = False
+        logger.info("book run of %s over its cells exited %d", held, play.exit_code)
+        if play.exit_code != 0:
+            return BookPlay(exit_code=play.exit_code, output=f"{held}:\n{play.output}", timed_out=play.timed_out)
+        outputs.append(f"{held}:\n{play.output}")
     return BookPlay(exit_code=0, output=_tail("\n".join(outputs)))
 
 
@@ -786,6 +819,13 @@ def _run_argv(
         for title in journeys:
             argv += ["--journey", title]
     return argv + ["--copy", copy, "--out", out_dir]
+
+
+def cells_argv(module: str, listing: str, copy: str, out_dir: str, fresh: bool = False) -> list[str]:
+    argv = [sys.executable, "-m", "ostler.book", "run", module]
+    if fresh:
+        argv += ["--fresh-data"]
+    return [*argv, "--cells", listing, "--parity", "--copy", copy, "--out", out_dir]
 
 
 def _index_argv(module: str) -> list[str]:
@@ -920,6 +960,7 @@ def commit_service_book(
 
 __all__ = [
     "BOOK_OUT",
+    "CELLS_OUT",
     "RECORD_FILE",
     "UNREACHED_FILE",
     "PLAN_FILE",
@@ -936,7 +977,9 @@ __all__ = [
     "read_book_record",
     "shared_book_paths",
     "stamp_books_verified",
+    "play_tool",
     "story_base_of",
+    "story_reading",
     "touched_services",
     "write_book_record",
     "write_qa_plan",

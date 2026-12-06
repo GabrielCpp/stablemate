@@ -9,6 +9,7 @@ from workhorse.pyflow import AgentTimeout, Await, Continue, Done
 
 from workhorse_workflows.coder.book_qa.apps import module_name, service_app
 from workhorse_workflows.coder.book_qa.base import play_base, read_base_play, write_qa_review
+from workhorse_workflows.coder.book_qa.decisions import book_decisions, gaps_text, read_flag_differences
 from workhorse_workflows.coder.book_qa.dependents import play_dependents
 from workhorse_workflows.coder.book_qa.nodes import (
     AFFECTED_USAGE_EXIT,
@@ -31,6 +32,7 @@ from workhorse_workflows.coder.book_qa.nodes import (
 from workhorse_workflows.coder.book_qa.reports import earlier_findings, gate
 from workhorse_workflows.coder.book_qa.review import (
     REVIEW_LAPS,
+    flag_findings,
     regression_findings,
     review_gaps,
     unmet_findings,
@@ -43,8 +45,10 @@ from workhorse_workflows.coder.shared.qa_owner import QaOwner
 from workhorse_workflows.coder.shared.schemas.book_qa import (
     BaseRed,
     BaseVerdict,
+    BookDecisions,
     BookPlan,
     BookQaOwnerResult,
+    FlagVerdict,
     QaReviewResult,
     ReviewVerdict,
     ServiceCalls,
@@ -207,6 +211,7 @@ class BookQa(QaOwner):
         self.call(hold_copy, lease=target.lease)
         out_dir = str(Path(self.ctx.spec_dir) / BOOK_OUT)
         plans: list[BookPlan] = []
+        decided: list[BookDecisions] = []
         exits: dict[str, int] = {}
         played = False
         for name in services:
@@ -215,13 +220,18 @@ class BookQa(QaOwner):
             checked = self.call(book_check, name)
             if checked.exit_code:
                 return self._lap(checked, [gate(f"ostler book check {label}", checked.output)], laps, blocks)
+            held = self.call(book_decisions, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
+            decided.append(held)
+            if held.gaps:
+                self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
+                return self._lap(held, [gate(f"ostler book missing {label}", gaps_text(held))], laps, blocks)
             plan = self.call(book_plan, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
             plans.append(plan)
             if plan.exit_code == AFFECTED_USAGE_EXIT:
-                self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
+                self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
                 return self._lap(plan, [gate(f"ostler book affected {label}", plan.output)], laps, blocks)
             if plan.uncovered:
-                self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
+                self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
                 listing = "\n".join(f"- `{entry}`" for entry in plan.uncovered)
                 text = (
                     f"These changed files or functions of the story are named by no element of the book of `{name}`:\n\n{listing}\n\n"
@@ -237,7 +247,7 @@ class BookQa(QaOwner):
                 plans[-1] = plan = plan.model_copy(update={"owed": owed_summary(owed), "owed_reasons": owed})
                 self.logger.info("owed to the scheduled whole play for %s: %s", name, plan.owed)
             direct_titles, direct_calls = (plan.direct_journeys, plan.direct_only) if plan.direct else (plan.by_journey, plan.only)
-            if not direct_calls and not direct_titles:
+            if not direct_calls and not direct_titles and not held.cells:
                 self.logger.info("no play for %s: %s", name, plan.reason or f"the plan is {plan.plan}")
                 continue
             self.logger.info(
@@ -249,14 +259,14 @@ class BookQa(QaOwner):
                 extra={"activity": True},
             )
             play = self.call(
-                book_run, name, direct_calls, target.lease, out_dir, self.book_play_minutes, direct_titles, True, direct=plan.direct
+                book_run, name, direct_calls, target.lease, out_dir, self.book_play_minutes, direct_titles, True, direct=plan.direct, cells=held.cells
             )
             played = True
             exits[name] = play.exit_code
             if play.owed:
                 plans[-1] = plan = plan.model_copy(update={"cut": play.owed})
                 self.logger.warning("the play of %s was cut: %s", name, play.owed)
-            self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
+            self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
             if play.exit_code == ENVIRONMENT_EXIT:
                 return self._ask(gate(f"ostler book run {label}", play.output), "the QA environment", blocks)
             if play.exit_code:
@@ -266,7 +276,7 @@ class BookQa(QaOwner):
                 plans[-1] = plan = plan.model_copy(update={"owed_reasons": [*plan.owed_reasons, *calling.owed], "owed": owed_summary([*plan.owed_reasons, *calling.owed])})
             if calling.exit_code:
                 return self._lap(calling, [gate(f"the books that reach {label}", calling.output)], laps, blocks)
-        self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
+        self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
         total = sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason)
         owed_reasons = [f"- `{plan.service}`: {plan.owed}" for plan in plans if plan.owed and OUTSIDE_SYSTEM not in plan.reason]
         if not played and owed_reasons:
@@ -317,7 +327,8 @@ class BookQa(QaOwner):
         """Run the end review: one turn judges each acceptance criterion of the story by the plays, the tests and the recorded evidence."""
         criteria = self.call(story_criteria, self.ctx.story_path).criteria
         reds = self._base_reds()
-        if not criteria and not reds:
+        flags = self.call(read_flag_differences, self.ctx.spec_dir).differences
+        if not criteria and not reds and not flags:
             self.logger.info("%s lists no acceptance criterion, so the end review has nothing to judge", self.ctx.story_slug)
             return Continue(None, self.land, recorded=recorded, unreached=unreached, laps=laps, blocks=blocks).because(
                 "no acceptance criteria: skip review"
@@ -342,6 +353,7 @@ class BookQa(QaOwner):
                     | self._owner_args()
                     | {
                         "criteria": criteria,
+                        "flag_differences": [flag.model_dump() for flag in flags],
                         "unreached": unreached or [],
                         "change_read": change_read or [],
                         "qa_plan": str(spec / PLAN_FILE),
@@ -360,7 +372,7 @@ class BookQa(QaOwner):
                 change_read=change_read,
                 laps=laps,
             )
-        gaps = review_gaps(result, len(criteria), len(reds))
+        gaps = review_gaps(result, len(criteria), len(reds), len(flags))
         if gaps and review_laps < REVIEW_LAPS:
             return Continue(
                 result,
@@ -391,6 +403,7 @@ class BookQa(QaOwner):
             criteria=criteria,
             verdicts=[v.model_dump() for v in result.verdicts],
             base_verdicts=[v.model_dump() for v in result.base_verdicts],
+            flag_verdicts=[v.model_dump() for v in result.flag_verdicts],
             laps=laps,
             blocks=blocks,
         ).because("all criteria judged: land book results")
@@ -433,6 +446,7 @@ class BookQa(QaOwner):
         criteria: list[str] | None = None,
         verdicts: list[dict[str, Any]] | None = None,
         base_verdicts: list[dict[str, Any]] | None = None,
+        flag_verdicts: list[dict[str, Any]] | None = None,
         laps: int = 0,
         blocks: int = 0,
     ) -> Continue | Await | Done:
@@ -441,11 +455,13 @@ class BookQa(QaOwner):
         judged = [ReviewVerdict.model_validate(v) for v in verdicts or []]
         based = [BaseVerdict.model_validate(v) for v in base_verdicts or []]
         reds = self._base_reds() if based else []
+        flagged = [FlagVerdict.model_validate(v) for v in flag_verdicts or []]
+        flags = self.call(read_flag_differences, self.ctx.spec_dir).differences if flagged else []
         count = len(criteria or [])
-        unmet = [*unmet_findings(judged, criteria or [], self.ctx.story_path), *regression_findings(based, reds)]
+        unmet = [*unmet_findings(judged, criteria or [], self.ctx.story_path), *regression_findings(based, reds), *flag_findings(flagged, flags)]
         unseen = unobserved(judged, count)
-        if judged or based:
-            self.call(write_qa_review, self.ctx.spec_dir, criteria or [], judged, reds, based)
+        if judged or based or flagged:
+            self.call(write_qa_review, self.ctx.spec_dir, criteria or [], judged, reds, based, flags, flagged)
         if unseen:
             self.logger.warning(
                 "the end review of %s observed %d of %d criteria nowhere: %s",

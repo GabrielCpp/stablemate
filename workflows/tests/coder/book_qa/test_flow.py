@@ -152,14 +152,14 @@ class _Book:
         outside: tuple[str, ...] = (),
         reports: dict[int, str] | None = None,
     ) -> None:
-        self.script = {"check": check, "run": run, "verified": verified, "affected": affected}
+        self.script = {"check": check, "run": run, "verified": verified, "affected": affected, "cells": (0,), "missing": (0,)}
         self.plans, self.reports = plans or {}, reports or {}
         self.hang = hang
         self.hangs = hangs
         self.on_run = on_run
         self.outside = outside
         self.timeouts: list[float | None] = []
-        self.argv: dict[str, list[list[str]]] = {"check": [], "run": [], "verified": [], "stale": [], "affected": [], "index": []}
+        self.argv: dict[str, list[list[str]]] = {"check": [], "run": [], "verified": [], "stale": [], "affected": [], "index": [], "cells": [], "missing": []}
         self.cwds: list[Any] = []
         self.run_cwds: list[Any] = []
         self.changed = changed or {}

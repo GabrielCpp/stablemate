@@ -1,7 +1,15 @@
 """The end review's verdicts, read against the story's criteria."""
 from __future__ import annotations
 
-from workhorse_workflows.coder.shared.schemas.book_qa import BaseRed, BaseVerdict, BookQaRecord, QaReviewResult, ReviewVerdict
+from workhorse_workflows.coder.shared.schemas.book_qa import (
+    BaseRed,
+    BaseVerdict,
+    BookQaRecord,
+    FlagDifference,
+    FlagVerdict,
+    QaReviewResult,
+    ReviewVerdict,
+)
 from workhorse_workflows.coder.shared.schemas.qa import QaFinding
 
 REVIEW_LAPS = 1
@@ -68,11 +76,56 @@ def missing_reds_text(missing: list[int]) -> str:
     )
 
 
-def review_gaps(result: QaReviewResult, criteria: int, reds: int) -> str:
-    """The report the review's next turn reads about the criteria and red plays it left without a verdict, or empty when it judged them all."""
+def by_flag(verdicts: list[FlagVerdict], count: int) -> dict[int, FlagVerdict]:
+    """The first verdict given each flag difference numbered 1 to `count`. A number outside that range is dropped."""
+    held: dict[int, FlagVerdict] = {}
+    for verdict in verdicts:
+        if 1 <= verdict.difference <= count:
+            held.setdefault(verdict.difference, verdict)
+    return held
+
+
+def missing_flags(verdicts: list[FlagVerdict], count: int) -> list[int]:
+    """The flag difference numbers with no verdict, in order."""
+    held = by_flag(verdicts, count)
+    return [n for n in range(1, count + 1) if n not in held]
+
+
+def missing_flags_text(missing: list[int]) -> str:
+    """Return the report the review's next turn reads about the flag differences it left out."""
+    return (
+        f"The review gave no verdict for flag difference {', '.join(map(str, missing))} the plays of the cells declared. "
+        "Give one verdict for each flag difference of the list."
+    )
+
+
+def review_gaps(result: QaReviewResult, criteria: int, reds: int, flags: int = 0) -> str:
+    """The report the review's next turn reads about the criteria, red plays and flag differences it left without a verdict, or empty when it judged them all."""
     missing = missing_criteria(result.verdicts, criteria)
     unjudged = missing_reds(result.base_verdicts, reds)
-    return "\n\n".join([*([missing_text(missing)] if missing else []), *([missing_reds_text(unjudged)] if unjudged else [])])
+    unflagged = missing_flags(result.flag_verdicts, flags)
+    return "\n\n".join(
+        [
+            *([missing_text(missing)] if missing else []),
+            *([missing_reds_text(unjudged)] if unjudged else []),
+            *([missing_flags_text(unflagged)] if unflagged else []),
+        ]
+    )
+
+
+def flag_findings(verdicts: list[FlagVerdict], differences: list[FlagDifference]) -> list[QaFinding]:
+    """One finding per flag difference judged `harm`, for the developer."""
+    held = by_flag(verdicts, len(differences))
+    return [
+        QaFinding(
+            id=f"review-flag-{n}",
+            target=verdict.target or differences[n - 1].report,
+            issue=f"A flag takes something from the person in `{differences[n - 1].service}`: {differences[n - 1].line}. {verdict.evidence}".strip(),
+            repair=verdict.repair or "Give the person back what the flag took, or make a criterion of the story say it should.",
+        )
+        for n, verdict in sorted(held.items())
+        if verdict.verdict == "harm"
+    ]
 
 
 def red_label(red: BaseRed) -> str:
@@ -125,7 +178,11 @@ def _unseen_claim(verdict: ReviewVerdict, criteria: list[str]) -> str:
 __all__ = [
     "REVIEW_LAPS",
     "by_criterion",
+    "by_flag",
     "by_red",
+    "flag_findings",
+    "missing_flags",
+    "missing_flags_text",
     "missing_criteria",
     "missing_reds",
     "missing_reds_text",

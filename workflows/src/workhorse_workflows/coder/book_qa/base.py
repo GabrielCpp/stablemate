@@ -7,9 +7,9 @@ from pathlib import Path
 
 from workhorse_workflows.coder.book_qa.dependents import BASE_FILE, DEPENDENTS_OUT, play_dependents
 from workhorse_workflows.coder.book_qa.nodes import AFFECTED_USAGE_EXIT, TIMEOUT_EXIT, book_plan, book_run
-from workhorse_workflows.coder.book_qa.review import by_criterion, by_red, red_label
+from workhorse_workflows.coder.book_qa.review import by_criterion, by_flag, by_red, red_label
 from workhorse_workflows.coder.shared.blueprint import blueprint
-from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay, BaseRed, BaseVerdict, BookPlay, ReviewVerdict
+from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay, BaseRed, BaseVerdict, BookPlay, FlagDifference, FlagVerdict, ReviewVerdict
 
 REVIEW_FILE = "qa-review.md"
 BASE_OUT = Path("qa") / "base"
@@ -101,8 +101,10 @@ def write_qa_review(
     verdicts: list[ReviewVerdict],
     reds: list[BaseRed] | None = None,
     base_verdicts: list[BaseVerdict] | None = None,
+    flags: list[FlagDifference] | None = None,
+    flag_verdicts: list[FlagVerdict] | None = None,
 ) -> BookPlay:
-    """Write `qa-review.md` in the spec dir from the end review's verdicts, one row per acceptance criterion, then one row per red play of the books as they stood at story start, with no agent involved."""
+    """Write `qa-review.md` in the spec dir from the end review's verdicts, one row per acceptance criterion, then one row per red play of the books as they stood at story start and one per declared flag difference, with no agent involved."""
     held = by_criterion(verdicts, len(criteria))
     rows = [
         f"| {n}. {_cell(text)} | {held[n].verdict if n in held else 'none'} | {_cell(held[n].evidence) if n in held else ''} |"
@@ -120,6 +122,19 @@ def write_qa_review(
             *(
                 f"| {n}. {_cell(red_label(red))} | {judged[n].verdict if n in judged else 'none'} | {_cell(judged[n].evidence) if n in judged else ''} |"
                 for n, red in enumerate(reds, 1)
+            ),
+        ]
+    if flags:
+        flagged = by_flag(flag_verdicts or [], len(flags))
+        lines += [
+            "",
+            "## Flag differences the book declares",
+            "",
+            "| flag difference | verdict | evidence |",
+            "| --- | --- | --- |",
+            *(
+                f"| {n}. {_cell(flag.service)}: {_cell(flag.line)} | {flagged[n].verdict if n in flagged else 'none'} | {_cell(flagged[n].evidence) if n in flagged else ''} |"
+                for n, flag in enumerate(flags, 1)
             ),
         ]
     target = Path(spec_dir) / REVIEW_FILE

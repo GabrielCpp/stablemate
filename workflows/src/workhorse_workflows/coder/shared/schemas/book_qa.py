@@ -93,6 +93,22 @@ class BasePlay(CoderResult):
     unjudged: list[str] = []
 
 
+class BookDecisions(CoderResult):
+    """`book_decisions`: the cells of the decisions a service's change touched, and the inputs of the screens it touched that no condition reads."""
+
+    service: str = ""
+    played: list[str] = []
+    unreached: list[str] = []
+    gaps: list[str] = []
+    cells: dict[str, str] = {}
+
+
+class FlagDifferences(CoderResult):
+    """`read_flag_differences`: the flag differences the plays of the cells declared."""
+
+    differences: list[FlagDifference] = []
+
+
 class BookScope(CoderResult):
     """`book_scope`: whether a play of one service's book is the whole book, and the changed paths that decided it."""
 
@@ -149,6 +165,34 @@ class BaseVerdict(Result):
     repair: str = Field(default="", description="On `regression`, the smallest change that gives the behaviour back.")
 
 
+FlagVerdictKind = Literal["claimed", "harm"]
+
+
+class FlagDifference(Result):
+    """One cell the app showed or answered differently with a flag off and on, which the book declares."""
+
+    service: str = ""
+    line: str = ""
+    report: str = ""
+
+
+class FlagVerdict(Result):
+    """One declared flag difference as the end review judged it."""
+
+    difference: int = Field(description="The flag difference's number in the list the prompt gives, from 1.")
+    verdict: FlagVerdictKind = Field(
+        description="`claimed` when an acceptance criterion of the story, or a decision or page of the books, says "
+        "the flag should change this for the person. `harm` otherwise: the flag takes data, a warning or a choice "
+        "from the person and nothing says it should.",
+    )
+    evidence: str = Field(
+        default="",
+        description="The criterion, decision or page quoted, or on `harm` the person, what they lose and the cell.",
+    )
+    target: str = Field(default="", description="On `harm`, where the defect lives as `repo/path:line`.")
+    repair: str = Field(default="", description="On `harm`, the smallest change that gives the person back what the flag took.")
+
+
 @dry_run(verdicts=[])
 class QaReviewResult(CoderResult):
     """`book_qa/prompts/qa-review.md`: the end review's verdict on each acceptance criterion."""
@@ -158,6 +202,9 @@ class QaReviewResult(CoderResult):
     )
     base_verdicts: list[BaseVerdict] = Field(
         default=[], description="One entry per red play of the book as it stood at story start, each with its number."
+    )
+    flag_verdicts: list[FlagVerdict] = Field(
+        default=[], description="One entry per declared flag difference the prompt lists, each with its number."
     )
     notes: str = Field(default="", description="What you read and ran, in a few lines.")
 
@@ -236,4 +283,4 @@ class UnreachedClaims(CoderResult):
     claims: list[str] = []
 
 
-__all__ = ["BasePlay", "BaseRed", "BaseVerdict", "BaseVerdictKind", "BookPaths","BookPlan", "DependentBook", "DependentPlays", "BookPlay", "BookQaOwnerResult", "BookQaRecord", "BookScope", "CoveredServices", "QaReviewResult", "ReviewVerdict", "ReviewVerdictKind", "ServiceCalls", "StoryBase", "StoryCriteria", "UnreachedClaims"]
+__all__ = ["BookDecisions", "FlagDifference", "FlagDifferences", "FlagVerdict", "FlagVerdictKind", "BasePlay", "BaseRed", "BaseVerdict", "BaseVerdictKind", "BookPaths","BookPlan", "DependentBook", "DependentPlays", "BookPlay", "BookQaOwnerResult", "BookQaRecord", "BookScope", "CoveredServices", "QaReviewResult", "ReviewVerdict", "ReviewVerdictKind", "ServiceCalls", "StoryBase", "StoryCriteria", "UnreachedClaims"]

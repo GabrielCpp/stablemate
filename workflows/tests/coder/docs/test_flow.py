@@ -164,7 +164,7 @@ def booked(
     """A story naming `api`, whose executable book exists and checks green."""
     _served_by(docs, write, "api", covered=("api",))
     checks = _Checks()
-    monkeypatch.setattr(book_nodes, "_play", checks)
+    monkeypatch.setattr(book_nodes, "play_tool", checks)
     return checks
 
 
@@ -301,7 +301,7 @@ def test_in_a_workspace_a_story_whose_book_is_in_the_artifacts_folder_is_not_ref
     write(epics_root() / EPIC / "epic.md", EPIC_MD)
     write(spec_dir() / "plan-context.json", json.dumps(_plan_context("api"), indent=2))
     _served_by(workspace.artifacts, write, "api", covered=("api",), under="services/api")
-    monkeypatch.setattr(book_nodes, "_play", _Checks())
+    monkeypatch.setattr(book_nodes, "play_tool", _Checks())
 
     result = drive_flow(Docs(story=STORY, epic=EPIC), env(), _Agent())
 
@@ -337,7 +337,7 @@ def test_a_surface_book_under_a_service_is_a_book(
 ) -> None:
     _served_by(docs, write, "api", "web", covered=("api",))
     write(docs / "services" / "web" / "http" / "service.py", "SERVICE = 1\n")
-    monkeypatch.setattr(book_nodes, "_play", _Checks())
+    monkeypatch.setattr(book_nodes, "play_tool", _Checks())
     agent = _Agent()
 
     result = drive_flow(Docs(story=STORY, epic=EPIC), env(), agent)
@@ -403,7 +403,7 @@ def test_a_red_book_check_sends_the_spec_pass_back_with_its_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _served_by(docs, write, "api", covered=("api",))
-    monkeypatch.setattr(book_nodes, "_play", _Checks(1, 0))
+    monkeypatch.setattr(book_nodes, "play_tool", _Checks(1, 0))
     agent = _Agent()
 
     result = drive_flow(Docs(story=STORY, epic=EPIC), env(), agent)
@@ -424,7 +424,7 @@ def test_checks_that_stay_red_past_the_lap_budget_park_instead_of_failing(
 ) -> None:
     """A spent repair budget is a block: the resolver escalates, and the answer resumes the owner."""
     _served_by(docs, write, "api", covered=("api",))
-    monkeypatch.setattr(book_nodes, "_play", _Checks(*([1] * (MAX_LAPS + 1))))
+    monkeypatch.setattr(book_nodes, "play_tool", _Checks(*([1] * (MAX_LAPS + 1))))
     agent = _Agent()
     seen: list[str] = []
 
@@ -619,7 +619,7 @@ def test_a_run_killed_mid_repair_resumes_knowing_what_was_outstanding(
 ) -> None:
     """The lap and the report survive the kill, so the resumed owner repairs."""
     _served_by(docs, write, "api", covered=("api",))
-    monkeypatch.setattr(book_nodes, "_play", _Checks(1, 0))
+    monkeypatch.setattr(book_nodes, "play_tool", _Checks(1, 0))
     run_env = env()
     run_dir = run_env.writer.run_dir
 

@@ -50,7 +50,7 @@ def test_a_play_carries_the_holder_of_the_copy_so_it_may_reset_its_data(monkeypa
 
     monkeypatch.setattr(nodes, "run_tool", run)
     monkeypatch.setattr(nodes, "stack_env", lambda root, near="", lease="": {"STABLEMATE_LEASE": lease, "STABLEMATE_LEASE_HOLDER": "41"})
-    nodes._play(["x"], tmp_path, 5, nodes.stack_env(tmp_path, lease="story-7"))
+    nodes.play_tool(["x"], tmp_path, 5, nodes.stack_env(tmp_path, lease="story-7"))
     assert (seen["STABLEMATE_LEASE_HOLDER"], seen["STABLEMATE_LEASE"]) == ("41", "story-7")
 
 

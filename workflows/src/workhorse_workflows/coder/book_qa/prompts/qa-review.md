@@ -63,6 +63,24 @@ its evidence supports:
   `target` and `repair` as for `unmet`. The workflow sends each regression to the developer.
 
 {% endif %}
+{% if flag_differences %}
+## Flag differences the book declares
+
+The workflow played each cell of the decisions the story touched with a flag off and on. The app showed or answered
+these cells differently, and a phase or the model of the book says it should. The differences are numbered from 1. A
+mark in a line says what the flag took from the person, such as dropped data or a lost warning.
+
+{% for difference in flag_differences %}{{ loop.index }}. `{{ difference.service }}`: {{ difference.line }}
+{% endfor %}
+Read each report and judge whether the flag should change this. Give each difference exactly one verdict in
+`flag_verdicts`, the first that its evidence supports:
+
+- `claimed`: an acceptance criterion of the story, or a decision or page of the books, says the flag should change
+  this for the person. Quote it. The book declaring the difference is not that evidence.
+- `harm`: otherwise. Name the person, what they lose and the cell. Give `target` and `repair` as for `unmet`. The
+  workflow sends each harm to the developer.
+
+{% endif %}
 {% if report %}
 ## The workflow checked your last result
 
@@ -119,6 +137,6 @@ around them. Any other shape fails to parse, and the turn is asked again.
 
 {{ result_schema }}
 
-Each verdict names its `criterion` by its number above. On `unmet`, `target` names where the defect lives as
+Each verdict names its `criterion` by its number above, and each flag verdict its `difference`. On `unmet`, `target` names where the defect lives as
 `repo/path:line`, or the story's path when the criterion names something that does not exist. `repair` names the
 smallest change that meets the criterion.
