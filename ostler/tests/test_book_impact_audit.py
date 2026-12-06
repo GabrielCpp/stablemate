@@ -47,6 +47,52 @@ def test_impact_terminates_cleanly_on_mutual_service_cycle(
     assert "services.third_party.launchdarkly" in {d["book"] for d in said["downstream"]}
 
 
+GLOBEX_PORTAL_BOOK = """
+from ostler.book import Action, Answer, Endpoint, Environment, Field, HttpService, Object, RpcCall, Service, Stack, State, Str
+
+QUOTER = HttpService("quoter", book="services.acme.billing")
+
+class PortalState(State):
+    pass
+
+class PriceAction(Action):
+    calls = (RpcCall(QUOTER, "billing.Quoter/Quote"),)
+
+class ShowPrice(Endpoint):
+    does = "Show a price from the acme quoter."
+    method = "GET"
+    path = "/price"
+    answers = (Answer(200, Object("Price", total=Field(Str())), "priced"),)
+    carries = PriceAction
+
+service = Service(
+    name="portal",
+    environments={"local": Environment("local", hosts={"portal": "http://127.0.0.1:9100"})},
+    default_environment="local",
+    new_model=PortalState,
+    surface=lambda env: None,
+    journeys=(),
+    stack=lambda log_dir: Stack((), log_dir),
+    endpoints=(ShowPrice,),
+    dependencies=(QUOTER,),
+)
+"""
+
+
+def test_impact_from_a_product_book_reaches_callers_in_another_product(
+    multi_book_workspace: Path, capsys: pytest.CaptureFixture[str]
+):
+    write_file(multi_book_workspace / "services" / "globex" / "__init__.py", "")
+    write_file(multi_book_workspace / "services" / "globex" / "portal" / "__init__.py", "")
+    write_file(multi_book_workspace / "services" / "globex" / "portal" / "service.py", GLOBEX_PORTAL_BOOK)
+    reload_services()
+    assert cli.main(["system", "services.acme.billing", "--impact", "QuoteRpc", "--json"]) == 0
+    said = json.loads(capsys.readouterr().out)
+    upstream_books = {entry["book"]: entry for entry in said["upstream"]}
+    assert upstream_books["services.globex.portal"]["only"] == ["ShowPrice"]
+    assert "services.acme.api" in upstream_books
+
+
 def test_impact_rejects_unknown_element_with_exit_2(
     multi_book_workspace: Path, capsys: pytest.CaptureFixture[str]
 ):

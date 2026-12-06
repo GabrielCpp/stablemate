@@ -225,11 +225,12 @@ class ProductBookSource:
 def _folder_mentions(folder: Path, needle: str) -> bool:
     if not folder.is_dir():
         return False
+    pattern = re.compile(re.escape(needle) + r"(?![\w.-])")
     for path in folder.rglob("*.py"):
         if "__pycache__" in path.parts:
             continue
         try:
-            if needle in path.read_text(encoding="utf-8", errors="ignore"):
+            if pattern.search(path.read_text(encoding="utf-8", errors="ignore")):
                 return True
         except OSError:
             continue
@@ -260,23 +261,25 @@ def direct_book_refs(module: str, service: Service[Any]) -> list[str]:
 
 
 class ReferencedBookSource:
-    """Loads books explicitly named via `book=`, `Foreign.owner` or `Asked`, and reverse-scans callers for third-party seeds."""
+    """Loads books explicitly named via `book=`, `Foreign.owner` or `Asked`, and reverse-scans other products for books that name the seed."""
 
-    def __init__(self, reverse_for_third_party: bool = True) -> None:
-        self.reverse_for_third_party = reverse_for_third_party
+    def __init__(self, reverse: bool = True) -> None:
+        self.reverse = reverse
 
     def discover(self, seed: str, service: Service[Any], root: str | None) -> list[str]:
         found = list(direct_book_refs(seed, service))
-        if self.reverse_for_third_party and root is not None and book_kind(seed, service) == "third_party":
-            every = services_of(root)
-            for candidate in every:
-                if candidate == seed or is_third_party_module(candidate):
-                    continue
-                folder = Path(root).joinpath(*candidate.split("."))
-                if _folder_mentions(folder, seed):
-                    for sibling in _same_product_modules(candidate, every):
-                        if sibling not in found:
-                            found.append(sibling)
+        if not self.reverse or root is None:
+            return found
+        every = services_of(root)
+        own = set(_same_product_modules(seed, every)) | {seed}
+        for candidate in every:
+            if candidate in own or is_third_party_module(candidate):
+                continue
+            folder = Path(root).joinpath(*candidate.split("."))
+            if _folder_mentions(folder, seed):
+                for sibling in _same_product_modules(candidate, every):
+                    if sibling not in found:
+                        found.append(sibling)
         return found
 
 
