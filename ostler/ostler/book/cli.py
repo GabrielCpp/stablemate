@@ -34,6 +34,7 @@ from ostler.book.change import story_window
 from ostler.book.check import broken, cmd_check
 from ostler.book.contracts import STREAMING, unplayed_lines
 from ostler.book.decisioncover import gap_lines, gaps
+from ostler.book.gocover import endpoint_findings, endpoint_lines
 from ostler.book.decisionunits import ParserMissing
 from ostler.book.decisions import cmd_decisions, load as load_decisions
 from ostler.book.defects import declared, never_met, met, section, tally
@@ -1147,12 +1148,14 @@ def cmd_missing(service: Service[Any], args: argparse.Namespace) -> int:
     flagged = unnamed_flags(service, args.app)
     for line in flag_sections(service, args.app, flagged):
         print(line)
+    declared, differing = [], []
     try:
         undecided = gaps(service, args.app)
+        declared, differing = endpoint_findings(service, args.app)
     except ParserMissing:
         undecided = []
         print("\n## Decisions not read\n- install the decisions extra: `pip install 'ostler[decisions]'`")
-    for line in gap_lines(undecided):
+    for line in gap_lines(undecided) + endpoint_lines(declared, differing):
         print(line)
     quiet = untapped(service)
     if quiet:

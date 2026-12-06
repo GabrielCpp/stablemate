@@ -3,6 +3,7 @@ function, so what it reads is traced: each one runs over every scene of the book
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
@@ -11,6 +12,7 @@ from ostler.book.cast import SOLE
 from ostler.book.decisionpass import Decision, decisions
 from ostler.book.sources import file_of, traced_in
 
+VERBS = re.compile(r"^(Get|Find|Load|Fetch|Read|Lookup|List|Query|Describe|Put|Save|Create|Update|Delete|Remove|Set|Write|Insert|Add|Store|Upsert|Publish|Send)(?=[A-Z])")
 PLAIN = (str, int, float, bool, bytes, type(None))
 
 
@@ -23,6 +25,16 @@ class Reads:
     flags: set[str] = field(default_factory=set)
     fields: set[str] = field(default_factory=set)
     answers: set[str] = field(default_factory=set)
+    request: set[str] = field(default_factory=set)
+    caller: set[str] = field(default_factory=set)
+
+    def named(self, name: str) -> bool:
+        return name in self.fields or name in self.request or name in self.caller
+
+    def answered(self, port: str) -> bool:
+        owner, _, method = port.rpartition(".")
+        word = normal(VERBS.sub("", method) or owner.rsplit(".", 1)[-1])
+        return port in self.answers or any(self.named(w) for w in (word, word + "s", word.rstrip("s")))
 
     def covers(self, one: str) -> bool:
         kind, _, rest = one.partition(":")
@@ -32,8 +44,14 @@ class Reads:
             return rest in self.answers
         if kind == "field":
             return normal(rest.rsplit(".", 1)[-1]) in self.fields
+        if kind == "request":
+            return normal(rest) in self.request
+        if kind == "caller":
+            return normal(rest) in self.caller
+        if kind == "port":
+            return self.answered(rest)
         if kind == "class":
-            return normal(rest.split(" in ")[0].strip().rsplit(".", 1)[-1]) in self.fields
+            return self.named(normal(rest.split(" in ")[0].strip().rsplit(".", 1)[-1]))
         if kind == "member":
             wanted, _, held = rest.partition(" in ")
             parts = [p for side in (wanted, held) for p in side.split("+")]
@@ -44,15 +62,15 @@ class Reads:
 class Probe:
     """Stands in for what a function reads, and notes each flag, field and page answer it asks for."""
 
-    def __init__(self, target: Any, reads: Reads) -> None:
-        self._target, self._reads = target, reads
+    def __init__(self, target: Any, reads: Reads, bucket: str = "fields", lenient: bool = False) -> None:
+        self._target, self._reads, self._bucket, self._lenient = target, reads, bucket, lenient
 
     def _wrap(self, value: Any) -> Any:
         if isinstance(value, PLAIN) or hasattr(value, "isoformat"):
             return value
         if callable(value) and not isinstance(value, type):
             return lambda *a, **k: self._wrap(value(*a, **k))
-        return Probe(value, self._reads)
+        return Probe(value, self._reads, self._bucket, self._lenient)
 
     def __getattr__(self, name: str) -> Any:
         if name == "flag":
@@ -60,8 +78,8 @@ class Probe:
         if name == "page_answer":
             return self._page_answer
         if not name.startswith("_"):
-            self._reads.fields.add(normal(name))
-        return self._wrap(getattr(self._target, name))
+            getattr(self._reads, self._bucket).add(normal(name))
+        return self._wrap(getattr(self._target, name, None) if self._lenient else getattr(self._target, name))
 
     def _flag(self, flag: Any, by: Any) -> Any:
         self._reads.flags.add(str(getattr(flag, "key", flag)))

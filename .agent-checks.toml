@@ -152,7 +152,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "ostler/ostler/book/affected.py" = 411
 "ostler/ostler/book/browser.py" = 560
 "ostler/ostler/book/check.py" = 940
-"ostler/ostler/book/cli.py" = 1230
+"ostler/ostler/book/cli.py" = 1233
 "ostler/ostler/book/command.py" = 426
 "ostler/ostler/book/domain.py" = 599
 "ostler/ostler/book/exploration.py" = 461
@@ -209,8 +209,8 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "scripts/tests/test_check_clones.py" = 777
 "scripts/tests/test_review_gate.py" = 418
 "workflows/src/workhorse_workflows/author/epic_edit/nodes/edit.py" = 576
-"workflows/src/workhorse_workflows/coder/book_qa/flow.py" = 499
-"workflows/src/workhorse_workflows/coder/book_qa/nodes.py" = 956
+"workflows/src/workhorse_workflows/coder/book_qa/flow.py" = 515
+"workflows/src/workhorse_workflows/coder/book_qa/nodes.py" = 999
 "workflows/src/workhorse_workflows/coder/dev/flow.py" = 718
 "workflows/src/workhorse_workflows/coder/genesis/nodes.py" = 492
 "workflows/src/workhorse_workflows/coder/main/flow.py" = 608
