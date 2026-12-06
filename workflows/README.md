@@ -219,9 +219,10 @@ target's own default stands.
 A secret is the same rule from the other side: it must never become a `--param`, because
 params are checkpointed to disk and echoed in logs and telemetry. `kit/credentials.py`
 resolves the GitHub token through `saddlebag.secret_value`, from the secret that
-`workflow.githubTokenSecret` in `agents.yml` names. No token is read from `GH_TOKEN`,
-`GITHUB_TOKEN` or any other variable. With the key unset there is no token, and the
-steps that need one skip. With it set and saddlebag unable to produce the secret, the run
+`workflow.githubTokenSecret` in `agents.yml` names. With the key unset it runs
+`gh auth token` and uses the account `gh` is logged in as. No token is read from
+`GH_TOKEN`, `GITHUB_TOKEN` or any other variable. With the key unset and `gh` missing or
+logged out there is no token, and the steps that need one skip. With it set and saddlebag unable to produce the secret, the run
 fails with saddlebag's own message. A credential reaches git through the command's own
 environment (`kit/workspace._network_git`, `kit/github.push_branch`), never through
 `os.environ`.

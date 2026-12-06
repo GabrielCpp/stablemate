@@ -1,4 +1,4 @@
-"""Tests for kit.credentials: the GitHub token comes from the saddlebag secret agents.yml names."""
+"""Tests for kit.credentials: the GitHub token comes from the saddlebag secret agents.yml names, else the gh login."""
 from __future__ import annotations
 
 import pytest
@@ -29,13 +29,38 @@ def test_the_token_comes_from_the_saddlebag_secret_agents_yml_names(tmp_path, mo
 
 
 @pytest.mark.parametrize("body", ["", "workflow:\n  prompts: {}\n"])
-def test_with_no_secret_configured_there_is_no_token_even_when_gh_token_is_set(tmp_path, monkeypatch, body):
+def test_with_no_secret_configured_the_token_is_the_gh_login_not_the_environment(tmp_path, monkeypatch, body):
     _manifest(tmp_path, body)
     monkeypatch.setenv("GH_TOKEN", "ambient-token")
     monkeypatch.setenv("GITHUB_TOKEN", "ambient-token")
     monkeypatch.setattr(credentials, "secret_value", lambda *a, **k: pytest.fail("saddlebag must not be asked"))
+    monkeypatch.setattr(credentials, "gh_login_token", lambda: "gh-login-token")
 
-    assert github_token(tmp_path) == ""
+    assert github_token(tmp_path) == "gh-login-token"
+
+
+def test_a_configured_secret_wins_over_the_gh_login(tmp_path, monkeypatch):
+    _manifest(tmp_path, "workflow:\n  githubTokenSecret: github-token\n")
+    monkeypatch.setattr(credentials, "secret_value", lambda *a, **k: "stored-token")
+    monkeypatch.setattr(credentials, "gh_login_token", lambda: pytest.fail("gh must not be asked"))
+
+    assert github_token(tmp_path) == "stored-token"
+
+
+def test_gh_login_token_is_empty_when_gh_is_missing_or_logged_out(monkeypatch):
+    def missing(*a, **k):
+        raise FileNotFoundError("gh")
+
+    monkeypatch.setattr(credentials.subprocess, "run", missing)
+    assert credentials.gh_login_token() == ""
+
+    out = credentials.subprocess.CompletedProcess(["gh"], 1, stdout="", stderr="not logged in")
+    monkeypatch.setattr(credentials.subprocess, "run", lambda *a, **k: out)
+    assert credentials.gh_login_token() == ""
+
+    ok = credentials.subprocess.CompletedProcess(["gh"], 0, stdout="gho_x\n", stderr="")
+    monkeypatch.setattr(credentials.subprocess, "run", lambda *a, **k: ok)
+    assert credentials.gh_login_token() == "gho_x"
 
 
 def test_a_configured_secret_saddlebag_cannot_produce_fails_the_run_with_its_text(tmp_path, monkeypatch):
