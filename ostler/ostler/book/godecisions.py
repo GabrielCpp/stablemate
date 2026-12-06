@@ -31,6 +31,12 @@ CASES = ("expression_case", "default_case", "type_case", "communication_case")
 LITERALS = ("interpreted_string_literal", "raw_string_literal", "int_literal", "nil", "true", "false", "comment")
 
 
+def takes_request(function: Any) -> bool:
+    params = function.child_by_field_name("parameters")
+    kinds = [d.child_by_field_name("type") for d in params.named_children] if params is not None else []
+    return any(kind is not None and REQUEST.search(text(kind)) for kind in kinds)
+
+
 def snake(name: str) -> str:
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()
 
@@ -153,6 +159,8 @@ class Trace:
         self.env: dict[str, list[tuple[int, set[str]]]] = {}
         self.requested: dict[str, tuple[str, str, int]] = {}
         self.escaped = False
+        receiver = where.node.child_by_field_name("receiver")
+        self.receivers = {text(n) for d in (receiver.named_children if receiver is not None else []) for n in d.children_by_field_name("name")}
         self.bind(where.node)
 
     def bind(self, function: Any) -> None:
@@ -261,7 +269,15 @@ class Trace:
         out = self.roots(callee) if callee.type == "selector_expression" else set()
         for item in items:
             out |= self.roots(item)
+        if self.packaged(callee) and not any(r.startswith(("request:", "flag:")) for r in out):
+            return set()
         return out
+
+    def packaged(self, callee: Any) -> bool:
+        if callee.type == "identifier":
+            return True
+        operand = callee.child_by_field_name("operand") if callee.type == "selector_expression" else None
+        return operand is not None and operand.type == "identifier" and text(operand) not in self.env and text(operand) not in self.receivers
 
     def membership(self, callee: Any, items: list[Any]) -> set[str]:
         operand = callee.child_by_field_name("operand")
@@ -320,7 +336,7 @@ def reading(app_root: str, pointers: list[tuple[str, str]], readers: tuple[str, 
     out, _ = edges(lines or [])
     done: set[tuple[str, str]] = set()
     found = Reading()
-    queue = [(w, 0) for path, symbol in pointers for w in files.locate(os.path.dirname(path), symbol, path)]
+    queue = [(w, 0) for path, symbol in pointers for w in files.locate(os.path.dirname(path), symbol, path) if takes_request(w.node)]
     found.handled = bool(queue)
     while queue:
         where, depth = queue.pop()

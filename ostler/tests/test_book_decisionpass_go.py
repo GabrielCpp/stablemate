@@ -26,6 +26,7 @@ M = "example.com/todo"
 HANDLER = "cmd/todo/app/todos.go"
 GRAPH = [
     f"(*{M}/cmd/todo/app.Server).UpdateTodo\t{M}/pkg/policy.CanEdit\tstatic function call from todos.go:27:19\t/r/{HANDLER}:27:19",
+    f"{M}/cmd/todo.main\t{M}/cmd/todo.wiring\tstatic function call from main.go:10:5\t/r/cmd/todo/main.go:10:5",
     f"(*{M}/cmd/todo/app.Server).UpdateTodo\t(*{M}/pkg/store.Memory).GetTodo\tdynamic method call from todos.go:21:30\t/r/{HANDLER}:21:30",
 ]
 
@@ -64,8 +65,8 @@ def body(*names: str) -> SimpleNamespace:
     return SimpleNamespace(fields={n: object() for n in names})
 
 
-def update_todo(*fields: str) -> Any:
-    return SimpleNamespace(__name__="UpdateTodo", source=(f"{HANDLER}::Server.UpdateTodo",), carries=Edit, method="POST", path="/todos",
+def update_todo(*fields: str, source: tuple[str, ...] = ()) -> Any:
+    return SimpleNamespace(__name__="UpdateTodo", source=(f"{HANDLER}::Server.UpdateTodo", *source), carries=Edit, method="POST", path="/todos",
                            body=body(*fields), params=body(), query=None)
 
 
@@ -109,8 +110,9 @@ def test_a_plain_error_pass_through_is_not_a_decision(app):
     source = (app / HANDLER).read_text().splitlines()
     first = next(i + 1 for i, line in enumerate(source) if line.strip() == "if err != nil {")
     last = next(i + 1 for i, line in enumerate(source) if "s.store.PutTodo" in line)
-    assert not lines & {first, last}
-    assert len(lines) == 5
+    packaged = {i + 1 for i, line in enumerate(source) if "errors.Is(" in line or "policy.CanEdit(" in line}
+    assert not lines & ({first, last} | packaged)
+    assert len(lines) == 3
 
 
 def test_a_branch_that_only_logs_is_not_a_decision(app):
@@ -122,6 +124,17 @@ def test_a_call_is_followed_into_a_shared_package_and_reads_the_caller_and_membe
     assert ("caller:IsAdmin",) in shared
     assert ("member:field:todo.ListId in caller:ListIds",) in shared
     assert ("class:todo.Kind in sharedKinds",) in shared
+
+
+def test_a_wiring_function_an_endpoint_names_is_not_a_handler(app):
+    wired = reading(str(app), [(HANDLER, "UpdateTodo"), ("cmd/todo/main.go", "main")], ("BoolVariation",), GRAPH)
+    assert not any(d.path == "cmd/todo/main.go" for d in wired.decisions)
+    assert {d.path for d in wired.decisions} == set(inputs(app))
+
+
+def test_a_package_level_call_with_no_request_or_flag_input_is_not_an_input(app):
+    archived = reading(str(app), [("cmd/todo/app/archive.go", "ArchiveTodo")], ("BoolVariation",), [])
+    assert sorted(d.inputs for d in archived.decisions) == [("request:reason",), ("request:reason",)]
 
 
 def test_the_walk_stops_at_a_port(app):
@@ -151,9 +164,9 @@ def test_a_membership_of_the_caller_is_covered_when_both_parts_are():
     assert not Reads(caller={"listids"}).covers("member:field:todo.ListId in caller:ListIds")
 
 
-def service(*fields: str) -> Any:
+def service(*fields: str, source: tuple[str, ...] = ()) -> Any:
     axes = SimpleNamespace(today=date(2026, 1, 1), scenes=(SimpleNamespace(arrange=lambda model: model),))
-    return SimpleNamespace(name="todo", dependencies=(), endpoints=(update_todo(*fields),), records=(), screens=(), routers=(), runtimes=(), resources=(),
+    return SimpleNamespace(name="todo", dependencies=(), endpoints=(update_todo(*fields, source=source),), records=(), screens=(), routers=(), runtimes=(), resources=(),
                            interactions=(), outside=(), matrices=(axes,), new_model=lambda today: Todos(), environments={"local": SimpleNamespace(delivery=None)},
                            app=App(roots=("cmd/todo",), verified="VERIFIED", flag_readers=("BoolVariation",)), documentation=None)
 
@@ -162,6 +175,12 @@ def test_the_gaps_are_the_inputs_no_rule_or_action_reads(app):
     gaps, _ = endpoint_findings(service("id", "label", "note"), str(app))
     assert {g.input for g in gaps} == {"field:Todo.Done", "member:field:todo.ListId in caller:ListIds", "class:todo.Kind in sharedKinds"}
     assert {g.screen for g in gaps} == {"UpdateTodo"}
+
+
+def test_the_gaps_leave_out_the_wiring_an_endpoint_names(app):
+    gaps, _ = endpoint_findings(service("id", "label", "note", source=("cmd/todo/main.go::main",)), str(app))
+    assert not any(g.path == "cmd/todo/main.go" for g in gaps)
+    assert {g.input for g in gaps} == {"field:Todo.Done", "member:field:todo.ListId in caller:ListIds", "class:todo.Kind in sharedKinds"}
 
 
 def test_a_field_the_code_reads_and_the_book_omits_is_a_finding_and_so_is_the_reverse(app):
