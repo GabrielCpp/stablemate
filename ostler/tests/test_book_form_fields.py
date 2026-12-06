@@ -165,8 +165,8 @@ def test_the_account_names_a_form_no_journey_read_as_stated_and_never_read_and_o
         "named only:", "- Pages.free"]
 
 
-def test_the_details_form_of_the_web_book_passes_the_step_that_reads_it(todo_web, tmp_path: Path):
-    done = _run(todo_web, tmp_path, "AWeekOfChores")
+def test_the_details_form_of_the_web_book_passes_the_step_that_reads_it(full_run):
+    done = full_run.done
     assert done.returncode == 0, done.stdout + done.stderr
     assert "- ListPage.details" in done.stdout.split("stated and never read:")[0]
 

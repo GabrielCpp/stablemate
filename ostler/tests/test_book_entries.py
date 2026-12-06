@@ -338,8 +338,8 @@ def _run(bug: str | None, tmp_path: Path, journey: str):
         _stop(stack)
 
 
-def test_the_fixture_web_book_is_green_on_the_correct_app_with_its_rules_stated(tmp_path: Path):
-    done = _run(None, tmp_path, "AWeekOfChores")
+def test_the_fixture_web_book_is_green_on_the_correct_app_with_its_rules_stated(full_run):
+    done = full_run.done
     assert done.returncode == 0, done.stdout + done.stderr
     assert "ListPage.assignee: derived, always, entries" in done.stdout
     assert "AddForm.assignee: derived, entries, picked" in done.stdout

@@ -174,8 +174,8 @@ def test_a_rule_judges_an_entry_whose_id_the_book_never_learned(stranger_app, tm
     assert "FindTodos answers a list that breaks every entry has title at []" in done.stdout
 
 
-def test_a_list_that_keeps_its_rules_passes_the_run(clean_app, tmp_path):
-    done = _run(FIXTURE, clean_app.port, tmp_path / "out")
+def test_a_list_that_keeps_its_rules_passes_the_run(api_full_run):
+    done = api_full_run.done
     assert done.returncode == 0, done.stdout
     assert "5 pass, 0 known defects, 0 fail" in done.stdout
 

@@ -161,8 +161,8 @@ def test_a_narrowed_run_of_an_endpoint_on_a_book_with_platform_elements_prints_n
     assert "platform:" not in done.stdout and "FAIL  platform" not in done.stdout
 
 
-def test_a_run_of_a_book_that_declares_none_of_the_kinds_prints_no_platform_line(todo_app, tmp_path: Path):
-    done = run_book(["run", "services.api", "--no-stack", "--out", str(tmp_path / "out")], todo_app.port)
+def test_a_run_of_a_book_that_declares_none_of_the_kinds_prints_no_platform_line(todo_app, api_full_run):
+    done = api_full_run.done
     assert done.returncode == 0, done.stdout + done.stderr
     assert "platform" not in done.stdout
     checked = run_book(["check", "services.api"], todo_app.port)

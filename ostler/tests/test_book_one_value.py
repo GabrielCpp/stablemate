@@ -153,15 +153,14 @@ def todo_app() -> Iterator:
     server.stop()
 
 
-def test_a_full_run_prints_the_section_and_the_file_carries_it_without_changing_the_exit_code(todo_app, tmp_path: Path):
-    out = tmp_path / "out"
-    done = run_book(["run", "services.api", "--no-stack", "--out", str(out)], todo_app.port)
+def test_a_full_run_prints_the_section_and_the_file_carries_it_without_changing_the_exit_code(api_full_run):
+    done = api_full_run.done
     assert done.returncode == 0, done.stdout + done.stderr
     lines = done.stdout.splitlines()
     head = next(i for i, line in enumerate(lines) if line.startswith("Seen with one value only"))
     assert any("answers and" in line and "fields witnessed" in line for line in lines[:head])
     assert head < len(lines) - 1
-    written = (out / "api-witness.md").read_text()
+    written = (api_full_run.out / "api-witness.md").read_text()
     assert "## Seen with one value only" in written
 
 

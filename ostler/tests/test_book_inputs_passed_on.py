@@ -20,8 +20,7 @@ from ostler.book.model import Refused
 from ostler.book.owners import Owners
 
 from book_fakes import Plain, Quiet, no_stack
-from book_todo import run_book
-from test_book_twins import todo_server  # noqa: F401
+from conftest import FullRun
 
 DAY = date(2026, 11, 4)
 OWNER = "acme.owner"
@@ -186,9 +185,8 @@ def test_the_fields_line_counts_a_body_field_the_run_tried(owner):
     assert fields_tried(service, tried) == (1, 1)
 
 
-def test_the_fields_line_is_printed_for_a_book_without_screens(todo_server, tmp_path):  # noqa: F811
-    done = run_book(["run", "services.api", "--no-stack", "--out", str(tmp_path)], todo_server.port)
-    line = next(line for line in done.stdout.splitlines() if line.startswith("fields: "))
+def test_the_fields_line_is_printed_for_a_book_without_screens(api_full_run: FullRun):
+    line = next(line for line in api_full_run.done.stdout.splitlines() if line.startswith("fields: "))
     assert line.endswith(" tried") and " state a shape, " in line
 
 

@@ -301,8 +301,8 @@ def _play_fixture(server: Any) -> Tried:
     return play(service, surface, lambda: fresh(service, surface), only=frozenset({"AddTodo"}))
 
 
-def test_the_todo_book_plays_its_twins_and_finds_nothing_against_an_app_that_reads_the_written_day(todo_server, tmp_path):
-    done = run_book(["run", "services.api", "--no-stack", "--out", str(tmp_path)], todo_server.port)
+def test_the_todo_book_plays_its_twins_and_finds_nothing_against_an_app_that_reads_the_written_day(api_full_run):
+    done = api_full_run.done
     assert done.returncode == 0, done.stdout + done.stderr
     assert "Underspecified" not in done.stdout
     assert "twins: 14 pairs played, 0 skipped because the model distinguished them, 0 underspecified" in done.stdout

@@ -10,6 +10,7 @@ from typing import Iterator
 import pytest
 
 from book_todo import FIXTURE, run_book, runtime, module
+from conftest import FullRun
 
 
 @pytest.fixture
@@ -40,8 +41,8 @@ def test_check_finds_nothing_wrong_with_the_book(todo_app):
     assert "check: 0 findings" in done.stdout
 
 
-def test_run_plays_the_journeys_the_cells_and_the_input_classes(todo_app, tmp_path: Path):
-    done = run_book(["run", "services.api", "--no-stack", "--out", str(tmp_path / "out")], todo_app.port)
+def test_run_plays_the_journeys_the_cells_and_the_input_classes(api_full_run: FullRun):
+    done = api_full_run.done
     assert done.returncode == 0, done.stdout + done.stderr
     assert "5 pass, 0 known defects, 0 fail" in done.stdout
     assert "cells: 66 played on 28 arrangements, 10 impossible, 0 fail" in done.stdout
@@ -68,9 +69,10 @@ def test_an_update_that_changes_nothing_turns_the_book_red(buggy_app, tmp_path: 
 
 
 def test_the_runtime_starts_the_app_itself_when_the_stack_is_not_skipped(tmp_path: Path):
-    done = run_book(["run", "services.api", "--out", str(tmp_path / "out")], _free_port())
+    done = run_book(["run", "services.api", "--journey", "ClearTheList", "--partial", "--out", str(tmp_path / "out")], _free_port())
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "5 pass, 0 known defects, 0 fail" in done.stdout
+    assert "PASS  ClearTheList" in done.stdout
+    assert "1 pass, 0 known defects, 0 fail" in done.stdout
 
 
 def test_ostler_book_check_runs_from_the_fixture_root_with_no_import_path(todo_app):

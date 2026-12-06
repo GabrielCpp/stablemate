@@ -143,20 +143,22 @@ def _run(book: Path, server: Any, out: Path, *extra: str):
     return run_book(["run", "services.api", "--no-stack", "--out", str(out), *extra], server.port, cwd=book)
 
 
-def test_a_run_with_the_option_registers_the_findings_and_exits_clean(book, utc_server, tmp_path):
-    done = _run(book, utc_server, tmp_path / "out", "--register")
-    assert done.returncode == 0, done.stdout + done.stderr
+def test_register_writes_findings_keeps_them_known_and_flags_stale_once_fixed(book, utc_server, todo_server, tmp_path):
+    first = _run(book, utc_server, tmp_path / "register", "--register")
+    assert first.returncode == 0, first.stdout + first.stderr
     held = load(str(book / "services" / "api" / "UNDERSPECIFIED.md"))
     assert {e.key for e in held} == {"AddTodo body remind_at offset", "UpdateTodo body remind_at offset"}
-    assert "2 known" in done.stdout
+    assert "2 known" in first.stdout
 
+    second = _run(book, utc_server, tmp_path / "known")
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert "KNOWN  twin AddTodo body remind_at offset" in second.stdout
+    assert "Underspecified (fails the run)" not in second.stdout
 
-def test_a_later_run_without_the_option_reports_the_registered_findings_as_known(book, utc_server, tmp_path):
-    _run(book, utc_server, tmp_path / "first", "--register")
-    done = _run(book, utc_server, tmp_path / "second")
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "KNOWN  twin AddTodo body remind_at offset" in done.stdout
-    assert "Underspecified (fails the run)" not in done.stdout
+    third = _run(book, todo_server, tmp_path / "stale")
+    assert third.returncode == 1, third.stdout + third.stderr
+    assert "the field no longer splits along offset, remove its register entry" in third.stdout
+    assert "AddTodo body remind_at offset" in third.stdout
 
 
 def test_a_run_without_the_option_and_without_a_register_fails_on_the_findings(book, utc_server, tmp_path):
@@ -171,11 +173,3 @@ def test_a_run_scoped_to_outside_calls_leaves_the_named_calls_failing(book, utc_
     held = load(str(book / "services" / "api" / "UNDERSPECIFIED.md"))
     assert [e.key for e in held] == ["UpdateTodo body remind_at offset"]
     assert [line.split()[1] for line in done.stdout.partition("Stated and never played")[0].splitlines() if line.startswith("- ")] == ["AddTodo"]
-
-
-def test_an_entry_the_app_no_longer_splits_fails_the_run_and_names_the_dimension(book, utc_server, todo_server, tmp_path):
-    _run(book, utc_server, tmp_path / "first", "--register")
-    done = _run(book, todo_server, tmp_path / "second")
-    assert done.returncode == 1, done.stdout + done.stderr
-    assert "the field no longer splits along offset, remove its register entry" in done.stdout
-    assert "AddTodo body remind_at offset" in done.stdout

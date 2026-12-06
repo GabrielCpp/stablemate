@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-import fcntl
-import json
 import re
 import socket
-import subprocess
 import sys
 import threading
-from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Iterator, cast
@@ -17,7 +13,7 @@ from typing import Any, Callable, Iterator, cast
 import pytest
 
 from book_fakes import Quiet
-from conftest import keep_book_in_repo
+from conftest import FullRun, keep_book_in_repo
 from book_todo import run_book, module
 from ostler.book import Browser, BookError, Field as Wire, Int, Journey, Screen, Service, T, Viewport
 from ostler.book.check import spoken
@@ -59,7 +55,7 @@ class Form(Screen):
     pick = Button(None, T(en="Pick", fr="Choisir"), per_row=True)
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def page() -> Iterator[str]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
@@ -79,13 +75,20 @@ def page() -> Iterator[str]:
     server.server_close()
 
 
-@pytest.fixture
-def browser(page: str, request: pytest.FixtureRequest) -> Browser:
-    found = Browser(page, "en", lang_query=None)
+@pytest.fixture(scope="module")
+def _shared_browser(page: str, request: pytest.FixtureRequest) -> Browser:
+    found = Browser(page, "en", lang_query=None, timeout=120_000)
     found.start()
     request.addfinalizer(found.stop)
-    found.open("/")
     return found
+
+
+@pytest.fixture
+def browser(_shared_browser: Browser) -> Browser:
+    _shared_browser.timeout = 120_000
+    _shared_browser.resize(None)
+    _shared_browser.open("/")
+    return _shared_browser
 
 
 def test_the_browser_finds_types_and_reads_by_role_and_name(browser: Browser):
@@ -282,36 +285,6 @@ def _run(stack, tmp_path: Path, *only: str):
     return run_book(arguments, api.port, web=page.port)
 
 
-@dataclass(frozen=True)
-class FullRun:
-    """One whole run of the web book against the correct page, and the folder it wrote."""
-
-    done: subprocess.CompletedProcess[str]
-    out: Path
-
-
-@pytest.fixture(scope="session")
-def full_run(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> FullRun:
-    """The whole web book played once per suite run, by the first worker that asks, and read by the others."""
-    base = tmp_path_factory.getbasetemp()
-    shared = (base if worker_id == "master" else base.parent) / "web-book-full-run"
-    shared.mkdir(exist_ok=True)
-    record = shared / "done.json"
-    with (shared / "lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if not record.exists():
-            stack = _stack()
-            try:
-                done = _run(stack, shared)
-            finally:
-                _stop(stack)
-            _ = record.write_text(
-                json.dumps({"returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr}), encoding="utf-8"
-            )
-    held = json.loads(record.read_text(encoding="utf-8"))
-    return FullRun(subprocess.CompletedProcess([], held["returncode"], held["stdout"], held["stderr"]), shared / "out")
-
-
 def full_run_group[F: Callable[..., object]](test: F) -> F:
     """A test that reads the shared whole run, handed out first so the run starts early."""
     return pytest.mark.whole_run(pytest.mark.xdist_group("web-book-full-run")(test))
@@ -334,15 +307,14 @@ def test_the_journeys_and_the_cells_play_green_headless(full_run: FullRun):
     assert "cells: 41 played on 23 arrangements, 8 impossible, 0 fail" in done.stdout
 
 
-@pytest.mark.parametrize("bug, journey", [("wrong-assignee", "EditKeepsWhatWasTyped"), ("drop-last", "ClearTheList")])
-def test_a_planted_bug_in_the_page_turns_the_run_red(bug: str, journey: str, tmp_path: Path):
-    stack = _stack(bug)
+def test_a_planted_bug_in_the_page_turns_the_run_red(tmp_path: Path):
+    stack = _stack("drop-last")
     try:
-        done = _run(stack, tmp_path, journey)
+        done = _run(stack, tmp_path, "ClearTheList")
     finally:
         _stop(stack)
     assert done.returncode == 1, done.stdout + done.stderr
-    assert f"FAIL  {journey}" in done.stdout
+    assert "FAIL  ClearTheList" in done.stdout
 
 
 def test_a_page_that_shows_the_users_in_the_order_received_fails_the_step_that_picks_in_the_list(tmp_path: Path):
@@ -365,9 +337,11 @@ def test_a_page_that_leaves_a_user_out_fails_the_step_that_picks_in_the_filter_a
     assert "the list ListPage.assignee misses ['bo'], which belong in it" in done.stdout
 
 
-def test_a_page_that_leaves_no_user_out_passes_the_step_that_picks_in_the_filter(todo_web, tmp_path: Path):
-    done = _run(todo_web, tmp_path, "AWeekOfChores")
+@full_run_group
+def test_a_page_that_leaves_no_user_out_passes_the_step_that_picks_in_the_filter(full_run: FullRun):
+    done = full_run.done
     assert done.returncode == 0, done.stdout + done.stderr
+    assert "PASS  AWeekOfChores" in done.stdout
 
 
 @full_run_group
@@ -385,12 +359,14 @@ def test_the_report_of_a_run_names_the_lists_a_journey_picked_in(full_run: FullR
     assert "## Lists\n\nstated and read:\n- ListPage.assignee" in (full_run.out / "web.md").read_text()
 
 
-def test_a_failing_journey_keeps_its_video_and_the_report_names_it_with_an_offset(tmp_path: Path):
+def test_a_failing_journey_turns_red_keeps_its_video_and_the_report_names_it_with_an_offset(tmp_path: Path):
     stack = _stack("wrong-assignee")
     try:
         done = _run(stack, tmp_path, "EditKeepsWhatWasTyped")
     finally:
         _stop(stack)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "FAIL  EditKeepsWhatWasTyped" in done.stdout
     videos = tmp_path / "out" / "videos"
     assert [v.name for v in videos.iterdir()] == ["EditKeepsWhatWasTyped.webm"]
     assert (videos / "EditKeepsWhatWasTyped.webm").stat().st_size > 0
@@ -399,10 +375,10 @@ def test_a_failing_journey_keeps_its_video_and_the_report_names_it_with_an_offse
     assert re.search(r"## Videos\n\n- EditKeepsWhatWasTyped: EditTodo .*: \d+:\d\d\.\d of \S+\.webm", report), report
 
 
-def test_a_passing_journey_keeps_its_video(todo_web, tmp_path: Path):
-    done = _run(todo_web, tmp_path, "ClearTheList")
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert [v.name for v in (tmp_path / "out" / "videos").iterdir()] == ["ClearTheList.webm"]
+@full_run_group
+def test_a_passing_journey_keeps_its_video(full_run: FullRun):
+    assert full_run.done.returncode == 0, full_run.done.stdout + full_run.done.stderr
+    assert (full_run.out / "videos" / "ClearTheList.webm").is_file()
 
 
 def _todo_base():

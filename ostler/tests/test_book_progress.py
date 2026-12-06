@@ -2,29 +2,41 @@
 
 from __future__ import annotations
 
+import io
 import re
-from pathlib import Path
+import sys
+from contextlib import redirect_stderr, redirect_stdout
 from typing import cast
 
+import pytest
 
-from book_todo import FIXTURE
+from book_todo import FIXTURE, import_state_kept, module
 
 
-def play(todo_app, own_book, tmp_path: Path, monkeypatch, capsys) -> tuple[int, str, str]:
+@pytest.fixture(scope="module")
+def progress_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[int, str, str]:
     from ostler.book import progress
     from ostler.book.cli import main
 
+    server = module("app").TodoServer().start()
     ticks = iter(range(0, 100_000))
-    monkeypatch.setattr(progress, "CLOCK", lambda: float(next(ticks)))
-    monkeypatch.setenv("TODO_API_PORT", str(todo_app.port))
-    monkeypatch.chdir(FIXTURE)
-    code = main(["run", "services.api", "--no-stack", "--out", str(tmp_path / "out")])
-    seen = capsys.readouterr()
-    return code, seen.out, seen.err
+    out, err = io.StringIO(), io.StringIO()
+    with pytest.MonkeyPatch.context() as patch, import_state_kept():
+        for name in [n for n in sys.modules if n == "services" or n.startswith("services.")]:
+            patch.delitem(sys.modules, name)
+        patch.setattr(progress, "CLOCK", lambda: float(next(ticks)))
+        patch.setenv("TODO_API_PORT", str(server.port))
+        patch.chdir(FIXTURE)
+        with redirect_stdout(out), redirect_stderr(err):
+            try:
+                code = main(["run", "services.api", "--no-stack", "--out", str(tmp_path_factory.mktemp("progress") / "out")])
+            finally:
+                server.stop()
+    return code, out.getvalue(), err.getvalue()
 
 
-def test_each_journey_writes_a_progress_line_to_stderr(todo_app, own_book, tmp_path: Path, monkeypatch, capsys):
-    code, shown, said = play(todo_app, own_book, tmp_path, monkeypatch, capsys)
+def test_each_journey_writes_a_progress_line_to_stderr(progress_run: tuple[int, str, str]):
+    code, shown, said = progress_run
     assert code == 0, shown
     journeys = re.findall(r"^(PASS|KNOWN|SKIP|FAIL)  (\w+)  \(", shown, re.MULTILINE)
     lines = [line for line in said.splitlines() if line.startswith("[")]
@@ -34,16 +46,16 @@ def test_each_journey_writes_a_progress_line_to_stderr(todo_app, own_book, tmp_p
         assert line == f"[{at}/{len(journeys)}] {name} {verdict} 1.0s"
 
 
-def test_each_phase_writes_a_start_and_an_end_line(todo_app, own_book, tmp_path: Path, monkeypatch, capsys):
-    _, _, said = play(todo_app, own_book, tmp_path, monkeypatch, capsys)
+def test_each_phase_writes_a_start_and_an_end_line(progress_run: tuple[int, str, str]):
+    _, _, said = progress_run
     assert "witness: start" in said.splitlines()
     for phase in ("cells", "input classes", "witness"):
         assert f"{phase}: start" in said.splitlines()
         assert f"{phase}: end 1.0s" in said.splitlines()
 
 
-def test_stdout_closes_with_the_counts_after_everything_else(todo_app, own_book, tmp_path: Path, monkeypatch, capsys):
-    code, shown, said = play(todo_app, own_book, tmp_path, monkeypatch, capsys)
+def test_stdout_closes_with_the_counts_after_everything_else(progress_run: tuple[int, str, str]):
+    code, shown, _ = progress_run
     assert code == 0, shown
     lines = shown.splitlines()
     assert lines[-3] == "verdict"

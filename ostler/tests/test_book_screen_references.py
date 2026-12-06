@@ -78,10 +78,8 @@ def test_a_need_in_a_scene_arranges_the_owners_model_alone_and_the_screens_model
     assert chore.description is None
 
 
-def test_the_overdue_state_and_the_journey_that_starts_from_it_play_green_on_the_page(todo_web, tmp_path: Path):
-    api, page = todo_web
-    done = run_book(["run", "services.web", "--no-stack", "--journey", "TheDayPasses", "--partial", "--out", str(tmp_path / "out")],
-                    api.port, web=page.port)
+def test_the_overdue_state_and_the_journey_that_starts_from_it_play_green_on_the_page(full_run):
+    done = full_run.done
     assert "PASS  TheDayPasses" in done.stdout, done.stdout + done.stderr
     assert done.returncode == 0, done.stdout + done.stderr
 
