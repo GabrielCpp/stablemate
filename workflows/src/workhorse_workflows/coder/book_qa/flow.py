@@ -121,10 +121,10 @@ class BookQa(QaOwner):
             "story_slug": self.ctx.story_slug,
             "story_id": self.ctx.story_id,
             "epic": self.epic,
-            "docs_root": str(find_docs_root(self.repo_dir)),
-            "book_root": str(find_book_root(self.repo_dir)),
-            "service_package": find_book_package(self.repo_dir),
-            "service_books": str(find_book_root(self.repo_dir) / books.package_folder(find_book_package(self.repo_dir))),
+            "docs_root": str(find_docs_root(self.active_repo_dir())),
+            "book_root": str(find_book_root(self.active_repo_dir())),
+            "service_package": find_book_package(self.active_repo_dir()),
+            "service_books": str(find_book_root(self.active_repo_dir()) / books.package_folder(find_book_package(self.active_repo_dir()))),
             "target_env": self.target_env,
             "services": self.output(covered_services).services,
             "story_base": self.output(story_base_of).base,
@@ -141,7 +141,7 @@ class BookQa(QaOwner):
         bases = self.output(story_base_of).bases
         found: list[dict[str, str]] = []
         for name in self.output(covered_services).services:
-            sa = service_app(self.repo_dir, self.workspace, name)
+            sa = service_app(self.active_repo_dir(), self.workspace, name)
             if sa is not None:
                 found.append({"name": name, "module": module_name(sa.package, name), "app": str(sa.app), "base": bases.get(name, "")})
         return found
@@ -210,8 +210,8 @@ class BookQa(QaOwner):
         exits: dict[str, int] = {}
         played = False
         for name in services:
-            sa = service_app(self.repo_dir, self.workspace, name)
-            label = module_name(sa.package if sa is not None else find_book_package(self.repo_dir), name)
+            sa = service_app(self.active_repo_dir(), self.workspace, name)
+            label = module_name(sa.package if sa is not None else find_book_package(self.active_repo_dir()), name)
             checked = self.call(book_check, name)
             if checked.exit_code:
                 return self._lap(checked, [gate(f"ostler book check {label}", checked.output)], laps, blocks)

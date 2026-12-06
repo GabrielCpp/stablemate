@@ -1,8 +1,6 @@
 """`coder`: the run that works its launch's stories off one worklist, one dev owner per item."""
 from __future__ import annotations
 
-import inspect
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
@@ -56,6 +54,8 @@ class Coder(Workflow):
 
     injects: ClassVar[tuple[str, ...]] = paths.AMBIENT
 
+    ENGINE_WORKTREE: ClassVar[bool] = False
+
     max_transitions: ClassVar[int] = 4000
 
     @model_validator(mode="after")
@@ -108,26 +108,9 @@ class Coder(Workflow):
         kwargs = {"base_branch": self.base_branch} if self.base_branch else {}
         return self.call(open_story, story, repo_dir=self.repo_dir or "", **kwargs)
 
-    def _fill(
-        self,
-        target: Callable[..., Any],
-        args: tuple[Any, ...],
-        kwargs: dict[str, Any],
-        *,
-        skip: int = 0,
-    ) -> dict[str, Any]:
-        """The ambient fields, with `repo_dir` the story's worktree once one is open."""
-        filled = super()._fill(target, args, kwargs, skip=skip)
-        tree = self._story_tree()
-        if not tree or "repo_dir" in kwargs:
-            return filled
-        try:
-            params = inspect.signature(target).parameters
-        except (TypeError, ValueError):
-            return filled
-        if "repo_dir" in params and "repo_dir" not in list(params)[skip : skip + len(args)]:
-            filled["repo_dir"] = tree
-        return filled
+    def active_repo_dir(self) -> str:
+        """The story's worktree once one is open, else the launch directory."""
+        return self._story_tree() or self.repo_dir
 
     def _story_tree(self) -> str:
         """The worktree the story in hand works in, or nothing before one is opened."""

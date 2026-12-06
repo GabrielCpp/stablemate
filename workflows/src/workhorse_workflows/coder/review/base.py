@@ -17,6 +17,8 @@ class Reviewing(Workflow):
 
     injects: ClassVar[tuple[str, ...]] = paths.AMBIENT
 
+    ENGINE_WORKTREE: ClassVar[bool] = False
+
     def setup(self) -> WorkspaceDirs:
         """Every directory an agent turn in this run may read."""
         return self.call(resolve_workspace_dirs)

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from workhorse.pyflow import AgentTimeout, Workflow
 from workhorse._vendor.stablemate_core import books
@@ -26,6 +26,8 @@ class ResolverCut:
 
 class Resolving(Workflow):
     """The base of a flow whose blocks go to the resolver turn before the operator."""
+
+    ENGINE_WORKTREE: ClassVar[bool] = False
 
     @property
     def _turn_s(self) -> float:
@@ -64,13 +66,14 @@ def resolver_args(
 ) -> dict[str, str]:
     """The template arguments a `shared/prompts/resolve-operator.md` turn takes."""
     ident: StoryPaths | Any = story if story is not None else flow.ctx
+    repo_dir = flow.active_repo_dir()
     return {
         "story_path": ident.story_path,
         "spec_dir": ident.spec_dir,
-        "book_root": str(find_book_root(flow.repo_dir)),
-        "service_package": find_book_package(flow.repo_dir),
-        "service_books": str(find_book_root(flow.repo_dir) / books.package_folder(find_book_package(flow.repo_dir))),
-        "product_dir": str(product_dir(flow.repo_dir)),
+        "book_root": str(find_book_root(repo_dir)),
+        "service_package": find_book_package(repo_dir),
+        "service_books": str(find_book_root(repo_dir) / books.package_folder(find_book_package(repo_dir))),
+        "product_dir": str(product_dir(repo_dir)),
         "block_kind": block_kind,
         "block_notes": notes,
         "result_schema": schema_block(OperatorResolution),

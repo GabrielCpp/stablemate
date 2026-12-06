@@ -12,6 +12,7 @@ from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.plan import get_affected_repos, plan_context
 from workhorse_workflows.coder.shared.schemas.dev import BranchOutcome
 from workhorse_workflows.coder.shared.schemas.queue import StoryMerge, StoryCheckout
+from workhorse_workflows.coder.shared.schemas.story import ActiveWorktree
 from workhorse_workflows.coder.shared.story import resolve_story
 from workhorse_workflows.kit import (
     active_branch,
@@ -174,8 +175,31 @@ def open_story(
     requested = base_branch.strip()
     base = requested or _resolve_base(logger, main)
     if is_artifacts_repo(main):
-        book_branch.open_book_branch(repo, branch)
-        return StoryCheckout(base_branch=base, epic_branch=epic, story_branch=branch)
+        if requested:
+            repos = resolve_workspace(workspace, repo_dir)
+            candidates = [main_folder(Path(info["path"])) for info in repos.values()]
+            refs = [_stack_start_ref(path, requested) for path in dict.fromkeys(candidates)]
+            if not any(ref is not None for ref in refs):
+                raise WorkflowFailed(
+                    f"cannot stack on '{requested}': branch does not exist in any target repository"
+                )
+        if current_branch(main) == branch:
+            logger.info("%s has %s checked out", main, branch)
+            return StoryCheckout(
+                base_branch=base, epic_branch=epic, story_branch=branch, held=str(main)
+            )
+        _cut_book_epic(logger, epic, branch)
+        try:
+            book_tree = book_branch.open_book_branch(repo, branch)
+        except core_config.ConfigError as exc:
+            raise WorkflowFailed(f"cannot open {branch} in {main.name}: {exc}") from exc
+        logger.info("story %s works in %s, off %s", branch, book_tree, epic)
+        return StoryCheckout(
+            base_branch=base,
+            epic_branch=epic,
+            story_branch=branch,
+            worktree=str(book_tree),
+        )
 
     start = base
     if requested:
@@ -256,6 +280,75 @@ def branch_code_repos(
     return BranchOutcome(branched=branched, already_on_branch=already, held=held)
 
 
+def _candidate_mains(repo_dir: str, workspace: str) -> list[Path]:
+    mains: list[Path] = []
+    root = find_repo_root(repo_dir)
+    if core_config.in_git_repository(root):
+        mains.append(main_folder(root))
+    top = core_config.artifacts_toplevel()
+    if top is not None:
+        mains.append(top)
+    if workspace:
+        try:
+            members = [
+                main_folder(member.path.resolve())
+                for member in core_config.resolve_workspace(workspace)
+            ]
+        except core_config.ConfigError:
+            members = []
+    else:
+        members = [main_folder(path) for path in core_config.workspace_members().values()]
+    mains.extend(members)
+    return list(dict.fromkeys(mains))
+
+
+@blueprint.node
+def resolve_story_worktree(
+    logger: logging.Logger,
+    story_id: str = "",
+    repo_dir: str = "",
+    workspace: str = "",
+) -> ActiveWorktree:
+    """Keep any linked worktree the run launched from; else select an active story worktree if one exists."""
+    root = find_repo_root(repo_dir)
+    if core_config.in_git_repository(root):
+        main = main_folder(root)
+        if root != main:
+            branch = current_branch(root) or ""
+            logger.info("QA stays in linked worktree %s (branch %s)", root, branch or "detached")
+            return ActiveWorktree(worktree="", branch=branch)
+
+    if not story_id:
+        return ActiveWorktree()
+
+    docs_root = find_docs_root(repo_dir)
+    facade = Ostler(docs_root)
+    try:
+        branch = facade.branch(story_id)
+    except (OSError, ValueError, RuntimeError):
+        return ActiveWorktree()
+
+    top = core_config.artifacts_toplevel()
+    for candidate in _candidate_mains(repo_dir, workspace):
+        found = core_config.checkout_on(candidate, branch)
+        if found != candidate and current_branch(found) == branch:
+            target = (
+                found / core_config.artifacts_subpath()
+                if top is not None and candidate == top
+                else found
+            )
+            logger.info("QA bound to active worktree %s (branch %s)", target, branch)
+            return ActiveWorktree(worktree=str(target), branch=branch)
+
+    active = current_branch(root) if core_config.in_git_repository(root) else None
+    logger.info(
+        "no active worktree for %s; QA runs on currently checked-out folders (launch branch %s)",
+        branch,
+        active or "unknown",
+    )
+    return ActiveWorktree(worktree="", branch=active or "")
+
+
 __all__ = [
     "book_worktree",
     "branch_code_repos",
@@ -264,4 +357,5 @@ __all__ = [
     "land_book",
     "merge_question",
     "open_story",
+    "resolve_story_worktree",
 ]

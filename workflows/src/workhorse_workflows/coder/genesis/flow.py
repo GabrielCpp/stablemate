@@ -1,6 +1,8 @@
 """Genesis as a state machine."""
 from __future__ import annotations
 
+from typing import ClassVar
+
 from workhorse.pyflow import (
     Continue,
     Done,
@@ -21,6 +23,8 @@ from workhorse_workflows.coder.shared.schemas.genesis import TargetClassificatio
 
 class Genesis(Workflow):
     """A directory in, a repo the main loop will accept out."""
+
+    ENGINE_WORKTREE: ClassVar[bool] = False
 
     target: str = ""
     service: str = ""

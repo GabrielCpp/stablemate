@@ -8,9 +8,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from workhorse.catalog import entry_for
 from workhorse.pyflow import WorkflowFailed
 
+from workhorse_workflows.coder import workflow as coder_workflow
+from workhorse_workflows.coder.qa.flow import Qa
 from workhorse_workflows.coder.shared import branches, story_commit, worktree
+from workhorse_workflows.coder.shared.schemas.story import StoryPaths
+from workhorse_workflows.kit.worktrees import ensure_branch, ensure_worktree
 
 Git = Callable[..., subprocess.CompletedProcess]
 
@@ -144,3 +149,163 @@ def test_the_books_story_branch_starts_at_the_books_epic_branch(
     opened = branches.open_story(logger, STORY, repo_dir=str(planned))
 
     assert git(artifacts, "rev-parse", opened.story_branch).stdout == epic
+
+
+def _init_artifacts_repo(git: Git) -> Path:
+    artifacts = Path(os.environ["STABLEMATE_ARTIFACTS_DIR"])
+    git(artifacts, "init", "-q", "-b", "main")
+    git(artifacts, "add", "-A")
+    git(artifacts, "commit", "-qm", "the planned epic")
+    return artifacts
+
+
+def test_open_story_from_artifacts_dir_returns_linked_book_worktree_and_reuses_it(
+    planned: Path,
+    logger: logging.Logger,
+    git: Git,
+    name_workspace: Callable[[dict[str, Path]], None],
+) -> None:
+    artifacts = _init_artifacts_repo(git)
+    (artifacts / "notes.txt").write_text("mine\n", encoding="utf-8")
+    name_workspace({"acme": planned})
+    head_before, branch_before, _ = _state(git, artifacts)
+
+    first = branches.open_story(logger, STORY, repo_dir=str(artifacts), workspace="acme")
+    second = branches.open_story(logger, STORY, repo_dir=str(artifacts), workspace="acme")
+
+    head_after, branch_after, _ = _state(git, artifacts)
+    assert (head_after, branch_after) == (head_before, branch_before)
+    assert (artifacts / "notes.txt").read_text(encoding="utf-8") == "mine\n"
+    assert first.worktree != ""
+    assert Path(first.worktree) != artifacts
+    assert git(Path(first.worktree), "branch", "--show-current").stdout.strip() == f"story/{STORY}"
+    assert git(artifacts, "rev-parse", first.story_branch).stdout == git(artifacts, "rev-parse", first.epic_branch).stdout
+    assert second.worktree == first.worktree
+
+
+def test_open_story_from_artifacts_dir_reports_held_when_artifacts_checkout_holds_story(
+    planned: Path,
+    logger: logging.Logger,
+    git: Git,
+) -> None:
+    artifacts = _init_artifacts_repo(git)
+    git(artifacts, "checkout", "-q", "-b", f"story/{STORY}")
+
+    opened = branches.open_story(logger, STORY, repo_dir=str(artifacts))
+
+    assert opened.held == str(artifacts)
+    assert opened.worktree == ""
+
+
+def test_open_story_from_artifacts_dir_refuses_unknown_base_branch(
+    planned: Path,
+    logger: logging.Logger,
+    git: Git,
+    name_workspace: Callable[[dict[str, Path]], None],
+) -> None:
+    artifacts = _init_artifacts_repo(git)
+    name_workspace({"acme": planned})
+
+    with pytest.raises(WorkflowFailed, match="feat/missing"):
+        branches.open_story(
+            logger, STORY, repo_dir=str(artifacts), workspace="acme", base_branch="feat/missing"
+        )
+
+
+def test_resolve_story_worktree_from_artifacts_dir_binds_active_story_worktree(
+    planned: Path,
+    logger: logging.Logger,
+    git: Git,
+    name_workspace: Callable[[dict[str, Path]], None],
+) -> None:
+    artifacts = _init_artifacts_repo(git)
+    name_workspace({"acme": planned})
+    opened = branches.open_story(logger, STORY, repo_dir=str(artifacts), workspace="acme")
+    ensure_branch(planned, f"story/{STORY}", "HEAD")
+    ensure_worktree(planned, f"story/{STORY}")
+
+    bound = branches.resolve_story_worktree(
+        logger, story_id=STORY, repo_dir=str(artifacts), workspace="acme"
+    )
+
+    assert bound.worktree == opened.worktree
+    assert bound.branch == f"story/{STORY}"
+
+
+def test_resolve_story_worktree_from_artifacts_dir_falls_back_to_member_story_worktree(
+    planned: Path,
+    logger: logging.Logger,
+    git: Git,
+    name_workspace: Callable[[dict[str, Path]], None],
+) -> None:
+    artifacts = _init_artifacts_repo(git)
+    name_workspace({"acme": planned})
+    ensure_branch(planned, f"story/{STORY}", "HEAD")
+    member_tree = ensure_worktree(planned, f"story/{STORY}")
+
+    bound = branches.resolve_story_worktree(
+        logger, story_id=STORY, repo_dir=str(artifacts), workspace="acme"
+    )
+
+    assert Path(bound.worktree) == member_tree
+    assert bound.branch == f"story/{STORY}"
+
+
+def test_resolve_story_worktree_stays_in_custom_branch_linked_worktree(
+    planned: Path,
+    logger: logging.Logger,
+    git: Git,
+    name_workspace: Callable[[dict[str, Path]], None],
+) -> None:
+    _init_artifacts_repo(git)
+    name_workspace({"acme": planned})
+    ensure_branch(planned, f"story/{STORY}", "HEAD")
+    ensure_worktree(planned, f"story/{STORY}")
+    ensure_branch(planned, "feat/custom", "HEAD")
+    custom_tree = ensure_worktree(planned, "feat/custom")
+
+    bound = branches.resolve_story_worktree(
+        logger, story_id=STORY, repo_dir=str(custom_tree), workspace="acme"
+    )
+
+    assert bound.worktree == ""
+    assert bound.branch == "feat/custom"
+
+
+def test_resolve_story_worktree_uses_current_checkouts_when_no_story_worktree_exists(
+    planned: Path,
+    logger: logging.Logger,
+    git: Git,
+    name_workspace: Callable[[dict[str, Path]], None],
+) -> None:
+    artifacts = _init_artifacts_repo(git)
+    name_workspace({"acme": planned})
+
+    bound = branches.resolve_story_worktree(
+        logger, story_id=STORY, repo_dir=str(artifacts), workspace="acme"
+    )
+
+    assert bound.worktree == ""
+    assert bound.branch == "main"
+
+
+def test_qa_owner_active_repo_dir_reads_bound_worktree_from_ctx_across_resume(
+    planned: Path,
+) -> None:
+    flow = Qa(story=STORY, repo_dir=str(planned))
+    assert flow.active_repo_dir() == str(planned)
+
+    flow._seal(StoryPaths(story_id=STORY, worktree="/tmp/story-worktree"))
+    assert flow.active_repo_dir() == "/tmp/story-worktree"
+
+    flow_unbound = Qa(story=STORY, repo_dir=str(planned))
+    flow_unbound._seal(StoryPaths(story_id=STORY, worktree=""))
+    assert flow_unbound.active_repo_dir() == str(planned)
+
+
+def test_coder_catalog_omits_worktree_and_every_registered_flow_opts_out() -> None:
+    entry = entry_for(coder_workflow.workflow, "workhorse-coder")
+
+    assert "worktree" not in entry.params
+    for name, flow_cls in coder_workflow.workflow.flows.items():
+        assert flow_cls.ENGINE_WORKTREE is False, name

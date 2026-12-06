@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from workhorse.pyflow import Await, Continue, Done, WorkflowFailed
 
 from workhorse_workflows.coder.shared import work
+from workhorse_workflows.coder.shared.branches import resolve_story_worktree
 from workhorse_workflows.coder.shared.dev import read_operator_context
 from workhorse_workflows.coder.shared.gated import Gated
 from workhorse_workflows.coder.shared.owner import (
@@ -47,6 +48,12 @@ class QaOwner(Gated):
 
         def work(self, *args: Any, **kwargs: Any) -> Continue | Await: ...
 
+    def active_repo_dir(self) -> str:
+        """The bound story worktree when one was selected during setup, else the launch directory."""
+        if self._ctx is not None and self.ctx.worktree:
+            return self.ctx.worktree
+        return self.repo_dir
+
     def setup(self) -> StoryPaths:
         """Resolve the slug to the story path, its spec dir and its services."""
         ctx = self.call(prepare_story, self.story, self.epic)
@@ -55,6 +62,15 @@ class QaOwner(Gated):
                 f"no story path for {self.story!r}. The story could not be resolved, so "
                 "there is nothing to QA."
             )
+        bound = self.call(resolve_story_worktree, ctx.story_id)
+        if bound.worktree and bound.worktree != self.repo_dir:
+            ctx = self.call(prepare_story, self.story, self.epic, repo_dir=bound.worktree)
+            if not ctx.story_path:
+                raise WorkflowFailed(
+                    f"no story path for {self.story!r}. The story could not be resolved, so "
+                    "there is nothing to QA."
+                )
+            return ctx.model_copy(update={"worktree": bound.worktree})
         return ctx
 
     def labels(self) -> dict[str, str]:
