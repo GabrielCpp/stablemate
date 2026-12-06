@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from ostler.book.cast import SOLE
@@ -113,3 +113,14 @@ def test_a_surface_reset_raises_for_an_answer_the_page_never_asked_for(monkeypat
         surface.reset()
     assert surface.fulfilling.rules == []
     assert SOLE.handle == "user"
+
+
+def test_a_scene_reached_by_a_page_answer_tells_the_model():
+    from datetime import date
+
+    from ostler.book.state import Scene
+
+    model = SimpleNamespace(told=Told(), today=date(2026, 1, 1))
+    step = PageAnswers(request("GET", "/api/todos"), status=500)
+    Scene("failed", "the list fails", lambda today: (step,)).arrange(cast(Any, model))
+    assert model.told.page_answer(request("GET", "/api/todos")) == Answered(500, None)

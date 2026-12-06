@@ -11,6 +11,7 @@ from datetime import date
 from typing import Callable, Generic, Iterable, TypeVar
 
 from ostler.book.boundary import Needs
+from ostler.book.dependencies import Answered, PageAnswers
 from ostler.book.model import Model
 
 S = TypeVar("S", bound=Model)
@@ -30,6 +31,8 @@ class Scene:
         for step in self.reached_by(model.today):
             if isinstance(step, Needs):
                 Owners.seed(step, model)
+            elif isinstance(step, PageAnswers):
+                getattr(model, "told").page_answered[step.key] = Answered(step.status, step.body)
             else:
                 model.apply(step)
         return model
