@@ -31,6 +31,8 @@ from ostler.book.cells import Played, play, refused_by_state
 from ostler.book.change import story_window
 from ostler.book.check import broken, cmd_check
 from ostler.book.contracts import STREAMING, unplayed_lines
+from ostler.book.decisioncover import gap_lines, gaps
+from ostler.book.decisionunits import ParserMissing
 from ostler.book.decisions import cmd_decisions, load as load_decisions
 from ostler.book.defects import declared, never_met, met, section, tally
 from ostler.book.denied import denied
@@ -1120,6 +1122,13 @@ def cmd_missing(service: Service[Any], args: argparse.Namespace) -> int:
     flagged = unnamed_flags(service, args.app)
     for line in flag_sections(service, args.app, flagged):
         print(line)
+    try:
+        undecided = gaps(service, args.app)
+    except ParserMissing:
+        undecided = []
+        print("\n## Decisions not read\n- install the decisions extra: `pip install 'ostler[decisions]'`")
+    for line in gap_lines(undecided):
+        print(line)
     quiet = untapped(service)
     if quiet:
         print("\n## Events no environment taps")
@@ -1131,6 +1140,8 @@ def cmd_missing(service: Service[Any], args: argparse.Namespace) -> int:
         closing += f", and {len(sent.found)} {'function publishes' if len(sent.found) == 1 else 'functions publish'} with no action emitting"
     if flagged:
         closing += f", and {len(flagged)} flag {'read is' if len(flagged) == 1 else 'reads are'} named by no dependency"
+    if undecided:
+        closing += f", and {len(undecided)} {'input' if len(undecided) == 1 else 'inputs'} a screen decides on {'is' if len(undecided) == 1 else 'are'} read by no condition"
     print(closing)
     if found.unnamed or calls or sent.found or sent.unread or quiet or flagged:
         return 1

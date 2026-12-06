@@ -46,6 +46,7 @@ class Reader:
         self.symbols = {name: path for path, unit in units.items() for name in unit.symbols if name in unit.defs}
         self.constants = {name: value for unit in units.values() for name, value in unit.constants.items()}
         self.passed = {path: passed(unit.tags) for path, unit in units.items()}
+        self.followed: dict[tuple[str, str], set[str]] = {}
 
     def lookup(self, head: str, path: str) -> tuple[str, list[str]] | None:
         if head in self.units[path].defs:
@@ -102,6 +103,12 @@ class Reader:
         return out
 
     def follow(self, ident: str, path: str, seen: frozenset[tuple[str, str]]) -> set[str]:
+        key = (path, ident)
+        if key not in self.followed:
+            self.followed[key] = self.trace(ident, path, seen)
+        return self.followed[key]
+
+    def trace(self, ident: str, path: str, seen: frozenset[tuple[str, str]]) -> set[str]:
         unit = self.units[path]
         head, _, rest = ident.partition(".")
         if head in FORMS and rest:
