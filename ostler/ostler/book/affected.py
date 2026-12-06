@@ -23,7 +23,7 @@ from ostler.book.played import carriers
 from ostler.book.reach import screen_calls
 from ostler.book.service import Service
 from ostler.book.mentions import Mentions, same_symbol
-from ostler.book.sources import changed_in_tree, changed_parts, file_of, git, head_of, ignored, pointers_of, sourced, story_commits, traced_in, verified_at
+from ostler.book.sources import changed_in_tree, changed_parts, file_of, git, head_of, ignored, pointers_of, sourced, story_commits, traced_in, verified_at, watched
 from ostler.book.touching import touches
 
 NONE, EMPTY, PARTIAL, WHOLE = "none", "empty", "partial", "whole"
@@ -141,9 +141,10 @@ def short_parent(app_root: str, commit: str) -> str:
 def walk(service: Service[Any], app_root: str, reading: Reading, head: str, book: Path | None = None, module: str = "") -> Affected:
     assert service.app is not None
     app = service.app
-    change = change_in(app_root, reading, app.roots)
+    specs = watched(service, app_root)
+    change = change_in(app_root, reading, specs)
     tracked, untracked = sorted(change.spans), change.untracked
-    held, loose = changed_in_tree(app_root, "HEAD", service.app.roots)
+    held, loose = changed_in_tree(app_root, "HEAD", specs)
     if reading.story:
         base = reading.since or (short_parent(app_root, change.commits[0]) if change.commits else "")
     else:

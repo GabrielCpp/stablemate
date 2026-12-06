@@ -369,9 +369,16 @@ def changed_functions(app_root: str, commit: str, path: str, tree: bool = False,
     return None if unattributed else names
 
 
+def watched(service: Service[Any], app_root: str) -> tuple[str, ...]:
+    assert service.app is not None
+    member = core_config.repository_name(Path(app_root))
+    named = {file_of(t) for e in elements(service) for p in pointers_of(e) if not is_web(p) and (t := traced_in(p, member)) is not None}
+    return (*service.app.roots, *sorted(named))
+
+
 def changed_since(service: Service[Any], app_root: str, commit: str, only: frozenset[str] | None = None) -> dict[str, list[str]]:
     assert service.app is not None
-    out = git(app_root, "log", "--format=commit %H %h", "--name-only", f"{commit}..HEAD", "--", *service.app.roots)
+    out = git(app_root, "log", "--format=commit %H %h", "--name-only", f"{commit}..HEAD", "--", *watched(service, app_root))
     changed: dict[str, list[str]] = {}
     current = ""
     kept = True
