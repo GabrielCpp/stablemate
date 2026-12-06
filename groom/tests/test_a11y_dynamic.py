@@ -18,7 +18,7 @@ from unittest.mock import patch
 import _quiet_chromium
 from _catalog_support import plans_installed
 from _otlp_support import metrics_request
-from _page_settle import count_pushes, pushes, wait_for_push
+from _page_settle import INFLIGHT_TRACKER, count_pushes, flush, pushes, wait_for_push
 
 ROOT = Path(__file__).resolve().parents[1]
 AXE = Path(__file__).resolve().parent / "vendor" / "axe.min.js"
@@ -184,6 +184,7 @@ class _Browser:
 
     def new_page(self, **options: Any) -> Any:
         page = self._browser.new_page(**options)
+        page.add_init_script(INFLIGHT_TRACKER)
         page.set_default_timeout(PAGE_TIMEOUT_MS)
         return page
 
@@ -204,18 +205,15 @@ class _Live:
         store.reset()
         self.workspace = _workspace(base / "ws")
 
-        async def _no_archive() -> None:
-            return None
-
-        async def _no_reconcile() -> int:
+        async def _no_op() -> int:
             return 0
 
         self._app_module = app_module
-        self._reconcile_patch = patch("groom.native._reconcile", _no_reconcile)
+        self._reconcile_patch = patch("groom.native._reconcile", _no_op)
         self._reconcile_patch.start()
-        self._archive_patch = patch.object(app_module, "_spawn_archive", _no_archive)
+        self._archive_patch = patch.object(app_module, "_spawn_archive", _no_op)
         self._archive_patch.start()
-        self._summaries_patch = patch.object(app_module, "_spawn_summaries", _no_archive)
+        self._summaries_patch = patch.object(app_module, "_spawn_summaries", _no_op)
         self._summaries_patch.start()
         _seed(self.workspace)
         self._beating = threading.Event()
@@ -322,8 +320,10 @@ def teardown_module(module=None) -> None:
         close_live()
 
 
-def _open(live: _Live):
+def _open(live: _Live, *, clock: bool = False):
     page = live.browser.new_page(viewport={"width": 1400, "height": 900})
+    if clock:
+        page.clock.install()
     page.goto(live.url(), wait_until="load")
     page.wait_for_selector("#runs-list .row", timeout=30000)
     return page
@@ -331,17 +331,13 @@ def _open(live: _Live):
 
 def _violations_in(scope: str) -> str:
     return (
-        """async () => {
-  const r = await axe.run("""
-        + scope
-        + """, { resultTypes: ["violations"] });
-  return r.violations.map((v) => ({
-    id: v.id,
-    impact: v.impact,
-    help: v.help,
-    targets: v.nodes.map((n) => n.target.join(" ")).slice(0, 6),
-  }));
-}"""
+        "async () => {\n"
+        f"  const r = await axe.run({scope}, {{ resultTypes: [\"violations\"] }});\n"
+        "  return r.violations.map((v) => ({\n"
+        "    id: v.id, impact: v.impact, help: v.help,\n"
+        "    targets: v.nodes.map((n) => n.target.join(\" \")).slice(0, 6),\n"
+        "  }));\n"
+        "}"
     )
 
 
@@ -352,7 +348,6 @@ def _export(live, request) -> None:
     http = urllib.request.Request(live.url() + "v1/traces", data=request.SerializeToString(), headers={"Content-Type": "application/x-protobuf"})
     with urllib.request.urlopen(http, timeout=30) as reply:
         assert reply.status == 200
-
 
 
 def _scan(page) -> list[dict]:
@@ -773,11 +768,13 @@ def test_the_time_since_the_last_finished_turn_counts_up_every_second():
 
     live = _live()
     assert live is not None, _UNAVAILABLE
-    page = _open(live)
+    page = _open(live, clock=True)
     try:
         page.click("#runs-list .row.blocked")
         tile = page.locator("#detail-cost-tile .ss")
         first = tile.inner_text()
+        page.clock.run_for(1000)
+        flush(page)
         expect(tile).not_to_have_text(first)
     finally:
         page.close()
@@ -872,17 +869,14 @@ def _assert_one_clock(page, expected: int | None, strip_cell: str = "In node") -
         readings = _clock_readings(page, strip_cell)
         if len(set(readings.values())) == 1:
             break
-        time.sleep(0.2)
+        page.clock.run_for(100)
+        flush(page)
     assert len(set(readings.values())) == 1, readings
     assert expected is None or expected <= readings["strip"] <= expected + 300, readings
     first = readings["strip"]
-    deadline = time.time() + 30
-    later = readings
-    while time.time() < deadline:
-        time.sleep(0.25)
-        later = _clock_readings(page, strip_cell)
-        if later["strip"] >= first + 2 and len(set(later.values())) == 1:
-            break
+    page.clock.run_for(3000)
+    flush(page)
+    later = _clock_readings(page, strip_cell)
     assert len(set(later.values())) == 1 and later["strip"] >= first + 2, (first, later)
 
 
@@ -891,7 +885,7 @@ def test_the_row_the_strip_and_the_tree_count_one_clock_for_a_step():
     assert live is not None, _UNAVAILABLE
     _seed_author_history(runs=5, step_seconds=60.0)
     _ingest_aged("run-running", "split_stories", {"workhorse.node.active": 1.0, "workhorse.node.elapsed_s": 600.0}, age=30.0)
-    page = _open(live)
+    page = _open(live, clock=True)
     try:
         _pick(page, "author")
         page.get_by_role("group", name="Where the run is now").wait_for()
@@ -910,7 +904,7 @@ def test_the_row_the_strip_and_the_tree_count_one_clock_for_a_turn():
          "workhorse.turn.elapsed_s": 700.0, "workhorse.turn.idle_s": 5.0},
         age=40.0,
     )
-    page = _open(live)
+    page = _open(live, clock=True)
     try:
         _pick(page, "author")
         page.get_by_role("group", name="Where the run is now").wait_for()
@@ -927,7 +921,7 @@ def test_the_strip_says_a_step_is_longer_than_usual_in_words_and_its_counts_tick
     assert live is not None, _UNAVAILABLE
     _seed_author_history(runs=5, step_seconds=60.0)
     _running_for(600.0)
-    page = _open(live)
+    page = _open(live, clock=True)
     try:
         _pick(page, "author")
         strip = page.get_by_role("group", name="Where the run is now")
@@ -937,6 +931,8 @@ def test_the_strip_says_a_step_is_longer_than_usual_in_words_and_its_counts_tick
         expect(strip).to_contain_text("no agent in a step")
         assert _box(strip)["y"] < _box(page.get_by_role("table", name="Time and cost per flow"))["y"]
         first = strip.inner_text()
+        page.clock.run_for(1000)
+        flush(page)
         expect(strip).not_to_have_text(first)
         assert not _scan(page)
     finally:
@@ -1006,7 +1002,7 @@ def test_a_run_blocked_at_a_gate_shows_the_wait_in_place_of_the_turn_with_no_nor
 def test_the_row_the_strip_and_the_tree_count_one_clock_for_a_gate_wait():
     live = _live()
     assert live is not None, _UNAVAILABLE
-    page = _open(live)
+    page = _open(live, clock=True)
     try:
         page.click("#runs-list .row.blocked")
         page.get_by_role("group", name="Where the run is now").wait_for()

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from _catalog_support import plans_installed
-from _page_settle import flush
+from _page_settle import flush, settle
 from test_a11y_dynamic import (
     _DISPATCH_CONFIG,
     _UNAVAILABLE,
@@ -45,7 +45,7 @@ def test_the_dispatch_pane_makes_no_poll_and_shows_a_new_run_on_the_revision_pus
         try:
             page.click('.act-btn[data-mode="dispatch"]')
             page.get_by_role("button", name=re.compile("plans")).click()
-            page.wait_for_load_state("networkidle")
+            settle(page)
             seen: list[str] = []
             page.on("request", lambda request: seen.append(request.url) if "/api/dispatch" in request.url else None)
             page.clock.install()

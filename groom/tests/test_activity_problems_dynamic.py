@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from _page_settle import settle
 from test_a11y_dynamic import (
     _UNAVAILABLE,
     _export,
@@ -260,7 +261,7 @@ def test_pausing_in_the_problems_view_on_a_run_with_a_failed_agent_turn_shows_no
         _on(page)
         expect(page.locator('#detail-panel .tl button.ev[data-entry="failed:ft"]')).to_have_count(1)
         page.locator("#detail-panel .feedbar .follow").click()
-        page.wait_for_timeout(500)
+        settle(page)
         expect(page.locator("#detail-panel .newpill button")).to_have_count(0)
     finally:
         _leave(page, context)

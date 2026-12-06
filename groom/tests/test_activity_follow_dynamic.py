@@ -10,21 +10,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from _page_settle import flush
-from test_a11y_dynamic import (
-    _UNAVAILABLE,
-    _live,
-    _scan,
-    teardown_module,  # noqa: F401
-)
-from test_activity_tab_dynamic import (
-    RUNNING,
-    _open_activity,
-    _pick,
-    _rows,
-    _run,
-    _turn_attrs,
-)
+from _page_settle import flush, settle
+from test_a11y_dynamic import _UNAVAILABLE, _live, _scan, teardown_module  # noqa: F401
+from test_activity_tab_dynamic import RUNNING, _open_activity, _pick, _rows, _run, _turn_attrs
 from test_run_clock import span
 
 from groom import store
@@ -62,46 +50,55 @@ def _open_watched(live, height: int = 640):
     return page
 
 
-def _send(live, run: str, *, name: str = "agent_turn", node: str = "qa-story", usd: float | None = None, slug: str = "", attrs: dict | None = None) -> str:
+def _send_batch(live, run: str, items: list[tuple[str, str, float | None, str, dict | None]]) -> list[str]:
     from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
         ExportTraceServiceRequest,
     )
 
-    span_id = f"{next(_IDS):016x}"
     request = ExportTraceServiceRequest()
     resource_spans = request.resource_spans.add()
     for key, value in {"run_id": run, "workflow": "coder"}.items():
         kv = resource_spans.resource.attributes.add()
         kv.key, kv.value.string_value = key, value
-    one = resource_spans.scope_spans.add().spans.add()
-    one.trace_id = bytes.fromhex("ab" * 16)
-    one.span_id = bytes.fromhex(span_id)
-    one.name = name
+    scope = resource_spans.scope_spans.add()
     now = time.time()
-    one.start_time_unix_nano = int((now - 5) * 1e9)
-    one.end_time_unix_nano = int(now * 1e9)
-    given = {"workhorse.node": node, "backend": "claude", "duration_ms": 5000, **(attrs or {})}
-    if slug:
-        given["workhorse.visit.slug"] = slug
-    if usd is not None:
-        given["total_cost_usd"] = usd
-    for key, value in given.items():
-        kv = one.attributes.add()
-        kv.key = key
-        if isinstance(value, bool) or isinstance(value, str):
-            kv.value.string_value = str(value)
-        elif isinstance(value, float):
-            kv.value.double_value = value
-        else:
-            kv.value.int_value = value
+    ids: list[str] = []
+    for index, (name, node, usd, slug, attrs) in enumerate(items):
+        span_id = f"{next(_IDS):016x}"
+        ids.append(span_id)
+        one = scope.spans.add()
+        one.trace_id = bytes.fromhex("ab" * 16)
+        one.span_id = bytes.fromhex(span_id)
+        one.name = name
+        end = now + index * 0.001
+        one.start_time_unix_nano = int((end - 5) * 1e9)
+        one.end_time_unix_nano = int(end * 1e9)
+        given = {"workhorse.node": node, "backend": "claude", "duration_ms": 5000, **(attrs or {})}
+        if slug:
+            given["workhorse.visit.slug"] = slug
+        if usd is not None:
+            given["total_cost_usd"] = usd
+        for key, value in given.items():
+            kv = one.attributes.add()
+            kv.key = key
+            if isinstance(value, bool) or isinstance(value, str):
+                kv.value.string_value = str(value)
+            elif isinstance(value, float):
+                kv.value.double_value = value
+            else:
+                kv.value.int_value = value
     http = urllib.request.Request(live.url() + "v1/traces", data=request.SerializeToString(), headers={"Content-Type": "application/x-protobuf"})
     with urllib.request.urlopen(http, timeout=30) as reply:
         assert reply.status == 200
-    return span_id
+    return ids
+
+
+def _send(live, run: str, *, name: str = "agent_turn", node: str = "qa-story", usd: float | None = None, slug: str = "", attrs: dict | None = None) -> str:
+    return _send_batch(live, run, [(name, node, usd, slug, attrs)])[0]
 
 
 def _arrive(live, run: str, count: int) -> list[str]:
-    return [_send(live, run, usd=0.5) for _ in range(count)]
+    return _send_batch(live, run, [("agent_turn", "qa-story", 0.5, "", None)] * count)
 
 
 def _end(live, run: str) -> None:
@@ -212,7 +209,7 @@ def test_an_open_activity_pane_on_a_quiet_run_makes_no_request_and_one_ingest_ma
     with _following(tmp_path, "fol-quiet", filler=3, running=True) as (live, page, name):
         asked: list[str] = []
         page.on("request", lambda request: asked.append(request.url) if request.url.split("?")[0].endswith("/activity") else None)
-        page.wait_for_load_state("networkidle")
+        settle(page)
         settled = len(asked)
         page.clock.install()
         page.clock.run_for(6000)
@@ -221,8 +218,7 @@ def test_an_open_activity_pane_on_a_quiet_run_makes_no_request_and_one_ingest_ma
         with page.expect_request(lambda request: request.url.split("?")[0].endswith("/activity")):
             _send(live, name, usd=0.5)
         page.clock.run_for(1500)
-        page.wait_for_load_state("networkidle")
-        flush(page)
+        settle(page)
         assert len(asked) == settled + 1
 
 
@@ -364,7 +360,7 @@ def test_a_scroll_event_that_moved_nothing_does_not_resume_a_paused_follow(tmp_p
         expect(page.locator(CONTROL)).to_have_text("Paused")
         assert _bottom_gap(page) <= 4
         page.locator(LIST).evaluate("el => el.dispatchEvent(new Event('scroll'))")
-        page.wait_for_timeout(300)
+        flush(page)
         expect(page.locator(CONTROL)).to_have_text("Paused")
 
 

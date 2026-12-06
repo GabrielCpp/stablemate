@@ -7,6 +7,41 @@ FRAMES = "() => new Promise((done) => requestAnimationFrame(() => requestAnimati
 STEP_MS = 100
 
 
+INFLIGHT_TRACKER = """(() => {
+  if (window.__groomInflight !== undefined) return;
+  window.__groomInflight = 0;
+  const origFetch = window.fetch.bind(window);
+  window.fetch = (...args) => {
+    window.__groomInflight += 1;
+    let settled = false;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        window.__groomInflight -= 1;
+      }
+    };
+    try {
+      const p = origFetch(...args);
+      p.then(
+        (res) => {
+          const origJson = res.json.bind(res);
+          const origText = res.text.bind(res);
+          let bodyStarted = false;
+          res.json = () => { bodyStarted = true; return origJson().finally(done); };
+          res.text = () => { bodyStarted = true; return origText().finally(done); };
+          queueMicrotask(() => { if (!bodyStarted) done(); });
+        },
+        done,
+      );
+      return p;
+    } catch (err) {
+      done();
+      throw err;
+    }
+  };
+})();"""
+
+
 def flush(page) -> None:
     """Return once the page has rendered two animation frames, so microtask and zero-delay work has run."""
     page.evaluate(FRAMES)
@@ -14,6 +49,12 @@ def flush(page) -> None:
 
 def settle(page) -> None:
     """Return once the page has no request in flight and has rendered the result."""
+    if page.evaluate("() => window.__groomInflight !== undefined"):
+        for _ in range(4):
+            page.wait_for_function("() => window.__groomInflight === 0")
+            flush(page)
+            if page.evaluate("() => window.__groomInflight === 0"):
+                return
     page.wait_for_load_state("networkidle")
     flush(page)
 
