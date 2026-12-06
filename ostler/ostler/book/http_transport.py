@@ -22,6 +22,16 @@ class _Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
+_OPENER: urllib.request.OpenerDirector | None = None
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    global _OPENER
+    if _OPENER is None:
+        _OPENER = urllib.request.build_opener(_Stay)
+    return _OPENER
+
+
 class Undeclared(Exception):
     """The app answered with a status the endpoint does not declare."""
 
@@ -105,7 +115,7 @@ class Client:
         self.located = ""
         request = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
-            with urllib.request.build_opener(_Stay).open(request, timeout=self.timeout) as reply:
+            with _opener().open(request, timeout=self.timeout) as reply:
                 return reply.status, reply.read()
         except urllib.error.HTTPError as reply:
             self.located = reply.headers.get("Location", "") if reply.headers is not None else ""

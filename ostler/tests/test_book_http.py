@@ -211,3 +211,22 @@ def test_a_redirect_is_read_as_a_refusal_whose_message_is_the_path_it_sends_the_
 def test_a_redirect_to_another_host_keeps_the_whole_address(gate: str):
     reply = Client(gate).send(Away())
     assert reply.refusal == Refusal("https://sign-in.example.com/authorize", 302)
+
+
+def test_client_transport_reuses_its_opener_across_requests(gate: str, monkeypatch: pytest.MonkeyPatch):
+    import urllib.request
+
+    built = 0
+    real = urllib.request.build_opener
+
+    def counting(*handlers: Any) -> urllib.request.OpenerDirector:
+        nonlocal built
+        built += 1
+        return real(*handlers)
+
+    monkeypatch.setattr(urllib.request, "build_opener", counting)
+    client = Client(gate)
+    client.send(Home())
+    client.send(Away())
+    client.send(Home())
+    assert built <= 1
