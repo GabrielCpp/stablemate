@@ -164,3 +164,22 @@ def test_flag_codec_round_trips_every_param_type():
     catalog.add_param_arguments(parser, entry.params)
     parsed = catalog.extract_param_values(parser.parse_args(encoded), entry.params)
     assert parsed == values
+
+
+def test_engine_worktree_false_omits_worktree_from_catalog_and_rejects_it():
+    class _SelfManaged(Workflow):
+        ENGINE_WORKTREE = False
+        story: str = ""
+
+        def start(self):
+            return Done(None)
+
+    registry = Registry("self-managed").entry_point(_SelfManaged)
+    entry = catalog.entry_for(registry, "workhorse-self-managed")
+    names = [param.name for param in entry.params]
+    assert "worktree" not in names
+    assert names == ["story", "workspace", "cli", "profile"]
+
+    with pytest.raises(catalog.ParamValidationError) as refused:
+        catalog.validate_params(entry.params, {"story": "S1", "worktree": True})
+    assert refused.value.unknown == ["worktree"]

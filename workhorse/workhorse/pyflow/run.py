@@ -261,15 +261,10 @@ def _resume_worktree(invocation: RunInvocation, writer: ArtifactWriter, params: 
 
 def run_pyflow(invocation: RunInvocation) -> int:
     """Run one flow of the invoked registry and return the process exit code."""
-    registry = invocation.registry
-    runs_dir = invocation.runs_dir
-    flow = invocation.flow
-    run_id = invocation.run_id
-    resume_run_dir = invocation.resume_run_dir
-    no_cache = invocation.no_cache
-    dry_run = invocation.dry_run
-    params = dict(invocation.params)
-    config = invocation.config
+    registry, runs_dir, flow = invocation.registry, invocation.runs_dir, invocation.flow
+    run_id, resume_run_dir = invocation.run_id, invocation.resume_run_dir
+    no_cache, dry_run = invocation.no_cache, invocation.dry_run
+    params, config = dict(invocation.params), invocation.config
     name = registry.name or "workflow"
     workspace = Path(config.workspace or os.getcwd()).resolve()
     unresolved_refs = missing_references(registry.directory(), turn_catalog(workspace))
@@ -298,26 +293,6 @@ def run_pyflow(invocation: RunInvocation) -> int:
         name, runs_dir, resume_run_dir, run_id=run_id, params=params, no_cache=no_cache
     )
 
-    if resume is None:
-        if invocation.worktree:
-            code = _dispatch_worktree(
-                invocation=invocation, writer=writer, params=params, name=name, dry_run=dry_run,
-            )
-            if code is not None:
-                return code
-    else:
-        _resume_worktree(invocation, writer, params)
-
-    recorded = effective_profile(config.profile, config.backend.name)
-    if recorded:
-        writer.record_profile(recorded, resolved_profile(recorded))
-
-    transcript.bind(
-        writer.run_dir,
-        enabled=config.capture_transcripts,
-        max_bytes=config.transcript_max_bytes,
-    )
-
     workflow_cls = registry.class_named(resume.flow if resume else None)
     if workflow_cls is None:
         workflow_cls = registry.flow(flow)
@@ -328,6 +303,26 @@ def run_pyflow(invocation: RunInvocation) -> int:
             "was, or start a new run (--run-id).",
         )
         return 1
+
+    if resume is not None:
+        _resume_worktree(invocation, writer, params)
+    elif invocation.worktree:
+        if not workflow_cls.ENGINE_WORKTREE:
+            print(f"[workhorse] ERROR: {workflow_cls.__name__} manages its own worktrees and refuses --worktree. Run without --worktree.")
+            return 1
+        code = _dispatch_worktree(invocation=invocation, writer=writer, params=params, name=name, dry_run=dry_run)
+        if code is not None:
+            return code
+
+    recorded = effective_profile(config.profile, config.backend.name)
+    if recorded:
+        writer.record_profile(recorded, resolved_profile(recorded))
+
+    transcript.bind(
+        writer.run_dir,
+        enabled=config.capture_transcripts,
+        max_bytes=config.transcript_max_bytes,
+    )
 
     if resume:
         inputs, retired = _drop_retired_inputs(workflow_cls, resume.inputs)

@@ -116,15 +116,20 @@ def flow_params(flow: type[Workflow]) -> list[CatalogParam]:
     ]
 
 
-def run_params() -> list[CatalogParam]:
+def run_params(*, include_worktree: bool = True) -> list[CatalogParam]:
     """Shared workhorse run options exposed on every workflow's dispatch catalog."""
     harnesses = [harness.name for harness in workhorse_harnesses()]
-    return [
-        CatalogParam(name="worktree", type="boolean", required=False, default=True),
-        CatalogParam(name="workspace", type="string", required=False, default=""),
-        CatalogParam(name="cli", type="select", required=False, default=None, choices=harnesses),
-        CatalogParam(name="profile", type="string", required=False, default=""),
-    ]
+    params: list[CatalogParam] = []
+    if include_worktree:
+        params.append(CatalogParam(name="worktree", type="boolean", required=False, default=True))
+    params.extend(
+        [
+            CatalogParam(name="workspace", type="string", required=False, default=""),
+            CatalogParam(name="cli", type="select", required=False, default=None, choices=harnesses),
+            CatalogParam(name="profile", type="string", required=False, default=""),
+        ]
+    )
+    return params
 
 
 def entry_for(registry: Registry, command: str) -> CatalogEntry:
@@ -133,7 +138,7 @@ def entry_for(registry: Registry, command: str) -> CatalogEntry:
     flow = registry.flow(registry.queue_flow_name)
     params = flow_params(flow)
     declared = {param.name for param in params}
-    for extra in run_params():
+    for extra in run_params(include_worktree=getattr(flow, "ENGINE_WORKTREE", True)):
         if extra.name not in declared:
             params.append(extra)
     return CatalogEntry(workflow=registry.name, command=command, flow=flow_name, params=params)

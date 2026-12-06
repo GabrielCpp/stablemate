@@ -110,6 +110,7 @@ class Workflow(BaseModel, WorkflowAgentCli):
     max_transitions: ClassVar[int] = 0
     REFUEL_ON: ClassVar[frozenset[str]] = frozenset()
     PROTECT_WORKTREE: ClassVar[bool] = False
+    ENGINE_WORKTREE: ClassVar[bool] = True
 
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -150,6 +151,10 @@ class Workflow(BaseModel, WorkflowAgentCli):
     def setup(self) -> Any:
         """Run once, before the first state, and only once per run."""
         return None
+
+    def active_repo_dir(self) -> str:
+        """The checkout directory injected as `repo_dir` and used as default agent `cwd`."""
+        return self.repo_dir
 
     def labels(self) -> dict[str, str]:
         """The workflow's own telemetry dimensions, e.g."""
@@ -222,8 +227,9 @@ class Workflow(BaseModel, WorkflowAgentCli):
             if type(self).PROTECT_WORKTREE and not engine.worktree_dispatched
             else nullcontext()
         )
-        if self.repo_dir and options.get("cwd") is None:
-            options["cwd"] = self.repo_dir
+        cwd = self.active_repo_dir()
+        if cwd and options.get("cwd") is None:
+            options["cwd"] = cwd
         with guard:
             return engine.agent(prompt, returns=returns, args=args or {}, **options)
 
@@ -367,7 +373,7 @@ class Workflow(BaseModel, WorkflowAgentCli):
             param = params.get(name)
             if param is None or param.kind not in _NAMEABLE:
                 continue
-            value = getattr(self, name, None)
+            value = self.active_repo_dir() if name == "repo_dir" else getattr(self, name, None)
             if value not in (None, ""):
                 filled[name] = value
         return filled
