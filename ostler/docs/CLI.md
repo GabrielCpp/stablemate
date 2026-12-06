@@ -344,3 +344,51 @@ run starts, else the `env up` process itself. Every bring-up, of `shared` too, t
 other copy on the machine whose holder no longer runs, and names each one it reclaimed. The
 `shared` copy is never reclaimed. `down NAME` removes the copy a run leased by its run id, for a
 run that was killed.
+
+## Service books
+
+`ostler book` verifies, explores, plays and links service books under `services/<repo>/<name>/`
+(or `services/<name>/` with `book.home: repo`). Shared third-party vendor books live under
+`services/third_party/<vendor>/` with `Documentation(sites=(...))` and no `app`, so cross-book
+checks and impact queries run offline.
+
+```bash
+ostler book check    MODULE [--app DIR]
+ostler book run      MODULE [--no-stack] [--only A,B] [--partial --journey TITLE] [--fresh-data] [--out DIR]
+ostler book affected MODULE --app DIR [--since REV | --story ID] [--out DIR]
+ostler book explain  MODULE NAME
+ostler book system   MODULE [--json]
+ostler book system   MODULE --check
+ostler book system   MODULE --impact [ELEMENT ...] [--json]
+ostler book system   MODULE --audit [--app DIR] [--json]
+```
+
+### Cross-book graph and QA impact
+
+- `ostler book system MODULE` loads the product's books and every referenced third-party or
+  cross-repo book (`book=`), resolving HTTP, gRPC (`RpcCall`), CLI (`Invoke`), mobile (`listens`),
+  feature-flag (`Flag.book`), event, `Foreign`, `Passes`/`Reaches`, `Asked` and platform edges.
+  `--json` keeps `routers`, `runtimes`, `resources`, `links` and `open`, and adds `edges`, `books`
+  and `disconnected`.
+- `ostler book system MODULE --check` exits 0 (`system check: ok`) only when every declared link
+  resolves with a matching kind, every third-party book declares `Documentation`, every screen
+  declares `sends` or `sends_none`, no ask stays unrouted, and every non-standalone product book
+  connects to the product graph. `ostler book check MODULE` enforces the same rules for `MODULE`.
+- `ostler book system MODULE --impact [ELEMENT ...]` walks the graph cycle-safely in both
+  directions and prints upstream impacted books (`elements`, `only`, `journeys`, shortest paths,
+  runnable `ostler book run` commands) and downstream dependencies. When `MODULE` is a third-party
+  book under `services.third_party.`, it reverse-discovers calling product books with no `--app`.
+- `ostler book affected MODULE --app DIR` propagates changed elements through the same graph and
+  records upstream consumer books under `dependent_books` in `<service>-affected.json`.
+
+### Backfilling existing books
+
+1. Open a book branch (`ostler book branch`) and run `ostler book system MODULE --audit --app DIR`.
+2. Create any missing vendor books under `services/third_party/<vendor>/` (or `services/<repo>/<vendor>/`)
+   with `Documentation(sites=(...))` and only the operations your code calls.
+3. Add `sends = (request(...),)` or `sends_none = "<reason>"` on every screen and wire `calls`,
+   `listens`, or `Router` until no open asks remain.
+4. Register `HttpService`, `CliService`, and `Flag` (`from ostler.book.dependencies import Flag`) in
+   `Service.dependencies` and declare `Request`, `RpcCall`, `Invoke` in `calls` and flags in `reads`.
+5. Set `standalone = "<reason>"` on retired or isolated books, then verify
+   `ostler book system MODULE --check` prints `system check: ok` (exit 0).

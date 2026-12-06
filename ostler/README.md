@@ -334,7 +334,11 @@ ostler book stale   services.api --app ../api   # what changed in the app since 
 # --story <id>: only the story's commits
 ostler book verified services.api --app ../api  # record the app's head once stale is worked
 ostler book verified services.api --app ../api --story ACME-1   # refuse only for the story's commits; leave the stamp while other commits are open
-ostler book affected services.api --app ../api --since HEAD~3   # the calls and journeys the changed code calls for
+ostler book affected services.api --app ../api --since HEAD~3   # the calls, journeys and dependent_books the changed code calls for
+ostler book system  services.api [--json]             # the cross-book graph: HTTP, gRPC, CLI, mobile, flags, events, routers, runtimes and resources
+ostler book system  services.api --check              # gate cross-book link integrity, screen sends, and product connectivity (`system check: ok` or exit 1)
+ostler book system  services.api --impact CreateOrder # cycle-safe upstream QA surface (`--only`, journeys, paths, `ostler book run` commands) and downstream deps
+ostler book system  services.api --audit --app ../api # ordered backfill checklist of missing third-party books, open asks, quiet screens, source calls and disconnected books
 ostler book move api web --repo acme                  # move flat books into services/acme/ of the artifacts folder and rewrite their module names
 ostler book branch                                    # open the book branch of the current code branch in the artifacts repository, print its root
 ostler book land                                      # land that book branch on the artifacts base by rebase, then remove its worktree and branch; prints the views it leaves stale
@@ -353,6 +357,7 @@ decisions and notes included. The books in it:
   services/<repo>/<name>/        service book: what one service does
     decisions/                   why, tied to an element of that service
   services/<repo>/ops/           the repository's stack root
+  services/third_party/<vendor>/ shared third-party vendor book (Documentation, no app)
   products/<product>/            product book: one markdown page per rule
   teams/<team>/                  team book
   company/                       company book
