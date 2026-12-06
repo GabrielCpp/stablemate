@@ -94,3 +94,11 @@ def test_a_cover_that_slides_away_is_waited_out() -> None:
     with served(body) as browser:
         browser.press(Page.go)
         assert browser.page.evaluate("document.body.dataset.clicked") == "yes"
+
+
+def test_a_button_under_a_fixed_footer_is_scrolled_clear_and_pressed() -> None:
+    body = (f"<div style='height:690px'></div><button {CLICKED}>Go</button><div style='height:2000px'></div>"
+            "<div id='footer' style='position:fixed;bottom:0;left:0;width:100%;height:60px;background:white'>Save</div>")
+    with served(body) as browser:
+        browser.press(Page.go)
+        assert browser.page.evaluate("document.body.dataset.clicked") == "yes"

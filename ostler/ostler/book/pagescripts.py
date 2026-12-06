@@ -67,6 +67,7 @@ SETTLED_ON_SCREEN = """async el => {
     const end = performance.now() + 2000;
     let cause = check(el);
     while (cause !== null && performance.now() < end) {
+        if (cause.startsWith('covered by')) el.scrollIntoView({block: 'center', inline: 'center'});
         await new Promise(r => setTimeout(r, 50));
         cause = check(el);
     }
