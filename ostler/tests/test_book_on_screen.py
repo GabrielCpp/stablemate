@@ -8,11 +8,13 @@ from typing import Any, Iterator
 import pytest
 
 from ostler.book import Browser, BookError, Screen, T
-from ostler.book.screen import Button
+from ostler.book.screen import Button, Field, Text
 
 
 class Page(Screen):
     go = Button(None, T(en="Go", fr="Aller"))
+    tab = Text(None, "Discover")
+    person = Field(None, "Name")
 
 
 @contextmanager
@@ -56,4 +58,30 @@ def test_a_button_of_no_size_fails_and_says_so() -> None:
     body = f"<button {CLICKED} style='width:0;height:0;padding:0;border:0;overflow:hidden'>Go</button>"
     with served(body) as browser:
         with pytest.raises(BookError, match=r"Go.*zero size"):
+            browser.press(Page.go)
+
+
+def test_a_text_under_a_layer_of_its_own_control_is_pressed() -> None:
+    body = (f"<button role='tab' {CLICKED} style='position:relative;width:200px;height:48px'>"
+            "<span>Discover</span>"
+            "<span style='position:absolute;top:0;left:0;width:100%;height:100%'></span></button>")
+    with served(body) as browser:
+        browser.press(Page.tab)
+        assert browser.page.evaluate("document.body.dataset.clicked") == "yes"
+
+
+def test_a_field_under_its_own_floating_label_is_filled() -> None:
+    body = ("<div style='position:relative;width:300px;height:56px'>"
+            "<input id='name' style='width:100%;height:100%'>"
+            "<label for='name' style='position:absolute;top:0;left:0;width:100%;height:100%'>Name</label></div>")
+    with served(body) as browser:
+        browser.fill(Page.person, "Ava")
+        assert browser.page.evaluate("document.getElementById('name').value") == "Ava"
+
+
+def test_a_layer_inside_another_control_still_covers() -> None:
+    body = (f"<div style='position:relative;width:200px;height:48px'><button {CLICKED} style='width:100%;height:100%'>Go</button>"
+            "<button id='other' style='position:absolute;top:0;left:0;width:100%;height:100%'><span></span></button></div>")
+    with served(body) as browser:
+        with pytest.raises(BookError, match=r"Go.*covered by.*other"):
             browser.press(Page.go)

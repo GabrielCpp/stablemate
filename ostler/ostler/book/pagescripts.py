@@ -53,6 +53,10 @@ ON_SCREEN = """el => {
     const top = (root.elementFromPoint ? root : document).elementFromPoint(x, y);
     if (top && (top === el || el.contains(top))) return null;
     if (!top) return 'off screen';
+    const control = el.closest('a, button, summary, label, [role=button], [role=tab], [role=link], [role=menuitem], [role=option]');
+    if (control && control.contains(top)) return null;
+    const label = top.closest('label');
+    if (label && label.control === el) return null;
     const text = (top.innerText || '').trim().slice(0, 40);
     const named = top.tagName.toLowerCase() + (top.id ? '#' + top.id : '') + (text ? ' "' + text + '"' : '');
     return 'covered by ' + named;
