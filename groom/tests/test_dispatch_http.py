@@ -146,6 +146,48 @@ def test_enqueue_route_reports_invalid_typed_params(
         client.__exit__(None, None, None)
 
 
+def test_workflow_without_worktree_param_rejects_it_and_spawns_without_worktree_flag(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching()
+    cat.install(
+        monkeypatch,
+        cat.entry(
+            "coder",
+            cat.param("story", "string", default=""),
+            cat.param("workspace", "string", default=""),
+        ),
+    )
+    holder = FakeProc(pid=os.getpid())
+    seen: list[dict[str, object]] = []
+
+    def _capture(item_id: str, command: str, flow: str, launch_dir: str, params: dict[str, object]) -> FakeProc:
+        seen.append(dict(params))
+        return holder
+
+    monkeypatch.setattr(dispatch, "_launch", _capture)
+    _reset_fleet()
+    client = _client()
+    try:
+        refused = client.post(
+            "/api/dispatch/coder/items",
+            json={"params": {"story": "S1", "worktree": True}, "launch_dir": str(tmp_path)},
+        )
+        assert refused.status_code == 422
+        assert refused.json()["unknown"] == ["worktree"]
+
+        accepted = client.post(
+            "/api/dispatch/coder/items",
+            json={"params": {"story": "S1"}, "launch_dir": str(tmp_path)},
+        )
+        assert accepted.status_code == 201
+        wait_for(lambda: len(seen) == 1, "coder item to spawn")
+        assert seen == [{"story": "S1"}]
+    finally:
+        client.__exit__(None, None, None)
+        holder.done.set()
+
+
 def test_external_workflow_register_reload_remove_and_config_error_over_http(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
