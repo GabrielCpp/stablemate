@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import importlib
+import json
 import os
 import subprocess
 import sys
+import threading
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 from types import ModuleType
 
 FIXTURE = Path(__file__).parent / "fixtures" / "book_todo"
@@ -92,3 +96,57 @@ def edited(copy: Path, relative: str, before: str, after: str) -> None:
     text = file.read_text()
     assert before in text, before
     file.write_text(text.replace(before, after))
+
+
+@dataclass(frozen=True)
+class FullRun:
+    done: subprocess.CompletedProcess[str]
+    out: Path
+
+
+def shared_book_run(
+    basetemp: Path,
+    worker_id: str,
+    name: str,
+    execute: Callable[[Path], subprocess.CompletedProcess[str]],
+) -> FullRun:
+    shared = (basetemp if worker_id == "master" else basetemp.parent) / name
+    shared.mkdir(exist_ok=True)
+    record = shared / "done.json"
+    with (shared / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not record.exists():
+            done = execute(shared)
+            _ = record.write_text(
+                json.dumps({"returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr}),
+                encoding="utf-8",
+            )
+    held = json.loads(record.read_text(encoding="utf-8"))
+    return FullRun(subprocess.CompletedProcess([], held["returncode"], held["stdout"], held["stderr"]), shared / "out")
+
+
+def shared_api_run(basetemp: Path, worker_id: str) -> FullRun:
+    def execute(shared: Path) -> subprocess.CompletedProcess[str]:
+        server = module("app").TodoServer().start()
+        try:
+            return run_book(["run", "services.api", "--no-stack", "--out", str(shared / "out")], server.port)
+        finally:
+            server.stop()
+
+    return shared_book_run(basetemp, worker_id, "api-book-full-run", execute)
+
+
+def shared_web_run(basetemp: Path, worker_id: str) -> FullRun:
+    def execute(shared: Path) -> subprocess.CompletedProcess[str]:
+        app, web = module("app"), module("web.serve")
+        api = app.TodoServer().start()
+        page = web.WebServer(api.url)
+        threading.Thread(target=page.serve_forever, daemon=True).start()
+        try:
+            return run_book(["run", "services.web", "--no-stack", "--out", str(shared / "out")], api.port, web=page.port)
+        finally:
+            api.stop()
+            page._server.shutdown()
+            page._server.server_close()
+
+    return shared_book_run(basetemp, worker_id, "web-book-full-run", execute)

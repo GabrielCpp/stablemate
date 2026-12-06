@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import shutil
 import subprocess
 import sys
-import threading
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Iterator
 
 import pytest
+
+from book_todo import FullRun, shared_api_run, shared_web_run
 
 from ostler import index, registry
 from ostler._vendor.stablemate_core import books
@@ -347,62 +346,11 @@ def own_book(monkeypatch) -> None:
         monkeypatch.delitem(sys.modules, name)
 
 
-@dataclass(frozen=True)
-class FullRun:
-    done: subprocess.CompletedProcess[str]
-    out: Path
-
-
-def _shared_book_run(
-    tmp_path_factory: pytest.TempPathFactory,
-    worker_id: str,
-    name: str,
-    execute: Callable[[Path], subprocess.CompletedProcess[str]],
-) -> FullRun:
-    base = tmp_path_factory.getbasetemp()
-    shared = (base if worker_id == "master" else base.parent) / name
-    shared.mkdir(exist_ok=True)
-    record = shared / "done.json"
-    with (shared / "lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if not record.exists():
-            done = execute(shared)
-            _ = record.write_text(
-                json.dumps({"returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr}),
-                encoding="utf-8",
-            )
-    held = json.loads(record.read_text(encoding="utf-8"))
-    return FullRun(subprocess.CompletedProcess([], held["returncode"], held["stdout"], held["stderr"]), shared / "out")
-
-
 @pytest.fixture(scope="session")
 def api_full_run(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> FullRun:
-    from book_todo import module, run_book
-
-    def execute(shared: Path) -> subprocess.CompletedProcess[str]:
-        server = module("app").TodoServer().start()
-        try:
-            return run_book(["run", "services.api", "--no-stack", "--out", str(shared / "out")], server.port)
-        finally:
-            server.stop()
-
-    return _shared_book_run(tmp_path_factory, worker_id, "api-book-full-run", execute)
+    return shared_api_run(tmp_path_factory.getbasetemp(), worker_id)
 
 
 @pytest.fixture(scope="session")
 def full_run(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> FullRun:
-    from book_todo import module, run_book
-
-    def execute(shared: Path) -> subprocess.CompletedProcess[str]:
-        app, web = module("app"), module("web.serve")
-        api = app.TodoServer().start()
-        page = web.WebServer(api.url)
-        threading.Thread(target=page.serve_forever, daemon=True).start()
-        try:
-            return run_book(["run", "services.web", "--no-stack", "--out", str(shared / "out")], api.port, web=page.port)
-        finally:
-            api.stop()
-            page._server.shutdown()
-            page._server.server_close()
-
-    return _shared_book_run(tmp_path_factory, worker_id, "web-book-full-run", execute)
+    return shared_web_run(tmp_path_factory.getbasetemp(), worker_id)
