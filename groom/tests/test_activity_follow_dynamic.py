@@ -13,7 +13,6 @@ from pathlib import Path
 from _page_settle import flush
 from test_a11y_dynamic import (
     _UNAVAILABLE,
-    AXE,
     _live,
     _scan,
     teardown_module,  # noqa: F401
@@ -60,7 +59,6 @@ def _open_watched(live, height: int = 640):
     page.add_init_script(WATCH_SOCKETS)
     page.goto(live.url(), wait_until="load")
     page.wait_for_selector("#runs-list .row", timeout=30000)
-    page.add_script_tag(path=str(AXE))
     return page
 
 

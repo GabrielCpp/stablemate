@@ -198,13 +198,11 @@ class _Live:
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         self._previous_db = os.environ.get("GROOM_DB")
-        os.environ["GROOM_DB"] = str(base / "groom.db")
-
-        from groom import app as app_module
-        from groom import store
-
+        self.db_path = base / "groom.db"
+        os.environ["GROOM_DB"] = str(self.db_path)
+        from groom import app as app_module, store
         store.reset()
-        workspace = _workspace(base / "ws")
+        self.workspace = _workspace(base / "ws")
 
         async def _no_archive() -> None:
             return None
@@ -219,7 +217,7 @@ class _Live:
         self._archive_patch.start()
         self._summaries_patch = patch.object(app_module, "_spawn_summaries", _no_archive)
         self._summaries_patch.start()
-        _seed(workspace)
+        _seed(self.workspace)
         self._beating = threading.Event()
         threading.Thread(target=self._beat, daemon=True).start()
 
@@ -257,6 +255,14 @@ class _Live:
                 time.sleep(0.05)
         raise RuntimeError("groom did not bind its port")
 
+    def ensure_ready(self) -> None:
+        from groom import state, store
+        if os.environ.get("GROOM_DB") != str(self.db_path):
+            os.environ["GROOM_DB"] = str(self.db_path)
+            store.reset()
+        if "run-blocked" not in state.RUNS or "acme12345678" not in state.WORKFLOWS:
+            _seed(self.workspace)
+
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port}/"
 
@@ -289,37 +295,37 @@ def _live() -> _Live | None:
     """The shared dashboard, or None with a printed reason when this machine can't run it."""
     global _LIVE, _UNAVAILABLE
     if _LIVE is not None:
+        _LIVE.ensure_ready()
         return _LIVE
-    if _UNAVAILABLE:
-        print(f"SKIP  {_UNAVAILABLE}", file=sys.stderr)
-        return None
-    if not AXE.exists():
-        _UNAVAILABLE = f"axe-core not vendored at {AXE}"
-    else:
-        try:
-            _LIVE = _Live()
-        except Exception as exc:  # noqa: BLE001 - any boot failure is a skip
-            _UNAVAILABLE = f"cannot boot a live dashboard: {type(exc).__name__}: {exc}"
+    if not _UNAVAILABLE:
+        if not AXE.exists():
+            _UNAVAILABLE = f"axe-core not vendored at {AXE}"
+        else:
+            try:
+                _LIVE = _Live()
+            except Exception as exc:  # noqa: BLE001 - any boot failure is a skip
+                _UNAVAILABLE = f"cannot boot a live dashboard: {type(exc).__name__}: {exc}"
     if _LIVE is None:
         print(f"SKIP  {_UNAVAILABLE}", file=sys.stderr)
-        return None
     return _LIVE
 
 
-def teardown_module(module=None) -> None:
-    """Stop the dashboard while the interpreter is still healthy."""
+def close_live() -> None:
     global _LIVE
     if _LIVE is not None:
         _LIVE.close()
         _LIVE = None
 
 
+def teardown_module(module=None) -> None:
+    if module is None:
+        close_live()
+
+
 def _open(live: _Live):
-    """A page on the booted dashboard, with axe injected and the fleet rendered."""
     page = live.browser.new_page(viewport={"width": 1400, "height": 900})
     page.goto(live.url(), wait_until="load")
     page.wait_for_selector("#runs-list .row", timeout=30000)
-    page.add_script_tag(path=str(AXE))
     return page
 
 
@@ -350,6 +356,8 @@ def _export(live, request) -> None:
 
 
 def _scan(page) -> list[dict]:
+    if page.evaluate("typeof window.axe === 'undefined'"):
+        page.add_script_tag(path=str(AXE))
     return page.evaluate(_VIOLATIONS)
 
 

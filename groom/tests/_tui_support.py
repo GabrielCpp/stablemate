@@ -196,4 +196,4 @@ async def reached(link: FakeLink, app: Any, message: str = "sentinel") -> None:
 
 async def until(predicate: Callable[[], Any]) -> None:
     while not predicate():
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(0.002)

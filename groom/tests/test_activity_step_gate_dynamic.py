@@ -7,6 +7,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
+
 from test_a11y_dynamic import (
     _UNAVAILABLE,
     _live,
@@ -108,72 +110,69 @@ def _with(tmp_path: Path, run: str, key: str, check, **given) -> None:
             page.close()
 
 
-def test_a_failed_step_opens_a_pane_naming_the_step_work_item_pass_duration_and_error_class(tmp_path):
+@pytest.fixture(scope="module")
+def failed_step_pane(tmp_path_factory: pytest.TempPathFactory):
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    with _stepped("step-e1-shared", tmp_path_factory.mktemp("step-e1")) as name:
+        page = _open(live)
+        try:
+            yield _reading(page, name, "failed:e1")
+        finally:
+            page.close()
+
+
+def test_a_failed_step_opens_a_pane_naming_the_step_work_item_pass_duration_and_error_class(failed_step_pane):
     from playwright.sync_api import expect
 
-    def check(page, pane):
-        head = pane.locator(".rd-head")
-        expect(head).to_contain_text("ensure_stack")
-        expect(head).to_contain_text("sign-in")
-        expect(head).to_contain_text("failed")
-        expect(head).to_contain_text("qa · 1st pass · step")
-        expect(head).to_contain_text("4s")
-        expect(head).to_contain_text("error StackStartFailed")
-
-    _with(tmp_path, "step-head", "failed:e1", check)
+    head = failed_step_pane.locator(".rd-head")
+    expect(head).to_contain_text("ensure_stack")
+    expect(head).to_contain_text("sign-in")
+    expect(head).to_contain_text("failed")
+    expect(head).to_contain_text("qa · 1st pass · step")
+    expect(head).to_contain_text("4s")
+    expect(head).to_contain_text("error StackStartFailed")
 
 
-def test_the_full_error_text_is_shown_and_marked_as_an_error_in_words(tmp_path):
+def test_the_full_error_text_is_shown_and_marked_as_an_error_in_words(failed_step_pane):
     from playwright.sync_api import expect
 
-    def check(page, pane):
-        expect(pane.locator(".err-role")).to_have_text(re.compile(r"Error"))
-        box = pane.locator(".err-box")
-        assert box.inner_text() == ERROR_TEXT
-        assert box.get_attribute("aria-label") == "Error"
-
-    _with(tmp_path, "step-error", "failed:e1", check)
+    expect(failed_step_pane.locator(".err-role")).to_have_text(re.compile(r"Error"))
+    box = failed_step_pane.locator(".err-box")
+    assert box.inner_text() == ERROR_TEXT
+    assert box.get_attribute("aria-label") == "Error"
 
 
-def test_the_logs_of_the_step_show_time_level_node_and_message(tmp_path):
+def test_the_logs_of_the_step_show_time_level_node_and_message(failed_step_pane):
     from playwright.sync_api import expect
 
-    def check(page, pane):
-        lines = pane.locator(".log-line")
-        expect(lines).to_have_count(3)
-        expect(pane.locator(".sec-h")).to_contain_text("Logs from this step")
-        first = lines.nth(0)
-        assert re.fullmatch(r"\d\d:\d\d:\d\d", first.locator(".lt-ts").inner_text())
-        assert first.locator(".lt-lvl").inner_text() == "INFO"
-        assert first.locator(".lt-node").inner_text() == "ensure_stack"
-        assert first.locator(".lt-body").inner_text() == "starting stack api-service"
-
-    _with(tmp_path, "step-logs", "failed:e1", check)
+    lines = failed_step_pane.locator(".log-line")
+    expect(lines).to_have_count(3)
+    expect(failed_step_pane.locator(".sec-h")).to_contain_text("Logs from this step")
+    first = lines.nth(0)
+    assert re.fullmatch(r"\d\d:\d\d:\d\d", first.locator(".lt-ts").inner_text())
+    assert first.locator(".lt-lvl").inner_text() == "INFO"
+    assert first.locator(".lt-node").inner_text() == "ensure_stack"
+    assert first.locator(".lt-body").inner_text() == "starting stack api-service"
 
 
-def test_the_logs_of_the_step_sit_in_a_bordered_monospace_block(tmp_path):
-    def check(page, pane):
-        block = pane.locator(".log-trail")
-        style = block.evaluate("(el) => { const css = getComputedStyle(el); return [css.borderTopWidth, css.fontFamily, css.overflowY] }")
-        assert style[0] != "0px"
-        assert "mono" in style[1].lower() or "menlo" in style[1].lower() or "consolas" in style[1].lower()
-        assert style[2] == "auto"
-
-    _with(tmp_path, "step-logs-box", "failed:e1", check)
+def test_the_logs_of_the_step_sit_in_a_bordered_monospace_block(failed_step_pane):
+    block = failed_step_pane.locator(".log-trail")
+    style = block.evaluate("(el) => { const css = getComputedStyle(el); return [css.borderTopWidth, css.fontFamily, css.overflowY] }")
+    assert style[0] != "0px"
+    assert "mono" in style[1].lower() or "menlo" in style[1].lower() or "consolas" in style[1].lower()
+    assert style[2] == "auto"
 
 
-def test_an_error_log_line_differs_from_the_others_by_more_than_its_color(tmp_path):
+def test_an_error_log_line_differs_from_the_others_by_more_than_its_color(failed_step_pane):
     from playwright.sync_api import expect
 
-    def check(page, pane):
-        expect(pane.locator(".log-line")).to_have_count(3)
-        weights = pane.locator(".log-line .lt-lvl").evaluate_all("(els) => els.map((el) => [el.innerText, getComputedStyle(el).fontWeight, el.parentElement.className])")
-        info, error = weights[0], weights[2]
-        assert (info[0], error[0]) == ("INFO", "ERROR")
-        assert "bad" in error[2] and "bad" not in info[2]
-        assert int(error[1]) > int(info[1])
-
-    _with(tmp_path, "step-bad-line", "failed:e1", check)
+    expect(failed_step_pane.locator(".log-line")).to_have_count(3)
+    weights = failed_step_pane.locator(".log-line .lt-lvl").evaluate_all("(els) => els.map((el) => [el.innerText, getComputedStyle(el).fontWeight, el.parentElement.className])")
+    info, error = weights[0], weights[2]
+    assert (info[0], error[0]) == ("INFO", "ERROR")
+    assert "bad" in error[2] and "bad" not in info[2]
+    assert int(error[1]) > int(info[1])
 
 
 def test_a_step_with_no_logs_says_it_recorded_none(tmp_path):

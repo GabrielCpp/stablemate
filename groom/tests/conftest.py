@@ -72,20 +72,46 @@ def _no_real_spawn() -> Iterator[None]:
         yield
 
 
+def _live_is_running() -> bool:
+    import sys
+
+    module = sys.modules.get("test_a11y_dynamic")
+    return module is not None and getattr(module, "_LIVE", None) is not None
+
+
 def _reset_module_state() -> None:
     from groom import app, live, norms, state
 
     state.RUNS.clear()
     state.EVENTS.clear()
     state.HISTORIES.clear()
-    state.HISTORY_LOCK = asyncio.Lock()
     state._gate_locks.clear()
     norms.reset()
     app._TAILS.clear()
     app._TAIL_RUNS.clear()
     app._FIGURES_RUNNING.clear()
     app._FIGURES_DIRTY.clear()
-    live.reset()
+    if _live_is_running():
+        kept_loop = live._loop
+        live.reset()
+        live._loop = kept_loop
+    else:
+        state.HISTORY_LOCK = asyncio.Lock()
+        live.reset()
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    items.sort(key=lambda item: item.path.name.endswith("_dynamic.py"))
+
+
+@pytest.fixture(autouse=True)
+def _close_playwright_before_non_dynamic(request: pytest.FixtureRequest) -> None:
+    if not request.path.name.endswith("_dynamic.py"):
+        import sys
+
+        module = sys.modules.get("test_a11y_dynamic")
+        if module is not None and hasattr(module, "close_live"):
+            module.close_live()
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -93,3 +119,13 @@ def _module_state_does_not_outlive_the_module() -> Iterator[None]:
     _reset_module_state()
     yield
     _reset_module_state()
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _live_dashboard_closes_with_session() -> Iterator[None]:
+    import sys
+
+    yield
+    module = sys.modules.get("test_a11y_dynamic")
+    if module is not None and hasattr(module, "close_live"):
+        module.close_live()
