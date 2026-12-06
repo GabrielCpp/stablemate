@@ -152,7 +152,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "ostler/ostler/book/affected.py" = 411
 "ostler/ostler/book/browser.py" = 560
 "ostler/ostler/book/check.py" = 940
-"ostler/ostler/book/cli.py" = 1205
+"ostler/ostler/book/cli.py" = 1218
 "ostler/ostler/book/command.py" = 426
 "ostler/ostler/book/domain.py" = 599
 "ostler/ostler/book/exploration.py" = 461

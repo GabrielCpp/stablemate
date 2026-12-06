@@ -36,6 +36,7 @@ class Decision:
     path: str
     line: int
     inputs: tuple[str, ...]
+    end: int = 0
 
 
 class Reader:
@@ -204,7 +205,7 @@ def found_in(units: dict[str, Unit], reader: Reader, sources: dict[str, bytes]) 
         for source, row in pieces:
             inputs = tuple(sorted(reader.roots(source, path)))
             if inputs:
-                out.add(Decision(path, row + 1, inputs))
+                out.add(Decision(path, row + 1, inputs, row + 1 + source.count("\n")))
     return sorted(out, key=lambda d: (d.path, d.line, d.inputs))
 
 

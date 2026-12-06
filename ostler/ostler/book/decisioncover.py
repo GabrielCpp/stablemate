@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from ostler.book.cast import SOLE
-from ostler.book.decisionpass import decisions
+from ostler.book.decisionpass import Decision, decisions
 from ostler.book.sources import file_of, traced_in
 
 PLAIN = (str, int, float, bool, bytes, type(None))
@@ -154,18 +154,23 @@ def sent(screen: Any) -> tuple[tuple[str, str], ...] | None:
     return tuple(pairs) if pairs and all(m and p for m, p in pairs) else None
 
 
-def gaps(service: Any, app_root: str) -> list[Gap]:
-    """The inputs each screen's source decides on that none of its traced conditions read."""
+def screen_decisions(service: Any, app_root: str) -> Iterator[tuple[Any, list[Decision]]]:
+    """Each screen of the book that names files of the app, with the decisions its source takes."""
     app = service.app
     member = Path(app_root).name
-    models = scene_models(service)
-    found: list[Gap] = []
     for screen in getattr(service, "screens", ()):
         files = [file_of(t) for p in screen.source if (t := traced_in(p, member)) is not None]
-        if not files:
-            continue
+        if files:
+            yield screen, decisions(app_root, files, tuple(getattr(app, "flag_readers", ())), sent(screen), tuple(app.ignore))
+
+
+def gaps(service: Any, app_root: str) -> list[Gap]:
+    """The inputs each screen's source decides on that none of its traced conditions read."""
+    models = scene_models(service)
+    found: list[Gap] = []
+    for screen, taken in screen_decisions(service, app_root):
         reads = screen_reads(screen, models)
-        for decision in decisions(app_root, files, tuple(getattr(app, "flag_readers", ())), sent(screen), tuple(app.ignore)):
+        for decision in taken:
             found += [Gap(screen.__name__, one, decision.path, decision.line) for one in decision.inputs if not reads.covers(one)]
     return sorted(set(found), key=lambda g: (g.screen, g.path, g.line, g.input))
 

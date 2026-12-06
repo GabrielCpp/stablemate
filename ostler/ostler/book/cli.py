@@ -27,6 +27,7 @@ from ostler.book.affected import cmd_affected as affected
 from ostler.book.home import cmd_branch, cmd_land
 from ostler.book.move import cmd_move
 from ostler.book.backstage import CannotArrange
+from ostler.book.cellselect import cells_to_play, cmd_cells, wanted_scenes
 from ostler.book.cells import Played, play, refused_by_state
 from ostler.book.change import story_window
 from ostler.book.check import broken, cmd_check
@@ -115,6 +116,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     run.add_argument("--journey", action="append")
     run.add_argument("--out", default=None, help=OUT_HELP)
     run.add_argument("--no-stack", action="store_true")
+    run.add_argument("--cells", metavar="FILE", help="play only the scenes of the cells a `cells` listing names, and no journey or input class")
     run.add_argument("--fresh-data", action="store_true", help="reload the application's data through the book's stack `fresh` command before any call is played")
     run.add_argument("--order", choices=("declared", "reversed", "shuffled"), default="declared",
                      help="the order the journeys are taken in on the one long-lived account")
@@ -183,6 +185,12 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     what.add_argument("--since", help="judge against this commit instead of the verified one")
     what.add_argument("--story", help="read only the commits whose trailer is 'Story: <id>', with the uncommitted work")
     what.add_argument("--out", default=None, help=OUT_HELP)
+    picked = sub.add_parser("cells", help="list the input combinations of the decisions a change touched and the scenes that reach each")
+    picked.add_argument("service")
+    picked.add_argument("--app", required=True, help="the app's root")
+    picked.add_argument("--since", help="the commit to judge the change against; required without --story")
+    picked.add_argument("--story", help="read only the commits whose trailer is 'Story: <id>', with the uncommitted work")
+    picked.add_argument("--cap-cells", type=int, default=32, help="the most combinations to take of one decision before pairing its values instead")
     opened = sub.add_parser("branch", help="open the book branch of the current code branch in the artifacts repository and print the book root")
     opened.add_argument("--branch", help="the branch to open; omitted, the code repository's current branch")
     landed = sub.add_parser("land", help="land the book branch of the current code branch on the artifacts base, then remove its worktree and branch")
@@ -235,6 +243,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--unexplained cannot be combined with --story or --element")
     if args.command in ("run", "explore") and args.only and not any(n.strip() for item in args.only for n in item.split(",")):
         parser.error("--only is empty: name the calls to play, or leave --only out to play the whole book")
+    if args.command == "cells" and not args.since and not args.story:
+        parser.error("cells needs --since or --story to name the change")
+    if args.command == "run" and args.cells and (args.journey or args.only):
+        parser.error("--cells plays the cells of a file: leave --journey and --only out")
     if args.command == "run" and args.skip_journey and not args.only:
         parser.error("--skip-journey narrows what --only selects: name the calls with --only")
     if args.command == "move":
@@ -517,7 +529,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     results: list[JourneyResult] = []
     skipped = frozenset(args.skip_journey)
     journeys = [j for j in service.journeys
-                if (not args.journey or j.title() in args.journey) and j.title() not in skipped
+                if not args.cells and (not args.journey or j.title() in args.journey) and j.title() not in skipped
                 and (not names or touches(service, j, names))]
     if names:
         print(f"only what calls {', '.join(sorted(names))}: {len(journeys)} of {len(service.journeys)} journeys")
@@ -573,15 +585,16 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             print(f"journeys took {journeys_took:.0f}s; playing the cells")
             began = time.time()
             lap = progress.phase("cells")
+            chosen_scenes = cells_to_play(wanted_scenes(args.cells)) if args.cells else None
             played = play(service.matrices, surface, lambda: fresh(service, surface, resets),
-                          keep=lambda axes, scene, name: not names or aims(service, axes, scene, name, names))
+                          keep=chosen_scenes or (lambda axes, scene, name: not names or aims(service, axes, scene, name, names)))
             progress.done("cells", lap)
             cells_took = time.time() - began
         else:
             cells_took = 0.0
         tried = Tried()
         inputs_took = 0.0
-        if not args.journey and (service.endpoints or service.interactions):
+        if not args.journey and not args.cells and (service.endpoints or service.interactions):
             print("playing the input classes")
             began = time.time()
             lap = progress.phase("input classes")
@@ -589,7 +602,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             tried = play_inputs(service, surface, lambda: fresh(service, surface, resets), only=names, today=_today(surface))
             progress.done("input classes", lap)
             inputs_took = time.time() - began
-        platform = play_platform(service, surface, args.environment, names, bool(args.journey), progress)
+        platform = play_platform(service, surface, args.environment, names, bool(args.journey) or bool(args.cells), progress)
         settled = settle_register(service, args, tried)
         day = _today(surface)
         lap = progress.phase("witness")
@@ -607,7 +620,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         stopped(surface, stack, args)
     skips = [r.skipped for r in results if r.skipped] + [c.skipped for c in played.cells if c.skipped] \
         + [s.skipped for s in tried.sent if s.skipped] + [t.skipped for t in tried.twins if t.skipped]
-    partial = args.partial or bool(skips) or bool(names)
+    partial = args.partial or bool(skips) or bool(names) or bool(args.cells)
     found = declared(service, args.service)
     report(service, results, args.out, order, found, not partial, played, tried, kept, getattr(args, "data_line", ""))
     for line in video_lines(results, played):
@@ -1176,7 +1189,7 @@ def cmd_verified(service: Service[Any], args: argparse.Namespace) -> int:
     return 0
 
 
-COMMANDS = {"stale": cmd_stale, "affected": cmd_affected, "missing": cmd_missing, "decisions": cmd_decisions, "verified": cmd_verified, "check": cmd_check, "explore": cmd_explore, "search": cmd_search, "index": cmd_index, "explain": cmd_explain, "system": cmd_system, "run": cmd_run, "walk": cmd_walk, "endpoints": cmd_endpoints, "screens": cmd_screens, "matrix": cmd_matrix,
+COMMANDS = {"stale": cmd_stale, "affected": cmd_affected, "missing": cmd_missing, "cells": cmd_cells, "decisions": cmd_decisions, "verified": cmd_verified, "check": cmd_check, "explore": cmd_explore, "search": cmd_search, "index": cmd_index, "explain": cmd_explain, "system": cmd_system, "run": cmd_run, "walk": cmd_walk, "endpoints": cmd_endpoints, "screens": cmd_screens, "matrix": cmd_matrix,
             "denied": cmd_denied, "plan": cmd_plan, "graph": cmd_graph}
 
 
