@@ -5,6 +5,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+import pytest
 from test_a11y_dynamic import (
     _UNAVAILABLE,
     _live,
@@ -67,73 +68,69 @@ def _stub_clipboard(page, outcome: str) -> None:
     )
 
 
-def test_the_legend_names_six_segments_in_words_and_the_active_ones_equal_the_active_tile():
-    from playwright.sync_api import expect
-
+@pytest.fixture(scope="module")
+def clock_overview_page():
     live = _live()
     assert live is not None, _UNAVAILABLE
-    with _run("clock-legend") as run:
+    with _run("clock-shared") as run:
         page = _open(live)
         try:
             _pick(page, run)
-            legend = page.locator("#detail-wall-clock ul.legend li")
-            expect(legend).to_have_count(6)
-            seconds = {
-                key: float(value)
-                for key, value in legend.evaluate_all("els => els.map((el) => [el.dataset.segment, el.dataset.seconds])")
-            }
-            assert set(seconds) == {"agent", "deterministic", "infra", "wait", "unclassified", "resume_gap"}
-            text = page.locator("#detail-wall-clock").inner_text()
-            for name in ("Agent turns", "Deterministic", "Infra", "Waits", "Unclassified", "Stopped between sessions"):
-                assert name in text, text
-            assert seconds["agent"] == 360 and seconds["resume_gap"] == 800
-            active = _seconds_in(page.locator("#detail-active-tile .vv").inner_text())
-            assert abs(seconds["agent"] + seconds["deterministic"] + seconds["infra"] - active) <= 1
-            assert page.locator("#detail-wall-clock .tbar").get_attribute("role") == "img"
+            page.wait_for_selector("#detail-wall-clock ul.legend li", timeout=30000)
+            yield page
         finally:
             page.close()
 
 
-def test_the_models_table_says_not_reported_for_a_model_with_no_cost_and_totals_the_cost():
+@pytest.mark.xdist_group("clock-ov")
+def test_the_legend_names_six_segments_in_words_and_the_active_ones_equal_the_active_tile(clock_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("clock-models") as run:
-        page = _open(live)
-        try:
-            _pick(page, run)
-            expect(page.get_by_role("table", name="Models")).to_be_visible()
-            rows = {row[0]: row for row in _table(page, "Models")}
-            haiku = next(row for name, row in rows.items() if "haiku" in name)
-            sonnet = next(row for name, row in rows.items() if "sonnet" in name)
-            assert "not reported" in haiku[2] and "$0" not in haiku[2], haiku
-            assert "$3.50" in sonnet[2], sonnet
-            assert haiku[1] == "2" and sonnet[1] == "2"
-            assert "$3.50" in page.locator("#detail-cost-tile").inner_text()
-        finally:
-            page.close()
+    page = clock_overview_page
+    legend = page.locator("#detail-wall-clock ul.legend li")
+    expect(legend).to_have_count(6)
+    seconds = {
+        key: float(value)
+        for key, value in legend.evaluate_all("els => els.map((el) => [el.dataset.segment, el.dataset.seconds])")
+    }
+    assert set(seconds) == {"agent", "deterministic", "infra", "wait", "unclassified", "resume_gap"}
+    text = page.locator("#detail-wall-clock").inner_text()
+    for name in ("Agent turns", "Deterministic", "Infra", "Waits", "Unclassified", "Stopped between sessions"):
+        assert name in text, text
+    assert seconds["agent"] == 360 and seconds["resume_gap"] == 800
+    active = _seconds_in(page.locator("#detail-active-tile .vv").inner_text())
+    assert abs(seconds["agent"] + seconds["deterministic"] + seconds["infra"] - active) <= 1
+    assert page.locator("#detail-wall-clock .tbar").get_attribute("role") == "img"
 
 
-def test_the_sessions_table_has_the_tiles_count_and_says_when_no_ending_was_recorded():
+@pytest.mark.xdist_group("clock-ov")
+def test_the_models_table_says_not_reported_for_a_model_with_no_cost_and_totals_the_cost(clock_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("clock-sessions") as run:
-        page = _open(live)
-        try:
-            _pick(page, run)
-            expect(page.get_by_role("table", name="Sessions")).to_be_visible()
-            rows = _table(page, "Sessions")
-            tile = re.search(r"(\d+) sessions?", page.locator("#detail-active-tile").inner_text())
-            assert tile is not None
-            assert len(rows) == int(tile.group(1)) == 3
-            assert "interrupted" in rows[0][4]
-            assert "no recorded ending" in rows[1][4]
-            assert rows[2][3] == "still running" and rows[2][4] == "running"
-        finally:
-            page.close()
+    page = clock_overview_page
+    expect(page.get_by_role("table", name="Models")).to_be_visible()
+    rows = {row[0]: row for row in _table(page, "Models")}
+    haiku = next(row for name, row in rows.items() if "haiku" in name)
+    sonnet = next(row for name, row in rows.items() if "sonnet" in name)
+    assert "not reported" in haiku[2] and "$0" not in haiku[2], haiku
+    assert "$3.50" in sonnet[2], sonnet
+    assert haiku[1] == "2" and sonnet[1] == "2"
+    assert "$3.50" in page.locator("#detail-cost-tile").inner_text()
+
+
+@pytest.mark.xdist_group("clock-ov")
+def test_the_sessions_table_has_the_tiles_count_and_says_when_no_ending_was_recorded(clock_overview_page):
+    from playwright.sync_api import expect
+
+    page = clock_overview_page
+    expect(page.get_by_role("table", name="Sessions")).to_be_visible()
+    rows = _table(page, "Sessions")
+    tile = re.search(r"(\d+) sessions?", page.locator("#detail-active-tile").inner_text())
+    assert tile is not None
+    assert len(rows) == int(tile.group(1)) == 3
+    assert "interrupted" in rows[0][4]
+    assert "no recorded ending" in rows[1][4]
+    assert rows[2][3] == "still running" and rows[2][4] == "running"
 
 
 def test_a_run_that_is_no_longer_live_does_not_claim_its_last_session_is_running():

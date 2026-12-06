@@ -7,14 +7,8 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from _page_settle import advance_until, settle
-from test_a11y_dynamic import (
-    _UNAVAILABLE,
-    _live,
-    _open,
-    _workspace,
-    teardown_module,  # noqa: F401
-)
+from _page_settle import advance_until, flush, settle
+from test_a11y_dynamic import _UNAVAILABLE, _live, _open, _workspace, teardown_module  # noqa: F401
 from test_diff_since_branch_dynamic import (
     CONTAINER,
     OTHER,
@@ -114,7 +108,7 @@ def test_the_strip_counts_how_long_ago_on_the_shared_clock_without_a_live_region
     assert live is not None, _UNAVAILABLE
     with _run():
         sidecar = _connect(live)
-        page = _open(live)
+        page = _open(live, clock=True)
         try:
             _pick(page)
             _open_diff(page)
@@ -122,6 +116,8 @@ def test_the_strip_counts_how_long_ago_on_the_shared_clock_without_a_live_region
             strip = page.locator(STRIP)
             expect(strip).to_be_visible(timeout=30000)
             first = strip.inner_text()
+            page.clock.run_for(1000)
+            flush(page)
             expect(strip).not_to_have_text(first)
             assert strip.get_attribute("aria-live") is None
             assert page.locator(f"{STRIP} [aria-live]").count() == 0

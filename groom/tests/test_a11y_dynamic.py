@@ -16,6 +16,7 @@ from typing import Any
 from unittest.mock import patch
 
 import _quiet_chromium
+import pytest
 from _catalog_support import plans_installed
 from _otlp_support import metrics_request
 from _page_settle import INFLIGHT_TRACKER, count_pushes, flush, pushes, wait_for_push
@@ -385,8 +386,53 @@ def _check_mode(mode: str) -> None:
         page.close()
 
 
-def test_runs_pane_with_an_open_gate_is_accessible():
-    _check_mode("runs")
+@pytest.fixture(scope="module")
+def blocked_overview_page():
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    _seed(live.workspace)
+    page = _open(live)
+    try:
+        page.click("#runs-list .row.blocked")
+        page.wait_for_selector("form[data-answer] textarea", timeout=30000)
+        yield live, page
+    finally:
+        page.close()
+
+
+@pytest.fixture(scope="module")
+def author_overview_page():
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    _seed(live.workspace)
+    page = _open(live)
+    try:
+        _pick(page, "author")
+        page.wait_for_selector("#detail-cost-tile", timeout=30000)
+        yield page
+    finally:
+        page.close()
+
+
+@pytest.fixture(scope="module")
+def webapp_overview_page():
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    _seed(live.workspace)
+    page = _open(live)
+    try:
+        page.get_by_role("button", name=re.compile("web-app")).click()
+        page.wait_for_selector("#detail-panel", timeout=30000)
+        yield page
+    finally:
+        page.close()
+
+
+@pytest.mark.xdist_group("a11y-blocked")
+def test_runs_pane_with_an_open_gate_is_accessible(blocked_overview_page):
+    _, page = blocked_overview_page
+    violations = _scan(page)
+    assert not violations, _report("runs", violations)
 
 
 def test_the_run_shows_loading_then_its_tabs_without_a_telemetry_feed():
@@ -508,92 +554,64 @@ def test_a_blocked_runs_gate_sits_above_the_tabs_and_can_be_answered_there():
         page.close()
 
 
-def test_overview_shows_real_cost_coverage_and_the_flow_tree():
+@pytest.mark.xdist_group("a11y-blocked")
+def test_overview_shows_real_cost_coverage_and_the_flow_tree(blocked_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        page.click("#runs-list .row.blocked")
-        panel = page.get_by_role("tabpanel")
-        expect(panel).to_contain_text("$2.00")
-        expect(panel).to_contain_text("2 of 3 turns priced")
-        expect(panel).to_contain_text("as of the last finished turn")
-        table = page.get_by_role("table", name="Time and cost per flow")
-        expect(table).to_contain_text("Unfinished flow or state")
-        expect(table.get_by_role("row", name=re.compile("work › qa-story"))).to_contain_text("$2.00")
-        retries = table.get_by_role("row", name=re.compile("work › qa-story")).locator("td").last
-        expect(retries).to_have_text("1")
-        table.get_by_role("button", name="Expand Unfinished flow or state").count()
-        expect(table).to_contain_text("dev-build")
-        assert not _scan(page)
-    finally:
-        page.close()
+    _, page = blocked_overview_page
+    panel = page.get_by_role("tabpanel")
+    expect(panel).to_contain_text("$2.00")
+    expect(panel).to_contain_text("2 of 3 turns priced")
+    expect(panel).to_contain_text("as of the last finished turn")
+    table = page.get_by_role("table", name="Time and cost per flow")
+    expect(table).to_contain_text("Unfinished flow or state")
+    expect(table.get_by_role("row", name=re.compile("work › qa-story"))).to_contain_text("$2.00")
+    retries = table.get_by_role("row", name=re.compile("work › qa-story")).locator("td").last
+    expect(retries).to_have_text("1")
+    table.get_by_role("button", name="Expand Unfinished flow or state").count()
+    expect(table).to_contain_text("dev-build")
+    assert not _scan(page)
 
 
-def test_the_node_waiting_on_the_operator_is_marked_in_words_not_as_running():
+@pytest.mark.xdist_group("a11y-blocked")
+def test_the_node_waiting_on_the_operator_is_marked_in_words_not_as_running(blocked_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        page.click("#runs-list .row.blocked")
-        table = page.get_by_role("table", name="Time and cost per flow")
-        mark = table.get_by_role("row", name=re.compile("await_operator"))
-        expect(mark).to_contain_text("waiting on the operator")
-        expect(mark).not_to_contain_text("running")
-    finally:
-        page.close()
+    _, page = blocked_overview_page
+    table = page.get_by_role("table", name="Time and cost per flow")
+    mark = table.get_by_role("row", name=re.compile("await_operator"))
+    expect(mark).to_contain_text("waiting on the operator")
+    expect(mark).not_to_contain_text("running")
 
 
-def test_a_running_node_is_marked_running_with_its_time():
+@pytest.mark.xdist_group("a11y-author")
+def test_a_running_node_is_marked_running_with_its_time(author_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        _pick(page, "author")
-        table = page.get_by_role("table", name="Time and cost per flow")
-        running = table.locator("tbody tr").first
-        expect(running).to_contain_text("split_stories")
-        expect(running).to_contain_text(re.compile(r"running\s+\d+\s?(s|m|h)"))
-        expect(running.get_by_role("button")).to_have_count(0)
-    finally:
-        page.close()
+    table = author_overview_page.get_by_role("table", name="Time and cost per flow")
+    running = table.locator("tbody tr").first
+    expect(running).to_contain_text("split_stories")
+    expect(running).to_contain_text(re.compile(r"running\s+\d+\s?(s|m|h)"))
+    expect(running.get_by_role("button")).to_have_count(0)
 
 
-def test_a_backend_that_reports_no_cost_says_so_and_the_tree_shows_output_tokens():
+@pytest.mark.xdist_group("a11y-author")
+def test_a_backend_that_reports_no_cost_says_so_and_the_tree_shows_output_tokens(author_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        _pick(page, "author")
-        panel = page.get_by_role("tabpanel")
-        expect(panel).to_contain_text("reports no cost")
-        expect(panel).not_to_contain_text("$0")
-        expect(page.get_by_role("table", name="Time and cost per flow").get_by_role("columnheader", name="Output")).to_be_visible()
-    finally:
-        page.close()
+    panel = author_overview_page.get_by_role("tabpanel")
+    expect(panel).to_contain_text("reports no cost")
+    expect(panel).not_to_contain_text("$0")
+    expect(author_overview_page.get_by_role("table", name="Time and cost per flow").get_by_role("columnheader", name="Output")).to_be_visible()
 
 
-def test_a_run_with_no_finished_node_says_figures_appear_when_one_finishes():
+@pytest.mark.xdist_group("a11y-webapp")
+def test_a_run_with_no_finished_node_says_figures_appear_when_one_finishes(webapp_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        page.get_by_role("button", name=re.compile("web-app")).click()
-        panel = page.get_by_role("tabpanel")
-        expect(panel).to_contain_text("Figures appear when the first node finishes")
-        expect(panel).not_to_contain_text("$")
-    finally:
-        page.close()
+    panel = webapp_overview_page.get_by_role("tabpanel")
+    expect(panel).to_contain_text("Figures appear when the first node finishes")
+    expect(panel).not_to_contain_text("$")
 
 
 def test_overview_says_it_is_reading_then_offers_a_retry_when_the_read_fails():
@@ -708,23 +726,18 @@ def _drop_turn(span_id: str) -> None:
     store._chunked_delete("spans", "span_id = ?", (span_id,))
 
 
-def test_the_time_cell_carries_a_proportional_bar_beside_the_duration():
+@pytest.mark.xdist_group("a11y-blocked")
+def test_the_time_cell_carries_a_proportional_bar_beside_the_duration(blocked_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        page.click("#runs-list .row.blocked")
-        table = page.get_by_role("table", name="Time and cost per flow")
-        row = table.get_by_role("row", name=re.compile("work › qa-story"))
-        expect(row.locator(".tb u")).to_have_count(1)
-        width = row.locator(".tb u").evaluate("el => parseFloat(el.style.width)")
-        assert 0 < width <= 100
-        expect(row.locator(".tb s")).to_have_attribute("aria-hidden", "true")
-        expect(row.locator(".tb")).to_contain_text("s")
-    finally:
-        page.close()
+    _, page = blocked_overview_page
+    table = page.get_by_role("table", name="Time and cost per flow")
+    row = table.get_by_role("row", name=re.compile("work › qa-story"))
+    expect(row.locator(".tb u")).to_have_count(1)
+    width = row.locator(".tb u").evaluate("el => parseFloat(el.style.width)")
+    assert 0 < width <= 100
+    expect(row.locator(".tb s")).to_have_attribute("aria-hidden", "true")
+    expect(row.locator(".tb")).to_contain_text("s")
 
 
 def test_new_telemetry_updates_the_open_overview_and_keeps_the_operators_place():
@@ -981,22 +994,17 @@ def test_the_strip_gives_the_comparable_run_count_when_there_is_no_norm_yet():
         page.close()
 
 
-def test_a_run_blocked_at_a_gate_shows_the_wait_in_place_of_the_turn_with_no_norm():
+@pytest.mark.xdist_group("a11y-blocked")
+def test_a_run_blocked_at_a_gate_shows_the_wait_in_place_of_the_turn_with_no_norm(blocked_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        page.click("#runs-list .row.blocked")
-        strip = page.get_by_role("group", name="Where the run is now")
-        expect(strip).to_contain_text("Waiting on you")
-        expect(strip).to_contain_text("no norm while waiting")
-        expect(strip).not_to_contain_text("In turn")
-        expect(strip).not_to_contain_text("usually takes")
-        assert not _scan(page)
-    finally:
-        page.close()
+    _, page = blocked_overview_page
+    strip = page.get_by_role("group", name="Where the run is now")
+    expect(strip).to_contain_text("Waiting on you")
+    expect(strip).to_contain_text("no norm while waiting")
+    expect(strip).not_to_contain_text("In turn")
+    expect(strip).not_to_contain_text("usually takes")
+    assert not _scan(page)
 
 
 def test_the_row_the_strip_and_the_tree_count_one_clock_for_a_gate_wait():
@@ -1187,88 +1195,66 @@ if __name__ == "__main__":
     raise SystemExit(1 if failed else 0)
 
 
-def test_the_five_tiles_read_the_runs_standing():
+@pytest.mark.xdist_group("a11y-blocked")
+def test_the_five_tiles_read_the_runs_standing(blocked_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        page.click("#runs-list .row.blocked")
-        expect(page.locator("#detail-cost-tile")).to_contain_text("$2.00")
-        expect(page.locator("#detail-cost-tile")).to_contain_text("as of the last finished turn")
-        expect(page.locator("#detail-cost-tile")).to_contain_text("2 of 3 turns priced")
-        expect(page.locator("#detail-cost-tile")).to_contain_text("per active hour")
-        expect(page.locator("#detail-active-tile")).to_have_text(re.compile(r"wall, \d+ sessions?"))
-        figures = _overview_payload(live, "run-blocked")["figures"]
-        burn = re.search(r"\$(\d+(?:\.\d+)?) per active hour", page.locator("#detail-cost-tile").inner_text())
-        assert burn, page.locator("#detail-cost-tile").inner_text()
-        expected = figures["cost_usd"] / (figures["active_s"] / 3600)
-        assert abs(float(burn[1]) - expected) <= 0.01 * expected + 0.005, (burn[1], expected)
-        counts = re.search(r"wall, (\d+) sessions?, (\d+) conversation", page.locator("#detail-active-tile").inner_text())
-        assert counts and (int(counts[1]), int(counts[2])) == (figures["sessions"], figures["conversations"])
-        expect(page.locator("#detail-turns-tile")).to_have_text(re.compile(r"Agent turns\s*3\s*1 backend retry"))
-        attention = page.locator("#detail-attention-tile")
-        expect(attention).to_contain_text("1 gate")
-        expect(attention).to_contain_text("waiting")
-        expect(attention).to_contain_text("problem")
-        assert not _scan(page)
-    finally:
-        page.close()
+    live, page = blocked_overview_page
+    expect(page.locator("#detail-cost-tile")).to_contain_text("$2.00")
+    expect(page.locator("#detail-cost-tile")).to_contain_text("as of the last finished turn")
+    expect(page.locator("#detail-cost-tile")).to_contain_text("2 of 3 turns priced")
+    expect(page.locator("#detail-cost-tile")).to_contain_text("per active hour")
+    expect(page.locator("#detail-active-tile")).to_have_text(re.compile(r"wall, \d+ sessions?"))
+    figures = _overview_payload(live, "run-blocked")["figures"]
+    burn = re.search(r"\$(\d+(?:\.\d+)?) per active hour", page.locator("#detail-cost-tile").inner_text())
+    assert burn, page.locator("#detail-cost-tile").inner_text()
+    expected = figures["cost_usd"] / (figures["active_s"] / 3600)
+    assert abs(float(burn[1]) - expected) <= 0.01 * expected + 0.005, (burn[1], expected)
+    counts = re.search(r"wall, (\d+) sessions?, (\d+) conversation", page.locator("#detail-active-tile").inner_text())
+    assert counts and (int(counts[1]), int(counts[2])) == (figures["sessions"], figures["conversations"])
+    expect(page.locator("#detail-turns-tile")).to_have_text(re.compile(r"Agent turns\s*3\s*1 backend retry"))
+    attention = page.locator("#detail-attention-tile")
+    expect(attention).to_contain_text("1 gate")
+    expect(attention).to_contain_text("waiting")
+    expect(attention).to_contain_text("problem")
+    assert not _scan(page)
 
 
-def test_the_attention_tile_waits_as_long_as_the_tree_says():
+@pytest.mark.xdist_group("a11y-blocked")
+def test_the_attention_tile_waits_as_long_as_the_tree_says(blocked_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        page.click("#runs-list .row.blocked")
-        mark = page.get_by_role("table", name="Time and cost per flow").get_by_role("row", name=re.compile("await_operator"))
-        expect(mark).to_contain_text("waiting on the operator")
-        deadline = time.time() + 30
-        tile = tree = -1
-        while time.time() < deadline:
-            tile = _seconds_in(page.locator("#detail-attention-tile .ss").inner_text().split("·")[0])
-            tree = _seconds_in(mark.inner_text().split("waiting on the operator")[-1])
-            if tile == tree and tile > 0:
-                break
-            time.sleep(0.2)
-        assert tile == tree and tile > 0, (tile, tree)
-    finally:
-        page.close()
+    _, page = blocked_overview_page
+    mark = page.get_by_role("table", name="Time and cost per flow").get_by_role("row", name=re.compile("await_operator"))
+    expect(mark).to_contain_text("waiting on the operator")
+    deadline = time.time() + 30
+    tile = tree = -1
+    while time.time() < deadline:
+        tile = _seconds_in(page.locator("#detail-attention-tile .ss").inner_text().split("·")[0])
+        tree = _seconds_in(mark.inner_text().split("waiting on the operator")[-1])
+        if tile == tree and tile > 0:
+            break
+        time.sleep(0.2)
+    assert tile == tree and tile > 0, (tile, tree)
 
 
-def test_a_run_with_no_finished_node_shows_no_tiles_and_no_problem_count():
+@pytest.mark.xdist_group("a11y-webapp")
+def test_a_run_with_no_finished_node_shows_no_tiles_and_no_problem_count(webapp_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        page.get_by_role("button", name=re.compile("web-app")).click()
-        expect(page.get_by_role("tabpanel")).to_contain_text("Figures appear when the first node finishes")
-        expect(page.locator("#detail-attention-tile")).to_have_count(0)
-        expect(page.locator(".kpi")).to_have_count(0)
-        expect(page.get_by_role("tabpanel")).not_to_contain_text("problem")
-    finally:
-        page.close()
+    expect(webapp_overview_page.get_by_role("tabpanel")).to_contain_text("Figures appear when the first node finishes")
+    expect(webapp_overview_page.locator("#detail-attention-tile")).to_have_count(0)
+    expect(webapp_overview_page.locator(".kpi")).to_have_count(0)
+    expect(webapp_overview_page.get_by_role("tabpanel")).not_to_contain_text("problem")
 
 
-def test_a_backend_with_no_cost_labels_its_estimate_and_gives_no_cost_per_item():
+@pytest.mark.xdist_group("a11y-author")
+def test_a_backend_with_no_cost_labels_its_estimate_and_gives_no_cost_per_item(author_overview_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    page = _open(live)
-    try:
-        _pick(page, "author")
-        cost = page.locator("#detail-cost-tile")
-        expect(cost).to_contain_text("reports no cost")
-        expect(page.locator("#detail-items-tile")).not_to_contain_text("per finished item")
-    finally:
-        page.close()
+    cost = author_overview_page.locator("#detail-cost-tile")
+    expect(cost).to_contain_text("reports no cost")
+    expect(author_overview_page.locator("#detail-items-tile")).not_to_contain_text("per finished item")
 
 
 def test_the_tiles_refresh_in_place_when_a_turn_lands():

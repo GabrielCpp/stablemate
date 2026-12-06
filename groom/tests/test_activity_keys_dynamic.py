@@ -3,14 +3,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from _page_settle import flush
-from test_a11y_dynamic import (
-    _UNAVAILABLE,
-    _live,
-    _open,
-    _scan,
-    teardown_module,  # noqa: F401
-)
+from test_a11y_dynamic import _UNAVAILABLE, _live, _open, _scan, teardown_module  # noqa: F401
 from test_activity_follow_dynamic import CONTROL, LIST, _following, _in_view, _wheel_up
 from test_activity_groups_dynamic import _open_all
 from test_activity_step_gate_dynamic import _stepped
@@ -62,36 +57,48 @@ def _leave(page, context) -> None:
     context.__exit__(None, None, None)
 
 
-def test_the_bar_labels_j_and_k_as_move_and_e_as_next_problem(tmp_path):
-    from playwright.sync_api import expect
-
-    page, context = _turns_page(tmp_path, "key-bar")
+@pytest.fixture(scope="module")
+def _shared_turns_page(tmp_path_factory: pytest.TempPathFactory):
+    page, context = _turns_page(tmp_path_factory.mktemp("keys-turns"), "key-turns-shared")
     try:
-        hints = page.locator("#detail-panel .feedbar .hint")
-        expect(hints).to_have_count(2)
-        expect(hints.nth(0)).to_have_text("j k move")
-        expect(hints.nth(1)).to_have_text("e next problem")
-        expect(page.locator(SEARCH)).to_have_attribute("placeholder", "Search rows and transcripts…")
+        yield page
     finally:
         _leave(page, context)
 
 
-def test_j_selects_the_next_row_and_k_the_previous_one_and_the_pane_follows(tmp_path):
+@pytest.fixture
+def turns_activity_page(_shared_turns_page):
+    if _shared_turns_page.locator(SEARCH).input_value():
+        _shared_turns_page.locator(SEARCH).fill("")
+    return _shared_turns_page
+
+
+@pytest.mark.xdist_group("keys-turns")
+def test_the_bar_labels_j_and_k_as_move_and_e_as_next_problem(turns_activity_page):
     from playwright.sync_api import expect
 
-    page, context = _turns_page(tmp_path, "key-move")
-    try:
-        first, second = _rows(page).nth(0), _rows(page).nth(1)
-        first.click()
-        expect(first).to_have_attribute("aria-current", "true")
-        page.keyboard.press("j")
-        expect(second).to_have_attribute("aria-current", "true")
-        expect(page.locator("#detail-panel .rd-head")).to_contain_text("qa-story")
-        page.keyboard.press("k")
-        expect(first).to_have_attribute("aria-current", "true")
-        expect(page.locator("#detail-panel .rd-head")).to_contain_text("document-story")
-    finally:
-        _leave(page, context)
+    page = turns_activity_page
+    hints = page.locator("#detail-panel .feedbar .hint")
+    expect(hints).to_have_count(2)
+    expect(hints.nth(0)).to_have_text("j k move")
+    expect(hints.nth(1)).to_have_text("e next problem")
+    expect(page.locator(SEARCH)).to_have_attribute("placeholder", "Search rows and transcripts…")
+
+
+@pytest.mark.xdist_group("keys-turns")
+def test_j_selects_the_next_row_and_k_the_previous_one_and_the_pane_follows(turns_activity_page):
+    from playwright.sync_api import expect
+
+    page = turns_activity_page
+    first, second = _rows(page).nth(0), _rows(page).nth(1)
+    first.click()
+    expect(first).to_have_attribute("aria-current", "true")
+    page.keyboard.press("j")
+    expect(second).to_have_attribute("aria-current", "true")
+    expect(page.locator("#detail-panel .rd-head")).to_contain_text("qa-story")
+    page.keyboard.press("k")
+    expect(first).to_have_attribute("aria-current", "true")
+    expect(page.locator("#detail-panel .rd-head")).to_contain_text("document-story")
 
 
 def test_the_selected_row_stays_in_view_as_j_walks_down_a_long_timeline(tmp_path):
@@ -254,35 +261,31 @@ def test_e_opens_a_folded_heading_to_reach_a_problem_inside_it(tmp_path):
         _leave(page, context)
 
 
-def test_typing_in_the_search_field_narrows_the_timeline_at_once_and_highlights_the_match(tmp_path):
+@pytest.mark.xdist_group("keys-turns")
+def test_typing_in_the_search_field_narrows_the_timeline_at_once_and_highlights_the_match(turns_activity_page):
     from playwright.sync_api import expect
 
-    page, context = _turns_page(tmp_path, "key-narrow")
-    try:
-        expect(_rows(page)).to_have_count(2)
-        page.locator(SEARCH).fill("Documented")
-        expect(_rows(page)).to_have_count(1)
-        expect(_rows(page).first.locator("mark")).to_have_text("Documented")
-        page.locator(SEARCH).fill("")
-        expect(_rows(page)).to_have_count(2)
-    finally:
-        _leave(page, context)
+    page = turns_activity_page
+    expect(_rows(page)).to_have_count(2)
+    page.locator(SEARCH).fill("Documented")
+    expect(_rows(page)).to_have_count(1)
+    expect(_rows(page).first.locator("mark")).to_have_text("Documented")
+    page.locator(SEARCH).fill("")
+    expect(_rows(page)).to_have_count(2)
 
 
-def test_search_reads_the_transcripts_of_this_run_and_a_found_row_says_in_transcript_with_the_line(tmp_path):
+@pytest.mark.xdist_group("keys-turns")
+def test_search_reads_the_transcripts_of_this_run_and_a_found_row_says_in_transcript_with_the_line(turns_activity_page):
     from playwright.sync_api import expect
 
-    page, context = _turns_page(tmp_path, "key-transcript")
-    try:
-        page.locator(SEARCH).fill("5432")
-        expect(_rows(page)).to_have_count(1)
-        hit = _rows(page).first.locator(".hit")
-        expect(hit).to_contain_text("in transcript:")
-        expect(hit).to_contain_text("Port 5432 is held")
-        expect(hit.locator("mark")).to_have_text("5432")
-        expect(_rows(page).first.locator(".w")).to_have_count(1)
-    finally:
-        _leave(page, context)
+    page = turns_activity_page
+    page.locator(SEARCH).fill("5432")
+    expect(_rows(page)).to_have_count(1)
+    hit = _rows(page).first.locator(".hit")
+    expect(hit).to_contain_text("in transcript:")
+    expect(hit).to_contain_text("Port 5432 is held")
+    expect(hit.locator("mark")).to_have_text("5432")
+    expect(_rows(page).first.locator(".w")).to_have_count(1)
 
 
 def test_while_transcripts_are_searched_a_status_says_so_and_it_clears_when_the_search_ends(tmp_path):
@@ -302,20 +305,18 @@ def test_while_transcripts_are_searched_a_status_says_so_and_it_clears_when_the_
         _leave(page, context)
 
 
-def test_a_search_with_nothing_found_says_what_was_searched_and_offers_to_clear_it(tmp_path):
+@pytest.mark.xdist_group("keys-turns")
+def test_a_search_with_nothing_found_says_what_was_searched_and_offers_to_clear_it(turns_activity_page):
     from playwright.sync_api import expect
 
-    page, context = _turns_page(tmp_path, "key-nothing")
-    try:
-        page.locator(SEARCH).fill("pgbouncer")
-        message = page.locator("#detail-panel .tl .detail-empty")
-        expect(message).to_contain_text("Nothing in this run matches “pgbouncer”.")
-        expect(page.locator("#detail-panel .rd .detail-empty")).to_have_text("Select a row to read it.")
-        message.get_by_role("button", name="Clear the search").click()
-        expect(page.locator(SEARCH)).to_have_value("")
-        expect(_rows(page)).to_have_count(2)
-    finally:
-        _leave(page, context)
+    page = turns_activity_page
+    page.locator(SEARCH).fill("pgbouncer")
+    message = page.locator("#detail-panel .tl .detail-empty")
+    expect(message).to_contain_text("Nothing in this run matches “pgbouncer”.")
+    expect(page.locator("#detail-panel .rd .detail-empty")).to_have_text("Select a row to read it.")
+    message.get_by_role("button", name="Clear the search").click()
+    expect(page.locator(SEARCH)).to_have_value("")
+    expect(_rows(page)).to_have_count(2)
 
 
 def test_a_failed_transcript_search_says_so_and_offers_a_retry_and_the_row_matches_stay(tmp_path):
@@ -450,17 +451,15 @@ def test_with_the_work_item_selector_focused_j_k_and_e_move_nothing_in_the_timel
         _leave(page, context)
 
 
-def test_search_text_renders_as_harmless_text(tmp_path):
+@pytest.mark.xdist_group("keys-turns")
+def test_search_text_renders_as_harmless_text(turns_activity_page):
     from playwright.sync_api import expect
 
-    page, context = _turns_page(tmp_path, "key-harmless")
-    try:
-        page.locator(SEARCH).fill("<img src=x onerror=window.__hit=1>")
-        expect(page.locator("#detail-panel .tl .detail-empty")).to_contain_text("<img src=x onerror=window.__hit=1>")
-        assert page.evaluate("() => window.__hit === undefined")
-        assert page.locator("#detail-panel .tl img").count() == 0
-    finally:
-        _leave(page, context)
+    page = turns_activity_page
+    page.locator(SEARCH).fill("<img src=x onerror=window.__hit=1>")
+    expect(page.locator("#detail-panel .tl .detail-empty")).to_contain_text("<img src=x onerror=window.__hit=1>")
+    assert page.evaluate("() => window.__hit === undefined")
+    assert page.locator("#detail-panel .tl img").count() == 0
 
 
 def test_the_search_field_and_selector_have_accessible_names_and_the_new_surface_has_no_axe_violations(tmp_path):

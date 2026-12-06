@@ -13,14 +13,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from _page_settle import settle
-from test_a11y_dynamic import (
-    _UNAVAILABLE,
-    _live,
-    _open,
-    _scan,
-    teardown_module,  # noqa: F401
-)
+from _page_settle import flush, settle
+from test_a11y_dynamic import _UNAVAILABLE, _live, _open, _scan, teardown_module  # noqa: F401
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
 
@@ -101,7 +95,7 @@ def _wait_for(check, what: str, timeout: float = 30.0) -> None:
     while time.time() < deadline:
         if check():
             return
-        time.sleep(0.05)
+        time.sleep(0.005)
     raise AssertionError(f"timed out waiting for {what}")
 
 
@@ -477,7 +471,7 @@ def test_the_tab_says_when_the_diff_was_read_and_refresh_reads_again_and_updates
     assert live is not None, _UNAVAILABLE
     with _container_run():
         sidecar = _connect(live)
-        page = _open(live)
+        page = _open(live, clock=True)
         seen = _requests(page)
         try:
             _pick(page)
@@ -485,6 +479,8 @@ def test_the_tab_says_when_the_diff_was_read_and_refresh_reads_again_and_updates
             clock = page.locator(".dtabs .right")
             expect(clock).to_contain_text(re.compile(r"read \d\d:\d\d:\d\d"))
             first = clock.inner_text()
+            page.clock.run_for(1000)
+            flush(page)
             expect(clock).not_to_have_text(first)
             sidecar.reply = _read(SIGN_IN)
             page.get_by_role("button", name="Read the diff again").click()

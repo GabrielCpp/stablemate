@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 from _page_settle import flush
 from test_a11y_dynamic import (
     _UNAVAILABLE,
@@ -135,75 +136,21 @@ def test_the_close_control_returns_to_the_full_table_and_the_detail_closes():
     assert title.lower().startswith("history: runs that ended") and hidden
 
 
-def test_an_ended_run_has_overview_and_activity_tabs_and_no_files_or_diff_tab_even_when_it_ran_in_a_container():
+@pytest.fixture(scope="module")
+def ended_overview_page():
     live = _live()
     assert live is not None, _UNAVAILABLE
     with _ended():
         page = _opened(live)
         try:
             _ready(page)
-            tabs = page.locator(f"{DETAIL} [role=tab]").evaluate_all("(tabs) => tabs.map((t) => t.id)")
-            sidecar = page.locator(f"{DETAIL} #run-sidecar-chip").count()
+            yield page
         finally:
             page.close()
-    assert tabs == ["tab-overview", "tab-activity"]
-    assert sidecar == 0
 
 
-def test_the_run_head_says_ended_with_its_end_time_and_its_ending_in_words_and_no_running_chip():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _ended():
-        page = _opened(live)
-        try:
-            page.wait_for_selector(f"{DETAIL} .detail-head")
-            chips = page.locator(f"{DETAIL} .detail-head .pulse").all_inner_texts()
-            line = page.locator(f"{DETAIL} .doing-line").inner_text()
-            head = page.locator(f"{DETAIL} .detail-head").inner_text()
-            dot = page.locator(f"{DETAIL} .detail-head .dot").get_attribute("class")
-        finally:
-            page.close()
-    assert [chip.lower() for chip in chips] == ["ended"]
-    assert re.fullmatch(r"ended [A-Z][a-z]{2} \d{1,2} \d\d:\d\d · success", line)
-    assert "running" not in head.lower() and "pid" not in head
-    assert "finished" in dot
-
-
-def test_the_overview_shows_the_same_sections_as_a_live_run_with_no_burn_rate_and_no_current_turn_strip():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _ended():
-        page = _opened(live)
-        try:
-            _ready(page)
-            tiles = page.locator(f"{DETAIL} .kpis .tile, {DETAIL} .kpis > *").all_inner_texts()
-            sections = [page.locator(f"{DETAIL} {sel}").count() for sel in ("#detail-wall-clock", "#detail-facts", "#detail-sessions", "#detail-cost-tile", "#detail-attention-tile")]
-            text = page.locator(f"{DETAIL} .ov").inner_text()
-            strip = page.locator(f"{DETAIL} .now-strip, {DETAIL} #detail-now").count()
-            facts = page.locator(f"{DETAIL} #detail-facts dt").all_inner_texts()
-        finally:
-            page.close()
-    assert all(count >= 1 for count in sections)
-    assert "per active hour" not in text and "as of the last finished turn" not in text and "Cost so far" not in text
-    assert strip == 0
-    assert any("turns priced" in tile for tile in tiles)
-    assert facts[:3] == ["Ending", "Started", "Ended"]
-
-
-def test_the_sessions_table_says_how_each_session_stopped():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _ended():
-        page = _opened(live)
-        try:
-            _ready(page)
-            how = page.locator(f"{DETAIL} #detail-sessions td.how").all_inner_texts()
-        finally:
-            page.close()
-    assert how == ["finished"]
-
-
-def test_the_activity_tab_opens_the_timeline_with_finished_items_folded_no_follow_state_and_no_live_pill():
+@pytest.fixture(scope="module")
+def ended_activity_page():
     live = _live()
     assert live is not None, _UNAVAILABLE
     with _ended():
@@ -212,11 +159,60 @@ def test_the_activity_tab_opens_the_timeline_with_finished_items_folded_no_follo
             _ready(page)
             page.get_by_role("tab", name=re.compile("^Activity")).click()
             page.wait_for_selector(f"{DETAIL} .tl button", timeout=30000)
-            items = page.locator(f"{DETAIL} .tl [aria-expanded]").evaluate_all("(rows) => rows.map((r) => r.getAttribute('aria-expanded'))")
-            follow = page.locator(f"{DETAIL} [data-follow], {DETAIL} .follow, {DETAIL} .newpill, {DETAIL} .livepill").count()
-            body = page.locator(DETAIL).inner_text()
+            yield page
         finally:
             page.close()
+
+
+@pytest.mark.xdist_group("hist-open-ov")
+def test_an_ended_run_has_overview_and_activity_tabs_and_no_files_or_diff_tab_even_when_it_ran_in_a_container(ended_overview_page):
+    tabs = ended_overview_page.locator(f"{DETAIL} [role=tab]").evaluate_all("(tabs) => tabs.map((t) => t.id)")
+    sidecar = ended_overview_page.locator(f"{DETAIL} #run-sidecar-chip").count()
+    assert tabs == ["tab-overview", "tab-activity"]
+    assert sidecar == 0
+
+
+@pytest.mark.xdist_group("hist-open-ov")
+def test_the_run_head_says_ended_with_its_end_time_and_its_ending_in_words_and_no_running_chip(ended_overview_page):
+    page = ended_overview_page
+    page.wait_for_selector(f"{DETAIL} .detail-head")
+    chips = page.locator(f"{DETAIL} .detail-head .pulse").all_inner_texts()
+    line = page.locator(f"{DETAIL} .doing-line").inner_text()
+    head = page.locator(f"{DETAIL} .detail-head").inner_text()
+    dot = page.locator(f"{DETAIL} .detail-head .dot").get_attribute("class")
+    assert [chip.lower() for chip in chips] == ["ended"]
+    assert re.fullmatch(r"ended [A-Z][a-z]{2} \d{1,2} \d\d:\d\d · success", line)
+    assert "running" not in head.lower() and "pid" not in head
+    assert "finished" in dot
+
+
+@pytest.mark.xdist_group("hist-open-ov")
+def test_the_overview_shows_the_same_sections_as_a_live_run_with_no_burn_rate_and_no_current_turn_strip(ended_overview_page):
+    page = ended_overview_page
+    tiles = page.locator(f"{DETAIL} .kpis .tile, {DETAIL} .kpis > *").all_inner_texts()
+    sections = [page.locator(f"{DETAIL} {sel}").count() for sel in ("#detail-wall-clock", "#detail-facts", "#detail-sessions", "#detail-cost-tile", "#detail-attention-tile")]
+    text = page.locator(f"{DETAIL} .ov").inner_text()
+    strip = page.locator(f"{DETAIL} .now-strip, {DETAIL} #detail-now").count()
+    facts = page.locator(f"{DETAIL} #detail-facts dt").all_inner_texts()
+    assert all(count >= 1 for count in sections)
+    assert "per active hour" not in text and "as of the last finished turn" not in text and "Cost so far" not in text
+    assert strip == 0
+    assert any("turns priced" in tile for tile in tiles)
+    assert facts[:3] == ["Ending", "Started", "Ended"]
+
+
+@pytest.mark.xdist_group("hist-open-ov")
+def test_the_sessions_table_says_how_each_session_stopped(ended_overview_page):
+    how = ended_overview_page.locator(f"{DETAIL} #detail-sessions td.how").all_inner_texts()
+    assert how == ["finished"]
+
+
+@pytest.mark.xdist_group("hist-open-act")
+def test_the_activity_tab_opens_the_timeline_with_finished_items_folded_no_follow_state_and_no_live_pill(ended_activity_page):
+    page = ended_activity_page
+    items = page.locator(f"{DETAIL} .tl [aria-expanded]").evaluate_all("(rows) => rows.map((r) => r.getAttribute('aria-expanded'))")
+    follow = page.locator(f"{DETAIL} [data-follow], {DETAIL} .follow, {DETAIL} .newpill, {DETAIL} .livepill").count()
+    body = page.locator(DETAIL).inner_text()
     assert items and "true" not in items[:1]
     assert follow == 0
     assert "Following" not in body and "Paused" not in body and "LIVE" not in body
@@ -469,54 +465,35 @@ def test_a_workflow_chip_stays_on_one_line_at_its_natural_width_in_the_narrowed_
     assert all(fits for _, fits in heights)
 
 
-def test_the_overview_uses_the_mock_wording_for_the_heading_the_clock_and_the_breakdown():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _ended():
-        page = _opened(live)
-        try:
-            _ready(page)
-            text = page.locator(DETAIL).inner_text()
-            tables = page.get_by_role("table", name="Time and cost per flow").count()
-            clock = page.locator(f"{DETAIL} #detail-wall-clock").inner_text()
-        finally:
-            page.close()
+@pytest.mark.xdist_group("hist-open-ov")
+def test_the_overview_uses_the_mock_wording_for_the_heading_the_clock_and_the_breakdown(ended_overview_page):
+    page = ended_overview_page
+    text = page.locator(DETAIL).inner_text()
+    tables = page.get_by_role("table", name="Time and cost per flow").count()
+    clock = page.locator(f"{DETAIL} #detail-wall-clock").inner_text()
     assert re.search(r"where the time and money went", text, re.I)
     assert not re.search(r"time and cost per", text, re.I)
     assert "from first span to last span" in clock and re.search(r"\bInfra\b", clock) and "Infrastructure" not in clock
     assert tables == 1
 
 
-def test_the_activity_filter_bar_labels_the_problems_pill_only_and_the_others_also_show():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _ended():
-        page = _opened(live)
-        try:
-            _ready(page)
-            page.get_by_role("tab", name=re.compile("^Activity")).click()
-            page.wait_for_selector(f"{DETAIL} .feedbar", timeout=30000)
-            labels = page.locator(f"{DETAIL} .feedbar .flabel").all_inner_texts()
-            order = page.locator(f"{DETAIL} .feedbar .flabel, {DETAIL} .feedbar .fchip.prob").evaluate_all("(els) => els.map((e) => e.className.includes('prob') ? 'pill' : e.textContent)")
-        finally:
-            page.close()
+@pytest.mark.xdist_group("hist-open-act")
+def test_the_activity_filter_bar_labels_the_problems_pill_only_and_the_others_also_show(ended_activity_page):
+    page = ended_activity_page
+    page.wait_for_selector(f"{DETAIL} .feedbar", timeout=30000)
+    labels = page.locator(f"{DETAIL} .feedbar .flabel").all_inner_texts()
+    order = page.locator(f"{DETAIL} .feedbar .flabel, {DETAIL} .feedbar .fchip.prob").evaluate_all("(els) => els.map((e) => e.className.includes('prob') ? 'pill' : e.textContent)")
     assert [label.lower() for label in labels] == ["only", "also show"]
     assert order[:2] == ["Only", "pill"]
 
 
-def test_facts_and_sessions_write_a_time_without_a_comma_and_the_copy_button_keeps_a_gap():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _ended():
-        page = _opened(live)
-        try:
-            _ready(page)
-            facts = page.locator(f"{DETAIL} #detail-facts dd").first.evaluate("(dd) => { const v = dd.querySelector('.fv').getBoundingClientRect(); const b = dd.querySelector('.copy').getBoundingClientRect(); return b.left - v.right; }")
-            text = page.locator(f"{DETAIL} #detail-facts").inner_text()
-            cell = page.locator(f"{DETAIL} table tbody tr").last.inner_text()
-            started = re.findall(r"[A-Z][a-z]{2} \d{1,2},? \d\d:\d\d", text + cell)
-        finally:
-            page.close()
+@pytest.mark.xdist_group("hist-open-ov")
+def test_facts_and_sessions_write_a_time_without_a_comma_and_the_copy_button_keeps_a_gap(ended_overview_page):
+    page = ended_overview_page
+    facts = page.locator(f"{DETAIL} #detail-facts dd").first.evaluate("(dd) => { const v = dd.querySelector('.fv').getBoundingClientRect(); const b = dd.querySelector('.copy').getBoundingClientRect(); return b.left - v.right; }")
+    text = page.locator(f"{DETAIL} #detail-facts").inner_text()
+    cell = page.locator(f"{DETAIL} table tbody tr").last.inner_text()
+    started = re.findall(r"[A-Z][a-z]{2} \d{1,2},? \d\d:\d\d", text + cell)
     assert facts >= 5
     assert started and all("," not in one for one in started)
 

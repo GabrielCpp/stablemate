@@ -6,6 +6,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+import pytest
 from test_a11y_dynamic import (
     _UNAVAILABLE,
     _ingest_aged,
@@ -128,28 +129,8 @@ def _node_rows(page) -> dict[str, list[str]]:
     return {row[0]: row for row in _rows(page, "Time and cost per node") if "RUNNING" not in row[0].upper()}
 
 
-def test_the_node_view_compares_each_mean_with_the_median_of_successful_runs_only():
-    from playwright.sync_api import expect
-
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _seeded(ok=5, failed=6):
-        page = _open(live)
-        try:
-            _pick_run(page, RUN)
-            _view(page, "By node").click()
-            table = page.get_by_role("table", name="Time and cost per node")
-            expect(table.get_by_role("columnheader", name="vs median of 5")).to_have_count(1)
-            build = _node_rows(page)["build"]
-            assert "+50% longer" in build[5], build
-            kinds = [row[1] for row in _node_rows(page).values()]
-            assert kinds == ["agent", "agent"], kinds
-            assert not _scan(page)
-        finally:
-            page.close()
-
-
-def test_a_live_runs_node_faster_than_its_median_keeps_the_plain_minus_it_always_read():
+@pytest.fixture(scope="module")
+def breakdown_node_page():
     live = _live()
     assert live is not None, _UNAVAILABLE
     with _seeded(ok=5, failed=6):
@@ -158,9 +139,28 @@ def test_a_live_runs_node_faster_than_its_median_keeps_the_plain_minus_it_always
             _pick_run(page, RUN)
             _view(page, "By node").click()
             page.get_by_role("table", name="Time and cost per node").wait_for()
-            review = _node_rows(page)["review"][5]
+            yield page
         finally:
             page.close()
+
+
+@pytest.mark.xdist_group("bd-node")
+def test_the_node_view_compares_each_mean_with_the_median_of_successful_runs_only(breakdown_node_page):
+    from playwright.sync_api import expect
+
+    page = breakdown_node_page
+    table = page.get_by_role("table", name="Time and cost per node")
+    expect(table.get_by_role("columnheader", name="vs median of 5")).to_have_count(1)
+    build = _node_rows(page)["build"]
+    assert "+50% longer" in build[5], build
+    kinds = [row[1] for row in _node_rows(page).values()]
+    assert kinds == ["agent", "agent"], kinds
+    assert not _scan(page)
+
+
+@pytest.mark.xdist_group("bd-node")
+def test_a_live_runs_node_faster_than_its_median_keeps_the_plain_minus_it_always_read(breakdown_node_page):
+    review = _node_rows(breakdown_node_page)["review"][5]
     assert review == "-50%", review
 
 

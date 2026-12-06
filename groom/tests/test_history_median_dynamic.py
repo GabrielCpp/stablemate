@@ -5,6 +5,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+import pytest
 from _page_settle import settle
 from playwright.sync_api import expect
 from test_a11y_dynamic import (
@@ -159,15 +160,33 @@ def test_the_totals_median_ignores_the_range_and_the_other_filters():
     assert narrowed[-1] == "$3.00 median per coder item, 5 comparable runs"
 
 
-def test_the_work_items_tile_shows_cost_per_item_the_signed_percent_and_the_sample_size_in_words():
+@pytest.fixture(scope="module")
+def judged_node_page():
     live = _live()
     assert live is not None, _UNAVAILABLE
     with _judged():
-        page = _overview(live)
+        page = _overview(live, "By node")
         try:
-            tile = page.locator(TILE).inner_text()
+            yield page
         finally:
             page.close()
+
+
+@pytest.fixture(scope="module")
+def judged_no_peers_page():
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    with _judged(others=()):
+        page = _overview(live, "By node")
+        try:
+            yield page
+        finally:
+            page.close()
+
+
+@pytest.mark.xdist_group("hist-med-node")
+def test_the_work_items_tile_shows_cost_per_item_the_signed_percent_and_the_sample_size_in_words(judged_node_page):
+    tile = judged_node_page.locator(TILE).inner_text()
     assert "$6.00 per item +200% vs median of 5 runs" in " ".join(tile.split())
 
 
@@ -186,28 +205,16 @@ def test_the_tile_of_a_run_with_under_five_comparable_runs_says_how_many_exist_a
     assert "%" not in tile
 
 
-def test_the_tile_of_a_run_with_no_other_comparable_run_says_none_exists_yet_and_that_it_takes_five():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _judged(others=()):
-        page = _overview(live)
-        try:
-            tile = " ".join(page.locator(TILE).inner_text().split())
-        finally:
-            page.close()
+@pytest.mark.xdist_group("hist-med-none")
+def test_the_tile_of_a_run_with_no_other_comparable_run_says_none_exists_yet_and_that_it_takes_five(judged_no_peers_page):
+    tile = " ".join(judged_no_peers_page.locator(TILE).inner_text().split())
     assert "$6.00 per item, no comparison: no other comparable coder run yet, and it takes 5" in tile
 
 
-def test_by_node_of_a_successful_run_with_no_other_comparable_run_says_how_many_exist_and_that_it_takes_five():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _judged(others=()):
-        page = _overview(live, "By node")
-        try:
-            heading = page.get_by_role("table", name=NODES).locator("thead th").all_inner_texts()
-            cells = [row[5] for row in _node_cells(page).values()]
-        finally:
-            page.close()
+@pytest.mark.xdist_group("hist-med-none")
+def test_by_node_of_a_successful_run_with_no_other_comparable_run_says_how_many_exist_and_that_it_takes_five(judged_no_peers_page):
+    heading = judged_no_peers_page.get_by_role("table", name=NODES).locator("thead th").all_inner_texts()
+    cells = [row[5] for row in _node_cells(judged_no_peers_page).values()]
     assert "vs median: 0 runs, under five" in [text.strip().lower() for text in heading]
     assert set(cells) == {"—"}
 
@@ -277,20 +284,15 @@ def test_the_tile_of_a_run_whose_peers_have_a_median_of_zero_says_so_and_not_tha
     assert "it takes 5" not in tile
 
 
-def test_by_node_shows_each_agent_nodes_mean_against_its_median_with_the_sample_size_in_the_heading():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _judged():
-        page = _overview(live, "By node")
-        try:
-            table = page.get_by_role("table", name=NODES)
-            expect(table.get_by_role("columnheader", name="vs median of 5")).to_have_count(1)
-            title = table.get_by_role("columnheader", name="vs median of 5").get_attribute("title")
-            cells = _node_cells(page)
-            kinds = {name: row[1] for name, row in cells.items()}
-            classes = page.get_by_role("table", name=NODES).locator("tbody td:nth-child(6) span[title]").evaluate_all("spans => spans.map(span => span.className)")
-        finally:
-            page.close()
+@pytest.mark.xdist_group("hist-med-node")
+def test_by_node_shows_each_agent_nodes_mean_against_its_median_with_the_sample_size_in_the_heading(judged_node_page):
+    page = judged_node_page
+    table = page.get_by_role("table", name=NODES)
+    expect(table.get_by_role("columnheader", name="vs median of 5")).to_have_count(1)
+    title = table.get_by_role("columnheader", name="vs median of 5").get_attribute("title")
+    cells = _node_cells(page)
+    kinds = {name: row[1] for name, row in cells.items()}
+    classes = page.get_by_role("table", name=NODES).locator("tbody td:nth-child(6) span[title]").evaluate_all("spans => spans.map(span => span.className)")
     assert title == "Mean visit against the same node across successful runs of this workflow"
     compared = [row[5] for name, row in cells.items() if kinds[name] == "agent"]
     assert compared and all(text.endswith("%") and text[0] in "+" + MINUS and "longer" not in text for text in compared), cells
