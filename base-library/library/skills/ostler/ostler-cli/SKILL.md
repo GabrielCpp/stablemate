@@ -36,9 +36,9 @@ seeds and its story dependency-DAG live entirely inside that epic's own `epic.md
 |---|---|---|---|
 | `epic` | `<artifacts_dir>/epics/<epic-id>/epic.md` | the `id`, which names the folder; `slug` names it in commands | `type`, `id`, `slug`, `title` |
 | `story` | `<artifacts_dir>/epics/<epic-id>/stories/<story-id>/story.md` | the `id`, which names the folder | `type`, `slug`, `status` |
-| `spec.plan` / `spec.review` / `spec.qa` | `<artifacts_dir>/specs/<story id>/*.md` | path | `type` |
+| `spec.plan` / `spec.review` / `spec.qa` | `<artifacts_dir>/epics/<epic id>/stories/<story id>/spec/*.md` | path | `type` |
 
-Spec folders live in the user's artifacts folder, outside git, and are named by the story id. `ostler path spec <story-id>` prints the folder.
+A story's spec folder is `spec/` inside its story folder, outside git. `ostler path spec <story-id>` prints the folder.
 
 Everything else an agent writes outside the code also goes to the artifacts folder. Ask the command for the path, run from the code repository:
 

@@ -131,7 +131,7 @@ the true total, and a `truncated` block names any list the cap actually bit. `pa
 `failedRequests` are uncapped. Full reference:
 [QA-RUN.md](https://github.com/GabrielCpp/stablemate/blob/main/ostler/docs/QA-RUN.md).
 
-**Schema-checked workflow artifacts** (a workflow's plan/review/qa docs under `<artifacts_dir>/specs/<story id>/`)
+**Schema-checked workflow artifacts** (a workflow's plan/review/qa docs under `<artifacts_dir>/epics/<epic id>/stories/<story id>/spec/`)
 ```bash
 ostler artifact scaffold <kind> --spec DIR [--force]   # write the kind's skeleton into the spec dir
 ostler artifact vet      <kind> --spec DIR [--json]    # validate the artifact against its contract

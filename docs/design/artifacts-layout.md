@@ -39,7 +39,7 @@ Settled with the operator on 2026-10-28:
 - Tracked, under `docs/` of the docs home: `services/<service>/`, `milestones/<slug>/`,
   `decisions/<slug>/decision.md`, `adrs/<slug>/adr.md`.
 - Untracked, at the artifacts top level: `backlogs/<repo>/<area>/<id>/`, `epics/<KEY>/`,
-  `specs/<id>/`, `researches/`, `benchmarks/`, `scratch/`.
+  each story's `epics/<KEY>/stories/<id>/spec/`, `researches/`, `benchmarks/`, `scratch/`.
 - Folder names are plural, except `scratch/`.
 - A decision names its repository in its frontmatter, not in its path.
 - Service ids are unique across every workspace.
@@ -109,7 +109,7 @@ layout. Each shelf then reads or writes under its own root.
 |---|---|---|
 | Backlog shelf | `backlogs/<repo>/<area>/<id>/record.md` | git |
 | Epic shelf | `epics/<KEY>/` and the stories under it | the docs home |
-| Spec shelf | `specs/<id>/` | the docs home |
+| Spec folder | `epics/<KEY>/stories/<id>/spec/`, beside its `story.md` | the docs home |
 | Working folders | `researches/`, `benchmarks/`, `scratch/` | every shelf |
 | Ignore list | that every top-level folder except `docs/` is ignored | what each folder holds |
 

@@ -78,7 +78,7 @@ The layout:
   products/<product>/            product book: one markdown page per rule
   teams/<team>/                  team book
   company/                       company book
-  epics/  specs/  backlogs/      as before
+  epics/  backlogs/              as before, each story's spec/ beside its story.md
 
 <repository with book.home: repo>/
   services/<name>/   product/    a tool that publishes its own book

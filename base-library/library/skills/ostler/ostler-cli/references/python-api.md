@@ -70,7 +70,7 @@ imports the derivation module directly instead:
 from ostler import path as okf_path
 
 okf_path.epics_root_in(root)                     # <artifacts dir>/epics
-okf_path.specs_root_in(root)                     # <artifacts dir>/specs
+okf_path.spec_dir_in(root, story_id)             # <artifacts dir>/epics/<epic-id>/stories/<story-id>/spec, None for an unknown id
 okf_path.epic_dir_in(root, "checkout-flow")      # → .../<epic-id>, from the id, the folder or the slug
 okf_path.epic_slug_in(root, epic)                # the slug the epic's frontmatter declares
 okf_path.story_dir_in(root, epic, story)         # → .../stories/<story-id>, from the story's id or slug

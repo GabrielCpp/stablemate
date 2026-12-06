@@ -27,7 +27,7 @@ hand.
 
   epics/<epic-id>/epic.md                         untracked from here down
   epics/<epic-id>/stories/<story-id>/story.md
-  specs/<story-id>/                               plan, review and QA files of one story
+  epics/<epic-id>/stories/<story-id>/spec/        plan, review and QA files of one story
   backlogs/<repo>/<area>/<id>/record.md           the register
   notes/<repo>/<slug>/                            an agent's working notes
   researches/  benchmarks/  scratch/
