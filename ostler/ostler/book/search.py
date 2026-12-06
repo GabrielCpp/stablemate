@@ -226,6 +226,7 @@ def cmd_explain(service: Service[Any], args: Any) -> int:
         _print_list("journeys that call it", [j.__name__ for j in journeys_naming(service, cls)])
     else:
         print(cls.explain())
+        links.explain_action(args.service, service, cls)
         _print_list("carried by", [e.__name__ for e in (*service.endpoints, *service.interactions) if e.carries is cls])
         _print_list("journeys that call it", sorted({j.__name__ for e in (*service.endpoints, *service.interactions)
                                                       if e.carries is cls for j in journeys_naming(service, e)}))

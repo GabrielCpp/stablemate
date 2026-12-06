@@ -265,6 +265,7 @@ class Screen:
     phases: tuple[Phase, ...] = ()
     transitions: tuple[Transition, ...] = ()
     sends: tuple[Callable[[Any], bool], ...] = ()
+    sends_none: ClassVar[str] = ""
     reads: tuple[Flag, ...] = ()
     api: str = ""
     source: ClassVar[tuple[str, ...]] = ()

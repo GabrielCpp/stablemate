@@ -9,6 +9,7 @@ from typing import Any, Callable, ClassVar, Mapping, cast
 
 from ostler.book.boundary import Passes, Reaches
 from ostler.book.cast import KEEP, SOLE, Actor
+from ostler.book.dependencies import Call
 from ostler.book.domain import Action, Fixture, Heard, On
 from ostler.book.errors import BookError, Unhealthy
 from ostler.book.http_canon import (
@@ -51,6 +52,7 @@ class Endpoint:
     answers: ClassVar[tuple[Answer, ...]] = ()
     does: ClassVar[str] = ""
     carries: ClassVar[type[Action[Any, Any]] | None] = None
+    calls: ClassVar[tuple[Call, ...]] = ()
     passes: ClassVar[Passes | None] = None
     reaches: ClassVar[Reaches | None] = None
     source: ClassVar[tuple[str, ...]] = ()

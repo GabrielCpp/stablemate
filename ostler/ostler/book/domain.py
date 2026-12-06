@@ -19,7 +19,7 @@ from datetime import date
 from typing import Any, Callable, ClassVar, Generic, Hashable, Iterable, Iterator, Mapping, Self, TypeVar, cast
 
 from ostler.book.cast import SOLE, Actor
-from ostler.book.dependencies import Answered, Flag, HttpService, Request, Told
+from ostler.book.dependencies import Answered, Call, Flag, HttpService, Told
 from ostler.book.entries import says
 from ostler.book.errors import BookError
 from ostler.book.event import Event
@@ -362,7 +362,7 @@ class Action(Generic[A, S]):
     clock: ClassVar[str] = ""
     source: ClassVar[tuple[str, ...]] = ()
     reads: ClassVar[tuple[Flag, ...]] = ()
-    calls: ClassVar[tuple[Request, ...]] = ()
+    calls: ClassVar[tuple[Call, ...]] = ()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)

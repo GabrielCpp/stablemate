@@ -81,6 +81,7 @@ class Service(Generic[S]):
     languages: tuple[str, ...] = ()
     person: Person | None = None
     dependencies: tuple[Dependency, ...] = ()
+    standalone: str = ""
 
     def __post_init__(self) -> None:
         self.declared()

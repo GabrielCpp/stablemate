@@ -7,16 +7,19 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ostler.book.cast import SOLE, Actor
+from ostler.book.errors import BookError
 
 
 @dataclass(frozen=True)
 class Flag:
     """A feature flag. `values` are the values it can take, the last being what a user the flag service has never heard of reads.
-    `settings` maps each part of the app that reads it to the app setting that holds the flag service's address."""
+    `settings` maps each part of the app that reads it to the app setting that holds the flag service's address.
+    `book` optionally names the module of the third-party book that models the flag service."""
 
     key: str
     values: tuple[str, ...]
     settings: dict[str, str] = field(default_factory=dict)
+    book: str = ""
 
     def __hash__(self) -> int:
         return hash(("flag", self.key))
@@ -46,10 +49,13 @@ class EventStream:
 
 @dataclass(frozen=True)
 class HttpService:
-    """A third-party HTTP service the app calls: the setting per part that holds its address."""
+    """An HTTP or gRPC service the app calls: another product book (`host` or `book`) or a third-party book (`book`),
+    plus the optional setting per part that holds its address."""
 
     name: str
     settings: dict[str, str] = field(default_factory=dict)
+    host: str = ""
+    book: str = ""
 
     def __hash__(self) -> int:
         return hash(("service", self.name))
@@ -58,12 +64,31 @@ class HttpService:
         return self.name
 
 
-Dependency = Flag | EventStream | HttpService
+@dataclass(frozen=True)
+class CliService:
+    """A command-line program this book invokes: another product CLI book or a third-party CLI book."""
+
+    name: str
+    program: str = ""
+    book: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.program:
+            object.__setattr__(self, "program", self.name)
+
+    def __hash__(self) -> int:
+        return hash(("cli", self.name))
+
+    def __str__(self) -> str:
+        return self.name
+
+
+Dependency = Flag | EventStream | HttpService | CliService
 
 
 @dataclass(frozen=True)
 class Request:
-    """One request an action makes of an HTTP service: its method and path, and the body fields the book names."""
+    """One HTTP request an action or endpoint makes of a service: its method and path, and the body fields the book names."""
 
     service: HttpService
     method: str
@@ -72,6 +97,40 @@ class Request:
 
     def __hash__(self) -> int:
         return hash((self.service, self.method, self.path))
+
+
+@dataclass(frozen=True)
+class RpcCall:
+    """One gRPC call an action or endpoint makes of a service, named as `package.Service/Method`."""
+
+    service: HttpService
+    rpc: str
+
+    def __post_init__(self) -> None:
+        svc, _, called = self.rpc.partition("/")
+        if not svc or not called or "/" in called:
+            raise BookError(f"RpcCall rpc is written package.Service/Method, not {self.rpc!r}")
+
+    def __str__(self) -> str:
+        return f"{self.service} {self.rpc}"
+
+
+@dataclass(frozen=True)
+class Invoke:
+    """One CLI command invocation an action, endpoint or command makes of a `CliService`."""
+
+    service: CliService
+    words: tuple[str, ...] = ()
+
+    def __init__(self, service: CliService, *words: str) -> None:
+        object.__setattr__(self, "service", service)
+        object.__setattr__(self, "words", tuple(words))
+
+    def __str__(self) -> str:
+        return " ".join((self.service.program, *self.words))
+
+
+Call = Request | RpcCall | Invoke
 
 
 @dataclass(frozen=True)

@@ -19,6 +19,7 @@ from ostler._vendor.stablemate_core import config as core_config
 from ostler.book.bookdiff import BookDiff, book_diff
 from ostler.book.dependents import dependents
 from ostler.book.change import Reading, change_in, parent_of
+from ostler.book.impact import dependent_books_for, format_dependent_books
 from ostler.book.played import carriers
 from ostler.book.reach import screen_calls
 from ostler.book.service import Service
@@ -297,6 +298,7 @@ def walk(service: Service[Any], app_root: str, reading: Reading, head: str, book
     found.reached = {"calls": len(set(found.only) - named_calls),
                      "journeys": len([t for t in found.journeys if t not in played]),
                      "causes": sorted((c for c in causes if c["calls"] or c["journeys"]), key=lambda c: (-c["calls"], -c["journeys"], c["cause"]))}
+    found.dependent_books = dependent_books_for(service, module, found.plan, found.chains, found.only)
     return found
 
 
@@ -361,6 +363,7 @@ def show(found: Affected, module: str) -> list[str]:
                   *(f"  {u['path']}{'::' + u['function'] if u['function'] else ''}" for u in found.uncovered)]
     if found.unplayed:
         lines += ["unplayed (the book states them and no play reaches them):", *(f"  {u['kind']} {u['element']}" for u in found.unplayed)]
+    lines += format_dependent_books(found.dependent_books)
     lines.append("not computed: " + "; ".join(found.not_computed))
     paths = found.diff["not_computed"]["paths"]
     if paths:
@@ -401,11 +404,8 @@ def cmd_affected(service: Service[Any], module: str, app_root: str, since: str |
         return 2
     os.makedirs(out, exist_ok=True)
     path = os.path.join(out, f"{service.name}-affected.json")
-    with open(path, "w") as f:
-        json.dump(asdict(found), f, indent=2)
-        f.write("\n")
-    for line in show(found, module):
-        print(line)
+    Path(path).write_text(json.dumps(asdict(found), indent=2) + "\n")
+    print("\n".join(show(found, module)))
     print(f"written: {path}")
     print(found.command(module))
     return 1 if found.uncovered or found.plan == EMPTY else 0

@@ -106,7 +106,7 @@ def test_system_prints_the_routers_then_the_runtimes_the_resources_with_their_gr
 def test_system_json_names_the_runtimes_and_the_resources_with_every_stated_field(root: Path, capsys: pytest.CaptureFixture[str]):
     assert main(["system", INFRA, "--json"]) == 0
     said = json.loads(capsys.readouterr().out)
-    assert set(said) == {"routers", "runtimes", "resources", "links", "open"}
+    assert set(said) == {"routers", "runtimes", "resources", "links", "open", "edges", "books", "disconnected"}
     [todo] = [r for r in said["runtimes"] if r["runtime"] == "services.infra:TodoRuntime"]
     assert todo == {"runtime": "services.infra:TodoRuntime", "host": "api", "name": "acme-api-{stage}", "runs_as": "services.infra:ApiAccount",
                     "grants": [{"who": "allUsers", "may": "roles/run.invoker", "within": ""}], "reaches": ["services.infra:Uploads"]}

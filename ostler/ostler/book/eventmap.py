@@ -20,7 +20,10 @@ def root_of(module: str) -> str | None:
     parts = module.split(".")
     if parts[0] != "services":
         return None
-    root = package_dir(module)
+    try:
+        root = package_dir(module)
+    except ModuleNotFoundError:
+        return None
     for _ in parts:
         root = os.path.dirname(root)
     return root if os.path.isdir(os.path.join(root, "services")) else None
@@ -44,6 +47,14 @@ def scoped(module: str, service: Service[Any], root: str | None) -> list[str]:
     return names
 
 
+def load_service(name: str) -> tuple[Service[Any] | None, str]:
+    """Import one book's `service` object, returning `(None, reason)` when it cannot be loaded."""
+    try:
+        return importlib.import_module(f"{name}.service").service, ""
+    except Exception as crash:
+        return None, f"{type(crash).__name__}: {str(crash).splitlines()[0] if str(crash) else ''}"
+
+
 def books(module: str, service: Service[Any]) -> tuple[Books, dict[str, str]]:
     """The books under the root of `module`, this one as given, and why each other book that cannot be loaded was left out."""
     found: Books = {module: service}
@@ -52,10 +63,11 @@ def books(module: str, service: Service[Any]) -> tuple[Books, dict[str, str]]:
     for name in scoped(module, service, root):
         if name == module:
             continue
-        try:
-            found[name] = importlib.import_module(f"{name}.service").service
-        except Exception as crash:
-            skipped[name] = f"{type(crash).__name__}: {str(crash).splitlines()[0] if str(crash) else ''}"
+        loaded, reason = load_service(name)
+        if loaded is None:
+            skipped[name] = reason
+        else:
+            found[name] = loaded
     return found, skipped
 
 

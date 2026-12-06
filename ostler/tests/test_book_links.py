@@ -115,21 +115,21 @@ def test_check_fails_an_ask_no_endpoint_of_its_host_answers(root: Path):
 
 def test_the_check_leaves_the_through_clause_out_when_no_router_was_used(root: Path):
     edited(root, "services/web/screens/users.py", 'request("GET", "/users")', 'request("POST", "/users")')
-    found = [f for f in _findings("services.web") if f.blocks]
+    found = [f for f in _findings("services.web") if f.blocks and f.name.startswith("screen ")]
     assert {f.name for f in found} == {"screen ListPage", "screen AddForm", "screen EditForm"}
     assert {f.problem for f in found} == {"asks `POST /users`, which goes to `api`, and no endpoint at `api` answers `POST /users`: "
                                           "declare the endpoint in that host's book or correct the request"}
 
 
-def test_one_note_says_how_many_asks_go_to_a_host_no_book_covers(root: Path):
+def test_one_finding_says_how_many_asks_go_to_a_host_no_book_covers(root: Path):
     edited(root, "services/web/surface.py", '"/users": "api"', '"/users": "ghost", "/todos/x": "ghost"')
     [found] = [f for f in _findings("services.web") if "ghost" in f.problem]
-    assert found.told and not found.blocks and found.name == "book services.web"
+    assert not found.told and found.name == "book services.web"
     assert "3 asks" in found.problem and "`ghost`" in found.problem and "calls" in found.problem and "Router" in found.problem
 
 
-def test_an_ask_routed_to_a_page_host_with_no_endpoints_is_silent(root: Path):
-    assert [(f.name, f.told) for f in _findings("services.web")] == [("book services.web", True)]
+def test_an_ask_routed_to_a_page_host_with_no_endpoints_blocks_until_routed(root: Path):
+    assert [(f.name, f.told) for f in _findings("services.web")] == [("book services.web", False)]
     assert _findings("services.kit") == []
 
 
@@ -232,7 +232,7 @@ def test_system_json_names_the_same_facts_as_fields(root: Path, capsys: pytest.C
 
     assert main(["system", "services.kit", "--json"]) == 0
     said = json.loads(capsys.readouterr().out)
-    assert set(said) == {"routers", "runtimes", "resources", "links", "open"}
+    assert set(said) == {"routers", "runtimes", "resources", "links", "open", "edges", "books", "disconnected"}
     assert [r for r in said["routers"] if r["router"].startswith("services.kit")] == [{"router": "services.kit:Edge", "host": "kit", "routes": [{"path": "/api/**", "to": "api", "drops": "/api"}]}]
     [assign] = [link for link in said["links"] if link["asker"] == "services.kit:Assign"]
     assert assign == {"asker": "services.kit:Assign", "method": "GET", "path": "/api/users", "host": "api", "resolved": "/users",

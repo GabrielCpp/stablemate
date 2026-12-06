@@ -44,7 +44,10 @@ def dependency_faults(service: Service[Any], module: str) -> list[Finding]:
             elif isinstance(dependency, EventStream) and environment.delivery is None:
                 out.append(Finding(f"environment {environment.name}", f"names no delivery for event stream {dependency.name}: give it delivery="))
             elif isinstance(dependency, HttpService) and dependency not in environment.services:
-                out.append(Finding(f"environment {environment.name}", f"binds no stand-in or vendor for HTTP service {dependency.name}: give it services="))
+                in_hosts = bool(dependency.host and dependency.host in environment.hosts)
+                link_only = bool(dependency.book or dependency.host) and not dependency.settings
+                if not in_hosts and not link_only:
+                    out.append(Finding(f"environment {environment.name}", f"binds no stand-in or vendor for HTTP service {dependency.name}: give it services="))
     from ostler.book.search import actions_of
 
     keys = {d.key for d in listed if isinstance(d, Flag)}

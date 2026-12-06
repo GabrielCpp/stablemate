@@ -159,9 +159,9 @@ def test_a_runtime_whose_host_no_endpoint_or_page_has_is_a_note_and_not_a_findin
     assert found.told and not found.blocks and "ghost" in found.problem
 
 
-def test_the_asks_a_page_keeps_at_its_own_host_with_nothing_to_answer_them_are_one_note_per_book(root: Path):
+def test_the_asks_a_page_keeps_at_its_own_host_with_nothing_to_answer_them_block_per_book(root: Path):
     [found] = [f for f in _found(root, "services.web") if f.name == "book services.web" and "stay" in f.problem]
-    assert found.told and not found.blocks
+    assert not found.told
     assert found.problem == ("2 asks stay at the page's own host web, where no endpoint answers: state a Router at that host or calls on the surface")
 
 
@@ -170,8 +170,8 @@ def test_a_router_or_calls_at_the_page_host_takes_the_note_away(root: Path):
     assert [f for f in _found(root, "services.web") if "stay" in f.problem] == []
 
 
-def test_a_screen_that_states_no_request_gets_one_note_and_one_that_states_or_feeds_a_list_gets_none(root: Path):
+def test_a_screen_that_states_no_request_blocks_and_one_that_states_or_feeds_a_list_gets_none(root: Path):
     edited(root, "services/kit/screens/home.py", "    sends = (action(\"/\", \"add\"),)\n", "")
     notes = [f for f in _found(root, "services.kit") if "states no request" in f.problem]
-    assert [f.name for f in notes] == ["screen Home"] and notes[0].told and not notes[0].blocks
-    assert notes[0].problem == "states no request: state in sends each request the page sends, or decline the note when it sends none"
+    assert [f.name for f in notes] == ["screen Home"] and not notes[0].told
+    assert notes[0].problem == "states no request: state in `sends` each request the page sends, or set `sends_none = '<reason>'` when it sends none"

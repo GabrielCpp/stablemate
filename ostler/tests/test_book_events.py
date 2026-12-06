@@ -247,7 +247,7 @@ def test_a_listener_that_reads_a_field_the_event_lacks_fails_check_and_names_bot
 def test_a_listener_of_an_event_nothing_emits_gets_a_finding_that_does_not_fail_check(root: Path):
     _emitter(root, actions=EMITTER_ACTIONS.replace("    emits = (TicketChanged,)\n", ""))
     _listener(root)
-    [found] = _checked("services.listener")
+    [found] = [f for f in _checked("services.listener") if not f.name.startswith("book ")]
     assert not found.blocks
     assert "hears ticket.changed, which no action under the root emits" in found.problem
 

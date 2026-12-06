@@ -13,13 +13,18 @@ import time
 from typing import Any, Callable
 
 from ostler._vendor.stablemate_core.config import ConfigError
-from ostler.book.dependencies import Dependency, EventStream, Flag, HttpService
+from ostler.book.dependencies import CliService, Dependency, EventStream, Flag, HttpService
 from ostler.book.errors import BookError
 from ostler.book.event import Event
 from ostler.book.scope import Scope
 from ostler.book.service import Service
 
-KINDS: dict[type, str] = {Flag: "flag", EventStream: "event stream", HttpService: "HTTP service"}
+KINDS: dict[type, str] = {
+    Flag: "flag",
+    EventStream: "event stream",
+    HttpService: "HTTP service",
+    CliService: "CLI service",
+}
 LONG_POLL = 5
 REQUEST_POLL = 0.5
 
@@ -85,6 +90,8 @@ def bindings(service: Service[Any], dependency: Dependency) -> list[object]:
         return [e.flags for e in service.environments.values()]
     if isinstance(dependency, EventStream):
         return [e.delivery for e in service.environments.values()]
+    if isinstance(dependency, CliService):
+        return []
     return [e.services.get(dependency) for e in service.environments.values()]
 
 
@@ -94,8 +101,14 @@ def cmd_list(service: Service[Any], args: argparse.Namespace) -> int:
         return 0
     for dependency in service.dependencies:
         print(f"{dependency} ({KINDS[type(dependency)]})")
-        for part, setting in dependency.settings.items():
-            print(f"  {part} reads its address from {setting}")
+        if not isinstance(dependency, CliService):
+            for part, setting in dependency.settings.items():
+                print(f"  {part} reads its address from {setting}")
+        else:
+            print(f"  program: {dependency.program}")
+        book = getattr(dependency, "book", "")
+        if book:
+            print(f"  book: {book}")
         variables = sorted({v for b in bindings(service, dependency) for v in getattr(b, "credentials", ())})
         if variables:
             print("  a vendor binding reads " + ", ".join(variables))

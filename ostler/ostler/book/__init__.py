@@ -15,6 +15,7 @@ from ostler.book.browser import Browser, Received
 from ostler.book.wanted import action, answer, refusal, request
 from ostler.book.cast import SOLE, Actor
 from ostler.book.delivery import Again, Bus, Delivery
+from ostler.book.dependencies import Call, CliService, Dependency, EventStream, HttpService, Invoke, LaunchDarkly, Request, RpcCall, StandIn, Vendor
 from ostler.book.domain import (Action, App, Become, Change, Collection, Create, Delete, Entry, Fixture, Heard, Index, MoveToday,
                                 Select, Show, State, Total, Transaction, Unique, Update)
 from ostler.book.command import STDERR, Command, CommandSurface, Exit, Files, Flag, Lines, Mark, Outside, Positional, Sandbox, Seed, Switch, Watched
@@ -47,7 +48,7 @@ from ostler.book.workspace import checkout
 from ostler.book.witness import Because, Unseen
 
 __all__ = [
-    "Actor", "Again", "Arrange", "Bus", "Delivery", "Backstage", "CannotArrange", "Environment", "SOLE", "in_order", "no_repeat", "of_pairs",
+    "Actor", "Again", "Arrange", "Bus", "Call", "CliService", "Delivery", "Dependency", "Backstage", "CannotArrange", "Environment", "EventStream", "HttpService", "Invoke", "LaunchDarkly", "Request", "RpcCall", "SOLE", "StandIn", "Vendor", "in_order", "no_repeat", "of_pairs",
     "checkout", "Browser", "Device", "MobileSurface", "PageSurface", "Received", "action", "answer", "asked", "handed", "refusal", "request",
     "Action", "App", "Become", "Change", "Collection", "Create", "Delete", "Documentation", "Entry", "Event", "Fixture", "Heard", "Index", "MoveToday", "Select",
     "Show", "State", "Total", "Transaction", "Unique", "Update",

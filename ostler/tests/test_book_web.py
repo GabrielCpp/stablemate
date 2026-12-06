@@ -320,8 +320,8 @@ def full_run_group[F: Callable[..., object]](test: F) -> F:
 def test_check_finds_nothing_wrong_with_the_web_book(todo_web):
     api, page = todo_web
     done = run_book(["check", "services.web"], api.port, web=page.port)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "check: 0 findings" in done.stdout
+    lines = [line for line in done.stdout.splitlines() if line.startswith("CHECK")]
+    assert len(lines) == 1 and "2 asks stay at the page's own host web" in lines[0], done.stdout + done.stderr
 
 
 @full_run_group

@@ -76,7 +76,7 @@ def test_an_in_repo_book_is_refused_before_the_move_and_checks_green_after(tmp_p
     assert not (repo / "services").exists()
     assert (artifacts / "services" / "acme" / "api" / "service.py").is_file()
     assert 'owner="services.acme.api"' in (artifacts / "services" / "acme" / "web" / "foreign.py").read_text()
-    for module in ("services.acme.api", "services.acme.web"):
+    for module in ("services.acme.api", "services.acme.kit"):
         checked = _ostler_with_env(["book", "check", module, "--app", str(repo)], repo)
         assert checked.returncode == 0, checked.stdout + checked.stderr
         assert "check: 0 findings" in checked.stdout

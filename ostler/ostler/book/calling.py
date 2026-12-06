@@ -191,10 +191,13 @@ class Calling:
         action = getattr(type(request), "carries", None)
         if not (isinstance(action, type) and issubclass(action, Action)) or not action.calls:
             return None
-        observed = [c for c in action.calls if isinstance(cls.binding(c.service), StandIn)]
+        http_calls = tuple(c for c in action.calls if isinstance(c, Request))
+        if not http_calls:
+            return None
+        observed = [c for c in http_calls if isinstance(cls.binding(c.service), StandIn)]
         since = cls.services.mark() if observed and cls.services is not None else 0
         host = getattr(type(request), "host", "")
-        return CallWatch(since, tuple(action.calls), action, host if isinstance(host, str) else "")
+        return CallWatch(since, http_calls, action, host if isinstance(host, str) else "")
 
     @classmethod
     def judge(cls, watch: CallWatch | None, result: StepResult) -> StepResult:
