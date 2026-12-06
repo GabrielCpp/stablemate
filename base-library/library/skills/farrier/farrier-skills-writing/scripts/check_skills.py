@@ -131,9 +131,10 @@ def main() -> int:
         "--root", type=Path, default=Path.cwd(), help=f"repo holding {CONFIG} (default: cwd)"
     )
     args = parser.parse_args()
+    root: Path = args.root.resolve()
 
-    allowed: dict[str, str] = declarations(args.root).get("allow", {})
-    problems = check_skills(args.root)
+    allowed: dict[str, str] = declarations(root).get("allow", {})
+    problems = check_skills(root)
     if not problems:
         return 0
     print("\nFAIL check_skills:", file=sys.stderr)
