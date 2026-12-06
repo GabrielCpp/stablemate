@@ -12,6 +12,8 @@ from ostler.book.phases import Condition, Phase
 from ostler.book.screen import Screen, Text
 from ostler.book.tapping import Landings
 
+from ostler.book import cli, gating
+
 from book_fakes import no_stack
 from book_flag_fakes import FakeFlags
 from test_book_flags import DETAIL, VI, App, Board, ListItems, Puts, clean, run_board
@@ -118,3 +120,39 @@ def test_a_page_that_shows_the_other_value_fails_on_its_phase(monkeypatch, tmp_p
     assert code == 1
     assert "Items detail on: the hidden item is not shown" in out
     assert "Items gated by detail: on failed, off never played" in out
+
+
+class OnlyOn(Journey):
+    """Vi opens the list with the flag on and never with it off."""
+
+    def steps(self, today: date) -> Any:
+        yield Puts("a")
+        yield SetFlag(DETAIL, "on", for_=VI)
+        yield OpenItems(by=VI)
+
+
+def run_only(monkeypatch: Any, service: Service[Board], flags: FakeFlags, out: Any, capsys: Any) -> tuple[int, str]:
+    monkeypatch.setattr(cli, "load", lambda name: service)
+    monkeypatch.setattr(cli, "broken", lambda found, module: False)
+    monkeypatch.setattr(cli, "register_path", lambda module: str(out / "register.txt"))
+    monkeypatch.setattr(gating, "flag_service", lambda environment: flags)
+    code = cli.main(["run", __name__, "--no-stack", "--out", str(out), "--only", "OpenItems"])
+    seen = capsys.readouterr()
+    return code, seen.out + seen.err
+
+
+def test_a_run_of_named_calls_fails_when_a_flag_value_they_read_was_never_played(monkeypatch, tmp_path, capsys):
+    flags = FakeFlags()
+    book = page_book(Page(flags))
+    book.journeys = (OnlyOn,)
+    code, out = run_only(monkeypatch, book, flags, tmp_path, capsys)
+    assert code == 1, out
+    assert "gate Items detail=off" in out
+    assert "flag values never played" in out
+
+
+def test_a_run_of_named_calls_that_plays_every_flag_value_passes(monkeypatch, tmp_path, capsys):
+    flags = FakeFlags()
+    code, out = run_only(monkeypatch, page_book(Page(flags)), flags, tmp_path, capsys)
+    assert code == 0, out
+    assert "flag values never played" not in out

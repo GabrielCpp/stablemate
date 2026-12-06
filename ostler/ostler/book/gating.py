@@ -341,12 +341,16 @@ class Gating:
         return "passed" if reached in cls.passed else "never played"
 
     @classmethod
-    def unplayed(cls) -> list[str]:
-        """The gate values no passed call reached, as lines of the never-played section."""
-        if not cls.active:
+    def unplayed(cls, names: frozenset[str] = frozenset()) -> list[str]:
+        """The gate values no passed call reached, as lines of the never-played section. Given `names`, only the gates the
+        named endpoints and interactions pass."""
+        if not cls.active or cls.service is None:
             return []
+        kinds = (*cls.service.endpoints, *cls.service.interactions)
+        within = {gate.element for kind in kinds if kind.__name__ in names for gate in gates_of(kind)}
         return [f"gate {element} {flag.key}={value}: stated, never played; a journey that sets {flag.key} to {value} and calls it closes it"
-                for element, flag in cls.stated() for value in flag.values if cls.verdict((element, flag.key, value)) == "never played"]
+                for element, flag in cls.stated() if not names or element in within
+                for value in flag.values if cls.verdict((element, flag.key, value)) == "never played"]
 
     @classmethod
     def section(cls) -> list[str]:

@@ -625,6 +625,10 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         print("Declared divergences never met (fails the run)")
         for d in unmet:
             print(f"- {d}: {d.why}")
+    gates_unmet = Gating.unplayed(names) if names else []
+    if gates_unmet:
+        print("Flag values the named calls read and no journey played (fails the run)")
+        print("\n".join(f"- {line}" for line in gates_unmet))
     print(f"inputs: {sum(1 for s in tried.sent if not s.skipped)} played, {len(tried.diverged)} diverge as declared, "
           f"{sum(1 for s in tried.sent if not s.ok)} fail")
     for line in platform.lines():
@@ -668,7 +672,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     red = [part for part, bad in (
         ("journeys", not all(r.ok for r in results)), ("cells", not played.ok), ("inputs", not tried.ok), ("platform", bool(platform.fails)),
         ("underspecified inputs", bool(tried.underspecified)), ("stale register", bool(settled.stale)),
-        ("divergences never met", bool(unmet) and (bool(names) or not partial)),
+        ("divergences never met", bool(unmet) and (bool(names) or not partial)), ("flag values never played", bool(gates_unmet)),
         ("known defects never met", bool(stale) and not partial), ("witness", not partial and not seen.complete), ("never played", bool(judged.red)),
     ) if bad]
     for line in verdict_lines(results, red):
