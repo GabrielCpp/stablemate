@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from ostler.book.browser import Browser
 from ostler.book.environment import Environment
 from ostler.book.errors import BookError
+from ostler.book.pageanswers import Fulfilling
 from ostler.book.pagedata import on_route
 from ostler.book.screen import Component, Is, Phase, Screen, Viewport
 
@@ -31,6 +32,7 @@ class PageSurface:
         self.screens = screens
         self.lang = lang
         self.environment = environment
+        self.fulfilling = Fulfilling()
         self.browser = self.drive(environment, lang)
 
     def drive(self, environment: Environment, lang: str) -> Any:
@@ -85,13 +87,20 @@ class PageSurface:
         """Puts the app behind the pages back to its first state."""
         raise NotImplementedError
 
+    def answering(self, wanted: Any, status: int, body: Any) -> None:
+        """Answers every request `wanted` names in the browser, with this status and body, until the play ends."""
+        self.fulfilling.add(self.browser.page, wanted, status, body)
+
     def reset(self) -> None:
+        unfired = self.fulfilling.release(self.browser.page)
         self.browser.set_offline(False)
         if self.browser.page is not None:
             self.browser.page.goto("about:blank")
             self.browser.resize(None)
         self.restore()
         self.open()
+        if unfired:
+            raise BookError("; ".join(unfired))
 
     @property
     def viewport(self) -> Viewport | None:

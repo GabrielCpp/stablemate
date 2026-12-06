@@ -16,7 +16,7 @@ from ostler.book.delivery import faults as detail_faults
 from ostler.book.domain import Action
 from ostler.book.entries import says
 from ostler.book.errors import BookError, Unhealthy
-from ostler.book.dependencies import Answers, SetFlag
+from ostler.book.dependencies import Answers, PageAnswers, SetFlag
 from ostler.book.event import Event
 from ostler.book.http import Endpoint, OffShape, Undeclared
 from ostler.book.journey import (Check, Given, Journey, JourneyResult, Listed, OwnerRefused, Refused, Relates, Same, Seen, Shows,
@@ -27,6 +27,7 @@ from ostler.book.landing import judge
 from ostler.book.model import Defect, Model
 from ostler.book.runids import run_ids
 from ostler.book.owners import Owners
+from ostler.book.pageanswers import answering
 from ostler.book.outcome import CannotReach, Done, Flawed, Outcome, Refusal, Unreachable
 from ostler.book.screen import Interaction
 from ostler.book.status import refused as turned_away
@@ -167,8 +168,8 @@ def take(step: object, model: Model, surface: Surface, baseline: tuple[object, .
          seen: dict[int, Seen]) -> StepResult:
     if isinstance(step, (Same, Relates, Shows)):
         return relation(step, model, seen)
-    if isinstance(step, (SetFlag, Answers)):
-        return Gating.set_flag(step, model) if isinstance(step, SetFlag) else Calling.answer(step, model)
+    if isinstance(step, (SetFlag, Answers, PageAnswers)):
+        return Gating.set_flag(step, model) if isinstance(step, SetFlag) else answering(step, model, surface)
     if isinstance(step, Refused):
         return refused(step, model, surface)
     if isinstance(step, OwnerRefused):

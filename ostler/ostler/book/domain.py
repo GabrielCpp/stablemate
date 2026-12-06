@@ -502,6 +502,9 @@ class State(Model):
     def answer(self, service: HttpService, method: str, path: str) -> Answered:
         return self.told.answer(service, method, path)
 
+    def page_answer(self, request: object) -> Answered | None:
+        return self.told.page_answer(request)
+
     def lookup(self, fixture: object) -> object | None:
         """The entity a fixture stands for, by its unique key, in whichever collection keeps it."""
         for name in self.collections():

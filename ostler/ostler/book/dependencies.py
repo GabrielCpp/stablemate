@@ -188,6 +188,23 @@ class Answers:
 
 
 @dataclass(frozen=True)
+class PageAnswers:
+    """A journey step: the page's request `request` (a `request(method, path)` from `ostler.book.wanted`) comes back with
+    this status and body, whatever the server says. A body of "[]" is a list that came back empty."""
+
+    request: Any
+    status: int = 200
+    body: Any = None
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return (str(getattr(self.request, "method", "")).upper(), str(getattr(self.request, "path", "")))
+
+    def __str__(self) -> str:
+        return f"the page's {getattr(self.request, 'text', 'request')} comes back with {self.status}"
+
+
+@dataclass(frozen=True)
 class Answered:
     """What the model holds a service answers for one method and path."""
 
@@ -203,6 +220,7 @@ class Told:
     defaults: dict[str, str] = field(default_factory=dict)
     values: dict[tuple[str, str], str] = field(default_factory=dict)
     answered: dict[tuple[str, str, str], Answered] = field(default_factory=dict)
+    page_answered: dict[tuple[str, str], Answered] = field(default_factory=dict)
 
     def flag(self, flag: Flag, by: Actor | None) -> str:
         """The value of a flag for the person calling: the value a step gave them, else the value a new user reads."""
@@ -220,5 +238,9 @@ class Told:
         """What a service answers a method and path: what a step told it, else a 200 with no body."""
         return self.answered.get((service.name, method, path), Answered())
 
+    def page_answer(self, request: Any) -> Answered | None:
+        """What the page was told its request to a method and path comes back with, or None when nothing was."""
+        return self.page_answered.get((str(getattr(request, "method", "")).upper(), str(getattr(request, "path", ""))))
+
     def copy(self) -> Told:
-        return Told(dict(self.defaults), dict(self.values), dict(self.answered))
+        return Told(dict(self.defaults), dict(self.values), dict(self.answered), dict(self.page_answered))

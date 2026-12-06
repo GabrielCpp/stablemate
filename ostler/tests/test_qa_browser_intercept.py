@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import threading
 from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,6 +11,7 @@ from typing import Any
 import pytest
 
 from ostler.qa.harness_host import load_harness_module
+from pageserver import serving
 
 browser_module = load_harness_module("ostler_qa_browser")
 pytest.importorskip("playwright.sync_api")
@@ -46,32 +45,16 @@ self.addEventListener('message', async e => {
 _FIGURES = json.dumps({"total": 1300}).encode()
 
 
-class _App(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        kind, body = {
-            "/": ("text/html", _PAGE),
-            "/worker": ("text/html", _WORKER_PAGE),
-            "/sw.js": ("text/javascript", _WORKER),
-            "/api/figures": ("application/json", _FIGURES),
-        }.get(self.path, ("text/plain", b""))
-        self.send_response(200 if body else 404)
-        self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, format: str, *args: Any) -> None:
-        return
-
-
 @pytest.fixture
 def origin() -> Iterator[str]:
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _App)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        yield f"http://127.0.0.1:{server.server_address[1]}"
-    finally:
-        server.shutdown()
+    routes = {
+        "/": ("text/html", _PAGE),
+        "/worker": ("text/html", _WORKER_PAGE),
+        "/sw.js": ("text/javascript", _WORKER),
+        "/api/figures": ("application/json", _FIGURES),
+    }
+    with serving(routes) as url:
+        yield url
 
 
 def _recording(tmp_path: Path) -> Any:
