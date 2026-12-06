@@ -1,0 +1,76 @@
+# The lenses
+
+Each lens is a set of questions about one kind of limit. Ask every question of the use case in
+hand. An answer that leaves the person no state to see is not finished.
+
+## Size
+
+How much there is, and what the person sees of it.
+
+- What is the largest collection this use case meets, today and after two years of use? Cite
+  the source of the number.
+- How much does the design hold at once, and what lies beyond that bound?
+- Which operations run over the whole collection: count, total, filter, sort, group, search,
+  select all, export? For each one, does it run at the source or over the part that is loaded?
+  A local operation over a partial set returns a wrong answer that looks right. Move it to the
+  source, or show on screen which part it covers.
+- How does the person reach item N+1: a next page, a load-more control, scrolling, or a
+  narrower query? What tells them more exists, and how much?
+- Which other screens hold the same collection? They get the same answer.
+- What does one item cost in memory and on the wire, times the largest collection?
+
+## Freshness
+
+How old the copy is, and who knows it.
+
+- What is the source of truth, and who else writes to it?
+- What does the design copy, where does it keep the copy (memory or disk), and for how long?
+- What ends a copy's life: time, an event from the source, the person's own write, or a refresh
+  they ask for?
+- How old may a copy be when the person sees it, and what on screen tells them its age?
+- What happens when the person acts on a stale copy? Two writers of one record is a race. Run
+  [[testing-races]] on it.
+- A copy on disk is data at rest. Who can read it, is it as sensitive as the source, and what
+  removes it on sign-out?
+- A lifetime setting earns its line only when two use cases need different lifetimes.
+
+## Load
+
+What one action costs the remote side.
+
+- How many calls does one person action make, on the largest data? Look for one call per row.
+- What are the remote side's limits: rate, page size, batch size, cost quotas?
+- Which calls are safe to repeat, and which repeat a write?
+- Does typing send a request? Then name the wait before it sends, and which answer wins when two
+  are in flight. [[ui-context-ownership]] covers the stale answer.
+- What does the person see when the remote side throttles them?
+
+## Failure
+
+What breaks, and what survives.
+
+- Name each way the call can end: slow, refused, gone, or partial, such as page three of five
+  failing or a batch half applied.
+- For each one, say what stays usable, what rolls back, what the person sees, and how they try
+  again.
+- A silent fallback is a rule nobody sees. Fail where the person can see it.
+
+## Person
+
+Whether the person can use what the design draws.
+
+- Walk the route at the screen: where focus goes after each step, and where each message appears.
+- Every control has a visible label, an accessible name and a keyboard path. Run
+  [[ui-accessibility]].
+- Every control in the mockup traces to a rule of the manual. Every state in the grid has a
+  state in the mockup.
+
+## Interface
+
+The contract between the design and the service it calls or offers.
+
+- For an API the design offers, run [[http-design]]: the collection grammar, cursor or offset
+  paging chosen once, batch atomicity, honest status codes.
+- For an API the design calls, write down its paging, its query language, its limits and its
+  failure codes. They feed Size and Load. Mark each fact the docs leave unconfirmed, and name the
+  first slice that confirms it on the real service.
