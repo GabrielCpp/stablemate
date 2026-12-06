@@ -8,7 +8,7 @@ from ostler import doctor, edit, markdown
 from ostler.model import load
 from ostler.path import resolve_spec
 
-from conftest import present, EPIC_B, FOO_ID, FOO_STORY, specs_root, write, epics_root
+from conftest import present, EPIC_B, FOO_ID, FOO_STORY, spec_dir, write, epics_root
 
 
 def _link(repo: Path, name: str) -> str:
@@ -88,7 +88,7 @@ def _ledger(repo: Path, slug: str) -> dict:
 
 
 def test_settle_review_applies_when_all_findings_verified(repo: Path):
-    spec = specs_root() / FOO_ID
+    spec = spec_dir(FOO_ID)
     write(spec / "evidence/new-1280.png", "img")
     write(spec / "qa/observations.json", json.dumps({"form": {"headingLabel": "Foundation area"}}))
     _write_resolution(repo, FOO_ID, {
@@ -110,7 +110,7 @@ def test_settle_review_applies_when_all_findings_verified(repo: Path):
 
 
 def test_settle_review_partial_keeps_status_and_marks_open(repo: Path):
-    spec = specs_root() / FOO_ID
+    spec = spec_dir(FOO_ID)
     write(spec / "evidence/f1.png", "img")
     _write_resolution(repo, FOO_ID, {
         "status": "applied",
@@ -146,7 +146,7 @@ def test_settle_review_unproven_artifact_leaves_open_not_applied(repo: Path):
 
 
 def test_settle_review_broadened_assertion_leaves_open_not_applied(repo: Path):
-    spec = specs_root() / FOO_ID
+    spec = spec_dir(FOO_ID)
     write(spec / "qa/observations.json", json.dumps({"form": {"headingLabel": "Surface"}}))
     _write_resolution(repo, FOO_ID, {
         "status": "applied",
@@ -164,7 +164,7 @@ def test_settle_review_broadened_assertion_leaves_open_not_applied(repo: Path):
 
 
 def test_settle_review_blocked_finding_stamps_blocked_and_escalates(repo: Path):
-    spec = specs_root() / FOO_ID
+    spec = spec_dir(FOO_ID)
     write(spec / "evidence/f1.png", "img")
     _write_resolution(repo, FOO_ID, {
         "status": "applied",
@@ -196,7 +196,7 @@ def test_settle_review_missing_resolution_errors(repo: Path):
 
 
 def test_settle_review_dry_run_writes_nothing(repo: Path):
-    spec = specs_root() / FOO_ID
+    spec = spec_dir(FOO_ID)
     write(spec / "evidence/new-1280.png", "img")
     _write_resolution(repo, FOO_ID, {
         "status": "applied",
@@ -209,7 +209,7 @@ def test_settle_review_dry_run_writes_nothing(repo: Path):
 
 
 def test_settle_review_declined_with_reason_settles_and_applies(repo: Path):
-    spec = specs_root() / FOO_ID
+    spec = spec_dir(FOO_ID)
     write(spec / "evidence/f1.png", "img")
     _write_resolution(repo, FOO_ID, {
         "status": "applied",
@@ -237,7 +237,7 @@ def test_settle_review_declined_without_reason_errors(repo: Path):
 
 
 def test_settle_review_ledger_only_leaves_story_status(repo: Path):
-    spec = specs_root() / FOO_ID
+    spec = spec_dir(FOO_ID)
     write(spec / "evidence/f1.png", "img")
     _write_resolution(repo, FOO_ID, {
         "findings": [{"id": "Finding 1", "disposition": "addressed",
@@ -304,7 +304,7 @@ def test_settle_answers_missing_file_leaves_every_id_open(repo: Path):
 def test_settle_answers_dry_run_writes_nothing(repo: Path):
     _write_answers(repo, FOO_ID, ANSWERS)
     edit.settle_answers(load(repo), FOO_ID, ["F-1"])
-    assert not (specs_root() / FOO_ID / edit.SETTLEMENT_FILE).exists()
+    assert not (spec_dir(FOO_ID) / edit.SETTLEMENT_FILE).exists()
 
 
 def test_settle_answers_write_records_the_ledger_and_never_the_status(repo: Path):
@@ -332,4 +332,4 @@ def test_settle_answers_writes_no_ledger_for_an_unknown_story(repo: Path, tmp_pa
     assert led["errors"] == ["'01-foo' is a story slug, not a story id; ostler commands take the id: t-01foo"]
     assert led["open"] == ["F-1"]
     assert not (tmp_path / edit.SETTLEMENT_FILE).exists()
-    assert not (specs_root() / "01-foo").exists()
+    assert not (spec_dir("01-foo")).exists()

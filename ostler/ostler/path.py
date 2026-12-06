@@ -23,9 +23,25 @@ def epics_root(graph: Graph) -> Path:
     return graph.doc_roots["epics"]
 
 
-def specs_root_in(root: Path) -> Path:
-    """Where story specs live under *root*."""
-    return doc_root_in(root, "specs")
+SPEC_DIR = registry.SPEC_DIR
+
+
+def spec_dir_under(story_folder: Path) -> Path:
+    """The spec folder of a story whose folder the caller holds: ``<story folder>/spec``."""
+    return story_folder / SPEC_DIR
+
+
+def spec_dir_among(epics: Path, story_id: str) -> Path | None:
+    """The spec folder of the story filed under id *story_id* in any epic under *epics*, else ``None``."""
+    if not story_id or "/" in story_id:
+        return None
+    found = sorted(epics.glob(f"*/stories/{story_id}/story.md"))
+    return spec_dir_under(found[0].parent) if found else None
+
+
+def spec_dir_in(root: Path, story_id: str) -> Path | None:
+    """The spec folder of the story filed under id *story_id* in any epic of *root*, else ``None``."""
+    return spec_dir_among(epics_root_in(root), story_id)
 
 
 def register_root_in(root: Path) -> Path:
@@ -39,14 +55,10 @@ def register_root(graph: Graph) -> Path:
 
 
 def resolve_spec_arg(root: Path, spec: Path) -> Path:
-    """A ``--spec`` value as an absolute path: as typed, else under the specs root, else under *root*."""
+    """A ``--spec`` value as an absolute path: as typed, else the spec folder of the story it names, else under *root*."""
     if spec.is_absolute():
         return spec
-    under_specs = specs_root_in(root) / spec
-    under_root = root / spec
-    if under_specs.exists() or not under_root.exists():
-        return under_specs
-    return under_root
+    return spec_dir_in(root, spec.as_posix()) or root / spec
 
 
 def display_path(root: Path, path: Path) -> str:
@@ -62,7 +74,8 @@ def resolve_spec(graph: Graph, story: str) -> str:
     found = graph.find_story(story)
     if found is None:
         raise ValueError(graph.no_story(story))
-    return str(graph.doc_roots["specs"] / found[1].eid)
+    epic, s = found
+    return str(spec_dir_under(s.story_md.parent if s.story_md else epic.directory / "stories" / s.eid))
 
 
 def epic_dirs_under(epics_root: Path) -> list[Path]:

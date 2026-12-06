@@ -11,7 +11,7 @@ from ostler import index, textindex, textrows
 from ostler.cli import main
 from ostler.model import load
 
-from conftest import write
+from conftest import spec_dir, write
 
 
 @pytest.fixture
@@ -193,22 +193,22 @@ def test_epoch_change_drops_rows(repo: Path, index_home: Path):
 
 
 def test_a_scenario_checkout_under_a_spec_is_not_searched(repo: Path):
-    specs = load(repo).doc_roots["specs"]
-    write(specs / "STORY-1/plan.md", "---\ntype: spec.plan\n---\n\n# Plan\n\nThe zebra ledger plan.\n")
-    write(specs / "STORY-1/qa/scenario/AGENTS.md", "# Agents\n\nThe zebra ledger rules.\n")
-    write(specs / "STORY-1/qa/scenario/docs/specs/copy.md", _concept("copy", "Copy", "A zebra ledger page."))
+    spec = spec_dir("STORY-1")
+    write(spec / "plan.md", "---\ntype: spec.plan\n---\n\n# Plan\n\nThe zebra ledger plan.\n")
+    write(spec / "qa/scenario/AGENTS.md", "# Agents\n\nThe zebra ledger rules.\n")
+    write(spec / "qa/scenario/docs/specs/copy.md", _concept("copy", "Copy", "A zebra ledger page."))
     paths = [hit["path"] for hit in _search(repo, "zebra ledger", root="specs")]
     assert len(paths) == 1
-    assert paths[0].endswith("STORY-1/plan.md")
+    assert paths[0].endswith("STORY-1/spec/plan.md")
 
 
 def test_a_refresh_drops_the_rows_of_a_copy_below_a_spec(repo: Path, index_home: Path):
-    specs = load(repo).doc_roots["specs"]
-    plan = specs / "STORY-1/plan.md"
+    spec = spec_dir("STORY-1")
+    plan = spec / "plan.md"
     write(plan, "---\ntype: spec.plan\n---\n\n# Plan\n\nThe zebra ledger plan.\n")
     store = index.IndexStore(repo, directory=index_home)
     _refresh(repo, store)
-    moved = specs / "STORY-1/qa/scenario/plan.md"
+    moved = spec / "qa/scenario/plan.md"
     moved.parent.mkdir(parents=True)
     plan.rename(moved)
     assert _refresh(repo, store).removed == 1
@@ -232,8 +232,8 @@ def test_type_and_root_filters(repo: Path):
 
 def test_default_search_leaves_out_plans_and_history(repo: Path):
     write(notes(repo) / "demo/concepts/okapi.md", _concept("okapi", "Okapi", "okapi today"))
-    specs = load(repo).doc_roots["specs"]
-    write(specs / "STORY-1/plan.md", "---\ntype: spec.plan\n---\n\n# Plan\n\nThe okapi plan.\n")
+    spec = spec_dir("STORY-1")
+    write(spec / "plan.md", "---\ntype: spec.plan\n---\n\n# Plan\n\nThe okapi plan.\n")
     assert {h["root"] for h in _search(repo, "okapi")} == {"notes"}
     assert {h["root"] for h in _search(repo, "okapi", root="specs")} == {"specs"}
     assert {h["root"] for h in _search(repo, "okapi", root="all")} == {"notes", "specs"}

@@ -17,7 +17,7 @@ from ostler import registry, schemas, select
 from ostler.finding import Finding
 from ostler.model import Epic, Graph, Story, load_config, read_doc
 from ostler.pages import in_hidden_folder
-from ostler.path import specs_root_in
+from ostler.path import spec_dir_under
 from ostler.qa import fixtures as fixtures_mod
 from ostler.qa.outcome import QaOutcome
 
@@ -389,7 +389,6 @@ def _check_epic(graph: Graph, epic: Epic, all_slugs: set[str], f: list[Finding])
 
 def _check_fixtures(graph: Graph, f: list[Finding]) -> None:
     """Hold every story's ``## Fixtures`` to the repo's declarations and to its own plan."""
-    spec_root = specs_root_in(graph.root)
     for message in fixtures_mod.preflight_errors(graph.root):
         f.append(Finding("error", "qa-fixture-declaration", message))
 
@@ -409,7 +408,7 @@ def _check_fixtures(graph: Graph, f: list[Finding]) -> None:
                     f"`- {registry.STORY_FIXTURES_LABEL}: <name>`, or "
                     f"`{registry.STORY_FIXTURES_NONE}` when the story arranges nothing",
                     epic.name, story.slug, path=rel, line=1))
-            plan = spec_root / story.eid / "qa_plan.py" if story.eid else None
+            plan = spec_dir_under(story.story_md.parent) / "qa_plan.py"
             plan_rel = _rel_posix(plan, graph.root) if plan else "qa_plan.py"
             names = fixtures_mod.referenced(plan) if plan and plan.is_file() else None
             stated = set(story.fixtures)

@@ -9,7 +9,7 @@ import pytest
 
 from ostler import Ostler
 
-from conftest import EPIC_A, EPIC_B, FOO_ID, FOO_STORY, present, specs_root, write, epics_root, milestones_root
+from conftest import EPIC_A, EPIC_B, FOO_ID, FOO_STORY, present, spec_dir, write, epics_root, milestones_root
 
 pytestmark = pytest.mark.usefixtures("minting_root")
 
@@ -197,7 +197,7 @@ def test_settle_review_errors_without_a_verdict(repo: Path):
 
 
 def test_settle_answers_and_ledger_only_settle_review_through_the_facade(repo: Path):
-    spec = specs_root() / FOO_ID
+    spec = spec_dir(FOO_ID)
     write(spec / "review-answers.md", "## F-1: fixed\n\n- commit: abc\n")
     okf = Ostler(repo)
     led = okf.settle_answers(FOO_ID, ["F-1", "F-2"], write=True)

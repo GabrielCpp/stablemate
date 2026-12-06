@@ -13,7 +13,7 @@ humans (or agents) author the prose.
 
 It is a standalone, repo-agnostic CLI that operates relative to the **current working directory**:
 roots default to `<cwd>/docs/epics` and the organization name to the repo
-folder name. Specs default to `<artifacts dir>/specs` outside git. Point it at any repo with `-C/--chdir`.
+folder name. Each story keeps its specs in `spec/` beside its `story.md`, outside git. Point it at any repo with `-C/--chdir`.
 
 ## Install
 
@@ -88,7 +88,7 @@ documents the graph reads.
 | `milestone` | `<artifacts dir>/products/<product>/milestones/<NNNN-slug>/milestone.md` | folder name `<NNNN-slug>`, or its bare `<slug>`; optional `id` defaults to it | `type`, `title`, `status` |
 | `epic` | `<artifacts dir>/epics/<epic-id>/epic.md` | the minted `id`, which names the folder; the `slug` names it in commands and branches | `type`, `id`, `slug`, `title` |
 | `story` | `<artifacts dir>/epics/<epic-id>/stories/<story-id>/story.md` | opaque `id` (a ULID when ostler mints it), which names the folder; the `slug` names the `epic.md` heading | `type`, `slug`, `status` |
-| `spec.<stem>` (`spec.plan`, `spec.review`, `spec.qa`, `spec.executive`, `spec.vet`, …) | `<artifacts dir>/specs/<story-id>/*.md` (`ostler path spec <story-id>`) | path | `type` |
+| `spec.<stem>` (`spec.plan`, `spec.review`, `spec.qa`, `spec.executive`, `spec.vet`, …) | `<artifacts dir>/epics/<epic-id>/stories/<story-id>/spec/*.md` (`ostler path spec <story-id>`) | path | `type` |
 
 **Epic and story folders are named by their ids.** `create epic checkout-flow` mints an id and
 writes `<artifacts dir>/epics/<epic-id>/epic.md` with `slug: checkout-flow` in its frontmatter;
@@ -361,7 +361,7 @@ decisions and notes included. The books in it:
   products/<product>/            product book: one markdown page per rule
   teams/<team>/                  team book
   company/                       company book
-  epics/  specs/  backlogs/      as before
+  epics/  backlogs/              as before, each story's spec/ beside its story.md
 
 <repository with book.home: repo>/
   services/<name>/   product/    a tool that publishes its own book

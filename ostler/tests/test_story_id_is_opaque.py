@@ -31,7 +31,7 @@ def test_a_tracker_key_id_is_found_as_the_story_it_names(tmp_path: Path):
 
 def test_a_tracker_key_id_resolves_to_its_own_spec_directory(tmp_path: Path):
     graph = load(_tracker_repo(tmp_path))
-    assert path_mod.resolve_spec(graph, KEY).endswith(f"/specs/{KEY}")
+    assert path_mod.resolve_spec(graph, KEY).endswith(f"/stories/{KEY}/spec")
 
 
 def test_an_epic_named_by_a_tracker_key_resolves_without_a_numeric_prefix(tmp_path: Path):

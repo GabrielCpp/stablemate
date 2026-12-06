@@ -126,6 +126,8 @@ class EntityType:
     note: str = ""
 
 
+SPEC_DIR = "spec"
+
 REGISTRY: tuple[EntityType, ...] = (
     EntityType(
         name="epic", doc_root="epics", location="*/epic.md",
@@ -143,7 +145,7 @@ REGISTRY: tuple[EntityType, ...] = (
         note="Leaf story spec. Edges (covers/depends) live in the epic's `## Stories` section.",
     ),
     EntityType(
-        name="spec", doc_root="specs", location="*/*.md",
+        name="spec", doc_root="epics", location=f"*/stories/*/{SPEC_DIR}/*.md",
         required=("type",), schema=None,
         note="Coder process artifact (spec.<stem>: spec.plan, spec.qa, …). Conformance only.",
     ),

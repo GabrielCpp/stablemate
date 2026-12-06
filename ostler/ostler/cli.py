@@ -83,7 +83,8 @@ def _build_parser() -> argparse.ArgumentParser:
     lay = sub.add_parser("layout", help="bring the epics shelf to the current layout")
     lay.add_argument("op", choices=["apply"],
                      help="apply: rename every epic and story folder to its id, record each "
-                          "epic's slug and repoint the queue")
+                          "epic's slug, repoint the queue and move each story's spec folder "
+                          "into its story folder")
 
     sub.add_parser(
         "book", parents=[book_cli.build_parser(embedded=True)], add_help=False,
@@ -408,7 +409,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--spec",
         required=True,
         type=Path,
-        help="spec directory (absolute, or relative to the specs root or the repo root)",
+        help="spec directory (absolute, a story id, or relative to the repo root)",
     )
     arsc.add_argument("--force", action="store_true")
     arvt = ars.add_parser("vet", help="validate the artifact against its contract")
@@ -430,7 +431,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--spec",
         required=True,
         type=Path,
-        help="spec directory (absolute, or relative to the specs root or the repo root)",
+        help="spec directory (absolute, a story id, or relative to the repo root)",
     )
     qa_start.add_argument(
         "--env",
@@ -1178,14 +1179,14 @@ def _cmd_book(cwd: Path | None, book_args: list[str], runtime: Callable[[list[st
 
 
 def _cmd_layout() -> int:
-    """Rename the shelf's epic and story folders to their ids; exit 1 when any could not move."""
+    """Rename the shelf's epic and story folders to their ids and fold each spec folder into its story; exit 1 when any could not move."""
     done, refused = layout_mod.apply(core_config.resolve_artifacts_dir())
     for line in done:
         _out(line)
     for line in refused:
         print(f"ostler layout: {line}", file=sys.stderr)
     if not done and not refused:
-        _out("every epic and story folder is already named by its id")
+        _out("every epic and story folder is already named by its id and holds its own spec")
     return 1 if refused else 0
 
 
@@ -1313,10 +1314,10 @@ def _dispatch(graph, args, store: index_mod.IndexStore) -> int:  # noqa: C901 â€
             )
         else:
             try:
-                key = Path(path_mod.resolve_spec(graph, args.story)).name
+                spec_dir = Path(path_mod.resolve_spec(graph, args.story))
             except ValueError as exc:
                 return _result(crud.Result(False, str(exc)), getattr(args, "json", False))
-            res = crud.create_spec(graph.doc_roots["specs"], key, args.doc, args.title)
+            res = crud.create_spec(spec_dir, args.doc, args.title)
         return _result(res, getattr(args, "json", False))
     if c == "delete":
         if args.what == "epic":

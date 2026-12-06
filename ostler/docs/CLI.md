@@ -13,7 +13,7 @@ The commands fall into two surfaces that barely overlap:
 
 | Surface | Verbs | What it operates on |
 |---|---|---|
-| **The planning graph** | `doctor` `list` `search` `query` `next-*` `create` `delete` `seed` `set-status` `unblock` `backlog` `milestone` `edit` `path` `vet` | `products/<product>/milestones/`, and on the artifacts shelf `epics/`, `specs/`, `backlogs/` |
+| **The planning graph** | `doctor` `list` `search` `query` `next-*` `create` `delete` `seed` `set-status` `unblock` `backlog` `milestone` `edit` `path` `vet` | `products/<product>/milestones/`, and on the artifacts shelf `epics/` (each story's `spec/` beside its `story.md`) and `backlogs/` |
 | **Verification** | `qa` `artifact` | a story's spec dir, and what a QA run produces |
 
 ## Global

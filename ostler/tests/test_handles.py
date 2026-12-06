@@ -101,7 +101,7 @@ def test_shorten_leaves_an_id_inside_a_path_whole():
 def test_path_spec_prints_the_full_id_even_with_handles(tmp_path: Path, capsys):
     okf, minted = _repo(tmp_path)
     assert run(tmp_path, "path", "spec", minted["story"]) == 0
-    assert capsys.readouterr().out.strip().endswith(f"/specs/{minted['story']}")
+    assert capsys.readouterr().out.strip().endswith(f"/stories/{minted['story']}/spec")
 
 
 def test_resolve_expands_a_handle_and_passes_anything_else_through(tmp_path: Path):

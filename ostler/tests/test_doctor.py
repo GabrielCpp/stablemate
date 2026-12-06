@@ -7,7 +7,7 @@ import pytest
 from ostler import crud, doctor
 from ostler.model import load
 
-from conftest import BAR_ID, present, BAR_STORY, EPIC_A, EPIC_B, FOO_ID, FOO_STORY, epic_md, specs_root, story_md, write, write_prefix, epics_root, milestones_root
+from conftest import BAR_ID, present, BAR_STORY, EPIC_A, EPIC_B, FOO_ID, FOO_STORY, epic_md, spec_dir, story_md, write, write_prefix, epics_root, milestones_root
 
 
 def codes(report):
@@ -469,7 +469,7 @@ def test_no_doc_roots_key_means_no_removed_doc_roots_finding(repo: Path):
 
 
 def test_missing_type_is_flagged(repo: Path):
-    write(specs_root() / "01-x/plan.md", "# Plan\n")
+    write(spec_dir("01-x") / "plan.md", "# Plan\n")
     assert "missing-type" in codes(doctor.run(load(repo)))
 
 

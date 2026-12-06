@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ostler import markdown
-from ostler.registry import REGISTRY_BY_NAME
+from ostler.registry import REGISTRY_BY_NAME, SPEC_DIR
 
 if TYPE_CHECKING:
     from ostler.model import Graph
@@ -23,6 +23,7 @@ _LINE_RE = re.compile(r":\d+$")
 BOOKS = "books"
 PAGES = "pages"
 DOCS = "docs"
+SPECS = "specs"
 BOOK_SOURCE = "book:"
 BOOK_KINDS = ("rule", "defect", "endpoint", "interaction", "action", "journey", "screen", "component", "scene",
               "decision", "company", "team", "product", "question", "event", "outside", "router", "runtime", "resource")
@@ -52,10 +53,17 @@ class Document:
     name: str = ""
 
 
-def _markdown_under(key: str, base: Path) -> Iterable[Path]:
-    """A root's markdown files: the specs root holds its documents where the format puts a spec, and run products below them."""
+def _in_spec_folder(base: Path, path: Path) -> bool:
+    return path.relative_to(base).parts[3:4] == (SPEC_DIR,)
+
+
+def _root_documents(key: str, base: Path) -> Iterable[Document]:
+    """A root's markdown files: the epics root holds each story's spec documents, read as the specs root, and their run products, read by no root."""
     spec = REGISTRY_BY_NAME["spec"]
-    return base.glob(spec.location) if key == spec.doc_root else base.rglob("*.md")
+    if key != spec.doc_root:
+        return (Document(key, path) for path in sorted(base.rglob("*.md")))
+    own = (Document(key, path) for path in sorted(base.rglob("*.md")) if not _in_spec_folder(base, path))
+    return [*own, *(Document(SPECS, path) for path in sorted(base.glob(spec.location)))]
 
 
 def _book_root(graph: Graph) -> str | None:
@@ -96,10 +104,11 @@ def documents(graph: Graph, roots: set[str] | None = None) -> list[Document]:
         return roots is None or key in roots
 
     candidates: list[Document] = [
-        Document(key, path)
+        doc
         for key, base in graph.doc_roots.items()
-        if wanted(key) and base.is_dir()
-        for path in sorted(_markdown_under(key, base))
+        if base.is_dir()
+        for doc in _root_documents(key, base)
+        if wanted(doc.root)
     ]
     if wanted(PAGES):
         candidates.extend(_pages(graph))

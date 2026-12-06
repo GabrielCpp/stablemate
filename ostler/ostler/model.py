@@ -447,12 +447,11 @@ def doc_roots(
     *,
     start: Path | None = None,
 ) -> dict[str, Path]:
-    """Where each kind of document lives: milestones under their product in the artifacts dir, found from the code checkout *start* (else *root*), epics, specs and the register at the top level of the artifacts dir, and each template kind under *root*."""
+    """Where each kind of document lives: milestones under their product in the artifacts dir, found from the code checkout *start* (else *root*), epics, whose story folders hold their specs, and the register at the top level of the artifacts dir, and each template kind under *root*."""
     artifacts = core_config.resolve_artifacts_dir()
     roots: dict[str, Path] = {}
     roots["milestones"] = books.milestones_home(start or root, artifacts) or artifacts / "products" / "-" / "milestones"
     roots["epics"] = artifacts / "epics"
-    roots["specs"] = artifacts / "specs"
     roots["register"] = artifacts / "backlogs"
     for kind in (dynamic_registry.load_kinds(root) if kinds is None else kinds):
         roots.setdefault(kind.doc_root, root / kind.default_path)

@@ -645,27 +645,27 @@ def remove_seed(graph: Graph, epic_name: str, seed_id: str) -> Result:
     return Result(True, f"removed seed '{seed_id}' from epic '{epic_name}'", [epic_md])
 
 
-def create_spec(specs_root: Path, story: str, doc: str, title: str = "") -> Result:
-    """Create — or retro-stamp — a coder process artifact in the story's spec folder, ``<story id>/<doc>``."""
+def create_spec(spec_dir: Path, doc: str, title: str = "") -> Result:
+    """Create — or retro-stamp — a coder process artifact in a story's spec folder, ``<story folder>/spec/<doc>``."""
     name = doc if doc.endswith(".md") else f"{doc}.md"
-    if "/" in story or "/" in doc:
-        return Result(False, f"spec story/doc must be single path segments, got '{story}/{doc}'")
+    if "/" in doc:
+        return Result(False, f"spec doc must be a single path segment, got '{doc}'")
     if name in registry.RESERVED_FILES:
         return Result(False, f"'{name}' is a reserved file, not a spec Concept")
-    path = specs_root / story / name
+    path = spec_dir / name
     type_value = registry.spec_type_for(name)
     if path.exists():
         mdoc = markdown.split(path.read_text(encoding="utf-8"))
         fm = (mdoc.frontmatter or {}) if mdoc.has_frontmatter else {}
         declared = registry.type_of(fm)
         if declared:
-            return Result(True, f"spec '{story}/{name}' already typed ({declared})", [path])
+            return Result(True, f"spec '{spec_dir.parent.name}/{name}' already typed ({declared})", [path])
         fm.pop("type", None)
         path.write_text(f"---\n{dump_frontmatter({'type': type_value, **fm})}---\n{mdoc.body}",
                         encoding="utf-8")
-        return Result(True, f"stamped spec '{story}/{name}' ({type_value})", [path])
+        return Result(True, f"stamped spec '{spec_dir.parent.name}/{name}' ({type_value})", [path])
     body = f"# {title}\n\n" if title else ""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"---\n{dump_frontmatter({'type': type_value})}---\n{body}", encoding="utf-8")
-    return Result(True, f"created spec '{story}/{name}' ({type_value})", [path])
+    return Result(True, f"created spec '{spec_dir.parent.name}/{name}' ({type_value})", [path])
 

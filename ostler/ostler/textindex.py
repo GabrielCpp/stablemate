@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ostler import index
-from ostler.textrows import BOOK_SOURCE, BOOKS, DOCS, PAGES, Row, book_rows, documents, locate, rows_for
+from ostler.textrows import BOOK_SOURCE, BOOKS, DOCS, PAGES, SPECS, Row, book_rows, documents, locate, rows_for
 
 if TYPE_CHECKING:
     from ostler.model import Graph
@@ -198,7 +198,7 @@ class TextIndex:
 
     def refresh(self, graph: Graph, roots: set[str] | None = None) -> RefreshReport:
         """Bring every document root up to date, and the books when the search reads them: loading a book runs its code."""
-        reading = {*graph.doc_roots, PAGES, DOCS, *((BOOKS,) if _reads(roots, BOOKS) else ())}
+        reading = {*graph.doc_roots, SPECS, PAGES, DOCS, *((BOOKS,) if _reads(roots, BOOKS) else ())}
         docs = documents(graph, reading)
         known: dict[str, tuple[str, str, int, int]] = {
             row[0]: (row[1], row[2], row[3], row[4])

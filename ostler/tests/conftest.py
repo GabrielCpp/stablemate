@@ -35,9 +35,10 @@ def present[T](value: T | None) -> T:
     return value
 
 
-def specs_root() -> Path:
-    """The specs root the per-test artifacts folder gives every repo."""
-    return Path(os.environ["STABLEMATE_ARTIFACTS_DIR"]).resolve() / "specs"
+def spec_dir(story_id: str) -> Path:
+    """The spec folder of story *story_id* in the per-test artifacts folder, in the first epic when no epic files it yet."""
+    found = sorted(epics_root().glob(f"*/stories/{story_id}"))
+    return (found[0] if found else epics_root() / EPIC_A / "stories" / story_id) / "spec"
 
 
 def epics_root() -> Path:

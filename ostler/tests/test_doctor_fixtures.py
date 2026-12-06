@@ -7,9 +7,8 @@ from pathlib import Path
 from ostler import doctor
 from ostler.model import load
 
-from conftest import FOO_ID, FOO_STORY, specs_root, story_md, write, epics_root
+from conftest import FOO_ID, FOO_STORY, spec_dir, story_md, write, epics_root
 
-FOO_PLAN = f"{FOO_ID}/qa_plan.py"
 
 AGENTS = """\
 qa:
@@ -46,7 +45,7 @@ def test_an_undeclared_name_the_plan_asks_for_is_told_to_declare_it(repo: Path) 
     """The plan reaches for the name, so it is an arrangement nobody declared."""
     _declare(repo)
     write(epics_root() / FOO_STORY, story_md("01-foo", "Foo", "Not started", eid=FOO_ID, fixtures=["no-such"]))
-    write(specs_root() / FOO_PLAN, 'qa.fixture("no-such")\n')
+    write(spec_dir(FOO_ID) / "qa_plan.py", 'qa.fixture("no-such")\n')
 
     [found] = _findings(repo, "unknown-story-fixture")
 
@@ -58,7 +57,7 @@ def test_an_undeclared_name_no_plan_asks_for_is_told_to_delete_the_bullet(repo: 
     """Nothing declares it and nothing reaches for it, so it was never an arrangement."""
     _declare(repo)
     write(epics_root() / FOO_STORY, story_md("01-foo", "Foo", "Not started", eid=FOO_ID, fixtures=["no-such"]))
-    write(specs_root() / FOO_PLAN, "PLAN = 1\n")
+    write(spec_dir(FOO_ID) / "qa_plan.py", "PLAN = 1\n")
 
     [found] = _findings(repo, "unknown-story-fixture")
 
@@ -80,7 +79,7 @@ def test_an_undeclared_name_with_no_plan_yet_prescribes_neither_repair(repo: Pat
 
 def test_a_plan_asking_for_a_fixture_the_story_does_not_state_is_an_error(repo: Path) -> None:
     _declare(repo)
-    write(specs_root() / FOO_PLAN, 'qa.fixture("seeded-accounts")\n')
+    write(spec_dir(FOO_ID) / "qa_plan.py", 'qa.fixture("seeded-accounts")\n')
     found = _findings(repo, "undeclared-story-fixture")
     assert [(f.severity, f.ref) for f in found] == [("error", "seeded-accounts")]
 
@@ -88,7 +87,7 @@ def test_a_plan_asking_for_a_fixture_the_story_does_not_state_is_an_error(repo: 
 def test_a_stated_fixture_no_plan_asks_for_is_a_warning(repo: Path) -> None:
     _declare(repo)
     write(epics_root() / FOO_STORY, story_md("01-foo", "Foo", "Not started", eid=FOO_ID, fixtures=["seeded-accounts"]))
-    write(specs_root() / FOO_PLAN, "PLAN = 1\n")
+    write(spec_dir(FOO_ID) / "qa_plan.py", "PLAN = 1\n")
     found = _findings(repo, "unused-story-fixture")
     assert [(f.severity, f.ref) for f in found] == [("warn", "seeded-accounts")]
     assert doctor.run(load(repo)).errors == 0

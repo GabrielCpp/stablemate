@@ -388,9 +388,7 @@ class Ostler:
         """*token* as a full id: a short handle is expanded, anything else returned untouched."""
         return ids_mod.resolve(self.graph, token)
 
-    def create_epic(
-        self, name: str, title: str, *, followups: bool = False,
-    ) -> Result:
+    def create_epic(self, name: str, title: str, *, followups: bool = False) -> Result:
         """Create an epic, allocating its id (``ostler create epic``)."""
         return self._apply(crud.create_epic(self._fresh(), name, title, followups=followups))
 
@@ -492,7 +490,9 @@ class Ostler:
 
     def create_spec(self, story: str, doc: str, *, title: str = "") -> Result:
         """Create or retro-stamp a spec doc (``ostler create spec``)."""
-        return self._apply(crud.create_spec(self._doc_root("specs"), story, doc, title))
+        spec_dir = path_mod.spec_dir_among(self._doc_root("epics"), story)
+        missing = Result(False, f"no story with id '{story}'")
+        return self._apply(crud.create_spec(spec_dir, doc, title)) if spec_dir else missing
 
     def add_seed(self, epic: str, seed_id: str, *, status: str, summary: str = "",
                   meta: dict | None = None) -> Result:

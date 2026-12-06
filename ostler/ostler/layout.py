@@ -150,8 +150,36 @@ def _record_slug(epic_md: Path, slug: str) -> bool:
     return True
 
 
+def stranded_specs(artifacts: Path) -> list[tuple[Path, Path]]:
+    """Each ``specs/<story id>`` folder whose story the shelf holds, with the story's spec folder it moves to."""
+    from ostler import registry
+
+    old = artifacts / "specs"
+    if not old.is_dir():
+        return []
+    stories = {md.parent.name: md.parent for md in (artifacts / "epics").glob("*/stories/*/story.md")}
+    return [(d, stories[d.name] / registry.SPEC_DIR) for d in sorted(old.iterdir())
+            if d.is_dir() and d.name in stories]
+
+
+def fold_specs(artifacts: Path) -> tuple[list[str], list[str]]:
+    """Move each stranded ``specs/<story id>`` folder into its story's folder, and drop ``specs/`` once it is empty."""
+    done: list[str] = []
+    refused: list[str] = []
+    for source, target in stranded_specs(artifacts):
+        if target.exists():
+            refused.append(f"specs/{source.name}: {target.relative_to(artifacts)} already exists")
+            continue
+        source.rename(target)
+        done.append(f"specs/{source.name} -> {target.relative_to(artifacts)}")
+    old = artifacts / "specs"
+    if old.is_dir() and not any(old.iterdir()):
+        old.rmdir()
+    return done, refused
+
+
 def apply(artifacts: Path) -> tuple[list[str], list[str]]:
-    """Rename every epic folder and story folder on the shelf to its id, and record each epic's slug; returns what moved and what could not."""
+    """Rename every epic folder and story folder on the shelf to its id, record each epic's slug, then move each story's spec folder into its story folder; returns what moved and what could not."""
     from ostler import registry
 
     shelf = artifacts / "epics"
@@ -183,7 +211,8 @@ def apply(artifacts: Path) -> tuple[list[str], list[str]]:
                 continue
             folder.rename(target)
             done.append(f"{folder.name} -> {eid}")
-    return done, refused
+    folded, stuck = fold_specs(artifacts)
+    return done + folded, refused + stuck
 
 
 def _epic_folders(shelf: Path) -> list[Path]:
@@ -193,7 +222,7 @@ def _epic_folders(shelf: Path) -> list[Path]:
 
 
 def check(artifacts: Path, home: Path, start: Path | None = None) -> None:
-    """Raise :class:`LayoutMoveRequired` when *artifacts* holds ``backlog/``, *home* holds ``docs/epics/``, *home* or the artifacts dir holds ``docs/decisions/*/decision.md`` naming a ``repo:``, *home* or the artifacts dir holds ``docs/milestones/*/milestone.md``, or the shelf still names an epic folder ``NNNN-slug``; a linked worktree is judged by its main checkout; an emptied folder the moves left behind, or one holding no ``epic.md``, is not a reason to refuse."""
+    """Raise :class:`LayoutMoveRequired` when *artifacts* holds ``backlog/``, *home* holds ``docs/epics/``, *home* or the artifacts dir holds ``docs/decisions/*/decision.md`` naming a ``repo:``, *home* or the artifacts dir holds ``docs/milestones/*/milestone.md``, the shelf still names an epic folder ``NNNN-slug``, or ``specs/`` still holds the spec folder of a story on the shelf; a linked worktree is judged by its main checkout; an emptied folder the moves left behind, or one holding no ``epic.md``, is not a reason to refuse."""
     numbered = numbered_epics(artifacts)
     if numbered:
         names = ", ".join(d.name for d in numbered[:5]) + (", ..." if len(numbered) > 5 else "")
@@ -201,6 +230,12 @@ def check(artifacts: Path, home: Path, start: Path | None = None) -> None:
             f"the epics shelf {artifacts / 'epics'} still names {len(numbered)} epic folder(s) by "
             f"number and slug ({names}); epic and story folders are named by their ids now. Run "
             f"`ostler layout apply` to rename them and record each epic's slug, "
+            f"then run ostler again")
+    stranded = stranded_specs(artifacts)
+    if stranded:
+        raise LayoutMoveRequired(
+            f"{artifacts / 'specs'} still holds the spec folder of {len(stranded)} story(ies); each story "
+            f"keeps its spec in `<story folder>/spec` now. Run `ostler layout apply` to move them, "
             f"then run ostler again")
     kept = kept_home(home)
     decisions = decision_moves(artifacts, kept)

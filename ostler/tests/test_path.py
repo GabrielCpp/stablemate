@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from conftest import EPIC_A, FOO_ID, FOO_STORY, milestones_root, ostler_process, specs_root, epics_root
+from conftest import EPIC_A, FOO_ID, FOO_STORY, milestones_root, ostler_process, spec_dir, epics_root
 import pytest
 
 from ostler import crud
@@ -37,13 +37,13 @@ def test_resolve_spec_refuses_a_slug_and_names_the_id(repo):
 def test_resolve_spec_keys_by_the_minted_id(tmp_path):
     graph, story = _minted_story(tmp_path)
     assert story.eid
-    assert resolve_spec(graph, story.eid) == str(specs_root() / story.eid)
+    assert resolve_spec(graph, story.eid) == str(spec_dir(story.eid))
 
 
 def test_resolve_spec_ignores_a_slug_named_folder_on_disk(tmp_path):
     graph, story = _minted_story(tmp_path)
-    (specs_root() / "01-foo").mkdir(parents=True)
-    assert resolve_spec(graph, story.eid) == str(specs_root() / story.eid)
+    (spec_dir("01-foo")).mkdir(parents=True)
+    assert resolve_spec(graph, story.eid) == str(spec_dir(story.eid))
     with pytest.raises(ValueError, match=story.eid):
         resolve_spec(graph, "01-foo")
 
@@ -65,7 +65,7 @@ def test_find_story_answers_only_to_the_minted_id(tmp_path):
 
 def test_resolve_spec_returns_the_id_folder(repo):
     graph = load(repo)
-    assert resolve_spec(graph, FOO_ID) == str(specs_root() / FOO_ID)
+    assert resolve_spec(graph, FOO_ID) == str(spec_dir(FOO_ID))
 
 
 def test_resolve_story(repo):

@@ -63,10 +63,9 @@ class EditPlan:
 
 def _doc_files(graph: Graph) -> list[Path]:
     files: list[Path] = []
-    for key in ("epics", "specs"):
-        root = graph.doc_roots[key]
-        if root.is_dir():
-            files.extend(files_in_book(root, (".json", ".md")))
+    root = graph.doc_roots["epics"]
+    if root.is_dir():
+        files.extend(files_in_book(root, (".json", ".md")))
     return sorted(set(files))
 
 
