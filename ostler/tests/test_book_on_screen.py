@@ -85,3 +85,12 @@ def test_a_layer_inside_another_control_still_covers() -> None:
     with served(body) as browser:
         with pytest.raises(BookError, match=r"Go.*covered by.*other"):
             browser.press(Page.go)
+
+
+def test_a_cover_that_slides_away_is_waited_out() -> None:
+    body = (f"<button {CLICKED}>Go</button>"
+            "<div id='drawer' style='position:fixed;top:0;left:0;width:100%;height:100%'></div>"
+            "<script>setTimeout(() => document.getElementById('drawer').remove(), 400)</script>")
+    with served(body) as browser:
+        browser.press(Page.go)
+        assert browser.page.evaluate("document.body.dataset.clicked") == "yes"

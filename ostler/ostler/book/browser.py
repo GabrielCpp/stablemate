@@ -21,7 +21,7 @@ from ostler.book.errors import BookError
 from ostler.book.listjudge import ListJudge, ListReader, Unfed
 from ostler.book.outcome import CannotReach, cut_by_limit
 from ostler.book.pagedata import Handed, decode, on_route
-from ostler.book.pagescripts import ENTRIES, FIELDS, MARKED, ON_SCREEN
+from ostler.book.pagescripts import ENTRIES, FIELDS, MARKED, SETTLED_ON_SCREEN
 from ostler.book.roles import ROLES
 from ostler.book.screen import Aspect, Component, Screen, Viewport
 from ostler.book.wanted import Wanted
@@ -315,9 +315,9 @@ class Browser(ListReader):
         found.click()
 
     def _on_screen(self, component: Component, found: Any) -> None:
-        """Scrolls `found` into view, then fails the step unless its centre is in the viewport and nothing covers it."""
+        """Scrolls `found` into view, then fails the step unless, within two seconds, its centre is in the viewport and nothing covers it."""
         found.scroll_into_view_if_needed()
-        if (cause := found.evaluate(ON_SCREEN)) is not None:
+        if (cause := found.evaluate(SETTLED_ON_SCREEN)) is not None:
             raise BookError(f"{component.found_by(self.lang)} is not on screen: {cause}")
 
     def text(self, component: Component, row: str | None = None, within: Component | None = None) -> str:

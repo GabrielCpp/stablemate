@@ -62,6 +62,17 @@ ON_SCREEN = """el => {
     return 'covered by ' + named;
 }"""
 
+SETTLED_ON_SCREEN = """async el => {
+    const check = """ + ON_SCREEN + """;
+    const end = performance.now() + 2000;
+    let cause = check(el);
+    while (cause !== null && performance.now() < end) {
+        await new Promise(r => setTimeout(r, 50));
+        cause = check(el);
+    }
+    return cause;
+}"""
+
 ENTRIES = """el => [...el.querySelectorAll('[role=option]')].map(o => {
     const label = o.innerText.trim();
     const value = o.getAttribute('data-value');
