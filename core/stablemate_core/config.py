@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from tomlkit import TOMLDocument
 from tomlkit.exceptions import TOMLKitError
 
+from . import git_refs
 from .retired_keys import RetiredKeyError, checked
 from .schema import HomeConfig, Section, StrayKey, WorkspaceEntry, stray_keys
 
@@ -707,40 +708,14 @@ def forget() -> None:
     _placed.clear()
 
 
-def _mark(path: Path) -> tuple[int, int, int] | None:
-    """A directory by its inode alone, since git writes inside it at every commit; a file also by its mtime and size."""
-    try:
-        found = path.stat()
-    except OSError:
-        return None
-    if path.is_dir():
-        return (found.st_ino, 0, 0)
-    return (found.st_ino, found.st_mtime_ns, found.st_size)
-
-
-def _layout(folder: Path, toplevel: Path | None, common: Path | None) -> tuple[object, ...]:
-    """What git reads to place ``folder``: the ``.git`` of each folder from it up to its top level, or to the root outside a repository, and the config naming the origin."""
-    marks: list[object] = []
-    for step in (folder, *folder.parents):
-        marks.append(_mark(step / ".git"))
-        if step == toplevel:
-            break
-    marks.append(_mark(common / "config") if common is not None else None)
-    return tuple(marks)
-
-
-def repository_identity(start: Path) -> RepositoryIdentity:
-    """The identity of the repository holding ``start``; a folder outside any repository is its own.
-
-    Asking git takes two processes and a run asks it of the same few folders thousands of times, so an answer is
-    kept for as long as everything git read to give it stays as it was."""
+def _place(start: Path) -> _Placed:
     folder = start.resolve()
     key = (folder, tuple(os.environ.get(name) for name in _GIT_DISCOVERY))
     kept = _placed.get(key)
     if kept is not None:
         toplevel = kept.identity.folder if kept.common is not None else None
-        if kept.layout == _layout(folder, toplevel, kept.common):
-            return kept.identity
+        if kept.layout == git_refs.layout(folder, toplevel, kept.common):
+            return kept
     probe = _git(folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
     lines = probe.splitlines() if probe else []
     common: Path | None = None
@@ -749,10 +724,36 @@ def repository_identity(start: Path) -> RepositoryIdentity:
     else:
         toplevel, common = Path(lines[0]).resolve(), Path(lines[1]).resolve()
         identity = RepositoryIdentity(toplevel, common.parent, _git(toplevel, "remote", "get-url", "origin") or "")
-    layout = _layout(folder, identity.folder if common is not None else None, common)
-    if common is not None or not any(layout):
-        _placed[key] = _Placed(identity, common, layout)
-    return identity
+    entry_layout = git_refs.layout(folder, identity.folder if common is not None else None, common)
+    entry = _Placed(identity, common, entry_layout)
+    if common is not None or not any(entry_layout):
+        _placed[key] = entry
+    return entry
+
+
+def repository_identity(start: Path) -> RepositoryIdentity:
+    """The identity of the repository holding ``start``; a folder outside any repository is its own.
+
+    Asking git takes two processes and a run asks it of the same few folders thousands of times, so an answer is
+    kept for as long as everything git read to give it stays as it was."""
+    return _place(start).identity
+
+
+def in_git_repository(start: Path) -> bool:
+    """Whether ``start`` sits inside a git work tree."""
+    return start.exists() and _place(start).common is not None
+
+
+def symbolic_head(start: Path) -> str | None:
+    """The short branch name of ``start``'s HEAD, or None when detached or outside git."""
+    if not any(os.environ.get(name) for name in _GIT_DISCOVERY):
+        placed = _place(start)
+        if placed.common is None:
+            return None
+        known, branch = git_refs.symbolic_head_from_gitdir(placed.identity.folder)
+        if known:
+            return branch
+    return _git(start, "symbolic-ref", "--quiet", "--short", "HEAD") or None
 
 
 def _normal_url(url: str) -> str:
@@ -791,9 +792,10 @@ def repository_name(start: Path) -> str:
 def _artifacts_toplevel() -> Path | None:
     """The folder of the repository that tracks the artifacts dir, or None when no repository does."""
     root = resolve_artifacts_dir()
-    if not root.exists() or _git(root, "rev-parse", "--is-inside-work-tree") != "true":
+    if not root.exists():
         return None
-    return repository_identity(root).main_folder
+    placed = _place(root)
+    return placed.identity.main_folder if placed.common is not None else None
 
 
 def artifacts_toplevel() -> Path | None:
@@ -831,21 +833,17 @@ def run_branch(start: Path) -> str | None:
         return None
     if _matching_member(identity) is None and identity.main_folder != _artifacts_toplevel():
         return None
-    return _git(identity.folder, "symbolic-ref", "--quiet", "--short", "HEAD") or None
+    return symbolic_head(identity.folder)
 
 
 def checkout_on(folder: Path, branch: str) -> Path:
     """The linked worktree of *folder*'s repository checked out on *branch*, else *folder*."""
-    listing = _git(folder, "worktree", "list", "--porcelain")
-    if not listing:
-        return folder
-    for block in listing.split("\n\n"):
-        lines = block.splitlines()
-        if f"branch refs/heads/{branch}" in lines:
-            for line in lines:
-                if line.startswith("worktree "):
-                    return Path(line.removeprefix("worktree ")).resolve()
-    return folder
+    if not any(os.environ.get(name) for name in _GIT_DISCOVERY):
+        placed = _place(folder)
+        if placed.common is None:
+            return folder
+        return git_refs.checkout_on_from_gitdir(placed.common, placed.identity.main_folder, branch) or folder
+    return git_refs.checkout_from_porcelain(_git(folder, "worktree", "list", "--porcelain"), branch) or folder
 
 
 def workspace_checkouts(start: Path) -> dict[str, Path]:

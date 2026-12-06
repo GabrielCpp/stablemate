@@ -98,3 +98,29 @@ def test_a_failed_ask_inside_a_repository_is_not_kept(tmp_path: Path, asked: lis
     monkeypatch.setattr(cfgmod, "_git", counted)
 
     assert cfgmod.repository_identity(api).origin_url == "https://example.com/acme/api-service.git"
+
+
+def test_a_second_ask_of_artifacts_toplevel_runs_no_git(tmp_path: Path, asked: list[tuple[str, ...]], monkeypatch: pytest.MonkeyPatch):
+    artifacts = repo(tmp_path / "artifacts")
+    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(artifacts))
+    assert cfgmod.artifacts_toplevel() == artifacts.resolve()
+    sent = len(asked)
+
+    assert cfgmod.artifacts_toplevel() == artifacts.resolve()
+    assert len(asked) == sent
+
+
+def test_checkout_on_and_symbolic_head_find_worktrees_without_repeating_git(tmp_path: Path, asked: list[tuple[str, ...]]):
+    api = repo(tmp_path / "api")
+    linked = tmp_path / "api-feat"
+    git(api, "worktree", "add", "-q", "-b", "feat", str(linked))
+    cfgmod.repository_identity(api)
+    cfgmod.repository_identity(linked)
+    sent = len(asked)
+
+    assert cfgmod.symbolic_head(api) == "main"
+    assert cfgmod.symbolic_head(linked) == "feat"
+    assert cfgmod.checkout_on(api, "feat") == linked.resolve()
+    assert cfgmod.checkout_on(linked, "main") == api.resolve()
+    assert cfgmod.checkout_on(api, "missing") == api
+    assert len(asked) == sent

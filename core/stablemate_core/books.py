@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -74,17 +73,7 @@ def unmoved_message(folder: Path, artifacts: Path) -> str:
 
 
 def _symbolic_head(start: Path) -> str | None:
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(start), "symbolic-ref", "--quiet", "--short", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return done.stdout.strip() or None if done.returncode == 0 else None
+    return config.symbolic_head(start)
 
 
 def _under(start: Path, root: Path) -> bool:
@@ -189,17 +178,7 @@ def product_folder(start: Path) -> Path | None:
 
 
 def _in_git_repository(start: Path) -> bool:
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(start), "rev-parse", "--is-inside-work-tree"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return done.returncode == 0 and done.stdout.strip() == "true"
+    return config.in_git_repository(start)
 
 
 def book_checkouts(start: Path) -> dict[str, Path]:
