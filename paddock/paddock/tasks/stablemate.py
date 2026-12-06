@@ -196,7 +196,7 @@ def _stage(source: Path, target: Path) -> None:
 
 
 def upgrade_layout(repo: Path) -> None:
-    """Rename an old seed's slug spec folders to story ids, then stage every spec and epic out of *repo* into the trial's artifacts dir, and drop the staged epics from the copy's index."""
+    """Rename an old seed's slug spec folders to story ids, stage every spec and epic out of *repo* into the trial's artifacts dir, drop the staged epics from the copy's index, and move each spec into its story's folder."""
     specs = repo / "docs" / "specs"
     epics = repo / "docs" / "epics"
     if specs.is_dir():
@@ -220,3 +220,13 @@ def upgrade_layout(repo: Path) -> None:
         fs.remove_tree(epics)
         if (repo / ".git").exists():
             _ = git("rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", "docs/epics", cwd=repo)
+    fold_specs(trial_artifacts(repo))
+
+
+def fold_specs(artifacts: Path) -> None:
+    """Move each ``specs/<story id>`` folder under *artifacts* into its story's folder, the layout ostler reads."""
+    from ostler import layout  # noqa: PLC0415 - a heavy import only a trial needs
+
+    _done, refused = layout.fold_specs(artifacts)
+    if refused:
+        raise TrialError(f"specs could not move into their stories: {'; '.join(refused)}")

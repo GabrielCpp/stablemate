@@ -76,4 +76,5 @@ def test_a_folder_launch_carries_the_workspace_and_the_docs_home(tmp_path: Path)
 
 def test_a_folder_spec_dir_is_found_under_the_docs_home(tmp_path: Path) -> None:
     run = folder_run(tmp_path)
-    assert tree.spec_dir(run, run.stage, STORY) == run.stage / DOCS / "specs" / STORY
+    sm.fold_specs(run.stage / DOCS)
+    assert tree.spec_dir(run, run.stage, STORY) == run.stage / DOCS / "epics" / "e1" / "stories" / STORY / "spec"

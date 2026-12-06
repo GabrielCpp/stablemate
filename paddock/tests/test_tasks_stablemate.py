@@ -250,6 +250,21 @@ def test_upgrade_layout_stages_epics_out_of_the_copy_and_ostler_loads_it(tmp_pat
     layout.check(artifacts, repo)
 
 
+def test_upgrade_layout_moves_a_seed_spec_into_its_story_folder(tmp_path: Path) -> None:
+    from ostler import layout
+
+    repo = init_repo(tmp_path / "repo", {
+        "docs/epics/KEY-1/epic.md": "# epic\n",
+        "docs/epics/KEY-1/stories/KEY-2/story.md": "---\nid: KEY-2\n---\n# s\n",
+        "docs/specs/KEY-2/qa.md": "# qa\n",
+    })
+    sm.upgrade_layout(repo)
+    artifacts = sm.trial_artifacts(repo)
+    assert (artifacts / "epics" / "KEY-1" / "stories" / "KEY-2" / "spec" / "qa.md").read_text(encoding="utf-8") == "# qa\n"
+    assert not (artifacts / "specs").exists()
+    layout.check(artifacts, repo)
+
+
 def test_upgrade_layout_drops_the_staged_epics_from_the_copys_index(tmp_path: Path) -> None:
     repo = init_repo(tmp_path / "repo", {"docs/epics/KEY-1/epic.md": "# epic\n", "README.md": "x\n"})
     sm.upgrade_layout(repo)

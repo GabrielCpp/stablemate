@@ -91,7 +91,9 @@ def test_a_folder_checkout_enters_each_pinned_member_at_its_commit_and_leaves_th
     assert git(dest / "api-service", "rev-parse", "HEAD") == first_api
     assert git(dest / "web-app", "rev-parse", "HEAD") == web
     assert (dest / "api-service" / "app.py").read_text(encoding="utf-8") == "api = 1\n"
-    assert not (dest / DOCS / "specs" / STORY / "qa-plan.yml").exists()
+    assert not (dest / DOCS / "specs").exists()
+    assert (dest / DOCS / "epics" / "e1" / "stories" / STORY / "spec").is_dir()
+    assert not (dest / DOCS / "epics" / "e1" / "stories" / STORY / "spec" / "qa-plan.yml").exists()
     assert sorted(installed) == ["api-service", "web-app"]
 
 

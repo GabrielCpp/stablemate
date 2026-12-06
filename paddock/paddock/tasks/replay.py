@@ -32,14 +32,14 @@ def capture_witness(
 ) -> Path:
     """Copy the part of a finished trial tree the score reads, into the staged result.
 
-    A folder of repos keeps each member's configs under its name, and the docs home's `docs/` and `specs/` where they sit in the tree.
+    A folder of repos keeps each member's configs under its name, and the docs home's `docs/` and `epics/`, whose story folders hold the specs, where they sit in the tree.
     """
     dest.mkdir(parents=True, exist_ok=True)
     member_names = tree.stage_members(run) if run is not None else ()
     if run is not None and member_names:
         home = tree.docs_home(run, repo)
         shelf = tree.docs_home(run, dest)
-        for name in ("docs", "specs"):
+        for name in ("docs", "epics"):
             if (home / name).is_dir():
                 shutil.copytree(home / name, shelf / name, dirs_exist_ok=True)
         for member, source in tree.repos_at(repo, member_names).items():
@@ -50,10 +50,8 @@ def capture_witness(
     else:
         if (repo / "docs").is_dir():
             shutil.copytree(repo / "docs", dest / "docs", dirs_exist_ok=True)
-        if (trial_artifacts(repo) / "specs").is_dir():
-            shutil.copytree(
-                trial_artifacts(repo) / "specs", trial_artifacts(dest) / "specs", dirs_exist_ok=True
-            )
+        if (trial_artifacts(repo) / "epics").is_dir():
+            shutil.copytree(trial_artifacts(repo) / "epics", trial_artifacts(dest) / "epics", dirs_exist_ok=True)
         for name in WITNESS_CONFIGS:
             if (repo / name).is_file():
                 shutil.copyfile(repo / name, dest / name)
@@ -303,6 +301,8 @@ def checkout(
             sm.git("checkout", "--quiet", pinned[key], cwd=target)
     if not member_names:
         sm.upgrade_layout(dest)
+    else:
+        sm.fold_specs(tree.docs_home(run, dest))
     rewind(dest, fixture, pin, flow, run=run)
     if not member_names:
         sm.upgrade_layout(dest)
