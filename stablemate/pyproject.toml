@@ -21,7 +21,7 @@ dependencies = [
   "workhorse-workflows>=5.4.0,<6",
   "farrier>=8.2.0,<9",
   "stablemate-groom>=2.5.0,<3",
-  "ostler>=8.2.0,<9",
+  "ostler>=9.0.0,<10",
   "stablemate-saddlebag>=5.1.0,<6",
 ]
 
