@@ -139,6 +139,12 @@ class StandIn:
 
 
 @dataclass(frozen=True)
+class AppFlags:
+    """An environment leaves its flags to the app's own flag service, which the book's arrangements set. The model holds
+    the value each step set, so a play judges every gate on that value and observes no flag read."""
+
+
+@dataclass(frozen=True)
 class Vendor:
     """An environment binds an HTTP service to the vendor at this address."""
 

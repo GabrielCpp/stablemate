@@ -40,7 +40,7 @@ def dependency_faults(service: Service[Any], module: str) -> list[Finding]:
     for dependency in listed:
         for environment in service.environments.values():
             if isinstance(dependency, Flag) and environment.flags is None:
-                out.append(Finding(f"environment {environment.name}", f"binds no flag service for flag {dependency.key}: give it flags=StandIn() or LaunchDarkly(...)"))
+                out.append(Finding(f"environment {environment.name}", f"binds no flag service for flag {dependency.key}: give it flags=StandIn(), LaunchDarkly(...) or AppFlags()"))
             elif isinstance(dependency, EventStream) and environment.delivery is None:
                 out.append(Finding(f"environment {environment.name}", f"names no delivery for event stream {dependency.name}: give it delivery="))
             elif isinstance(dependency, HttpService) and dependency not in environment.services:
