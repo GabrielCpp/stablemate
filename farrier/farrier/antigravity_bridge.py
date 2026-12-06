@@ -12,6 +12,7 @@ ANTIGRAVITY_TOOLS = {
     "edit": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
     "read": "read_file|view_file",
     "search": "grep_search|find_by_name",
+    "mcp": "call_mcp_tool",
 }
 ANTIGRAVITY_NAMES = {
     "run_command": "Bash",
@@ -31,16 +32,26 @@ def pick(args, *keys):
     return next((folded[key.lower()] for key in keys if key.lower() in folded), None)
 
 
-def chunks(args):
-    found = pick(args, "ReplacementChunks", "Chunks")
-    if isinstance(found, list) and found and isinstance(found[0], dict):
-        return found[0]
-    return args
+def edit_items(args):
+    found = pick(args, "Edits", "ReplacementChunks", "Chunks")
+    if isinstance(found, list):
+        return [item for item in found if isinstance(item, dict)]
+    return []
+
+
+def edit_pair(item):
+    return {
+        "old_string": pick(item, "Target", "TargetContent", "OldString"),
+        "new_string": pick(item, "Replacement", "ReplacementContent", "NewString"),
+    }
 
 
 def claude_input(name, args):
     if name == "Bash":
-        return {"command": pick(args, "CommandLine", "Command")}
+        out = {"command": pick(args, "CommandLine", "Command")}
+        if pick(args, "IsDaemon") is True:
+            out["run_in_background"] = True
+        return out
     path = pick(args, "AbsolutePath", "TargetFile", "Path", "FilePath", "File")
     if name == "Read":
         return {"file_path": path}
@@ -51,13 +62,12 @@ def claude_input(name, args):
         }
     if name == "Write":
         return {"file_path": path, "content": pick(args, "CodeContent", "Content")}
+    if name == "MultiEdit":
+        return {"file_path": path, "edits": [edit_pair(item) for item in edit_items(args)]}
     if name == "Edit":
-        chunk = chunks(args)
-        return {
-            "file_path": path,
-            "old_string": pick(chunk, "Target", "TargetContent", "OldString"),
-            "new_string": pick(chunk, "Replacement", "ReplacementContent", "NewString"),
-        }
+        items = edit_items(args)
+        chunk = items[0] if items else args
+        return {"file_path": path, **edit_pair(chunk)}
     return dict(args)
 """
 ANTIGRAVITY_ARGS = """
@@ -74,16 +84,42 @@ ANTIGRAVITY_ARGS = """
             args = {}
     if not isinstance(args, dict):
         args = {}
+    if raw == "call_mcp_tool":
+        server = pick(args, "ServerName")
+        tool_name = pick(args, "ToolName")
+        if isinstance(server, str) and server and isinstance(tool_name, str) and tool_name:
+            raw = f"mcp__{server}__{tool_name}"
+        mcp_args = pick(args, "Arguments")
+        args = mcp_args if isinstance(mcp_args, dict) else {}
+    elif raw == "write_file" and pick(args, "Append") is True:
+        raw = "edit_file"
+        args = {
+            "Path": pick(args, "AbsolutePath", "TargetFile", "Path", "FilePath", "File"),
+            "Target": "",
+            "Replacement": pick(args, "CodeContent", "Content") or "",
+        }
+    elif NAMES.get(raw) == "Edit" and len(edit_items(args)) > 1:
+        raw = "MultiEdit"
 """
 ANTIGRAVITY_VERDICT = """
     if decision.get("permissionDecision") == "deny":
         return deny(decision.get("permissionDecisionReason") or DENIED)
     if decision.get("decision") in ("deny", "block"):
         return deny(decision.get("reason") or DENIED)
+    updated = decision.get("updatedInput")
+    if (
+        name == "Bash"
+        and decision.get("permissionDecision") == "allow"
+        and isinstance(updated, dict)
+        and isinstance(updated.get("command"), str)
+    ):
+        return {"decision": "allow", "overwrite": {"CommandLine": updated["command"]}}
 """
 ANTIGRAVITY_STOP = """
     session = event.get("conversationId")
-    active = bool(event.get("continuationActive")) or continued(event).exists()
+    reason_code = event.get("terminationReason")
+    aborted = isinstance(reason_code, str) and reason_code not in ("", "NO_TOOL_CALL")
+    active = aborted or bool(event.get("continuationActive")) or continued(event).exists()
 """
 ANTIGRAVITY_CONTINUED = """
 def continued(event):

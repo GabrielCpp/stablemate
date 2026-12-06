@@ -1,0 +1,148 @@
+"""Antigravity bridge normalization for multi-edits, append writes, daemons, MCP calls, rewrites, and stop aborts."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from _guard_bridge_support import add_guard
+from home_install import install
+from test_home_antigravity import GUARD, call, hooks, tool_call
+
+
+def test_multi_edit_file_and_multi_replace_reach_the_guard_as_multi_edit(
+    home: Path, library: Path
+) -> None:
+    seen = home.parent / "seen.json"
+    add_guard(library, "stub", f"cat > {seen}\n")
+    assert install(home, library, GUARD) == 0
+
+    edit_args = {
+        "Path": "/p/a.py",
+        "Edits": [
+            {"Target": "one", "Replacement": "two"},
+            {"Target": "three", "Replacement": "four"},
+        ],
+    }
+    assert call(home, "PreToolUse", tool_call("edit_file", edit_args)) is None
+    payload = json.loads(seen.read_text(encoding="utf-8"))
+    assert payload["tool_name"] == "MultiEdit"
+    assert payload["tool_input"] == {
+        "file_path": "/p/a.py",
+        "edits": [
+            {"old_string": "one", "new_string": "two"},
+            {"old_string": "three", "new_string": "four"},
+        ],
+    }
+
+    chunks_args = {
+        "TargetFile": "/p/b.py",
+        "ReplacementChunks": [
+            {"TargetContent": "a", "ReplacementContent": "b"},
+            {"TargetContent": "c", "ReplacementContent": "d"},
+        ],
+    }
+    assert call(home, "PreToolUse", tool_call("multi_replace_file_content", chunks_args)) is None
+    payload = json.loads(seen.read_text(encoding="utf-8"))
+    assert payload["tool_name"] == "MultiEdit"
+    assert len(payload["tool_input"]["edits"]) == 2
+
+
+def test_single_edit_list_and_append_write_reach_the_guard_as_edit(
+    home: Path, library: Path
+) -> None:
+    seen = home.parent / "seen.json"
+    add_guard(library, "stub", f"cat > {seen}\n")
+    assert install(home, library, GUARD) == 0
+
+    single = {"Path": "/p/a.py", "Edits": [{"Target": "x", "Replacement": "y"}]}
+    assert call(home, "PreToolUse", tool_call("edit_file", single)) is None
+    payload = json.loads(seen.read_text(encoding="utf-8"))
+    assert payload["tool_name"] == "Edit"
+    assert payload["tool_input"] == {"file_path": "/p/a.py", "old_string": "x", "new_string": "y"}
+
+    append = {"Path": "/p/a.py", "Content": "more\n", "Append": True}
+    assert call(home, "PreToolUse", tool_call("write_file", append)) is None
+    payload = json.loads(seen.read_text(encoding="utf-8"))
+    assert payload["tool_name"] == "Edit"
+    assert payload["tool_input"] == {"file_path": "/p/a.py", "old_string": "", "new_string": "more\n"}
+
+
+def test_daemon_run_command_marks_run_in_background(home: Path, library: Path) -> None:
+    seen = home.parent / "seen.json"
+    add_guard(library, "stub", f"cat > {seen}\n")
+    assert install(home, library, GUARD) == 0
+
+    args = {"CommandLine": "npm run dev", "IsDaemon": True}
+    assert call(home, "PreToolUse", tool_call("run_command", args)) is None
+    assert json.loads(seen.read_text(encoding="utf-8"))["tool_input"] == {
+        "command": "npm run dev",
+        "run_in_background": True,
+    }
+
+
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        pytest.param(
+            'cat >/dev/null; printf \'{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
+            '"permissionDecision":"allow","updatedInput":{"command":"checked && git commit"}}}\'\n',
+            {"decision": "allow", "overwrite": {"CommandLine": "checked && git commit"}},
+            id="allow-rewrites-command",
+        ),
+        pytest.param(
+            'cat >/dev/null; printf \'{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
+            '"updatedInput":{"command":"rewritten"}}}\'\n',
+            None,
+            id="unapproved-rewrite-ignored",
+        ),
+    ],
+)
+def test_allow_with_updated_command_becomes_overwrite_and_unapproved_rewrite_does_not(
+    home: Path, library: Path, script: str, expected: dict | None
+) -> None:
+    add_guard(library, "stub", script)
+    assert install(home, library, GUARD) == 0
+    assert call(home, "PreToolUse", tool_call("run_command", {"CommandLine": "git commit"})) == expected
+
+
+def test_mcp_guard_matches_call_mcp_tool_and_normalizes_name_and_arguments(
+    home: Path, library: Path
+) -> None:
+    seen = home.parent / "seen.json"
+    add_guard(library, "stub", f"cat > {seen}\n", "watches: [mcp]\n")
+    assert install(home, library, GUARD) == 0
+    (group,) = hooks(home)["PreToolUse"]
+    assert group["matcher"] == "call_mcp_tool"
+
+    mcp_call = tool_call(
+        "call_mcp_tool",
+        {
+            "ServerName": "launchdarkly",
+            "ToolName": "toggle-flag",
+            "Arguments": {"environmentKey": "production"},
+        },
+    )
+    assert call(home, "PreToolUse", mcp_call) is None
+    payload = json.loads(seen.read_text(encoding="utf-8"))
+    assert payload["tool_name"] == "mcp__launchdarkly__toggle-flag"
+    assert payload["tool_input"] == {"environmentKey": "production"}
+
+
+@pytest.mark.parametrize("termination", ["USER_CANCELED", "ERROR", "MAX_INVOCATIONS"])
+def test_non_normal_stop_termination_marks_stop_hook_active(
+    home: Path, library: Path, termination: str
+) -> None:
+    seen = home.parent / "seen.json"
+    add_guard(library, "stub", f"cat > {seen}\n", "when: done\n")
+    assert install(home, library, GUARD) == 0
+    stop = {
+        "conversationId": "s-abort",
+        "cwd": "/project",
+        "continuationActive": False,
+        "terminationReason": termination,
+    }
+    assert call(home, "Stop", stop) is None
+    assert json.loads(seen.read_text(encoding="utf-8"))["stop_hook_active"] is True
