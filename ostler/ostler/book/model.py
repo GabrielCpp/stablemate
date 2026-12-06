@@ -29,13 +29,16 @@ class Rule(Generic[A, S]):
     the request, the state and the caller. `why` is the reason the product
     behaves so, in the product's words. `does` is the change the service keeps
     when it refuses, read like an action's reduce, such as the orders of a batch
-    it sent before the one it refused; without it a refusal changes nothing."""
+    it sent before the one it refused; without it a refusal changes nothing.
+    `source` names the code that enforces the rule, as an element's does; every
+    action that checks the rule carries it."""
 
     message: str
     broken_when: Callable[[A, S, Actor | None], bool]
     status: Status = 400
     why: str = ""
     does: Callable[[A, S, Actor | None], Any] | None = None
+    source: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:

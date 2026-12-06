@@ -23,7 +23,7 @@ from ostler.book.played import carriers
 from ostler.book.reach import screen_calls
 from ostler.book.service import Service
 from ostler.book.mentions import Mentions, same_symbol
-from ostler.book.sources import changed_in_tree, changed_parts, file_of, git, head_of, ignored, sourced, story_commits, traced_in, verified_at
+from ostler.book.sources import changed_in_tree, changed_parts, file_of, git, head_of, ignored, pointers_of, sourced, story_commits, traced_in, verified_at
 from ostler.book.touching import touches
 
 NONE, EMPTY, PARTIAL, WHOLE = "none", "empty", "partial", "whole"
@@ -107,7 +107,7 @@ def pointers(service: Service[Any], app_root: str) -> list[Pointer]:
     member = core_config.repository_name(Path(app_root))
     found: list[Pointer] = []
     for kind, element in sourced(service):
-        for pointer in cast(Any, element).source:
+        for pointer in pointers_of(element):
             traced = traced_in(pointer, member)
             if traced is not None:
                 found.append(Pointer(element, kind, file_of(traced), traced.split("::", 1)[1] if "::" in traced else None))

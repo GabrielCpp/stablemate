@@ -62,6 +62,12 @@ def actions(service: Service[Any]) -> tuple[type, ...]:
     return tuple(dict.fromkeys(carried))
 
 
+def pointers_of(element: type) -> tuple[str, ...]:
+    """What an element names of the code, and for an action what the rules it checks name."""
+    held = (*cast(Any, element).source, *(p for rule in getattr(element, "rules", ()) for p in getattr(rule, "source", ())))
+    return tuple(dict.fromkeys(held))
+
+
 def elements(service: Service[Any]) -> tuple[type, ...]:
     return tuple(element for _, element in sourced(service))
 
@@ -69,7 +75,7 @@ def elements(service: Service[Any]) -> tuple[type, ...]:
 def raw(service: Service[Any]) -> dict[str, tuple[str, ...]]:
     merged: dict[str, dict[str, None]] = {}
     for e in elements(service):
-        merged.setdefault(e.__name__, {}).update(dict.fromkeys(cast(Any, e).source))
+        merged.setdefault(e.__name__, {}).update(dict.fromkeys(pointers_of(e)))
     return {name: tuple(pointers) for name, pointers in merged.items()}
 
 
@@ -165,7 +171,7 @@ def missing_files(service: Service[Any], app_root: str, under: tuple[str, ...] =
     member = core_config.repository_name(Path(app_root))
     namers: dict[str, set[tuple[str, str]]] = {}
     for kind, element in sourced(service):
-        for pointer in cast(Any, element).source:
+        for pointer in pointers_of(element):
             traced = traced_in(pointer, member)
             if traced is not None:
                 namers.setdefault(file_of(traced), set()).add((element.__name__, kind))
