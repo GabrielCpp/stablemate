@@ -128,3 +128,33 @@ def test_a_calls_play_with_no_journeys_before_it_carries_no_skips(monkeypatch, t
 
     argv = nodes._run_argv("services.api", ["AddTodo"], "copy", "out")
     assert "--skip-journey" not in argv
+
+
+def test_the_run_play_reads_the_copy_the_run_brought_up_not_one_named_after_the_app(monkeypatch, tmp_path) -> None:
+    from workhorse_workflows.coder.book_qa import nodes
+    from workhorse_workflows.coder.book_qa.apps import ServiceApp
+
+    artifacts = tmp_path / "artifacts"
+    (artifacts / ".git").mkdir(parents=True)
+    app = tmp_path / "app"
+    (app / ".git").mkdir(parents=True)
+    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(tmp_path / "book-home"))
+    seen: list[str] = []
+
+    def stack_env(root, near="", lease="", repo_dir=""):
+        seen.append(repo_dir)
+        return {}
+
+    def run(argv, cwd=None, env=None, timeout=None):
+        return type("Done", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(nodes, "service_app", lambda repo_dir, workspace, service: ServiceApp(package="services", app=app, cwd=app))
+    monkeypatch.setattr(nodes, "stack_env", stack_env)
+    monkeypatch.setattr(nodes, "run_tool", run)
+    play = nodes.book_run(
+        logging.getLogger("t"), "api", ["AddTodo"], "copy", str(tmp_path / "out"), 5, repo_dir=str(artifacts),
+        cells={"services.api": "listing"}, module="services.api",
+    )
+
+    assert play.exit_code == 0
+    assert seen == [str(artifacts), str(artifacts)]

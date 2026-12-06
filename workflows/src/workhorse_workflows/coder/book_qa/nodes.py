@@ -762,7 +762,7 @@ def book_run(
                 play = BookPlay(exit_code=TIMEOUT_EXIT, output=limit_text, timed_out=True)
             else:
                 began = _now()
-                play = play_tool(argv, where, left, stack_env(root, lease=copy, repo_dir=str(sa.app)), limit_text)
+                play = play_tool(argv, where, left, stack_env(root, lease=copy, repo_dir=repo_dir), limit_text)
                 spent += _now() - began
             what = f"{len(named)} call(s)" if named else f"{len(titles)} journey(s)"
             logger.info("book run of %s over %s exited %d", module, what, play.exit_code)
@@ -788,7 +788,7 @@ def book_run(
         if left <= 0:
             return BookPlay(exit_code=TIMEOUT_EXIT, output=limit_text, timed_out=True)
         began = _now()
-        play = play_tool(cells_argv(held, listing, copy, str(target), reload), where, left, stack_env(root, lease=copy, repo_dir=str(sa.app)), limit_text)
+        play = play_tool(cells_argv(held, listing, copy, str(target), reload), where, left, stack_env(root, lease=copy, repo_dir=repo_dir), limit_text)
         spent += _now() - began
         reload = False
         logger.info("book run of %s over its cells exited %d", held, play.exit_code)
