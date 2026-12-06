@@ -87,6 +87,7 @@ class _Sidecar:
 
     def drop(self) -> None:
         self.socket.close()
+        self.hold.set()
         self.thread.join(timeout=30)
 
 

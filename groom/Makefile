@@ -40,7 +40,7 @@ lint: ## Lint: ruff
 test: ## Run the standalone test suite
 	# Files stay directly runnable, while the gate pays interpreter startup once and
 	# distributes the browser, SQLite, and pure unit modules by observed completion.
-	timeout $(TEST_TIMEOUT) uv run pytest tests -q -n auto --dist loadgroup
+	timeout $(TEST_TIMEOUT) uv run pytest tests -q -n auto --dist loadgroup --no-loadscope-reorder
 
 .PHONY: build
 build: clean ## Build sdist + wheel into this package's dist/

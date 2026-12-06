@@ -101,7 +101,12 @@ def _reset_module_state() -> None:
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    items.sort(key=lambda item: item.path.name.endswith("_dynamic.py"))
+    items.sort(
+        key=lambda item: (
+            item.path.name.endswith("_dynamic.py"),
+            item.get_closest_marker("xdist_group") is None,
+        )
+    )
 
 
 @pytest.fixture(autouse=True)

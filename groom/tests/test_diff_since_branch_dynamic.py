@@ -8,13 +8,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from test_a11y_dynamic import (
-    _UNAVAILABLE,
-    _live,
-    _open,
-    _scan,
-    teardown_module,  # noqa: F401
-)
+from test_a11y_dynamic import _UNAVAILABLE, _live, _open, _scan, teardown_module  # noqa: F401
 from test_diff_tab_dynamic import (
     DIFF,
     LOCKOUT,
@@ -109,6 +103,7 @@ class _Sidecar:
 
     def drop(self) -> None:
         self.socket.close()
+        self.hold.set()
         self.thread.join(timeout=30)
 
 
