@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 from ostler.book.dependencies import Flag
-from ostler.book.flaguses import flag_uses, lines, unnamed_flags
+from ostler.book.flaguses import flag_uses, lines, unnamed_flags, unresolved_calls
 
 GO = '''package main
 
@@ -58,3 +58,51 @@ def test_only_the_keys_the_book_does_not_name_are_missing(tmp_path: Path) -> Non
     service = SimpleNamespace(app=SimpleNamespace(ignore=("*_test.go",)),
                               dependencies=(Flag("show-detail", ("on", "off")), Flag("dense-rows", ("on", "off"))))
     assert [use.key for use in unnamed_flags(cast(Any, service), app(tmp_path))] == ["new-banner"]
+
+
+WRAPPER = '''package feature
+
+type Feature string
+
+const (
+	RBAC Feature = "rbac-use-permissions"
+)
+
+func (c *Client) Enabled(ctx context.Context, feature Feature, tenant string) bool {
+	return c.ldClient.BoolVariation(feature.key(), ctx, false)
+}
+'''
+CALLER = '''package app
+
+func (a *App) rbacOn(ctx context.Context, tenant string) bool {
+	return a.Features.Enabled(ctx, feature.RBAC, tenant)
+}
+'''
+PAGE = '''<script lang="ts">
+	let rbac = $derived(isFeatureOn('rbac-use-permissions', page.data.features));
+</script>
+'''
+
+
+def wrapped(tmp_path: Path) -> str:
+    (tmp_path / "pkg" / "feature").mkdir(parents=True)
+    (tmp_path / "cmd" / "user").mkdir(parents=True)
+    (tmp_path / "web").mkdir()
+    (tmp_path / "pkg" / "feature" / "client.go").write_text(WRAPPER)
+    (tmp_path / "cmd" / "user" / "app.go").write_text(CALLER)
+    (tmp_path / "web" / "UserProfile.svelte").write_text(PAGE)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    return str(tmp_path)
+
+
+def test_a_flag_read_through_a_named_reader_is_found_where_the_reader_is_called(tmp_path: Path) -> None:
+    found = flag_uses(wrapped(tmp_path), readers=("Features.Enabled", "isFeatureOn"))
+    assert [(use.key, use.path) for use in found] == [
+        ("rbac-use-permissions", "cmd/user/app.go"), ("rbac-use-permissions", "web/UserProfile.svelte")]
+
+
+def test_an_evaluation_whose_key_is_a_variable_is_reported_until_a_reader_is_named(tmp_path: Path) -> None:
+    root = wrapped(tmp_path)
+    assert unresolved_calls(root) == ["pkg/feature/client.go:10: BoolVariation takes its key from feature.key()"]
+    assert unresolved_calls(root, readers=("Features.Enabled",)) == []

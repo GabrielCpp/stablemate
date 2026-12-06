@@ -98,11 +98,14 @@ class Heard(Fixture):
 class App:
     """The app a book describes: the directories under its root that hold
     behaviour, the paths no element names, and the file that records the commit
-    the book was last verified against."""
+    the book was last verified against. `flag_readers` names the app's own
+    functions that take a flag key as their first argument, such as
+    `Features.Enabled`, so a flag read through them is found where it is read."""
 
     roots: tuple[str, ...]
     verified: str
     ignore: tuple[str, ...] = ("*_test.go", "mocks/*", "*/testdata/*")
+    flag_readers: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
