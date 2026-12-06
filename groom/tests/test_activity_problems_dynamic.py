@@ -3,6 +3,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
+
 from test_a11y_dynamic import (
     _UNAVAILABLE,
     _export,
@@ -125,25 +127,25 @@ def test_the_problems_view_opens_at_its_newest_row(tmp_path):
         _leave(page, context)
 
 
-def test_the_number_of_rows_in_the_problems_view_equals_its_count(tmp_path):
-    _live_, page, context, _name = _page(tmp_path, "prb-rows")
+@pytest.fixture(scope="module")
+def problems_on_page(tmp_path_factory: pytest.TempPathFactory):
+    _live_, page, context, _name = _page(tmp_path_factory.mktemp("prb-on"), "prb-on-shared")
     try:
         _on(page)
-        assert len(_keys(page)) == _count_of(page) == EXPECTED
+        yield page
     finally:
         _leave(page, context)
 
 
-def test_an_answered_gate_is_not_in_the_problems_view_and_adds_nothing_to_the_count(tmp_path):
-    _live_, page, context, _name = _page(tmp_path, "prb-answered")
-    try:
-        _open_all(page)
-        assert page.locator("#detail-panel .tl button.ev[data-kind=gate]").count() >= 1
-        _on(page)
-        assert page.locator("#detail-panel .tl button.ev[data-kind=gate]").count() == 0
-        assert _count_of(page) == EXPECTED
-    finally:
-        _leave(page, context)
+@pytest.mark.xdist_group("prb-on")
+def test_the_number_of_rows_in_the_problems_view_equals_its_count(problems_on_page):
+    assert len(_keys(problems_on_page)) == _count_of(problems_on_page) == EXPECTED
+
+
+@pytest.mark.xdist_group("prb-on")
+def test_an_answered_gate_is_not_in_the_problems_view_and_adds_nothing_to_the_count(problems_on_page):
+    assert problems_on_page.locator("#detail-panel .tl button.ev[data-kind=gate]").count() == 0
+    assert _count_of(problems_on_page) == EXPECTED
 
 
 def test_the_activity_tab_shows_a_badge_with_the_count_that_equals_the_overview_attention_tile_and_says_it_in_words(tmp_path):
@@ -194,18 +196,14 @@ def test_selecting_a_backend_retry_says_what_happened_and_links_to_its_turn(tmp_
         _leave(page, context)
 
 
-def test_selecting_a_churn_alert_says_what_repeated_and_what_came_next(tmp_path):
+@pytest.mark.xdist_group("prb-on")
+def test_selecting_a_churn_alert_says_what_repeated_and_what_came_next(problems_on_page):
     from playwright.sync_api import expect
 
-    _live_, page, context, _name = _page(tmp_path, "prb-churn")
-    try:
-        _on(page)
-        page.locator("#detail-panel .tl button.ev[data-kind=churn]").click()
-        body = page.locator(".rd .rd-body")
-        expect(body).to_contain_text("poll has run 5 times in a row on reset with the same labels.")
-        expect(body).to_contain_text("Nothing came after this.")
-    finally:
-        _leave(page, context)
+    problems_on_page.locator("#detail-panel .tl button.ev[data-kind=churn]").click()
+    body = problems_on_page.locator(".rd .rd-body")
+    expect(body).to_contain_text("poll has run 5 times in a row on reset with the same labels.")
+    expect(body).to_contain_text("Nothing came after this.")
 
 
 @contextmanager

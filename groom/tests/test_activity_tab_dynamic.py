@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from _page_settle import flush
 from test_a11y_dynamic import (
     _UNAVAILABLE,
@@ -149,39 +151,40 @@ def _rows(page):
     return page.locator("#detail-panel .tl button.ev")
 
 
-def test_the_activity_tab_follows_overview_and_ends_the_tabs_of_a_run_without_a_checkout(tmp_path):
+@pytest.fixture(scope="module")
+def default_activity_page(tmp_path_factory: pytest.TempPathFactory):
     live = _live()
     assert live is not None, _UNAVAILABLE
-    with _run("act-tabs", tmp_path) as run:
-        page = _open(live)
-        try:
-            _pick(page, run)
-            names = [name.strip() for name in page.get_by_role("tab").all_inner_texts()]
-            assert names == ["Overview", "Activity"], names
-        finally:
-            page.close()
-
-
-def test_the_tab_lists_turns_oldest_first_each_with_time_node_duration_cost_and_result(tmp_path):
-    from playwright.sync_api import expect
-
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("act-list", tmp_path) as run:
+    with _run("act-default-shared", tmp_path_factory.mktemp("act-default")) as run:
         page = _open(live)
         try:
             _pick(page, run)
             _open_activity(page)
-            expect(_rows(page)).to_have_count(2)
-            first, second = _rows(page).nth(0), _rows(page).nth(1)
-            assert "document-story" in first.inner_text() and "qa-story" in second.inner_text()
-            text = first.inner_text()
-            assert re.search(r"\d\d:\d\d", text)
-            assert "2m" in text and "$1.25" in text
-            assert "Documented the reset email flow." in text
-            assert "41m" in second.inner_text() and "$6.12" in second.inner_text()
+            page.wait_for_selector(".rd .rd-head")
+            yield page
         finally:
             page.close()
+
+
+@pytest.mark.xdist_group("act-default")
+def test_the_activity_tab_follows_overview_and_ends_the_tabs_of_a_run_without_a_checkout(default_activity_page):
+    names = [name.strip() for name in default_activity_page.get_by_role("tab").all_inner_texts()]
+    assert names == ["Overview", "Activity"], names
+
+
+@pytest.mark.xdist_group("act-default")
+def test_the_tab_lists_turns_oldest_first_each_with_time_node_duration_cost_and_result(default_activity_page):
+    from playwright.sync_api import expect
+
+    page = default_activity_page
+    expect(_rows(page)).to_have_count(2)
+    first, second = _rows(page).nth(0), _rows(page).nth(1)
+    assert "document-story" in first.inner_text() and "qa-story" in second.inner_text()
+    text = first.inner_text()
+    assert re.search(r"\d\d:\d\d", text)
+    assert "2m" in text and "$1.25" in text
+    assert "Documented the reset email flow." in text
+    assert "41m" in second.inner_text() and "$6.12" in second.inner_text()
 
 
 def test_selecting_a_row_opens_the_turn_beside_the_list_and_marks_it_selected(tmp_path):
@@ -207,38 +210,22 @@ def test_selecting_a_row_opens_the_turn_beside_the_list_and_marks_it_selected(tm
             page.close()
 
 
-def test_the_pane_head_names_node_work_item_pass_visit_model_duration_cost_and_output(tmp_path):
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("act-head", tmp_path) as run:
-        page = _open(live)
-        try:
-            _pick(page, run)
-            _open_activity(page)
-            page.wait_for_selector(".rd .rd-head")
-            head = page.locator(".rd .rd-head").inner_text()
-            for want in ("qa-story", "sign-in-with-a-code", "qa · 1st pass", "visit 001-00002", "claude-sonnet-5", "41m", "$6.12", "out 21.4k", "cache read 2.1M"):
-                assert want in head, (want, head)
-        finally:
-            page.close()
+@pytest.mark.xdist_group("act-default")
+def test_the_pane_head_names_node_work_item_pass_visit_model_duration_cost_and_output(default_activity_page):
+    head = default_activity_page.locator(".rd .rd-head").inner_text()
+    for want in ("qa-story", "sign-in-with-a-code", "qa · 1st pass", "visit 001-00002", "claude-sonnet-5", "41m", "$6.12", "out 21.4k", "cache read 2.1M"):
+        assert want in head, (want, head)
 
 
-def test_the_pane_shows_messages_as_prose_and_each_tool_call_as_one_line(tmp_path):
+@pytest.mark.xdist_group("act-default")
+def test_the_pane_shows_messages_as_prose_and_each_tool_call_as_one_line(default_activity_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("act-body", tmp_path) as run:
-        page = _open(live)
-        try:
-            _pick(page, run)
-            _open_activity(page)
-            expect(page.locator(".rd .at-msg .at-text")).to_have_text("Port 5432 is held, so I will use a free port.")
-            tool = page.locator(".rd .at-tool")
-            expect(tool).to_have_count(1)
-            assert tool.inner_text().split() == ["Bash", "make", "up"]
-        finally:
-            page.close()
+    page = default_activity_page
+    expect(page.locator(".rd .at-msg .at-text")).to_have_text("Port 5432 is held, so I will use a free port.")
+    tool = page.locator(".rd .at-tool")
+    expect(tool).to_have_count(1)
+    assert tool.inner_text().split() == ["Bash", "make", "up"]
 
 
 def test_a_captured_claude_turn_reads_as_prose_with_one_line_per_tool_call(tmp_path):

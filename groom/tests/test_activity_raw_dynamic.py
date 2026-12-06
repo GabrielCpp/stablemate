@@ -6,14 +6,9 @@ import time
 import urllib.request
 from pathlib import Path
 
+import pytest
 from _page_settle import count_pushes, flush, pushes, settle, wait_for_push
-from test_a11y_dynamic import (
-    _UNAVAILABLE,
-    _live,
-    _open,
-    _scan,
-    teardown_module,  # noqa: F401
-)
+from test_a11y_dynamic import _UNAVAILABLE, _live, _open, _scan, teardown_module  # noqa: F401
 from test_activity_step_gate_dynamic import _CURRENT, _stepped, _telemetry
 from test_activity_tab_dynamic import _open_activity, _pick
 from test_telemetry import _logs_request
@@ -32,10 +27,12 @@ def _number(chip) -> int:
     return int(chip.locator("b").inner_text().replace(",", ""))
 
 
-def _drive(tmp_path: Path, run: str, check, *, tab: bool = True, **given) -> None:
+def _drive(tmp_path: Path, run: str, check, *, tab: bool = True, setup=None, **given) -> None:
     live = _live()
     assert live is not None, _UNAVAILABLE
     with _stepped(run, tmp_path, **given) as name:
+        if setup is not None:
+            setup(name)
         page = _open(live)
         try:
             _pick(page, name)
@@ -147,35 +144,45 @@ def test_an_info_log_row_does_not_split_a_fold_and_reads_in_the_pane(tmp_path):
     _drive(tmp_path, "raw-logfold", check)
 
 
-def test_raw_lists_every_record_newest_first_with_time_kind_node_and_text(tmp_path):
+@pytest.fixture(scope="module")
+def raw_view_page(tmp_path_factory: pytest.TempPathFactory):
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    with _stepped("raw-shared", tmp_path_factory.mktemp("raw-shared")) as name:
+        page = _open(live)
+        try:
+            _pick(page, name)
+            _open_activity(page)
+            _raw(page)
+            yield page
+        finally:
+            page.close()
+
+
+@pytest.mark.xdist_group("raw-view")
+def test_raw_lists_every_record_newest_first_with_time_kind_node_and_text(raw_view_page):
     from playwright.sync_api import expect
 
-    def check(page, name):
-        _raw(page)
-        lines = page.locator(LINES)
-        first = lines.first
-        for part in (".lt-ts", ".lt-lvl", ".lt-node", ".lt-body"):
-            assert first.locator(part).inner_text().strip()
-        kinds = {lines.nth(number).locator(".lt-lvl").inner_text() for number in range(lines.count())}
-        assert {"SPAN", "INFO", "ERROR"} <= kinds
-        assert "METRIC" not in kinds
-        times = [lines.nth(number).locator(".lt-ts").inner_text() for number in range(lines.count())]
-        assert times == sorted(times, reverse=True)
-        expect(page.locator("#detail-panel .rawnote")).to_contain_text("newest first")
-        expect(page.locator("#detail-panel .tl")).to_have_count(0)
-        expect(page.locator("#detail-panel .rd")).to_have_count(0)
-
-    _drive(tmp_path, "raw-list", check)
+    page = raw_view_page
+    lines = page.locator(LINES)
+    first = lines.first
+    for part in (".lt-ts", ".lt-lvl", ".lt-node", ".lt-body"):
+        assert first.locator(part).inner_text().strip()
+    kinds = {lines.nth(number).locator(".lt-lvl").inner_text() for number in range(lines.count())}
+    assert {"SPAN", "INFO", "ERROR"} <= kinds
+    assert "METRIC" not in kinds
+    times = [lines.nth(number).locator(".lt-ts").inner_text() for number in range(lines.count())]
+    assert times == sorted(times, reverse=True)
+    expect(page.locator("#detail-panel .rawnote")).to_contain_text("newest first")
+    expect(page.locator("#detail-panel .tl")).to_have_count(0)
+    expect(page.locator("#detail-panel .rd")).to_have_count(0)
 
 
-def test_a_span_record_names_its_duration_and_a_failed_one_says_failed(tmp_path):
-    def check(page, name):
-        _raw(page)
-        text = page.locator(LINES).all_inner_texts()
-        assert any(re.search(r"ensure_stack\nfailed, 4\.0s", line) for line in text)
-        assert any(re.search(r"run_gate\nfailed, 1m 02s", line) for line in text)
-
-    _drive(tmp_path, "raw-span", check)
+@pytest.mark.xdist_group("raw-view")
+def test_a_span_record_names_its_duration_and_a_failed_one_says_failed(raw_view_page):
+    text = raw_view_page.locator(LINES).all_inner_texts()
+    assert any(re.search(r"ensure_stack\nfailed, 4\.0s", line) for line in text)
+    assert any(re.search(r"run_gate\nfailed, 1m 02s", line) for line in text)
 
 
 def test_raw_hides_metric_samples_until_the_control_asks_and_shows_how_many(tmp_path):
@@ -195,20 +202,13 @@ def test_raw_hides_metric_samples_until_the_control_asks_and_shows_how_many(tmp_
         metrics.click()
         expect(page.locator(LINES)).to_have_count(before)
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _stepped("raw-metrics", tmp_path) as name:
+    def seed_metrics(name):
         store.insert_metrics([
             {"run_id": name, "name": "workhorse.queue.depth", "ts": 1_700_000_000 + number, "value": float(number), "attrs": {"node": "lint"}}
             for number in range(3)
         ])
-        page = _open(live)
-        try:
-            _pick(page, name)
-            _open_activity(page)
-            check(page, name)
-        finally:
-            page.close()
+
+    _drive(tmp_path, "raw-metrics", check, setup=seed_metrics)
 
 
 def test_raw_says_how_many_records_the_run_has_and_how_many_are_shown(tmp_path):
@@ -223,17 +223,7 @@ def test_raw_says_how_many_records_the_run_has_and_how_many_are_shown(tmp_path):
         assert found is not None
         assert int(found.group(1).replace(",", "")) > 450
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _stepped("raw-count", tmp_path) as name:
-        _flood(450)
-        page = _open(live)
-        try:
-            _pick(page, name)
-            _open_activity(page)
-            check(page, name)
-        finally:
-            page.close()
+    _drive(tmp_path, "raw-count", check, setup=lambda _name: _flood(450))
 
 
 def test_load_older_pages_past_the_first_page_keeps_the_place_and_the_last_page_removes_the_control(tmp_path):

@@ -6,6 +6,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
+
 from test_activity_groups import BASE, _bare_states, _pass, _polls, _seed
 from test_activity_tab_dynamic import _open_activity, _pick, _run
 from test_a11y_dynamic import (
@@ -78,33 +80,34 @@ def test_each_work_item_gets_a_heading_with_state_time_and_cost_and_only_the_one
         context.__exit__(None, None, None)
 
 
-def test_inside_a_work_item_each_flow_pass_gets_a_heading_with_state_time_and_cost(tmp_path: Path) -> None:
-    page, context = _opened(tmp_path, "grp-passes")
+@pytest.fixture(scope="module")
+def first_group_open_page(tmp_path_factory: pytest.TempPathFactory):
+    page, context = _opened(tmp_path_factory.mktemp("grp-first"), "grp-first-shared")
     try:
         _heads(page, "tl-group").nth(0).click()
-        heads = _heads(page, "tl-flow")
-        texts = [heads.nth(number).inner_text().lower() for number in range(heads.count())]
-        assert "qa · 1st pass" in texts[0] and "2m 6s" in texts[0] and "$2.00" in texts[0], texts
-        assert "qa · 2nd pass" in texts[1] and "$1.00" in texts[1], texts
-        label = heads.nth(0).get_attribute("aria-label") or ""
-        assert label.startswith("qa · 1st pass, passed, 2m 6s, $2.00"), label
+        yield page
     finally:
         page.close()
         context.__exit__(None, None, None)
 
 
-def test_a_finished_flow_pass_starts_folded_and_the_pass_holding_the_open_turn_starts_open(tmp_path: Path) -> None:
+@pytest.mark.xdist_group("grp-first-open")
+def test_inside_a_work_item_each_flow_pass_gets_a_heading_with_state_time_and_cost(first_group_open_page) -> None:
+    heads = _heads(first_group_open_page, "tl-flow")
+    texts = [heads.nth(number).inner_text().lower() for number in range(heads.count())]
+    assert "qa · 1st pass" in texts[0] and "2m 6s" in texts[0] and "$2.00" in texts[0], texts
+    assert "qa · 2nd pass" in texts[1] and "$1.00" in texts[1], texts
+    label = heads.nth(0).get_attribute("aria-label") or ""
+    assert label.startswith("qa · 1st pass, passed, 2m 6s, $2.00"), label
+
+
+@pytest.mark.xdist_group("grp-first-open")
+def test_a_finished_flow_pass_starts_folded_and_the_pass_holding_the_open_turn_starts_open(first_group_open_page) -> None:
     from playwright.sync_api import expect
 
-    page, context = _opened(tmp_path, "grp-start")
-    try:
-        _heads(page, "tl-group").nth(0).click()
-        for number in range(2):
-            expect(_heads(page, "tl-flow").nth(number)).to_have_attribute("aria-expanded", "false")
-        expect(_heads(page, "tl-flow").nth(2)).to_have_attribute("aria-expanded", "true")
-    finally:
-        page.close()
-        context.__exit__(None, None, None)
+    for number in range(2):
+        expect(_heads(first_group_open_page, "tl-flow").nth(number)).to_have_attribute("aria-expanded", "false")
+    expect(_heads(first_group_open_page, "tl-flow").nth(2)).to_have_attribute("aria-expanded", "true")
 
 
 def test_selecting_a_heading_opens_or_closes_it_by_pointer_and_by_keyboard(tmp_path: Path) -> None:
@@ -131,113 +134,109 @@ def test_selecting_a_heading_opens_or_closes_it_by_pointer_and_by_keyboard(tmp_p
         context.__exit__(None, None, None)
 
 
-def test_a_node_that_runs_twice_has_two_rows_one_per_visit(tmp_path: Path) -> None:
-    page, context = _opened(tmp_path, "grp-visits")
+@pytest.fixture(scope="module")
+def open_all_groups_page(tmp_path_factory: pytest.TempPathFactory):
+    page, context = _opened(tmp_path_factory.mktemp("grp-all"), "grp-all-shared")
     try:
         _open_all(page)
-        rows = page.locator("#detail-panel .tl button.ev.turn")
-        assert rows.count() == 3
-        assert sum("qa-story" in rows.nth(number).inner_text() for number in range(3)) == 3
+        yield page
     finally:
         page.close()
         context.__exit__(None, None, None)
 
 
-def test_a_run_of_passed_steps_folds_to_one_line_and_selecting_it_opens_and_closes_one_row_per_step(tmp_path: Path) -> None:
+@pytest.mark.xdist_group("grp-open-all")
+def test_a_node_that_runs_twice_has_two_rows_one_per_visit(open_all_groups_page) -> None:
+    rows = open_all_groups_page.locator("#detail-panel .tl button.ev.turn")
+    assert rows.count() == 3
+    assert sum("qa-story" in rows.nth(number).inner_text() for number in range(3)) == 3
+
+
+@pytest.mark.xdist_group("grp-open-all")
+def test_a_run_of_passed_steps_folds_to_one_line_and_selecting_it_opens_and_closes_one_row_per_step(open_all_groups_page) -> None:
     from playwright.sync_api import expect
 
-    page, context = _opened(tmp_path, "grp-fold")
+    page = open_all_groups_page
+    fold = page.locator("#detail-panel .tl button.ev.steps").first
+    assert fold.inner_text().split("\n")[-1].strip() == "2 steps · 11s · all passed" or "2 steps · 11s · all passed" in fold.inner_text()
+    expect(fold).to_have_attribute("aria-expanded", "false")
+    assert page.locator("#detail-panel .tl button.ev.step").count() == 0
+    fold.click()
+    expect(fold).to_have_attribute("aria-expanded", "true")
+    steps = page.locator("#detail-panel .tl button.ev.step")
+    expect(steps).to_have_count(2)
+    assert "lint" in steps.nth(0).inner_text() and "build" in steps.nth(1).inner_text()
+    fold.click()
+    expect(fold).to_have_attribute("aria-expanded", "false")
+    expect(page.locator("#detail-panel .tl button.ev.step")).to_have_count(0)
+
+
+@pytest.mark.xdist_group("grp-open-all")
+def test_a_failed_step_stands_as_its_own_row_between_two_folds(open_all_groups_page) -> None:
+    first = open_all_groups_page.locator("#detail-panel [data-pass^='pass:sign-in|qa|1']")
+    kinds = first.evaluate("(node) => [...node.querySelectorAll('button.ev')].map((b) => b.dataset.kind || (b.dataset.fold ? 'steps' : 'turn'))")
+    assert kinds[:3] == ["steps", "failed", "steps"], kinds
+
+
+@pytest.fixture(scope="module")
+def polls5_groups_page(tmp_path_factory: pytest.TempPathFactory):
+    page, context = _opened(tmp_path_factory.mktemp("grp-polls5"), "grp-polls5-shared", polls=5)
     try:
         _open_all(page)
-        fold = page.locator("#detail-panel .tl button.ev.steps").first
-        assert fold.inner_text().split("\n")[-1].strip() == "2 steps · 11s · all passed" or "2 steps · 11s · all passed" in fold.inner_text()
-        expect(fold).to_have_attribute("aria-expanded", "false")
-        assert page.locator("#detail-panel .tl button.ev.step").count() == 0
-        fold.click()
-        expect(fold).to_have_attribute("aria-expanded", "true")
-        steps = page.locator("#detail-panel .tl button.ev.step")
-        expect(steps).to_have_count(2)
-        assert "lint" in steps.nth(0).inner_text() and "build" in steps.nth(1).inner_text()
-        fold.click()
-        expect(fold).to_have_attribute("aria-expanded", "false")
-        expect(page.locator("#detail-panel .tl button.ev.step")).to_have_count(0)
+        yield page
     finally:
         page.close()
         context.__exit__(None, None, None)
 
 
-def test_a_failed_step_stands_as_its_own_row_between_two_folds(tmp_path: Path) -> None:
-    page, context = _opened(tmp_path, "grp-failed")
-    try:
-        _open_all(page)
-        first = page.locator("#detail-panel [data-pass^='pass:sign-in|qa|1']")
-        kinds = first.evaluate("(node) => [...node.querySelectorAll('button.ev')].map((b) => b.dataset.kind || (b.dataset.fold ? 'steps' : 'turn'))")
-        assert kinds[:3] == ["steps", "failed", "steps"], kinds
-    finally:
-        page.close()
-        context.__exit__(None, None, None)
+@pytest.mark.xdist_group("grp-polls5")
+def test_a_failed_step_a_gate_a_retry_and_a_churn_alert_each_get_a_row_with_a_different_mark(polls5_groups_page) -> None:
+    page = polls5_groups_page
+    marks = {}
+    for kind in ("failed", "gate", "retry", "churn"):
+        row = page.locator(f"#detail-panel .tl button.ev[data-kind='{kind}']")
+        assert row.count() == 1, kind
+        marks[kind] = row.locator(".i").inner_text()
+    turn_mark = page.locator("#detail-panel .tl button.ev.turn .i").first.inner_text()
+    assert marks["failed"] == "✕" and marks["gate"] == "?" and marks["retry"] == "!" and marks["churn"] == "!"
+    assert len({marks["failed"], marks["gate"], marks["retry"], turn_mark}) == 4
+    names = {kind: page.locator(f"#detail-panel .tl button.ev[data-kind='{kind}'] .n").inner_text() for kind in marks}
+    assert names == {"failed": "test", "gate": "operator gate", "retry": "backend retry", "churn": "CHURN"}
 
 
-def test_a_failed_step_a_gate_a_retry_and_a_churn_alert_each_get_a_row_with_a_different_mark(tmp_path: Path) -> None:
-    page, context = _opened(tmp_path, "grp-marks", polls=5)
-    try:
-        _open_all(page)
-        marks = {}
-        for kind in ("failed", "gate", "retry", "churn"):
-            row = page.locator(f"#detail-panel .tl button.ev[data-kind='{kind}']")
-            assert row.count() == 1, kind
-            marks[kind] = row.locator(".i").inner_text()
-        turn_mark = page.locator("#detail-panel .tl button.ev.turn .i").first.inner_text()
-        assert marks["failed"] == "✕" and marks["gate"] == "?" and marks["retry"] == "!" and marks["churn"] == "!"
-        assert len({marks["failed"], marks["gate"], marks["retry"], turn_mark}) == 4
-        names = {kind: page.locator(f"#detail-panel .tl button.ev[data-kind='{kind}'] .n").inner_text() for kind in marks}
-        assert names == {"failed": "test", "gate": "operator gate", "retry": "backend retry", "churn": "CHURN"}
-    finally:
-        page.close()
-        context.__exit__(None, None, None)
-
-
-def test_selecting_a_problem_row_shows_its_name_its_time_and_its_one_line_result_in_the_pane(tmp_path: Path) -> None:
+@pytest.mark.xdist_group("grp-polls5")
+def test_selecting_a_problem_row_shows_its_name_its_time_and_its_one_line_result_in_the_pane(polls5_groups_page) -> None:
     from playwright.sync_api import expect
 
-    page, context = _opened(tmp_path, "grp-stub", polls=5)
-    try:
+    page = polls5_groups_page
+    wanted = {
+        "failed": ("test", "2 tests failed"),
+        "gate": ("operator gate", "escalation #1: docs block · answered"),
+        "retry": ("backend retry", "The backend started the qa-story turn again after the attempt before it ended. It waited 30s first."),
+        "churn": ("CHURN", "poll has run 5 times in a row on reset with the same labels."),
+    }
+    for kind, (name, result) in wanted.items():
         _open_all(page)
-        wanted = {
-            "failed": ("test", "2 tests failed"),
-            "gate": ("operator gate", "escalation #1: docs block · answered"),
-            "retry": ("backend retry", "The backend started the qa-story turn again after the attempt before it ended. It waited 30s first."),
-            "churn": ("CHURN", "poll has run 5 times in a row on reset with the same labels."),
-        }
-        for kind, (name, result) in wanted.items():
-            _open_all(page)
-            row = page.locator(f"#detail-panel .tl button.ev[data-kind='{kind}']")
-            row.click()
-            expect(row).to_have_attribute("aria-current", "true")
-            head = page.locator(".rd .rd-head")
-            expect(head).to_contain_text(name)
-            if kind in ("retry", "churn"):
-                expect(head).to_contain_text(row.locator(".t").inner_text())
-            expect(page.locator(".rd .rd-body")).to_contain_text(result.removesuffix(" · answered"))
-    finally:
-        page.close()
-        context.__exit__(None, None, None)
+        row = page.locator(f"#detail-panel .tl button.ev[data-kind='{kind}']")
+        row.click()
+        expect(row).to_have_attribute("aria-current", "true")
+        head = page.locator(".rd .rd-head")
+        expect(head).to_contain_text(name)
+        if kind in ("retry", "churn"):
+            expect(head).to_contain_text(row.locator(".t").inner_text())
+        expect(page.locator(".rd .rd-body")).to_contain_text(result.removesuffix(" · answered"))
 
 
-def test_selecting_a_turn_inside_a_group_reads_as_it_did(tmp_path: Path) -> None:
+@pytest.mark.xdist_group("grp-open-all")
+def test_selecting_a_turn_inside_a_group_reads_as_it_did(open_all_groups_page) -> None:
     from playwright.sync_api import expect
 
-    page, context = _opened(tmp_path, "grp-turn")
-    try:
-        _open_all(page)
-        turns = page.locator("#detail-panel .tl button.ev.turn")
-        turns.nth(0).click()
-        expect(page.locator(".rd .rd-head")).to_contain_text("qa-story")
-        expect(turns.nth(0)).to_have_attribute("aria-current", "true")
-        assert page.locator("#detail-panel .tl button[aria-current='true']").count() == 1
-    finally:
-        page.close()
-        context.__exit__(None, None, None)
+    page = open_all_groups_page
+    turns = page.locator("#detail-panel .tl button.ev.turn")
+    turns.nth(0).click()
+    expect(page.locator(".rd .rd-head")).to_contain_text("qa-story")
+    expect(turns.nth(0)).to_have_attribute("aria-current", "true")
+    assert page.locator("#detail-panel .tl button[aria-current='true']").count() == 1
 
 
 def test_the_running_turn_has_its_own_mark_as_the_last_row_of_its_flow_pass(tmp_path: Path) -> None:

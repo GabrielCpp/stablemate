@@ -4,6 +4,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 from _page_settle import flush
 from test_a11y_dynamic import (
     _UNAVAILABLE,
@@ -99,149 +100,114 @@ def _fold(page):
     return page.locator(".rd button.tool-run")
 
 
-def test_the_prompt_starts_collapsed_and_is_labelled_with_its_size(tmp_path):
-    from playwright.sync_api import expect
-
+@pytest.fixture(scope="module")
+def long_turn_page(tmp_path_factory: pytest.TempPathFactory):
     live = _live()
     assert live is not None, _UNAVAILABLE
-    with _run("rd-prompt", tmp_path) as run:
+    with _run("rd-long-shared", tmp_path_factory.mktemp("rd-long")) as run:
         _write_turn(run, SECOND, _long_turn)
         page = _open(live)
         try:
             _enter(page, run)
-            prompt = page.locator(".rd details.prompt")
-            expect(prompt).to_have_count(1)
-            expect(prompt.locator("summary")).to_have_text("Prompt · 19 words")
-            assert prompt.evaluate("el => el.open") is False
-            expect(page.locator(".rd details.prompt .at-text")).to_have_count(0)
-            assert PROMPT not in _body(page).inner_text()
+            yield page
         finally:
             page.close()
 
 
-def test_opening_the_prompt_shows_it_and_closing_it_hides_it(tmp_path):
+@pytest.mark.xdist_group("turn-long")
+def test_the_prompt_starts_collapsed_and_is_labelled_with_its_size(long_turn_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("rd-prompt-open", tmp_path) as run:
-        _write_turn(run, SECOND, _long_turn)
-        page = _open(live)
-        try:
-            _enter(page, run)
-            summary = page.locator(".rd details.prompt summary")
-            summary.click()
-            expect(page.locator(".rd details.prompt .at-text")).to_have_text(PROMPT)
-            summary.click()
-            expect(page.locator(".rd details.prompt .at-text")).to_have_count(0)
-            assert PROMPT not in _body(page).inner_text()
-        finally:
-            page.close()
+    page = long_turn_page
+    prompt = page.locator(".rd details.prompt")
+    expect(prompt).to_have_count(1)
+    expect(prompt.locator("summary")).to_have_text("Prompt · 19 words")
+    assert prompt.evaluate("el => el.open") is False
+    expect(page.locator(".rd details.prompt .at-text")).to_have_count(0)
+    assert PROMPT not in _body(page).inner_text()
 
 
-def test_the_thinking_starts_collapsed(tmp_path):
+@pytest.mark.xdist_group("turn-long")
+def test_opening_the_prompt_shows_it_and_closing_it_hides_it(long_turn_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("rd-think", tmp_path) as run:
-        _write_turn(run, SECOND, _long_turn)
-        page = _open(live)
-        try:
-            _enter(page, run)
-            thinking = page.locator(".rd details.thought")
-            expect(thinking).to_have_count(1)
-            expect(thinking.locator("summary")).to_have_text("Thinking")
-            assert thinking.evaluate("el => el.open") is False
-            assert THINKING not in _body(page).inner_text()
-        finally:
-            page.close()
+    page = long_turn_page
+    summary = page.locator(".rd details.prompt summary")
+    summary.click()
+    expect(page.locator(".rd details.prompt .at-text")).to_have_text(PROMPT)
+    summary.click()
+    expect(page.locator(".rd details.prompt .at-text")).to_have_count(0)
+    assert PROMPT not in _body(page).inner_text()
 
 
-def test_opening_the_thinking_shows_it_and_closing_it_hides_it(tmp_path):
+@pytest.mark.xdist_group("turn-long")
+def test_the_thinking_starts_collapsed(long_turn_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("rd-think-open", tmp_path) as run:
-        _write_turn(run, SECOND, _long_turn)
-        page = _open(live)
-        try:
-            _enter(page, run)
-            summary = page.locator(".rd details.thought summary")
-            summary.click()
-            expect(page.locator(".rd details.thought .at-text")).to_have_text(THINKING)
-            summary.click()
-            expect(page.locator(".rd details.thought .at-text")).to_have_count(0)
-            assert THINKING not in _body(page).inner_text()
-        finally:
-            page.close()
+    page = long_turn_page
+    thinking = page.locator(".rd details.thought")
+    expect(thinking).to_have_count(1)
+    expect(thinking.locator("summary")).to_have_text("Thinking")
+    assert thinking.evaluate("el => el.open") is False
+    assert THINKING not in _body(page).inner_text()
 
 
-def test_a_run_of_successful_tool_calls_folds_to_one_line_counting_them_by_tool_with_their_time(tmp_path):
+@pytest.mark.xdist_group("turn-long")
+def test_opening_the_thinking_shows_it_and_closing_it_hides_it(long_turn_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("rd-fold", tmp_path) as run:
-        _write_turn(run, SECOND, _long_turn)
-        page = _open(live)
-        try:
-            _enter(page, run)
-            expect(_fold(page)).to_have_count(1)
-            expect(_fold(page)).to_have_text("▸ 2 Read · 1 Grep · 1 Bash · 10s")
-            expect(_fold(page)).to_have_attribute("aria-expanded", "false")
-            sums = page.locator(".rd .at-tool .at-tool-sum").all_inner_texts()
-            assert "stack.yml" not in sums and "ostler stack up" not in sums
-        finally:
-            page.close()
+    page = long_turn_page
+    summary = page.locator(".rd details.thought summary")
+    summary.click()
+    expect(page.locator(".rd details.thought .at-text")).to_have_text(THINKING)
+    summary.click()
+    expect(page.locator(".rd details.thought .at-text")).to_have_count(0)
+    assert THINKING not in _body(page).inner_text()
 
 
-def test_opening_the_tool_line_shows_one_line_per_tool_call_and_closing_it_folds_them(tmp_path):
+@pytest.mark.xdist_group("turn-long")
+def test_a_run_of_successful_tool_calls_folds_to_one_line_counting_them_by_tool_with_their_time(long_turn_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("rd-fold-open", tmp_path) as run:
-        _write_turn(run, SECOND, _long_turn)
-        page = _open(live)
-        try:
-            _enter(page, run)
-            before = page.locator(".rd .at-tool").count()
-            _fold(page).click()
-            expect(_fold(page)).to_have_attribute("aria-expanded", "true")
-            expect(page.locator(".rd .at-tool")).to_have_count(before + 4)
-            lines = page.locator(".rd .at-tool .at-tool-head").all_inner_texts()
-            for want in ("Read\nplan.md", "Read\nstack.yml", "Grep\nport", "Bash\nostler stack up"):
-                assert any(line.replace("\n\n", "\n").startswith(want) for line in lines), (want, lines)
-            _fold(page).click()
-            expect(_fold(page)).to_have_attribute("aria-expanded", "false")
-            expect(page.locator(".rd .at-tool")).to_have_count(before)
-        finally:
-            page.close()
+    page = long_turn_page
+    expect(_fold(page)).to_have_count(1)
+    expect(_fold(page)).to_have_text("▸ 2 Read · 1 Grep · 1 Bash · 10s")
+    expect(_fold(page)).to_have_attribute("aria-expanded", "false")
+    sums = page.locator(".rd .at-tool .at-tool-sum").all_inner_texts()
+    assert "stack.yml" not in sums and "ostler stack up" not in sums
 
 
-def test_a_failed_tool_call_stands_outside_any_fold(tmp_path):
+@pytest.mark.xdist_group("turn-long")
+def test_opening_the_tool_line_shows_one_line_per_tool_call_and_closing_it_folds_them(long_turn_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("rd-outside", tmp_path) as run:
-        _write_turn(run, SECOND, _long_turn)
-        page = _open(live)
-        try:
-            _enter(page, run)
-            failed = page.locator(".rd .at-tool-head.failed")
-            expect(failed).to_have_count(1)
-            expect(failed).to_be_visible()
-            expect(_fold(page)).to_have_attribute("aria-expanded", "false")
-            assert "expired-code" not in _fold(page).inner_text()
-            order = page.evaluate("""() => [...document.querySelectorAll('.rd .rd-body > *')].map((el) => el.className.split(' ')[0] + ':' + (el.querySelector('.at-tool-head.failed') ? 'failed' : ''))""")
-            fold_at = next(at for at, item in enumerate(order) if item.startswith("tool-run"))
-            failed_at = next(at for at, item in enumerate(order) if item.endswith(":failed"))
-            assert fold_at < failed_at
-        finally:
-            page.close()
+    page = long_turn_page
+    before = page.locator(".rd .at-tool").count()
+    _fold(page).click()
+    expect(_fold(page)).to_have_attribute("aria-expanded", "true")
+    expect(page.locator(".rd .at-tool")).to_have_count(before + 4)
+    lines = page.locator(".rd .at-tool .at-tool-head").all_inner_texts()
+    for want in ("Read\nplan.md", "Read\nstack.yml", "Grep\nport", "Bash\nostler stack up"):
+        assert any(line.replace("\n\n", "\n").startswith(want) for line in lines), (want, lines)
+    _fold(page).click()
+    expect(_fold(page)).to_have_attribute("aria-expanded", "false")
+    expect(page.locator(".rd .at-tool")).to_have_count(before)
+
+
+@pytest.mark.xdist_group("turn-long")
+def test_a_failed_tool_call_stands_outside_any_fold(long_turn_page):
+    from playwright.sync_api import expect
+
+    page = long_turn_page
+    failed = page.locator(".rd .at-tool-head.failed")
+    expect(failed).to_have_count(1)
+    expect(failed).to_be_visible()
+    expect(_fold(page)).to_have_attribute("aria-expanded", "false")
+    assert "expired-code" not in _fold(page).inner_text()
+    order = page.evaluate("""() => [...document.querySelectorAll('.rd .rd-body > *')].map((el) => el.className.split(' ')[0] + ':' + (el.querySelector('.at-tool-head.failed') ? 'failed' : ''))""")
+    fold_at = next(at for at, item in enumerate(order) if item.startswith("tool-run"))
+    failed_at = next(at for at, item in enumerate(order) if item.endswith(":failed"))
+    assert fold_at < failed_at
 
 
 def test_a_failed_tool_call_between_two_runs_of_passing_calls_stands_between_two_folds(tmp_path):
@@ -310,26 +276,19 @@ def test_a_long_failed_output_scrolls_in_its_own_box_and_the_turn_around_it_stay
             page.close()
 
 
-def test_the_final_output_is_set_apart_from_the_other_messages(tmp_path):
+@pytest.mark.xdist_group("turn-long")
+def test_the_final_output_is_set_apart_from_the_other_messages(long_turn_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _run("rd-final", tmp_path) as run:
-        _write_turn(run, SECOND, _long_turn)
-        page = _open(live)
-        try:
-            _enter(page, run)
-            output = page.locator(".rd .at-msg.output")
-            expect(output).to_have_count(1)
-            expect(output.locator(".at-role")).to_have_text("Output")
-            expect(output.locator(".at-text")).to_have_text(FINAL)
-            plain = page.locator(".rd .at-msg:not(.output):not(.prompt):not(.thought)")
-            expect(plain).to_have_count(1)
-            expect(plain.locator(".at-role")).to_have_text("assistant")
-            assert output.evaluate("el => getComputedStyle(el).borderLeftColor") != plain.evaluate("el => getComputedStyle(el).borderLeftColor")
-        finally:
-            page.close()
+    page = long_turn_page
+    output = page.locator(".rd .at-msg.output")
+    expect(output).to_have_count(1)
+    expect(output.locator(".at-role")).to_have_text("Output")
+    expect(output.locator(".at-text")).to_have_text(FINAL)
+    plain = page.locator(".rd .at-msg:not(.output):not(.prompt):not(.thought)")
+    expect(plain).to_have_count(1)
+    expect(plain.locator(".at-role")).to_have_text("assistant")
+    assert output.evaluate("el => getComputedStyle(el).borderLeftColor") != plain.evaluate("el => getComputedStyle(el).borderLeftColor")
 
 
 def test_a_backend_that_recorded_no_prompt_or_thinking_says_so_where_they_would_sit(tmp_path):

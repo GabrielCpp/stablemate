@@ -146,7 +146,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "groom/tests/test_sidecar_session.py" = 580
 "groom/tests/test_telemetry.py" = 2558
 "groom/tests/test_tui_app.py" = 428
-"groom/tests/test_turn_reading_dynamic.py" = 473
+"groom/tests/test_turn_reading_dynamic.py" = 432
 "ostler/ostler/api.py" = 624
 "ostler/ostler/artifact/kinds.py" = 408
 "ostler/ostler/book/affected.py" = 411

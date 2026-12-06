@@ -8,14 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-
-from test_a11y_dynamic import (
-    _UNAVAILABLE,
-    _live,
-    _open,
-    _scan,
-    teardown_module,  # noqa: F401
-)
+from test_a11y_dynamic import _UNAVAILABLE, _live, _open, _scan, teardown_module  # noqa: F401
 from test_activity_groups import BASE, _attrs, _seed
 from test_activity_tab_dynamic import _open_activity, _pick, _rows, _run
 from test_run_clock import span
@@ -122,6 +115,7 @@ def failed_step_pane(tmp_path_factory: pytest.TempPathFactory):
             page.close()
 
 
+@pytest.mark.xdist_group("step-e1")
 def test_a_failed_step_opens_a_pane_naming_the_step_work_item_pass_duration_and_error_class(failed_step_pane):
     from playwright.sync_api import expect
 
@@ -134,6 +128,7 @@ def test_a_failed_step_opens_a_pane_naming_the_step_work_item_pass_duration_and_
     expect(head).to_contain_text("error StackStartFailed")
 
 
+@pytest.mark.xdist_group("step-e1")
 def test_the_full_error_text_is_shown_and_marked_as_an_error_in_words(failed_step_pane):
     from playwright.sync_api import expect
 
@@ -143,6 +138,7 @@ def test_the_full_error_text_is_shown_and_marked_as_an_error_in_words(failed_ste
     assert box.get_attribute("aria-label") == "Error"
 
 
+@pytest.mark.xdist_group("step-e1")
 def test_the_logs_of_the_step_show_time_level_node_and_message(failed_step_pane):
     from playwright.sync_api import expect
 
@@ -156,6 +152,7 @@ def test_the_logs_of_the_step_show_time_level_node_and_message(failed_step_pane)
     assert first.locator(".lt-body").inner_text() == "starting stack api-service"
 
 
+@pytest.mark.xdist_group("step-e1")
 def test_the_logs_of_the_step_sit_in_a_bordered_monospace_block(failed_step_pane):
     block = failed_step_pane.locator(".log-trail")
     style = block.evaluate("(el) => { const css = getComputedStyle(el); return [css.borderTopWidth, css.fontFamily, css.overflowY] }")
@@ -164,6 +161,7 @@ def test_the_logs_of_the_step_sit_in_a_bordered_monospace_block(failed_step_pane
     assert style[2] == "auto"
 
 
+@pytest.mark.xdist_group("step-e1")
 def test_an_error_log_line_differs_from_the_others_by_more_than_its_color(failed_step_pane):
     from playwright.sync_api import expect
 
@@ -253,27 +251,37 @@ def test_an_answered_gate_shows_the_question_the_answer_when_it_was_answered_and
     _with(tmp_path, "gate-answered", "gate:qa-story#1", check, gate="answered")
 
 
-def test_an_open_gate_shows_its_question_and_how_long_it_has_waited(tmp_path):
+@pytest.fixture(scope="module")
+def open_gate_view(tmp_path_factory: pytest.TempPathFactory):
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    with _stepped("gate-open-shared", tmp_path_factory.mktemp("gate-open"), gate="open") as name:
+        page = _open(live)
+        try:
+            yield page, _reading(page, name, "gate:qa-story#1")
+        finally:
+            page.close()
+
+
+@pytest.mark.xdist_group("step-open-gate")
+def test_an_open_gate_shows_its_question_and_how_long_it_has_waited(open_gate_view):
     from playwright.sync_api import expect
 
-    def check(page, pane):
-        expect(pane.locator(".rd-head .chip")).to_have_text(re.compile(r"^waiting 1[2-3]m"))
-        expect(pane.locator(".at-msg").nth(0)).to_contain_text(ASKED)
-
-    _with(tmp_path, "gate-open", "gate:qa-story#1", check, gate="open")
+    _, pane = open_gate_view
+    expect(pane.locator(".rd-head .chip")).to_have_text(re.compile(r"^waiting 1[2-3]m"))
+    expect(pane.locator(".at-msg").nth(0)).to_contain_text(ASKED)
 
 
-def test_an_open_gate_says_it_is_not_answered_and_points_to_the_box_above_the_tabs(tmp_path):
+@pytest.mark.xdist_group("step-open-gate")
+def test_an_open_gate_says_it_is_not_answered_and_points_to_the_box_above_the_tabs(open_gate_view):
     from playwright.sync_api import expect
 
-    def check(page, pane):
-        expect(pane).to_contain_text("Not answered yet. Answer in the box above the tabs.")
-        expect(pane.locator("form[data-answer], textarea")).to_have_count(0)
-        expect(page.locator("form[data-answer] textarea")).to_have_count(1)
-        above = page.evaluate("() => document.querySelector('form[data-answer]').getBoundingClientRect().bottom <= document.querySelector('#detail .dtabs').getBoundingClientRect().top")
-        assert above
-
-    _with(tmp_path, "gate-pointer", "gate:qa-story#1", check, gate="open")
+    page, pane = open_gate_view
+    expect(pane).to_contain_text("Not answered yet. Answer in the box above the tabs.")
+    expect(pane.locator("form[data-answer], textarea")).to_have_count(0)
+    expect(page.locator("form[data-answer] textarea")).to_have_count(1)
+    above = page.evaluate("() => document.querySelector('form[data-answer]').getBoundingClientRect().bottom <= document.querySelector('#detail .dtabs').getBoundingClientRect().top")
+    assert above
 
 
 def test_answering_in_the_box_above_the_tabs_turns_the_pane_answered_and_keeps_the_selection(tmp_path):
@@ -319,6 +327,13 @@ def test_a_step_being_read_shows_a_reading_state_that_clears_when_it_appears(tmp
             page.close()
 
 
+def _route_fail_while(page, failing: dict[str, bool]) -> None:
+    page.route(
+        re.compile(r"/entry/"),
+        lambda route: route.fulfill(status=503, body="{}", content_type="application/json") if failing["on"] else route.continue_(),
+    )
+
+
 def test_a_step_that_cannot_be_read_says_so_keeps_its_row_and_a_retry_replaces_it_with_the_details(tmp_path):
     from playwright.sync_api import expect
 
@@ -327,14 +342,7 @@ def test_a_step_that_cannot_be_read_says_so_keeps_its_row_and_a_retry_replaces_i
     with _stepped("step-bad", tmp_path) as name:
         page = _open(live)
         failing = {"on": True}
-
-        def handle(route):
-            if failing["on"]:
-                route.fulfill(status=503, body="{}", content_type="application/json")
-            else:
-                route.continue_()
-
-        page.route(re.compile(r"/entry/"), handle)
+        _route_fail_while(page, failing)
         try:
             _pick(page, name)
             _open_activity(page)
@@ -436,14 +444,7 @@ def test_open_that_step_and_retry_now_have_a_name_keyboard_operation_and_axe_is_
     with _stepped("step-a11y-keys", tmp_path) as name:
         page = _open(live)
         failing = {"on": True}
-
-        def handle(route):
-            if failing["on"]:
-                route.fulfill(status=503, body="{}", content_type="application/json")
-            else:
-                route.continue_()
-
-        page.route(re.compile(r"/entry/"), handle)
+        _route_fail_while(page, failing)
         try:
             _pick(page, name)
             _open_activity(page)

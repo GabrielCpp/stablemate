@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from test_a11y_dynamic import (
     _UNAVAILABLE,
     _live,
@@ -274,9 +276,8 @@ def test_before_a_file_is_selected_the_tab_asks_for_one():
             sidecar.drop()
 
 
-def test_selecting_a_file_shows_its_content_with_line_numbers_and_syntax_coloring():
-    from playwright.sync_api import expect
-
+@pytest.fixture(scope="module")
+def sign_in_file_page():
     live = _live()
     assert live is not None, _UNAVAILABLE
     with _container_run(CONTAINER):
@@ -286,51 +287,49 @@ def test_selecting_a_file_shows_its_content_with_line_numbers_and_syntax_colorin
             _pick(page)
             _open_files(page)
             _open_file(page, "sign_in.py")
-            head = page.locator("#detail-files-file-head")
-            expect(head).to_contain_text("services/api/sign_in.py")
-            expect(head).to_contain_text("6 lines")
-            expect(head).to_contain_text("python")
-            code = page.locator("#detail-panel .file-pre")
-            expect(code).to_contain_text('return {"ok": True}')
-            assert page.locator("#detail-panel .file-pre .hljs-keyword").count() > 0
-            gutter = page.locator("#detail-panel .code-gutter")
-            assert gutter.inner_text().split() == ["1", "2", "3", "4", "5", "6"]
-            assert gutter.get_attribute("aria-hidden") == "true"
-            metrics = page.evaluate(
-                """() => ["#detail-panel .code-gutter", "#detail-panel .file-pre"].map((sel) => {
-                  const el = document.querySelector(sel);
-                  const style = getComputedStyle(el);
-                  return [el.getBoundingClientRect().top, style.lineHeight, style.paddingTop, style.fontSize];
-                })"""
-            )
-            assert metrics[0] == metrics[1]
-            expect(page.locator("#detail-panel .fd-tree .tree-file.active")).to_have_text("sign_in.py")
+            yield page
         finally:
             page.close()
             sidecar.drop()
 
 
-def test_nothing_on_the_tab_can_change_a_file():
+@pytest.mark.xdist_group("files-sign-in")
+def test_selecting_a_file_shows_its_content_with_line_numbers_and_syntax_coloring(sign_in_file_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _container_run(CONTAINER):
-        sidecar = _connect(live)
-        page = _open(live)
-        try:
-            _pick(page)
-            _open_files(page)
-            _open_file(page, "sign_in.py")
-            expect(page.locator("#detail-files-file-head")).to_be_visible()
-            panel = page.locator("#detail-panel")
-            assert panel.get_by_role("textbox").count() == 0
-            assert panel.locator("[contenteditable], input, textarea, form").count() == 0
-            names = panel.get_by_role("button").all_inner_texts()
-            assert not [name for name in names if re.search(r"edit|save|delete|remove|rename", name, re.I)]
-        finally:
-            page.close()
-            sidecar.drop()
+    page = sign_in_file_page
+    head = page.locator("#detail-files-file-head")
+    expect(head).to_contain_text("services/api/sign_in.py")
+    expect(head).to_contain_text("6 lines")
+    expect(head).to_contain_text("python")
+    code = page.locator("#detail-panel .file-pre")
+    expect(code).to_contain_text('return {"ok": True}')
+    assert page.locator("#detail-panel .file-pre .hljs-keyword").count() > 0
+    gutter = page.locator("#detail-panel .code-gutter")
+    assert gutter.inner_text().split() == ["1", "2", "3", "4", "5", "6"]
+    assert gutter.get_attribute("aria-hidden") == "true"
+    metrics = page.evaluate(
+        """() => ["#detail-panel .code-gutter", "#detail-panel .file-pre"].map((sel) => {
+          const el = document.querySelector(sel);
+          const style = getComputedStyle(el);
+          return [el.getBoundingClientRect().top, style.lineHeight, style.paddingTop, style.fontSize];
+        })"""
+    )
+    assert metrics[0] == metrics[1]
+    expect(page.locator("#detail-panel .fd-tree .tree-file.active")).to_have_text("sign_in.py")
+
+
+@pytest.mark.xdist_group("files-sign-in")
+def test_nothing_on_the_tab_can_change_a_file(sign_in_file_page):
+    from playwright.sync_api import expect
+
+    page = sign_in_file_page
+    expect(page.locator("#detail-files-file-head")).to_be_visible()
+    panel = page.locator("#detail-panel")
+    assert panel.get_by_role("textbox").count() == 0
+    assert panel.locator("[contenteditable], input, textarea, form").count() == 0
+    names = panel.get_by_role("button").all_inner_texts()
+    assert not [name for name in names if re.search(r"edit|save|delete|remove|rename", name, re.I)]
 
 
 def test_files_keeps_its_tree_and_selected_file_across_tabs_of_the_same_run_without_another_read():
@@ -424,31 +423,21 @@ def test_close_shares_the_first_row_of_the_run_head_with_a_long_doing_line_at_an
             sidecar.drop()
 
 
-def test_the_code_sits_on_a_darker_band_than_the_pane_with_a_44px_gutter():
+@pytest.mark.xdist_group("files-sign-in")
+def test_the_code_sits_on_a_darker_band_than_the_pane_with_a_44px_gutter(sign_in_file_page):
     from playwright.sync_api import expect
 
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _container_run(CONTAINER):
-        sidecar = _connect(live)
-        page = _open(live)
-        try:
-            _pick(page)
-            _open_files(page)
-            _open_file(page, "sign_in.py")
-            expect(page.locator("#detail-panel .code-view")).to_be_visible()
-            band = page.eval_on_selector("#detail-panel .code-view", "(e) => getComputedStyle(e).backgroundColor")
-            pane = page.eval_on_selector("#detail-panel .fd-view", "(e) => getComputedStyle(e).backgroundColor")
-            assert band != pane
-            gutter = page.locator("#detail-panel .code-gutter").bounding_box()
-            assert gutter is not None and round(gutter["width"]) == 44
-            band_box = page.locator("#detail-panel .code-view").bounding_box()
-            view_box = page.locator("#detail-panel .fd-view").bounding_box()
-            assert band_box is not None and view_box is not None
-            assert band_box["height"] < view_box["height"] - 100
-        finally:
-            page.close()
-            sidecar.drop()
+    page = sign_in_file_page
+    expect(page.locator("#detail-panel .code-view")).to_be_visible()
+    band = page.eval_on_selector("#detail-panel .code-view", "(e) => getComputedStyle(e).backgroundColor")
+    pane = page.eval_on_selector("#detail-panel .fd-view", "(e) => getComputedStyle(e).backgroundColor")
+    assert band != pane
+    gutter = page.locator("#detail-panel .code-gutter").bounding_box()
+    assert gutter is not None and round(gutter["width"]) == 44
+    band_box = page.locator("#detail-panel .code-view").bounding_box()
+    view_box = page.locator("#detail-panel .fd-view").bounding_box()
+    assert band_box is not None and view_box is not None
+    assert band_box["height"] < view_box["height"] - 100
 
 
 def test_selecting_another_run_resets_files_and_its_first_open_reads_again():

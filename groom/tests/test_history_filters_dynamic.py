@@ -3,13 +3,9 @@ from __future__ import annotations
 import json
 import re
 
+import pytest
 from _page_settle import settle
-from test_a11y_dynamic import (
-    _UNAVAILABLE,
-    _live,
-    _scan,
-    teardown_module,  # noqa: F401
-)
+from test_a11y_dynamic import _UNAVAILABLE, _live, _scan, teardown_module  # noqa: F401
 from test_history_dynamic import (
     TABLE,
     _history,
@@ -78,32 +74,32 @@ def _narrow(page, run: str) -> None:
     page.wait_for_selector(f"{DETAIL} .dtabs", timeout=30000)
 
 
-def test_the_workflow_and_repo_filters_offer_the_values_in_the_list_each_with_an_all_choice():
+@pytest.fixture(scope="module")
+def history_rows_page():
     live = _live()
     assert live is not None, _UNAVAILABLE
     with _history(*_rows()):
         page = _history_page(live)
         try:
-            workflows = _options(page, "Workflow")
-            repos = _options(page, "Repo")
-            chosen = (_picked(page, "Workflow"), _picked(page, "Repo"))
+            yield page
         finally:
             page.close()
+
+
+@pytest.mark.xdist_group("hist-rows")
+def test_the_workflow_and_repo_filters_offer_the_values_in_the_list_each_with_an_all_choice(history_rows_page):
+    workflows = _options(history_rows_page, "Workflow")
+    repos = _options(history_rows_page, "Repo")
+    chosen = (_picked(history_rows_page, "Workflow"), _picked(history_rows_page, "Repo"))
     assert workflows == ["All workflows", "author", "coder", "okf-book"]
     assert repos == ["All repos", "acme", "globex"]
     assert chosen == ("All workflows", "All repos")
 
 
-def test_the_ending_filter_offers_every_ending_in_words_with_an_any_choice():
-    live = _live()
-    assert live is not None, _UNAVAILABLE
-    with _history(_row("hist-a", 1)):
-        page = _history_page(live)
-        try:
-            endings = _options(page, "Ending")
-            chosen = _picked(page, "Ending")
-        finally:
-            page.close()
+@pytest.mark.xdist_group("hist-rows")
+def test_the_ending_filter_offers_every_ending_in_words_with_an_any_choice(history_rows_page):
+    endings = _options(history_rows_page, "Ending")
+    chosen = _picked(history_rows_page, "Ending")
     assert endings == ["Any ending", "success", "gave up", "failed", "interrupted", "crashed", "no ending recorded"]
     assert chosen == "Any ending"
 
