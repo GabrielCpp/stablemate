@@ -251,6 +251,14 @@ check-books: ## Check that every stablemate book plays the code at HEAD: no find
 	if [ $$status -eq 0 ]; then echo "ok: $(words $(STABLEMATE_BOOKS)) stablemate books play HEAD"; fi; \
 	exit $$status
 
+.PHONY: run-books
+run-books: ## Play stablemate's standalone service books against the installed tools in this checkout
+	@home=$$(uv run --all-packages python -c "from pathlib import Path; from stablemate_core import books; print(books.book_home(Path('$(CURDIR)')))"); \
+	if [ ! -d "$$home/services/stablemate/farrier" ]; then echo "skip: no stablemate books in $$home"; exit 0; fi; \
+	out=$$(mktemp -d); \
+	trap 'rm -rf "$$out"' EXIT; \
+	STABLEMATE_ARTIFACTS_DIR="$$home" uv run --all-packages python -m ostler.book run services.stablemate.farrier --out "$$out/farrier"
+
 .PHONY: release
 release: check-vendor check-books ## Open (or refresh) the release-please PR. Merging it is what publishes
 	# Nothing is built, versioned or uploaded here. This dispatches
