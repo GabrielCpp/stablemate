@@ -24,7 +24,7 @@ install: ## Create/sync the venv from the root uv.lock
 
 .PHONY: test
 test: ## Run the test suite
-	uv run --extra test pytest tests -q
+	uv run pytest tests -q -n auto --dist worksteal
 
 .PHONY: build
 build: clean ## Build sdist + wheel into this package's dist/

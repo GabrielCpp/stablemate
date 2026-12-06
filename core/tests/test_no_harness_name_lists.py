@@ -85,7 +85,10 @@ def _hits(root: Path, registry: frozenset[str], paths: list[str]) -> list[str]:
         if _excluded(path) or file.is_symlink() or not file.is_file():
             continue
         try:
-            tree = ast.parse(file.read_text(encoding="utf-8"))
+            text = file.read_text(encoding="utf-8")
+            if sum(1 for name in registry if name in text) < 2:
+                continue
+            tree = ast.parse(text)
         except (UnicodeDecodeError, SyntaxError):
             continue
         listed: list[tuple[int, str]] = []

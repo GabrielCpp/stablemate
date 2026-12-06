@@ -43,25 +43,26 @@ def test_green_run_leaves_the_temp_folder_empty(pytester, outer):
     assert list(outer.iterdir()) == []
 
 
-def test_green_run_under_xdist_leaves_the_temp_folder_empty(pytester, outer):
-    result = _run(pytester, "-n", "2")
-    result.assert_outcomes(passed=1)
-    assert list(outer.iterdir()) == []
-
-
-def test_workers_use_the_private_folder(pytester, outer):
+def test_green_run_under_xdist_uses_private_folder_and_leaves_it_empty(pytester, outer):
     pytester.makepyfile(
         test_inner="""
 import os
+import subprocess
+import sys
 import tempfile
 
 
 def test_worker_temp():
     assert os.path.basename(tempfile.gettempdir()).startswith("sm-t-")
+    tempfile.mkdtemp()
+    subprocess.run(
+        [sys.executable, "-c", "import tempfile; tempfile.mkdtemp()"], check=True
+    )
 """
     )
     result = pytester.runpytest_subprocess("-p", "private_tmp", "-p", "no:cacheprovider", "-n", "2")
     result.assert_outcomes(passed=1)
+    assert list(outer.iterdir()) == []
 
 
 def test_run_that_collects_nothing_leaves_the_temp_folder_empty(pytester, outer):
