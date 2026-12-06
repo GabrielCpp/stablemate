@@ -46,6 +46,9 @@ Every piece of UI you touch owes all five. None is optional, none substitutes fo
   (`aria-hidden`) instead, not named twice.
 - Every input needs a programmatically associated `<label>` (or `aria-label` as a fallback). **A
   placeholder is not a label** — it vanishes on input and most screen readers don't announce it.
+- A form field also shows its label as visible text next to the box (WCAG 3.3.2). An
+  `aria-label` alone names the field for a screen reader and leaves a sighted person guessing.
+  A test that reads the accessible name passes either way, so check the label is drawn.
 - This is the cheapest, highest-value fix: without a name a screen reader announces a bare
   "button" / "textbox" with no purpose. It's the most common a11y failure in the wild and the
   easiest to prevent at write time.
