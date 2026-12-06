@@ -18,13 +18,15 @@ DRY_RUN_SECONDS = 60
 REFRESHED_BY_GIT = Path(".git/index")
 
 
-def _flows() -> list[tuple[str, str]]:
-    """(module, flow) for the entry flow and each sub-flow of every workflow the distribution installs a command for."""
-    found: list[tuple[str, str]] = []
+def _modules() -> list[tuple[str, tuple[str, ...]]]:
+    """(module, flows) for every workflow the distribution installs a command for."""
+    found: list[tuple[str, tuple[str, ...]]] = []
     for script in distribution("workhorse-workflows").entry_points.select(group="console_scripts"):
         registry = getattr(importlib.import_module(script.module), "workflow", None)
         if isinstance(registry, Registry):
-            found.extend((script.module, flow) for flow in registry.flow_names())
+            flows = tuple(registry.flow_names())
+            if flows:
+                found.append((script.module, flows))
     return found
 
 
@@ -49,9 +51,9 @@ def _git(repo: Path, *args: str) -> None:
     _ = subprocess.run(["git", "-c", "user.name=seed", "-c", "user.email=seed@example.com", *args], cwd=repo, check=True, capture_output=True)
 
 
-@pytest.fixture
-def seeded_repo(tmp_path: Path) -> Path:
-    repo = tmp_path / "repo"
+@pytest.fixture(scope="module")
+def seeded_repo(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    repo = tmp_path_factory.mktemp("dry-run") / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
     _git(repo, "config", "maintenance.auto", "false")
@@ -62,27 +64,55 @@ def seeded_repo(tmp_path: Path) -> Path:
     return repo
 
 
-@pytest.mark.parametrize(("module", "flow"), _flows())
-def test_a_bare_dry_run_passes_and_touches_nothing(module: str, flow: str, seeded_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+_BATCH_DRIVER = (
+    "import importlib, io, json, sys\n"
+    "from contextlib import redirect_stdout, redirect_stderr\n"
+    "mod, runs, *flows = sys.argv[1:]\n"
+    "main = importlib.import_module(mod).main\n"
+    "results = []\n"
+    "for flow in flows:\n"
+    "    out, err = io.StringIO(), io.StringIO()\n"
+    "    sys.argv = [mod, 'run', flow, '--dry-run', '--runs-dir', runs]\n"
+    "    code = 0\n"
+    "    with redirect_stdout(out), redirect_stderr(err):\n"
+    "        try:\n"
+    "            rc = main()\n"
+    "            code = int(rc) if isinstance(rc, int) else 0\n"
+    "        except SystemExit as exc:\n"
+    "            code = exc.code if isinstance(exc.code, int) else 1\n"
+    "    results.append({'flow': flow, 'code': code, 'stdout': out.getvalue(), 'stderr': err.getvalue()})\n"
+    "print(json.dumps(results))\n"
+)
+
+
+@pytest.mark.parametrize(("module", "flows"), _modules())
+def test_a_bare_dry_run_passes_and_touches_nothing(
+    module: str, flows: tuple[str, ...], seeded_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
     before = _tree(seeded_repo)
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     _install_skills_prompts_name(module, home, seeded_repo)
     env = {key: value for key, value in os.environ.items() if not key.startswith(("AGENT_", "WORKHORSE_"))}
-    launch = f"from {module} import main; main()"
 
     done = subprocess.run(
-        [sys.executable, "-c", launch, "run", flow, "--dry-run", "--runs-dir", str(tmp_path / "runs")],
+        [sys.executable, "-c", _BATCH_DRIVER, module, str(tmp_path / "runs"), *flows],
         cwd=seeded_repo,
         env=env,
         capture_output=True,
         text=True,
-        timeout=DRY_RUN_SECONDS,
+        timeout=DRY_RUN_SECONDS * max(1, len(flows)),
         check=False,
     )
 
-    said = done.stdout + done.stderr
-    assert done.returncode == 0, said
-    assert "dry-run ok" in done.stdout, said
+    assert done.returncode == 0, done.stdout + done.stderr
+    results = json.loads(done.stdout)
+    assert len(results) == len(flows)
+    for entry in results:
+        said = entry["stdout"] + entry["stderr"]
+        assert entry["code"] == 0, f"{module} {entry['flow']}: {said}"
+        assert "dry-run ok" in entry["stdout"], f"{module} {entry['flow']}: {said}"
     assert _tree(seeded_repo) == before

@@ -217,3 +217,14 @@ def _git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         monkeypatch.setenv(key, value)
 
+
+@pytest.fixture(autouse=True)
+def _no_ambient_farrier(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip cold `farrier` CLI subprocesses in coder tests that do not test farrier hooks or worktree install."""
+    from workhorse_workflows.coder.shared import branches
+    from workhorse_workflows.kit import commit_checks
+
+    monkeypatch.setattr(commit_checks, "_declared", lambda root: [])
+    if request.path.name != "test_story_worktrees.py":
+        monkeypatch.setattr(branches, "_install_checkout", lambda logger, tree: None)
+

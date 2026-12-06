@@ -360,11 +360,12 @@ def lane(
 
 @pytest.fixture
 def book(monkeypatch: pytest.MonkeyPatch) -> Callable[..., _Book]:
+    from workhorse_workflows.kit import book_files
     def install(**kwargs: Any) -> _Book:
         scripted = _Book(**kwargs)
         monkeypatch.setattr(book_nodes, "run_tool", scripted)
+        monkeypatch.setattr(book_files, "outside_paths", lambda root, module: ())
         return scripted
-
     return install
 
 
@@ -375,7 +376,6 @@ def stack(monkeypatch: pytest.MonkeyPatch) -> _Stack:
 
 def _flow(book_base_play: bool = False, **kwargs: Any) -> BookQa:
     return BookQa(story=STORY, operator_mode="human", book_base_play=book_base_play, **kwargs)
-
 
 def _commits(repo: Path, git: Callable[..., subprocess.CompletedProcess[str]]) -> list[str]:
     return git(repo, "log", "--format=%s%n%b%x00").stdout.split("\0")[:-1]
