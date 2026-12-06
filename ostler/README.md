@@ -479,14 +479,13 @@ A changed symbol whose closure reaches no element, and a changed path no element
 makes the exit code 1. A path an ignore pattern drops is listed as ignored. Every changed path is in exactly one of
 mapped, uncovered and ignored. A screen no interaction names, or an action no call carries, is listed under `unplayed` with its chain
 and does not widen the plan, because no play checks it. A record or an event still makes the plan `whole`. The command prints each chain as `path::symbol -> Element (kind, how) -> plays`, ends
-with the `ostler book run` line to play, and writes `<service>-affected.json` to `--out`. The `dependents` field lists
-the other books of the product whose screens or resources ask an endpoint of `direct_only`, read from the links each
-screen's `sends` and list `given` and each resource's `sends` state. Each entry is `{"module", "only", "askers",
-"endpoints", "unplayed"}`: `only` holds the interactions on each asking screen and those that lead to it, and
-`unplayed` names each asking resource, which no play reaches. The print adds a `dependent` line for each, and one
-`ostler book run <module> --only` line after the service's own. A book of the product that does not load is a note
-in `not_computed`. It does not follow events or requests between services, configuration or data, and says so in
-the `not_computed` field. `run --only` accepts an outside happening's
+with the `ostler book run` line to play, and writes `<service>-affected.json` to `--out`. The `dependent_books` field lists
+the books, in this product or another, that reach the change through the cross-book graph: screens that ask a changed
+endpoint, and books whose calls, `book=` links or events land on it. The walk starts from `direct_only` when the story
+names direct calls, and from every changed element otherwise. Each entry is `{"book", "book_kind", "elements", "only",
+"journeys", "paths", "command"}`. The print lists each book with its paths. When the story names direct calls, it
+adds one `ostler book run <book> --only` line per dependent product book after the service's own. A third-party book
+gets no run line. The field does not cover configuration or data, and says so in `not_computed`. `run --only` accepts an outside happening's
 name and plays the journeys and cells that arrange it.
 
 A run ends its report with the section `Stated and never played`. It lists each outside happening, action,

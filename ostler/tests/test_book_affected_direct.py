@@ -48,9 +48,9 @@ def test_an_edited_endpoint_class_is_a_direct_call_and_the_print_leads_with_the_
     _, found, lines = story_affected(root, tmp_path, capsys)
     assert (found["direct_only"], found["direct_journeys"]) == (["AddTodo"], [])
     assert lines[2:5] == ["direct journeys: none", "direct calls (1): AddTodo", "reached beyond that: 0 calls, 0 journeys"]
-    assert lines[5] == "dependent services.web: AddForm ask AddTodo; play AddTodo"
-    assert lines[6].startswith("changed: ")
-    assert lines[7] == "calls (1): AddTodo"
+    assert lines[5].startswith("changed: ")
+    assert lines[6] == "calls (1): AddTodo"
+    assert "  services.web: AddForm, AddTodo" in lines
     assert lines[-2:] == ["ostler book run services.api --only AddTodo", "ostler book run services.web --only AddTodo"]
 
 
@@ -83,3 +83,16 @@ def test_the_reached_causes_are_counted_beyond_the_direct_selection_and_sorted_b
     assert found["direct_only"] == []
     assert found["reached"] == expected
     assert out.splitlines()[4] == reached_line(Affected("services.shelf", base, "head", False, reached=expected))
+
+
+def test_the_command_plays_each_dependent_book_after_the_story_s_own_calls():
+    found = Affected("api", "a", "b", False, plan="partial", direct_only=["AddTodo"], dependent_books=[
+        {"book": "services.web", "book_kind": "product", "only": ["AddTodo", "OpenAdd"]},
+        {"book": "services.infra", "book_kind": "product", "only": []},
+        {"book": "services.third_party.mail", "book_kind": "third_party", "only": ["Send"]},
+    ])
+
+    assert found.command("services.api").splitlines() == [
+        "ostler book run services.api --only AddTodo",
+        "ostler book run services.web --only AddTodo,OpenAdd",
+    ]

@@ -17,7 +17,6 @@ from typing import Any, cast
 
 from ostler._vendor.stablemate_core import config as core_config
 from ostler.book.bookdiff import BookDiff, book_diff
-from ostler.book.dependents import dependents
 from ostler.book.change import Reading, change_in, parent_of
 from ostler.book.impact import dependent_books_for, format_dependent_books
 from ostler.book.played import carriers
@@ -34,7 +33,6 @@ NOT_JUDGED_CAP = 20
 CAUSE_CAP = 3
 
 NOT_COMPUTED = (
-    "dependent books: the events they hear and the requests between services, beyond the screens and resources that ask a changed endpoint",
     "configuration: environment variables, feature flags, secrets",
     "data: migrations, seeded or reference data",
     "code in other repositories: pointers written as repo://<member>/<path>",
@@ -87,7 +85,7 @@ class Affected:
     story: str = ""
     commits: list[str] = field(default_factory=list)
     owed: list[str] = field(default_factory=list)
-    dependents: list[dict[str, Any]] = field(default_factory=list)
+    dependent_books: list[dict[str, Any]] = field(default_factory=list)
     not_computed: list[str] = field(default_factory=lambda: list(NOT_COMPUTED))
 
     def command(self, module: str) -> str:
@@ -95,7 +93,7 @@ class Affected:
             return "nothing to play" + (": the changed files select no play" if self.plan == EMPTY else "")
         runs = [f"ostler book run {module} --partial {' '.join(f'--journey {t!r}' for t in self.direct_journeys)}"] if self.direct_journeys else []
         runs += [f"ostler book run {module} --only {','.join(self.direct_only)}"] if self.direct_only else []
-        runs += [f"ostler book run {d['module']} --only {','.join(d['only'])}" for d in self.dependents if d["only"]]
+        runs += [f"ostler book run {d['book']} --only {','.join(d['only'])}" for d in self.dependent_books if self.direct_only and d["only"] and d["book_kind"] != "third_party"]
         if runs:
             return "\n".join(runs)
         if self.plan == WHOLE:
@@ -298,7 +296,10 @@ def walk(service: Service[Any], app_root: str, reading: Reading, head: str, book
     found.reached = {"calls": len(set(found.only) - named_calls),
                      "journeys": len([t for t in found.journeys if t not in played]),
                      "causes": sorted((c for c in causes if c["calls"] or c["journeys"]), key=lambda c: (-c["calls"], -c["journeys"], c["cause"]))}
-    found.dependent_books = dependent_books_for(service, module, found.plan, found.chains, found.only)
+    if found.direct_only:
+        found.dependent_books = dependent_books_for(service, module, PARTIAL, [], found.direct_only)
+    else:
+        found.dependent_books = dependent_books_for(service, module, found.plan, found.chains, found.only)
     return found
 
 
@@ -334,7 +335,6 @@ def show(found: Affected, module: str) -> list[str]:
     lines.append(f"direct journeys ({len(found.direct_journeys)}): {capped(found.direct_journeys, DIRECT_CAP)}" if found.direct_journeys else "direct journeys: none")
     lines.append(f"direct calls ({len(found.direct_only)}): {capped(found.direct_only, DIRECT_CAP)}" if found.direct_only else "direct calls: none")
     lines.append(reached_line(found))
-    lines += [f"dependent {d['module']}: {', '.join(d['askers'])} ask {', '.join(d['endpoints'])}" + (f"; play {', '.join(d['only'])}" if d["only"] else "; no play reaches them") for d in found.dependents]
     if found.fallbacks:
         more = len(found.owed) - 1
         lines.append(f"owed to a whole play ({len(found.owed)}): {found.owed[0]}" + (f", and {more} more, listed under fallbacks" if more > 0 else ""))
@@ -397,8 +397,6 @@ def cmd_affected(service: Service[Any], module: str, app_root: str, since: str |
         else:
             reading = Reading(base=git(app_root, "rev-parse", "--short", str(verified)).strip())
         found = walk(service, app_root, reading, head_of(app_root), book_root_of(package_dir, module), module)
-        held, notes = dependents(module, service, found.direct_only)
-        found.dependents, found.not_computed = [asdict(d) for d in held], [*found.not_computed, *notes]
     except subprocess.CalledProcessError as wrong:
         print(f"git could not read {app_root} from {verified}: {(wrong.stderr or '').strip()}")
         return 2
