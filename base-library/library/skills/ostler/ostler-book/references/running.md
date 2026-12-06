@@ -22,7 +22,8 @@ folder: each element with the journeys, cells and input classes that exercised i
 | `ostler book move [NAME ...] [--repo REPO] [--from FOLDER] [--to FOLDER] [--dry-run]` | seconds, no app | moves flat books into `services/<repo>/` of the artifacts checkout `--to` names, and rewrites every dotted module name; `--from` moves a whole `services/` folder out of a code repository; lists each `services/<name>/` path to check by hand; `--dry-run` changes nothing |
 | `ostler book index services.<name>` | seconds | rebuilds the search index in the user cache. `search` keeps that index itself, so nothing is committed and nothing needs to run |
 | `ostler book stale services.<name> --app <root>` | seconds, no app | the elements whose source changed since the verified commit, changed files no element names, decisions they touch |
-| `ostler book missing services.<name> --app <root> [--under <folder>] [--files]` | seconds, no app; minutes the first time on a Go app, then cached per commit | every tracked file under the app's roots that no element names, every call a contract file lists that no element declares, every function under the roots of a Go app whose calls reach a bus send (shared code included) that no action emitting names in its `source`, and every emitted event no environment's delivery taps; prints the map of each named file to its elements, the unnamed files, a count per ignore pattern (`--files` lists them), the undeclared calls and the unmodelled publishes; exits 1 for any of them, and when the call graph cannot be read; the batch a backfill works through |
+| `ostler book missing services.<name> --app <root> [--under <folder>] [--files]` | seconds, no app; minutes the first time on a Go app, then cached per commit | every tracked file under the app's roots that no element names, every call a contract file lists that no element declares, every function under the roots of a Go app whose calls reach a bus send (shared code included) that no action emitting names in its `source`, and every emitted event no environment's delivery taps; prints the map of each named file to its elements, the unnamed files, a count per ignore pattern (`--files` lists them), the undeclared calls and the unmodelled publishes; exits 1 for any of them, and when the call graph cannot be read; the batch a backfill works through. With the `decisions` extra it also prints the [decision sections](#decisions-the-book-does-not-model), which do not change the exit code |
+| `ostler book cells services.<name> --app <root> (--since <commit> \| --story <id>) [--cap-cells N]` | seconds, no app, the `decisions` extra | the input combinations of the screen decisions the change touched and the scenes that reach each; `## Combinations no scene reaches` lists the ones to add a scene for; save the output to a file and pass it to `run --cells` |
 | `ostler book decisions services.<name> --unexplained [--kind KIND]` | seconds, no app | the class name of each endpoint, record, screen and interaction no decision names, one per line; `--kind` keeps `endpoint`, `record`, `screen` or `interaction` |
 | `ostler book verified services.<name> --app <root>` | seconds | records the app's HEAD once `stale` is worked |
 | `ostler book system services.<name> [--check \| --impact [Element ...] \| --audit [--app <root>] \| --json]` | seconds, no app (`--audit` accepts `--app`) | the unified cross-book graph (HTTP, gRPC, CLI, mobile, flags, events, foreign records, routers, runtimes, resources); `--check` gates completeness and connectivity across the product (`system check: ok` or exit 1); `--impact` computes cycle-safe upstream QA surfaces (`--only`, journeys, shortest paths, `ostler book run` commands) and downstream dependencies (works on third-party books too); `--audit` produces an ordered backfill checklist |
@@ -57,3 +58,27 @@ before you read any source. A search term may be a label in any of the book's la
 of its path, or several words in any order. It also reaches a decision by its story id, the classes it explains or
 the sources it cites, and an open question by its words with `--kind question`. An event's name finds the event, the actions that emit it and the outside events that hear it, across every book under the root; `--kind event` or `--kind outside` keeps one side. While authoring, `explore` against the app always takes `--only`: the full replay is the
 gate's job. The seed-only walk needs no app and runs as often as you like.
+
+## Decisions the book does not model
+
+`missing` reads the source of each screen and each Go endpoint for the branches whose outcome a person or a caller sees, and lists the inputs those branches read that no condition of the book reads. The pass needs the optional `decisions` extra (`pip install 'ostler[decisions]'`). Without it `missing` prints `## Decisions not read` and skips the sections. The sections are report-only for now: they never change the exit code, and the closing line counts the screen inputs.
+
+- `## Inputs a screen decides on that the book does not model` lists each screen, each input and its `path:line`. An input is a flag key, a field of the loaded record, or the answer of a request the screen sends. A screen is judged on the files its `source` names.
+- `## Inputs an endpoint decides on that the book does not model` lists the same for a Go endpoint: the caller, a request field, a flag, a stored field or a port's answer. The endpoint's `source` must name a Go function.
+- `## Request fields the code and the book's request disagree on` lists a field the handler reads that the book's request omits, and a field the book declares that no code reads.
+
+An input counts as read when a phase condition, a state claim or a list of the screen reads it, or when a rule's predicate or an action's `reduce` reads it. `missing` runs each of those functions over every scene of the book to see what it reads. Close a gap by putting the input in the model state and reading it in a condition, so a play reaches both outcomes.
+
+## Playing the cells of a change
+
+`cells` picks the decisions a change touched and, for each, every combination of its inputs up to `--cap-cells` (32), then pairs of values for a wider one. It maps each combination to the scenes whose state gives it. A combination no scene reaches is a scene the book lacks.
+
+```
+ostler book cells services.todo --app <root> --since <commit> > cells.md
+ostler book run services.todo --cells cells.md
+ostler book run services.todo --cells cells.md --parity
+```
+
+`run --cells FILE` plays the scenes the file names and no journey or input class, so the run is partial. It cannot take `--journey` or `--only`.
+
+`run --parity` needs `--cells`. For each cell that reads a flag, it plays the cell twice with the flag off and then on for a fresh cast member, and compares what the page showed, the request bodies it sent, or the endpoint's status, body and writes. A difference that no phase or rule reading the flag declares turns the run red. A declared difference goes to the report's `## Flag differences the book declares`, with `DROPPED DATA` or `LOST WARNING` marked where the flag took something from the person. Read that section and judge whether the flag should. A cell is skipped, and named, when the book declares no such flag, when the run has no flag service, or when the scene names no cast member to set the flag for.

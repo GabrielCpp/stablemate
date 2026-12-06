@@ -62,6 +62,10 @@ Bring the stack up with `ostler env up`. Then repeat:
 2. `ostler book run <module> --only <call>` for each call you touched since the last lap.
    Run one play at a time, in the background, and wait on its exit.
 3. `ostler book missing <module> --app <repo root>`
+   The decision sections (inputs a screen or endpoint decides on that no condition reads, and
+   request fields the code and the book disagree on) need `pip install 'ostler[decisions]'`.
+   They do not change the exit code yet. State each input in the model and read it in a
+   condition, a rule or a `reduce`, so a play reaches both outcomes.
 
 Fix each finding at its cause. A play that fails because the app is wrong goes in
 `DISAGREEMENTS.md`, and the book keeps the behaviour the docs promise. Stop after three

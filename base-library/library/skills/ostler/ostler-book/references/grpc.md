@@ -342,6 +342,14 @@ hold every record. List every clock-driven value left opaque in the report.
 List every shared record a restore puts back in the report: a run on a shared environment
 changes them under whoever else is using it.
 
+## What the handler decides on
+
+With the `decisions` extra, `ostler book missing` reads the Go function of each endpoint's `source` and the shared packages it calls, and stops at a store, client or vendor module. A branch counts when it changes the status class, the response fields, a write or a send. The inputs it reads are the caller, a request field, a flag, a stored field or a port's answer.
+
+An input is covered when a `Rule`'s `broken_when` or `does`, or the action's `reduce`, reads it for some scene of the book. `missing` lists each other input under `## Inputs an endpoint decides on that the book does not model`. State the input in the model, and read it in a rule or in `reduce`, so a play reaches both outcomes.
+
+It also lists, under `## Request fields the code and the book's request disagree on`, a request field the handler reads that the book's `body`, `params` and `query` omit, and a declared field no code reads. These sections are report-only for now and do not change the exit code. [running.md](running.md#decisions-the-book-does-not-model) has the rest.
+
 ## What the format cannot express yet
 
 Report a call that needs one of these, and leave it out of the book:

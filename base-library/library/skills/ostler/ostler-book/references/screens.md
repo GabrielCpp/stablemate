@@ -460,6 +460,26 @@ interaction. `run` plays the journeys, then the lifecycle cells.
 A web run records a video of each journey and each cell arrangement under `<out>/videos`. It keeps
 every video. The run lists each failed or known step with the video path and the offset to seek to.
 
+## A page's request that fails or comes back empty
+
+What a screen shows when its own request fails, or returns an empty list, is a decision the book states as state. A `PageAnswers` step makes the page's request come back with a status and a body, whatever the server holds. A body of `"[]"` is a list that came back empty.
+
+```python
+from ostler.book import Scene, request
+from ostler.book.dependencies import PageAnswers
+
+TODOS = request("GET", "/api/todos")
+
+Scene("list fails", "the todo list request fails",
+      lambda today: (PageAnswers(TODOS, status=500),))
+```
+
+A scene reaches the state by listing the step in `reached_by`, and a journey takes it as a step. The model holds the answer, and a phase condition reads it with `model.page_answer(TODOS)`, which gives the status and body or `None`. The condition then claims what the person sees, such as the error message in `shows` and the list in `hides`.
+
+The web surface answers the request in the browser, so the server never sees it. When the page never sends the request, the next reset raises a `BookError` naming it. A device surface refuses the step.
+
+`ostler book missing` lists a request the screen's source answers on that no condition reads, under [the decision sections](running.md#decisions-the-book-does-not-model). `run --cells --parity` plays a flag's cells with the flag off and on, and its [report](running.md#playing-the-cells-of-a-change) names each difference a phase declares under `## Flag differences the book declares`.
+
 ## Typed inputs
 
 A field, text area or date field a person fills declares the shape of the fixture field it takes,
