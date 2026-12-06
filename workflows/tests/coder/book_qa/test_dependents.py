@@ -1,4 +1,4 @@
-"""The other apps' screens that ask an endpoint the story changed: played after the story's own book, at the check and at the base."""
+"""The books that reach a call the story changed: played after the story's own book, at the check and at the base."""
 from __future__ import annotations
 
 import json
@@ -13,8 +13,10 @@ from coder.book_qa.test_flow import REVIEWED, _Agent, _Book, _flow, _module_of, 
 
 __all__ = ["book", "lane", "stack"]
 
-WEB = {"module": "services.web", "only": ["AddTodo"], "askers": ["AddForm"], "endpoints": ["AddTodo"], "unplayed": []}
-PLANS = {"services.api": affected_report(only=["AddTodo"], direct_only=["AddTodo"], dependents=[WEB])}
+WEB = {"book": "services.web", "book_kind": "product", "only": ["AddTodo"], "elements": ["AddForm"],
+       "paths": ["services.api:AddTodo <- http POST /todos <- services.web:AddForm"]}
+MAIL = {"book": "services.third_party.mail", "book_kind": "third_party", "only": ["Send"], "elements": ["Send"], "paths": []}
+PLANS = {"services.api": affected_report(only=["AddTodo"], direct_only=["AddTodo"], dependent_books=[WEB, MAIL])}
 
 
 def _out(argv: list[str]) -> str:
@@ -36,7 +38,8 @@ def test_a_red_play_of_an_app_that_asks_the_changed_endpoint_goes_back_to_the_se
     assert _out(runs[1]).endswith("dependents/services.web"), runs[1]
     assert runs[1][runs[1].index("--only") + 1] == "AddTodo", runs[1]
     report = agent.args[1]["report"]
-    assert "the `services.web` app asks it from AddForm" in report and "run said exit 1" in report, report
+    assert "`services.web` reaches the change from AddForm" in report and "<- services.web:AddForm" in report, report
+    assert "run said exit 1" in report, report
 
 
 def test_a_play_of_an_asking_app_the_copy_cannot_judge_is_owed_and_does_not_stop_the_story(
@@ -51,7 +54,7 @@ def test_a_play_of_an_asking_app_the_copy_cannot_judge_is_owed_and_does_not_stop
     assert agent.counts() == {"qa-book": 1}, agent.counts()
     assert len(scripted.argv["run"]) == 2
     plan = (_spec_dir() / "qa-plan.md").read_text(encoding="utf-8")
-    assert "services.web, which asks AddTodo: the copy could not judge its play" in plan, plan
+    assert "services.web, which reaches the change from AddForm: the copy could not judge its play" in plan, plan
 
 
 def test_an_asking_app_red_before_the_story_is_owed_and_not_sent_to_the_seat(
@@ -67,7 +70,7 @@ def test_an_asking_app_red_before_the_story_is_owed_and_not_sent_to_the_seat(
     assert result.status == "passed", result
     assert agent.counts() == {"qa-book": 1}, agent.counts()
     plan = (_spec_dir() / "qa-plan.md").read_text(encoding="utf-8")
-    assert "services.web, which asks AddTodo: red before the story too" in plan, plan
+    assert "services.web, which reaches the change from AddForm: red before the story too" in plan, plan
 
 
 def test_the_base_play_records_the_red_plays_of_the_apps_that_ask_a_changed_endpoint(
@@ -86,3 +89,20 @@ def test_the_base_play_records_the_red_plays_of_the_apps_that_ask_a_changed_endp
     assert json.loads((_spec_dir() / "qa-base.json").read_text(encoding="utf-8"))["reds"] == [red]
     assert agent.args[0]["base_reds"] == [red], agent.args[0]
     assert agent.counts() == {"qa-book": 1}, agent.counts()
+
+
+def test_a_dependent_book_no_play_reaches_is_owed_and_a_story_with_no_direct_call_plays_none(
+    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    """A change the selection could not narrow would otherwise play every book that reaches any element of the service."""
+    quiet = {**WEB, "only": []}
+    scripted = book(plans={"services.api": affected_report(only=["AddTodo"], direct_only=["AddTodo"], dependent_books=[quiet])})
+
+    assert drive_flow(_flow(), env(), _Agent(lane)).status == "passed"
+    assert [_module_of(argv) for argv in scripted.argv["run"]] == ["services.api"]
+    plan = (_spec_dir() / "qa-plan.md").read_text(encoding="utf-8")
+    assert "services.web, which reaches the change from AddForm: no play reaches it" in plan, plan
+
+    scripted = book(plans={"services.api": affected_report(only=["AddTodo"], dependent_books=[WEB])})
+    assert drive_flow(_flow(), env(), _Agent(lane)).status == "passed"
+    assert [_module_of(argv) for argv in scripted.argv["run"]] == ["services.api"]

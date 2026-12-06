@@ -178,13 +178,13 @@ class BookQaRecord(CoderResult):
 
 
 class DependentBook(Result):
-    """A book of another app whose screens ask an endpoint the story changed, and the interactions that play them."""
+    """A book that reaches a call the story changed through the cross-book graph, the elements it reaches it from, and the plays that check them."""
 
-    module: str = ""
+    book: str = ""
+    book_kind: str = "product"
     only: list[str] = []
-    askers: list[str] = []
-    endpoints: list[str] = []
-    unplayed: list[str] = []
+    elements: list[str] = []
+    paths: list[str] = []
 
 
 class DependentPlays(CoderResult):

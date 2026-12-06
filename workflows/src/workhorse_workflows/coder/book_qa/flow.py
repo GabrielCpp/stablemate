@@ -265,7 +265,7 @@ class BookQa(QaOwner):
             if calling.owed:
                 plans[-1] = plan = plan.model_copy(update={"owed_reasons": [*plan.owed_reasons, *calling.owed], "owed": owed_summary([*plan.owed_reasons, *calling.owed])})
             if calling.exit_code:
-                return self._lap(calling, [gate(f"the books that ask {label}", calling.output)], laps, blocks)
+                return self._lap(calling, [gate(f"the books that reach {label}", calling.output)], laps, blocks)
         self.call(write_qa_plan, self.ctx.spec_dir, plans, exits)
         total = sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason)
         owed_reasons = [f"- `{plan.service}`: {plan.owed}" for plan in plans if plan.owed and OUTSIDE_SYSTEM not in plan.reason]

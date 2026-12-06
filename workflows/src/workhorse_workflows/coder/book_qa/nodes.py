@@ -583,8 +583,9 @@ def book_plan(
         direct = direct and "direct_journeys" in report
         direct_journeys += [title for title in report.get("direct_journeys", []) if title not in direct_journeys]
         direct_only += [call for call in report.get("direct_only", []) if call not in direct_only]
-        for held in (DependentBook.model_validate(d) for d in report.get("dependents") or []):
-            dependents[held.module] = held if held.module not in dependents else _joined(dependents[held.module], held)
+        held_books = [DependentBook.model_validate(d) for d in report.get("dependent_books") or []] if report.get("direct_only") else []
+        for held in (d for d in held_books if d.book_kind != "third_party"):
+            dependents[held.book] = held if held.book not in dependents else _joined(dependents[held.book], held)
         reached = report.get("reached") or {}
         reached_calls += int(reached.get("calls", 0))
         reached_journeys += int(reached.get("journeys", 0))
@@ -642,7 +643,7 @@ def book_plan(
 
 
 def _joined(one: DependentBook, other: DependentBook) -> DependentBook:
-    return DependentBook(module=one.module, **{k: sorted({*getattr(one, k), *getattr(other, k)}) for k in ("only", "askers", "endpoints", "unplayed")})
+    return DependentBook(book=one.book, book_kind=one.book_kind, **{k: sorted({*getattr(one, k), *getattr(other, k)}) for k in ("only", "elements", "paths")})
 
 
 @blueprint.node

@@ -1,5 +1,6 @@
-"""The books of the other apps whose screens ask an endpoint the story changed. Their users meet the change though
-their app's code did not change, so each plays the interactions that reach the endpoint, against the story's copy."""
+"""The books that reach a call the story changed, in this product or another: screens that ask it and services that
+call it. Their users meet the change though their code did not change, so each plays the interactions and calls that
+reach it, against the story's copy."""
 from __future__ import annotations
 
 import logging
@@ -14,11 +15,12 @@ from workhorse_workflows.kit import find_book_root
 BASE_FILE = "qa-base.json"
 DEPENDENTS_OUT = "dependents"
 RED = (
-    "The story changed {endpoints} of `{service}`, and the `{module}` app asks it from {askers}. The play of `{module}` "
-    "went red, and the story did not change that app. A red step there is a behaviour its users lose: return it as a "
-    "finding of the story, with the step, the call and the answer. Edit the `{module}` book only when the story "
-    "changes the endpoint's contract on purpose and its criteria say so.\n\n"
+    "The story changed `{service}`, and `{module}` reaches the change from {elements}:\n{paths}\n\nThe play of "
+    "`{module}` went red, and the story did not change that app. A red step there is a behaviour its users lose: "
+    "return it as a finding of the story, with the step, the call and the answer. Edit the `{module}` book only when "
+    "the story changes the contract on purpose and its criteria say so.\n\n"
 )
+PATH_CAP = 5
 
 
 def _covered_modules(names: list[str], repo_dir: str, workspace: str) -> set[str]:
@@ -52,26 +54,31 @@ def play_dependents(
     repo_dir: str = "",
     workspace: str = "",
 ) -> DependentPlays:
-    """Play each dependent book's interactions that reach a changed endpoint of `service`. A covered service's book plays its own selection, so it is left out. A play the copy could not judge within the limit is owed, because the copy may not serve that app. A book that was red in the story's base play stays red without stopping the story. With `stop`, the first other red ends the plays and comes back with its output."""
+    """Play each dependent book's interactions and calls that reach a changed call of `service`. A covered service's book plays its own selection, so it is left out. A book no play reaches is owed, and so is a play the copy could not judge within the limit, because the copy may not serve that app. A book that was red in the story's base play stays red without stopping the story. With `stop`, the first other red ends the plays and comes back with its output."""
     own = _covered_modules(covered, repo_dir, workspace)
     before = _red_before(spec_dir)
     found = DependentPlays()
     for held in dependents:
-        if not held.only or held.module in own:
+        if held.book in own:
             continue
-        logger.info("playing %d interaction(s) of %s, which asks %s", len(held.only), held.module, ", ".join(held.endpoints))
+        reached = f"{held.book}, which reaches the change from {', '.join(held.elements)}"
+        if not held.only:
+            found.owed.append(f"{reached}: no play reaches it")
+            continue
+        logger.info("playing %d element(s) of %s, which reaches %s", len(held.only), held.book, service)
         play = book_run(
-            logger, service, held.only, copy, str(Path(out_dir) / DEPENDENTS_OUT / held.module), limit_minutes,
-            repo_dir=repo_dir, workspace=workspace, module=held.module,
+            logger, service, held.only, copy, str(Path(out_dir) / DEPENDENTS_OUT / held.book), limit_minutes,
+            repo_dir=repo_dir, workspace=workspace, module=held.book,
         )
         if play.exit_code == TIMEOUT_EXIT:
-            found.owed.append(f"{held.module}, which asks {', '.join(held.endpoints)}: the copy could not judge its play")
-        elif play.exit_code and held.module in before:
-            found.owed.append(f"{held.module}, which asks {', '.join(held.endpoints)}: red before the story too")
+            found.owed.append(f"{reached}: the copy could not judge its play")
+        elif play.exit_code and held.book in before:
+            found.owed.append(f"{reached}: red before the story too")
         elif play.exit_code:
-            found.red.append(held.module)
+            found.red.append(held.book)
             if stop:
-                text = RED.format(endpoints=", ".join(held.endpoints), service=service, module=held.module, askers=", ".join(held.askers))
+                paths = "\n".join(f"- {p}" for p in held.paths[:PATH_CAP])
+                text = RED.format(service=service, module=held.book, elements=", ".join(held.elements), paths=paths)
                 return found.model_copy(update={"exit_code": play.exit_code, "output": text + play.output})
     return found
 
