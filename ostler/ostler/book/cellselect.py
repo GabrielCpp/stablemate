@@ -8,7 +8,7 @@ import argparse
 import itertools
 import re
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from ostler.book.cellscenes import DIMENSIONS, scenes_of, value
 from ostler.book.change import Change, Reading, change_in
@@ -216,17 +216,21 @@ def cmd_cells(service: Any, args: argparse.Namespace) -> int:
     return 0
 
 
-def wanted_scenes(path: str) -> frozenset[str]:
-    """The `Record:scene` names under the cells to play in a file `cells` printed."""
-    out: set[str] = set()
+def listed(path: str) -> Iterator[tuple[str, str]]:
+    """The `Record:scene` and the inputs of each cell under `## Cells to play` in a file `cells` printed."""
     inside = False
     with open(path, encoding="utf-8") as f:
         for line in f:
             if line.startswith("## "):
                 inside = line.strip() == PLAYED
             elif inside and line.startswith("- ") and " <- " in line:
-                out.add(line[2:].split(" <- ")[0])
-    return frozenset(out)
+                scene, _, rest = line[2:].partition(" <- ")
+                yield scene, rest.rsplit(" (", 1)[0]
+
+
+def wanted_scenes(path: str) -> frozenset[str]:
+    """The `Record:scene` names under the cells to play in a file `cells` printed."""
+    return frozenset(scene for scene, _ in listed(path))
 
 
 def cells_to_play(wanted: frozenset[str]) -> Callable[[Any, Any, str], bool]:

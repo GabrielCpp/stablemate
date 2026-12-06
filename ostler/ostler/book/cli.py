@@ -29,6 +29,7 @@ from ostler.book.move import cmd_move
 from ostler.book.backstage import CannotArrange
 from ostler.book.cellselect import cells_to_play, cmd_cells, wanted_scenes
 from ostler.book.cells import Played, play, refused_by_state
+from ostler.book.parity import Parity, declared_section, parity_lines, play as play_parity, wanted_flags
 from ostler.book.change import story_window
 from ostler.book.check import broken, cmd_check
 from ostler.book.contracts import STREAMING, unplayed_lines
@@ -118,6 +119,8 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     run.add_argument("--no-stack", action="store_true")
     run.add_argument("--cells", metavar="FILE", help="play only the scenes of the cells a `cells` listing names, and no journey or input class")
     run.add_argument("--fresh-data", action="store_true", help="reload the application's data through the book's stack `fresh` command before any call is played")
+    run.add_argument("--parity", action="store_true",
+                     help="play each cell of --cells that reads a flag with the flag off and on, and judge what the flag changes")
     run.add_argument("--order", choices=("declared", "reversed", "shuffled"), default="declared",
                      help="the order the journeys are taken in on the one long-lived account")
     run.add_argument("--seed", type=int, default=0, help="the seed of a shuffled order")
@@ -247,6 +250,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("cells needs --since or --story to name the change")
     if args.command == "run" and args.cells and (args.journey or args.only):
         parser.error("--cells plays the cells of a file: leave --journey and --only out")
+    if args.command == "run" and args.parity and not args.cells:
+        parser.error("--parity plays the flag cells of a --cells file: give --cells")
     if args.command == "run" and args.skip_journey and not args.only:
         parser.error("--skip-journey narrows what --only selects: name the calls with --only")
     if args.command == "move":
@@ -580,6 +585,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
                 model, why = renewed(service, surface, resets, unused=True)
         journeys_took = time.time() - began
         played = Played()
+        parity = None
         if not args.journey and service.matrices:
             _speak(service, surface)
             print(f"journeys took {journeys_took:.0f}s; playing the cells")
@@ -588,6 +594,8 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             chosen_scenes = cells_to_play(wanted_scenes(args.cells)) if args.cells else None
             played = play(service.matrices, surface, lambda: fresh(service, surface, resets),
                           keep=chosen_scenes or (lambda axes, scene, name: not names or aims(service, axes, scene, name, names)))
+            if args.parity and chosen_scenes is not None:
+                parity = play_parity(service, surface, lambda: fresh(service, surface, resets), wanted_flags(args.cells), chosen_scenes)
             progress.done("cells", lap)
             cells_took = time.time() - began
         else:
@@ -622,13 +630,15 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         + [s.skipped for s in tried.sent if s.skipped] + [t.skipped for t in tried.twins if t.skipped]
     partial = args.partial or bool(skips) or bool(names) or bool(args.cells)
     found = declared(service, args.service)
-    report(service, results, args.out, order, found, not partial, played, tried, kept, getattr(args, "data_line", ""))
+    report(service, results, args.out, order, found, not partial, played, tried, kept, getattr(args, "data_line", ""), parity)
     for line in video_lines(results, played):
         print(line)
     print(tally(results))
     for c in played.cells:
         if not c.ok:
             print(f"FAIL  cell {c.text}\n      {c.note}" + video_note(c.video, c.at))
+    for line in parity_lines(parity):
+        print(line)
     print(f"cells: {played.count} played on {played.arrangements} arrangements, {sum(1 for c in played.cells if c.why)} impossible, "
           f"{sum(1 for c in played.cells if not c.ok)} fail")
     for s in tried.sent:
@@ -689,6 +699,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         ("underspecified inputs", bool(tried.underspecified)), ("stale register", bool(settled.stale)),
         ("divergences never met", bool(unmet) and (bool(names) or not partial)), ("flag values never played", bool(gates_unmet)),
         ("known defects never met", bool(stale) and not partial), ("witness", not partial and not seen.complete), ("never played", bool(judged.red)),
+        ("flag parity", bool(parity and parity.red)),
     ) if bad]
     for line in verdict_lines(results, red):
         print(line)
@@ -925,7 +936,7 @@ def twin_tally(tried: Tried) -> str:
 
 def report(service: Service[Any], results: list[JourneyResult], out: str, order: str = "declared",
            found: list[tuple[type, Any]] | None = None, complete: bool = True, played: Played | None = None,
-           tried: Tried | None = None, kept: list[str] | None = None, data: str = "") -> None:
+           tried: Tried | None = None, kept: list[str] | None = None, data: str = "", parity: Parity | None = None) -> None:
     os.makedirs(out, exist_ok=True)
     lines = [f"# {service.name}", "", f"{tally(results)}.",
              "", f"Journeys taken in {order} order on one long-lived account.", ""]
@@ -977,6 +988,7 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
         if gated:
             lines += ["## Refused by the scene", "", ("The app refused these cells and took the same action in another scene. "
                       "Judge whether what the scene stored should refuse it."), "", *(f"- {g}" for g in gated), ""]
+        lines += declared_section(parity)
     if tried is not None and tried.sent:
         lines += ["## The input classes sent", "", "| input | verdict | model / app |", "|---|---|---|"]
         for s in tried.sent:
