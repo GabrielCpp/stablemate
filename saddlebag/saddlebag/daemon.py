@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import selectors
 import socket
 import threading
 from pathlib import Path
@@ -34,7 +35,6 @@ def _bind(path: Path) -> socket.socket:
     except OSError:
         listener.close()
         raise
-    listener.settimeout(ACCEPT_TICK)
     return listener
 
 
@@ -60,6 +60,36 @@ def _answer(daemon: Verbs, conn: socket.socket) -> None:
         logger.debug("reply not delivered: %s", exc)
 
 
+def _serve_with_stop(listener: socket.socket, daemon: Verbs, stop: threading.Event) -> None:
+    wake_r, wake_w = socket.socketpair()
+    selector = selectors.DefaultSelector()
+
+    def _wake() -> None:
+        stop.wait()
+        try:
+            wake_w.send(b"\x01")
+        except OSError:
+            pass
+
+    watcher = threading.Thread(target=_wake, daemon=True)
+    watcher.start()
+    try:
+        selector.register(listener, selectors.EVENT_READ)
+        selector.register(wake_r, selectors.EVENT_READ)
+        while not stop.is_set():
+            for key, _ in selector.select():
+                if key.fileobj is listener:
+                    conn, _ = listener.accept()
+                    with conn:
+                        _answer(daemon, conn)
+    finally:
+        stop.set()
+        watcher.join(timeout=1.0)
+        selector.close()
+        wake_r.close()
+        wake_w.close()
+
+
 def serve(
     store: SecretStore,
     *,
@@ -76,13 +106,13 @@ def serve(
     if ready is not None:
         ready.set()
     try:
-        while stop is None or not stop.is_set():
-            try:
+        if stop is not None:
+            _serve_with_stop(listener, daemon, stop)
+        else:
+            while True:
                 conn, _ = listener.accept()
-            except TimeoutError:
-                continue
-            with conn:
-                _answer(daemon, conn)
+                with conn:
+                    _answer(daemon, conn)
     finally:
         listener.close()
         socket_path.unlink(missing_ok=True)

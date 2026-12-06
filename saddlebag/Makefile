@@ -24,7 +24,7 @@ test: ## Run the test suite
 	# pytest, not a `python tests/test_*.py` loop: these tests are pytest-style
 	# (fixtures, tmp_path) with no __main__ runner — see ostler/Makefile for the
 	# incident that comment records.
-	uv run --extra test pytest tests -q
+	uv run pytest tests -q -n auto --dist worksteal
 
 .PHONY: build
 build: clean ## Build sdist + wheel into this package's dist/
