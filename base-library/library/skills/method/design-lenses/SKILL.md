@@ -1,6 +1,6 @@
 ---
 name: design-lenses
-description: "Load before a design leaves its designer: a milestone before approval, a decompose note before its slices, or any design that holds a collection, keeps a copy of remote data, calls a remote service or draws a screen. Splits the design into use cases, runs each lens on each one and reflects on each, until every limit has a decision, a state the person meets and a proof."
+description: "Load before a design leaves its designer: a milestone before approval, a decompose note before its slices, or any design that holds a collection, keeps a copy of remote data, calls a remote service or draws a screen. Splits the design into use cases, runs each lens on each one, designs every failure mode of each step and reflects on each, until every limit and every failure has a decision, a state the person meets and a proof."
 tags: [design, planning, review]
 ---
 
@@ -39,9 +39,10 @@ cases with their routes. Then add three use cases the lenses need, when the manu
 
 - the person on the largest data the frame names,
 - the person who comes back after time away, to data that changed under them,
-- the person when the remote side is slow, refusing or gone.
+- the person when the remote side is slow, refusing or gone,
+- the person whose action fails halfway, or who cannot tell whether it happened.
 
-Done when: every rule is cited by a route, and these three use cases have routes.
+Done when: every rule is cited by a route, and these four use cases have routes.
 
 ## 3. Run every lens on every use case
 
@@ -50,10 +51,16 @@ Run each lens in [references/lenses.md](references/lenses.md) on each use case. 
 as a grid, one row per use case and one column per lens. A lens that does not touch a use case
 gets "does not apply" and a one-clause reason.
 
+The Failure lens is a table of its own. Run [references/failure-modes.md](references/failure-modes.md)
+on every route: mark the steps that can fail, draw their modes from five sources, rank them by
+what the person loses, design each with its detection, state, way out and proof, then fail the
+way out. Load it whenever a route calls, writes, waits or reads input.
+
 A lens answer that adds a rule adds it to the manual. A lens answer that adds a state adds it
 to the route of its use case.
 
-Done when: the grid has no empty cell, and every answer has its decision, state and proof.
+Done when: the grid has no empty cell, every answer has its decision, state and proof, and the
+failure-mode table meets its own done line.
 
 ## 4. Reflect on each use case
 
@@ -88,7 +95,8 @@ returned is applied or sent to the owner as one question.
 
 - **Decisions** go where the design keeps its decisions: a milestone's architecture decisions, a
   design note's patterns, or a book decision.
-- **States** go into the journey or the route they belong to, as required states.
+- **States** go into the journey or the route they belong to, as required states. Each group of
+  failure modes is one required state, and the mockup draws it.
 - **Proofs** go into the acceptance, one line each, naming what the person sees.
 - **The grid and the reflections** go into the design note, or into the milestone's
   `artifacts/design-lenses.md`. The design links them.
@@ -108,3 +116,6 @@ Done when: every decision, state and proof sits in its section, and the design l
 - A setting exists so that both answers can ship.
 - A proof tests the mechanism, such as a page size, and not what the person sees.
 - The grid has a column of "does not apply" with no reasons.
+- An error state reads "Something went wrong": it names neither what failed nor what is kept.
+- A failure loses the person's input, or a retry repeats a write that may have landed.
+- The failure states are one per status code, not one per way out.

@@ -47,12 +47,11 @@ What one action costs the remote side.
 
 ## Failure
 
-What breaks, and what survives.
+What breaks, what survives, and the way out.
 
-- Name each way the call can end: slow, refused, gone, or partial, such as page three of five
-  failing or a batch half applied.
-- For each one, say what stays usable, what rolls back, what the person sees, and how they try
-  again.
+- Design the failure modes of every step of the use case's route with
+  [failure-modes.md](failure-modes.md). The grid cell names the groups by way out and links
+  their rows.
 - A silent fallback is a rule nobody sees. Fail where the person can see it.
 
 ## Person
