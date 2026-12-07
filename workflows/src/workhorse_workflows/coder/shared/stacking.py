@@ -14,8 +14,12 @@ from workhorse._vendor.stablemate_core import worktree
 from workhorse.pyflow import WorkflowFailed
 from workhorse.records import parse_run_record
 from workhorse_workflows.coder.shared.delivery import (
+    REPLAYED_PREFIX,
+    SETTLE,
+    flag,
     read_record,
     record_cut,
+    set_flag,
     update_record,
 )
 from workhorse_workflows.kit import (
@@ -66,6 +70,12 @@ def fetch(folder: Path, branch: str) -> None:
 def on_origin(folder: Path, branch: str) -> bool:
     """Whether origin holds *branch*, as of the last fetch."""
     return bool(rev(folder, f"refs/remotes/origin/{branch}"))
+
+
+def on_origin_tip(folder: Path, branch: str) -> str:
+    """The tip origin holds for *branch* after a fresh fetch, empty when it holds none."""
+    fetch(folder, branch)
+    return rev(folder, f"refs/remotes/origin/{branch}")
 
 
 def open_pr_of(folder: Path, branch: str) -> Any:
@@ -139,9 +149,14 @@ def rebase_open(tree: Path) -> bool:
     return False
 
 
+REPLAYING = "replaying:"
+REPLAYED = REPLAYED_PREFIX
+
+
 def _settle_record(folder: Path, branch: str, onto: str, parent: str | None) -> None:
     fork = _merge_base(folder, branch, onto) or rev(folder, onto)
     update_record(folder, branch, fork=fork, parent=parent)
+    set_flag(folder, branch, SETTLE, REPLAYED)
 
 
 def replay(folder: Path, branch: str, onto: str, fork: str, parent: str | None) -> list[str]:
@@ -149,6 +164,7 @@ def replay(folder: Path, branch: str, onto: str, fork: str, parent: str | None) 
     tree = checkout_of(folder, branch)
     if tree is None:
         raise RuntimeError(f"no checkout holds {branch} in {folder.name}")
+    set_flag(folder, branch, SETTLE, f"{REPLAYING}{rev(folder, onto)}")
     done = _git(tree, "rebase", "--onto", onto, fork)
     if _succeeds(done):
         _settle_record(folder, branch, onto, parent)
@@ -156,13 +172,23 @@ def replay(folder: Path, branch: str, onto: str, fork: str, parent: str | None) 
     files = unmerged(tree)
     if files:
         return files
+    set_flag(folder, branch, SETTLE, "")
     raise RuntimeError(f"cannot replay {branch} onto {onto} in {folder.name}: {_detail(done)}")
 
 
-def _resume(folder: Path, branch: str, onto: str, parent: str | None) -> list[str] | None:
+def started_by_coder(folder: Path, branch: str) -> bool:
+    """Whether the rebase open on *branch* is one a replay started, as opposed to one the operator began."""
+    return flag(folder, branch, SETTLE).startswith(REPLAYING)
+
+
+def resume(folder: Path, branch: str, onto: str, parent: str | None) -> list[str] | None:
+    """Continue the rebase a replay left open in *branch*'s checkout. None when none is open, the conflicting files while they stay, else it is finished."""
     tree = checkout_of(folder, branch)
     if tree is None or not rebase_open(tree):
         return None
+    held = flag(folder, branch, SETTLE)
+    if held.startswith(REPLAYING):
+        onto = held[len(REPLAYING) :] or onto
     files = unmerged(tree)
     if files:
         return files
@@ -185,7 +211,7 @@ def relaunch(
 ) -> list[str]:
     """Keep an existing branch: continue a rebase left open, and once its parent is gone replay its own commits onto trunk. The conflicting files when that stops."""
     main = main_folder(folder)
-    resumed = _resume(main, branch, trunk, "")
+    resumed = resume(main, branch, trunk, "")
     if resumed is not None:
         return resumed
     record = read_record(main, branch)
@@ -220,14 +246,10 @@ def relaunch(
 
 
 def catch_up(logger: logging.Logger, folder: Path, branch: str, onto: str, parent: str | None) -> list[str]:
-    """Replay *branch* onto *onto* when it is not already past it. A branch origin already holds stays as it is. The conflicting files when it stops."""
+    """Replay *branch* onto *onto* when it is not already past it. The conflicting files when it stops."""
     main = main_folder(folder)
     record = read_record(main, branch)
     if record is None or ancestor(main, onto, branch):
-        return []
-    fetch(main, branch)
-    if on_origin(main, branch):
-        logger.info("%s: %s is already on origin, it stays as it is", main.name, branch)
         return []
     return replay(main, branch, onto, record.fork, parent)
 
@@ -237,6 +259,7 @@ def abort_rebase(folder: Path, branch: str) -> None:
     tree = checkout_of(folder, branch)
     if tree is not None and rebase_open(tree):
         _git(tree, "rebase", "--abort")
+        set_flag(folder, branch, SETTLE, "")
 
 
 def follow_parent(logger: logging.Logger, folder: Path, branch: str, parent_pr: Any, trunk: str) -> None:
@@ -250,9 +273,6 @@ def follow_parent(logger: logging.Logger, folder: Path, branch: str, parent_pr: 
             fetch(main, record.parent)
             files = catch_up(logger, main, branch, str(parent_pr.head.sha), None)
         else:
-            fetch(main, branch)
-            if on_origin(main, branch):
-                return
             files = relaunch(logger, main, branch, lambda _parent: False, trunk)
     except RuntimeError as exc:
         logger.warning("%s: %s", main.name, exc)
@@ -293,11 +313,14 @@ __all__ = [
     "follow_parent",
     "live",
     "on_origin",
+    "on_origin_tip",
     "open_pr_of",
     "rebase_open",
     "recorded_parent",
     "relaunch",
     "replay",
+    "resume",
+    "started_by_coder",
     "rev",
     "unmerged",
 ]

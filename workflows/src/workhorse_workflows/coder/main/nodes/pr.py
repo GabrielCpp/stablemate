@@ -17,6 +17,7 @@ from workhorse_workflows.coder.shared.branches import (
     is_artifacts_repo,
     land_book,
 )
+from workhorse_workflows.coder.shared import delivery
 from workhorse_workflows.coder.shared.delivery import read_record
 from workhorse_workflows.coder.shared.schemas.pr import RunPrs
 from workhorse_workflows.kit import (
@@ -232,9 +233,12 @@ def _push_and_pr(
         )
         return "skipped", ""
 
-    if not push_branch(repo_path, token, branch, verify=False):
+    held = stacking.on_origin_tip(repo_path, branch)
+    lease = held if held and not stacking.ancestor(repo_path, held, branch) else None
+    if not push_branch(repo_path, token, branch, verify=False, force_lease=lease):
         logger.warning("push failed for %s in %s", branch, repo_path.name)
         return "skipped", ""
+    delivery.set_flag(repo_path, branch, delivery.SETTLE, "")
 
     existing = find_open_pr(gh_repo, branch)
     if existing is not None:
