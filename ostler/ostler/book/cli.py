@@ -651,7 +651,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         print("Declared divergences never met (fails the run)")
         for d in unmet:
             print(f"- {d}: {d.why}")
-    gates_unmet = Gating.unplayed(names) if names else []
+    gates_unmet = Gating.unplayed(names) if names and not args.skip_journey else []
     if gates_unmet:
         print("Flag values the named calls read and no journey played (fails the run)")
         print("\n".join(f"- {line}" for line in gates_unmet))

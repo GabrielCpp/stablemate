@@ -131,12 +131,12 @@ class OnlyOn(Journey):
         yield OpenItems(by=VI)
 
 
-def run_only(monkeypatch: Any, service: Service[Board], flags: FakeFlags, out: Any, capsys: Any) -> tuple[int, str]:
+def run_only(monkeypatch: Any, service: Service[Board], flags: FakeFlags, out: Any, capsys: Any, *extra: str) -> tuple[int, str]:
     monkeypatch.setattr(cli, "load", lambda name: service)
     monkeypatch.setattr(cli, "broken", lambda found, module: False)
     monkeypatch.setattr(cli, "register_path", lambda module: str(out / "register.txt"))
     monkeypatch.setattr(gating, "flag_service", lambda environment: flags)
-    code = cli.main(["run", __name__, "--no-stack", "--out", str(out), "--only", "OpenItems"])
+    code = cli.main(["run", __name__, "--no-stack", "--out", str(out), "--only", "OpenItems", *extra])
     seen = capsys.readouterr()
     return code, seen.out + seen.err
 
@@ -155,4 +155,12 @@ def test_a_run_of_named_calls_that_plays_every_flag_value_passes(monkeypatch, tm
     flags = FakeFlags()
     code, out = run_only(monkeypatch, page_book(Page(flags)), flags, tmp_path, capsys)
     assert code == 0, out
+    assert "flag values never played" not in out
+
+
+def test_a_run_that_skips_the_journeys_already_played_does_not_demand_the_flag_values_they_play(monkeypatch, tmp_path, capsys):
+    flags = FakeFlags()
+    book = page_book(Page(flags))
+    book.journeys = (OnlyOn,)
+    code, out = run_only(monkeypatch, book, flags, tmp_path, capsys, "--skip-journey", "OnlyOn")
     assert "flag values never played" not in out
