@@ -71,9 +71,36 @@ def ensure_worktree(repo: Path, branch: str) -> Path:
         if held.resolve() == target:
             return target
         raise BranchHeld(held, branch)
+    if target in _listed(repo):
+        return target
     target.parent.mkdir(parents=True, exist_ok=True)
     _git(main_folder(repo), "worktree", "add", "--quiet", str(target), branch)
     return target
+
+
+def prune_worktrees(repo: Path) -> None:
+    """Forget every worktree listing of *repo*'s repository whose folder is gone."""
+    worktree.git(main_folder(repo), "worktree", "prune")
+
+
+def _listed(repo: Path) -> set[Path]:
+    listed = _git(main_folder(repo), "worktree", "list", "--porcelain")
+    return {Path(line[len("worktree ") :]).resolve() for line in listed.splitlines() if line.startswith("worktree ")}
+
+
+def stray_folder(repo: Path, branch: str) -> Path | None:
+    """The folder sitting where *branch*'s worktree goes that git does not list as a worktree, or None."""
+    target = worktree_path(repo, branch).resolve()
+    return target if target.exists() and target not in _listed(repo) else None
+
+
+def checkout_of(repo: Path, branch: str) -> Path | None:
+    """The checkout working *branch*: the one that has it checked out, else the run's own worktree of it when a rebase has left that one detached."""
+    held = holder(repo, branch)
+    if held is not None:
+        return held
+    target = worktree_path(repo, branch).resolve()
+    return target if target in _listed(repo) else None
 
 
 def remove_worktree(repo: Path, branch: str) -> Path | None:
@@ -88,11 +115,14 @@ def remove_worktree(repo: Path, branch: str) -> Path | None:
 
 __all__ = [
     "BranchHeld",
+    "checkout_of",
     "ensure_branch",
     "ensure_worktree",
     "has_branch",
     "holder",
     "main_folder",
+    "prune_worktrees",
+    "stray_folder",
     "remove_worktree",
     "worktree_path",
     "worktree_root",

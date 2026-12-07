@@ -321,6 +321,7 @@ class BranchOutcome(CoderResult):
     branched: list[str] = []
     already_on_branch: list[str] = []
     held: list[str] = []
+    parked: list[str] = []
 
 
 class GateOutcome(CoderResult):

@@ -330,17 +330,17 @@ class Dev(Resolving):
         if held:
             return Await(
                 context_path(self),
-                held_question(held, self.branch),
+                held,
                 self.branch_repos,
                 plan=plan,
                 blocks=blocks,
             )
         return Continue(None, self.build, blocks=blocks)
 
-    def _branch_planned(self, plan: dict[str, Any] | None) -> list[str]:
-        """The checkouts that hold the story branch the run needs, after opening it everywhere it can."""
+    def _branch_planned(self, plan: dict[str, Any] | None) -> str:
+        """What the operator must settle before the story branch opens in every repo the plan names, after opening it everywhere it can: a held checkout, a folder in the way, a rebase on conflicts."""
         if not self.branch:
-            return []
+            return ""
         outcome = self.call(
             branch_code_repos,
             self.ctx.spec_dir,
@@ -351,7 +351,8 @@ class Dev(Resolving):
         )
         if outcome.branched:
             self.call(resolve_workspace_dirs)
-        return outcome.held
+        asks = [held_question(outcome.held, self.branch)] if outcome.held else []
+        return "\n".join([*asks, *outcome.parked])
 
     def build(
         self,
@@ -519,7 +520,7 @@ class Dev(Resolving):
             if held:
                 return Await(
                     context_path(self),
-                    held_question(held, self.branch),
+                    held,
                     self.check,
                     plan=plan,
                     laps=laps,

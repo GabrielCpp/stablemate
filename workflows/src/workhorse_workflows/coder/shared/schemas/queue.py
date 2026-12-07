@@ -37,6 +37,13 @@ class StoryCheckout(CoderResult):
     story_branch: str = ""
     worktree: str = ""
     held: str = ""
+    parked: str = ""
+
+
+class LaunchChecked(CoderResult):
+    """`check_launch` — the parent branch the run is stacked on, from the flag or the record of an earlier cut."""
+
+    parent: str = ""
 
 
 class StoryTips(CoderResult):
@@ -103,6 +110,7 @@ class ReplanResult(CoderResult):
 
 
 __all__ = [
+    "LaunchChecked",
     "LaunchEntry",
     "LaunchSet",
     "ReplanResult",

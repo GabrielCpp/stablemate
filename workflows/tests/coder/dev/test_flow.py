@@ -1202,10 +1202,10 @@ def test_a_branch_held_at_the_check_asks_the_operator_instead_of_failing(
     real = Dev._branch_planned
     calls: list[int] = []
 
-    def held_once(self: Dev, plan: dict[str, Any] | None) -> list[str]:
+    def held_once(self: Dev, plan: dict[str, Any] | None) -> str:
         calls.append(1)
         if len(calls) == 2:
-            return ["/operator/checkout"]
+            return "the branch is held at /operator/checkout"
         return real(self, plan)
 
     monkeypatch.setattr(Dev, "_branch_planned", held_once)

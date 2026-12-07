@@ -8,6 +8,7 @@ from typing import Any
 from ostler import Ostler
 from workhorse._vendor.stablemate_core import book_branch, config as core_config, worktree
 from workhorse.pyflow import WorkflowFailed
+from workhorse_workflows.coder.shared import relaunching, stacking
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.plan import get_affected_repos, plan_context
 from workhorse_workflows.coder.shared.schemas.dev import BranchOutcome
@@ -33,6 +34,8 @@ from workhorse_workflows.kit.worktrees import (
     ensure_worktree,
     has_branch,
     main_folder,
+    prune_worktrees,
+    stray_folder,
 )
 
 EPIC_PREFIX = "epic/"
@@ -177,13 +180,13 @@ def _install_checkout(logger: logging.Logger, tree: Path) -> None:
         logger.warning("farrier install failed in %s: %s", tree, (done.stderr or done.stdout).strip())
 
 
-def _stack_requested(repo_dir: str, workspace: str, requested: str, mains: list[Path]) -> None:
-    """Refuse a base branch that no target repository has."""
-    repos = resolve_workspace(workspace, repo_dir)
-    candidates = [*mains, *(main_folder(Path(info["path"])) for info in repos.values())]
-    refs = [stack_start_ref(path, requested) for path in dict.fromkeys(candidates)]
-    if not any(ref is not None for ref in refs):
-        raise WorkflowFailed(f"cannot stack on '{requested}': branch does not exist in any target repository")
+def _place(main: Path, branch: str, parent: str, trunk: str, default: str, run_dir: str) -> bool:
+    """Make the branch exist in *main*'s repository: from origin when only origin has it, else cut from the parent's pull request head or *default*. Whether it existed before."""
+    if has_branch(main, branch) or stacking.adopt(main, branch, trunk, run_dir):
+        return True
+    start = stacking.cut_start(main, parent, trunk) if parent else default
+    _cut(main, branch, start, parent, run_dir)
+    return False
 
 
 @blueprint.node
@@ -205,32 +208,36 @@ def open_story(
         _, found = resolve_story(facade, story)
         branch = facade.branch(found.eid)
     requested = base_branch.strip()
+    parent = stacking.recorded_parent(repo_folders(repo_dir, workspace), branch) or requested
     base = requested or _resolve_base(logger, main)
     if is_artifacts_repo(main):
-        if requested:
-            _stack_requested(repo_dir, workspace, requested, [])
         if current_branch(main) == branch:
             logger.info("%s has %s checked out", main, branch)
             return StoryCheckout(base_branch=base, story_branch=branch, held=str(main))
-        _cut_book(logger, branch, requested, run_dir)
+        _cut_book(logger, branch, parent, run_dir)
         try:
             book_tree = book_branch.open_book_branch(repo, branch)
         except core_config.ConfigError as exc:
             raise WorkflowFailed(f"cannot open {branch} in {main.name}: {exc}") from exc
         logger.info("%s works in %s", branch, book_tree)
+        files = relaunching.book_relaunch(logger, branch, resolve_trunk)
+        if files:
+            return StoryCheckout(
+                base_branch=base,
+                story_branch=branch,
+                worktree=str(book_tree),
+                parked=relaunching.conflict_question(branch, main.name, files),
+            )
         return StoryCheckout(base_branch=base, story_branch=branch, worktree=str(book_tree))
 
-    start = base
-    parent = ""
-    if requested:
-        _stack_requested(repo_dir, workspace, requested, [main])
-        found_ref = stack_start_ref(main, requested)
-        start = found_ref or resolve_trunk(main)
-        parent = requested if found_ref else ""
-    elif not branch_exists(main, start):
-        start = resolve_trunk(main)
-    _cut(main, branch, start, parent, run_dir)
-    _cut_book(logger, branch, requested, run_dir)
+    trunk = resolve_trunk(main)
+    default = base if branch_exists(main, base) else trunk
+    existed = _place(main, branch, parent, trunk, default, run_dir)
+    _cut_book(logger, branch, parent, run_dir)
+    prune_worktrees(main)
+    stray = stray_folder(main, branch)
+    if stray is not None:
+        return StoryCheckout(base_branch=base, story_branch=branch, parked=relaunching.stray_question(stray))
     try:
         tree = ensure_worktree(main, branch)
     except BranchHeld as held:
@@ -240,8 +247,13 @@ def open_story(
         raise WorkflowFailed(f"cannot open a worktree of {branch} in {main.name}: {exc}") from exc
     _install_checkout(logger, tree)
     book_branch.open_book_branch(tree, branch)
+    files = relaunching.relaunch_code(logger, main, branch, trunk) if existed else []
+    parked = relaunching.conflict_question(branch, main.name, files) if files else ""
+    if not parked:
+        book_files = relaunching.book_relaunch(logger, branch, resolve_trunk)
+        parked = relaunching.conflict_question(branch, "the book", book_files) if book_files else ""
     logger.info("%s works in %s", branch, tree)
-    return StoryCheckout(base_branch=base, story_branch=branch, worktree=str(tree))
+    return StoryCheckout(base_branch=base, story_branch=branch, worktree=str(tree), parked=parked)
 
 
 @blueprint.node
@@ -261,9 +273,11 @@ def branch_code_repos(
     plan_ctx, _ = plan_context(plan, spec_dir, docs_root, repos, logger)
 
     requested = base_branch.strip()
+    parent = stacking.recorded_parent(repo_folders(repo_dir, workspace), branch) or requested
     branched: list[str] = []
     already: list[str] = []
     held: list[str] = []
+    parked: list[str] = []
     for repo_name in get_affected_repos(plan_ctx, repos):
         repo_path = Path(repos[repo_name]["path"])
         if repo_path == docs_root:
@@ -271,16 +285,14 @@ def branch_code_repos(
         if current_branch(repo_path) == branch:
             already.append(repo_name)
             continue
-        start = "HEAD"
-        parent = ""
-        if requested:
-            start = stack_start_ref(repo_path, requested) or ""
-            parent = requested if start else ""
-            if not start:
-                fallback = _repo_trunk(repo_path, repo_name, repos)
-                start = fallback if branch_exists(repo_path, fallback) else "HEAD"
         main = main_folder(repo_path)
-        _cut(main, branch, start, parent, run_dir)
+        trunk = _repo_trunk(repo_path, repo_name, repos)
+        existed = _place(main, branch, parent, trunk, "HEAD", run_dir)
+        prune_worktrees(main)
+        stray = stray_folder(main, branch)
+        if stray is not None:
+            parked.append(relaunching.stray_question(stray))
+            continue
         try:
             tree = ensure_worktree(main, branch)
         except BranchHeld as exc:
@@ -288,10 +300,14 @@ def branch_code_repos(
             continue
         except RuntimeError as exc:
             raise WorkflowFailed(f"cannot open a worktree of {branch} in {repo_name}: {exc}") from exc
+        files = relaunching.relaunch_code(logger, main, branch, trunk) if existed else []
+        if files:
+            parked.append(relaunching.conflict_question(branch, repo_name, files))
+            continue
         logger.info("%s: %s works in %s", repo_name, branch, tree)
         branched.append(repo_name)
 
-    return BranchOutcome(branched=branched, already_on_branch=already, held=held)
+    return BranchOutcome(branched=branched, already_on_branch=already, held=held, parked=parked)
 
 
 def _candidate_mains(repo_dir: str, workspace: str) -> list[Path]:

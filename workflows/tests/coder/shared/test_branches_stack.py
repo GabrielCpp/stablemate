@@ -6,6 +6,7 @@ import logging
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from _workspace import Workspace
@@ -13,7 +14,7 @@ from workhorse._vendor.stablemate_core import config
 
 from workhorse_workflows.coder.main.nodes import pr
 from workhorse_workflows.coder.main.nodes.pr import open_run_prs
-from workhorse_workflows.coder.shared import branches
+from workhorse_workflows.coder.shared import branches, stacking
 
 Git = Callable[..., subprocess.CompletedProcess]
 
@@ -51,9 +52,18 @@ def test_branch_code_repos_stacks_only_planned_repos_and_skips_untouched_ones(
 
 
 def test_branch_code_repos_includes_shared_packages_and_falls_back_to_trunk(
-    workspace: Workspace, logger: logging.Logger, git: Git
+    workspace: Workspace,
+    logger: logging.Logger,
+    git: Git,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     api_parent_sha = _commit_on(git, workspace.api, "feat/parent", "parent_api.py", create=True)
+    pr = SimpleNamespace(head=SimpleNamespace(sha=api_parent_sha))
+    monkeypatch.setattr(
+        stacking,
+        "open_pr_of",
+        lambda folder, branch: pr if folder.name == workspace.api.name else None,
+    )
     git(workspace.api, "checkout", "-q", "main")
     web_main_sha = git(workspace.web, "rev-parse", "main").stdout.strip()
 

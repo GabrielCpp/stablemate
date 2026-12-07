@@ -11,11 +11,13 @@ from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.kit.worktrees import main_folder
 from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder.shared import stacking
 from workhorse_workflows.coder.shared.branches import (
     book_worktree,
     is_artifacts_repo,
     land_book,
 )
+from workhorse_workflows.coder.shared.delivery import read_record
 from workhorse_workflows.coder.shared.schemas.pr import RunPrs
 from workhorse_workflows.kit import (
     branch_exists,
@@ -30,6 +32,7 @@ from workhorse_workflows.kit import (
     resolve_github_token,
     resolve_repo,
     resolve_workspace,
+    run_tool,
 )
 
 
@@ -59,6 +62,7 @@ def open_run_prs(
 
     pr_urls: list[str] = []
     outcomes: list[str] = []
+    stacked: list[tuple[str, Path, str]] = []
     for name, path, base in _targets(docs_root, base_branch, repos):
         if not local_branch_exists(path, branch):
             logger.info("%s: no %s, nothing to PR", name, branch)
@@ -77,6 +81,7 @@ def open_run_prs(
             logger.info("%s: no GitHub token — leaving %s for a manual PR", name, branch)
             outcomes.append("pr")
             continue
+        parent, base = _stack_base(logger, path, name, branch, base, repos)
         title = commits.subject("feat", commits.scope(name), description)
         result, url = _push_and_pr(logger, path, branch, base, title, default_body, token)
         if result == "skipped":
@@ -85,9 +90,37 @@ def open_run_prs(
         outcomes.append("pr")
         if url:
             pr_urls.append(url)
+        if parent:
+            stacked.append((name, path, parent))
 
+    for name, path, parent in stacked:
+        _link_stack(logger, name, path, parent, branch)
     _deliver_book(logger, repo_dir, branch, outcomes)
     return RunPrs(status="opened" if pr_urls else "skipped", pr_urls=pr_urls)
+
+
+def _stack_base(logger: logging.Logger, path: Path, name: str, branch: str, base: str, repos: dict) -> tuple[str, str]:
+    """The branch this repo's PR targets and the parent it is stacked on: the parent where it has an open PR, else trunk. The branch is caught up with whichever it follows first."""
+    record = read_record(path, branch)
+    parent = record.parent if record is not None else ""
+    if not parent:
+        return "", base
+    parent_pr = stacking.open_pr_of(path, parent)
+    trunk = _repo_base_branch(path, name, repos) if base == parent else base
+    stacking.follow_parent(logger, path, branch, parent_pr, trunk)
+    return (parent, parent) if parent_pr is not None else ("", trunk)
+
+
+def _link_stack(logger: logging.Logger, name: str, path: Path, parent: str, branch: str) -> None:
+    """Show the PR and its parent's as one stack; a missing extension or a refused link only warns."""
+    try:
+        done = run_tool(["gh", "stack", "link", parent, branch], path)
+    except OSError as exc:
+        logger.warning("%s: %s is not shown as a stack: gh did not run: %s", name, branch, exc)
+        return
+    if done.returncode != 0:
+        detail = (done.stderr or done.stdout).strip()
+        logger.warning("%s: %s is not shown as a stack on %s: %s", name, branch, parent, detail)
 
 
 def _deliver_book(logger: logging.Logger, repo_dir: str, branch: str, outcomes: list[str]) -> None:
@@ -206,6 +239,13 @@ def _push_and_pr(
     existing = find_open_pr(gh_repo, branch)
     if existing is not None:
         logger.info("PR already open for %s in %s", branch, repo_path.name)
+        if existing.base.ref != base:
+            try:
+                existing.edit(base=base)
+            except GithubException as exc:
+                logger.warning("PR base edit to %s failed in %s: %s", base, repo_path.name, exc)
+            else:
+                logger.info("PR of %s now targets %s in %s", branch, base, repo_path.name)
         return "exists", existing.html_url
 
     try:

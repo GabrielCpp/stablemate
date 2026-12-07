@@ -6,14 +6,20 @@ import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from workhorse.catalog import entry_for
-from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder import workflow as coder_workflow
 from workhorse_workflows.coder.qa.flow import Qa
-from workhorse_workflows.coder.shared import branches, delivery, story_commit, worktree
+from workhorse_workflows.coder.shared import (
+    branches,
+    delivery,
+    stacking,
+    story_commit,
+    worktree,
+)
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 from workhorse_workflows.kit.worktrees import ensure_branch, ensure_worktree
 
@@ -101,25 +107,27 @@ def test_a_checkout_holding_the_story_branch_parks_the_run_on_a_question(
     assert str(planned) in branches.held_question([opened.held], opened.story_branch)
 
 
-def test_a_story_stacks_on_a_requested_base_branch(planned: Path, logger: logging.Logger, git: Git) -> None:
+def test_a_story_stacks_on_the_head_of_the_base_branchs_open_pr(
+    planned: Path, logger: logging.Logger, git: Git, monkeypatch: pytest.MonkeyPatch
+) -> None:
     git(planned, "checkout", "-q", "-b", "feat/parent")
     (planned / "parent.py").write_text("x\n", encoding="utf-8")
     git(planned, "add", "-A")
     git(planned, "commit", "-qm", "add parent.py")
     parent = git(planned, "rev-parse", "HEAD").stdout
     git(planned, "checkout", "-q", "main")
+    pr = SimpleNamespace(head=SimpleNamespace(sha=parent.strip()))
+    monkeypatch.setattr(
+        stacking,
+        "open_pr_of",
+        lambda folder, branch: pr if branch == "feat/parent" else None,
+    )
 
     opened = branches.open_story(logger, STORY, repo_dir=str(planned), base_branch="feat/parent")
 
     assert git(planned, "rev-parse", opened.story_branch).stdout == parent
     assert (Path(opened.worktree) / "parent.py").is_file()
     assert git(planned, "branch", "--show-current").stdout.strip() == "main"
-
-
-def test_a_story_refuses_an_unknown_base_branch(planned: Path, logger: logging.Logger) -> None:
-    with pytest.raises(WorkflowFailed, match="feat/missing"):
-        branches.open_story(logger, STORY, repo_dir=str(planned), base_branch="feat/missing")
-
 
 
 def _farrier_that_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -250,21 +258,6 @@ def test_open_story_from_artifacts_dir_reports_held_when_artifacts_checkout_hold
 
     assert opened.held == str(artifacts)
     assert opened.worktree == ""
-
-
-def test_open_story_from_artifacts_dir_refuses_unknown_base_branch(
-    planned: Path,
-    logger: logging.Logger,
-    git: Git,
-    name_workspace: Callable[[dict[str, Path]], None],
-) -> None:
-    artifacts = _init_artifacts_repo(git)
-    name_workspace({"acme": planned})
-
-    with pytest.raises(WorkflowFailed, match="feat/missing"):
-        branches.open_story(
-            logger, STORY, repo_dir=str(artifacts), workspace="acme", base_branch="feat/missing"
-        )
 
 
 def test_resolve_story_worktree_from_artifacts_dir_binds_active_story_worktree(

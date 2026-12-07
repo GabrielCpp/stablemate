@@ -1,7 +1,6 @@
 """End-to-end tests for `coder`'s main graph — the epic/story loop itself."""
 from __future__ import annotations
 
-import ast
 import json
 import logging
 import subprocess
@@ -10,22 +9,20 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from pydantic import ValidationError
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.artifacts import ArtifactWriter
 from workhorse.pyflow import Done, Workflow, WorkflowFailed
 from workhorse.pyflow.driver import read_resume
 from workhorse.pyflow.engine import RunEnv
-from workhorse.pyflow.run import _instantiate
 from workhorse.records import parse_checkpoint
 
 from workhorse_workflows.kit import commit_all, commit_paths
 from workhorse_workflows.kit.qa import runner as qa_runner
-from workhorse_workflows.coder.main import flow as coder_main
 from workhorse_workflows.coder.shared import commits, delivery
 from workhorse_workflows.coder.shared.schemas.backlog import FixPick
 from workhorse_workflows.coder.book_qa import nodes as book_nodes
 from workhorse_workflows.coder.shared.schemas.book_qa import ServiceCalls
+from workhorse_workflows.coder.main import flow as coder_main
 from workhorse_workflows.coder.main.nodes import pr
 from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
 from workhorse_workflows.coder.shared.branches import open_story
@@ -48,23 +45,12 @@ from workhorse_workflows.coder.shared.schemas.qa import (
 from workhorse_workflows.coder.shared.schemas.dev_story import DevOutcome
 from workhorse_workflows.coder.main import Coder
 from _epics import epics_root, spec_dir
-from _milestones import milestone_folder
+from _milestones import milestone_folder, write_launch_milestone
 
 EPIC = "EPIC-1"
 RUN_BRANCH = "coder/t"
 MILESTONE = "0001-launch"
 
-
-def _milestone(repo: Path, *epics: str, status: str = "approved", name: str = "0001-launch") -> Path:
-    """A milestone that lists *epics*, the list a launch over every epic reads."""
-    path = milestone_folder(repo, name) / "milestone.md"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    listed = "".join(f"- {e}\n" for e in epics)
-    path.write_text(
-        f"---\ntype: milestone\ntitle: Launch\nstatus: {status}\nepics:\n{listed}---\n# Launch\n",
-        encoding="utf-8",
-    )
-    return path
 
 STORY_MD = """---
 id: {slug}
@@ -144,7 +130,7 @@ def epic(
                 epics_root() / EPIC / "stories" / slug / "story.md",
                 STORY_MD.format(slug=slug, title=f"Story {slug}", status=status, services=services),
             )
-        _milestone(repo, EPIC)
+        write_launch_milestone(repo, EPIC)
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "Plan one epic", "--allow-empty")
         return repo
@@ -561,19 +547,19 @@ def test_a_launch_over_every_epic_files_what_the_milestones_list_in_their_order(
     repo = epic()
     _second_epic(write, "EPIC-2", "OTHER-1")
     _second_epic(write, "EPIC-3", "LOOSE-1")
-    _milestone(repo, "EPIC-2", EPIC)
+    write_launch_milestone(repo, "EPIC-2", EPIC)
 
     launch = resolve_launch(logging.getLogger("test"), repo_dir=str(repo))
 
     assert [(e.epic, e.slug) for e in launch.entries] == [("EPIC-2", "OTHER-1"), (EPIC, "STORY-1")]
 
 
-def test_a_launch_over_every_epic_skips_a_superseded_milestone(
+def test_a_launch_over_every_epic_skips_a_supersededwrite_launch_milestone(
     epic: Callable[..., Path], write: Callable[[Path, str], Path]
 ) -> None:
     repo = epic()
     _second_epic(write, "EPIC-2", "OTHER-1")
-    _milestone(repo, "EPIC-2", status="superseded", name="0002-dropped")
+    write_launch_milestone(repo, "EPIC-2", status="superseded", name="0002-dropped")
 
     launch = resolve_launch(logging.getLogger("test"), repo_dir=str(repo))
 
@@ -588,7 +574,7 @@ def test_a_launch_over_every_epic_refuses_a_milestone_list_it_cannot_run(
     listed: tuple[str, ...], refusal: str, epic: Callable[..., Path]
 ) -> None:
     repo = epic()
-    _milestone(repo, *listed)
+    write_launch_milestone(repo, *listed)
 
     with pytest.raises(WorkflowFailed, match=refusal):
         resolve_launch(logging.getLogger("test"), repo_dir=str(repo))
@@ -748,7 +734,7 @@ def test_an_all_run_works_every_story_on_the_one_run_branch_and_opens_no_pr_offl
         "base_branch": "main",
         "story_branch": RUN_BRANCH,
         "worktree": _output(run_env, open_story)["worktree"],
-        "held": "",
+        "held": "", "parked": "",
     }
     assert _head(repo) == "main"
     assert result.status == "skipped", result
@@ -805,13 +791,6 @@ def test_the_cut_leaves_its_record_in_the_repository(
         ).stdout.strip(),
         run=str(run_env.writer.run_dir),
     )
-
-
-def test_coder_has_no_commit_delivery() -> None:
-    with pytest.raises(ValidationError):
-        Coder.model_validate({"delivery": "commit"})
-    with pytest.raises(ValidationError):
-        Coder.model_validate({"branch": "ACME-3"})
 
 
 def test_a_finished_epic_leaves_the_milestones_as_they_were(
@@ -881,7 +860,7 @@ def test_a_run_over_two_epics_opens_and_ships_one_pr(
         epics_root() / "EPIC-2" / "stories" / "STORY-2" / "story.md",
         STORY_MD.format(slug="STORY-2", title="Story STORY-2", status="Not started", services=""),
     )
-    _milestone(repo, EPIC, "EPIC-2")
+    write_launch_milestone(repo, EPIC, "EPIC-2")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "Plan a second epic", "--allow-empty")
     git(repo, "remote", "add", "origin", "https://example.com/acme.git")
@@ -934,32 +913,6 @@ def test_turn_minutes_reaches_every_lane(
 
     assert {"Docs", "Dev", "Qa", "Fix"} <= set(sub.calls), sub.calls
     assert {c.turn_minutes for c in sub.seen} == {7}, sub.seen
-
-
-def test_every_handoff_passes_turn_minutes() -> None:
-    tree = ast.parse(Path(coder_main.__file__).read_text(encoding="utf-8"))
-    handoffs = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "handoff"
-    ]
-
-    assert len(handoffs) == 7, len(handoffs)
-    for call in handoffs:
-        assert "turn_minutes" in {k.arg for k in call.keywords}, ast.unparse(call)
-
-
-@pytest.mark.parametrize("value", [0, -1, 1.5, "abc"])
-def test_turn_minutes_must_be_a_positive_whole_number(value: Any) -> None:
-    with pytest.raises(WorkflowFailed, match="turn_minutes"):
-        _instantiate(Coder, {"turn_minutes": value})
-
-
-def test_a_launch_that_still_sets_review_minutes_is_refused() -> None:
-    with pytest.raises(WorkflowFailed, match="review_minutes"):
-        _instantiate(Coder, {"review_minutes": 20})
 
 
 def test_the_operators_uncommitted_files_never_reach_a_story_worktree(

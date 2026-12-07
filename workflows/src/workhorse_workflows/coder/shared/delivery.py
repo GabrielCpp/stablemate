@@ -47,6 +47,15 @@ def record_cut(repo: Path, branch: str, parent: str, fork: str, run: str) -> Non
     _set(main, branch, RUN, run)
 
 
+def update_record(repo: Path, branch: str, *, parent: str | None = None, fork: str | None = None) -> None:
+    """Change the parent or the fork of *branch*'s record, leaving the rest as it was."""
+    main = main_folder(repo)
+    if parent is not None:
+        _set(main, branch, PARENT, parent)
+    if fork is not None:
+        _set(main, branch, FORK, fork)
+
+
 def read_record(repo: Path, branch: str) -> Record | None:
     """The record of *branch* in *repo*'s repository, or None when the coder never cut it there."""
     main = main_folder(repo)
@@ -63,4 +72,4 @@ def clear_record(repo: Path, branch: str) -> None:
         worktree.git(main, "config", "--unset", _key(branch, name))
 
 
-__all__ = ["Record", "clear_record", "read_record", "record_cut"]
+__all__ = ["Record", "clear_record", "read_record", "record_cut", "update_record"]

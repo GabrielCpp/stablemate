@@ -17,7 +17,12 @@ from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.qa.nodes import release_copy
 from workhorse_workflows.kit.qa.runner import copy_lease
-from workhorse_workflows.coder.shared.branches import held_question, open_story, run_branch
+from workhorse_workflows.coder.shared.branches import (
+    held_question,
+    open_story,
+    run_branch,
+)
+from workhorse_workflows.coder.shared.launch import check_launch
 from workhorse_workflows.coder.shared.merges import check_dependencies
 from workhorse_workflows.coder.shared.squashing import record_tips, squash_story
 from workhorse_workflows.coder.shared.owner import TURN_MINUTES
@@ -83,6 +88,16 @@ class Coder(Workflow):
 
     def start(self) -> Continue:
         """File every story the launch names, in order."""
+        checked = self.call(
+            check_launch,
+            mode=self.mode,
+            epic=self.epic,
+            story=self.story,
+            run_id=self.run_id,
+            base_branch=self.base_branch,
+            run_dir=str(self.run_dir),
+            repo_dir=self.repo_dir or "",
+        )
         self.call(begin_run, str(self.run_dir))
         launch = self.call(resolve_launch, self.epic, self.story, mode=self.mode)
         filed = work.file(
@@ -91,11 +106,11 @@ class Coder(Workflow):
             by="launch",
         )
         self.logger.info("filed %d of %d launch stories", len(filed), len(launch.entries))
-        self._check_dependencies(launch.entries)
+        self._check_dependencies(launch.entries, checked.parent)
         self.logger.info("the run works on one branch")
         return Continue(launch, self.route)
 
-    def _check_dependencies(self, entries: list[LaunchEntry]) -> None:
+    def _check_dependencies(self, entries: list[LaunchEntry], base: str) -> None:
         """Refuse a story whose dependency is in neither trunk, the base branch nor earlier in the run, before any branch is cut."""
         shared = self.mode != "story"
         for index, entry in enumerate(entries):
@@ -104,7 +119,7 @@ class Coder(Workflow):
                 check_dependencies,
                 entry.id or entry.slug,
                 repo_dir=self.repo_dir or "",
-                base_branch=self.base_branch,
+                base_branch=base,
                 earlier=earlier,
             )
 
@@ -168,6 +183,8 @@ class Coder(Workflow):
                 held_question([opened.held], opened.story_branch),
                 self.prepare,
             )
+        if opened.parked:
+            return Await(self.run_dir / "branch-held.md", opened.parked, self.prepare)
         self.call(snapshot_worktree_state)
         story = self.call(prepare_story, work.story_of(item), self._epic)
         self.call(record_tips, story.story_id, opened.story_branch, str(self.run_dir))
