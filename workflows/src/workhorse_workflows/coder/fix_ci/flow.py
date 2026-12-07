@@ -173,7 +173,7 @@ class FixCi(Resolving):
             )
         if result.blocked:
             return self._block(result, loop, result.notes, "the merge turn", blocks)
-        push = self.call(push_ci_fix, "", self.branch)
+        push = self.call(push_ci_fix, "", self.branch, rebased=True)
         if push.status not in ("pushed", "unavailable"):
             notes = f"Could not push the merge resolution for {self.branch}: {push.notes}"
             return self._block(push, loop, notes, "the push", blocks)

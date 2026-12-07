@@ -14,6 +14,7 @@ from workhorse_workflows.coder.shared.schemas.ci import CiChecks, CiRepoPick, Pu
 from workhorse_workflows.kit import (
     branch_exists,
     find_open_pr,
+    head_sha,
     origin_url,
     push_branch,
     repo_full_name_from_url,
@@ -230,9 +231,9 @@ def _auth_failure(logger: logging.Logger, exc: GithubException, branch: str) -> 
 
 
 def push_epic_branch(
-    logger: logging.Logger, root: Path, branch: str
+    logger: logging.Logger, root: Path, branch: str, lease: str = ""
 ) -> Literal["pushed", "unavailable", "failed"]:
-    """Push `branch` from `root` over HTTPS: `pushed`, `unavailable` or `failed`."""
+    """Push `branch` from `root` over HTTPS, replacing only the remote tip `lease` names when given."""
     if not branch:
         logger.info("no branch given — nothing to push")
         return "unavailable"
@@ -256,7 +257,7 @@ def push_epic_branch(
         logger.info("origin '%s' is not a github.com remote — leaving %s unpushed", url, branch)
         return "unavailable"
 
-    if not push_branch(root, token, branch):
+    if not push_branch(root, token, branch, force_lease=lease or None):
         logger.info(
             "push failed or unverified for %s (auth/permission/network/non-fast-forward, "
             "or the remote head did not advance) — NOT silently ignored; surfacing as a failure",
@@ -269,10 +270,13 @@ def push_epic_branch(
 
 
 @blueprint.node
-def push_ci_fix(logger: logging.Logger, repo_dir: str, branch: str) -> PushOutcome:
-    """Push the CI fix, so the next poll has a new head to judge."""
+def push_ci_fix(
+    logger: logging.Logger, repo_dir: str, branch: str, rebased: bool = False
+) -> PushOutcome:
+    """Push the CI fix, so the next poll has a new head to judge. A rebased branch leases on the fetched remote tip."""
     root = Path(repo_dir) if repo_dir else find_repo_root()
-    status = push_epic_branch(logger, root, branch)
+    lease = head_sha(root, f"refs/remotes/origin/{branch}") if rebased else ""
+    status = push_epic_branch(logger, root, branch, lease)
     return PushOutcome(status=status, notes=f"{status} {branch} from {root}")
 
 

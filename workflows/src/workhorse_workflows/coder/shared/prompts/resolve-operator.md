@@ -77,8 +77,8 @@ ports, containers), a book element another story landed that `ostler book check`
 and a sibling story's code that this story's branch lacks while the book already describes
 it. The shipped code, a passing check or the decided story says what correct is, and
 `## Grounded in` quotes it. Re-run the command that failed and leave it passing. Commit
-each fix in the repo it belongs to, and bring sibling code in with a local `git merge
---no-ff`, never a rebase or a push. `## Decision` names each commit and tells the producer
+each fix in the repo it belongs to, and bring sibling code in with a local `git
+cherry-pick` of its commits, never a merge, a rebase or a push. `## Decision` names each commit and tells the producer
 to re-run. A fix that would change what this story claims, or relax an assertion about
 it, is yours as the interested party and goes to the operator.
 

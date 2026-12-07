@@ -103,17 +103,13 @@ def _sync_base(logger: logging.Logger, root: Path, base: str, token: str) -> Non
 
 
 def _pick_merge_method(repo) -> str:
-    """The first merge method the repo allows, defaulting to a merge commit."""
+    """Rebase when the repo allows it, else squash. Never a merge commit."""
     try:
-        if repo.allow_merge_commit:
-            return "merge"
-        if repo.allow_squash_merge:
+        if not repo.allow_rebase_merge and repo.allow_squash_merge:
             return "squash"
-        if repo.allow_rebase_merge:
-            return "rebase"
-    except Exception:  # noqa: BLE001 - an unreadable settings blob just means "assume merge"
+    except Exception:  # noqa: BLE001 - an unreadable settings blob just means "assume rebase"
         pass
-    return "merge"
+    return "rebase"
 
 
 def _find_merged_pr(repo, branch: str):

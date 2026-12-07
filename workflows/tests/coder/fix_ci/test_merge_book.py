@@ -61,3 +61,24 @@ def test_merge_pr_leaves_the_book_branch_when_the_artifacts_repo_has_an_origin(
 
     assert book.is_dir()
     assert not (merging.artifacts / "epic.md").exists()
+
+
+@pytest.mark.parametrize(
+    ("allowed", "method"),
+    [
+        ({"allow_merge_commit": True, "allow_squash_merge": True, "allow_rebase_merge": True}, "rebase"),
+        ({"allow_merge_commit": True, "allow_squash_merge": True, "allow_rebase_merge": False}, "squash"),
+        ({"allow_merge_commit": True, "allow_squash_merge": False, "allow_rebase_merge": False}, "rebase"),
+    ],
+)
+def test_merge_pr_never_asks_github_for_a_merge_commit(
+    merging: Workspace, monkeypatch: pytest.MonkeyPatch, allowed: dict[str, bool], method: str
+) -> None:
+    asked: list[str] = []
+    pull = SimpleNamespace(merge=lambda merge_method: asked.append(merge_method))
+    monkeypatch.setattr(merge, "resolve_repo", lambda root, token: (SimpleNamespace(**allowed), "acme/api"))
+    monkeypatch.setattr(merge, "find_open_pr", lambda repo, branch: pull)
+
+    merge.merge_pr(logging.getLogger("test.merge"), "epic/EPIC-1", "main", repo_dir=str(merging.api))
+
+    assert asked == [method]
