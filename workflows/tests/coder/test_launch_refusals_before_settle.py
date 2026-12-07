@@ -17,7 +17,6 @@ CONTRADICTIONS = [
     ({"story": "STORY-1", "epic": "EPIC-1", "mode": "epic"}, "names both"),
     ({"story": "", "epic": "", "mode": "story"}, "requires a story"),
     ({"story": "", "epic": "", "mode": "epic"}, "requires an epic"),
-    ({"story": "STORY-1", "epic": "", "mode": "all"}, "cannot be combined"),
 ]
 
 

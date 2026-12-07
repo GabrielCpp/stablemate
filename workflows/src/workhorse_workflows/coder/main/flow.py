@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
-from pydantic import PositiveInt, model_validator
+from pydantic import PositiveInt
 from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
 from workhorse_workflows.coder.shared import causes, paths, roles, work
@@ -28,7 +28,7 @@ from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.main.nodes.pr import open_run_prs
 from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
-from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, resolve_launch
+from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, narrowed_mode, resolve_launch
 from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_book_delta, commit_leftovers, proof_scope, snapshot_proven_state, stamp_story_passed
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.docs import DocsResult
@@ -62,12 +62,9 @@ class Coder(Workflow):
 
     max_transitions: ClassVar[int] = 4000
 
-    @model_validator(mode="after")
-    def _infer_mode(self) -> Coder:
-        if "mode" not in self.model_fields_set:
-            inferred = "story" if self.story and (not self.epic or self.epic == ALL_EPICS) else ("epic" if self.epic and self.epic != ALL_EPICS and not self.story else self.mode)
-            object.__setattr__(self, "mode", inferred)
-        return self
+    @property
+    def launch_mode(self) -> Literal["all", "epic", "story"]:
+        return narrowed_mode(self.mode, self.epic, self.story)
 
     def setup(self) -> WorkspaceDirs:
         """Resolve every directory this run's agent turns may read, once."""
@@ -88,7 +85,7 @@ class Coder(Workflow):
         """Settle the workspace, then file every story the launch names, in order."""
         checked = self.call(
             check_launch,
-            mode=self.mode,
+            mode=self.launch_mode,
             epic=self.epic,
             story=self.story,
             run_id=self.run_id,
@@ -101,7 +98,7 @@ class Coder(Workflow):
         if held:
             return Await(self.run_dir / "settle-held.md", held, self.start).because("settle holds the branch")
         self.call(begin_run, str(self.run_dir))
-        launch = self.call(resolve_launch, self.epic, self.story, mode=self.mode)
+        launch = self.call(resolve_launch, self.epic, self.story, mode=self.launch_mode)
         filed = work.file(
             self._worklist,
             work.story_items([entry.model_dump() for entry in launch.entries]),
@@ -123,7 +120,7 @@ class Coder(Workflow):
 
     def _check_dependencies(self, entries: list[LaunchEntry], base: str) -> None:
         """Refuse a story whose dependency is in neither trunk, the base branch nor earlier in the run, before any branch is cut."""
-        shared = self.mode != "story"
+        shared = self.launch_mode != "story"
         for index, entry in enumerate(entries):
             earlier = [ref for prior in entries[:index] for ref in (prior.slug, prior.id) if ref] if shared else []
             self.call(
@@ -158,7 +155,7 @@ class Coder(Workflow):
 
     def _run_branch(self, story: str) -> str:
         """The one branch this run works on, whichever story is in hand."""
-        return self.output(check_launch).branch or run_branch(self.repo_dir or "", self.mode, self.epic, story, self.run_id)
+        return self.output(check_launch).branch or run_branch(self.repo_dir or "", self.launch_mode, self.epic, story, self.run_id)
 
     def active_repo_dir(self) -> str:
         """The story's worktree once one is open, else the launch directory."""
@@ -429,7 +426,7 @@ class Coder(Workflow):
     def standing(self) -> Continue:
         """The item passed: fold a story's commits into one in an epic or all run, and mark it done on the run's worklist."""
         item = self._item
-        if item.kind == work.STORY and self.mode != "story":
+        if item.kind == work.STORY and self.launch_mode != "story":
             story = self._story
             self.call(
                 squash_story,
@@ -455,7 +452,7 @@ class Coder(Workflow):
             open_run_prs,
             opened.story_branch,
             opened.base_branch,
-            self.epic if self.mode == "epic" else "",
+            self.epic if self.launch_mode == "epic" else "",
             story.story_path if story else "",
             story.story_slug if story else "",
             work.delivered(self._worklist),

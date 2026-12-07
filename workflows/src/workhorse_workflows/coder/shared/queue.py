@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Literal
 
 from ostler import Ostler
 from workhorse.pyflow import WorkflowFailed
@@ -56,6 +57,20 @@ def _open_entries(facade: Ostler, epic: str) -> list[dict]:
         raise WorkflowFailed(f"epic {epic!r} cannot be launched: {exc}") from exc
 
 
+def narrowed_mode(
+    mode: Literal["all", "epic", "story"], epic: str, story: str
+) -> Literal["all", "epic", "story"]:
+    """The mode a launch names, narrowed to the story or epic it names when left at all."""
+    if mode != "all":
+        return mode
+    named_epic = bool(epic) and epic != ALL_EPICS
+    if story and not named_epic:
+        return "story"
+    if named_epic and not story:
+        return "epic"
+    return "all"
+
+
 def refuse_contradiction(epic: str, story: str, mode: str) -> None:
     """Refuse a launch whose story, epic and mode name incompatible grains."""
     raw_epic = epic.strip()
@@ -73,11 +88,6 @@ def refuse_contradiction(epic: str, story: str, mode: str) -> None:
         if story:
             raise WorkflowFailed(
                 f"the launch names both mode='epic' and story={story!r}: name one of them"
-            )
-    elif mode == "all":
-        if story or (raw_epic and grain != ALL_EPICS):
-            raise WorkflowFailed(
-                "mode='all' cannot be combined with a specific epic or story"
             )
 
 

@@ -46,3 +46,30 @@ def test_turn_minutes_must_be_a_positive_whole_number(value: Any) -> None:
 def test_a_launch_that_still_sets_review_minutes_is_refused() -> None:
     with pytest.raises(WorkflowFailed, match="review_minutes"):
         _instantiate(Coder, {"review_minutes": 20})
+
+
+def _groom_launch(given: dict[str, Any]) -> Coder:
+    from workhorse.catalog import entry_for, validate_params
+
+    from workhorse_workflows.coder.workflow import workflow
+
+    entry = entry_for(workflow, "workhorse-coder")
+    params = validate_params(entry.params, given, apply_defaults=True)
+    return Coder(**{k: v for k, v in params.items() if k in Coder.model_fields})
+
+
+@pytest.mark.parametrize(
+    ("given", "mode"),
+    [
+        ({"story": "ACME-1"}, "story"),
+        ({"epic": "acme-epic"}, "epic"),
+        ({}, "all"),
+        ({"story": "ACME-1", "mode": "story"}, "story"),
+    ],
+)
+def test_a_launch_with_every_default_filled_works_what_it_names(given: dict[str, Any], mode: str) -> None:
+    assert _groom_launch(given).launch_mode == mode
+
+
+def test_mode_all_with_a_story_works_the_story() -> None:
+    assert _groom_launch({"story": "ACME-1", "mode": "all"}).launch_mode == "story"
