@@ -296,19 +296,6 @@ def trunk_base(path: str | Path) -> str:
     return nearest or "HEAD~1"
 
 
-def merge_ref(path: str | Path, ref: str) -> bool:
-    """Merge ``ref`` into the current branch."""
-    try:
-        open_repo(path).git.merge(ref, "--no-edit")
-        return True
-    except GitError:
-        try:
-            open_repo(path).git.merge("--abort")
-        except GitError:
-            pass
-        return False
-
-
 def is_ancestor(path: str | Path, ancestor: str, descendant: str) -> bool:
     """True if ``ancestor`` is reachable from ``descendant`` (``git merge-base --is-ancestor``)."""
     try:
