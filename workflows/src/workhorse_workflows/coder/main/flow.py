@@ -28,7 +28,7 @@ from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.main.nodes.pr import open_run_prs
 from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
-from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, narrowed_mode, resolve_launch
+from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, narrowed_mode, refuse_contradiction, resolve_launch
 from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_book_delta, commit_leftovers, proof_scope, snapshot_proven_state, stamp_story_passed
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.docs import DocsResult
@@ -80,9 +80,9 @@ class Coder(Workflow):
             "progress": work.progress(self._worklist, item.id if item else None).progress,
         }
 
-
     def start(self) -> Continue | Await:
         """Settle the workspace, then file every story the launch names, in order."""
+        refuse_contradiction(self.epic, self.story, self.launch_mode)
         checked = self.call(
             check_launch,
             mode=self.launch_mode,
