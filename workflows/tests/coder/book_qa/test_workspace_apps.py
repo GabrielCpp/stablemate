@@ -174,3 +174,20 @@ def test_colliding_service_names_across_workspace_repos_are_qualified_by_repo(
     ver = (artifacts / "services/web/discover/VERIFIED").read_text(encoding="utf-8").strip()
     assert git(web, "rev-parse", "HEAD").stdout.strip().startswith(ver)
 
+
+
+@pytest.mark.parametrize(("folder", "module"), LAYOUTS)
+def test_a_story_worktree_of_the_artifacts_repo_is_the_root_the_book_tools_run_from(
+    workspace: Workspace, git: Git, write: Callable[[Path, str], Path], tmp_path: Path, folder: str, module: str
+) -> None:
+    from workhorse_workflows.coder.book_qa import apps
+
+    _book(workspace, git, write, folder)
+    story = tmp_path / "story-worktree"
+    git(workspace.artifacts, "worktree", "add", "-q", "-b", "story/S-1", str(story))
+
+    found = apps.service_app(str(story), "acme", "api")
+
+    assert found is not None
+    assert found.cwd == story.resolve()
+    assert found.app == workspace.api.resolve()

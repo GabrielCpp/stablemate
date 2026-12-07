@@ -93,12 +93,11 @@ def service_app(repo_dir: str, workspace: str, service: str) -> ServiceApp | Non
     if not _is_multi_repo(root, home, workspace):
         return ServiceApp(find_book_package(repo_dir), root, home)
     found = members(repo_dir, workspace)
-    namespaced_root = books.namespaced(root)
     if "/" in service:
         repo_name, _, leaf = service.partition("/")
         for name, path in found:
             if name == repo_name and book_modules(home, f"services.{name}", leaf):
-                return ServiceApp(f"services.{name}", path, path if namespaced_root else home)
+                return ServiceApp(f"services.{name}", path, home)
         return None
     holders = [(name, path) for name, path in found if book_modules(home, f"services.{name}", service)]
     if holders:
@@ -109,7 +108,7 @@ def service_app(repo_dir: str, workspace: str, service: str) -> ServiceApp | Non
                 "the book of %s sits under %s; the code is read from %s",
                 service, ", ".join(f"services/{held}" for held, _ in holders), name,
             )
-        return ServiceApp(f"services.{name}", path, path if namespaced_root else home)
+        return ServiceApp(f"services.{name}", path, home)
     if _flat(home, service, {name for name, _ in found}):
         holding = [path for _, path in found if _declares(path, service)]
         holding = holding or [path for _, path in found if path.resolve() == home.resolve()]
