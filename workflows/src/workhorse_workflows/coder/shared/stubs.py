@@ -55,7 +55,7 @@ def launch_set(*_args: object, **_kwargs: object) -> LaunchSet:
 
 def launch_checked(*_args: object, **_kwargs: object) -> LaunchChecked:
     """`check_launch` — a run branch no book has to name."""
-    return LaunchChecked(branch="coder/dry-run")
+    return LaunchChecked(branch="run/dry-run")
 
 
 def lock_held(*_args: object, **_kwargs: object) -> LockResult:

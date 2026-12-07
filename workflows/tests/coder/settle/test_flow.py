@@ -213,7 +213,7 @@ def test_a_launch_continuing_its_own_run_logs_the_run_and_stage_it_continues(
 
     run = world.stack.api.parent / "runs" / "coder-earlier"
     run.mkdir(parents=True)
-    world.cut("coder/r1", run=str(run))
+    world.cut("run/r1", run=str(run))
 
     with caplog.at_level("INFO"):
         found = _launch(world.stack, run_dir=str(run.parent / "coder-now"))

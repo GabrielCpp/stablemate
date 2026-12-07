@@ -19,7 +19,7 @@ from workhorse_workflows.coder.shared.launch import check_launch
 Git = Callable[..., subprocess.CompletedProcess]
 
 PARENT = "story/P"
-CHILD = "coder/r1"
+CHILD = "run/r1"
 SERVICES = {"services": [{"repo": "web", "path": ".", "type": "ts", "plan_file": "plan.md"}]}
 
 

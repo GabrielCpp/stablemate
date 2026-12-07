@@ -48,7 +48,7 @@ from _epics import epics_root, spec_dir
 from _milestones import milestone_folder, write_launch_milestone
 
 EPIC = "EPIC-1"
-RUN_BRANCH = "coder/t"
+RUN_BRANCH = "run/t"
 MILESTONE = "0001-launch"
 
 
@@ -743,7 +743,7 @@ def test_an_all_run_works_every_story_on_the_one_run_branch_and_opens_no_pr_offl
 
 def _run_branches(repo: Path) -> list[str]:
     return subprocess.run(
-        ["git", "branch", "--format=%(refname:short)", "--list", "story/*", "epic/*", "coder/*"],
+        ["git", "branch", "--format=%(refname:short)", "--list", "story/*", "epic/*", "run/*"],
         cwd=repo, check=True, capture_output=True, text=True,
     ).stdout.split()
 

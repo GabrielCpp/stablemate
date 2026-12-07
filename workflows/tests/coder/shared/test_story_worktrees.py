@@ -55,7 +55,7 @@ def test_a_story_run_cuts_only_the_story_branch_from_trunk(planned: Path, logger
 
     assert git(planned, "branch", "--list", "epic/*").stdout == ""
     assert git(planned, "rev-parse", opened.story_branch).stdout == git(planned, "rev-parse", "main").stdout
-    assert git(planned, "branch", "--format=%(refname:short)", "--list", "story/*", "epic/*", "coder/*").stdout.split() == [
+    assert git(planned, "branch", "--format=%(refname:short)", "--list", "story/*", "epic/*", "run/*").stdout.split() == [
         f"story/{STORY}"
     ]
 
@@ -87,11 +87,11 @@ def test_a_relaunch_keeps_the_record_of_the_branch_it_reuses(planned: Path, logg
 
 
 def test_a_run_branch_named_by_the_flow_is_the_one_cut(planned: Path, logger: logging.Logger, git: Git) -> None:
-    opened = branches.open_story(logger, STORY, repo_dir=str(planned), branch="coder/nightly")
+    opened = branches.open_story(logger, STORY, repo_dir=str(planned), branch="run/nightly")
 
-    assert opened.story_branch == "coder/nightly"
+    assert opened.story_branch == "run/nightly"
     assert git(planned, "branch", "--list", "story/*").stdout == ""
-    assert git(Path(opened.worktree), "branch", "--show-current").stdout.strip() == "coder/nightly"
+    assert git(Path(opened.worktree), "branch", "--show-current").stdout.strip() == "run/nightly"
 
 
 def test_a_checkout_holding_the_story_branch_parks_the_run_on_a_question(

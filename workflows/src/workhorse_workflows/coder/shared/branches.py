@@ -40,7 +40,7 @@ from workhorse_workflows.kit.worktrees import (
 
 EPIC_PREFIX = "epic/"
 STORY_PREFIX = "story/"
-RUN_PREFIX = "coder/"
+RUN_PREFIX = "run/"
 
 
 def held_question(checkouts: list[str], branch: str) -> str:
