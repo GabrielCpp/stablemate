@@ -119,7 +119,7 @@ def prepare_argv_prompt(prompt: str, prompt_path: Path | None) -> tuple[str, Pat
         )
     prompt_path.write_text(prompt, encoding="utf-8")
     message = (
-        "The complete prompt for this turn is in the attached file at "
+        "The complete prompt for this turn is in the file at "
         f"{prompt_path}. Read it in full and follow it as the user request."
     )
     return message, prompt_path

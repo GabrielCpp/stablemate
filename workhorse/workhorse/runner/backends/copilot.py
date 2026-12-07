@@ -190,7 +190,7 @@ class CopilotBackend(JsonlBackend):
         return CopilotTranscript()
 
     def execute(self, turn: TurnRequest) -> str:
-        def command(argv_prompt: str, attachment: Path | None, sid: str | None) -> list[str]:
+        def command(argv_prompt: str, _staged: Path | None, sid: str | None) -> list[str]:
             cmd = [
                 "copilot",
                 f"--prompt={argv_prompt}",
@@ -205,8 +205,6 @@ class CopilotBackend(JsonlBackend):
                 cmd += ["--effort", turn.effort]
             for d in turn.add_dirs or []:
                 cmd += ["--add-dir", d]
-            if attachment is not None:
-                cmd += ["--attachment", str(attachment)]
             if sid:
                 cmd += ["--session-id", sid]
             return cmd

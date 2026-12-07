@@ -706,7 +706,7 @@ def test_copilot_run_turn_fresh_then_resume(tmp_path: Path):
     assert captured2["cmd"][captured2["cmd"].index("--session-id") + 1] == "sess-1"
 
 
-def test_copilot_attaches_a_large_prompt_instead_of_putting_it_in_argv(tmp_path: Path):
+def test_copilot_points_at_a_large_prompt_file_instead_of_attaching_it(tmp_path: Path):
     """A prompt larger than Linux's per-argument limit must reach Copilot as a file."""
     prompt = "large prompt\n" * 12_000
     prompt_path = tmp_path / "prompt.md"
@@ -718,7 +718,7 @@ def test_copilot_attaches_a_large_prompt_instead_of_putting_it_in_argv(tmp_path:
 
     cmd = captured["cmd"]
     assert prompt not in cmd
-    assert cmd[cmd.index("--attachment") + 1] == str(prompt_path)
+    assert "--attachment" not in cmd and any(str(prompt_path) in a for a in cmd)
     assert prompt_path.read_text(encoding="utf-8") == prompt
 
 
