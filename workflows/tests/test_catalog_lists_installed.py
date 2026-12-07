@@ -16,7 +16,7 @@ def _entry(module: str):
     return catalog.CatalogEntry.model_validate(json.loads(done.stdout))
 
 
-def test_coder_lists_typed_mode_enums_ints_and_worktree():
+def test_coder_lists_typed_mode_enums_and_ints_and_no_engine_worktree():
     entry = _entry("workhorse_workflows.coder.workflow")
     assert entry.workflow == "coder"
     by_name = {param.name: param for param in entry.params}
@@ -28,8 +28,7 @@ def test_coder_lists_typed_mode_enums_ints_and_worktree():
     assert by_name["target_env"].type == "select"
     assert by_name["target_env"].choices == ["local", "dev"]
     assert by_name["turn_minutes"].type == "integer"
-    assert by_name["worktree"].type == "boolean"
-    assert by_name["worktree"].default is True
+    assert "worktree" not in by_name
     assert {"epic", "story"} <= set(by_name)
 
 
