@@ -204,6 +204,7 @@ class Home(Screen):
 
 service = Service(
     name="vendor",
+    standalone="a vendor system no book of this product calls",
     new_model=State,
     surface=lambda env: None,
     journeys=(),
