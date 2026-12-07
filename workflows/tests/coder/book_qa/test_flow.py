@@ -14,11 +14,11 @@ from unittest.mock import patch
 
 import pytest
 from _epics import epics_root
+import _epics
 from _books import SHARED_FILES, TODO_BOOK, import_shared, write_todo_book
 from _workspace import Workspace, cut_run_worktrees
 from ostler.book.index import cache_path
 from workhorse import otel
-from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
@@ -106,7 +106,7 @@ def _parked_at(seen: list[str]) -> Callable[..., None]:
 
 
 def _spec_dir() -> Path:
-    return core_config.resolve_artifacts_dir() / "specs" / STORY
+    return _epics.spec_dir(STORY)
 
 
 MODULE_CALLS = {

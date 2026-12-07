@@ -11,7 +11,6 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.artifacts import ArtifactWriter
 from workhorse.pyflow import WorkflowFailed
 from workhorse.pyflow import park as pyflow_park
@@ -25,6 +24,7 @@ from workhorse_workflows.coder.docs.flow import Docs
 from workhorse_workflows.coder.shared.owner import MAX_BLOCKS, MAX_LAPS
 from workhorse_workflows.coder.shared.schemas.book_qa import BookPlay
 from _epics import epics_root
+import _epics
 from _workspace import Workspace
 
 STORY = "STORY-1"
@@ -33,7 +33,7 @@ EPIC = "EPIC-1"
 
 def spec_dir() -> Path:
     """The story's spec folder under this test's artifacts dir."""
-    return core_config.resolve_artifacts_dir() / "specs" / STORY
+    return _epics.spec_dir(STORY)
 
 STORY_REL = f"{EPIC}/stories/{STORY}"
 BLOCK_NOTE = "the slug contract is ambiguous"

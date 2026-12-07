@@ -10,8 +10,10 @@ def epics_root() -> Path:
     return Path(os.environ["STABLEMATE_ARTIFACTS_DIR"]).resolve() / "epics"
 
 
-def spec_dir(story: str) -> Path:
-    return Path(os.environ["STABLEMATE_ARTIFACTS_DIR"]).resolve() / "specs" / story
+def spec_dir(story: str, epic: str = "EPIC-1") -> Path:
+    from ostler import path
+
+    return path.spec_dir_among(epics_root(), story) or path.spec_dir_under(story_dir(epic, story))
 
 
 def epic_dir(ref: str) -> Path:

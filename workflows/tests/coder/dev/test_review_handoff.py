@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 import pytest
 
-from workhorse._vendor.stablemate_core import config as core_config
+import _epics
+
 from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.engine import RunEnv
 
@@ -44,7 +45,7 @@ def make_dev(
 
 
 def spec_review(docs: Path) -> Path:
-    return core_config.ensure_artifacts_repo() / "specs" / STORY / "review.json"
+    return _epics.spec_dir(STORY) / "review.json"
 
 
 def test_the_story_is_read_by_the_review_flow_and_its_confirmed_findings_are_filed(

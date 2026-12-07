@@ -112,7 +112,7 @@ def test_sync_story_fixtures_commits_the_fixtures_the_plan_uses(tmp_path: Path) 
     assert sync_story_fixtures(LOGGER, eid, repo_dir=str(tmp_path)).changed
     found = Ostler(tmp_path).graph.story_by_slug("01-foo")
     assert found is not None and found[1].fixtures == ["identity"]
-    status = subprocess.run([*git, "status", "--porcelain", "epics"], check=True,
+    status = subprocess.run([*git, "status", "--porcelain", "epics", ":(exclude,glob)epics/**/spec/**"], check=True,
                             capture_output=True, text=True).stdout
     assert status == ""
     log = subprocess.run([*git, "log", "-1", "--format=%B"], check=True,

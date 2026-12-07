@@ -12,7 +12,6 @@ from unittest.mock import patch
 
 import pytest
 from workhorse import inbox
-from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.artifacts import ArtifactWriter
 from workhorse.cli.inbox import INBOX_FILE
 from workhorse.pyflow import WorkflowFailed
@@ -34,6 +33,7 @@ from workhorse_workflows.coder.qa.nodes.qa import QA_SCRATCH_DIRNAME
 from workhorse_workflows.kit.qa import evidence as qa_evidence_mod
 from workhorse_workflows.kit.qa import runner as qa_runner_mod
 from _epics import epics_root
+import _epics
 
 if TYPE_CHECKING:
     from coder.qa.conftest import BooksLeft
@@ -44,7 +44,7 @@ EPIC = "EPIC-1"
 
 def spec_dir() -> Path:
     """The story's spec folder under this test's artifacts dir."""
-    return core_config.resolve_artifacts_dir() / "specs" / STORY
+    return _epics.spec_dir(STORY)
 
 STORY_REL = f"{EPIC}/stories/{STORY}"
 CONTEXT_REL = f"{STORY_REL}/context.md"
