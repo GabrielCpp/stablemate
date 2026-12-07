@@ -205,22 +205,27 @@ def unresolved_calls(app_root: str, ignored: Callable[[str], bool] = lambda path
     return out
 
 
-def unnamed_flags(service: Service[Any], app_root: str) -> list[FlagUse]:
-    """The flag evaluations whose key the book's dependencies do not name."""
+def outside_the_book(service: Service[Any]) -> Callable[[str], bool]:
+    """Whether a tracked path is no file of the book's app: under none of its roots, or matched by an ignore pattern."""
     from ostler.book.sources import ignored
 
-    patterns = service.app.ignore if service.app is not None else ()
+    if service.app is None:
+        return lambda path: False
+    patterns = service.app.ignore
+    folders = tuple(f for f in (root.strip("/").removeprefix("./") for root in service.app.roots) if f not in ("", "."))
+    return lambda path: ignored(path, patterns) or bool(folders) and not any(path == f or path.startswith(f + "/") for f in folders)
+
+
+def unnamed_flags(service: Service[Any], app_root: str) -> list[FlagUse]:
+    """The flag evaluations whose key the book's dependencies do not name."""
     readers = getattr(service.app, "flag_readers", ())
     keys = {d.key for d in service.dependencies if isinstance(d, Flag)}
-    return [use for use in flag_uses(app_root, lambda path: ignored(path, patterns), readers) if use.key not in keys]
+    return [use for use in flag_uses(app_root, outside_the_book(service), readers) if use.key not in keys]
 
 
 def unresolved_flag_calls(service: Service[Any], app_root: str) -> list[str]:
     """The SDK calls of the book's app whose key comes from a variable, while the book names no reader."""
-    from ostler.book.sources import ignored
-
-    patterns = service.app.ignore if service.app is not None else ()
-    return unresolved_calls(app_root, lambda path: ignored(path, patterns), getattr(service.app, "flag_readers", ()))
+    return unresolved_calls(app_root, outside_the_book(service), getattr(service.app, "flag_readers", ()))
 
 
 def lines(uses: list[FlagUse]) -> list[str]:

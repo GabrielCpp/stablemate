@@ -55,9 +55,16 @@ def test_each_evaluation_is_found_with_its_place_part_setting_and_values(tmp_pat
 
 
 def test_only_the_keys_the_book_does_not_name_are_missing(tmp_path: Path) -> None:
-    service = SimpleNamespace(app=SimpleNamespace(ignore=("*_test.go",)),
+    service = SimpleNamespace(app=SimpleNamespace(ignore=("*_test.go",), roots=("api", "web")),
                               dependencies=(Flag("show-detail", ("on", "off")), Flag("dense-rows", ("on", "off"))))
     assert [use.key for use in unnamed_flags(cast(Any, service), app(tmp_path))] == ["new-banner"]
+
+
+
+def test_a_flag_read_outside_the_books_roots_is_not_the_books(tmp_path: Path) -> None:
+    service = SimpleNamespace(app=SimpleNamespace(ignore=("*_test.go",), roots=("web",)),
+                              dependencies=(Flag("dense-rows", ("on", "off")),))
+    assert [use.key for use in unnamed_flags(cast(Any, service), app(tmp_path))] == []
 
 
 WRAPPER = '''package feature
