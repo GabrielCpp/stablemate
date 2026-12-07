@@ -21,6 +21,7 @@ MECHANICS = {
     "fix-merge",
     "judge",
     "resolve-operator",
+    "resolve-replay",
     "review-close",
     "review-obligations",
     "review-read",

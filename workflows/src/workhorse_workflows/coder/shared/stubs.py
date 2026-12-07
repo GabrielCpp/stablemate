@@ -8,6 +8,7 @@ from workhorse_workflows.coder.shared.schemas.genesis import (
     TargetClassification,
 )
 from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, LaunchSet
+from workhorse_workflows.coder.shared.schemas.settle import LockResult
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 
 _SLUG = "dry-run-story"
@@ -52,4 +53,10 @@ def launch_set(*_args: object, **_kwargs: object) -> LaunchSet:
     return LaunchSet(mode="epic", entries=[LaunchEntry(slug=_SLUG, id=_SLUG, epic=_EPIC)])
 
 
-__all__ = ["built", "classified", "installed", "launch_set", "story_paths", "valid"]
+def lock_held(*_args: object, **_kwargs: object) -> LockResult:
+    """`take_lock` — the lock is free and this run holds it."""
+    return LockResult(held=True)
+
+
+__all__ = ["built", "classified", "installed", "launch_set", "lock_held", "story_paths", "valid"]
+

@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from workhorse.pyflow import WorkflowFailed
+from workhorse.records import parse_checkpoint
 from workhorse_workflows.coder.shared import stacking
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.branches import (
@@ -26,6 +27,14 @@ def _refuse_live(branch: str, runs: set[str]) -> None:
                 f"run {folder.name} is still working on {branch}. "
                 "Watch it with `workhorse-coder control status`, or stop it with `workhorse-coder control stop --wait`, then launch again."
             )
+
+
+def _stage_of(run: Path) -> str:
+    try:
+        found = parse_checkpoint((run / stacking.CHECKPOINT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "its start"
+    return getattr(found, "state", "") or getattr(found, "current_id", "") or "its start"
 
 
 @blueprint.node
@@ -51,19 +60,22 @@ def check_launch(
         branch,
         {record.run for record in records if record.run} | ({run_dir} if run_dir else set()),
     )
+    continuing = sorted({record.run for record in records if record.run and record.run != run_dir})
+    for earlier in continuing:
+        logger.info("continuing run %s at %s", Path(earlier).name, _stage_of(Path(earlier)))
     requested = base_branch.strip()
     held = next((record.parent for record in records if record.parent), "")
     if records:
         if held and requested and requested != held:
             raise WorkflowFailed(f"{branch} is stacked on {held}. Drop --base-branch or pass {held}.")
-        return LaunchChecked(parent=held or requested)
+        return LaunchChecked(parent=held or requested, branch=branch, continuing=continuing)
     if requested:
         code = [folder for folder in repo_folders(repo_dir, workspace) if not is_artifacts_repo(folder)]
         if not any(stacking.open_pr_of(folder, requested) is not None for folder in code):
             raise WorkflowFailed(
                 f"cannot stack on '{requested}': it has no open pull request in any repository of the workspace"
             )
-    return LaunchChecked(parent=requested)
+    return LaunchChecked(parent=requested, branch=branch)
 
 
 __all__ = ["check_launch"]

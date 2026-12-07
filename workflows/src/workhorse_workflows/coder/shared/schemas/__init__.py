@@ -66,6 +66,16 @@ from workhorse_workflows.coder.shared.schemas.qa import (
     ScreenshotFlush,
     StackStatus,
 )
+from workhorse_workflows.coder.shared.schemas.settle import (
+    Asked,
+    CiSettled,
+    CiTarget,
+    Conflict,
+    LockResult,
+    SettleLoop,
+    SettleReport,
+    SweepResult,
+)
 from workhorse_workflows.coder.shared.schemas.queue import (
     LaunchEntry,
     LaunchSet,
@@ -96,6 +106,14 @@ from workhorse_workflows.coder.shared.schemas.review import (
 from workhorse_workflows.coder.shared.schemas.story import SpecsStamped, StoryPaths, WorkspaceDirs
 
 __all__ = [
+    "Asked",
+    "CiSettled",
+    "CiTarget",
+    "Conflict",
+    "LockResult",
+    "SettleLoop",
+    "SettleReport",
+    "SweepResult",
     "AgentsYml",
     "BacklogDrain",
     "BranchOutcome",

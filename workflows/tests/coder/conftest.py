@@ -228,3 +228,15 @@ def _no_ambient_farrier(request: pytest.FixtureRequest, monkeypatch: pytest.Monk
     if request.path.name != "test_story_worktrees.py":
         monkeypatch.setattr(branches, "_install_checkout", lambda logger, tree: None)
 
+
+
+@pytest.fixture
+def stack(workspace: Workspace, tmp_path: Path, git: Callable[..., subprocess.CompletedProcess]) -> Workspace:
+    for repo in (workspace.api, workspace.web):
+        bare = tmp_path / f"{repo.name}.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+        git(repo, "remote", "add", "origin", str(bare))
+        git(repo, "push", "-q", "origin", "main")
+    return workspace
+
+

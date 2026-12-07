@@ -1,15 +1,13 @@
 """The planned epic the story branch tests open."""
 from __future__ import annotations
 
-import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from _epics import epics_root
-from _stacked import Git, Hub
-from _workspace import Workspace
+from _stacked import Hub
 
 from workhorse_workflows.coder.shared import stacking
 
@@ -46,15 +44,3 @@ def hub(monkeypatch: pytest.MonkeyPatch) -> Hub:
     )
     monkeypatch.setattr(stacking, "find_open_pr", lambda gh, branch: found.prs.get((gh.name, branch)))
     return found
-
-
-@pytest.fixture
-def stack(workspace: Workspace, tmp_path: Path, git: Git) -> Workspace:
-    for repo in (workspace.api, workspace.web):
-        bare = tmp_path / f"{repo.name}.git"
-        subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
-        git(repo, "remote", "add", "origin", str(bare))
-        git(repo, "push", "-q", "origin", "main")
-    return workspace
-
-

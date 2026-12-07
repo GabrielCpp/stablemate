@@ -12,6 +12,7 @@ from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.main import Coder
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.review import Review, ReviewClosing, ReviewCompare
+from workhorse_workflows.coder.settle import Settle
 from workhorse_workflows.coder.shared.blueprint import blueprint
 
 workflow = (
@@ -25,6 +26,7 @@ workflow = (
         book_qa=BookQa,
         fix=Fix,
         fix_ci=FixCi,
+        settle=Settle,
         review=Review,
         review_closing=ReviewClosing,
         review_compare=ReviewCompare,

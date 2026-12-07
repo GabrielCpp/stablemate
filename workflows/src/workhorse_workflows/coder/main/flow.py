@@ -11,17 +11,14 @@ from workhorse_workflows.coder.shared import causes, paths, roles, work
 from workhorse_workflows.coder.docs import Docs
 from workhorse_workflows.coder.fix import Fix
 from workhorse_workflows.coder.fix_ci import FixCi
+from workhorse_workflows.coder.settle import Settle
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.book_qa import BookQa
 from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services, read_book_record
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.qa.nodes import release_copy
 from workhorse_workflows.kit.qa.runner import copy_lease
-from workhorse_workflows.coder.shared.branches import (
-    held_question,
-    open_story,
-    run_branch,
-)
+from workhorse_workflows.coder.shared.branches import held_question, open_story, run_branch
 from workhorse_workflows.coder.shared.launch import check_launch
 from workhorse_workflows.coder.shared.merges import check_dependencies
 from workhorse_workflows.coder.shared.squashing import record_tips, squash_story
@@ -36,6 +33,7 @@ from workhorse_workflows.coder.shared.story_commit import check_repos_clean, com
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.docs import DocsResult
 from workhorse_workflows.coder.shared.schemas.qa import QaFlowResult
+from workhorse_workflows.coder.shared.schemas.settle import SettleReport
 from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, ReplanResult, StoryCheckout
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths, WorkspaceDirs
 
@@ -86,8 +84,8 @@ class Coder(Workflow):
         }
 
 
-    def start(self) -> Continue:
-        """File every story the launch names, in order."""
+    def start(self) -> Continue | Await:
+        """Settle the workspace, then file every story the launch names, in order."""
         checked = self.call(
             check_launch,
             mode=self.mode,
@@ -98,6 +96,10 @@ class Coder(Workflow):
             run_dir=str(self.run_dir),
             repo_dir=self.repo_dir or "",
         )
+        settled = self.handoff(Settle, launch=True, own_runs=checked.continuing, turn_minutes=self.turn_minutes)
+        held = self._held_line(settled, [checked.branch, checked.parent])
+        if held:
+            return Await(self.run_dir / "settle-held.md", held, self.start).because("settle holds the branch")
         self.call(begin_run, str(self.run_dir))
         launch = self.call(resolve_launch, self.epic, self.story, mode=self.mode)
         filed = work.file(
@@ -109,6 +111,15 @@ class Coder(Workflow):
         self._check_dependencies(launch.entries, checked.parent)
         self.logger.info("the run works on one branch")
         return Continue(launch, self.route)
+
+    @staticmethod
+    def _held_line(report: SettleReport, branches: list[str]) -> str:
+        """The settle line of the run's own branch or its parent when it waits or asks, else nothing."""
+        for branch in branches:
+            line = report.lines.get(branch, "")
+            if line.startswith(("waiting", "asked")):
+                return f"{branch} {line}"
+        return ""
 
     def _check_dependencies(self, entries: list[LaunchEntry], base: str) -> None:
         """Refuse a story whose dependency is in neither trunk, the base branch nor earlier in the run, before any branch is cut."""

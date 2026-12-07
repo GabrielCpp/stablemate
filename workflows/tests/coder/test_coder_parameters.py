@@ -32,7 +32,7 @@ def test_every_handoff_passes_turn_minutes() -> None:
         and node.func.attr == "handoff"
     ]
 
-    assert len(handoffs) == 7, len(handoffs)
+    assert len(handoffs) == 8, len(handoffs)
     for call in handoffs:
         assert "turn_minutes" in {k.arg for k in call.keywords}, ast.unparse(call)
 

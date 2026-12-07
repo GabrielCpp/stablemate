@@ -44,6 +44,8 @@ class LaunchChecked(CoderResult):
     """`check_launch` — the parent branch the run is stacked on, from the flag or the record of an earlier cut."""
 
     parent: str = ""
+    branch: str = ""
+    continuing: list[str] = []
 
 
 class StoryTips(CoderResult):
