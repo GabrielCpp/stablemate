@@ -56,15 +56,8 @@ def _open_entries(facade: Ostler, epic: str) -> list[dict]:
         raise WorkflowFailed(f"epic {epic!r} cannot be launched: {exc}") from exc
 
 
-@blueprint.node(stub=stubs.launch_set)
-def resolve_launch(
-    logger: logging.Logger,
-    epic: str = ALL_EPICS,
-    story: str = "",
-    repo_dir: str = "",
-    mode: str = "",
-) -> LaunchSet:
-    """Every story this launch works, in order, or a launch error before any turn runs."""
+def refuse_contradiction(epic: str, story: str, mode: str) -> None:
+    """Refuse a launch whose story, epic and mode name incompatible grains."""
     raw_epic = epic.strip()
     grain = raw_epic or ALL_EPICS
     if story and grain != ALL_EPICS:
@@ -86,6 +79,20 @@ def resolve_launch(
             raise WorkflowFailed(
                 "mode='all' cannot be combined with a specific epic or story"
             )
+
+
+@blueprint.node(stub=stubs.launch_set)
+def resolve_launch(
+    logger: logging.Logger,
+    epic: str = ALL_EPICS,
+    story: str = "",
+    repo_dir: str = "",
+    mode: str = "",
+) -> LaunchSet:
+    """Every story this launch works, in order, or a launch error before any turn runs."""
+    raw_epic = epic.strip()
+    grain = raw_epic or ALL_EPICS
+    refuse_contradiction(epic, story, mode)
     root = find_docs_root(repo_dir)
     facade = ostler_for(repo_dir)
     if story:
@@ -127,5 +134,6 @@ def resolve_launch(
 __all__ = [
     "ALL_EPICS",
     "begin_run",
+    "refuse_contradiction",
     "resolve_launch",
 ]

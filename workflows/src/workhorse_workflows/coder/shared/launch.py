@@ -15,6 +15,7 @@ from workhorse_workflows.coder.shared.branches import (
     run_branch,
 )
 from workhorse_workflows.coder.shared.delivery import read_record
+from workhorse_workflows.coder.shared.queue import refuse_contradiction
 from workhorse_workflows.coder.shared.schemas.queue import LaunchChecked
 from workhorse_workflows.kit.worktrees import has_branch
 
@@ -50,6 +51,7 @@ def check_launch(
     workspace: str = "",
 ) -> LaunchChecked:
     """Refuse a launch whose base branch or live run contradicts the repositories, before the run touches anything."""
+    refuse_contradiction(epic, story, mode)
     try:
         branch = run_branch(repo_dir, mode, epic, story, run_id)
     except (WorkflowFailed, ValueError):
