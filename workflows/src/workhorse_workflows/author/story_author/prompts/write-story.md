@@ -5,8 +5,8 @@ agent: agent
 # Write the story: `{{ workhorse_var('story_slug') }}`
 
 Change only the planning artifacts named by this task. Leave them uncommitted: do not install
-dependencies, run repository-wide checks, stage, commit, push, or alter branches/remotes; Author
-validates and delivers after all authoring turns finish.
+dependencies, run repository-wide checks, stage, commit, push, or alter branches/remotes; Author commits
+the work item once its turns finish.
 
 You write a **focused story**: enough for the coder to know the goal, what behavior to build, which
 invariants QA must preserve, and where prior implementation mechanics can be studied. Four sections

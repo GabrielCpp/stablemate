@@ -610,7 +610,7 @@ def test_epic_mode_authors_the_approved_milestone_and_commits_it(
     assert "status: authored" in (milestone_folder(backlogged) / "milestone.md").read_text(encoding="utf-8")
 
     assert _subject(artifacts) == "author: milestone account-access"
-    assert _commit_count(artifacts) == commits_before + 1
+    assert _commit_count(artifacts) == commits_before + 2
     assert _commit_count(backlogged) == repo_commits_before
     assert _current_branch(backlogged) == branch_before
     assert result.committed is True, result

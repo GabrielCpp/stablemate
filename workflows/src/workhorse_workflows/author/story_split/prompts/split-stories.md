@@ -5,8 +5,8 @@ agent: agent
 # Split epic `{{ workhorse_var('epic') }}` into stories
 
 Change only the planning artifacts named by this task. Leave them uncommitted: do not install
-dependencies, run repository-wide checks, stage, commit, push, or alter branches/remotes; Author
-validates and delivers after all authoring turns finish.
+dependencies, run repository-wide checks, stage, commit, push, or alter branches/remotes; Author commits
+the work item once its turns finish.
 
 You are the **story-split** stage. Decide the epic's stories and record them into the epic's
 `## Stories` section via `ostler create story` — slugs, titles, blockers, and the seeds each

@@ -19,6 +19,7 @@ from workhorse_workflows.author.main.nodes import (
 from workhorse_workflows.author.shared import paths
 from workhorse_workflows.author.shared.answer import answer_below
 from workhorse_workflows.author.shared.nodes import (
+    commit_author,
     load_config,
     promote_record,
     seed_story,
@@ -83,6 +84,13 @@ class Author(Workflow):
         """Split the milestone into epics unless it already has a valid ordered split."""
         if not self.call(check_epic_split).ok:
             result = self.handoff(EpicSplit, note=note)
+            self.call(
+                commit_author,
+                "story",
+                Path(self.ctx.milestone_path).parent.name,
+                "epic split (blocked)" if result.status == "blocked" else "epic split",
+                self.ctx.milestone_path,
+            )
             if result.status == "blocked":
                 return Await(
                     self._context_path(),
@@ -114,13 +122,24 @@ class Author(Workflow):
         return self.pipeline(STAGES[stage], to=self.author_row, n=1, stage=stage) or after
 
     def author_row(self, items: list[WorkItem], stage: int) -> Continue:
-        """Author one row through its stage's sub-flow, and keep a row nobody can fix blocked on the work list."""
+        """Author one row through its stage's sub-flow, commit what it wrote, and keep a row nobody can fix blocked on the work list."""
         item = items[0]
         kind = STAGES[stage]
         result = self._author(kind, item)
-        if result.status == "blocked":
+        blocked = result.status == "blocked"
+        if blocked:
             self.logger.warning("%s '%s' remains blocked", kind, item.id)
             self.work_list.mark(item.id, "blocked", kind=kind, note=result.notes)
+        epic = item.payload["epic"]
+        subject = item.payload.get("story") or kind
+        self.call(
+            commit_author,
+            "story",
+            epic,
+            f"{subject} (blocked)" if blocked else subject,
+            self.ctx.milestone_path,
+            epic_dir=str(Path(self.ctx.repo_root) / paths.epic_dir(self.ctx.repo_root, epic)),
+        )
         return Continue(result, self.drain, stage=stage).because("row authored or blocked")
 
     def _author(self, kind: str, item: WorkItem) -> Any:

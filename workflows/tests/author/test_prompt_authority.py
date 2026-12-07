@@ -79,24 +79,24 @@ def test_reworker_makes_in_scope_choices_instead_of_blocking(prompt: Path) -> No
 
 
 @pytest.mark.parametrize(
-    "prompt",
+    ("prompt", "delivery"),
     [
-        AUTHOR / "epic_author/prompts/write-epic.md",
-        AUTHOR / "story_split/prompts/split-stories.md",
-        STORY_PROMPTS / "write-story.md",
-        STORY_PROMPTS / "design-mockup.md",
-        STORY_PROMPTS / "rework-story.md",
-        AUTHOR / "finalize/prompts/resolve-integrity.md",
-        AUTHOR / "epic_split/prompts/split-epics.md",
-        AUTHOR / "epic_split/prompts/rework-epic-split.md",
+        (AUTHOR / "epic_author/prompts/write-epic.md", "Author commits the work item once its turns finish"),
+        (AUTHOR / "story_split/prompts/split-stories.md", "Author commits the work item once its turns finish"),
+        (STORY_PROMPTS / "write-story.md", "Author commits the work item once its turns finish"),
+        (STORY_PROMPTS / "design-mockup.md", "Author commits the work item once its turns finish"),
+        (STORY_PROMPTS / "rework-story.md", "Author commits the work item once its turns finish"),
+        (AUTHOR / "finalize/prompts/resolve-integrity.md", "Author validates and delivers after all authoring"),
+        (AUTHOR / "epic_split/prompts/split-epics.md", "Author commits the split once its turns finish"),
+        (AUTHOR / "epic_split/prompts/rework-epic-split.md", "Author commits the split once its turns finish"),
     ],
 )
-def test_mutating_turns_leave_validation_and_delivery_to_author(prompt: Path) -> None:
+def test_mutating_turns_leave_validation_and_delivery_to_author(prompt: Path, delivery: str) -> None:
     text = _prose(prompt)
 
     assert "do not install dependencies, run repository-wide checks" in text
     assert "stage, commit, push, or alter branches/remotes" in text
-    assert "Author validates and delivers after all authoring" in text
+    assert delivery in text
 
 
 def test_epic_split_review_does_not_inherit_unrelated_planning_debt() -> None:

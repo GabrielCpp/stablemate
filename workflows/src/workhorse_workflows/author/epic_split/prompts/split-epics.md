@@ -6,7 +6,7 @@ agent: agent
 
 Change only the milestone and epic skeletons named by this task. Leave them uncommitted: do not
 install dependencies, run repository-wide checks, stage, commit, push, or alter branches/remotes;
-Author validates and delivers after all authoring stages finish.
+Author commits the split once its turns finish.
 
 Read `{{ milestone }}`, the grill records in the `grills/` folder beside it, the mockups in its
 `mockups/` folder, and every design note it links. Set the milestone's epics, in coding order, with

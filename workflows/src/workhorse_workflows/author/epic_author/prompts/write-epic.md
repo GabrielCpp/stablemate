@@ -5,8 +5,8 @@ agent: agent
 # Write the epic: `{{ workhorse_var('epic') }}`
 
 Change only the planning artifacts named by this task. Leave them uncommitted: do not install
-dependencies, run repository-wide checks, stage, commit, push, or alter branches/remotes; Author
-validates and delivers after all authoring turns finish.
+dependencies, run repository-wide checks, stage, commit, push, or alter branches/remotes; Author commits
+the work item once its turns finish.
 
 Research this epic's share of the milestone, author its narrative, and record durable seeds in its
 canonical `## Seeds` section. Do not write stories yet.

@@ -19,8 +19,10 @@ digraph author {
       f0__author_row__0 [label="handoff → story-author", shape=box, fillcolor=plum];
       f0__author_row__1 [label="handoff → epic-author", shape=box, fillcolor=plum];
       f0__author_row__2 [label="handoff → story-split", shape=box, fillcolor=plum];
+      f0__author_row__3 [label="commit_author\nCommit the epic/story docs this run wrote, in the one repo it wrote them in, and the epic folder *epic_dir* in the repo that holds it.", shape=box, fillcolor=white];
       f0__author_row__0 -> f0__author_row__1 [style=invis];
       f0__author_row__1 -> f0__author_row__2 [style=invis];
+      f0__author_row__2 -> f0__author_row__3 [style=invis];
     }
     subgraph cluster_f0__complete {
       label="complete"; fontsize=12;
@@ -43,8 +45,10 @@ digraph author {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__split_epics__0 [label="handoff → epic-split", shape=box, fillcolor=plum];
-      f0__split_epics__1 [label="check_epic_split\nWhether the approved milestone already has a valid ordered epic split.", shape=box, fillcolor=white];
+      f0__split_epics__1 [label="commit_author\nCommit the epic/story docs this run wrote, in the one repo it wrote them in, and the epic folder *epic_dir* in the repo that holds it.", shape=box, fillcolor=white];
+      f0__split_epics__2 [label="check_epic_split\nWhether the approved milestone already has a valid ordered epic split.", shape=box, fillcolor=white];
       f0__split_epics__0 -> f0__split_epics__1 [style=invis];
+      f0__split_epics__1 -> f0__split_epics__2 [style=invis];
     }
     subgraph cluster_f0__start {
       label="start"; fontsize=12;
@@ -66,7 +70,7 @@ digraph author {
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
     f0__answered_split -> f0__split_epics__0 [label="the operator answered", tooltip="note", lhead=cluster_f0__split_epics];
-    f0__author_row__2 -> f0__drain [label="row authored or blocked", tooltip="stage", ltail=cluster_f0__author_row];
+    f0__author_row__3 -> f0__drain [label="row authored or blocked", tooltip="stage", ltail=cluster_f0__author_row];
     f0__complete__1 -> f0____end [label="every row done", color=darkgoldenrod, ltail=cluster_f0__complete];
     f0__complete__1 -> f0__complete__0 [label="the milestone body changed", tooltip="baseline", style=dashed, color=darkorange];
     f0__complete__1 -> f0__requeue [label="rows left unfinished", tooltip="ids, question", style=dashed, color=darkorange, ltail=cluster_f0__complete];
@@ -76,8 +80,8 @@ digraph author {
     f0__drain -> f0__author_row__0 [label="drain target", tooltip="items, stage", lhead=cluster_f0__author_row];
     f0__fill__0 -> f0__drain [label="rows queued", tooltip="stage", ltail=cluster_f0__fill];
     f0__requeue -> f0__split_epics__0 [label="rows requeued with the answer", lhead=cluster_f0__split_epics];
-    f0__split_epics__1 -> f0__fill__0 [label="the milestone has an ordered split", ltail=cluster_f0__split_epics, lhead=cluster_f0__fill];
-    f0__split_epics__1 -> f0__answered_split [label="the split stayed blocked", tooltip="question", style=dashed, color=darkorange, ltail=cluster_f0__split_epics];
+    f0__split_epics__2 -> f0__fill__0 [label="the milestone has an ordered split", ltail=cluster_f0__split_epics, lhead=cluster_f0__fill];
+    f0__split_epics__2 -> f0__answered_split [label="the split stayed blocked", tooltip="question", style=dashed, color=darkorange, ltail=cluster_f0__split_epics];
     f0__start__5 -> f0__split_epics__0 [label="milestone digested", ltail=cluster_f0__start, lhead=cluster_f0__split_epics];
     f0__start__5 -> f0____end [label="register story written", color=darkgoldenrod, ltail=cluster_f0__start];
   }
@@ -122,7 +126,7 @@ digraph author {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f1__finish__0 [label="verify_integrity\n`ostler doctor` over the whole graph, as a blocking gate.", shape=box, fillcolor=white];
-      f1__finish__1 [label="commit_author\nCommit the epic/story docs this run wrote, in the one repo it wrote them in.", shape=box, fillcolor=white];
+      f1__finish__1 [label="commit_author\nCommit the epic/story docs this run wrote, in the one repo it wrote them in, and the epic folder *epic_dir* in the repo that holds it.", shape=box, fillcolor=white];
       f1__finish__2 [label="promote_record\nClose the record a story was authored from as promoted, naming the story and its epic.", shape=box, fillcolor=white];
       f1__finish__0 -> f1__finish__1 [style=invis];
       f1__finish__1 -> f1__finish__2 [style=invis];
@@ -347,7 +351,7 @@ digraph author {
       f7__close__0 [label="validate_artifacts\nCan the coder engine actually walk what this run produced?", shape=box, fillcolor=white];
       f7__close__1 [label="validate_milestone_epics\nProve the milestone lists its epics by id, and that it, they and their stories meet the authoring contract.", shape=box, fillcolor=white];
       f7__close__2 [label="mark_milestone_authored\nAdvance one validated milestone from approved to authored, idempotently.", shape=box, fillcolor=white];
-      f7__close__3 [label="commit_author\nCommit the epic/story docs this run wrote, in the one repo it wrote them in.", shape=box, fillcolor=white];
+      f7__close__3 [label="commit_author\nCommit the epic/story docs this run wrote, in the one repo it wrote them in, and the epic folder *epic_dir* in the repo that holds it.", shape=box, fillcolor=white];
       f7__close__0 -> f7__close__1 [style=invis];
       f7__close__1 -> f7__close__2 [style=invis];
       f7__close__2 -> f7__close__3 [style=invis];
