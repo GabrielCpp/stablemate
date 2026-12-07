@@ -49,7 +49,7 @@ Re-run the failing commands and leave them green. Commit on the epic branch with
 
 **Done when** every failing command exits 0 locally on the last commit.
 
-## 5. Merge the base
+## 5. Rebase onto the base
 
 Skip this step when no base branch was given.
 
@@ -58,12 +58,17 @@ Skip this step when no base branch was given.
    fails and `git cherry origin/<base> origin/<branch>` prints only `-` lines, the remote
    branch is a duplicate of work already in the base. Stop and report it. Replacing it
    takes a force push, which the person decides.
-3. `timeout 120 git merge --no-edit origin/<base>`. Do not rebase.
-4. Resolve each conflict by keeping the intent of both sides. Regenerate generated files
-   with the repository's codegen command instead of merging them by hand. A conflict that
-   needs a product decision aborts the merge with `git merge --abort`. Report it.
-5. Run the touched layers' gates again, each under a timeout. Commit the merge as
-   `chore(<package>): merge <base> into <branch>`.
+3. `timeout 120 git rebase origin/<base>`. Never `git merge`, because a merge commit is
+   refused everywhere.
+4. Resolve each conflict by keeping the intent of both sides. In a rebase, `ours` is the
+   base and `theirs` is the commit being replayed. Regenerate generated files with the
+   repository's codegen command instead of merging them by hand. `git rebase --continue`
+   after each resolved commit. A conflict that needs a product decision aborts the rebase
+   with `git rebase --abort`. Report it.
+5. Run the touched layers' gates again, each under a timeout. Amend a fix into the commit
+   it belongs to, or add a `chore(<package>)` commit when it belongs to none.
 
-**Done when** the branch holds the base, the gates exit 0 and the tree is clean. Report
-each cause you fixed, each one outside the code, and the commits left to push.
+**Done when** the branch sits on the base, the gates exit 0 and the tree is clean. Report
+each cause you fixed, each one outside the code, and the commits left to push. The rebase
+rewrote the pushed branch, so the person pushes with
+`git push --force-with-lease=<branch>:<remote tip you fetched>`.
