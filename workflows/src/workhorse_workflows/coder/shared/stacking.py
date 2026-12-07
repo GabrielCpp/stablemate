@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from workhorse._vendor.stablemate_core import worktree
+from workhorse._vendor.stablemate_core.proc import pid_alive
 from workhorse.pyflow import WorkflowFailed
 from workhorse.records import parse_run_record
 from workhorse_workflows.coder.shared.delivery import (
@@ -288,7 +289,7 @@ def follow_parent(logger: logging.Logger, folder: Path, branch: str, parent_pr: 
 
 
 def live(run_dir: Path) -> bool:
-    """Whether another process is working the run in *run_dir*: it stepped within two minutes and has not ended."""
+    """Whether another process is working the run in *run_dir*: its process runs and it stepped within two minutes."""
     try:
         age = time.time() - (run_dir / CHECKPOINT).stat().st_mtime
     except OSError:
@@ -299,7 +300,9 @@ def live(run_dir: Path) -> bool:
         record = parse_run_record((run_dir / RUN_RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return True
-    return record.terminal is None and record.pid != os.getpid()
+    if record.terminal is not None or record.pid == os.getpid():
+        return False
+    return record.pid is None or pid_alive(record.pid)
 
 
 __all__ = [
