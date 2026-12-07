@@ -10,6 +10,9 @@ from workhorse_workflows.kit.worktrees import main_folder
 PARENT = "coder-parent"
 FORK = "coder-fork"
 RUN = "coder-run"
+SETTLE = "coder-settle"
+CI = "coder-ci"
+REPLAYED_PREFIX = "replayed"
 
 
 @dataclass(frozen=True)
@@ -68,8 +71,44 @@ def read_record(repo: Path, branch: str) -> Record | None:
 def clear_record(repo: Path, branch: str) -> None:
     """Drop the record of *branch*; deleting the branch drops it too."""
     main = main_folder(repo)
-    for name in (PARENT, FORK, RUN):
+    for name in (PARENT, FORK, RUN, SETTLE, CI):
         worktree.git(main, "config", "--unset", _key(branch, name))
 
 
-__all__ = ["Record", "clear_record", "read_record", "record_cut", "update_record"]
+def recorded_branches(repo: Path) -> list[str]:
+    """The branches *repo*'s repository holds a record of."""
+    done = worktree.git(main_folder(repo), "config", "--get-regexp", rf"^branch\..*\.{RUN}$")
+    if done is None or done.returncode != 0:
+        return []
+    prefix, suffix = "branch.", f".{RUN}"
+    return sorted(line.split(" ", 1)[0][len(prefix) : -len(suffix)] for line in done.stdout.splitlines() if line)
+
+
+def flag(repo: Path, branch: str, name: str) -> str:
+    """The value of the settle flag *name* on *branch*, empty when unset."""
+    return _get(main_folder(repo), branch, name) or ""
+
+
+def set_flag(repo: Path, branch: str, name: str, value: str) -> None:
+    """Set the settle flag *name* on *branch*; an empty value drops it."""
+    main = main_folder(repo)
+    if value:
+        _set(main, branch, name, value)
+    else:
+        worktree.git(main, "config", "--unset", _key(branch, name))
+
+
+__all__ = [
+    "CI",
+    "REPLAYED_PREFIX",
+    "RUN",
+    "SETTLE",
+    "Record",
+    "clear_record",
+    "flag",
+    "read_record",
+    "record_cut",
+    "recorded_branches",
+    "set_flag",
+    "update_record",
+]

@@ -47,6 +47,7 @@ _NAMES: dict[str, str] = {
     name: "workhorse_workflows.kit.github"
     for name in (
         "find_open_pr",
+        "find_pr",
         "github_client",
         "push_branch",
         "repo_full_name_from_url",
@@ -136,6 +137,7 @@ if TYPE_CHECKING:
     )
     from workhorse_workflows.kit.github import (  # noqa: F401
         find_open_pr,
+        find_pr,
         github_client,
         push_branch,
         repo_full_name_from_url,

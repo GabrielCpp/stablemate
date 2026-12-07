@@ -62,10 +62,23 @@ def find_open_pr(gh_repo, branch: str):
     return None
 
 
+def find_pr(gh_repo, branch: str):
+    """The newest pull request on ``gh_repo`` whose head is ``branch``, open, merged or closed, or None; a refused read raises ``GithubException``."""
+    owner = gh_repo.owner.login
+    found = list(gh_repo.get_pulls(state="all", head=f"{owner}:{branch}", sort="created", direction="desc"))
+    return found[0] if found else None
+
+
 def push_branch(
-    path: str | Path, token: str, branch: str, *, verify: bool = True, slug: str | None = None
+    path: str | Path,
+    token: str,
+    branch: str,
+    *,
+    verify: bool = True,
+    slug: str | None = None,
+    force_lease: str | None = None,
 ) -> bool:
-    """Push ``branch`` to a github.com repo over HTTPS with a transient token."""
+    """Push ``branch`` to a github.com repo over HTTPS with a transient token; ``force_lease`` is the remote tip a rewrite may replace."""
     if slug is None:
         url = git_kit.origin_url(path)
         slug = repo_full_name_from_url(url) if url else None
@@ -79,7 +92,10 @@ def push_branch(
     git.update_environment(**{credentials.GIT_TOKEN_VAR: token})
     cred = f"credential.helper={credentials.CREDENTIAL_HELPER}"
     try:
-        git(c=cred).push(push_url, f"{branch}:{branch}")
+        if force_lease:
+            git(c=cred).push(f"--force-with-lease={branch}:{force_lease}", push_url, f"{branch}:{branch}")
+        else:
+            git(c=cred).push(push_url, f"{branch}:{branch}")
     except GitError:
         return False
     if not verify:
