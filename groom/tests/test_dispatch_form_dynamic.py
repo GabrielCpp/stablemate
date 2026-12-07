@@ -238,7 +238,7 @@ def test_modal_fits_laptop_viewport_uses_dark_inputs_and_blocks_background_hotke
         cat.param("turn_minutes", "integer", default=180),
         cat.param("worktree", "boolean", default=True),
         cat.param("workspace"),
-        cat.param("cli", "select", choices=["claude", "codex"]),
+        cat.param("cli", "select", choices=["first", "second"]),
         cat.param("profile"),
         command="true",
     )
