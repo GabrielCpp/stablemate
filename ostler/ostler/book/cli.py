@@ -57,6 +57,7 @@ from ostler.book.listing import account, claims_by, read_by
 from ostler.book.matrix import matrix
 from ostler.book.model import Model
 from ostler.book.owners import Owners
+from ostler.book.signin import Signin
 from ostler.book.resets import Resets
 from ostler.book.calling import NEEDS, Calling
 from ostler.book.gating import Gating
@@ -561,9 +562,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             if journey.alone or model is None:
                 model, why = renewed(service, surface, resets, unused=True)
             resets.clean = False
-            record = getattr(surface, "record", None)
-            if callable(record):
-                record(journey.title())
+            Signin.recording(surface, journey.title(), Owners.pending)
             result = walk(journey, model, surface) if model is not None else blocked(journey, surface, why)
             finish = getattr(surface, "finish", None)
             if callable(finish):

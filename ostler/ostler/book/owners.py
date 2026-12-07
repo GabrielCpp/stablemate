@@ -22,6 +22,7 @@ from ostler.book.http import Endpoint, Object, Reply
 from ostler.book.journey import StepResult, difference
 from ostler.book.model import Model
 from ostler.book.outcome import Done, Outcome, Refusal
+from ostler.book.signin import Signin
 from ostler.book.state import Axes
 from ostler.book.status import Status, refused as turned_away
 from ostler.book.surface import Surface
@@ -178,7 +179,7 @@ class Owners:
         if not callable(getattr(surface, "sign_in", None)):
             return
         if cls.person is None:
-            cls.sign(surface, None)
+            Signin.sign(surface, None)
             return
         cls.standing, cls.holder = cls.person.actor, cls.person.owner
         cls.enter(surface, cls.person.owner, cls.person.actor)
@@ -213,20 +214,10 @@ class Owners:
         offer = getattr(owned, "account", None)
         if not callable(offer):
             raise BookError(f"{owner}'s surface offers no account for {actor}: give it `account(actor)`")
-        cls.sign(surface, offer(actor))
+        Signin.sign(surface, offer(actor))
         cls.signed = actor
 
-    @classmethod
-    def sign(cls, surface: Surface, account: Any) -> None:
-        getattr(surface, "sign_in")(account)
-        cls.reopen(surface)
-
-    @classmethod
-    def reopen(cls, surface: Surface) -> None:
-        """The page is opened again: it shows what the owner made."""
-        open_again = getattr(surface, "open", None)
-        if callable(open_again):
-            open_again()
+    reopen = Signin.reopen
 
     @classmethod
     def owner(cls, module: str) -> tuple[Service[Any], Surface]:
