@@ -32,6 +32,10 @@ its public entry point. They share runtime state and must agree about it:
   also names the product folder, refuses a repository that holds an unmoved book and
   names the folder and module of a service book: `services/<repo>/<name>` in the artifacts
   folder's namespace, `services/<name>` beside the code that keeps its book.
+- **the trunk** (`trunk.py`) — one rule for a repository's trunk, whatever its checkout
+  holds: `repo.base_branch` in `agents.yml`, else the branch `origin/HEAD` names, else the
+  default branch the remote reports (asked once and kept as `origin/HEAD`), else a local
+  `main`, else `master`. Coder cuts from it and targets it, and groom diffs against it.
 - **the book branch** (`book_branch.py`) — one way to open a book worktree on the
   artifacts repository for a code branch and to land it by rebase and fast-forward.
 
