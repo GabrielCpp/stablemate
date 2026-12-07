@@ -73,7 +73,7 @@ class Browser(ListReader):
         selector: str = '[data-testid="{id}"]',
         headless: bool = True,
         lang_query: str | None = "lang",
-        timeout: float = 10_000,
+        timeout: float = float(os.environ.get("OSTLER_BROWSER_TIMEOUT_MS", 10_000)),
         hang_guard: float = 600_000,
         locales: Mapping[str, str] | None = None,
         trust_any_certificate: bool = False,

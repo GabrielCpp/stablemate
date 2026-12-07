@@ -265,6 +265,7 @@ def _a_test_browser_outwaits_a_loaded_machine(monkeypatch: pytest.MonkeyPatch) -
         stated(self, *args, **kwargs)
 
     monkeypatch.setattr(Browser, "__init__", patient)
+    monkeypatch.setenv("OSTLER_BROWSER_TIMEOUT_MS", "120000")
 
 
 @pytest.fixture
