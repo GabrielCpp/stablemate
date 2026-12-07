@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from workhorse.pyflow import Continue, Done, Workflow, WorkflowFailed, dry_run
-from workhorse_workflows.author.pm.angles import ANGLES, Angle, stage_prompt
+from workhorse_workflows.author.pm.angles import ANGLES, Angle, angles_for, stage_prompt
 from workhorse_workflows.author.pm.nodes import record_pm_receipt
 from workhorse_workflows.author.pm.schemas import PMFinding, PMReceipt, PMResult, Verdict
 from workhorse_workflows.author.shared.nodes import load_config
@@ -68,6 +68,7 @@ class PMReview(Workflow):
     epic: str = ""
     detail: str = ""
     prior: str = ""
+    mockup: str = ""
 
     def setup(self) -> Config:
         return self.call(load_config, mode="pm")
@@ -83,7 +84,10 @@ class PMReview(Workflow):
         return {
             "stage": self.stage,
             "stage_prompt": stage_prompt(self.stage),
-            "angles": [{"name": angle.name, "prompt": angle.prompt} for angle in ANGLES[self.stage]],
+            "angles": [
+                {"name": angle.name, "prompt": angle.prompt}
+                for angle in angles_for(self.stage, self.mockup)
+            ],
             "subject": self.subject,
             "epic": self.epic,
             "detail": self.detail,
@@ -102,8 +106,8 @@ class PMReview(Workflow):
         return Continue(None, self.review).because("the stage has angles")
 
     def review(self) -> Done:
-        accept = complete(ANGLES[self.stage])
-        if self.subagents:
+        accept = complete(angles_for(self.stage, self.mockup))
+        if self.subagents and not self.prior:
             verdict = self.agent(
                 "pm/prompts/review-delegated.md",
                 returns=Verdict,

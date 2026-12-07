@@ -59,8 +59,10 @@ class _Agent:
         replies = {
             "design-mockup": self.mockup,
             "write-story": {"status": "written"},
-            "review-inline": verdict("story"),
         }
+        if stem == "review-inline":
+            asked = {str(angle["name"]) for angle in self.args[stem]["angles"]}
+            return f"scripted {stem}", verdict("story", mockup="mockup.html" if "mockup" in asked else "")
         return f"scripted {stem}", replies[stem]
 
 

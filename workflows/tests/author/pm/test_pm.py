@@ -19,7 +19,7 @@ from workhorse.pyflow.driver import drive
 from workhorse.pyflow.engine import RunEnv
 from workhorse_workflows import author
 from workhorse_workflows.author.pm import GapAnswer, PMReview
-from workhorse_workflows.author.pm.angles import ANGLES, stage_prompt
+from workhorse_workflows.author.pm.angles import ANGLES, angles_for, stage_prompt
 from workhorse_workflows.author.pm.answer import accepts, note_for
 from workhorse_workflows.author.pm.flow import complete, format_findings
 from workhorse_workflows.author.pm.receipt import (
@@ -85,7 +85,7 @@ def test_every_angle_has_a_prompt_and_the_stage_a_brief(stage: str) -> None:
 
 def test_a_review_must_judge_every_angle_exactly_once() -> None:
     check = complete(ANGLES["story"])
-    good = Verdict.model_validate(verdict("story"))
+    good = Verdict.model_validate(verdict("story", mockup="mockup.html"))
     check(good)
 
     missing = Verdict(angles=good.angles[1:])
@@ -103,7 +103,7 @@ def _finding(weight: str | None) -> dict[str, str]:
 
 
 def _one_angle(status: str, findings: list[dict[str, str]]) -> Verdict:
-    entries = verdict("story")["angles"]
+    entries = verdict("story", mockup="mockup.html")["angles"]
     entries[0] = {"angle": entries[0]["angle"], "status": status, "findings": findings}
     return Verdict.model_validate({"angles": entries})
 
@@ -213,14 +213,14 @@ def test_a_passing_review_writes_a_receipt_and_a_failing_one_does_not(
 
 
 @pytest.mark.parametrize(("subagents", "stem"), [(False, "review-inline"), (True, "review-delegated")])
-def test_the_review_variant_follows_the_backend(
+def test_a_first_review_follows_the_backend(
     repo: Path, tmp_path: Path, subagents: bool, stem: str
 ) -> None:
     story = _story(repo)
-    agent = _Agent([verdict("story")])
+    agent = _Agent([verdict("story", mockup="mockup.html")])
 
     drive(
-        PMReview(stage="story", subject=story, repo_dir=str(repo)),
+        PMReview(stage="story", subject=story, mockup="mockup.html", repo_dir=str(repo)),
         _env(tmp_path, agent, subagents=subagents),
     )
 
@@ -228,6 +228,40 @@ def test_the_review_variant_follows_the_backend(
     assert [angle["name"] for angle in agent.args[0]["angles"]] == [
         angle.name for angle in ANGLES["story"]
     ]
+
+
+def test_a_convergence_review_runs_inline_on_a_delegating_backend(repo: Path, tmp_path: Path) -> None:
+    story = _story(repo)
+    agent = _Agent([verdict("story")])
+
+    result = drive(
+        PMReview(
+            stage="story",
+            subject=story,
+            prior="[journey] the subject: no outcome. Repair: repair it",
+            repo_dir=str(repo),
+        ),
+        _env(tmp_path, agent, subagents=True),
+    )
+
+    assert isinstance(result, PMResult)
+    assert result.passed
+    assert dict(agent.calls) == {"review-inline": 1}
+
+
+def test_a_story_with_no_mockup_is_not_judged_on_the_mockup(repo: Path, tmp_path: Path) -> None:
+    story = _story(repo)
+    agent = _Agent([verdict("story")])
+
+    drive(
+        PMReview(stage="story", subject=story, repo_dir=str(repo)),
+        _env(tmp_path, agent, subagents=True),
+    )
+
+    asked = [angle["name"] for angle in agent.args[0]["angles"]]
+    assert asked == [angle.name for angle in angles_for("story")]
+    assert "mockup" not in asked
+    assert "mockup" in [angle.name for angle in ANGLES["story"]]
 
 
 def test_an_unknown_stage_fails_before_any_turn(repo: Path, tmp_path: Path) -> None:

@@ -4,20 +4,24 @@ from __future__ import annotations
 
 from typing import Any
 
-from workhorse_workflows.author.pm.angles import ANGLES
+from workhorse_workflows.author.pm.angles import angles_for
 
 
 def verdict(
-    stage: str, failing: dict[str, str] | None = None, notes: dict[str, str] | None = None
+    stage: str,
+    failing: dict[str, str] | None = None,
+    notes: dict[str, str] | None = None,
+    mockup: str = "",
 ) -> dict[str, Any]:
     """A complete review reply for *stage*: each angle passes unless *failing* names it.
 
     An angle *notes* names also lists that note, without the weight that fails an angle.
+    The reply judges the mockup angle only when the subject has a *mockup*.
     """
     failing = failing or {}
     notes = notes or {}
     entries: list[dict[str, Any]] = []
-    for angle in ANGLES[stage]:
+    for angle in angles_for(stage, mockup):
         if angle.name in failing:
             entries.append(
                 {

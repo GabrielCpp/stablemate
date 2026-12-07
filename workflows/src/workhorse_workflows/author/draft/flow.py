@@ -131,7 +131,12 @@ class DraftLoop(Workflow):
     def review(self, draft: Draft) -> Continue | Done:
         """Have the PM review the document, verifying the last review's findings."""
         verdict = self.handoff(
-            PMReview, stage=self._kind.stage, subject=self.subject, epic=self.epic, prior=draft.prior
+            PMReview,
+            stage=self._kind.stage,
+            subject=self.subject,
+            epic=self.epic,
+            prior=draft.prior,
+            mockup=self.args.get("mockup_path", ""),
         )
         if verdict.passed:
             if verdict.notes:

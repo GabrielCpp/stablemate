@@ -499,7 +499,8 @@ The running system is the source of truth.
                 )
             if slug in self.fail_audit:
                 failing = {"journey": f"{slug} cannot be built as written"}
-        return verdict(stage, failing)
+        asked = {str(angle["name"]) for angle in data["angles"]}
+        return verdict(stage, failing, mockup="mockup.html" if "mockup" in asked else "")
 
     def _answer(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
         self.questions.append(str(data["question"]))
