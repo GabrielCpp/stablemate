@@ -1,4 +1,4 @@
-"""The PR boundary: one PR per repo from the epic branch, left open for review; a repo with no origin keeps the branch unmerged."""
+"""The PR boundary: one PR per repo from the run branch, left open for review; a repo with no origin keeps the branch unmerged."""
 from __future__ import annotations
 
 import logging
@@ -19,7 +19,6 @@ from workhorse_workflows.coder.shared.branches import (
 from workhorse_workflows.coder.shared.schemas.pr import RunPrs
 from workhorse_workflows.kit import (
     branch_exists,
-    current_branch,
     find_docs_root,
     find_open_pr,
     find_repo_root,
@@ -45,15 +44,16 @@ def open_run_prs(
     stories: list[str] | None = None,
     repo_dir: str = "",
     workspace: str = "",
+    run_id: str = "",
 ) -> RunPrs:
-    """Push the epic branch and open or update its one PR in the docs repo and in every code repo it changed."""
+    """Push the run's branch and open or update its one PR in the docs repo and in every code repo it changed."""
     if not branch:
         logger.info("no run branch — nothing to PR")
         return RunPrs()
 
     docs_root = find_docs_root(repo_dir)
     repos = resolve_workspace(workspace, repo_dir)
-    description = _run_description(docs_root, branch, epic, story_path, story_slug)
+    description = _run_description(docs_root, branch, epic, story_path, story_slug, run_id)
     reviews = _review_lines(docs_root, stories or [])
     default_body = _pr_body(stories or [], reviews=reviews)
 
@@ -86,50 +86,28 @@ def open_run_prs(
         if url:
             pr_urls.append(url)
 
-    _deliver_book(logger, repo_dir, branch, outcomes, description, default_body)
+    _deliver_book(logger, repo_dir, branch, outcomes)
     return RunPrs(status="opened" if pr_urls else "skipped", pr_urls=pr_urls)
 
 
-def _deliver_book(
-    logger: logging.Logger, repo_dir: str, branch: str, outcomes: list[str], description: str, body: str
-) -> None:
-    """Deliver the book branch once the code is delivered: land it locally, open its own PR, or keep it for `ostler book land`."""
+def _deliver_book(logger: logging.Logger, repo_dir: str, branch: str, outcomes: list[str]) -> None:
+    """Deliver the book branch once the code is delivered: keep it for settle when the artifacts repository has an origin, else land it locally or keep it for `ostler book land`."""
     repo = find_repo_root(repo_dir)
     top = core_config.artifacts_toplevel()
     if books.book_in_repo(repo) or top is None:
         return
-    book = book_worktree(branch)
-    if book is None:
+    if book_worktree(branch) is None:
         return
     if "failed" in outcomes:
         logger.warning("the code did not all land: keeping the book branch %s open", branch)
         return
     if origin_url(top):
-        _book_pr(logger, top, book, branch, description, body)
+        logger.info("the book branch %s stays for settle: ostler book land --branch %s", branch, branch)
         return
     if "pr" in outcomes or "local" in outcomes:
         logger.info("the book lands with the code: ostler book land --branch %s", branch)
         return
     land_book(logger, branch)
-
-
-def _book_pr(
-    logger: logging.Logger, top: Path, book: Path, branch: str, description: str, body: str
-) -> None:
-    """Open the artifacts repository's own PR for the book branch."""
-    base = current_branch(top)
-    if is_ancestor(book, branch, base):
-        logger.info("%s: %s has nothing past %s, nothing to PR", top.name, branch, base)
-        return
-    token = resolve_github_token(top)
-    if not token:
-        logger.info(
-            "%s: no GitHub token — the book lands with the code: ostler book land --branch %s",
-            top.name, branch,
-        )
-        return
-    title = commits.subject("feat", commits.scope(top.name), description)
-    _push_and_pr(logger, book, branch, base, title, body, token)
 
 
 def _targets(docs_root: Path, base_branch: str, repos: dict) -> list[tuple[str, Path, str]]:
@@ -147,8 +125,8 @@ def _targets(docs_root: Path, base_branch: str, repos: dict) -> list[tuple[str, 
     return targets
 
 
-def _run_description(root: Path, branch: str, epic: str, story_path: str, story_slug: str) -> str:
-    """The PR title's description: the story's title, else the epic's, else the branch name."""
+def _run_description(root: Path, branch: str, epic: str, story_path: str, story_slug: str, run_id: str = "") -> str:
+    """The PR title's description: the story's title, else the epic's, else the run's id, else the branch name."""
     if story_path and story_slug:
         return commits.story_description(root, story_path, story_slug)
     if epic:
@@ -158,6 +136,8 @@ def _run_description(root: Path, branch: str, epic: str, story_path: str, story_
             return commits.story_description(root, okf_path.display_path(root, epic_md), name)
         except (OSError, ValueError, RuntimeError):
             return commits.describe(name)
+    if run_id:
+        return commits.describe(f"coder run {run_id}")
     return commits.describe(branch)
 
 

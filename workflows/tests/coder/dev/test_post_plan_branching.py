@@ -90,7 +90,6 @@ def test_dev_plan_branches_only_planned_repo_from_the_epic_branch_before_build(
         epic=EPIC,
         operator_mode="auto",
         branch="ACME-3",
-        epic_branch="epic/EPIC-1",
     )
 
     result = drive_flow(flow, env(), agent)

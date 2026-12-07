@@ -106,8 +106,12 @@ def test_a_code_pr_keeps_a_local_book_branch_and_names_the_land_command(
     assert "ostler book land --branch epic/x" in caplog.text
 
 
-def test_an_artifacts_repo_with_origin_and_token_gets_its_book_pr(
-    workspace: dict[str, Path], tmp_path: Path, git: Git, monkeypatch: pytest.MonkeyPatch
+def test_an_artifacts_repo_with_origin_and_token_keeps_its_book_branch_for_settle(
+    workspace: dict[str, Path],
+    tmp_path: Path,
+    git: Git,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     api, artifacts = workspace["api"], workspace["artifacts"]
     for repo, name in ((api, "api.git"), (artifacts, "artifacts.git")):
@@ -124,12 +128,14 @@ def test_an_artifacts_repo_with_origin_and_token_gets_its_book_pr(
 
     monkeypatch.setattr(pr, "_push_and_pr", record)
     monkeypatch.setattr(pr, "resolve_github_token", lambda path: "token")
+    caplog.set_level(logging.INFO)
 
     _run(api)
 
-    assert (book.resolve(), "epic/x", "main") in recorded
-    assert (api.resolve(), "epic/x", "main") in recorded
+    assert recorded == [(api.resolve(), "epic/x", "main")]
     assert book.is_dir()
+    assert git(artifacts, "branch", "--list", "epic/x").stdout.strip() != ""
+    assert not (artifacts / "epic.md").exists()
 
 
 def test_a_member_with_an_origin_is_not_merged_locally(

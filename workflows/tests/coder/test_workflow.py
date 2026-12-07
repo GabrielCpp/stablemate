@@ -22,7 +22,7 @@ from workhorse.records import parse_checkpoint
 from workhorse_workflows.kit import commit_all, commit_paths
 from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.coder.main import flow as coder_main
-from workhorse_workflows.coder.shared import commits
+from workhorse_workflows.coder.shared import commits, delivery
 from workhorse_workflows.coder.shared.schemas.backlog import FixPick
 from workhorse_workflows.coder.book_qa import nodes as book_nodes
 from workhorse_workflows.coder.shared.schemas.book_qa import ServiceCalls
@@ -51,6 +51,7 @@ from _epics import epics_root, spec_dir
 from _milestones import milestone_folder
 
 EPIC = "EPIC-1"
+RUN_BRANCH = "coder/t"
 MILESTONE = "0001-launch"
 
 
@@ -193,7 +194,6 @@ class _StubFlow(Workflow):
     sandbox: bool = False
     repo: str = ""
     branch: str = ""
-    epic_branch: str = ""
     base: str = ""
     base_branch: str = ""
     work_id: str = ""
@@ -462,7 +462,7 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     assert _output(run_env, check_repos_clean)["clean"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
-    assert (_on(repo, "epic/EPIC-1") / "src" / "STORY-1.py").is_file()
+    assert (_on(repo, RUN_BRANCH) / "src" / "STORY-1.py").is_file()
     assert not (repo / "src" / "STORY-1.py").exists()
     assert _output(run_env, resolve_launch)["mode"] == "epic"
 
@@ -616,7 +616,7 @@ def test_the_spec_passs_book_file_is_committed_before_dev_starts(
     sub = _Sub(repo, spec_page="services/app/journeys/x.py").install(monkeypatch)
     run_env = env()
 
-    drive_flow(Coder(), run_env, _Agent())
+    drive_flow(Coder(story="STORY-1"), run_env, _Agent())
 
     assert sub.dirty_at_dev == [], sub.dirty_at_dev
     assert "docs(acme): specify STORY-1 in the book" in _subjects(repo), _subjects(repo)
@@ -653,7 +653,7 @@ def test_the_dev_owner_is_handed_its_work_item_and_the_branch_it_lands_on(
     sub = _Sub(repo).install(monkeypatch)
     run_env = env()
 
-    drive_flow(Coder(), run_env, _Agent())
+    drive_flow(Coder(story="STORY-1"), run_env, _Agent())
 
     [dev] = sub.calls_to("Dev")
     assert dev.work_id == "STORY-1"
@@ -706,7 +706,7 @@ def test_a_fresh_run_drops_the_worklist_and_answers_a_previous_run_left_in_the_r
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert _output(run_env, begin_run)["cleared"] == [work.WORKLIST_FILE, work.ANSWER_LOG]
-    assert (_on(repo, "epic/EPIC-1") / "src" / "STORY-1.py").is_file()
+    assert (_on(repo, RUN_BRANCH) / "src" / "STORY-1.py").is_file()
     assert not (run_env.writer.run_dir / work.ANSWER_LOG).exists()
     assert result.status == "skipped", result
 
@@ -730,54 +730,81 @@ def test_the_story_is_stamped_and_the_next_selection_reads_it_as_done(
     assert "- **Status**: QA passed" in story, story
 
 
-def test_a_pr_run_gives_each_story_its_own_branch_and_opens_no_pr_offline(
+def test_an_all_run_works_every_story_on_the_one_run_branch_and_opens_no_pr_offline(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Each story is worked on a branch of its own, cut off the one epic branch."""
+    """Every story of an all run is built on `coder/NAME`, and the checkout stays where it was."""
     repo = epic(count=2)
     sub = _Sub(repo).install(monkeypatch)
     run_env = env()
 
     result = drive_flow(Coder(), run_env, _Agent())
 
-    assert [c.branch for c in sub.calls_to("Dev")] == ["story/STORY-1", "story/STORY-2"], sub.calls
+    assert [c.branch for c in sub.calls_to("Dev")] == [RUN_BRANCH, RUN_BRANCH], sub.calls
     assert _output(run_env, open_story) == {
         "base_branch": "main",
-        "epic_branch": f"epic/{EPIC}",
-        "story_branch": "story/STORY-2",
+        "story_branch": RUN_BRANCH,
         "worktree": _output(run_env, open_story)["worktree"],
         "held": "",
     }
     assert _head(repo) == "main"
-    assert {"feat(acme): story STORY-1", "feat(acme): story STORY-2"} <= set(_subjects(repo))
     assert result.status == "skipped", result
     assert "FixCi" not in sub.calls, sub.calls
 
 
-@pytest.mark.parametrize(("launched", "story"), [(EPIC, ""), (ALL_EPICS, "STORY-1")])
-def test_the_story_and_epic_branches_are_named_by_the_ids_they_carry(
+def _run_branches(repo: Path) -> list[str]:
+    return subprocess.run(
+        ["git", "branch", "--format=%(refname:short)", "--list", "story/*", "epic/*", "coder/*"],
+        cwd=repo, check=True, capture_output=True, text=True,
+    ).stdout.split()
+
+
+@pytest.mark.parametrize(
+    ("launched", "story", "branch"),
+    [(EPIC, "", f"epic/{EPIC}"), (ALL_EPICS, "STORY-1", "story/STORY-1"), (ALL_EPICS, "", RUN_BRANCH)],
+)
+def test_a_run_cuts_one_branch_named_for_its_mode(
     launched: str,
     story: str,
+    branch: str,
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A launch of one epic or of one story cuts the same two branches, named by id, and leaves the checkout alone."""
+    """A story run cuts `story/ID`, an epic run `epic/ID`, an all run `coder/NAME`, and nothing else, leaving the checkout alone."""
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
 
     drive_flow(Coder(epic=launched, story=story), env(), _Agent())
 
     assert _head(repo) == "main"
-    for branch in ("story/STORY-1", f"epic/{EPIC}"):
-        assert subprocess.run(
-            ["git", "branch", "--list", branch], cwd=repo, check=True, capture_output=True, text=True
-        ).stdout.strip(), branch
+    assert _run_branches(repo) == [branch]
     assert sub.calls == ["Docs", "Dev", "Qa", "Fix"], sub.calls
+
+
+def test_the_cut_leaves_its_record_in_the_repository(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    _Sub(repo).install(monkeypatch)
+    run_env = env()
+
+    drive_flow(Coder(story="STORY-1"), run_env, _Agent())
+
+    assert delivery.read_record(repo, "story/STORY-1") == delivery.Record(
+        parent="",
+        fork=subprocess.run(
+            ["git", "rev-parse", "main"], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout.strip(),
+        run=str(run_env.writer.run_dir),
+    )
 
 
 def test_coder_has_no_commit_delivery() -> None:
@@ -836,7 +863,7 @@ def test_an_opened_pr_goes_to_the_ship_lane_for_ci_and_stays_open(
     assert result.status == "passed", result
 
 
-def test_a_run_over_two_epics_opens_and_ships_each_epics_pr(
+def test_a_run_over_two_epics_opens_and_ships_one_pr(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -844,7 +871,7 @@ def test_a_run_over_two_epics_opens_and_ships_each_epics_pr(
     git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Every epic the run delivered a story of gets its own PR and its own ship lane, not only the last one."""
+    """An all run delivers one branch: one PR for every story of every epic, and one ship lane."""
     repo = epic()
     write(
         epics_root() / "EPIC-2" / "epic.md",
@@ -872,10 +899,10 @@ def test_a_run_over_two_epics_opens_and_ships_each_epics_pr(
 
     drive_flow(Coder(operator_mode="human"), env(), _Agent())
 
-    assert [item[0] for item in opened] == ["epic/EPIC-1", "epic/EPIC-2"], opened
-    assert "- `STORY-1`" in opened[0][3] and "- `STORY-2`" not in opened[0][3], opened[0][3]
-    assert "- `STORY-2`" in opened[1][3], opened[1][3]
-    assert [lane.branch for lane in sub.calls_to("FixCi")] == ["epic/EPIC-1", "epic/EPIC-2"]
+    assert [item[0] for item in opened] == [RUN_BRANCH], opened
+    assert opened[0][2] == "feat(acme): coder run t", opened[0][2]
+    assert "- `STORY-1`" in opened[0][3] and "- `STORY-2`" in opened[0][3], opened[0][3]
+    assert [lane.branch for lane in sub.calls_to("FixCi")] == [RUN_BRANCH]
 
 
 def test_the_epic_reaches_the_sub_flows_and_story_mode_passes_its_own(
@@ -954,28 +981,49 @@ def test_the_operators_uncommitted_files_never_reach_a_story_worktree(
     lanes = [*sub.calls_to("Docs"), *sub.calls_to("Dev"), *sub.calls_to("Qa")]
     assert lanes, sub.calls
     assert all(lane.preexisting == () for lane in lanes), [lane.preexisting for lane in lanes]
-    assert not (_on(repo, "epic/EPIC-1") / "src" / "abandoned.py").exists()
+    assert not (_on(repo, "story/STORY-1") / "src" / "abandoned.py").exists()
     assert _dirty(repo) == before
 
 
-def test_an_epic_run_leaves_one_merge_commit_per_story_on_the_epic_branch(
+def _branch_subjects(repo: Path, branch: str) -> list[str]:
+    return subprocess.run(
+        ["git", "log", "--format=%s", "--reverse", f"main..{branch}"],
+        cwd=repo, check=True, capture_output=True, text=True,
+    ).stdout.splitlines()
+
+
+def test_an_epic_run_leaves_one_commit_per_story_on_the_epic_branch(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A passed story merges into its epic branch before the next one opens."""
+    """Each passed story folds into one commit, with no merge commit, before the next story starts."""
     repo = epic(count=2)
     _Sub(repo).install(monkeypatch)
 
-    drive_flow(Coder(), env(), _Agent())
+    drive_flow(Coder(epic=EPIC), env(), _Agent())
 
-    merged = subprocess.run(
-        ["git", "log", "--merges", "--format=%s", "--reverse", f"epic/{EPIC}"],
-        cwd=repo, check=True, capture_output=True, text=True,
+    assert _branch_subjects(repo, f"epic/{EPIC}") == ["feat(acme): story STORY-1", "feat(acme): story STORY-2"]
+    merges = subprocess.run(
+        ["git", "log", "--merges", "--format=%s", f"epic/{EPIC}"], cwd=repo, check=True, capture_output=True, text=True
     ).stdout.splitlines()
-    assert merged == ["Story STORY-1", "Story STORY-2"], merged
+    assert merges == []
     assert not (repo / "src" / "STORY-1.py").exists()
+
+
+def test_a_story_run_keeps_every_commit_the_story_made(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    _Sub(repo, leftover="notes/{story}.md").install(monkeypatch)
+
+    drive_flow(Coder(story="STORY-1"), env(), _Agent())
+
+    assert len(_branch_subjects(repo, "story/STORY-1")) > 1, _branch_subjects(repo, "story/STORY-1")
 
 
 def test_a_story_run_leaves_the_operator_checkout_on_its_branch(

@@ -17,8 +17,9 @@ from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.qa.nodes import release_copy
 from workhorse_workflows.kit.qa.runner import copy_lease
-from workhorse_workflows.coder.shared.branches import held_question, merge_question, open_story
-from workhorse_workflows.coder.shared.merges import check_dependencies, merge_story
+from workhorse_workflows.coder.shared.branches import held_question, open_story, run_branch
+from workhorse_workflows.coder.shared.merges import check_dependencies
+from workhorse_workflows.coder.shared.squashing import record_tips, squash_story
 from workhorse_workflows.coder.shared.owner import TURN_MINUTES
 from workhorse_workflows.coder.shared.judge import JUDGE_PROFILE, Judge, Question, ReadingJudge, RuleJudge, Tiered, accepting, judge_args
 from workhorse_workflows.coder.shared.schemas.judge import Ruling
@@ -30,7 +31,7 @@ from workhorse_workflows.coder.shared.story_commit import check_repos_clean, com
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.docs import DocsResult
 from workhorse_workflows.coder.shared.schemas.qa import QaFlowResult
-from workhorse_workflows.coder.shared.schemas.queue import ReplanResult, StoryCheckout
+from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, ReplanResult, StoryCheckout
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths, WorkspaceDirs
 
 
@@ -90,8 +91,22 @@ class Coder(Workflow):
             by="launch",
         )
         self.logger.info("filed %d of %d launch stories", len(filed), len(launch.entries))
-        self.logger.info("each story works on its own branch")
+        self._check_dependencies(launch.entries)
+        self.logger.info("the run works on one branch")
         return Continue(launch, self.route)
+
+    def _check_dependencies(self, entries: list[LaunchEntry]) -> None:
+        """Refuse a story whose dependency is in neither trunk, the base branch nor earlier in the run, before any branch is cut."""
+        shared = self.mode != "story"
+        for index, entry in enumerate(entries):
+            earlier = [ref for prior in entries[:index] for ref in (prior.slug, prior.id) if ref] if shared else []
+            self.call(
+                check_dependencies,
+                entry.id or entry.slug,
+                repo_dir=self.repo_dir or "",
+                base_branch=self.base_branch,
+                earlier=earlier,
+            )
 
     def route(self) -> Continue | Done:
         """Take the next story or follow-up off the worklist, or deliver the run when none is left."""
@@ -106,7 +121,18 @@ class Coder(Workflow):
     def _open_story(self, story: str) -> StoryCheckout:
         """Cut the story's branch and worktree from the operator's own checkout, whichever worktree the last story used."""
         kwargs = {"base_branch": self.base_branch} if self.base_branch else {}
-        return self.call(open_story, story, repo_dir=self.repo_dir or "", **kwargs)
+        return self.call(
+            open_story,
+            story,
+            repo_dir=self.repo_dir or "",
+            branch=self._run_branch(story),
+            run_dir=str(self.run_dir),
+            **kwargs,
+        )
+
+    def _run_branch(self, story: str) -> str:
+        """The one branch this run works on, whichever story is in hand."""
+        return run_branch(self.repo_dir or "", self.mode, self.epic, story, self.run_id)
 
     def active_repo_dir(self) -> str:
         """The story's worktree once one is open, else the launch directory."""
@@ -124,11 +150,6 @@ class Coder(Workflow):
         except NodeNotRunError:
             return None
 
-    def _epic_branch(self) -> str:
-        """The epic branch of the last story opened, the one the run's PRs come from."""
-        opened = self._opened()
-        return opened.epic_branch if opened is not None else ""
-
     def _copy(self) -> str:
         """The stack copy every lane of this run plays on."""
         return copy_lease(self.run_id)
@@ -140,7 +161,6 @@ class Coder(Workflow):
     def prepare(self) -> Continue | Await:
         """Open the item's story worktree, resolve the story to paths, and record what was already dirty."""
         item = self._item
-        self.call(check_dependencies, work.story_of(item), repo_dir=self.repo_dir or "")
         opened = self._open_story(work.story_of(item))
         if opened.held:
             return Await(
@@ -148,10 +168,9 @@ class Coder(Workflow):
                 held_question([opened.held], opened.story_branch),
                 self.prepare,
             )
-        with self._opened_log().open("a", encoding="utf-8") as log:
-            log.write(f"{opened.epic_branch}\t{item.payload.get('story_id') or item.id}\n")
         self.call(snapshot_worktree_state)
         story = self.call(prepare_story, work.story_of(item), self._epic)
+        self.call(record_tips, story.story_id, opened.story_branch, str(self.run_dir))
         self.logger.info("preparing %s%s", item.id, self._progress(), extra={"activity": True})
         return Continue(story, self.specify)
 
@@ -190,7 +209,6 @@ class Coder(Workflow):
             target_env=self.target_env,
             lease=self._copy(),
             branch=self._branch(),
-            epic_branch=self._epic_branch(),
             base_branch=self.base_branch,
             work_id=item.id,
             follow_up_title=str(item.payload.get("title") or ""),
@@ -347,14 +365,7 @@ class Coder(Workflow):
                 story.story_path,
                 story_id=story.story_id,
             )
-        return Continue(state, self.merge)
-
-    def merge(self) -> Continue | Await:
-        """Merge the passed story into its epic branch, or park on the files that stopped it."""
-        outcome = self.call(merge_story, work.story_of(self._item))
-        if outcome.conflicts or outcome.held:
-            return Await(self.run_dir / "merge-held.md", merge_question(outcome), self.merge)
-        return Continue(outcome, self.standing)
+        return Continue(state, self.standing)
 
     def reprove(self, dirty: list[str] | None = None) -> Continue:
         """Rerun the proof the leftovers reopen, then commit them, or send what failed back to the dev owner."""
@@ -388,76 +399,60 @@ class Coder(Workflow):
         return Continue(result, self.commit)
 
     def standing(self) -> Continue:
-        """The item passed: mark it done on the run's worklist."""
+        """The item passed: fold a story's commits into one in an epic or all run, and mark it done on the run's worklist."""
         item = self._item
+        if item.kind == work.STORY and self.mode != "story":
+            story = self._story
+            self.call(
+                squash_story,
+                story.story_id,
+                story.story_path,
+                story.story_slug,
+                self._branch(),
+                str(self.run_dir),
+            )
         work.move(self._worklist, [item.id], work.DONE, kind=item.kind, by="standing")
         self.logger.info("%s is done%s", item.id, self._progress(), extra={"activity": True})
         return Continue(None, self.route)
 
     def deliver(self) -> Continue | Done:
-        """Open each touched epic's PR in every repo it changed."""
+        """Open the run branch's PR in every repo it changed."""
         opened = self._opened()
         if opened is None:
             self.logger.info("no story was opened — nothing to deliver")
             self._release_run_copy()
             return Done(None)
         story = self._launched_story()
-        urls: list[str] = []
-        last = None
-        for branch, epic, stories in self._epics_touched():
-            last = self.call(
-                open_run_prs,
-                branch,
-                opened.base_branch,
-                "" if self._mode == "story" else epic,
-                story.story_path if story else "",
-                story.story_slug if story else "",
-                stories,
-            )
-            if not last.pr_urls:
-                self.logger.info("no PR opened for %s — nothing to wait on", branch)
-            urls.extend(last.pr_urls)
-        if not urls:
+        last = self.call(
+            open_run_prs,
+            opened.story_branch,
+            opened.base_branch,
+            self.epic if self.mode == "epic" else "",
+            story.story_path if story else "",
+            story.story_slug if story else "",
+            work.delivered(self._worklist),
+            run_id=self.run_id,
+        )
+        if not last.pr_urls:
+            self.logger.info("no PR opened for %s — nothing to wait on", opened.story_branch)
             self._release_run_copy()
             return Done(last)
         return Continue(last, self.ship)
 
     def ship(self) -> Done:
-        """Hand each epic's PRs to the ship lane, which gets CI green and leaves the merge to a reviewer."""
-        shipped = None
-        for branch, _, _ in self._epics_touched():
-            shipped = self.handoff(
-                FixCi,
-                branch=branch,
-                base="",
-                operator_mode=self.operator_mode,
-                turn_minutes=self.turn_minutes,
-            )
-            self.logger.info("shipped %s: %s", branch, shipped.summary)
+        """Hand the run branch's PRs to the ship lane, which gets CI green and leaves the merge to a reviewer."""
+        opened = self._opened()
+        branch = opened.story_branch if opened is not None else ""
+        shipped = self.handoff(
+            FixCi,
+            branch=branch,
+            base="",
+            operator_mode=self.operator_mode,
+            turn_minutes=self.turn_minutes,
+        )
+        self.logger.info("shipped %s: %s", branch, shipped.summary)
         self._release_run_copy()
         return Done(shipped)
-
-    def _epics_touched(self) -> list[tuple[str, str, list[str]]]:
-        """Each epic the run delivered a story of, as its branch, its id and its delivered story ids, in the order the run reached them."""
-        delivered = {
-            str(it.payload.get("story_id") or it.id): str(it.payload.get("epic") or "")
-            for it in self._worklist.items(work.STORY)
-        }
-        done = work.delivered(self._worklist)
-        log = self._opened_log()
-        lines = log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
-        grouped: dict[str, tuple[str, list[str]]] = {}
-        for line in lines:
-            branch, _, story_id = line.partition("\t")
-            if story_id in done:
-                held = grouped.setdefault(branch, (delivered.get(story_id, ""), []))[1]
-                if story_id not in held:
-                    held.append(story_id)
-        return [(branch, epic, stories) for branch, (epic, stories) in grouped.items()]
-
-    def _opened_log(self) -> Path:
-        """The file that pairs each story the run opened with the epic branch it was cut off."""
-        return self.run_dir / "epic-branches.tsv"
 
     def _specify(self) -> DocsResult:
         """The `Docs` handoff: the spec pass before dev."""

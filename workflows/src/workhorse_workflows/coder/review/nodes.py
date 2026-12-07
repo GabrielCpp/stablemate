@@ -15,7 +15,7 @@ from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder.review.report import closing_line, render, top_line
 from workhorse_workflows.coder.shared.blueprint import blueprint
-from workhorse_workflows.coder.shared.branches import _stack_start_ref
+from workhorse_workflows.coder.shared.branches import stack_start_ref
 from workhorse_workflows.coder.shared.provenance import story_base
 from workhorse_workflows.coder.shared.schemas.review import (
     CheckoutState,
@@ -63,7 +63,7 @@ def _ahead(path: str, base: str) -> int:
 def _start_of_change(path: str, declared: str) -> str:
     """The merge base of HEAD with the branch a repo declares as its base, or the trunk's when it declares none its checkout holds."""
     if declared:
-        start = _stack_start_ref(Path(path), declared)
+        start = stack_start_ref(Path(path), declared)
         if start:
             return merge_base(path, "HEAD", start) or start
     return trunk_base(path)

@@ -71,9 +71,10 @@ from workhorse_workflows.coder.shared.schemas.queue import (
     LaunchSet,
     ReplanResult,
     StoryCheckout,
-    StoryMerge,
     StoryCommitted,
+    StorySquashed,
     StoryStamped,
+    StoryTips,
     WorktreeCleanliness,
 )
 from workhorse_workflows.coder.shared.schemas.review import (
@@ -156,7 +157,6 @@ __all__ = [
     "Verdict",
     "Verification",
     "StoryCheckout",
-    "StoryMerge",
     "RunPrs",
     "Ruling",
     "ScreenshotFlush",
@@ -164,6 +164,8 @@ __all__ = [
     "SpecsStamped",
     "StackStatus",
     "StoryCommitted",
+    "StorySquashed",
+    "StoryTips",
     "StoryPaths",
     "StoryStamped",
     "TargetClassification",

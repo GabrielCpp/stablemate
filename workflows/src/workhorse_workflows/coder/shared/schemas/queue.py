@@ -31,21 +31,24 @@ class LaunchSet(CoderResult):
 
 
 class StoryCheckout(CoderResult):
-    """`open_story` — a story's branch, the epic branch it starts from, the base its PRs target and the worktree it works in."""
+    """`open_story` — the run's branch, the base its PRs target and the worktree it works in."""
 
     base_branch: str = ""
-    epic_branch: str = ""
     story_branch: str = ""
     worktree: str = ""
     held: str = ""
 
 
-class StoryMerge(CoderResult):
-    """`merge_story` — the repos a story branch merged into its epic branch, and the files that stopped it."""
+class StoryTips(CoderResult):
+    """`record_tips` — the run branch's tip in each repository before the story builds, by folder."""
 
-    merged: list[str] = []
-    conflicts: dict[str, list[str]] = {}
-    held: list[str] = []
+    tips: dict[str, str] = {}
+
+
+class StorySquashed(CoderResult):
+    """`squash_story` — the repositories whose story commits became one commit."""
+
+    squashed: list[str] = []
 
 
 class StoryCommitted(CoderResult):
@@ -108,6 +111,8 @@ __all__ = [
     "RunScope",
     "ScopeKind",
     "StoryCommitted",
+    "StorySquashed",
+    "StoryTips",
     "StoryStamped",
     "WorktreeCleanliness",
 ]

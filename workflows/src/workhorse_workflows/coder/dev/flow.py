@@ -126,7 +126,6 @@ class Dev(Resolving):
     lease: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
     branch: str = ""
-    epic_branch: str = ""
     base_branch: str = ""
     work_id: str = ""
     follow_up_title: str = ""
@@ -348,7 +347,7 @@ class Dev(Resolving):
             self.branch,
             plan=plan,
             base_branch=self.base_branch,
-            epic_branch=self.epic_branch,
+            run_dir=self.worklist_dir,
         )
         if outcome.branched:
             self.call(resolve_workspace_dirs)
