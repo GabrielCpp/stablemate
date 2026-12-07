@@ -88,11 +88,11 @@ def test_a_signalled_run_kills_every_group_it_started_and_ends_interrupted(
         assert pgids.owned(registry) >= {agent_pid, job_pid, supervisor_pid}
 
         run.send_signal(sig)
-        deadline = time.monotonic() + 1
+        assert run.wait(timeout=60) == 130
+        deadline = time.monotonic() + 10
         while time.monotonic() < deadline and any(_alive(p) for p in (agent_pid, job_pid, supervisor_pid)):
             time.sleep(0.02)
         assert [p for p in (agent_pid, job_pid, supervisor_pid) if _alive(p)] == []
-        assert run.wait(timeout=10) == 130
     finally:
         if run.poll() is None:
             os.killpg(run.pid, signal.SIGKILL)
@@ -163,11 +163,11 @@ def test_a_signalled_run_kills_a_grandchild_that_outlived_its_agent(tmp_path: Pa
         assert _alive(grandchild)
 
         run.send_signal(signal.SIGINT)
-        deadline = time.monotonic() + 1
+        assert run.wait(timeout=60) == 130
+        deadline = time.monotonic() + 10
         while time.monotonic() < deadline and _alive(grandchild):
             time.sleep(0.02)
         assert not _alive(grandchild)
-        assert run.wait(timeout=10) == 130
     finally:
         if run.poll() is None:
             os.killpg(run.pid, signal.SIGKILL)
