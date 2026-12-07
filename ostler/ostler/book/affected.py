@@ -248,6 +248,9 @@ def walk(service: Service[Any], app_root: str, reading: Reading, head: str, book
         if not (functions or unattributed or imports):
             unattributed = [[]]
         for function in sorted(functions):
+            if ignored(f"{path}::{function}", service.app.ignore):
+                found.ignored.append(f"{path}::{function}")
+                continue
             hits = hits_of(path, function)
             if not hits:
                 found.uncovered.append({"path": path, "function": function})
@@ -297,10 +300,7 @@ def walk(service: Service[Any], app_root: str, reading: Reading, head: str, book
     found.reached = {"calls": len(set(found.only) - named_calls),
                      "journeys": len([t for t in found.journeys if t not in played]),
                      "causes": sorted((c for c in causes if c["calls"] or c["journeys"]), key=lambda c: (-c["calls"], -c["journeys"], c["cause"]))}
-    if found.direct_only:
-        found.dependent_books = dependent_books_for(service, module, PARTIAL, [], found.direct_only)
-    else:
-        found.dependent_books = dependent_books_for(service, module, found.plan, found.chains, found.only)
+    found.dependent_books = dependent_books_for(service, module, *((PARTIAL, [], found.direct_only) if found.direct_only else (found.plan, found.chains, found.only)))
     return found
 
 
