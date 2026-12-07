@@ -6,13 +6,12 @@ import subprocess
 from pathlib import Path
 from typing import TypedDict
 
+from workhorse._vendor.stablemate_core.trunk import trunk
+
 UNTRACKED_ARGS = ["ls-files", "--others", "--exclude-standard", "-z"]
 DIFF_ARGS = ["diff", "HEAD"]
 GIT_PREFIX = ["git", "-c", "safe.directory=*", "-c", "diff.autoRefreshIndex=false", "--no-optional-locks"]
 VIEW_BRANCH = "branch"
-ORIGIN_HEAD = "refs/remotes/origin/HEAD"
-ORIGIN_PREFIX = "refs/remotes/origin/"
-LOCAL_DEFAULTS = ("main", "master")
 REASON_DEFAULT_BRANCH = "default-branch"
 REASON_NOT_FOUND = "not-found"
 
@@ -87,16 +86,9 @@ def _verified(root: Path, ref: str, timeout: float) -> bool:
 
 
 def _default_branch(root: Path, timeout: float) -> tuple[str, str] | None:
-    """The default branch and the ref it was found at, from local refs only: the ref ``origin/HEAD`` names, else a local ``main``, else a local ``master``."""
-    rc, out = _git(root, ["symbolic-ref", "-q", ORIGIN_HEAD], timeout)
-    target = out.strip()
-    if rc == 0 and target.startswith(ORIGIN_PREFIX) and _verified(root, target, timeout):
-        name = target.removeprefix(ORIGIN_PREFIX)
-        return name, f"origin/{name}"
-    for name in LOCAL_DEFAULTS:
-        if _verified(root, f"refs/heads/{name}", timeout):
-            return name, name
-    return None
+    """The trunk by the shared rule and the ref to read it at, or None when nothing names one."""
+    found = trunk(root, timeout=timeout)
+    return (found.name, found.ref) if found is not None else None
 
 
 def _start(base: str = "", ref: str = "", branch: str = "", reason: str = "") -> BranchStart:
