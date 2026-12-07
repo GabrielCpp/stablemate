@@ -27,7 +27,7 @@ Run every check that applies to what the diff touches. Skip checks whose surface
 
 ### 1. Diff hygiene and invariant comments
 
-Scan the file list of the diff before reading logic. Flag stray scratch files, local tool configs, build outputs or debug artefacts that entered the commit by mistake. Inspect deleted comments near persistence, concurrency or wire-format code. Flag a deleted warning when the underlying hazard still exists in the code.
+Scan the file list of the diff before reading logic. Flag stray scratch files, local tool configs, build outputs or debug artefacts that entered the commit by mistake. Inspect deleted comments near persistence, concurrency or wire-format code. Flag a deleted warning when the underlying hazard still exists in the code. Flag a comment beside changed code that states a rule the code breaks, such as a default said to apply in one environment that applies in all of them. Flag an error wrap that repeats context the callee already adds, so the message names the same operation twice.
 
 ### 2. Trust boundary and caller binding
 
@@ -50,12 +50,18 @@ Inspect every queue, stream, event or webhook handler the diff touches. Name the
 
 Trace every parser, enum mapper and serializer on stored records and wire payloads through a full read-modify-write cycle. Ask what happens when a record contains a variant written by a newer release or custom extension that this code does not recognize. Inspect untouched read or projection mappers as well whenever the change starts persisting or accepting new variants for the first time, because a pre-existing default fallback that previously never ran now becomes a live round-trip bug. Mapping unknown values to an unspecified sentinel, null or empty default and writing the record back destroys stored data silently. Require preserving unknown values verbatim, omitting unmapped values cleanly, scoping updates to owned fields, or failing before mutation.
 
+Trace values the previous release already stored as well: saved sessions, cached ids, persisted preferences and query parameters. When the change starts comparing a stored value with an identifier in a new format, such as an alias against a canonical id or a display name against a key, a value saved by the old release no longer matches and the user meets a prompt, a reset or a duplicate they never met before.
+
 ### 6. State lifecycles, interrupted transitions and failure causes
 
 Trace every state flag, controller, subscription and timer across interrupted, repeated and concurrent sequences:
 
 - Walk rapid open-close-open actions, toggle calls during closing animations where an underlying open property stays true until teardown finishes, component unmount mid-request, duplicate startup calls, and account or tenant switches.
 - Flag boolean latches that shadow a widget or controller's own state machine and reset only when an animation or transition completion event fires. Reduced-motion settings, hidden elements and interrupted transitions skip completion events, so no third-party library source is required to confirm the lockup.
+- Walk two overlapping calls of every async method that writes shared state after an await. When a newer call can start while an older one waits, the older call's late write must check that it is still current before it lands. Otherwise a superseded request overwrites the newer one's state.
+- Walk every cached, memoized or keep-alive value derived from a flag, session, tenant or account. Name the event that recomputes it when that input changes. A value read once and kept for the process lifetime stays wrong after a flag flip, a logout or a tenant switch.
+- Verify every reference to a context, ref or widget used after an await checks that its owner is still alive.
+- Verify a selection, cursor or key held in state names the item by its value or id. A position into a list that can reload, filter or reorder points at a different item, or none, after the list changes.
 - Verify startup, restore and recovery flows validate credentials, expiry and account state before rejecting empty permissions or capabilities, so expired sessions never collapse into the wrong failure reason.
 - Check concurrency fixes against [[testing-races]] when available.
 
@@ -72,7 +78,7 @@ Check the execution frequency of every added datastore read, network call or syn
 
 ### 9. Reuse and single source of truth
 
-Search the repository by identifier, domain terms and function shape whenever the diff adds a helper, constant, validator, mapper or UI primitive. Flag duplicated logic or parallel state representations and name the existing symbol the change should reuse.
+Search the repository by identifier, domain terms and function shape whenever the diff adds a helper, constant, validator, mapper or UI primitive. Flag duplicated logic or parallel state representations and name the existing symbol the change should reuse. Two derivations of the same displayed value, such as a label built one way on a list and another way on a detail view, are a defect as well as a duplicate when an input exists where they disagree.
 
 ### 10. Test strength and portability
 
@@ -82,6 +88,7 @@ Evaluate what each added or edited test proves:
 - Flag assertions that check subset inclusion where exact set equality is needed to catch over-grants or extra items.
 - Flag tests that delete baseline happy-path coverage when adding race or edge-case tests.
 - Flag end-to-end tests coupled to production-only bundle paths, build artefacts or timing sleeps that skip or fail against a local development server.
+- Verify every fake, stub server or test double the diff adds or edits honours the real contract for each parameter the tests pass. A fake that filters items but reports the unfiltered total, ignores paging or skips validation lets broken callers pass.
 - Flag test edits that weaken an assertion or mock out the unit under test to make broken behaviour pass.
 
 ## Restraint and long-run code health
