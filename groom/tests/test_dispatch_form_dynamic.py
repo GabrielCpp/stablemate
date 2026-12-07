@@ -277,3 +277,39 @@ def test_modal_fits_laptop_viewport_uses_dark_inputs_and_blocks_background_hotke
             assert page.locator(".app").get_attribute("data-mode") == "dispatch"
         finally:
             page.close()
+
+
+def test_the_real_coder_form_enqueues_a_story_the_run_works_as_a_story():
+    from playwright.sync_api import expect
+    from workhorse.catalog import entry_for
+
+    from groom import dispatch_ledger
+    from workhorse_workflows.coder.main import Coder
+    from workhorse_workflows.coder.workflow import workflow
+
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    coder = entry_for(workflow, "true")
+    ws_env = _configured(live, workspaces={"acme": [live.tmp.name]})
+    with (
+        patch.dict(os.environ, ws_env),
+        patch("groom.catalog.load", lambda: {"coder": coder}),
+        patch("groom.dispatch.drain_all", lambda: None),
+        patch("groom.dispatch._drain", lambda _wf: None),
+    ):
+        page, dialog = _open_form(live)
+        try:
+            dialog.get_by_role("textbox", name="story", exact=True).fill("ACME-1")
+            dialog.get_by_role("combobox", name="workspace").select_option("acme")
+            dialog.get_by_role("textbox", name="Run in").fill(live.tmp.name)
+            dialog.get_by_role("button", name="Enqueue").click()
+            expect(dialog).to_be_hidden()
+
+            params = dispatch_ledger.dispatch_list("coder")[0]["params"]
+            assert params["story"] == "ACME-1"
+            assert params["workspace"] == "acme"
+            assert params["mode"] == "all"
+            run = Coder(**{k: v for k, v in params.items() if k in Coder.model_fields})
+            assert run.launch_mode == "story"
+        finally:
+            page.close()
