@@ -313,3 +313,32 @@ def test_the_real_coder_form_enqueues_a_story_the_run_works_as_a_story():
             assert run.launch_mode == "story"
         finally:
             page.close()
+
+
+def test_the_run_id_field_names_the_run_and_shows_its_refusal_under_it():
+    from playwright.sync_api import expect
+
+    from groom import dispatch_ledger
+
+    live = _live()
+    assert live is not None, _UNAVAILABLE
+    with patch.dict(os.environ, _configured(live)), _coder_installed():
+        page, dialog = _open_form(live)
+        try:
+            dialog.get_by_role("textbox", name="epic").fill("EPIC-1")
+            dialog.get_by_role("textbox", name="Run in").fill(live.tmp.name)
+            run_id = dialog.get_by_role("textbox", name="Run id")
+            expect(run_id).to_have_accessible_description("Generated when empty.")
+            run_id.fill("bad id!")
+            dialog.get_by_role("button", name="Enqueue").click()
+            expect(run_id).to_have_attribute("aria-invalid", "true")
+            expect(run_id).to_be_focused()
+            expect(dialog.locator("#dispatch-field-__run_id-error")).to_contain_text("run id 'bad id!'")
+
+            run_id.fill("acme-5")
+            dialog.get_by_role("button", name="Enqueue").click()
+            expect(dialog).to_be_hidden()
+            rows = dispatch_ledger.dispatch_list("coder")
+            assert rows[0]["item_id"] == "acme-5"
+        finally:
+            page.close()

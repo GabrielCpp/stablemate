@@ -3799,6 +3799,23 @@ function DispatchRunInField({ message, defaultValue }) {
   </div>`;
 }
 
+function DispatchRunIdField({ message }) {
+  const id = "dispatch-field-__run_id";
+  const hint = id + "-hint";
+  return html`<div class="dispatch-field">
+    <label class="dispatch-field-label" for=${id}>Run id</label>
+    <input
+      type="text"
+      id=${id}
+      name="__run_id"
+      aria-invalid=${message ? "true" : null}
+      aria-describedby=${message ? hint + " " + id + "-error" : hint}
+    />
+    <div class="dispatch-field-hint" id=${hint}>Generated when empty.</div>
+    <${DispatchFieldError} id=${id} message=${message} />
+  </div>`;
+}
+
 function DispatchEnqueueForm() {
   const { dispatch } = useStore();
   const queue = dispatch.selectedQueue;
@@ -3824,11 +3841,13 @@ function DispatchEnqueueForm() {
             <summary>Run options</summary>
             <div class="dispatch-section-body">
               <${DispatchRunInField} message=${errors.__launch_dir} defaultValue=${defaultRunIn} />
+              <${DispatchRunIdField} message=${errors.__run_id} />
               ${runOptionParams.map((param) => html`<${DispatchEnqueueField} key=${param.name} param=${param} message=${errors[param.name]} />`)}
               ${hasCliAndProfile ? html`<div class="dispatch-field-hint">Set either cli or profile, not both.</div>` : null}
             </div>
           </details>`
-        : html`<${DispatchRunInField} message=${errors.__launch_dir} defaultValue=${defaultRunIn} />`}
+        : html`<${DispatchRunInField} message=${errors.__launch_dir} defaultValue=${defaultRunIn} />
+            <${DispatchRunIdField} message=${errors.__run_id} />`}
     </div>
     <div class="dispatch-enqueue-actions">
       <button type="button" class="btn ghost" disabled=${busy} onClick=${closeDispatchEnqueue}>Cancel</button>
@@ -3884,18 +3903,19 @@ function dispatchRefusalErrors(status, body) {
   for (const [name, why] of Object.entries(body.invalid || {})) errors[name] = why;
   if (!Object.keys(errors).length && body.error) {
     if (/^launch_dir/.test(body.error)) errors.__launch_dir = body.error.replace(/^launch_dir /, "");
+    if (/^run id/.test(body.error)) errors.__run_id = body.error;
   }
   return errors;
 }
 
-function enqueueDispatchItem(queue, params, launchDir) {
+function enqueueDispatchItem(queue, params, launchDir, runId) {
   if (store.get().dispatch.enqueuing) return Promise.resolve();
   const session = dispatchEnqueueSession;
   setIn("dispatch", { enqueuing: true, errors: {} });
   return fetch("/api/dispatch/" + encodeURIComponent(queue) + "/items", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ params: params, launch_dir: launchDir }),
+    body: JSON.stringify(runId ? { params: params, launch_dir: launchDir, run_id: runId } : { params: params, launch_dir: launchDir }),
   })
     .then(readJsonResponse)
     .then(({ ok, status, body }) => {
@@ -3965,7 +3985,7 @@ function wireDispatchEnqueueForm() {
       focusFirstDispatchError(dispatchModal);
       return;
     }
-    enqueueDispatchItem(queue, params, launchDir);
+    enqueueDispatchItem(queue, params, launchDir, form.elements["__run_id"].value.trim());
   });
 }
 
