@@ -181,7 +181,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "ostler/tests/fixtures/book_todo/app.py" = 454
 "ostler/tests/test_book_affected.py" = 471
 "ostler/tests/test_book_entries.py" = 402
-"ostler/tests/test_book_web.py" = 981
+"ostler/tests/test_book_web.py" = 945
 "ostler/tests/test_checks.py" = 412
 "ostler/tests/test_crud.py" = 526
 "ostler/tests/test_doctor.py" = 575
