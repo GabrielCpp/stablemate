@@ -237,7 +237,7 @@ class DispatchScreen(Panel):
             EnqueueForm(
                 queue,
                 params,
-                lambda values, directory: self._enqueue(queue, values, directory),
+                lambda values, directory, run_id: self._enqueue(queue, values, directory, run_id),
                 default_launch_dir=self.default_launch_dir,
             )
         )
@@ -289,12 +289,13 @@ class DispatchScreen(Panel):
     def _toast(self, message: str, severity: SeverityLevel = "warning") -> None:
         self.app.notify(message, title="groom", severity=severity, markup=False)
 
-    async def _enqueue(self, queue: str, values: dict[str, object], directory: str) -> bool:
+    async def _enqueue(self, queue: str, values: dict[str, object], directory: str, run_id: str) -> bool:
         accepted = False
+        body: dict[str, object] = {"params": values, "launch_dir": directory}
+        if run_id:
+            body["run_id"] = run_id
         try:
-            reply = await self.link.post(
-                route(BASE, queue) + "/items", {"params": values, "launch_dir": directory}
-            )
+            reply = await self.link.post(route(BASE, queue) + "/items", body)
         except LinkError as exc:
             self._toast(f"groom did not accept the item: {clean(exc)}", "error")
         else:

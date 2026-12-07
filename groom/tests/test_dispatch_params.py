@@ -8,7 +8,7 @@ import _catalog_support as cat
 import pytest
 from _dispatch_queue_support import Configure, enqueue_one
 
-from groom import dispatch, dispatch_ledger, store
+from groom import dispatch, dispatch_ledger, dispatch_refusals, store
 
 
 def test_a_stopped_item_reads_interrupted_after_a_restart_lost_its_telemetry(dispatching: Configure):
@@ -46,11 +46,11 @@ def test_enqueue_refuses_invalid_enum_and_boolean_types(
             cat.param("worktree", "boolean", default=True),
         ),
     )
-    with pytest.raises(dispatch.InvalidParams) as bad_choice:
+    with pytest.raises(dispatch_refusals.InvalidParams) as bad_choice:
         enqueue_one("coder", tmp_path, {"mode": "invalid"})
     assert bad_choice.value.invalid == {"mode": "must be one of: all, epic, story"}
 
-    with pytest.raises(dispatch.InvalidParams) as bad_bool:
+    with pytest.raises(dispatch_refusals.InvalidParams) as bad_bool:
         enqueue_one("coder", tmp_path, {"worktree": "yes"})
     assert bad_bool.value.invalid == {"worktree": "must be true or false"}
 

@@ -125,6 +125,14 @@ show the same queues. The home config sets one key per queue, read at the next s
 concurrency = 2
 ```
 
+`--run-id` names the run, so you can find it by the story it works on:
+
+```bash
+groom dispatch enqueue coder --mode story --story S-12 --run-id coder-S-12
+```
+
+Without it, groom generates an id. Groom refuses a name that an item still pending or running holds. A name whose run has ended can be reused, and the new run replaces the old one.
+
 ## Attach a run that is not in a container
 
 A run on another machine, with no Docker around it, can still show its Files and Diff

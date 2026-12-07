@@ -11,7 +11,7 @@ from typing import Any
 
 from workhorse.catalog import CatalogParam, add_param_arguments, extract_param_values
 
-_RESERVED_ENQUEUE_DESTS = frozenset({"dir", "as_json"})
+_RESERVED_ENQUEUE_DESTS = frozenset({"dir", "as_json", "run_id"})
 
 
 def _request(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
@@ -110,7 +110,7 @@ def enqueue(queue: str, extra: list[str] | None = None) -> None:
     params_schema = _catalog_params_for(queue)
     if params_schema is None:
         if "-h" in raw_args or "--help" in raw_args:
-            print(f"usage: groom dispatch enqueue {queue} [--dir PATH] [--json] [<workflow flags>...]")
+            print(f"usage: groom dispatch enqueue {queue} [--dir PATH] [--run-id ID] [--json] [<workflow flags>...]")
             raise SystemExit(0)
         raise _refused({"error": f"no such workflow: {queue}"}, f"no such workflow: {queue}")
 
@@ -122,12 +122,19 @@ def enqueue(queue: str, extra: list[str] | None = None) -> None:
     parser.add_argument(
         "--dir", default="", help="Directory the run starts in (default: the current one)."
     )
+    parser.add_argument(
+        "--run-id",
+        default="",
+        help="Name the run, for example coder-<story-id>. Default: a generated id.",
+    )
     parser.add_argument("--json", action="store_true", dest="as_json", help="Machine-readable.")
     add_param_arguments(parser, params_schema, skip=_RESERVED_ENQUEUE_DESTS)
 
     parsed = parser.parse_args(raw_args)
     param_values = extract_param_values(parsed, params_schema, skip=_RESERVED_ENQUEUE_DESTS)
-    body = {"params": param_values, "launch_dir": parsed.dir or os.getcwd()}
+    body: dict[str, Any] = {"params": param_values, "launch_dir": parsed.dir or os.getcwd()}
+    if parsed.run_id:
+        body["run_id"] = parsed.run_id
     _, result = _request("POST", f"{queue}/items", body)
     if not result.get("ok"):
         raise _refused(result, "enqueue failed")

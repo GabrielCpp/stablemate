@@ -11,10 +11,10 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Select, Static
 
-from groom.tui.dispatch import RUN_IN_LABEL, Field, coerce, fields, label_text, missing
+from groom.tui.dispatch import RUN_ID_LABEL, RUN_IN_LABEL, Field, coerce, fields, label_text, missing
 from groom.tui.link import Frame
 
-Send = Callable[[dict[str, object], str], Awaitable[bool]]
+Send = Callable[[dict[str, object], str, str], Awaitable[bool]]
 
 
 class EnqueueForm(ModalScreen[None]):
@@ -48,6 +48,8 @@ class EnqueueForm(ModalScreen[None]):
                     yield self._control(index, field)
                 yield Static(Text(RUN_IN_LABEL), classes="enqueue-label")
                 yield Input(value=self.default_launch_dir, id="enqueue-dir")
+                yield Static(Text(RUN_ID_LABEL), classes="enqueue-label")
+                yield Input(placeholder="generated when empty", id="enqueue-run-id")
             with Horizontal():
                 yield Button("Enqueue", id="enqueue-send", variant="primary")
                 yield Button("Cancel", id="enqueue-cancel")
@@ -97,11 +99,12 @@ class EnqueueForm(ModalScreen[None]):
         if invalid is not None:
             self.app.notify(invalid, title="groom", severity="warning", markup=False)
             return
+        run_id = self.query_one("#enqueue-run-id", Input).value.strip()
         self.sending = True
-        self.run_worker(self._send(params, directory.value.strip()), exit_on_error=False)
+        self.run_worker(self._send(params, directory.value.strip(), run_id), exit_on_error=False)
 
-    async def _send(self, params: dict[str, object], directory: str) -> None:
-        accepted = await self.send(params, directory)
+    async def _send(self, params: dict[str, object], directory: str, run_id: str) -> None:
+        accepted = await self.send(params, directory, run_id)
         self.sending = False
         if accepted and self.is_attached:
             self.dismiss(None)

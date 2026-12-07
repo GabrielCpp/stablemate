@@ -22,13 +22,13 @@ from _dispatch_queue_support import (
     wait_for,
 )
 
-from groom import dispatch, dispatch_ledger, state
+from groom import dispatch, dispatch_ledger, dispatch_refusals, state
 from groom.models import RunTelemetry
 
 
 def test_unknown_workflow_raises_rather_than_being_minted(dispatching: Configure, tmp_path: Path):
     dispatching()
-    with pytest.raises(dispatch.UnknownWorkflow):
+    with pytest.raises(dispatch_refusals.UnknownWorkflow):
         enqueue_one("no-such-workflow", tmp_path)
 
 
@@ -36,7 +36,7 @@ def test_enqueue_refuses_an_undeclared_param_by_name_and_queues_nothing(
     dispatching: Configure, tmp_path: Path
 ):
     dispatching("q")
-    with pytest.raises(dispatch.InvalidParams) as refused:
+    with pytest.raises(dispatch_refusals.InvalidParams) as refused:
         enqueue_one("q", tmp_path, {"plan": "a", "colour": "x"})
     assert refused.value.unknown == ["colour"]
     assert "colour" in str(refused.value)
@@ -48,7 +48,7 @@ def test_enqueue_refuses_a_missing_required_param_by_name(
 ):
     dispatching()
     cat.install(monkeypatch, cat.entry("q", cat.param("epic", required=True), cat.param("note")))
-    with pytest.raises(dispatch.InvalidParams) as refused:
+    with pytest.raises(dispatch_refusals.InvalidParams) as refused:
         enqueue_one("q", tmp_path, {"note": "x"})
     assert refused.value.missing == ["epic"]
     assert "epic" in str(refused.value)
@@ -57,7 +57,7 @@ def test_enqueue_refuses_a_missing_required_param_by_name(
 
 def test_enqueue_refuses_a_launch_dir_that_is_not_a_directory(dispatching: Configure, tmp_path: Path):
     dispatching("q")
-    with pytest.raises(dispatch.InvalidLaunchDir):
+    with pytest.raises(dispatch_refusals.InvalidLaunchDir):
         dispatch.enqueue("q", {}, str(tmp_path / "nowhere"))
     assert dispatch_ledger.dispatch_list("q") == []
 
@@ -234,7 +234,7 @@ def test_cancel_drops_the_pending_item(
 
 def test_cancel_refuses_an_item_it_does_not_hold_by_name(dispatching: Configure, tmp_path: Path):
     dispatching("q", "other")
-    with pytest.raises(dispatch.UnknownItem) as refused:
+    with pytest.raises(dispatch_refusals.UnknownItem) as refused:
         dispatch.cancel_pending("ghost", "q")
     assert "ghost" in str(refused.value)
 
@@ -302,7 +302,7 @@ def test_stop_refuses_an_item_of_another_workflow(
     holder = FakeProc(pid=os.getpid())
     launching(monkeypatch, [holder])
     item = enqueue_one("q", tmp_path)
-    with pytest.raises(dispatch.UnknownItem) as refused:
+    with pytest.raises(dispatch_refusals.UnknownItem) as refused:
         dispatch.stop(item["item_id"], "other")
     assert item["item_id"] in str(refused.value)
     assert "other" in str(refused.value)

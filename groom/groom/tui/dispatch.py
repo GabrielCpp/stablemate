@@ -26,6 +26,7 @@ STATUS_STYLE = {
 }
 RUN_IN_LABEL = "Run in *"
 RUN_IN_NAME = "launch_dir"
+RUN_ID_LABEL = "Run id"
 
 
 @dataclass(frozen=True)

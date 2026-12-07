@@ -17,6 +17,17 @@ from workhorse.config_run import AgentResilience
 from workhorse.runner.process import ProcessSupervisor
 
 from groom import catalog, dispatch_ledger, live, procs, settings, state, status, store
+from groom.dispatch_refusals import (
+    RUN_ID_MAX,
+    RUN_ID_SHAPE,
+    InvalidLaunchDir,
+    InvalidParams,
+    InvalidRunId,
+    InvalidWorkflowPath,
+    RunIdTaken,
+    UnknownItem,
+    UnknownWorkflow,
+)
 from groom.settings import resolve_dispatch_concurrency
 
 logger = logging.getLogger(__name__)
@@ -24,58 +35,6 @@ logger = logging.getLogger(__name__)
 EXIT_DIR = "dispatch-exits"
 ORPHAN_POLL_S = 0.1
 INTERRUPTED_EXIT = 130
-
-
-class UnknownWorkflow(Exception):
-    """Enqueued against a workflow that is not discovered or registered."""
-
-    def __init__(self, name: str) -> None:
-        super().__init__(f"no such workflow: {name}")
-        self.name = name
-
-
-class UnknownItem(Exception):
-    """An item id that does not exist under the workflow the call named."""
-
-    def __init__(self, item_id: str, workflow: str) -> None:
-        super().__init__(f"no such item on {workflow}: {item_id}")
-        self.item_id = item_id
-        self.workflow = workflow
-
-
-class InvalidParams(Exception):
-    """Params the workflow does not declare, required ones left out, or values failing type/choice checks."""
-
-    def __init__(
-        self,
-        unknown: list[str] | None = None,
-        missing: list[str] | None = None,
-        invalid: dict[str, str] | None = None,
-    ) -> None:
-        self.unknown = list(unknown or [])
-        self.missing = list(missing or [])
-        self.invalid = dict(invalid or {})
-        reasons: list[str] = []
-        if self.unknown:
-            reasons.append("unknown param: " + ", ".join(self.unknown))
-        if self.missing:
-            reasons.append("missing param: " + ", ".join(self.missing))
-        if self.invalid:
-            parts = [f"{name} ({why})" for name, why in sorted(self.invalid.items())]
-            reasons.append("invalid param: " + ", ".join(parts))
-        super().__init__("; ".join(reasons))
-
-
-class InvalidLaunchDir(Exception):
-    """A launch directory that is not an existing directory."""
-
-    def __init__(self, launch_dir: str) -> None:
-        super().__init__(f"launch_dir is not a directory: {launch_dir}")
-        self.launch_dir = launch_dir
-
-
-class InvalidWorkflowPath(Exception):
-    """A workflow executable path that does not exist, is not executable, or fails `catalog`."""
 
 
 _OWNED: set[str] = set()
@@ -219,7 +178,9 @@ def _own_orphan(item_id: str, queue: str, pid: int, stop_event: threading.Event)
     threading.Thread(target=_watch, name=f"dispatch-orphan-{item_id}", daemon=True).start()
 
 
-def enqueue(workflow: str, params: dict[str, Any] | None, launch_dir: str) -> dict[str, Any]:
+def enqueue(
+    workflow: str, params: dict[str, Any] | None, launch_dir: str, run_id: str = ""
+) -> dict[str, Any]:
     """Record a new item as `pending`, start it when its workflow has room, and return the row with its run id."""
     entry = queues().get(workflow)
     if entry is None:
@@ -230,8 +191,10 @@ def enqueue(workflow: str, params: dict[str, Any] | None, launch_dir: str) -> di
         raise InvalidParams(refused.unknown, refused.missing, refused.invalid) from None
     if not launch_dir or not Path(launch_dir).is_dir():
         raise InvalidLaunchDir(launch_dir)
-    item_id = uuid.uuid4().hex[:12]
-    dispatch_ledger.dispatch_enqueue(
+    if run_id and (len(run_id) > RUN_ID_MAX or not RUN_ID_SHAPE.fullmatch(run_id)):
+        raise InvalidRunId(run_id)
+    item_id = run_id or uuid.uuid4().hex[:12]
+    queued = dispatch_ledger.dispatch_enqueue(
         item_id,
         queue=workflow,
         command=entry.command,
@@ -239,6 +202,8 @@ def enqueue(workflow: str, params: dict[str, Any] | None, launch_dir: str) -> di
         launch_dir=launch_dir,
         params=validated,
     )
+    if not queued:
+        raise RunIdTaken(item_id)
     live.bump_threadsafe("dispatch")
     _drain(workflow)
     row = dispatch_ledger.dispatch_get(item_id) or {}

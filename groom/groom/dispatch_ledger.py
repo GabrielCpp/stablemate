@@ -66,13 +66,18 @@ def dispatch_enqueue(
     launch_dir: str = "",
     params: dict[str, Any] | None = None,
     enqueued_at: float | None = None,
-) -> None:
-    """Record a new item as ``pending``."""
+) -> bool:
+    """Record a new item as ``pending``, replacing an ended item of the same id; False when a live item holds it."""
     with STORE.writing() as conn:
-        conn.execute(
-            "INSERT OR REPLACE INTO dispatch_items (item_id, queue, command, flow, launch_dir,"
-            " params, status, run_id, pid, exit_code, enqueued_at, started_at, ended_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, '', NULL, NULL, ?, NULL, NULL)",
+        cursor = conn.execute(
+            "INSERT INTO dispatch_items (item_id, queue, command, flow, launch_dir,"
+            " params, status, run_id, pid, exit_code, enqueued_at, started_at, ended_at, stop_requested)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, '', NULL, NULL, ?, NULL, NULL, 0)"
+            " ON CONFLICT(item_id) DO UPDATE SET queue = excluded.queue, command = excluded.command,"
+            " flow = excluded.flow, launch_dir = excluded.launch_dir, params = excluded.params,"
+            " status = excluded.status, run_id = '', pid = NULL, exit_code = NULL,"
+            " enqueued_at = excluded.enqueued_at, started_at = NULL, ended_at = NULL, stop_requested = 0"
+            " WHERE dispatch_items.status NOT IN (?, ?)",
             (
                 item_id,
                 queue,
@@ -82,8 +87,11 @@ def dispatch_enqueue(
                 json.dumps(params or {}),
                 DISPATCH_PENDING,
                 float(enqueued_at if enqueued_at is not None else time.time()),
+                DISPATCH_PENDING,
+                DISPATCH_RUNNING,
             ),
         )
+        return cursor.rowcount > 0
 
 
 @resilient

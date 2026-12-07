@@ -114,6 +114,29 @@ def test_enqueue_refuses_unknown_flag_and_invalid_choice(serve: _Serve, capsys: 
     assert "all, epic, story" in capsys.readouterr().err
 
 
+def test_enqueue_run_id_names_the_run_it_asks_for(serve: _Serve, capsys: pytest.CaptureFixture[str], tmp_path: Path):
+    named = {**ITEM, "item_id": "coder-S-12", "run_id": "coder-S-12"}
+    serve.replies[("GET", "/api/dispatch/queues")] = (200, {"queues": [CODER_QUEUE]})
+    serve.replies[("POST", "/api/dispatch/coder/items")] = (201, {"ok": True, "item": named, "run_id": "coder-S-12"})
+
+    cli.main(["dispatch", "enqueue", "coder", "--run-id", "coder-S-12", "--dir", str(tmp_path)])
+
+    assert serve.calls[-1][2] == {"params": {}, "launch_dir": str(tmp_path), "run_id": "coder-S-12"}
+    assert capsys.readouterr().out.strip() == "enqueued coder-S-12 onto coder, run coder-S-12"
+
+
+def test_enqueue_says_why_groom_refused_the_run_id(serve: _Serve, capsys: pytest.CaptureFixture[str]):
+    serve.replies[("GET", "/api/dispatch/queues")] = (200, {"queues": [CODER_QUEUE]})
+    reason = "run id coder-S-12 is held by an item still pending or running"
+    serve.replies[("POST", "/api/dispatch/coder/items")] = (409, {"ok": False, "error": reason})
+
+    with pytest.raises(SystemExit) as refused:
+        cli.main(["dispatch", "enqueue", "coder", "--run-id", "coder-S-12"])
+
+    assert refused.value.code == 1
+    assert capsys.readouterr().err.strip() == f"error: {reason}"
+
+
 def test_enqueue_sends_cwd_as_launch_dir(
     serve: _Serve, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):

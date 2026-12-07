@@ -118,6 +118,32 @@ def test_the_enqueue_route_refuses_by_name_and_answers_with_the_run_id(
         holder.done.set()
 
 
+def test_the_enqueue_route_names_the_run_and_refuses_a_bad_or_held_run_id(
+    dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    dispatching("q")
+    holder = FakeProc(pid=os.getpid())
+    launching(monkeypatch, [holder])
+    _reset_fleet()
+    client = _client()
+    try:
+        body = {"params": {}, "launch_dir": str(tmp_path), "run_id": "coder-S-12"}
+        accepted = client.post("/api/dispatch/q/items", json=body)
+        assert accepted.status_code == 201
+        assert accepted.json()["run_id"] == "coder-S-12"
+
+        held = client.post("/api/dispatch/q/items", json=body)
+        assert held.status_code == 409
+        assert held.json() == {"ok": False, "error": "run id coder-S-12 is held by an item still pending or running"}
+
+        bad = client.post("/api/dispatch/q/items", json={**body, "run_id": "../escape"})
+        assert bad.status_code == 422
+        assert "../escape" in bad.json()["error"]
+    finally:
+        client.__exit__(None, None, None)
+        holder.done.set()
+
+
 def test_enqueue_route_reports_invalid_typed_params(
     dispatching: Configure, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):

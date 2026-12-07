@@ -63,7 +63,7 @@ def test_the_form_has_one_field_per_param_with_its_name_default_and_star():
         link = await stocked()
         async with dp.booted(link) as (app, pilot):
             form = await open_form(app, pilot, link)
-            assert labels(form) == ["plan_path *", "cli", "note", "mode", "Run in *"]
+            assert labels(form) == ["plan_path *", "cli", "note", "mode", "Run in *", "Run id"]
             plan, note = form.query_one("#enqueue-0", Input), form.query_one("#enqueue-2", Input)
             assert (plan.value, note.value) == ("", "nightly")
             cli, mode = form.query_one("#enqueue-1", Select), form.query_one("#enqueue-3", Select)
@@ -197,6 +197,23 @@ def test_an_ok_false_reply_keeps_the_form_open_with_groom_s_reason():
     dp.run(scenario)
 
 
+def test_a_run_id_typed_in_the_form_names_the_run_groom_starts():
+    async def scenario() -> None:
+        link = await stocked()
+        link.post_replies[dp.items_path("plans")] = accepted("coder-S-12")
+        async with dp.booted(link) as (app, pilot):
+            form = await open_form(app, pilot, link)
+            form.query_one("#enqueue-0", Input).value = "docs/x.md"
+            form.query_one("#enqueue-run-id", Input).value = " coder-S-12 "
+            await pilot.press("ctrl+s")
+            await support.until(lambda: link.post_log)
+            body = link.post_log[0][1]
+            assert body is not None and body["run_id"] == "coder-S-12"
+            await support.until(lambda: dp.toasts(app) == ["Enqueued coder-S-12 on plans."])
+
+    dp.run(scenario)
+
+
 def test_a_workflow_without_params_still_asks_for_the_directory():
     async def scenario() -> None:
         link = await stocked()
@@ -209,7 +226,7 @@ def test_a_workflow_without_params_still_asks_for_the_directory():
             await support.until(lambda: isinstance(app.screen, EnqueueForm))
             form = app.screen
             assert isinstance(form, EnqueueForm)
-            assert labels(form) == ["Run in *"]
+            assert labels(form) == ["Run in *", "Run id"]
             assert link.post_log == []
             await pilot.press("ctrl+s")
             await support.until(lambda: link.post_log)

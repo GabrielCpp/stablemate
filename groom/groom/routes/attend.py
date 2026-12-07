@@ -11,6 +11,7 @@ from groom import (
     attend_ledger,
     attend_transcript,
     dispatch,
+    dispatch_refusals,
     live,
     settings,
 )
@@ -107,7 +108,7 @@ async def dispatch_add_workflow(data: dict) -> Response:
     path = str(data.get("path") or "")
     try:
         added = await asyncio.to_thread(dispatch.add_workflow, path)
-    except (dispatch.InvalidWorkflowPath, ConfigError) as refused:
+    except (dispatch_refusals.InvalidWorkflowPath, ConfigError) as refused:
         return _refusal(str(refused), 422)
     live.mark_fleet()
     return Response(content={"ok": True, **added}, status_code=201)
@@ -135,11 +136,12 @@ async def dispatch_enqueue(workflow: Annotated[str, PathParameter()], data: dict
     """Enqueue one item onto this workflow's queue."""
     params = data.get("params") if isinstance(data.get("params"), dict) else {}
     launch_dir = str(data.get("launch_dir") or "")
+    run_id = str(data.get("run_id") or "")
     try:
-        item = await asyncio.to_thread(dispatch.enqueue, workflow, params, launch_dir)
-    except dispatch.UnknownWorkflow as refused:
+        item = await asyncio.to_thread(dispatch.enqueue, workflow, params, launch_dir, run_id)
+    except dispatch_refusals.UnknownWorkflow as refused:
         return _refusal(str(refused), 404)
-    except dispatch.InvalidParams as refused:
+    except dispatch_refusals.InvalidParams as refused:
         return _refusal(
             str(refused),
             422,
@@ -147,8 +149,10 @@ async def dispatch_enqueue(workflow: Annotated[str, PathParameter()], data: dict
             missing=refused.missing,
             invalid=refused.invalid,
         )
-    except dispatch.InvalidLaunchDir as refused:
+    except (dispatch_refusals.InvalidLaunchDir, dispatch_refusals.InvalidRunId) as refused:
         return _refusal(str(refused), 422, unknown=[], missing=[], invalid={})
+    except dispatch_refusals.RunIdTaken as refused:
+        return _refusal(str(refused), 409)
     live.mark_fleet()
     return Response(content={"ok": True, "item": item, "run_id": item["run_id"]}, status_code=201)
 
@@ -166,7 +170,7 @@ async def dispatch_delete(
     """Delete a still-`pending` item before it ever spawns."""
     try:
         dropped = await asyncio.to_thread(dispatch.cancel_pending, item_id, workflow)
-    except dispatch.UnknownItem as refused:
+    except dispatch_refusals.UnknownItem as refused:
         return _refusal(str(refused), 404)
     return Response(content={"ok": dropped}, status_code=200)
 
@@ -178,7 +182,7 @@ async def dispatch_stop(
     """Send this item's run Ctrl-C. Its row follows the run."""
     try:
         stopped = await asyncio.to_thread(dispatch.stop, item_id, workflow)
-    except dispatch.UnknownItem as refused:
+    except dispatch_refusals.UnknownItem as refused:
         return _refusal(str(refused), 404)
     live.mark_fleet()
     return Response(content={"ok": stopped}, status_code=201)
