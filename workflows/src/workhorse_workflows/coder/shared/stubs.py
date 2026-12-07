@@ -7,7 +7,7 @@ from workhorse_workflows.coder.shared.schemas.genesis import (
     Skeleton,
     TargetClassification,
 )
-from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, LaunchSet
+from workhorse_workflows.coder.shared.schemas.queue import LaunchChecked, LaunchEntry, LaunchSet
 from workhorse_workflows.coder.shared.schemas.settle import LockResult
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 
@@ -53,10 +53,15 @@ def launch_set(*_args: object, **_kwargs: object) -> LaunchSet:
     return LaunchSet(mode="epic", entries=[LaunchEntry(slug=_SLUG, id=_SLUG, epic=_EPIC)])
 
 
+def launch_checked(*_args: object, **_kwargs: object) -> LaunchChecked:
+    """`check_launch` — a run branch no book has to name."""
+    return LaunchChecked(branch="coder/dry-run")
+
+
 def lock_held(*_args: object, **_kwargs: object) -> LockResult:
     """`take_lock` — the lock is free and this run holds it."""
     return LockResult(held=True)
 
 
-__all__ = ["built", "classified", "installed", "launch_set", "lock_held", "story_paths", "valid"]
+__all__ = ["built", "classified", "installed", "launch_checked", "launch_set", "lock_held", "story_paths", "valid"]
 

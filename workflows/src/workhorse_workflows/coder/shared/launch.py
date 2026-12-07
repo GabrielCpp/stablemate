@@ -7,7 +7,7 @@ from pathlib import Path
 
 from workhorse.pyflow import WorkflowFailed
 from workhorse.records import parse_checkpoint
-from workhorse_workflows.coder.shared import stacking
+from workhorse_workflows.coder.shared import stacking, stubs
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.branches import (
     is_artifacts_repo,
@@ -37,7 +37,7 @@ def _stage_of(run: Path) -> str:
     return getattr(found, "state", "") or getattr(found, "current_id", "") or "its start"
 
 
-@blueprint.node
+@blueprint.node(stub=stubs.launch_checked)
 def check_launch(
     logger: logging.Logger,
     mode: str = "",

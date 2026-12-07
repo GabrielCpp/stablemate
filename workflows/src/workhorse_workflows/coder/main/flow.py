@@ -158,7 +158,7 @@ class Coder(Workflow):
 
     def _run_branch(self, story: str) -> str:
         """The one branch this run works on, whichever story is in hand."""
-        return run_branch(self.repo_dir or "", self.mode, self.epic, story, self.run_id)
+        return self.output(check_launch).branch or run_branch(self.repo_dir or "", self.mode, self.epic, story, self.run_id)
 
     def active_repo_dir(self) -> str:
         """The story's worktree once one is open, else the launch directory."""
