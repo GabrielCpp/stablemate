@@ -40,7 +40,10 @@ def test_the_client_module_parses():
 
 def test_every_endpoint_is_read_as_json():
     src = CLIENT.read_text()
-    assert ".text()" not in src
+    reader = src[src.index("function readJsonResponse(") :]
+    reader = reader[: reader.index("\n}\n")]
+    assert src.count(".text()") == reader.count(".text()") == 1
+    assert "JSON.parse(raw)" in reader
     for route in ("/api/state", "/worker/", "/files/", "/file/", "/diff/"):
         assert route in src, route
 
