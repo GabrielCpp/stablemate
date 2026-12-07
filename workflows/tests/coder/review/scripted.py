@@ -12,6 +12,7 @@ from workhorse.runner.failure import BackendInvocationError, TurnDeadlineExceede
 
 READ = "review-read"
 OBLIGATIONS = "review-obligations"
+SEQUENCES = "review-sequences"
 VERIFY = "review-verify"
 
 Reply = dict[str, Any] | Exception

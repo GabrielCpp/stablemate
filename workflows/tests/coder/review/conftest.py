@@ -47,6 +47,8 @@ def drive_as(ambient: dict[str, str]) -> Callable[..., Any]:
         for field, value in ambient.items():
             if field in type(flow).model_fields and not getattr(flow, field):
                 setattr(flow, field, value)
+        if "depth" in type(flow).model_fields and "depth" not in flow.model_fields_set:
+            flow.depth = "medium"
         runner = StubRunner(agent, backend=NamedBackend(cli))
         return drive(flow, replace(run_env, agent_runner=runner), resume)
 

@@ -85,6 +85,18 @@ def test_the_obligations_reader_is_handed_the_story_and_never_the_plan() -> None
     assert "Do not open the plan" in text, text
 
 
+def test_the_brief_walks_the_sequences_itself_only_when_no_turn_of_their_own_runs() -> None:
+    """The walks are read once: in their own turn at high depth, or inside the brief below it."""
+    alone = prompt("review-read", sequences_turn=True, result_schema="{}")
+    inline = prompt("review-read", sequences_turn=False, result_schema="{}")
+    turn = prompt("review-sequences", result_schema="{}")
+
+    assert "Sequences to walk" not in alone, alone
+    assert "Sequences to walk" in inline, inline
+    assert "Sequences to walk" in turn, turn
+    assert "Lenses" not in turn, turn
+
+
 def test_the_target_names_the_commands_that_show_staged_and_untracked_changes() -> None:
     """Plain `git diff` shows neither, so a change made of them read as empty."""
     text = prompt("_review-target")

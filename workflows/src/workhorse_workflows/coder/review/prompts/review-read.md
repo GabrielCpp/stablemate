@@ -26,7 +26,9 @@ When the command has ended, return each finding it printed as one candidate, unc
 {% else %}{% include "review/prompts/_review-target.md" %}
 
 {% include "review/prompts/_review-brief.md" %}
-{% if has_story %}
+{% if not sequences_turn %}
+{% include "review/prompts/_review-sequences.md" %}
+{% endif %}{% if has_story %}
 {% include "review/prompts/_review-obligations.md" %}
 {% endif %}{% endif %}
 ## Machine-Readable Result (required)

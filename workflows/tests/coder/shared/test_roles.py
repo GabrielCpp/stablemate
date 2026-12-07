@@ -24,6 +24,7 @@ MECHANICS = {
     "review-close",
     "review-obligations",
     "review-read",
+    "review-sequences",
     "review-verify",
 }
 

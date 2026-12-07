@@ -193,6 +193,10 @@ class FakeAgent:
             return {"status": "read", "candidates": [{**REPAIR_FINDING, "target": f"{self.repo}/links.go:2"}]}
         return {"status": "read", "candidates": found if nth == 1 and not self.clean else []}
 
+    def _review_sequences(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
+        """The review's walk across calls and moving inputs: nothing beyond the reading's candidates."""
+        return {"status": "read", "candidates": []}
+
     def _review_verify(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
         """The review's verdicts: every candidate confirmed."""
         shown = data["candidates"][:2] if self.unverified else data["candidates"]

@@ -14,6 +14,7 @@ from workhorse.pyflow.engine import RunEnv
 from coder.review.scripted import (
     OBLIGATIONS,
     READ,
+    SEQUENCES,
     VERIFY,
     ScriptedAgent,
     candidate,
@@ -82,10 +83,10 @@ def test_claude_with_the_skill_reads_it_with_the_depth_alone(
     workspace: dict[str, Path], env: Env, drive_as: Drive
 ) -> None:
     """The skill's name and its depth, with no target, reach the read."""
-    agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
+    agent = ScriptedAgent({READ: [read(candidate())], SEQUENCES: [read()], VERIFY: [verified(confirmed(1))]})
 
     report = drive_as(
-        Review(base="main", reviewer="claude-code-review"), env(), agent, cli="claude"
+        Review(base="main", reviewer="claude-code-review", depth="high"), env(), agent, cli="claude"
     )
 
     first = agent.args_for(READ)[0]

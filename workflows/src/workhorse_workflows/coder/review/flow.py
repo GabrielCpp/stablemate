@@ -35,6 +35,9 @@ from workhorse_workflows.coder.shared.story import prepare_story
 from workhorse_workflows.kit.schema import schema_block
 
 OBLIGATIONS = "stablemate-obligations"
+SEQUENCES = "stablemate-sequences"
+FOCUSES = {"sequences": SEQUENCES, "obligations": OBLIGATIONS}
+SEQUENCE_DEPTHS = ("high", "xhigh", "max")
 
 
 class Review(Reviewing):
@@ -105,6 +108,7 @@ class Review(Reviewing):
                     agent=chosen.agent,
                     command=chosen.command,
                     arguments=self._arguments(chosen),
+                    sequences_turn=self._walks_sequences,
                 ),
             )
         except (AgentTimeout, AgentTurnFailed, OutputParseError) as ended:
@@ -119,25 +123,40 @@ class Review(Reviewing):
             return self._fall(rank, notice, shortfalls, seconds, before)
         candidates = tuple(c.model_copy(update={"source": chosen.name}) for c in reading.candidates)
         progress = Progress(reviewer=chosen.name, shortfalls=shortfalls, seconds=seconds, before=before)
-        if chosen.shipped and self._target.story_id:
-            return Continue(
-                reading, self.obligations, progress=progress, candidates=candidates
-            ).because("shipped read: obligations next")
-        return self._checked(progress, candidates)
+        focuses = (
+            *(("sequences",) if self._walks_sequences else ()),
+            *(("obligations",) if chosen.shipped and self._target.story_id else ()),
+        )
+        return self._focused(progress, candidates, focuses)
 
-    def obligations(self, progress: Progress, candidates: tuple[Candidate, ...], attempt: int = 0) -> Continue:
-        """One fresh turn that reads the change against the story's obligations only."""
-        key = f"review:{self.run_id}:obligations:{attempt}"
-        self.logger.info("reading the story's obligations (attempt %d)", attempt + 1, extra={"activity": True})
+    def focus(
+        self,
+        progress: Progress,
+        candidates: tuple[Candidate, ...],
+        focuses: tuple[str, ...],
+        attempt: int = 0,
+    ) -> Continue:
+        """One fresh turn that reads the change for the first of `focuses` only."""
+        focus, rest = focuses[0], focuses[1:]
+        key = f"review:{self.run_id}:{focus}:{attempt}"
+        self.logger.info("reading for %s (attempt %d)", focus, attempt + 1, extra={"activity": True})
         started = time.monotonic()
         reason = ""
         try:
-            reading = self.agent(
-                "review/prompts/review-obligations.md",
-                returns=Reading,
-                **self._options(key),
-                args=args(self, result_schema=schema_block(Reading)),
-            )
+            if focus == "sequences":
+                reading = self.agent(
+                    "review/prompts/review-sequences.md",
+                    returns=Reading,
+                    **self._options(key),
+                    args=args(self, result_schema=schema_block(Reading)),
+                )
+            else:
+                reading = self.agent(
+                    "review/prompts/review-obligations.md",
+                    returns=Reading,
+                    **self._options(key),
+                    args=args(self, result_schema=schema_block(Reading)),
+                )
         except (AgentTimeout, AgentTurnFailed, OutputParseError) as ended:
             reading = None
             reason = _reason(ended)
@@ -146,17 +165,27 @@ class Review(Reviewing):
             reading = None
             reason = "it replied unavailable, which only a reviewer the CLI ships may"
         if reading is not None:
-            raised = tuple(c.model_copy(update={"source": OBLIGATIONS}) for c in reading.candidates)
-            return self._checked(progress, candidates + raised)
+            raised = tuple(c.model_copy(update={"source": FOCUSES[focus]}) for c in reading.candidates)
+            return self._focused(progress, candidates + raised, rest)
         if attempt == 0:
             return Continue(
-                None, self.obligations, progress=progress, candidates=candidates, attempt=1
-            ).because("obligations failed once: try again")
+                None, self.focus, progress=progress, candidates=candidates, focuses=focuses, attempt=1
+            ).because(f"{focus} failed once: try again")
         notice = (
-            f"the obligations reading failed twice on {self._cli}: {reason}. "
-            f"Only the candidates of {progress.reviewer} are checked."
+            f"the {focus} reading failed twice on {self._cli}: {reason}. "
+            f"Its candidates are missing from the check."
         )
-        return self._checked(progress.noted(notice), candidates)
+        return self._focused(progress.noted(notice), candidates, rest)
+
+    def _focused(
+        self, progress: Progress, candidates: tuple[Candidate, ...], focuses: tuple[str, ...]
+    ) -> Continue:
+        """The next focused reading, or the check once none is left."""
+        if focuses:
+            return Continue(
+                None, self.focus, progress=progress, candidates=candidates, focuses=focuses
+            ).because(f"{focuses[0]} reading next")
+        return self._checked(progress, candidates)
 
     def verify(self, progress: Progress, candidates: tuple[Candidate, ...], attempt: int = 0) -> Continue:
         """One fresh turn that decides every candidate against the code, or leaves them all unverified."""
@@ -333,6 +362,11 @@ class Review(Reviewing):
     def _arguments(self, reviewer: Reviewer) -> str:
         """A skill reviewer's arguments, with the depth filled in."""
         return reviewer.arguments.format(depth=self.depth)
+
+    @property
+    def _walks_sequences(self) -> bool:
+        """Whether a turn of its own walks the change through repeated calls and moving inputs."""
+        return self.depth in SEQUENCE_DEPTHS
 
     def _options(self, key: str) -> dict[str, Any]:
         """The options of one fresh, capped turn on session chain `key`."""

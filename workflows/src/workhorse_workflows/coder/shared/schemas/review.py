@@ -73,7 +73,7 @@ class Candidate(Finding):
 
 @dry_run(status="read")
 class Reading(CoderResult):
-    """`review-read.md` and `review-obligations.md`: the candidates one reading raised."""
+    """`review-read.md`, `review-sequences.md` and `review-obligations.md`: the candidates one reading raised."""
 
     status: Literal["read", "unavailable"] = Field(
         description="`read` when you read the change and report its candidates, which may be none. "
