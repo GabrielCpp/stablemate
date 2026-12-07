@@ -299,6 +299,7 @@ def test_the_real_coder_form_enqueues_a_story_the_run_works_as_a_story():
     ):
         page, dialog = _open_form(live)
         try:
+            dialog.get_by_role("combobox", name="mode", exact=True).select_option("story")
             dialog.get_by_role("textbox", name="story", exact=True).fill("ACME-1")
             dialog.get_by_role("combobox", name="workspace").select_option("acme")
             dialog.get_by_role("textbox", name="Run in").fill(live.tmp.name)
@@ -308,9 +309,9 @@ def test_the_real_coder_form_enqueues_a_story_the_run_works_as_a_story():
             params = dispatch_ledger.dispatch_list("coder")[0]["params"]
             assert params["story"] == "ACME-1"
             assert params["workspace"] == "acme"
-            assert params["mode"] == "all"
+            assert params["mode"] == "story"
             run = Coder(**{k: v for k, v in params.items() if k in Coder.model_fields})
-            assert run.launch_mode == "story"
+            assert run.mode == "story"
         finally:
             page.close()
 
