@@ -16,16 +16,15 @@ from workhorse_workflows.coder.shared.branches import (
     book_worktree,
     is_artifacts_repo,
     land_book,
+    resolve_trunk,
 )
 from workhorse_workflows.coder.shared import delivery
 from workhorse_workflows.coder.shared.delivery import read_record
 from workhorse_workflows.coder.shared.schemas.pr import RunPrs
 from workhorse_workflows.kit import (
-    branch_exists,
     find_docs_root,
     find_open_pr,
     find_repo_root,
-    get_repo_config,
     is_ancestor,
     local_branch_exists,
     origin_url,
@@ -82,7 +81,7 @@ def open_run_prs(
             logger.info("%s: no GitHub token — leaving %s for a manual PR", name, branch)
             outcomes.append("pr")
             continue
-        parent, base = _stack_base(logger, path, name, branch, base, repos)
+        parent, base = _stack_base(logger, path, branch, base)
         title = commits.subject("feat", commits.scope(name), description)
         result, url = _push_and_pr(logger, path, branch, base, title, default_body, token)
         if result == "skipped":
@@ -100,14 +99,14 @@ def open_run_prs(
     return RunPrs(status="opened" if pr_urls else "skipped", pr_urls=pr_urls)
 
 
-def _stack_base(logger: logging.Logger, path: Path, name: str, branch: str, base: str, repos: dict) -> tuple[str, str]:
+def _stack_base(logger: logging.Logger, path: Path, branch: str, base: str) -> tuple[str, str]:
     """The branch this repo's PR targets and the parent it is stacked on: the parent where it has an open PR, else trunk. The branch is caught up with whichever it follows first."""
     record = read_record(path, branch)
     parent = record.parent if record is not None else ""
     if not parent:
         return "", base
     parent_pr = stacking.open_pr_of(path, parent)
-    trunk = _repo_base_branch(path, name, repos) if base == parent else base
+    trunk = resolve_trunk(path) if base == parent else base
     stacking.follow_parent(logger, path, branch, parent_pr, trunk)
     return (parent, parent) if parent_pr is not None else ("", trunk)
 
@@ -155,7 +154,7 @@ def _targets(docs_root: Path, base_branch: str, repos: dict) -> list[tuple[str, 
         if not (path / ".git").exists() or path.resolve() in seen:
             continue
         seen.add(path.resolve())
-        targets.append((name, path, _repo_base_branch(path, name, repos)))
+        targets.append((name, path, resolve_trunk(path)))
     return targets
 
 
@@ -203,17 +202,6 @@ def _pr_body(stories: list[str], *, reviews: dict[str, str] | None = None) -> st
         "to a reviewer.*"
     )
     return "\n\n".join(parts)
-
-
-def _repo_base_branch(repo_path: Path, name: str, repos: dict, fallback: str = "main") -> str:
-    """The repo's declared base branch, else the first of develop/main/master it has."""
-    declared = get_repo_config(name, "base_branch", repos=repos)
-    if declared:
-        return declared
-    for candidate in ("develop", "main", "master"):
-        if branch_exists(repo_path, candidate):
-            return candidate
-    return fallback
 
 
 def _push_and_pr(

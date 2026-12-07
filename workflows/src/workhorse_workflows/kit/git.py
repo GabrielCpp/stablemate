@@ -6,6 +6,7 @@ from pathlib import Path
 
 from git import Git, Repo
 from git.exc import GitCommandError, GitError
+from workhorse._vendor.stablemate_core.trunk import trunk
 
 from workhorse_workflows.kit.staging import staged_or_tracked, stage_paths
 
@@ -264,14 +265,9 @@ def restore_paths(path: str | Path, *pathspecs: str) -> bool:
 
 
 def default_branch(path: str | Path) -> str | None:
-    """The remote's default branch (``origin/HEAD`` → e.g."""
-    try:
-        ref = open_repo(path).git.symbolic_ref("--short", "refs/remotes/origin/HEAD").strip()
-    except GitError:
-        return None
-    if ref.startswith("origin/"):
-        ref = ref[len("origin/"):]
-    return ref or None
+    """The repository's trunk by the shared rule: the declared base, ``origin/HEAD``, the remote's HEAD, then local ``main`` or ``master``."""
+    found = trunk(Path(path))
+    return found.name if found is not None else None
 
 
 def merge_base(path: str | Path, *refs: str) -> str | None:
@@ -283,13 +279,10 @@ def merge_base(path: str | Path, *refs: str) -> str | None:
     return out or None
 
 
-TRUNK_CANDIDATES = ("origin/master", "origin/main", "master", "main")
-
-
 def trunk_base(path: str | Path) -> str:
-    """The ref a branch's own work starts after: its nearest merge base with trunk, else ``HEAD~1``."""
-    default = default_branch(path)
-    candidates = dict.fromkeys((*((f"origin/{default}", default) if default else ()), *TRUNK_CANDIDATES))
+    """The ref a branch's own work starts after: its nearest merge base with trunk or origin's trunk, else ``HEAD~1``."""
+    name = default_branch(path)
+    candidates = (f"origin/{name}", name) if name else ()
     nearest: str | None = None
     for base in filter(None, (merge_base(path, "HEAD", b) for b in candidates)):
         nearest = base if nearest is None or is_ancestor(path, nearest, base) else nearest

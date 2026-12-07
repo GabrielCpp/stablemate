@@ -159,15 +159,20 @@ def test_only_base_branch_of_the_repo_section_reaches_the_repo_info(tmp_path: Pa
     assert info["path"] == str(tmp_path.resolve())
 
 
-def test_base_branch_from_repo_reaches_the_pr_lookup(tmp_path: Path) -> None:
-    from workhorse_workflows.coder.main.nodes.pr import _repo_base_branch
+def test_base_branch_from_repo_reaches_the_trunk_lookup(tmp_path: Path) -> None:
+    from workhorse_workflows.coder.shared.branches import resolve_trunk
 
+    subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(tmp_path), "branch", "release"], check=True)
     (tmp_path / "agents.yml").write_text(
         "repo:\n  name: acme\n  base_branch: release\n", encoding="utf-8"
     )
-    repos = resolve_workspace(repo_dir=str(tmp_path))
 
-    assert _repo_base_branch(tmp_path, "acme", repos) == "release"
+    assert resolve_trunk(tmp_path) == "release"
 
 
 def test_find_book_root_of_a_lone_repository_is_the_artifacts_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

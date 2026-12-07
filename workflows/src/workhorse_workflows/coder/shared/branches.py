@@ -17,13 +17,11 @@ from workhorse_workflows.coder.shared.schemas.queue import StoryCheckout
 from workhorse_workflows.coder.shared.schemas.story import ActiveWorktree
 from workhorse_workflows.coder.shared.story import resolve_story
 from workhorse_workflows.kit import (
-    active_branch,
     branch_exists,
     current_branch,
     default_branch,
     find_docs_root,
     find_repo_root,
-    get_repo_config,
     local_branch_exists,
     resolve_workspace,
     run_tool,
@@ -64,22 +62,13 @@ def run_branch(repo_dir: str, mode: str, epic: str, story: str, run_id: str) -> 
 
 
 def resolve_trunk(root: Path) -> str:
-    """The repo's trunk: `origin/HEAD`, else local `main`, else local `master`, else `main`."""
-    trunk = default_branch(root)
-    if trunk:
-        return trunk
-    if branch_exists(root, "main"):
-        return "main"
-    if branch_exists(root, "master"):
-        return "master"
-    return "main"
+    """The repo's trunk by the shared rule, or ``main`` when nothing names one."""
+    return default_branch(root) or "main"
 
 
 def _resolve_base(logger: logging.Logger, root: Path) -> str:
-    """The branch the run's PR targets: the active branch, or trunk when that is a feature branch."""
-    base = active_branch(root)
-    if not base or base.startswith((EPIC_PREFIX, STORY_PREFIX, RUN_PREFIX, "rewrite/")):
-        base = resolve_trunk(root)
+    """The branch the run's PR targets when the launch names none: the repo's trunk."""
+    base = resolve_trunk(root)
     logger.info("base branch is '%s'", base)
     return base
 
@@ -92,16 +81,6 @@ def stack_start_ref(repo_path: Path, requested_base: str) -> str | None:
     if branch_exists(repo_path, remote_ref):
         return remote_ref
     return None
-
-
-def _repo_trunk(repo_path: Path, repo_name: str, repos: dict[str, Any]) -> str:
-    declared = get_repo_config(repo_name, "base_branch", repos=repos)
-    if declared:
-        return declared
-    for candidate in ("develop", "main", "master"):
-        if branch_exists(repo_path, candidate):
-            return candidate
-    return resolve_trunk(repo_path)
 
 
 def is_artifacts_repo(folder: Path) -> bool:
@@ -286,7 +265,7 @@ def branch_code_repos(
             already.append(repo_name)
             continue
         main = main_folder(repo_path)
-        trunk = _repo_trunk(repo_path, repo_name, repos)
+        trunk = resolve_trunk(repo_path)
         existed = _place(main, branch, parent, trunk, "HEAD", run_dir)
         prune_worktrees(main)
         stray = stray_folder(main, branch)
