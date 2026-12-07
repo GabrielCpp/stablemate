@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from ostler._vendor.stablemate_core import book_branch, books, config, worktree
-from ostler._vendor.stablemate_core.manifest import load_manifest, locate_manifest
+from ostler._vendor.stablemate_core.trunk import trunk
 
 
 def cmd_branch(args: argparse.Namespace, start: Path) -> int:
@@ -70,15 +70,8 @@ def _refuse_base(start: Path, name: str) -> None:
 
 
 def _base_of(start: Path) -> str | None:
-    folder = config.repository_identity(start).folder
-    found = locate_manifest(folder)
-    declared = load_manifest(found).repo.base_branch if found is not None else None
-    if declared:
-        return declared
-    for candidate in ("main", "master"):
-        if _line(folder, "rev-parse", "--verify", "--quiet", f"refs/heads/{candidate}"):
-            return candidate
-    return None
+    found = trunk(config.repository_identity(start).folder)
+    return found.name if found is not None else None
 
 
 def _inside(start: Path, top: Path) -> bool:
