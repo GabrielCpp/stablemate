@@ -55,6 +55,22 @@ def test_a_branch_whose_parent_merged_still_accepts_the_parent_it_was_cut_on(
     assert _launch(stack, base=PARENT).parent == PARENT
 
 
+def test_a_branch_whose_parent_was_cleared_refuses_another_base_and_accepts_the_merged_parent(
+    stack: Workspace, logger: logging.Logger, git: Git, hub: Hub
+) -> None:
+    _parent(git, stack.api, hub)
+    _open(logger, stack, base=PARENT)
+    for folder in (stack.api, stack.web):
+        if delivery.read_record(folder, CHILD) is not None:
+            delivery.update_record(folder, CHILD, parent="")
+
+    with pytest.raises(WorkflowFailed, match=f"stacked on {PARENT}, which merged"):
+        _launch(stack, base="story/Q")
+
+    assert _launch(stack, base=PARENT).parent == PARENT
+    assert _launch(stack).parent == ""
+
+
 def test_a_run_alive_on_the_branch_refuses_the_launch_and_names_the_commands(
     stack: Workspace, logger: logging.Logger, tmp_path: Path, hub: Hub
 ) -> None:
@@ -133,7 +149,7 @@ def test_a_relaunch_after_the_parent_merged_replays_the_branchs_own_commits_onto
     assert git(stack.api, "merge-base", "main", CHILD).stdout.strip() == merged
     assert (tree / "squashed.py").is_file()
     assert not (tree / "parent.py").exists()
-    assert delivery.read_record(stack.api, CHILD) == delivery.Record(parent="", fork=merged, run="run")
+    assert delivery.read_record(stack.api, CHILD) == delivery.Record(parent="", fork=merged, run="run", merged_parent=PARENT)
 
 
 def test_a_branch_with_no_commit_of_its_own_is_cut_again_from_trunk(
@@ -148,7 +164,7 @@ def test_a_branch_with_no_commit_of_its_own_is_cut_again_from_trunk(
 
     assert _sha(git, stack.api, CHILD) == merged
     assert (Path(opened.worktree) / "squashed.py").is_file()
-    assert delivery.read_record(stack.api, CHILD) == delivery.Record(parent="", fork=merged, run="run")
+    assert delivery.read_record(stack.api, CHILD) == delivery.Record(parent="", fork=merged, run="run", merged_parent=PARENT)
 
 
 def test_a_replay_that_conflicts_parks_on_the_files_and_the_next_launch_continues_it(

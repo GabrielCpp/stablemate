@@ -66,8 +66,14 @@ def check_launch(
     requested = base_branch.strip()
     held = next((record.parent for record in records if record.parent), "")
     if records:
+        merged = next((record.merged_parent for record in records if record.merged_parent), "")
         if held and requested and requested != held:
             raise WorkflowFailed(f"{branch} is stacked on {held}. Drop --base-branch or pass {held}.")
+        if not held and requested and requested != merged:
+            named = f"stacked on {merged}, which merged" if merged else "cut from trunk"
+            raise WorkflowFailed(
+                f"{branch} was {named}. Drop --base-branch" + (f" or pass {merged}." if merged else ".")
+            )
         return LaunchChecked(parent=held or requested, branch=branch, continuing=continuing)
     if requested:
         code = [folder for folder in repo_folders(repo_dir, workspace) if not is_artifacts_repo(folder)]

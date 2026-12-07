@@ -1,4 +1,4 @@
-"""The record a repository keeps of each branch the coder cut: its parent, the commit it was cut from and the run that cut it."""
+"""The record a repository keeps of each branch the coder cut: its parent, the parent it had before that merged, the commit it was cut from and the run that cut it."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -10,6 +10,7 @@ from workhorse_workflows.kit.worktrees import main_folder
 PARENT = "coder-parent"
 FORK = "coder-fork"
 RUN = "coder-run"
+MERGED_PARENT = "coder-merged-parent"
 SETTLE = "coder-settle"
 CI = "coder-ci"
 REPLAYED_PREFIX = "replayed"
@@ -22,6 +23,7 @@ class Record:
     parent: str
     fork: str
     run: str
+    merged_parent: str = ""
 
 
 def _key(branch: str, name: str) -> str:
@@ -54,6 +56,9 @@ def update_record(repo: Path, branch: str, *, parent: str | None = None, fork: s
     """Change the parent or the fork of *branch*'s record, leaving the rest as it was."""
     main = main_folder(repo)
     if parent is not None:
+        old = _get(main, branch, PARENT)
+        if parent == "" and old:
+            _set(main, branch, MERGED_PARENT, old)
         _set(main, branch, PARENT, parent)
     if fork is not None:
         _set(main, branch, FORK, fork)
@@ -65,13 +70,13 @@ def read_record(repo: Path, branch: str) -> Record | None:
     parent, fork, run = (_get(main, branch, name) for name in (PARENT, FORK, RUN))
     if parent is None or fork is None or run is None:
         return None
-    return Record(parent=parent, fork=fork, run=run)
+    return Record(parent=parent, fork=fork, run=run, merged_parent=_get(main, branch, MERGED_PARENT) or "")
 
 
 def clear_record(repo: Path, branch: str) -> None:
     """Drop the record of *branch*; deleting the branch drops it too."""
     main = main_folder(repo)
-    for name in (PARENT, FORK, RUN, SETTLE, CI):
+    for name in (PARENT, FORK, RUN, MERGED_PARENT, SETTLE, CI):
         worktree.git(main, "config", "--unset", _key(branch, name))
 
 
@@ -100,6 +105,7 @@ def set_flag(repo: Path, branch: str, name: str, value: str) -> None:
 
 __all__ = [
     "CI",
+    "MERGED_PARENT",
     "REPLAYED_PREFIX",
     "RUN",
     "SETTLE",
