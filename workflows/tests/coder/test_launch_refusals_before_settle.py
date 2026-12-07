@@ -15,6 +15,8 @@ from workhorse_workflows.coder.shared.launch import check_launch
 CONTRADICTIONS = [
     ({"story": "STORY-1", "epic": "EPIC-1", "mode": ""}, "names both story="),
     ({"story": "STORY-1", "epic": "EPIC-1", "mode": "epic"}, "names both"),
+    ({"story": "STORY-1", "epic": "", "mode": "all"}, "mode='all' works every epic: drop story="),
+    ({"story": "", "epic": "EPIC-1", "mode": "all"}, "mode='all' works every epic: drop epic="),
     ({"story": "", "epic": "", "mode": "story"}, "requires a story"),
     ({"story": "", "epic": "", "mode": "epic"}, "requires an epic"),
 ]

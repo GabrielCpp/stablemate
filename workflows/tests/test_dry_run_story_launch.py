@@ -17,7 +17,7 @@ _DRIVER = (
 )
 
 
-@pytest.mark.parametrize("flags", [["--story", "ACME-1"], ["--epic", "acme-epic"]])
+@pytest.mark.parametrize("flags", [["--mode", "story", "--story", "ACME-1"], ["--mode", "epic", "--epic", "acme-epic"]])
 def test_a_dry_run_naming_a_story_or_epic_passes_and_cuts_nothing(
     flags: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

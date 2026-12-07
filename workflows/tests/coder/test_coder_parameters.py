@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from workhorse.pyflow.run import _instantiate
 
 from workhorse_workflows.coder.main import Coder
 from workhorse_workflows.coder.main import flow as coder_main
+from workhorse_workflows.coder.shared.queue import refuse_contradiction
 
 
 def test_coder_has_no_commit_delivery() -> None:
@@ -59,17 +61,19 @@ def _groom_launch(given: dict[str, Any]) -> Coder:
 
 
 @pytest.mark.parametrize(
-    ("given", "mode"),
+    ("given", "refusal"),
     [
-        ({"story": "ACME-1"}, "story"),
-        ({"epic": "acme-epic"}, "epic"),
-        ({}, "all"),
-        ({"story": "ACME-1", "mode": "story"}, "story"),
+        ({"story": "ACME-1"}, "mode='all' works every epic: drop story='ACME-1' or set mode='story'"),
+        ({"epic": "acme-epic"}, "mode='all' works every epic: drop epic='acme-epic' or set mode='epic'"),
     ],
 )
-def test_a_launch_with_every_default_filled_works_what_it_names(given: dict[str, Any], mode: str) -> None:
-    assert _groom_launch(given).launch_mode == mode
+def test_mode_all_refuses_a_named_story_or_epic(given: dict[str, Any], refusal: str) -> None:
+    run = _groom_launch(given)
+    with pytest.raises(WorkflowFailed, match=re.escape(refusal)):
+        refuse_contradiction(run.epic, run.story, run.mode)
 
 
-def test_mode_all_with_a_story_works_the_story() -> None:
-    assert _groom_launch({"story": "ACME-1", "mode": "all"}).launch_mode == "story"
+@pytest.mark.parametrize("given", [{}, {"mode": "all"}, {"story": "ACME-1", "mode": "story"}, {"epic": "acme-epic", "mode": "epic"}])
+def test_a_launch_with_every_default_filled_is_accepted(given: dict[str, Any]) -> None:
+    run = _groom_launch(given)
+    refuse_contradiction(run.epic, run.story, run.mode)

@@ -27,7 +27,7 @@ from workhorse_workflows.coder.main.nodes import pr
 from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
 from workhorse_workflows.coder.shared.branches import open_story
 from workhorse_workflows.coder.shared import work
-from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, resolve_launch
+from workhorse_workflows.coder.shared.queue import begin_run, resolve_launch
 from workhorse_workflows.coder.shared.story_commit import (
     check_repos_clean,
     commit_leftovers,
@@ -602,7 +602,7 @@ def test_the_spec_passs_book_file_is_committed_before_dev_starts(
     sub = _Sub(repo, spec_page="services/app/journeys/x.py").install(monkeypatch)
     run_env = env()
 
-    drive_flow(Coder(story="STORY-1"), run_env, _Agent())
+    drive_flow(Coder(mode="story", story="STORY-1"), run_env, _Agent())
 
     assert sub.dirty_at_dev == [], sub.dirty_at_dev
     assert "docs(acme): specify STORY-1 in the book" in _subjects(repo), _subjects(repo)
@@ -639,7 +639,7 @@ def test_the_dev_owner_is_handed_its_work_item_and_the_branch_it_lands_on(
     sub = _Sub(repo).install(monkeypatch)
     run_env = env()
 
-    drive_flow(Coder(story="STORY-1"), run_env, _Agent())
+    drive_flow(Coder(mode="story", story="STORY-1"), run_env, _Agent())
 
     [dev] = sub.calls_to("Dev")
     assert dev.work_id == "STORY-1"
@@ -749,23 +749,22 @@ def _run_branches(repo: Path) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    ("launched", "story", "branch"),
-    [(EPIC, "", f"epic/{EPIC}"), (ALL_EPICS, "STORY-1", "story/STORY-1"), (ALL_EPICS, "", RUN_BRANCH)],
+    ("mode", "launched", "story", "branch"),
+    [("epic", EPIC, "", f"epic/{EPIC}"), ("story", "", "STORY-1", "story/STORY-1"), ("all", "", "", RUN_BRANCH)],
 )
 def test_a_run_cuts_one_branch_named_for_its_mode(
-    launched: str,
-    story: str,
+    mode: Literal["all", "epic", "story"], launched: str, story: str,
     branch: str,
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A story run cuts `story/ID`, an epic run `epic/ID`, an all run `coder/NAME`, and nothing else, leaving the checkout alone."""
+    """A story run cuts `story/ID`, an epic run `epic/ID`, an all run `run/NAME`, and nothing else, leaving the checkout alone."""
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
 
-    drive_flow(Coder(epic=launched, story=story), env(), _Agent())
+    drive_flow(Coder(mode=mode, epic=launched, story=story), env(), _Agent())
 
     assert _head(repo) == "main"
     assert _run_branches(repo) == [branch]
@@ -782,7 +781,7 @@ def test_the_cut_leaves_its_record_in_the_repository(
     _Sub(repo).install(monkeypatch)
     run_env = env()
 
-    drive_flow(Coder(story="STORY-1"), run_env, _Agent())
+    drive_flow(Coder(mode="story", story="STORY-1"), run_env, _Agent())
 
     assert delivery.read_record(repo, "story/STORY-1") == delivery.Record(
         parent="",
@@ -832,7 +831,7 @@ def test_an_opened_pr_goes_to_the_ship_lane_for_ci_and_stays_open(
     monkeypatch.setattr(pr, "resolve_github_token", lambda path: "token")
     monkeypatch.setattr(pr, "_push_and_pr", _push_and_pr)
 
-    result = drive_flow(Coder(epic=EPIC, operator_mode="human"), env(), _Agent())
+    result = drive_flow(Coder(mode="epic", epic=EPIC, operator_mode="human"), env(), _Agent())
 
     [(branch, base, title, body)] = opened
     assert (branch, base, title) == ("epic/EPIC-1", "main", "feat(acme): epic One")
@@ -894,7 +893,7 @@ def test_the_epic_reaches_the_sub_flows_and_story_mode_passes_its_own(
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
 
-    drive_flow(Coder(story="STORY-1"), env(), _Agent())
+    drive_flow(Coder(mode="story", story="STORY-1"), env(), _Agent())
 
     assert [c.epic for c in sub.calls_to("Dev")] == [EPIC]
     assert [c.epic for c in sub.calls_to("Qa")] == [EPIC]
@@ -929,7 +928,7 @@ def test_the_operators_uncommitted_files_never_reach_a_story_worktree(
     before = _dirty(repo)
     sub = _Sub(repo).install(monkeypatch)
 
-    drive_flow(Coder(story="STORY-1"), env(), _Agent())
+    drive_flow(Coder(mode="story", story="STORY-1"), env(), _Agent())
 
     lanes = [*sub.calls_to("Docs"), *sub.calls_to("Dev"), *sub.calls_to("Qa")]
     assert lanes, sub.calls
@@ -955,7 +954,7 @@ def test_an_epic_run_leaves_one_commit_per_story_on_the_epic_branch(
     repo = epic(count=2)
     _Sub(repo).install(monkeypatch)
 
-    drive_flow(Coder(epic=EPIC), env(), _Agent())
+    drive_flow(Coder(mode="epic", epic=EPIC), env(), _Agent())
 
     assert _branch_subjects(repo, f"epic/{EPIC}") == ["feat(acme): story STORY-1", "feat(acme): story STORY-2"]
     merges = subprocess.run(
@@ -974,7 +973,7 @@ def test_a_story_run_keeps_every_commit_the_story_made(
     repo = epic()
     _Sub(repo, leftover="notes/{story}.md").install(monkeypatch)
 
-    drive_flow(Coder(story="STORY-1"), env(), _Agent())
+    drive_flow(Coder(mode="story", story="STORY-1"), env(), _Agent())
 
     assert len(_branch_subjects(repo, "story/STORY-1")) > 1, _branch_subjects(repo, "story/STORY-1")
 

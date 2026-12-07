@@ -34,7 +34,7 @@ def _launches() -> list[tuple[str, dict[str, Any]]]:
     for module, _flows in _modules():
         found.append((module, {}))
         if module == "workhorse_workflows.coder.workflow":
-            found.append((module, {"story": "ACME-1"}))
+            found.append((module, {"mode": "story", "story": "ACME-1"}))
     return found
 
 
