@@ -26,11 +26,11 @@ from groom import store
 @contextmanager
 def _grouped(run: str, tmp: Path, *, running: bool = False, polls: int = 0, states: bool = False) -> Iterator[str]:
     with _run(run, tmp, turns=False, running=running) as name:
-        _seed(name)
+        _seed(name, scope=name)
         if states:
-            _bare_states(name)
+            _bare_states(name, scope=name)
         if polls:
-            _polls(polls, name)
+            _polls(polls, name, scope=name)
         yield name
 
 
@@ -361,7 +361,7 @@ def test_a_state_with_no_node_folds_opens_with_steps_and_reads_in_the_pane(tmp_p
     page, context = _opened(tmp_path, "grp-states", states=True)
     try:
         _open_all(page)
-        row = page.locator('#detail-panel .tl button[data-entry="step:bs"]')
+        row = page.locator('#detail-panel .tl button[data-entry="step:grp-states.bs"]')
         expect(row).to_have_count(0)
         page.locator('#detail-panel .feedbar .fchip[data-filter="steps"]').click()
         expect(row).to_have_count(1)
@@ -370,7 +370,7 @@ def test_a_state_with_no_node_folds_opens_with_steps_and_reads_in_the_pane(tmp_p
         pane = page.locator("#detail-panel .rd-step")
         expect(pane.locator(".rd-head")).to_contain_text("bring_up_stack")
         expect(pane).to_contain_text("route ran next and passed.")
-        expect(page.locator('#detail-panel .tl button[data-entry="failed:vf"]')).to_have_count(1)
+        expect(page.locator('#detail-panel .tl button[data-entry="failed:grp-states.vf"]')).to_have_count(1)
         expect(page.locator("#detail-panel .tl-group .aside").first).to_have_attribute("title", re.compile("^Agent turns only"))
     finally:
         page.close()

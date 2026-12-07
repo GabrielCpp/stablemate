@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from test_activity import _claude, _write
-from test_run_clock import RUN, STATE, _DB, span
+from test_run_clock import RUN, STATE, _DB, scoped, span
 
 from groom import activity, problems, store, turns
 
@@ -40,7 +40,7 @@ def _pass(tag: str, flow: str, at: float, work_id: str, steps: list[tuple[str, f
     return spans
 
 
-def _seed(run: str = RUN) -> None:
+def _seed(run: str = RUN, scope: str = "") -> None:
     spans = [span("r1", "t1", "", "coder", "run:coder", BASE, 5000, {}, 1)]
     spans += _pass("a", "qa", BASE + 10, "sign-in", [("lint", 5, "UNSET"), ("build", 6, "UNSET"), ("test", 7, "ERROR"), ("pack", 8, "UNSET")], turn=(100, 2.0), slug=RETRIED, events=[{"name": "retry", "ts": BASE + 144, "attrs": {"node": "qa-story", "attempt": "2", "delay_s": "30"}}])
     retry = span("a-retry", "t1", "a-agent", "qa-story", "agent_turn", BASE + 145, 0, _attrs("sign-in", model="m", total_cost_usd=0.0, duration_ms=0, **{"workhorse.visit.slug": RETRIED}), 1)
@@ -52,14 +52,14 @@ def _seed(run: str = RUN) -> None:
     spans.append(gate)
     for one in spans:
         one["run_id"] = run
-    store.insert_spans(spans)
+    store.insert_spans(scoped(spans, scope))
 
 
-def _polls(count: int = 3, run: str = RUN) -> None:
-    store.insert_spans([span(f"p{number}", "t1", "sc", "poll", "poll", BASE + 1500 + number * 3, 2, {"workhorse.depth": 2} | _attrs("reset"), 1, run) for number in range(count)])
+def _polls(count: int = 3, run: str = RUN, scope: str = "") -> None:
+    store.insert_spans(scoped([span(f"p{number}", "t1", "sc", "poll", "poll", BASE + 1500 + number * 3, 2, {"workhorse.depth": 2} | _attrs("reset"), 1, run) for number in range(count)], scope))
 
 
-def _bare_states(run: str = RUN) -> None:
+def _bare_states(run: str = RUN, scope: str = "") -> None:
     def state(span_id: str, parent: str, node: str, at: float, seconds: float, status: str = "OK") -> dict:
         one = span(span_id, "t1", parent, node, f"state:{node}", at, seconds, STATE | _attrs("sign-in", **{"workhorse.depth": 1}), 1, run)
         one["status"] = status
@@ -68,10 +68,10 @@ def _bare_states(run: str = RUN) -> None:
     infra = span("bi", "t1", "bs", "compose", "infra:compose", BASE + 51, 70, {"workhorse.span_kind": "infra"} | _attrs("sign-in"), 1, run)
     failed = state("vf", "fa", "verify", BASE + 131, 3, "ERROR")
     failed["attrs"]["status_message"] = "stack unreachable"
-    store.insert_spans([
+    store.insert_spans(scoped([
         state("bs", "fa", "bring_up_stack", BASE + 50, 78), infra, state("rt", "fa", "route", BASE + 130, 0.1), failed,
         state("wr", "fa", "wrap", BASE + 140, 20), state("in", "wr", "inner", BASE + 141, 5),
-    ])
+    ], scope))
 
 
 def _items() -> dict[str, dict]:

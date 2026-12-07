@@ -52,6 +52,12 @@ def span(
     }
 
 
+def scoped(spans: list[dict], scope: str) -> list[dict]:
+    if not scope:
+        return spans
+    return [one | {"span_id": f"{scope}.{one['span_id']}", "parent_id": one["parent_id"] and f"{scope}.{one['parent_id']}"} for one in spans]
+
+
 STATE = {"workhorse.span_kind": "state", "workhorse.depth": 0}
 
 
