@@ -53,8 +53,14 @@ class Scope:
 
     @staticmethod
     def interrupted(signum: int, frame: object) -> None:
+        """Ctrl-C can land inside the greenlet a library runs its event loop in, such as Playwright's. Raised there,
+        it ends that loop, and every later call into the library waits on it forever. It is raised in the root
+        greenlet instead, and the loop's greenlet resumes where it was on the next call."""
         Scope.close()
-        raise KeyboardInterrupt
+        root = _root_greenlet()
+        if root is None:
+            raise KeyboardInterrupt
+        root.throw(KeyboardInterrupt)
 
     @staticmethod
     def terminated(signum: int, frame: object) -> None:
@@ -95,3 +101,16 @@ class Scope:
             return
         if entry.what:
             print(f"{entry.what}: {done}" if isinstance(done, str) and done else entry.what, flush=True)
+
+
+def _root_greenlet() -> Any:
+    """The root greenlet when this code runs in another one, or None."""
+    try:
+        import greenlet
+    except ImportError:
+        return None
+    current = greenlet.getcurrent()
+    root = current
+    while root.parent is not None:
+        root = root.parent
+    return None if root is current else root

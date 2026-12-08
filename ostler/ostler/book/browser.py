@@ -113,7 +113,7 @@ class Browser(ListReader):
         known_callers()
         self._pw = sync_playwright().start()
         shared = load_harness_module("ostler_qa_shared_browser").connect(self._pw) if self.headless else None
-        self._browser = shared or self._pw.chromium.launch(headless=self.headless)
+        self._browser = shared or self._pw.chromium.launch(headless=self.headless, handle_sigint=False)
         self._make()
 
     def stop(self) -> None:
