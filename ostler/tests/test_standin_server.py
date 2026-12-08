@@ -133,6 +133,12 @@ def test_a_bulk_post_records_each_feature_read_with_its_part(standin: Client) ->
     assert [r["seq"] for r in reads] == [mark + 1, mark + 2]
 
 
+def test_a_page_on_another_origin_may_read_the_date_the_sdk_syncs_its_clock_to(standin: Client) -> None:
+    status, headers, _ = call(standin.port, "POST", "/parts/web/events/bulk", [])
+    assert status == 202 and "date" in headers
+    assert "Date" in headers.get("access-control-expose-headers", "").split(", ")
+
+
 def test_reads_since_a_mark_skips_what_came_before(standin: Client) -> None:
     standin.call("POST", "/parts/api/bulk", [feature("checkout", "ann", "off")])
     mark = standin.call("GET", "/admin/mark")[1]["seq"]
