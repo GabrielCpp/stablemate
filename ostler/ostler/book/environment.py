@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Mapping
 
 from ostler._vendor.stablemate_core import books
-from ostler.book.errors import BookError
+from ostler.book.errors import BookError, Unhealthy
 from ostler.environments import commands, runtime
 from ostler.environments.render import COMPOSE_FILE, SHARED, Copy
 from ostler.environments.runtime import Runner, run_command
@@ -98,7 +98,7 @@ class Environment:
             return kept
         outcome = commands.lookup(copy, known[1], host)
         if not outcome.ok:
-            raise RuntimeError(outcome.message + "\n")
+            raise Unhealthy(outcome.message + "\n")
         self._answers[(copy.name, host)] = outcome.message
         return outcome.message
 

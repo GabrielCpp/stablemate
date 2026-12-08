@@ -12,6 +12,8 @@ from typing import Any, cast
 
 import pytest
 
+from ostler.book.errors import Unhealthy
+
 from ostler.book.environment import Environment, exec_command
 from ostler.environments import commands, runtime
 from ostler.environments.render import COMPOSE_FILE
@@ -129,14 +131,14 @@ def test_an_unknown_host_fails_with_the_text_the_command_prints(stack: Path):
     publish(stack, "books-own", {"gateway": "http://127.0.0.1:4001", "api": "http://127.0.0.1:4000"})
     place = Environment("local", {"report": "ostler:books-own"}, root=str(stack))
     expected = commands.cmd_address(stack, "report", copy_name="books-own").message
-    with pytest.raises(RuntimeError) as raised:
+    with pytest.raises(Unhealthy) as raised:
         place.address("report")
     assert str(raised.value) == expected + "\n"
 
 
 def test_a_copy_that_is_not_up_fails_with_the_text_the_command_prints(stack: Path):
     expected = commands.cmd_address(stack, "api", copy_name="books-own").message
-    with pytest.raises(RuntimeError) as raised:
+    with pytest.raises(Unhealthy) as raised:
         local(stack).address("api")
     assert str(raised.value) == expected + "\n"
     assert "none, since it is not up" in expected

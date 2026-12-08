@@ -27,7 +27,7 @@ from ostler import textrows
 from ostler._vendor.stablemate_core import books, config as core_config
 from ostler.environments import cli as env_cli
 from ostler.book import cli as book_cli, handtools
-from ostler.book.errors import BookError
+from ostler.book.errors import BookError, Unhealthy
 from ostler._vendor.stablemate_core.config import ConfigError
 from ostler.model import find_root, load
 
@@ -1142,8 +1142,8 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("stopped", file=sys.stderr)
         return 130
-    except BookError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    except (BookError, Unhealthy) as exc:
+        print(f"error: {str(exc).rstrip()}", file=sys.stderr)
         return 1
     except Exception as exc:
         if os.environ.get("OSTLER_DEBUG"):
