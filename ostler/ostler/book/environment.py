@@ -54,11 +54,31 @@ class Environment:
     _answers: dict[tuple[str, str], str] = field(default_factory=dict, init=False, repr=False, compare=False)
     _containers: dict[tuple[str, str], str] = field(default_factory=dict, init=False, repr=False, compare=False)
     _touched: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
+    standin: str = field(default="", init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if self.flags is None and self.local:
+            from ostler.book.dependencies import StandIn
+
+            self.flags = StandIn()
+
+    @property
+    def local(self) -> bool:
+        """Whether ostler runs every host, so that it places the stand-in and reads each address from the stack copy."""
+        return bool(self.hosts) and all(url.startswith(OSTLER) for url in self.hosts.values())
+
+    def binding(self, service: HttpService) -> StandIn | Vendor | None:
+        """Who answers the HTTP service here: the stand-in on a local environment, the vendor itself on a deployed one."""
+        from ostler.book.dependencies import StandIn
+
+        return self.services.get(service) or (StandIn() if self.local else None)
 
     def address(self, host: str) -> str:
-        if host not in self.hosts:
+        if host == "flags" and self.standin:
+            return self.standin
+        if host not in self.hosts and not self.local:
             raise BookError(f"environment {self.name!r} knows no host called {host!r}")
-        url = self.hosts[host]
+        url = self.hosts.get(host) or next(iter(self.hosts.values()))
         if not url.startswith(OSTLER):
             return url
         copy = runtime.copy_for(self._stack_root(), self._copy_of(url), self._code())

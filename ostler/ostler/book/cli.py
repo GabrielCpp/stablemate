@@ -68,6 +68,7 @@ from ostler.book.platformplay import play_platform
 from ostler.book.progress import Progress, verdict_lines
 from ostler.book.register import Settled, load as load_register, path as register_path, save as save_register, settle
 from ostler.book.runner import Deliveries, attempt, blocked, walk
+from ostler.book.runstandin import RunStandIn
 from ostler.book.state import Impossible
 from ostler.book.reach import described
 from ostler.book.search import KINDS, actions_of, cmd_explain, cmd_search
@@ -369,7 +370,7 @@ def made_ready(service: Service[Any], args: argparse.Namespace) -> tuple[Surface
         show_skips(args.environment, [why])
         return 0
     Owners.begin(args.environment, lambda owner: _surface(owner, args.environment), fresh, service.person)
-    Deliveries.begin(args.environment.delivery)
+    Deliveries.begin(service.delivery(args.environment))
     Gating.begin(service, args.environment)
     Calling.begin(service, args.environment)
     Leaving.begin()
@@ -660,7 +661,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         print(line)
     if Deliveries.line():
         print(Deliveries.line())
-    for line in [*Gating.lines(), *Calling.lines()]:
+    for line in [*Gating.lines(), *Calling.lines(), *Deliveries.stream_lines(service)]:
         print(line)
     if Leaving.line():
         print(Leaving.line())
@@ -944,7 +945,7 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
         lines += [data, ""]
     lines += section(results, found or [], complete)
     dependencies = Gating.section()
-    dependencies[-1:-1] = [f"- {line}" for line in Calling.lines()]
+    dependencies[-1:-1] = [f"- {line}" for line in [*Calling.lines(), *Deliveries.stream_lines(service)]]
     lines += dependencies
     needing = Calling.needing([r.skipped for r in results if r.skipped])
     if needing:
@@ -1208,10 +1209,9 @@ COMMANDS = {"stale": cmd_stale, "affected": cmd_affected, "missing": cmd_missing
 
 
 def _surface(service: Service[Any], environment: Environment) -> Surface:
-    surface = service.surface(environment)
+    surface = RunStandIn.point(service, environment, service.surface(environment))
     _speak(service, surface)
-    follow = getattr(surface, "follow", None)
-    if callable(follow):
+    if callable(follow := getattr(surface, "follow", None)):
         follow(service.watch)
     return surface
 

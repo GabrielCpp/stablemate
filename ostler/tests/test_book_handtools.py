@@ -72,10 +72,15 @@ def fresh_scope(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sources, "actions", lambda service: ())
 
 
+class Bound(SimpleNamespace):
+    def binding(self, dependency: HttpService) -> Any:
+        return self.services.get(dependency)
+
+
 def book(fake: FakeFlags | None = None, delivery: Any = None, flags: Any = None) -> Any:
-    environment = SimpleNamespace(name="local", flags=flags or StandIn(), delivery=delivery, services={SIGN_IN: StandIn()})
+    environment = Bound(name="local", flags=flags or StandIn(), delivery=delivery, services={SIGN_IN: StandIn()})
     return SimpleNamespace(name="events", dependencies=(DETAIL, BUS, SIGN_IN), environments={"local": environment},
-                           environment=lambda name: environment, outside=(SimpleNamespace(heard=OrderPlaced),), screens=())
+                           environment=lambda name: environment, delivery=lambda chosen: chosen.delivery, outside=(SimpleNamespace(heard=OrderPlaced),), screens=())
 
 
 def run(monkeypatch: pytest.MonkeyPatch, service: Any, argv: list[str], fake: FakeFlags | None = None) -> int:
@@ -85,7 +90,7 @@ def run(monkeypatch: pytest.MonkeyPatch, service: Any, argv: list[str], fake: Fa
 
 
 def test_get_prints_the_value_a_user_was_never_given_as_the_new_user_value(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    run(monkeypatch, book(), ["get", "events", "show-detail", "--user", "a@x"], FakeFlags())
+    run(monkeypatch, book(), ["get", "events", "show-detail", "a@x"], FakeFlags())
     assert capsys.readouterr().out.splitlines() == ["show-detail for a@x: off (never given one)", "show-detail for a new user: off"]
 
 
@@ -99,7 +104,7 @@ def test_set_holds_the_value_until_ctrl_c_then_puts_the_old_one_back(monkeypatch
         raise KeyboardInterrupt
 
     monkeypatch.setattr(handtools.signal, "pause", ctrl_c)
-    assert run(monkeypatch, book(), ["set", "events", "show-detail", "on", "--user", "a@x"], fake) == 0
+    assert run(monkeypatch, book(), ["set", "events", "show-detail", "a@x", "on"], fake) == 0
     assert seen == ["on"]
     assert fake.values[("show-detail", "a@x")] == "off"
     assert capsys.readouterr().out.splitlines() == ["show-detail is on for a@x until you press Ctrl-C", "put back show-detail for a@x: off"]
@@ -108,18 +113,28 @@ def test_set_holds_the_value_until_ctrl_c_then_puts_the_old_one_back(monkeypatch
 def test_set_refuses_a_value_the_flag_does_not_take(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeFlags()
     with pytest.raises(BookError, match="takes on, off"):
-        run(monkeypatch, book(), ["set", "events", "show-detail", "maybe", "--user", "a@x"], fake)
+        run(monkeypatch, book(), ["set", "events", "show-detail", "a@x", "maybe"], fake)
     assert fake.values == {}
 
 
 def test_get_names_the_flags_the_book_has_when_asked_for_another(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(BookError, match="it names show-detail"):
-        run(monkeypatch, book(), ["get", "events", "dark-mode", "--user", "a@x"], FakeFlags())
+        run(monkeypatch, book(), ["get", "events", "dark-mode", "a@x"], FakeFlags())
+
+
+def test_get_on_a_deployed_environment_that_names_no_flag_service_says_what_to_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ostler.book.environment import Environment
+
+    deployed = Environment("prod", hosts={"api": "https://api.example.com"})
+    service: Any = SimpleNamespace(name="events", dependencies=(DETAIL,), environment=lambda name: deployed)
+    args = handtools.build_parser().parse_args(["get", "events", "show-detail", "a@x", "--env", "prod"])
+    with pytest.raises(BookError, match=r"names no flag service: give it flags=LaunchDarkly\(project, environment\)"):
+        handtools.COMMANDS[args.command](service, args)
 
 
 def test_send_places_the_event_and_prints_its_id_source_and_type(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     tap = Tap()
-    run(monkeypatch, book(delivery=tap), ["send", "events", "company-bus", "OrderPlaced", "--detail", '{"orderId": "o-1"}'])
+    run(monkeypatch, book(delivery=tap), ["send", "events", "OrderPlaced", "--detail", '{"orderId": "o-1"}'])
     assert tap.placed == [("OrderPlaced", {"orderId": "o-1"})]
     assert capsys.readouterr().out.strip() == "sent OrderPlaced on company-bus: id evt-1, source com.example.orders, type OrderPlaced"
 
@@ -128,15 +143,15 @@ def test_send_places_the_event_and_prints_its_id_source_and_type(monkeypatch: py
 def test_send_refuses_a_detail_that_is_not_a_json_object(monkeypatch: pytest.MonkeyPatch, detail: str, refusal: str) -> None:
     tap = Tap()
     with pytest.raises(BookError, match=refusal):
-        run(monkeypatch, book(delivery=tap), ["send", "events", "company-bus", "OrderPlaced", "--detail", detail])
+        run(monkeypatch, book(delivery=tap), ["send", "events", "OrderPlaced", "--detail", detail])
     assert tap.placed == []
 
 
 def test_send_refuses_an_event_whose_source_the_stream_does_not_carry(monkeypatch: pytest.MonkeyPatch) -> None:
     service = book(delivery=Tap())
     service.outside = (SimpleNamespace(heard=OrderPlaced), SimpleNamespace(heard=Elsewhere))
-    with pytest.raises(BookError, match="carries source com.example.other"):
-        run(monkeypatch, service, ["send", "events", "company-bus", "Elsewhere", "--detail", "{}"])
+    with pytest.raises(BookError, match="carries source com.example.other, and events declares no event stream with that source"):
+        run(monkeypatch, service, ["send", "events", "Elsewhere", "--detail", "{}"])
 
 
 def test_tail_prints_each_event_then_removes_its_tap(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -182,7 +197,7 @@ def test_tail_prints_each_request_that_reaches_an_http_service_stand_in(monkeypa
 def test_tail_refuses_an_http_service_the_environment_binds_to_the_vendor(monkeypatch: pytest.MonkeyPatch) -> None:
     service = book()
     service.environments["local"].services = {SIGN_IN: Vendor("https://sign-in.example.com")}
-    with pytest.raises(BookError, match="only the stand-in shows the requests"):
+    with pytest.raises(BookError, match="reaches sign-in directly, and only the stand-in sees the requests"):
         run(monkeypatch, service, ["tail", "events", "sign-in"])
 
 

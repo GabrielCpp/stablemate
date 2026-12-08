@@ -16,6 +16,7 @@ from ostler.book.flags import StandInFlags
 from ostler.book.journey import Journey, JourneyResult, StepResult
 from ostler.book.outcome import Done, Refusal
 from ostler.book.scope import Held, Scope
+from ostler.book.tapping import tallied
 
 if TYPE_CHECKING:
     from ostler.book.environment import Environment
@@ -107,7 +108,7 @@ class Calling:
         cls.environment = environment
         cls.active = any(isinstance(d, HttpService) for d in service.dependencies)
         cls.passed, cls.failed = {}, {}
-        if cls.active and any(isinstance(b, StandIn) for b in environment.services.values()):
+        if cls.active and any(isinstance(environment.binding(d), StandIn) for d in service.dependencies if isinstance(d, HttpService)):
             cls.services = StandInServices(environment.address("flags"))
 
     @classmethod
@@ -120,7 +121,7 @@ class Calling:
 
     @classmethod
     def binding(cls, service: HttpService) -> StandIn | Vendor | None:
-        return cls.environment.services.get(service) if cls.environment is not None else None
+        return cls.environment.binding(service) if cls.environment is not None else None
 
     @classmethod
     def needs(cls, journey: type[Journey], model: Any) -> str:
@@ -132,11 +133,9 @@ class Calling:
         except Exception:
             return ""
         for step in steps:
-            if isinstance(step, Answers) and isinstance(cls.binding(step.service), Vendor):
-                vendor = cls.binding(step.service)
-                assert isinstance(vendor, Vendor)
+            if isinstance(step, Answers) and not isinstance(cls.binding(step.service), StandIn):
                 return (f"{NEEDS}: {journey.__name__} tells {step.service} what to answer, and "
-                        f"{cls.environment.name if cls.environment else ''} binds it to the vendor at {vendor.url}, which cannot be told")
+                        f"{cls.environment.name if cls.environment else ''} reaches it directly, so nothing can tell it")
         return ""
 
     @classmethod
@@ -268,13 +267,7 @@ class Calling:
         for service in cls.stated():
             passed, failed = cls.passed.get(service.name, 0), cls.failed.get(service.name, 0)
             mark = "" if isinstance(cls.binding(service), StandIn) else " (not observed)"
-            if failed:
-                word = f"failed in {failed} of {passed + failed} steps"
-            elif passed:
-                word = f"proven by {passed} steps"
-            else:
-                word = "never played"
-            out.append(f"service {service}: {word}{mark}")
+            out.append(f"service {service}: {tallied(passed, failed)}{mark}")
         return out
 
     @classmethod

@@ -10,10 +10,15 @@ from ostler.environments import commands, render, runtime
 from ostler.qa import addresses
 
 DEPENDENCIES = """\
-from ostler.book.dependencies import EventStream, Flag
+from ostler.book.dependencies import Flag
 
 CHECKOUT = Flag("checkout", ("on", "off"), {"api": "LD_BASE_URI"})
 BANNER = Flag("banner", ("a", "b", "c"), {"api": "LD_BASE_URI"})
+"""
+
+STREAM_ONLY = """\
+from ostler.book.dependencies import EventStream
+
 STREAM = EventStream("orders", "shop", {"api": "ORDERS_URI"})
 """
 
@@ -34,7 +39,7 @@ def _file(root: Path, relative: str, text: str) -> None:
 
 def _stack(
     tmp_path: Path, *, dependencies: str | None = DEPENDENCIES, api_env: str = "",
-    standin: bool = True, web: bool = False, browser: bool = False,
+    standin: bool = True, web: bool = False, browser: bool = False, aws: bool = True,
 ) -> Path:
     root = tmp_path / "acme"
     (root / ".git").mkdir(parents=True)
@@ -48,6 +53,9 @@ def _stack(
         _file(root, f"{book}/ops/services/standin.yml.j2", "build: {{ standin_dir }}\n")
         services["standin"] = {"about": "flags", "define": "services/standin.yml.j2",
                                "address": "flags", "port": 8080, "host-port": 18081}
+    if aws:
+        _file(root, f"{book}/ops/services/floci.yml.j2", "image: floci\n")
+        services["floci"] = {"about": "the AWS emulator", "define": "services/floci.yml.j2", "address": "aws", "port": 4566}
     if web:
         _file(root, f"{book}/ops/services/web.yml.j2", "image: web\n")
         services["web"] = {"about": "the site", "define": "services/web.yml.j2",
@@ -71,6 +79,18 @@ def test_a_service_reading_a_flag_gets_the_stand_in_address_for_its_part(tmp_pat
     assert web == {"LD_CLIENT_URI": "http://shop-standin:8080/parts/web"}
 
 
+def test_a_part_reading_an_event_stream_gets_the_stack_emulator_address(tmp_path: Path) -> None:
+    compose = _compose(commands.cmd_render(_stack(tmp_path, dependencies=STREAM_ONLY), ["shop"], copy_name="c1"))
+    assert compose["services"]["shop-api"]["environment"] == {"ORDERS_URI": "http://shop-floci:4566"}
+
+
+def test_an_event_stream_on_a_stack_with_no_aws_emulator_is_refused(tmp_path: Path) -> None:
+    outcome = commands.cmd_render(_stack(tmp_path, dependencies=STREAM_ONLY, aws=False), ["shop"], copy_name="c1")
+    assert not outcome.ok
+    assert "declares the event stream `orders`" in outcome.message
+    assert "no service at `address: aws`" in outcome.message
+
+
 def test_the_stand_in_is_told_every_flag(tmp_path: Path) -> None:
     compose = _compose(commands.cmd_render(_stack(tmp_path), ["shop"], copy_name="c1"))
     environment = compose["services"]["shop-standin"]["environment"]
@@ -84,12 +104,10 @@ def test_a_stack_template_builds_the_stand_in_from_its_folder(tmp_path: Path) ->
     assert build == render.STANDIN_DIR and (build / "Dockerfile").is_file()
 
 
-def test_event_streams_inject_nothing(tmp_path: Path) -> None:
-    only = "from ostler.book.dependencies import EventStream\n" \
-           "S = EventStream('orders', 'shop', {'api': 'ORDERS_URI'})\n"
+def test_an_event_stream_alone_adds_no_stand_in(tmp_path: Path) -> None:
     compose = _compose(commands.cmd_render(
-        _stack(tmp_path, dependencies=only, standin=False), ["shop"], copy_name="c1"))
-    assert "environment" not in compose["services"]["shop-api"]
+        _stack(tmp_path, dependencies=STREAM_ONLY, standin=False), ["shop"], copy_name="c1"))
+    assert "shop-standin" not in compose["services"]
 
 
 MAILER = "from ostler.book.dependencies import HttpService\nM = HttpService('mailer', {'api': 'MAILER_URI'})\n"
@@ -124,10 +142,40 @@ def test_a_flag_for_a_part_no_service_publishes_is_refused(tmp_path: Path) -> No
     assert "`worker`" in outcome.message and "flag `worker`" in outcome.message
 
 
-def test_flags_without_a_stand_in_service_say_to_add_one(tmp_path: Path) -> None:
-    outcome = commands.cmd_render(_stack(tmp_path, standin=False), ["shop"], copy_name="c1")
-    assert not outcome.ok
-    assert "address: flags" in outcome.message
+def test_a_book_that_declares_flags_and_writes_no_stand_in_gets_one_ostler_adds(tmp_path: Path) -> None:
+    compose = _compose(commands.cmd_render(_stack(tmp_path, standin=False), ["shop"], copy_name="c1"))
+    standin = compose["services"]["shop-standin"]
+    assert Path(standin["build"]["context"]) == render.STANDIN_DIR
+    assert standin["ports"][0].endswith(":8080")
+    assert "shop-standin" in compose["services"]["shop-api"]["depends_on"]
+    assert compose["services"]["shop-api"]["environment"] == {"LD_BASE_URI": "http://shop-standin:8080/parts/api"}
+
+
+def test_a_browser_part_reads_the_added_stand_in_on_the_host_port_ostler_picked(tmp_path: Path) -> None:
+    source = DEPENDENCIES + "SITE = Flag('site', ('x', 'y'), {'web': 'LD_CLIENT_URI'})\n"
+    root = _stack(tmp_path, dependencies=source, standin=False, web=True, browser=True)
+    compose = _compose(commands.cmd_render(root, ["shop"], copy_name="c1"))
+    port = compose["services"]["shop-standin"]["ports"][0].split(":")[1]
+    assert port.isdigit()
+    assert compose["services"]["shop-web"]["environment"] == {"LD_CLIENT_URI": f"http://localhost:{port}/parts/web"}
+
+
+def test_the_added_stand_in_keeps_the_host_port_its_copy_published_it_on(tmp_path: Path) -> None:
+    root = _stack(tmp_path, standin=False)
+    copy = runtime.copy_for(root, "c1", None)
+    copy.directory.mkdir(parents=True, exist_ok=True)
+    addresses.write_books({copy.directory / runtime.ADDRESSES: {"flags": "http://localhost:23456"}})
+    compose = _compose(commands.cmd_render(root, ["shop"], copy_name="c1"))
+    assert compose["services"]["shop-standin"]["ports"] == ["127.0.0.1:23456:8080"]
+
+
+def test_a_stack_service_named_standin_beside_added_dependencies_is_refused(tmp_path: Path) -> None:
+    root = _stack(tmp_path, standin=False)
+    stack = yaml.safe_load((root / "services/shop/ops/stack.yml").read_text(encoding="utf-8"))
+    stack["services"]["standin"] = {"about": "other", "define": "services/api.yml.j2"}
+    _file(root, "services/shop/ops/stack.yml", yaml.safe_dump(stack))
+    outcome = commands.cmd_render(root, ["shop"], copy_name="c1")
+    assert not outcome.ok and "service `standin`" in outcome.message
 
 
 def test_a_template_that_sets_the_injected_key_is_refused(tmp_path: Path) -> None:
@@ -189,3 +237,10 @@ def test_a_browser_part_on_a_copy_whose_stand_in_port_is_not_known_yet_is_refuse
     outcome = commands.cmd_render(_stack(tmp_path, dependencies=source, web=True, browser=True), ["shop"], copy_name="c1")
     assert not outcome.ok
     assert "runs in the browser" in outcome.message and "host-port" in outcome.message
+
+
+def test_a_stack_check_accepts_a_browser_part_that_reads_the_added_stand_in(tmp_path: Path) -> None:
+    source = DEPENDENCIES + "SITE = Flag('site', ('x', 'y'), {'web': 'LD_CLIENT_URI'})\n"
+    root = _stack(tmp_path, dependencies=source, standin=False, web=True, browser=True)
+    problems, _ = commands._check_problems(root, commands.spec.load(root), runtime.run_command)
+    assert not [p for p in problems if "runs in the browser" in p]

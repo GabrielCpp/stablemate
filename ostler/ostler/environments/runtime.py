@@ -355,6 +355,13 @@ def port_occupants(runner: Runner = run_command) -> dict[int, Occupant]:
     return found
 
 
+def free_port() -> int:
+    """A host port no process listens on now."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
 def port_free(port: int) -> bool:
     """Whether a process on this machine could bind *port* on the loopback address."""
     with socket.socket() as probe:

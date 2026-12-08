@@ -104,6 +104,20 @@ class Service(Generic[S]):
             raise BookError(f"{self.name} has no environment {chosen!r}; the environments are " + ", ".join(self.environments))
         return self.environments[chosen]
 
+    def delivery(self, environment: Environment) -> Any:
+        """The delivery the environment names, else on a local environment the bus the book's event stream names, on the
+        stack's AWS emulator. Streams on two buses are refused there, because one run taps one bus."""
+        from ostler.book.delivery import Bus
+        from ostler.book.dependencies import EventStream
+
+        if environment.delivery is not None or not environment.local:
+            return environment.delivery
+        buses = list(dict.fromkeys(d.name for d in self.dependencies if isinstance(d, EventStream)))
+        if len(buses) > 1:
+            raise BookError(f"{self.name} declares event streams on {' and '.join(buses)}, and a local run taps one bus: "
+                            "name the one this environment carries with delivery=Bus(name)")
+        return Bus(buses[0], endpoint=environment.address("aws")) if buses else None
+
     def _leased_environment(self) -> str:
         if not os.environ.get(LEASE_ENV, ""):
             return ""

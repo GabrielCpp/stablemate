@@ -14,7 +14,7 @@ import yaml
 
 from ostler._vendor.stablemate_core import books
 from ostler.environments.checkout import locate
-from ostler.environments.wiring import STANDIN_DIR, RenderError, inject_dependencies
+from ostler.environments.wiring import STANDIN_DIR, RenderError, inject_dependencies, standin_ports
 from ostler.environments.spec import Catalog, Service
 
 COMPOSE_FILE = "compose.yml"
@@ -72,6 +72,7 @@ def render(
     fixtures: Sequence[str], pinned: Mapping[str, int] | None = None, code: Path | None = None,
 ) -> Rendered:
     """The compose file and helper files that bring *services* up as *copy*; a named copy publishes each service of *pinned* on its host port."""
+    pinned = {**standin_ports(services, copy), **(pinned or {})}
     environment = jinja2.Environment(
         undefined=jinja2.StrictUndefined, keep_trailing_newline=True, autoescape=False)
     rendered = Rendered(compose={"name": copy.project, "services": {}, "volumes": {}})
@@ -95,10 +96,8 @@ def render(
         if depends:
             block["depends_on"] = depends
         if service.address:
-            if copy.shared:
-                host = str(service.host_port) if service.host_port else ""
-            else:
-                host = str((pinned or {}).get(service.ref, ""))
+            fixed = service.host_port if copy.shared else 0
+            host = str(fixed or (pinned or {}).get(service.ref, ""))
             block["ports"] = [f"127.0.0.1:{host}:{service.port}"]
         block.setdefault("labels", {})
         if isinstance(block["labels"], dict):

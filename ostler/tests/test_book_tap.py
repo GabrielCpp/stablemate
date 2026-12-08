@@ -61,6 +61,19 @@ def test_an_emitted_field_that_differs_from_the_book_fails_the_step_and_the_note
     assert "snapshot.priority tapped 'low', the book says 'high'" in result.note
 
 
+def test_the_report_line_of_each_event_stream_counts_the_steps_whose_events_travelled_on_it():
+    from types import SimpleNamespace
+
+    from ostler.book.dependencies import EventStream
+
+    tickets, audit = EventStream("desk-bus", "zeta.dynamostream"), EventStream("audit-bus", "zeta.audit")
+    book = SimpleNamespace(dependencies=(tickets, audit))
+    _run(Opens("T-5"))
+    assert Deliveries.stream_lines(book) == ["event stream desk-bus: proven by 1 step", "event stream audit-bus: never played"]
+    _run(Opens("T-6"), bug="silent")
+    assert Deliveries.stream_lines(book)[0] == "event stream desk-bus: failed in 1 of 1 steps"
+
+
 def test_an_event_about_a_record_the_run_did_not_make_is_ignored():
     result, tap, _ = _run(Opens("T-4"))
     assert result.ok, result.note

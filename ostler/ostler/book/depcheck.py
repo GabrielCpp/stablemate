@@ -14,10 +14,12 @@ def delivery_faults(service: Service[Any], module: str) -> list[Finding]:
     """A hearing that builds a detail is delivered only where an environment names a delivery, and a delivery serves such a
     hearing or taps an event an action emits."""
     from ostler.book.check import Finding
+    from ostler.book.dependencies import EventStream
     from ostler.book.sources import actions
 
     building = [o for o in service.outside if o.delivers()]
-    delivering = [e for e in service.environments.values() if e.delivery is not None]
+    streams = any(isinstance(d, EventStream) for d in service.dependencies)
+    delivering = [e for e in service.environments.values() if e.delivery is not None or (e.local and streams)]
     emitting = any(getattr(a, "emits", ()) for a in actions(service))
     out: list[Finding] = []
     if building and not delivering:
@@ -33,21 +35,18 @@ def dependency_faults(service: Service[Any], module: str) -> list[Finding]:
     """What a book says of its third-party dependencies that cannot hold: an environment that binds none of a dependency, a
     flag an action or screen reads and the service does not list, and a hearing of a source no event stream lists."""
     from ostler.book.check import Finding
-    from ostler.book.dependencies import EventStream, Flag, HttpService
+    from ostler.book.dependencies import EventStream, Flag
 
     listed = service.dependencies
     out: list[Finding] = []
     for dependency in listed:
         for environment in service.environments.values():
             if isinstance(dependency, Flag) and environment.flags is None:
-                out.append(Finding(f"environment {environment.name}", f"binds no flag service for flag {dependency.key}: give it flags=StandIn(), LaunchDarkly(...) or AppFlags()"))
-            elif isinstance(dependency, EventStream) and environment.delivery is None:
-                out.append(Finding(f"environment {environment.name}", f"names no delivery for event stream {dependency.name}: give it delivery="))
-            elif isinstance(dependency, HttpService) and dependency not in environment.services:
-                in_hosts = bool(dependency.host and dependency.host in environment.hosts)
-                link_only = bool(dependency.book or dependency.host) and not dependency.settings
-                if not in_hosts and not link_only:
-                    out.append(Finding(f"environment {environment.name}", f"binds no stand-in or vendor for HTTP service {dependency.name}: give it services="))
+                out.append(Finding(f"environment {environment.name}", f"is deployed and names no flag service for flag {dependency.key}: "
+                                   "give it flags=LaunchDarkly(project, environment), or flags=AppFlags() where the app's own flag service answers"))
+            elif isinstance(dependency, EventStream) and environment.delivery is None and not environment.local:
+                out.append(Finding(f"environment {environment.name}", f"is deployed and names no bus for event stream {dependency.name}: "
+                                   "give it delivery=Bus(name, region=...)"))
     from ostler.book.search import actions_of
 
     keys = {d.key for d in listed if isinstance(d, Flag)}

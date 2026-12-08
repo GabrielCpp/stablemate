@@ -265,8 +265,8 @@ def test_a_vendor_binding_skips_a_journey_that_tells_an_answer_and_marks_request
     code, out = run_board(monkeypatch, book, services, tmp_path, capsys)
     assert code == 0, out
     assert "Needs the stand-in" in out
-    assert "SignInDown tells sign-in what to answer, and local binds it to the vendor at https://sign-in.example.com, which cannot be told" in out
-    assert "service sign-in: proven by 1 steps (not observed)" in out
+    assert "SignInDown tells sign-in what to answer, and local reaches it directly, so nothing can tell it" in out
+    assert "service sign-in: proven by 1 step (not observed)" in out
     assert services.answers == {}
     report = "\n".join(p.read_text() for p in tmp_path.glob("*.md"))
     assert "requests: sign-in GET /jwks not observed" in report

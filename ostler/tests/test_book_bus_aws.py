@@ -21,9 +21,11 @@ class Aws:
         self.targets: set[str] = set()
         self.queues: set[str] = set()
         self.made: list[tuple[str, Any, Any]] = []
+        self.keys: dict[str, str] = {}
 
-    def client(self, service: str, endpoint_url: Any = None, region_name: Any = None) -> Any:
+    def client(self, service: str, endpoint_url: Any = None, region_name: Any = None, **keys: str) -> Any:
         self.made.append((service, endpoint_url, region_name))
+        self.keys = keys
         return self
 
     def __getattr__(self, name: str) -> Any:
@@ -79,6 +81,14 @@ def test_a_bus_with_no_endpoint_reaches_aws_itself_in_its_region_and_names_the_a
     assert aws.made == [("events", None, "eu-west-1"), ("sqs", None, "eu-west-1")]
     assert bus.credentials == ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
     assert Bus("company-bus", endpoint="http://localhost:4566").credentials == ()
+
+
+def test_a_bus_on_an_emulator_signs_with_emulator_keys_so_no_aws_credentials_are_needed(aws: Aws) -> None:
+    bus = Bus("company-bus", endpoint="http://localhost:4566")
+    bus.open_tap()
+    bus.close_tap()
+    assert aws.made[0] == ("events", "http://localhost:4566", "us-east-1")
+    assert aws.keys == {"aws_access_key_id": "emulator", "aws_secret_access_key": "emulator"}
 
 
 def test_the_tap_removes_its_target_rule_and_queue_and_leaves_the_account_as_it_found_it(aws: Aws) -> None:

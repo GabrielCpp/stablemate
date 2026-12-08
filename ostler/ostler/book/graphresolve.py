@@ -163,6 +163,8 @@ def resolve_http_call(
         return [], [OpenCall("http", source_book, source_element, label, svc.book, "no_operation", path=req.path)]
     target_host = svc.host or svc.name
     candidates = endpoints_at(found, target_host)
+    if not candidates and outside_vendor(svc):
+        return [], []
     if not candidates:
         return [], [OpenCall("http", source_book, source_element, label, target_host, "unknown_host", host=target_host, path=req.path)]
     matches = _prefer_specific(
@@ -322,6 +324,11 @@ def resolve_existing_links(module: str, service: Service[Any], found: Books) -> 
     return edges
 
 
+def outside_vendor(service: HttpService) -> bool:
+    """A third-party HTTP service the stand-in answers for: the parts name its address, and no book stands for it."""
+    return bool(service.settings) and not service.host and not service.book
+
+
 def resolve_unlinked_dependencies(module: str, service: Service[Any], found: Books, skipped: dict[str, str]) -> list[OpenCall]:
     opens: list[OpenCall] = []
     held_http = endpoint_hosts(found)
@@ -332,7 +339,7 @@ def resolve_unlinked_dependencies(module: str, service: Service[Any], found: Boo
                 if dep.book not in found:
                     why = skipped.get(dep.book, "book not found")
                     opens.append(OpenCall("http", module, f"dependency {dep.name}", f"HttpService({dep.name!r})", dep.book, "missing_book", host=why))
-            else:
+            elif not outside_vendor(dep):
                 target_host = dep.host or dep.name
                 if target_host not in held_http:
                     opens.append(OpenCall("http", module, f"dependency {dep.name}", f"HttpService({dep.name!r})", target_host, "unlinked_dependency", host=target_host))

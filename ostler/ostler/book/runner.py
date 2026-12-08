@@ -528,7 +528,7 @@ def move(step: object, request: object, model: Model, surface: Surface) -> StepR
         ok = not note
     ok, note, known = settle(ok, note, *judged(request, owed, model, surface))
     result = StepResult(step, model_outcome, app_outcome, model_rows, app_rows, ok, note, reduced, known=known)
-    return Calling.judge(calls, Gating.judge(watch, result, model) if watch is not None else result)
+    return Deliveries.judge((getattr(hearing, "heard", None), *expected), Calling.judge(calls, Gating.judge(watch, result, model) if watch is not None else result))
 
 
 def issued(surface: Surface, hearing: Arrange[Any], event_id: str | None) -> None:

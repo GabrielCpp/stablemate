@@ -167,12 +167,12 @@ def load(root: Path, code: Path | None = None) -> Catalog:
     for stack_file in stack_files(root, code):
         name = book_name(root, stack_file, code)
         if name in first_file:
-            catalog.errors.append(
-                f"{shown(root, stack_file)}: the book `{name}` already has "
-                f"{shown(root, first_file[name])}: delete this one")
+            catalog.errors.append(f"{shown(root, stack_file)}: the book `{name}` already has {shown(root, first_file[name])}: delete this one")
             continue
         first_file[name] = stack_file
         _read_book(catalog, root, name, stack_file, repos, code)
+    from ostler.environments.wiring import add_standins
+    add_standins(catalog)
     _expand_book_needs(catalog, root)
     _check_reaches(catalog, root)
     check_needs(catalog)

@@ -67,7 +67,10 @@ class Bus(Delivery):
         except ImportError:
             raise BookError(f"publishing on bus {self.name} needs the AWS client: install the aws extra of ostler, "
                             "for example pip install 'ostler[aws]'") from None
-        return boto3.client(service, endpoint_url=self.endpoint or None, region_name=self.region or None)
+        if self.endpoint:
+            return boto3.client(service, endpoint_url=self.endpoint, region_name=self.region or "us-east-1",
+                                aws_access_key_id="emulator", aws_secret_access_key="emulator")
+        return boto3.client(service, region_name=self.region or None)
 
     def open_tap(self) -> None:
         if self.client is None:
@@ -159,3 +162,4 @@ def faults(event: type[Event], detail: object, reads: tuple[str, ...]) -> list[s
     out = event.detail.check(detail, "detail")
     out += [f"detail.{path}: the hearing reads it and the detail does not carry it" for path in reads if not found(detail, path)]
     return out
+

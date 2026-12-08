@@ -39,13 +39,12 @@ def build_parser() -> argparse.ArgumentParser:
     for p in (get, put):
         p.add_argument("service")
         p.add_argument("flag")
+        p.add_argument("user", help="the user's key, the email the app signs them in with")
         if p is put:
             p.add_argument("value")
         p.add_argument("--env")
-        p.add_argument("--user", required=True, help="the user's key, the email the app signs them in with")
     send = sub.add_parser("send", help="send one event on a stream, as yielding its Arrange would")
     send.add_argument("service")
-    send.add_argument("stream")
     send.add_argument("event")
     send.add_argument("--env")
     send.add_argument("--detail", required=True, help="the event's detail, as JSON")
@@ -92,7 +91,7 @@ def bindings(service: Service[Any], dependency: Dependency) -> list[object]:
         return [e.delivery for e in service.environments.values()]
     if isinstance(dependency, CliService):
         return []
-    return [e.services.get(dependency) for e in service.environments.values()]
+    return [e.binding(dependency) for e in service.environments.values()]
 
 
 def cmd_list(service: Service[Any], args: argparse.Namespace) -> int:
@@ -135,7 +134,8 @@ def flags_of(service: Service[Any], args: argparse.Namespace) -> tuple[Flag, Any
     environment = service.environment(args.env)
     flags = flag_service(environment)
     if flags is None:
-        raise BookError(f"environment {environment.name} binds no flag service: give it flags=StandIn() or LaunchDarkly(...)")
+        raise BookError(f"environment {environment.name} is deployed and names no flag service: "
+                        "give it flags=LaunchDarkly(project, environment), or flags=AppFlags() where the app's own flag service answers")
     return flag, flags
 
 
@@ -180,19 +180,23 @@ def heard_events(service: Service[Any]) -> dict[str, type[Event]]:
 
 def delivery_of(service: Service[Any], args: argparse.Namespace, stream: EventStream) -> Any:
     environment = service.environment(args.env)
-    if environment.delivery is None:
-        raise BookError(f"environment {environment.name} names no delivery for event stream {stream}: give it delivery=")
-    return environment.delivery
+    delivery = service.delivery(environment)
+    if delivery is None:
+        raise BookError(f"environment {environment.name} is deployed and names no bus for event stream {stream}: "
+                        "give it delivery=Bus(name, region=...)")
+    return delivery
 
 
 def cmd_send(service: Service[Any], args: argparse.Namespace) -> int:
-    stream = named(service, EventStream, args.stream)
     events = heard_events(service)
     if args.event not in events:
         raise BookError(f"{service.name} states no event {args.event!r}; it states {', '.join(sorted(events)) or 'none'}")
     event = events[args.event]
-    if event.source != stream.source:
-        raise BookError(f"{event.name} carries source {event.source}, and stream {stream} carries {stream.source}")
+    streams = [d for d in service.dependencies if isinstance(d, EventStream) and d.source == event.source]
+    if not streams:
+        raise BookError(f"{event.name} carries source {event.source}, and {service.name} declares no event stream with that "
+                        "source: declare one in model/dependencies.py")
+    stream = streams[0]
     try:
         detail = json.loads(args.detail)
     except json.JSONDecodeError as bad:
@@ -234,9 +238,9 @@ def tail_requests(service: Service[Any], args: argparse.Namespace, dependency: H
     from ostler.book.dependencies import StandIn
 
     environment = service.environment(args.env)
-    if not isinstance(environment.services.get(dependency), StandIn):
-        raise BookError(f"environment {environment.name} does not bind {dependency} to the stand-in, and only the stand-in "
-                        "shows the requests that reach it: tail it on an environment that binds services={...: StandIn()}")
+    if not isinstance(environment.binding(dependency), StandIn):
+        raise BookError(f"environment {environment.name} reaches {dependency} directly, and only the stand-in sees the requests "
+                        "that reach it: tail it on a local environment")
     services = StandInServices(environment.address("flags"))
     since = services.mark()
     print(f"tailing {dependency}; press Ctrl-C to stop")

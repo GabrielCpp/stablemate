@@ -72,13 +72,13 @@ def test_a_state_copy_keeps_its_own_flag_values():
     assert twin.flag(DETAIL, VI) == "on" and board.flag(DETAIL, VI) == "off"
 
 
-def test_the_check_names_an_environment_that_leaves_a_dependency_unbound():
+def test_the_check_names_a_deployed_environment_with_no_flag_service_or_delivery_and_lets_it_reach_http_directly():
     stream, hook = EventStream("bus", source="com.example"), HttpService("sign-in")
     service = board_book(dependencies=(DETAIL, stream, hook), flags=None)
     found = [str(f) for f in dependency_faults(service, __name__)]
-    assert any("local" in f and "detail" in f for f in found)
-    assert any("local" in f and "bus" in f for f in found)
-    assert any("local" in f and "sign-in" in f for f in found)
+    assert any("local" in f and "detail" in f and "flags=LaunchDarkly(project, environment)" in f for f in found)
+    assert any("local" in f and "no bus for event stream bus: give it delivery=Bus(name, region=...)" in f for f in found)
+    assert not any("sign-in" in f for f in found)
 
 
 def test_the_check_names_a_gate_on_a_flag_the_service_does_not_list():

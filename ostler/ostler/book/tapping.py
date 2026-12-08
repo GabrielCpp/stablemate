@@ -81,6 +81,7 @@ class Deliveries:
     cannot = False
     buffer: list[tuple[str, Any]] = []
     held: Held | None = None
+    steps: dict[str, list[bool]] = {}
 
     @classmethod
     def begin(cls, role: Delivery | None) -> None:
@@ -90,6 +91,7 @@ class Deliveries:
         cls.proven = cls.failed_emissions = cls.unproven = 0
         cls.cannot = False
         cls.buffer = []
+        cls.steps = {}
 
     @classmethod
     def watch(cls) -> None:
@@ -150,6 +152,25 @@ class Deliveries:
         return f"{name} emitted {event.name} but it disagrees with the book: " + "; ".join(off)
 
     @classmethod
+    def judge(cls, events: Iterable[type[Event] | None], result: Any) -> Any:
+        """Counts the step for the source of each event it placed on the bus or awaited on the tap."""
+        if cls.role is not None:
+            for source in {event.source for event in events if event is not None}:
+                cls.steps.setdefault(source, []).append(bool(result.ok))
+        return result
+
+    @classmethod
+    def stream_lines(cls, service: Any) -> list[str]:
+        """One line per event stream the service declares: the steps whose events travelled on it, and whether each passed."""
+        from ostler.book.dependencies import EventStream
+
+        out: list[str] = []
+        for stream in (d for d in service.dependencies if isinstance(d, EventStream)):
+            got = cls.steps.get(stream.source, [])
+            out.append(f"event stream {stream}: {tallied(got.count(True), got.count(False))}")
+        return out
+
+    @classmethod
     def line(cls) -> str:
         """The run's second deliveries and emissions, or nothing when no hearing was delivered and no action emitted."""
         lines = []
@@ -158,3 +179,12 @@ class Deliveries:
         if cls.proven or cls.failed_emissions or cls.unproven:
             lines.append(f"emissions: {cls.proven} proven, {cls.failed_emissions} fail, {cls.unproven} unproven")
         return "\n".join(lines)
+
+
+def tallied(passed: int, failed: int) -> str:
+    """What a run proved of one outside service, from the steps that reached it."""
+    if failed:
+        return f"failed in {failed} of {passed + failed} steps"
+    if passed:
+        return f"proven by {passed} step{'' if passed == 1 else 's'}"
+    return "never played"
