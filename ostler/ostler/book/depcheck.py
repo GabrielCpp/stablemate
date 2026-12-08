@@ -1,5 +1,6 @@
 """What a book says of what its service depends on and cannot hold: a delivery no event uses, an environment that binds
-none of a dependency, a flag no dependency lists and a hearing of a source no event stream lists."""
+none of a dependency, a flag no dependency lists, a hearing of a source no event stream lists and the hand wiring
+ostler now does itself."""
 
 from __future__ import annotations
 
@@ -28,6 +29,46 @@ def delivery_faults(service: Service[Any], module: str) -> list[Finding]:
     if delivering and not building and not emitting:
         out += [Finding(f"environment {e.name}", "names a delivery, no outside event builds a detail and no action emits: "
                         "nothing is delivered or tapped", told=True) for e in delivering]
+    return out
+
+
+def migration_faults(service: Service[Any], module: str) -> list[Finding]:
+    """What a book still writes by hand that ostler now does for a local stack: a stand-in or a bus bound on a local
+    environment, and a stand-in service in the stack.yml. Each finding names the line to delete."""
+    import ast
+    from pathlib import Path
+
+    import yaml
+
+    from ostler.book.check import Finding
+    from ostler.book.index import package_dir
+
+    root = Path(package_dir(module))
+    local = {e.name for e in service.environments.values() if e.local}
+    out: list[Finding] = []
+    source = root / "service.py"
+    tree = ast.parse(source.read_text(encoding="utf-8")) if source.is_file() else ast.Module(body=[], type_ignores=[])
+    for call in [n for n in ast.walk(tree) if isinstance(n, ast.Call) and n.args]:
+        name = call.args[0]
+        if not (isinstance(name, ast.Constant) and name.value in local):
+            continue
+        for keyword in call.keywords:
+            built = keyword.value.func if isinstance(keyword.value, ast.Call) else None
+            called = built.id if isinstance(built, ast.Name) else built.attr if isinstance(built, ast.Attribute) else ""
+            if (keyword.arg, called) in {("flags", "StandIn"), ("delivery", "Bus")} or keyword.arg == "services":
+                out.append(Finding(f"environment {name.value}", f"{source}:{keyword.lineno} writes `{ast.unparse(keyword)}`, "
+                                   "which ostler now does for a local environment: delete it"))
+    for folder in [root, *root.parents]:
+        stack = folder / "ops" / "stack.yml"
+        if stack.is_file():
+            lines = stack.read_text(encoding="utf-8").splitlines()
+            for part, spec in (yaml.safe_load("\n".join(lines)) or {}).get("services", {}).items():
+                if isinstance(spec, dict) and spec.get("address") == "flags":
+                    line = next((i for i, text in enumerate(lines, 1) if text.strip() == f"{part}:"), 0)
+                    out.append(Finding(f"stack service {part}", f"{stack}:{line} is a hand-written stand-in at `address: flags`, "
+                                       "which ostler now adds to the stack: delete the service and its name from every needs:"))
+        if folder.name == "services":
+            break
     return out
 
 

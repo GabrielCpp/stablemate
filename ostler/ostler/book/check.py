@@ -868,6 +868,7 @@ def check(service: Service[Any], module: str, app: str | None = None) -> list[Fi
     attempt(found, "scene reach", lambda: found.extend(reach_faults(service)) or "done")
     attempt(found, "events", lambda: found.extend(event_faults(service, module)) or "done")
     attempt(found, "dependencies", lambda: found.extend(depcheck.dependency_faults(service, module)) or "done")
+    attempt(found, "hand wiring", lambda: found.extend(depcheck.migration_faults(service, module)) or "done")
     attempt(found, "boundary", lambda: found.extend(f for f in boundary_faults(service, module) if f not in found) or "done")
     attempt(found, "links", lambda: found.extend(links.link_faults(service, module)) or "done")
     attempt(found, "platform", lambda: found.extend(platformcheck.platform_faults(service, module)) or "done")
