@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from ostler import cli, crud, doctor, layout, markdown
+from ostler.book.errors import BookError
 from ostler.model import load
 
 from conftest import present
@@ -121,6 +122,18 @@ def test_an_ostler_defect_prints_one_line_and_exits_70(tmp_path: Path, monkeypat
     assert code == cli.INTERNAL_ERROR
     assert "ostler doctor: internal error at test_id_folders.py:" in err
     assert "ValueError: boom" in err and "Traceback" not in err
+
+
+def test_a_book_the_runtime_refuses_prints_its_refusal_and_no_defect(tmp_path: Path, monkeypatch, capsys):
+    def refused(*_args, **_kwargs):
+        raise BookError("evctl: the surface gives evctl no EVCTL_API_URL")
+
+    monkeypatch.setattr(cli, "_cmd_doctor", refused)
+
+    code = cli.main(["-C", str(tmp_path), "--no-index", "doctor"])
+
+    assert code == 1
+    assert capsys.readouterr().err == "error: evctl: the surface gives evctl no EVCTL_API_URL\n"
 
 
 def test_a_story_id_ostler_prints_short_is_one_its_commands_take(tmp_path: Path, capsys):
