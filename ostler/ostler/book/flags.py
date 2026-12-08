@@ -11,9 +11,10 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol
 
-from ostler.book.dependencies import Flag, LaunchDarkly, StandIn
+from ostler.book.dependencies import AppFlags, Flag, FlagGiven, LaunchDarkly, StandIn
 from ostler.book.environment import Environment
 from ostler.book.errors import BookError
+from ostler.book.outcome import Done
 
 
 class UnknownFlag(BookError):
@@ -234,10 +235,50 @@ class LaunchDarklyFlags:
         return []
 
 
+class ArrangedFlags:
+    """The app's own flag service, set by the book's arrangement through the surface the journey plays on."""
+
+    observed = False
+
+    def __init__(self, sets: type[Any]) -> None:
+        self.sets = sets
+        self.surface: Any = None
+        self.given: dict[tuple[str, str], str] = {}
+
+    def value(self, flag: Flag, user: str) -> str | None:
+        return self.given.get((flag.key, user))
+
+    def new_user(self, flag: Flag) -> str:
+        return flag.default
+
+    def give(self, flag: Flag, user: str, value: str) -> Callable[[], str | None]:
+        before = self.given.get((flag.key, user), flag.default)
+        self.arrange(flag, user, value)
+        return lambda: self.arrange(flag, user, before)
+
+    def clear(self, flag: Flag, user: str) -> str | None:
+        return self.given.pop((flag.key, user), None)
+
+    def mark(self) -> int:
+        return 0
+
+    def reads(self, since: int) -> list[FlagRead]:
+        return []
+
+    def arrange(self, flag: Flag, user: str, value: str) -> str:
+        outcome = self.surface.perform(self.sets(FlagGiven(flag, user, value)))
+        if not isinstance(outcome, Done):
+            raise BookError(f"{self.sets.__name__} did not set {flag.key} to {value} for {user}: {outcome}")
+        self.given[(flag.key, user)] = value
+        return value
+
+
 def flag_service(environment: Environment) -> FlagService | None:
-    """The flag service the environment binds, or None when it binds none."""
+    """The flag service the environment binds, or None when it binds none a play can set."""
     if isinstance(environment.flags, StandIn):
         return StandInFlags(environment.address("flags"))
     if isinstance(environment.flags, LaunchDarkly):
         return LaunchDarklyFlags(environment.flags)
+    if isinstance(environment.flags, AppFlags) and environment.flags.sets is not None:
+        return ArrangedFlags(environment.flags.sets)
     return None

@@ -3,14 +3,16 @@ so a play judges each gate on both values without a stand-in, and names a value 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import Any, cast
 
-from ostler.book import Action, Actor, AppFlags, Become, Done, Environment, Journey, Service, Transaction
+from ostler.book import Action, Actor, AppFlags, Arrange, Become, Done, Environment, Journey, Service, Transaction, cli
+from ostler.book.dependencies import Flag, FlagGiven
 from ostler.book.depcheck import dependency_faults
 
 from book_fakes import Quiet, no_stack
-from test_book_flags import DAY, DETAIL, VI, Board, Lists, Puts, Step, clean, run_board
+from test_book_flags import DAY, DETAIL, VI, Board, Lists, Puts, Step, Toggling, clean, run_board
 
 __all__ = ["clean"]
 
@@ -104,3 +106,50 @@ def test_each_gate_value_the_model_held_is_judged_without_a_stand_in(monkeypatch
 def test_a_value_no_journey_played_is_named(monkeypatch, tmp_path, capsys) -> None:
     code, out = run_board(monkeypatch, book(OnOnly), None, tmp_path, capsys)
     assert "ListItems gated by detail: on passed, off never played (not observed)" in out
+
+
+class SetsDetail(Arrange[FlagGiven]):
+    does = "The app's own flag service gives one user a value of the detail flag."
+
+
+class ArrangingApp(SwitchingApp):
+    """An app whose own flag service the book sets through an arrangement, and which logs each one."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.board = Board(DAY)
+        self.arranged: list[tuple[str, str]] = []
+
+    def perform(self, step: Any) -> Any:
+        if isinstance(step, SetsDetail) and (given := step.of) is not None:
+            self.on = given.value == "on"
+            self.arranged.append((given.user.partition("+")[0], given.value))
+            return Done(self.board.rows(), ())
+        return super().perform(step)
+
+
+def test_a_set_flag_step_runs_the_books_arrangement_and_puts_the_value_back(monkeypatch, tmp_path, capsys) -> None:
+    app = ArrangingApp()
+    monkeypatch.setattr(cli, "load", lambda name: service)
+    monkeypatch.setattr(cli, "broken", lambda found, module: False)
+    monkeypatch.setattr(cli, "register_path", lambda module: str(tmp_path / "register.txt"))
+    service = Service[Any](name="board", new_model=Board, surface=lambda environment: cast(Any, app), journeys=(Toggling,),
+                           stack=no_stack, dependencies=(DETAIL,), default_environment="local",
+                           environments={"local": Environment("local", {}, flags=AppFlags(sets=SetsDetail))})
+    cli.main(["run", __name__, "--no-stack", "--out", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert "1 pass, 0 known defects, 0 fail" in out, out
+    assert "flag detail: proven (not observed)" in out
+    assert "ListItems gated by detail: on passed, off passed (not observed)" in out
+    assert app.arranged == [("vi", "on"), ("vi", "off"), ("vi", "on"), ("vi", "off")]
+
+
+def test_a_local_environment_that_leaves_flags_to_the_app_points_no_part_at_the_stand_in() -> None:
+    service = Service[Any](name="board", new_model=Switchable, surface=lambda environment: cast(Any, SwitchingApp()),
+                           journeys=(Both,), stack=no_stack, dependencies=(DETAIL,), default_environment="local",
+                           environments={"local": Environment("local", {"api": "ostler:"}, flags=AppFlags())})
+    assert [f.problem for f in dependency_faults(service, __name__)] == [
+        "leaves flags to the app, and flag detail names api, web in its settings, which env up points at the stand-in: "
+        "drop the settings"]
+    bare = Flag("detail", values=("on", "off"))
+    assert dependency_faults(replace(service, dependencies=(bare,)), __name__) == []

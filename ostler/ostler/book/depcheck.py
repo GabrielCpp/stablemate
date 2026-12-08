@@ -35,7 +35,7 @@ def dependency_faults(service: Service[Any], module: str) -> list[Finding]:
     """What a book says of its third-party dependencies that cannot hold: an environment that binds none of a dependency, a
     flag an action or screen reads and the service does not list, and a hearing of a source no event stream lists."""
     from ostler.book.check import Finding
-    from ostler.book.dependencies import EventStream, Flag
+    from ostler.book.dependencies import AppFlags, EventStream, Flag
 
     listed = service.dependencies
     out: list[Finding] = []
@@ -44,6 +44,9 @@ def dependency_faults(service: Service[Any], module: str) -> list[Finding]:
             if isinstance(dependency, Flag) and environment.flags is None:
                 out.append(Finding(f"environment {environment.name}", f"is deployed and names no flag service for flag {dependency.key}: "
                                    "give it flags=LaunchDarkly(project, environment), or flags=AppFlags() where the app's own flag service answers"))
+            elif isinstance(dependency, Flag) and isinstance(environment.flags, AppFlags) and environment.local and dependency.settings:
+                out.append(Finding(f"environment {environment.name}", f"leaves flags to the app, and flag {dependency.key} names "
+                                   f"{', '.join(dependency.settings)} in its settings, which env up points at the stand-in: drop the settings"))
             elif isinstance(dependency, EventStream) and environment.delivery is None and not environment.local:
                 out.append(Finding(f"environment {environment.name}", f"is deployed and names no bus for event stream {dependency.name}: "
                                    "give it delivery=Bus(name, region=...)"))

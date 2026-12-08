@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Callable, cast
 from ostler.book.cast import SOLE, Actor
 from ostler.book.dependencies import Flag, SetFlag
 from ostler.book.domain import Action, Select
-from ostler.book.flags import FlagRead, FlagService, UnknownFlag, flag_service
+from ostler.book.flags import ArrangedFlags, FlagRead, FlagService, UnknownFlag, flag_service
 from ostler.book.journey import Journey, StepResult, difference
 from ostler.book.outcome import CannotReach, Done, Outcome, Refusal
 from ostler.book.scope import Held, Scope
@@ -105,6 +105,8 @@ class Gating:
         cls.finish()
         cls.fresh = {}
         cls.settling = False
+        if isinstance(cls.flags, ArrangedFlags):
+            cls.flags.surface = surface
         if not cls.active:
             return
         try:
@@ -196,7 +198,8 @@ class Gating:
         if fresh is None:
             return cls.refused(step, model, f"{step.for_.handle} is not a fresh member of this journey: a play sets a flag only for a cast member it made new")
         if cls.flags is None:
-            return cls.refused(step, model, f"environment {cls.environment} binds no flag service: give it flags=")
+            return cls.refused(step, model, f"environment {cls.environment} binds no flag service a play can set: give it flags=, or "
+                                                    "flags=AppFlags(sets=<the arrangement that sets a flag>)")
         if step.value not in step.flag.values:
             return cls.refused(step, model, f"{step.value!r} is not a value of flag {step.flag.key}: " + ", ".join(step.flag.values))
         flags, flag, user = cls.flags, step.flag, fresh.identity

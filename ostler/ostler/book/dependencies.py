@@ -141,7 +141,19 @@ class StandIn:
 @dataclass(frozen=True)
 class AppFlags:
     """An environment leaves its flags to the app's own flag service, which the book's arrangements set. The model holds
-    the value each step set, so a play judges every gate on that value and observes no flag read."""
+    the value each step set, so a play judges every gate on that value and observes no flag read. `sets` is the book's
+    `Arrange` class a `SetFlag` step performs with a `FlagGiven`."""
+
+    sets: type[Any] | None = None
+
+
+@dataclass(frozen=True)
+class FlagGiven:
+    """What an `AppFlags` arrangement sets: the flag, the user the app knows, and the value."""
+
+    flag: Flag
+    user: str
+    value: str
 
 
 @dataclass(frozen=True)
