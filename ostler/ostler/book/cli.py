@@ -40,7 +40,7 @@ from ostler.book.decisions import cmd_decisions, load as load_decisions
 from ostler.book.defects import declared, never_met, met, section, tally
 from ostler.book.denied import denied
 from ostler.book.environment import Environment, credentials
-from ostler.book.errors import Unhealthy
+from ostler.book.errors import Unhealthy, book_module
 from ostler.book.explore import attempts, moves
 from ostler.book.files import cmd_files
 from ostler.book.flaguses import flag_sections, unnamed_flags
@@ -105,7 +105,7 @@ def load(name: str) -> Service[Any]:
         if children:
             raise SystemExit(f"ostler book: {name!r} has no service.py. Did you mean one of its books: {', '.join(children)}?")
         raise SystemExit(f"ostler book: no service.py exists under {book_dir}")
-    service = importlib.import_module(f"{name}.service").service
+    service = book_module(f"{name}.service", root).service
     service.declared()
     return service
 

@@ -10,6 +10,7 @@ import pytest
 from book_todo import services_from
 from ostler.book import cli
 from ostler.book.check import Finding, boundary_faults
+from ostler.book.errors import BookError
 
 BOOK = '''
 from dataclasses import dataclass
@@ -80,10 +81,12 @@ def test_a_folder_with_no_service_py_and_no_child_book_says_so(tree: Path):
         cli.load("services.acme.empty")
 
 
-def test_a_book_whose_own_import_is_missing_still_names_the_missing_module(tree: Path):
-    _book(tree, "acme/api", "import nonexistent_pkg_xyz\n")
-    with pytest.raises(ModuleNotFoundError, match="nonexistent_pkg_xyz"):
+def test_a_book_whose_own_import_is_missing_is_refused_at_the_line_that_imports_it(tree: Path):
+    _book(tree, "acme/api", '"""The api book."""\n\nimport nonexistent_pkg_xyz\n')
+    with pytest.raises(BookError) as refused:
         cli.load("services.acme.api")
+    assert str(refused.value) == (f"{tree / 'services/acme/api/service.py'}:3 imports `nonexistent_pkg_xyz`, which Python "
+                                  "cannot find: install it, or put the folder that holds it on PYTHONPATH")
 
 
 def test_a_record_another_repositorys_book_holds_is_not_a_trespass(tree: Path):
