@@ -63,6 +63,7 @@ def test_branch_prints_a_new_artifacts_worktree_on_the_code_branch(tmp_path):
 def test_branch_twice_prints_the_same_root(tmp_path):
     code = _code(tmp_path)
     first = _branch(code)
+    assert first.returncode == 0, first.stdout + first.stderr
     second = _branch(code)
     assert second.returncode == 0, second.stdout + second.stderr
     assert second.stdout == first.stdout
