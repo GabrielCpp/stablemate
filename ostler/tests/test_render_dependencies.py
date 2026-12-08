@@ -244,3 +244,42 @@ def test_a_stack_check_accepts_a_browser_part_that_reads_the_added_stand_in(tmp_
     root = _stack(tmp_path, dependencies=source, standin=False, web=True, browser=True)
     problems, _ = commands._check_problems(root, commands.spec.load(root), runtime.run_command)
     assert not [p for p in problems if "runs in the browser" in p]
+
+
+CLI_BOOK = """from ostler.book import Command, Exit, Lines, Object, Service, Stack
+
+
+class List(Command):
+    does = "List the orders."
+    program = "shopctl"
+    argv = ("list",)
+    args = Object("ListArgs")
+    answers = (Exit(0, Lines(), "one line per order"),)
+
+
+service = Service(name="cli", new_model=object, surface=lambda environment: None, journeys=(),
+                  stack=lambda log_dir: Stack((), log_dir), endpoints=(List,))
+"""
+
+
+def _command_book(tmp_path: Path, part: str) -> Path:
+    root = _stack(tmp_path, dependencies=None, standin=False)
+    for package in ("services", "services/shop", "services/shop/cli"):
+        _file(root, f"{package}/__init__.py", "")
+    _file(root, "services/shop/cli/service.py", CLI_BOOK)
+    _file(root, "services/shop/cli/model/dependencies.py", "from ostler.book.dependencies import HttpService\n\n"
+          f"ORDERS = HttpService('orders', settings={{'{part}': 'ORDERS_URL'}})\n")
+    return root
+
+
+def test_a_part_that_is_a_command_books_program_brings_the_stack_up(tmp_path: Path) -> None:
+    compose = _compose(commands.cmd_render(_command_book(tmp_path, "shopctl"), ["shop"], copy_name="c1"))
+    assert all("ORDERS_URL" not in block.get("environment", {}) for block in compose["services"].values())
+
+
+def test_a_part_that_is_no_stack_service_and_no_program_is_refused(tmp_path: Path) -> None:
+    outcome = commands.cmd_render(_command_book(tmp_path, "shopctx"), ["shop"], copy_name="c1")
+    assert not outcome.ok
+    assert outcome.message.startswith(str(tmp_path / "acme/services/shop/cli/model/dependencies.py"))
+    assert ("names the part `shopctx` for the setting ORDERS_URL of HTTP service `orders`, which is no service in the "
+            "shop stack.yml and no CLI program") in outcome.message

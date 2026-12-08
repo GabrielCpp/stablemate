@@ -140,12 +140,14 @@ def inject_dependencies(
             continue
         stack = [service for service in catalog.services.values() if service.book == book_name]
         names = {service.name for service in stack}
-        for named, kind in [*((f, "flag") for f in flags), *((c, "HTTP service") for c in called),
-                            *((e, "event stream") for e in streams)]:
-            for part, setting in named.settings.items():
-                if part not in names:
-                    raise RenderError(f"{path} names the part `{part}` for the setting {setting} of {kind} `{named}`, "
-                                      f"and the {book_name} stack.yml has no service called `{part}`")
+        unknown = [(named, kind, part, setting) for named, kind in [*((f, "flag") for f in flags),
+                   *((c, "HTTP service") for c in called), *((e, "event stream") for e in streams)]
+                   for part, setting in named.settings.items() if part not in names]
+        programs = {program for file in files for program in _programs(file.parent.parent)} if unknown else set()
+        for named, kind, part, setting in [u for u in unknown if u[2] not in programs]:
+            where = next((file for file in files if named in _load_dependency_file(file)), path)
+            raise RenderError(f"{where} names the part `{part}` for the setting {setting} of {kind} `{named}`, which is "
+                              f"no service in the {book_name} stack.yml and no CLI program")
         mine = [service for service in services if service.book == book_name]
         _point_at_emulator(stack, mine, blocks, streams, path, book_name)
         wanted = [(service, flag) for service in mine for flag in flags if service.name in flag.settings]
@@ -173,6 +175,27 @@ def inject_dependencies(
             _set_environment(blocks[standin.ref], standin, STANDIN_FLAGS_VAR, listing, str(path))
         if forwarded:
             _set_environment(blocks[standin.ref], standin, STANDIN_SERVICES_VAR, json.dumps(forwarded), str(path))
+
+
+def _programs(directory: Path) -> set[str]:
+    """The programs a command book in `directory` runs, read only when a part names no stack service."""
+    from ostler.book.command import Command
+
+    top = next((folder for folder in directory.parents if folder.name == "services"), None)
+    if top is None or not (directory / "service.py").is_file():
+        return set()
+    saved, cached = list(sys.path), {n: sys.modules.pop(n) for n in list(sys.modules) if n.split(".")[0] == top.name}
+    sys.path.insert(0, str(top.parent))
+    try:
+        service = importlib.import_module(".".join(directory.relative_to(top.parent).parts) + ".service").service
+    except Exception as exc:
+        raise RenderError(f"{directory / 'service.py'} does not load: {type(exc).__name__}: {exc}") from exc
+    finally:
+        sys.path[:] = saved
+        for name in [n for n in sys.modules if n.split(".")[0] == top.name]:
+            del sys.modules[name]
+        sys.modules.update(cached)
+    return {e.program for e in service.endpoints if isinstance(e, type) and issubclass(e, Command)}
 
 
 def _point_at_emulator(stack: Sequence[Service], mine: Sequence[Service], blocks: dict[str, dict[str, Any]],
