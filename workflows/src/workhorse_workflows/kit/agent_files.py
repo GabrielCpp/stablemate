@@ -3,14 +3,26 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import yaml
+
 from workhorse_workflows.kit.tools import run_tool
 
 AGENTS_CONFIG = "agents.yml"
 
 
+def selects_agents(root: Path) -> bool:
+    """Whether *root*'s agents config turns on any harness in its `agents:` table, the selection farrier renders for."""
+    config = root / AGENTS_CONFIG
+    if not config.is_file():
+        return False
+    loaded = yaml.safe_load(config.read_text(encoding="utf-8"))
+    table = loaded.get("agents") if isinstance(loaded, dict) else None
+    return isinstance(table, dict) and any(bool(value) for value in table.values())
+
+
 def render_agent_files_returning_failure(root: Path) -> str:
     """Render *root*'s agent files with farrier when the repo selects any. Returns why the render failed, and empty when it did not fail."""
-    if not (root / AGENTS_CONFIG).is_file():
+    if not selects_agents(root):
         return ""
     try:
         result = run_tool(["farrier", "install", "--repo", str(root)], root)
