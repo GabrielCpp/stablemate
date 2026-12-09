@@ -10,7 +10,8 @@ from ostler.book import BookError, Desktop, DesktopSurface, Environment, Screen,
 from ostler.book import desktop as desktop_module
 from ostler.book.errors import Unhealthy
 from ostler.book.desktop import Accessible, accessible, missing_tools
-from ostler.book.screen import Button, Field, Text
+from ostler.book.outcome import CannotReach
+from ostler.book.screen import Button, Field, Select, Text
 
 
 def raw(path: list[int], role: str, box: tuple[int, int, int, int], *, id: str = "", name: str = "", text: str = "",
@@ -110,6 +111,35 @@ def test_filling_a_field_focuses_it_clears_it_and_types(helper: Helper) -> None:
     assert desktop.value(SignIn.site) == "http://127.0.0.1:8787"
     typed = [fields for op, fields in helper.sent if op in ("keys", "type")]
     assert typed == [{"combo": "ctrl+a"}, {"combo": "BackSpace"}, {"text": "http://127.0.0.1:8787"}]
+
+
+PICKER = Select("status-options", T(en="Change status"), "moves the issue", unlisted="the statuses Jira offers")
+
+
+def standing_picker(helper: Helper) -> None:
+    helper.tree += [
+        raw([1], "list box", (600, 100, 800, 400), id="status-options", name="Change status"),
+        raw([1, 1], "list item", (600, 160, 800, 190), id="status-20002", name="In Review", actions=("click",)),
+        raw([1, 0], "list item", (600, 120, 800, 150), id="status-20001", name="In Progress", actions=("click",)),
+    ]
+
+
+def test_a_list_box_that_shows_its_entries_is_picked_in_without_a_tap(helper: Helper) -> None:
+    standing_picker(helper)
+
+    window().fill(PICKER, "In Review")
+
+    acts = [(op, fields) for op, fields in helper.sent if op in ("act", "click", "keys")]
+    assert acts == [("act", {"path": [1, 1], "id": "status-20002"})]
+
+
+def test_a_list_box_without_the_entry_is_unreachable_and_stays_open(helper: Helper) -> None:
+    standing_picker(helper)
+
+    with pytest.raises(CannotReach, match=r"offers only \['In Progress', 'In Review'\]"):
+        window().fill(PICKER, "To Do")
+
+    assert not [op for op, _ in helper.sent if op in ("act", "click", "keys")]
 
 
 def test_a_secret_field_reads_back_what_was_typed(helper: Helper) -> None:

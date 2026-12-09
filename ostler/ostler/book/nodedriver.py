@@ -126,13 +126,17 @@ class NodeDriver(ListReader):
             if time.monotonic() > deadline:
                 raise BookError(f"{component.found_by(self.lang)} showed no list after a tap")
 
+    def close(self, node: Node) -> None:
+        """Closes the list a tap on `node` opened."""
+        self.back()
+
     def labels(self, component: Component, within: Component | None = None) -> list[str]:
         """The texts a select shows, in order, judged against what the book states of its list. The list is opened to
         read them and closed again."""
         node = self.locate(component, within)
         selected = self.selected(component, node)
         entries = self.opened(component, node)
-        self.back()
+        self.close(node)
         shown = [entry.shown for entry in entries]
         if component.lists is not None:
             self.lists.judge(component, shown, selected, self.lang, self.feed)
@@ -147,7 +151,7 @@ class NodeDriver(ListReader):
             self.lists.judge(component, shown, selected, self.lang, self.feed)
         chosen = next((entry for entry in entries if entry.shown == value), None)
         if chosen is None:
-            self.back()
+            self.close(node)
             raise CannotReach(f"{component.found_by(self.lang)} offers only {shown}")
         self.tap(chosen)
 

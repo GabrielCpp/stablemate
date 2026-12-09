@@ -43,6 +43,7 @@ KINDS = {
     "form": {"form"},
 }
 SECRET_ROLES = {"password text"}
+STANDING_LISTS = {"list box", "list", "tree", "table"}
 
 Got = TypeVar("Got")
 
@@ -316,15 +317,28 @@ class Desktop(NodeDriver):
         self.ask("window", focus=True)
         if isinstance(node, Accessible) and node.actions and self.ask("act", path=list(node.path), id=node.id).get("acted"):
             return
-        x, y = node.centre
-        self.ask("click", x=x, y=y)
+        self.ask("click", x=node.centre[0], y=node.centre[1])
+
+    def opened(self, component: Component, node: Node) -> list[Node]:
+        """The entries a list box already shows, top to bottom, or else the list a tap on a select opens."""
+        return self.held(node) or super().opened(component, node)
+
+    def held(self, node: Node) -> list[Node]:
+        if not isinstance(node, Accessible) or node.role not in STANDING_LISTS:
+            return []
+        below = [n for n in self.nodes() if isinstance(n, Accessible) and len(n.path) > len(node.path) and n.path[:len(node.path)] == node.path
+                 and n.role in KINDS["option"] and n.shown]
+        return sorted(below, key=lambda n: (n.box[1], n.box[0]))
+
+    def close(self, node: Node) -> None:
+        if not self.held(node):
+            self.back()
 
     def type_into(self, component: Component, value: str, within: Component | None = None) -> None:
         node = self.locate(component, within)
         self.ask("window", focus=True)
         if not (isinstance(node, Accessible) and self.ask("focus", path=list(node.path), id=node.id).get("focused")):
-            x, y = node.centre
-            self.ask("click", x=x, y=y)
+            self.ask("click", x=node.centre[0], y=node.centre[1])
         self.until(lambda: "focused" in self.states(component, within), f"{component.found_by(self.lang)} did not take the focus")
         self.ask("keys", combo="ctrl+a")
         self.ask("keys", combo="BackSpace")
