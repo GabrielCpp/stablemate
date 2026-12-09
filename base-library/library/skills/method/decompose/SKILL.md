@@ -1,6 +1,6 @@
 ---
 name: decompose
-description: "Load when asked to design something, to 'suggest how to' build it, told 'we need a mechanism to', or before a feature, module, cross-module change or second way to do something. Splits the problem top-down into owned concepts."
+description: "Load when asked to design something, to 'suggest how to' build it, told 'we need a mechanism to', before a feature, module, cross-module change or second way to do something, or when a fix needs a new file or class. Keeps each system's standing design and fits every change into it top-down."
 argument-hint: "[the problem to decompose]"
 tags: [design, planning]
 ---
@@ -11,53 +11,91 @@ Design this top-down before touching any code:
 
 $ARGUMENTS
 
-The existing system is the strongest anchor in the room. Read its code, or a document that
-describes it, and its shape becomes the solution's shape, whether it fits the problem or
-not. This skill fixes the order: the problem, then the parts, then the concepts inside each
-part, then the patterns, and only then the existing system.
+A system grows bottom-up when each change is designed alone. Every request gets a clean note,
+the note is fitted to the system as it stands, and the whole was never designed. So this skill
+keeps two things:
+
+- **The system design**: one standing file per system, its parts and concepts, each concept
+  tied to the manual rules it builds and the code it lives in. It is the whole, kept current.
+  [references/system-design-format.md](references/system-design-format.md) holds its format.
+- **The change note**: one per request, the diff to the system design and the plan to build it.
+
+The `design-guard` stop hook holds code to the system design. A new file or a public class no
+concept names, and a manual rule no concept builds, send the session back.
+
+## 0. Find the system design
+
+Run `ostler path manual <slug>` from the code repository. Its product folder holds
+`manuals/` and `system-design/`. List both and read the system design whose `code:` roots
+hold the code this change touches, and the manuals its header names.
+
+- **No system design.** Write one, top-down, from sections 1 to 4 below. Its status is
+  `proposed` until the operator approves it.
+- **A system design exists.** The request is a change to it. Section 2 starts from its parts
+  and concepts, and the change note records the diff.
+
+The manuals come first. A behaviour a person meets is a manual rule before it is a concept,
+and [[manual-first]] writes it. A concept that builds no rule has no person behind it.
+
+Done when: you named the system design you will edit or the slug of the new one, and the
+manuals it builds.
 
 ## The order is the rule
 
-Sections 1 to 4 come from the problem and from facts about the domain. Section 5 is the
-first place the existing system may enter.
+Sections 1 to 4 come from the problem, the manuals, the system design and facts about the
+domain. Section 5 is the first place the code may enter.
 
 Before section 5 you may read:
 
 - The problem statement or the request.
+- The manuals and the system design. They are the decided whole, written for this step.
 - **Domain facts**: how the game, the business, the protocol or the file format works, and
   measurements about it. A domain fact stays true whatever the system looks like.
 
-Before section 5 you may not read anything that describes the **existing solution**. That
-covers source files and tests. It also covers any doc whose purpose is the current system:
-architecture notes, plans, roadmaps, as-built specs, `AGENTS.md` module lists and memories
-about the design. Judge a document by its purpose, not by whether a module name appears in
-it. A reference about the domain, such as a file format or the game's rules, may be read
-even when it names a module in passing: take the facts and ignore the names. The one
-solution document you may read early is the input itself, handled as below. Instructions
-already in your context count too: do not name a part or a concept after something they
-list. A word the problem or the domain uses is fair even when that context uses it too.
-You cannot unsee what loaded on its own. Disclose it at the top of the note and go on.
-Do not restart. Any design decision it carried becomes a claim in section 1b.
-
-If you saw the solution before this skill loaded, say so at the top of the note. Then check
-each part and concept against the test "would I have named this without having seen the
-solution?"
+Before section 5 you may not read the code or anything else that describes how it is built:
+source files, tests, architecture notes, plans, roadmaps, as-built specs, `AGENTS.md` module
+lists and memories about the design. Judge a document by its purpose, not by whether a
+module name appears in it. Instructions already in your context count too: do not name a
+part or a concept after something they list. You cannot unsee what loaded on its own.
+Disclose it at the top of the note and go on. Any design decision it carried becomes a claim
+in section 1b.
 
 ### When the input is a solution
 
 An as-built spec, a design doc or a request like "rebuild X" hands you someone's answer.
-Go through it once and sort each statement into one of three kinds: a domain fact, a
-requirement, or a design decision. The facts and requirements become section 1: who it
-serves, what they get, the guarantees, and the measures of done. Then list each design
-decision the document takes as a **claim** in section 1b: an order of stages, an
-algorithm, a data structure, a rule.
-The design does not inherit a claim. Section 4 either re-derives it from a force or rejects
-it, and section 5 checks it against the existing system.
+Sort each statement into one of three kinds: a domain fact, a requirement, or a design
+decision. The facts and requirements become section 1. Each design decision becomes a
+**claim** in section 1b: an order of stages, an algorithm, a data structure, a rule. The
+design does not inherit a claim. Section 4 either re-derives it from a force or rejects it.
+
+## Fit before you add
+
+A change to a system that has a design climbs down this ladder and stops at the first rung
+that carries it:
+
+1. **An instance of a concept.** The behaviour is one more case of what a concept already
+   owns: one more step, one more check, one more finding. The system design does not change.
+2. **A wider concept.** A concept's Owns grows to cover it, still without "and". Its row
+   changes, and its Rules gain the new rule.
+3. **A new concept** inside an existing part.
+4. **A new part.**
+
+Each rung below the first names, in the change note, why the rung above cannot carry it. A
+patch that ties one concept to another, such as a flag one reads from the other or a lap
+that exists for one case, is a missing rung 1 or 2: find the concept that owns the case.
+
+Rungs 3 and 4 change the whole the operator approved. Present the new rows and stop. An
+unattended caller writes the rows, names each in its result under `New concepts`, and goes
+on. The hook asks for the same heading.
+
+Done when: the change sits on one rung, and the note names why each rung above it failed.
 
 ## The note
 
-Write the note to the path `ostler path design <slug>` prints unless the caller or the repo's `AGENTS.md` names
-another home. It has these sections, in this order.
+Write the change note to the path `ostler path design <slug>` prints unless the caller or the
+repo's `AGENTS.md` names another home. Sections 2, 3 and 4 land in the system design itself.
+The change note carries their diff: each row added, changed or removed, with the rung it sits
+on. The note has these sections, in this order.
 
 ### 1. Problem
 
@@ -79,6 +117,10 @@ named.
 
 Work in levels. Finish level 1 before you write level 2.
 
+With a system design, start from its parts and concepts, and climb down the ladder from
+"Fit before you add". The levels below are how a first design is written, and how a new part
+or concept is shaped.
+
 **Level 1: parts.** Split the whole problem into 3 to 7 parts. A part is a large
 responsibility a domain expert would recognise without seeing any code. For a compiler, the
 parts are reading the source, checking its meaning and emitting the target. For each part,
@@ -92,10 +134,11 @@ Test the split before going on:
 - Two different code bases could both fit it.
 - No part is named after a stage, module or step of an existing implementation.
 
-**Level 2: concepts.** Break each part into its concepts, one table per part:
+**Level 2: concepts.** Break each part into its concepts, in the system design's concepts
+table:
 
-| Concept | Owns | Never knows |
-|---|---|---|
+| Concept | Part | Owns | Never knows | Rules | Code |
+|---|---|---|---|---|---|
 
 - **Owns** is one responsibility. A responsibility that needs "and" is two concepts.
 - **Never knows** is the boundary. It names the neighbouring concept or part whose details
@@ -106,6 +149,9 @@ Test the split before going on:
   shared value type, a read-only reference every part consults such as a catalog, or a
   sign the level 1 split is wrong. Say which.
 - A part with more than 7 concepts is two parts. Go back to level 1.
+- **Rules** names the manual rules the concept builds. Every rule of the manuals is built by
+  some concept, and a concept that builds none is cut.
+- **Code** stays empty until section 5.
 - Stop breaking down when a concept holds one responsibility. Go to a level 3 only inside a
   concept that still needs "and".
 
@@ -171,6 +217,9 @@ concept inside it. Give one verdict per item:
 - **Exists**: where it lives, and confirmation that its owns and never-knows match.
 - **Reshape**: where it lives, and the mismatch.
 - **New**: where it will live, following the repo's placement rules.
+
+Write each verdict's place into the concept's **Code** cell: the files it lives in and its
+public classes. That cell is what the hook holds new code to.
 
 Then list what the existing system has that the design lacks. Each item is either waste or a
 concept the design missed. Say which, and fix the design if it is the second.
@@ -271,9 +320,11 @@ look up. Do that before writing the note when it takes minutes.
 
 ## Stop
 
-Present the note and stop. Write no code and edit no source file until I approve it. If
-plan mode is on, the note is the plan. When the caller is another agent, return the note's
-path, the level 1 parts, section 5b and section 7, plus anything else the caller asked for.
+Present the system design's diff and the change note, and stop. Write no code and edit no
+source file until I approve them. My approval sets a new system design to `status: current`.
+If plan mode is on, the note is the plan. When the caller is another agent, return both paths,
+the rung the change sits on, any new concept or part, section 5b and section 7, plus anything
+else the caller asked for.
 
 When I push back on a part, a concept or an assumption, change its section and re-derive
 what hangs off it: its concepts, its invariants, its pattern, its mapping, and every item
@@ -281,6 +332,11 @@ that cites the assumption. A change patched only into the
 mapping leaves the design and the code disagreeing on paper before a line is written.
 
 ## Smells that the order slipped
+
+- A change adds a concept or a part, and the note never says why an existing one cannot
+  carry it.
+- A concept cites no manual rule, or a manual rule is built by no concept.
+- The change note describes the change and the system design did not move.
 
 - Level 1 has more than 7 parts, or a part carries the name of an existing stage or module.
 - The concepts mirror the existing modules one to one.
