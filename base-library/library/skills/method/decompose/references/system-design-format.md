@@ -19,7 +19,8 @@ system-design/
 
 Concept pages sit side by side in their system's folder. A concept is an idea a person
 meets, never a code package, so a concept page holds no folder. Links carry the hierarchy.
-The system page lists its parts and plays each scenario the person meets, step by step. Each concept page links the concepts it relates to. A reader starts at the
+The system page fits on one screen: a diagram of the parts, the normal path in a few steps,
+and a table from each use case of the manual to the page that explains it. Each concept page links the concepts it relates to. A reader starts at the
 system page and goes one level deeper per link. `design_tree.py outline` prints that order.
 
 ## A page
@@ -32,13 +33,29 @@ manuals: coder-steps
 
 One execution of a workflow, from launch to its end, under one id.
 
+## Holds
+
+The run's folder:
+
+```text
+.agents/runs/<id>/
+  run.json          how it started and ended
+  checkpoint.json   the state it is in
+```
+
+## Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> running: run
+    running --> stopped: stop
+    stopped --> running: resume
+    running --> done
+```
+
 ## Contract
 
 - `run` launches a run, or resumes one from its folder. It exits 0 when the run is done.
-
-## Holds
-
-The run's folder: `run.json`, `checkpoint.json`, and one folder per step.
 
 ## Kinds
 
@@ -70,14 +87,18 @@ What its workflow is for.
 - **`# Name`**: the concept, one to three words, the first capitalised, such as `Run`,
   `Work List` or `Agent CLI`. The file is named after it: `work-list.md`.
 - **Statement**: the line under the name. What it is, in the person's words.
+- **Diagram**: a system page holds a ```` ```mermaid ```` block of its parts.
 - **Parts** and **How it works**: required on a system page. Parts lists each part, one
-  line each, linking its page. How it works plays each scenario in numbered steps under a
-  `###` heading: which part acts, on what, and what changes.
+  line each, linking its page. How it works gives the normal path in numbered steps and maps
+  each use case of the manual to the page that explains it.
+- **Code blocks**: a fenced block shows a shape, such as a file's fields, a folder or a
+  diagram. The parser reads nothing inside one, so its names need no definition.
 - **Contract**: `` - `operation(inputs)` what it does and what it guarantees ``, one per
   line. An operation's name joins the vocabulary and is citable, and two pages may each
   hold an operation of the same name.
-- **Holds**: prose or a list of what the concept keeps and in what form. A concept page
-  carries `Contract`, `Holds` or both.
+- **Holds**: what the concept keeps, in what form and where, with its shape in a code
+  block. A concept page carries `Contract`, `Holds` or both.
+- **Lifecycle**: how it changes, with a mermaid diagram.
 - **Never knows**: required. What stays out of it.
 - **Kinds** and **Words**: `- **Name**: what it means`, one name per line. A name is defined
   once in the tree. A kind with its own page links it from its line. Define a name only when

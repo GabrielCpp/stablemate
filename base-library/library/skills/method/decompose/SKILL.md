@@ -130,16 +130,14 @@ With a system design, start from its parts and concepts, and climb down the ladd
 "Fit before you add". The levels below are how a first design is written, and how a new part
 or concept is shaped.
 
-**Level 1: how it works.** Write the system page. `## Parts` lists the parts, one line each,
-with the concept page it links: a part is a large responsibility a domain expert would
+**Level 1: how it works.** Write the system page, and keep it to one screen. It opens with a
+mermaid diagram of the parts and what passes between them. `## Parts` lists the parts, one
+line each, linking its page: a part is a large responsibility a domain expert would
 recognise without seeing any code. For a compiler, the parts are reading the source,
-checking its meaning and emitting the target. Each line says what the part owns and what it
-hands to which other part. `## How it works` then plays each scenario the person meets, one
-`###` each, in numbered steps: the normal path, and each way it stops, fails, waits or is
-steered. Each step says which part acts, on what, and what changes. A reader who finishes
-the page can predict what the system does in each scenario. A list of definitions is not
-this page. A part is a responsibility, not a stage. When a part acts at more than one
-moment, the scenarios name each moment.
+checking its meaning and emitting the target. `## How it works` gives the normal path in 3
+to 7 numbered steps, each linking the part that acts. Then a table maps each use case of the
+manual to what moves inside and the page that explains it. The detail of each mechanism
+lives on that page, never here. A part is a responsibility, not a stage.
 
 Test the split before going on:
 
@@ -151,11 +149,13 @@ Test the split before going on:
 it, linked from the page that uses it. A concept is an idea the person meets, never a code
 package, so concept pages sit side by side and the links carry the hierarchy.
 
-- **Contract** lists what others call on it, one operation per line: its inputs, what it
-  does and what it guarantees. **Holds** says what it keeps and in what form: the file, its
-  fields, its states. A concept states one or both. **Lifecycle** gives its states in order,
-  and **Fails** says what goes wrong and what the caller then sees. A concept whose contract
-  you cannot write is not understood yet.
+- Each concept page answers four questions in this order. What is it: the statement. What
+  does it look like and where is it stored: **Holds**, with its shape in a code block, such
+  as the file's fields or the method's signature. How does it change: **Lifecycle**, with a
+  mermaid diagram of its states or steps. How do others use it: **Contract**, one operation
+  per line with its inputs, what it does and what it guarantees. A concept states Holds,
+  Contract or both, and **Fails** says what goes wrong and what the caller then sees. A
+  concept whose shape you cannot draw is not understood yet.
 - **The statement** is one responsibility. A responsibility that needs "and" is two concepts.
 - **Kinds** and **Words** define the names a concept needs and that own nothing alone, each
   by what the person sees.

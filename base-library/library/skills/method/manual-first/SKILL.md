@@ -48,11 +48,16 @@ in the folder whose rules your change moves.
 Write it in the person's words, for the person, before any mechanism. It names no module,
 function or internal concept.
 
+The manual reads top down in this order, so the reader meets flows before rules:
+
 - **What it is for.** One sentence.
-- **What you do.** The inputs the person gives and the choices they make.
-- **What you get.** What they observe afterwards.
-- **The rules.** Numbered R1, R2 and on, one line each: "When <a situation the person can
-  see>, <what they observe>." Name the numbers.
+- **Use cases.** A list of links, one line each, to the use cases below.
+- **Each use case.** Its own `## U1.` section: the start in one line, then its flow. Step 3
+  writes them.
+- **Rules.** Last, as the reference the flows cite. Numbered R1, R2 and on, one line each:
+  "When <a situation the person can see>, <what they observe>." Name the numbers.
+
+Move a rule count, a diff, a pricing or a travel log into the change note, never the manual.
 
 A rule whose sentence needs "unless", "except" or "but" is two rules. Count both.
 
@@ -69,7 +74,7 @@ A use case is one person with one goal, numbered U1, U2 and on:
 - **Start.** Where they are when they begin: what they have, what they already did.
 
 Find every one. Take each person in the frame and each moment they reach for the product.
-Take each input and each choice in "What you do". Then add the use cases that go wrong: the
+Take each input the person gives and each choice they make. Then add the use cases that go wrong: the
 person gives a bad input, a result surprises them and they want to know why, they want to
 change or undo what they did.
 
@@ -78,7 +83,7 @@ what they see, each citing the rule that tells them, such as `(R3)`. The route e
 the person observes when the goal is met, and how they know it is met. A step no rule
 supports is a rule missing from the manual. Add it, and step 4 prices it.
 
-Done when: every person and every choice in "What you do" starts at least one use case, every
+Done when: every person, input and choice starts at least one use case, every
 route cites only rules in the manual, and every rule is cited by at least one route.
 
 ## 4. Pay for every rule
@@ -194,7 +199,7 @@ it, put the simpler design beside it, and say what the simpler one gives up.
 
 ## 7. Keep the manual true to the product
 
-The manual file holds the purpose, the rules, the use cases and their routes, at the path
+The manual file holds the purpose, the use cases with their routes, then the rules, at the path
 `ostler path manual <slug>` printed. Save it there before the code changes.
 
 - Behaviour the code has and the manual lacks is a defect. Add its rule and run steps 4 and 5
