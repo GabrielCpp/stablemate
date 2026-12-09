@@ -5,90 +5,106 @@ folder. `ostler path manual <slug>` prints a file in `manuals/`, so its parent's
 the tree. `design_tree.py`, in the agent library's `design-guard` hook, parses it, and the
 format below is the one it accepts.
 
-## Nodes
+## Pages
 
-Each `.md` file is a node, named by its path without the suffix:
+The tree holds one page per system and one page per concept:
 
 ```text
 system-design/
-  index.md            the product: its terms, the concepts every system shares
-  ostler.md           the system `ostler`
-  ostler/playing.md   the part `ostler/playing`, inside `ostler`
+  index.md              words every system shares, such as Story
+  workhorse.md          the system Workhorse and the story of one use
+  workhorse/run.md      the concept Run
+  workhorse/turn.md     the concept Turn
 ```
 
-A node's parents are `index` and every node its name extends. A part is a child node. A
-part speaks its own words and every parent's. A system speaks every part's words too, so
-code mapped to a system node may name anything its parts own, and code mapped to one part
-may not borrow a sibling's word.
+Concept pages sit side by side in their system's folder. A concept is an idea a person
+meets, never a code package, so a concept page holds no folder. Links carry the hierarchy.
+The system page tells the story of one use in 3 to 7 steps and links the concepts each step
+introduces. Each concept page links the concepts it relates to. A reader starts at the
+system page and goes one level deeper per link. `design_tree.py outline` prints that order.
 
-## A node file
+## A page
 
 ```markdown
-date: 2026-12-09
 status: current
 manuals: coder-steps
 
-The coder walks one story through steps, each a brief and a check.
+# Run
 
-## Concepts
+One execution of a workflow, from launch to its end, under one id.
 
-| Concept | Owns | Never knows | Rules |
-|---|---|---|---|
-| Step | one brief and its check, named | how the run drives it | R2, R5 |
-| Check | the findings of one step | which step comes next | R6, R7 |
+## In practice
 
-## Terms
+`groom dispatch enqueue coder` starts one and prints its id, `coder-47effc862641`. Its
+folder `.agents/runs/coder-47effc862641/` holds `checkpoint.json` and one folder per step.
 
-| Term | Means |
-|---|---|
-| Finding | one thing a check refuses, with the line that shows it |
+## Kinds
 
-## Invariants
+- **Dry Run**: a run that answers every step with a stub, so an author tests the paths.
+- **Turn**: a step an agent takes. See [Turn](turn.md).
 
-- **I1.** A story moves on only on a green check. Owner: Step.
+## Relations
+
+- walks a [Workflow](workflow.md).
+- changes a **worktree**, never the operator's own checkout.
+
+## Never knows
+
+What its workflow is for.
+
+## Words
+
+- **Worktree**: a git checkout cut for the run.
+
+## Rules
+
+- R2
 ```
 
-- **Header**: `date:`, `status:` and `manuals:`, one per line, and no other key.
-  - `status:` is `proposed` until the operator approves the node, then `current`. Only a
-    current node governs code.
-  - `manuals:` lists the manual slugs the node builds, separated by commas. A node with
-    none, such as `index`, cites no rule.
-- **Statement**: the line after the blank line. What the node does, in the person's words.
-- **Concepts**: exactly these four columns.
-  - A concept is one to three words, the first capitalised, such as `Step`, `Book
-    Element` or `Agent CLI`. It appears once in the whole tree.
-  - **Owns** is one thing, written without "and".
-  - **Rules** cites the manual rules the concept builds: `R2` when the header names one
-    manual, `coder-steps R2` when it names several. Every rule of the named manuals is cited.
-- **Terms**: one capitalised word and what it means. A term is a domain word the concepts
-  use, such as `Finding` or `Story`. It is no concept: it owns nothing.
-- **Any other `##` section** is prose. The parser keeps it out of the vocabulary.
+- **Header**: `status:` and `manuals:`, one per line, and no other key.
+  - `status:` is `proposed` until the operator approves the page, then `current`. Only a
+    current page governs code.
+  - `manuals:` lists the manual slugs the page builds, separated by commas.
+- **`# Name`**: the concept, one to three words, the first capitalised, such as `Run`,
+  `Work List` or `Agent CLI`. The file is named after it: `work-list.md`.
+- **Statement**: the line under the name. What it is, in the person's words.
+- **In practice**: required. What a person sees of it, with real values: a command, a
+  folder, a file, a line in a dashboard.
+- **Never knows**: required. What stays out of it.
+- **Kinds** and **Words**: `- **Name**: what it means`, one name per line. A name is defined
+  once in the tree. A kind with its own page links it from its line.
+- **Rules**: `- R2` when one manual is in scope, `- coder-steps R2` otherwise. The page's
+  manuals and its system's are in scope. Every rule of a named manual is built by a page.
+- **Any other `##` section** is prose, such as `The story`, `Lifecycle`, `Relations` and
+  `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
+  a page of the tree.
 
 ## The vocabulary
 
-A node's vocabulary is the lowercase words of its concepts and terms, and of every node it
-speaks for, read singular. `Book Element` gives `book` and `element`. A code name is in the vocabulary
-when each of its words is: `StepCheck`, `step_check`, `checks.py` and `steps/check.py` all
-split into `step` and `check`.
+A system's vocabulary is the lowercase words of every name its pages define: each concept,
+kind and word, plus those of `index.md`, read singular. `Work List` gives `work` and `list`.
+A code name is in the vocabulary when each of its words is: `StepCheck`, `step_check`,
+`checks.py` and `steps/check.py` all split into `step` and `check`.
 
 ```bash
-python3 design_tree.py check <tree>          # one line per finding, exit 1 on any
-python3 design_tree.py dump <tree>           # every node, concept and term as JSON
-python3 design_tree.py words <tree> <node>   # the vocabulary of one node
+python3 design_tree.py check <tree>            # one line per finding, exit 1 on any
+python3 design_tree.py outline <tree>          # each system, then its concepts in reading order
+python3 design_tree.py dump <tree>             # every page as JSON
+python3 design_tree.py words <tree> <system>   # the vocabulary of one system
 ```
 
-## Code follows a node
+## Code follows a system
 
-The code repository maps folders to nodes in its `.agent-checks.toml`. The design itself
+The code repository maps folders to systems in its `.agent-checks.toml`. The design itself
 names no file.
 
 ```toml
 [design-guard]
-"ostler/ostler" = "ostler"
-"ostler/ostler/play" = "ostler/playing"
+"workhorse/workhorse" = "workhorse"
+"workhorse/workhorse/runner" = "workhorse"
 ```
 
-The longest folder that holds a file decides its node, and the hook judges only the path
+The longest folder that holds a file decides its system, and the hook judges only the path
 below it. A legacy folder such as `runner/` gets its own line, so the new files inside it
 are judged by their own names and not by the folder's.
 
@@ -96,12 +112,12 @@ are judged by their own names and not by the folder's.
 
 A session that stops with any of these is sent back once. Tests stay free.
 
-1. Under a folder mapped to a current node, a new source file whose folders or name use a
-   word the node's vocabulary lacks. `__init__.py` and other dunder names pass.
+1. Under a folder mapped to a current page, a new source file whose folders or name use a
+   word the vocabulary lacks. `__init__.py` and other dunder names pass.
 2. Under such a folder, a source file that gains a public type with such a word. A parser
    reads Python classes, exported Go types, exported TypeScript classes, interfaces, types
    and enums, and Rust `pub` structs, enums, traits, types and unions outside `#[cfg(test)]`.
-3. In a node file the session changed, every finding of `design_tree.py check`.
-4. A concept or a term new to a current node. The reply names each one under the heading
-   `New design words`, with the rules it builds, so the operator sees the change to what
-   they approved.
+3. In a page the session changed, every finding of `design_tree.py check`.
+4. A concept, kind or word new to a current page. The reply names each one under the
+   heading `New design words`, with the rules it builds, so the operator sees the change to
+   what they approved.

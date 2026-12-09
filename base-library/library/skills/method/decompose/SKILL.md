@@ -15,32 +15,33 @@ A system grows bottom-up when each change is designed alone. Every request gets 
 the note is fitted to the system as it stands, and the whole was never designed. So this skill
 keeps two things:
 
-- **The system design tree**: one node per system and per part, each holding its concepts
-  and terms, each concept tied to the manual rules it builds. It is the whole, kept current,
-  and it names no file. Its words are the only words the code may name things with.
+- **The system design tree**: one page per system and one page per concept, linked so a
+  reader starts at the system and goes one level deeper per link. Each concept says what a
+  person sees of it in practice and which manual rules it builds. It is the whole, kept
+  current, and it names no file. Its names are the only words the code may name things with.
   [references/system-design-format.md](references/system-design-format.md) holds its format.
 - **The change note**: one per request, the diff to the system design and the plan to build it.
 
 The `design-guard` stop hook holds code to the tree. A new file or a public type named with a
-word its node lacks, and a manual rule no concept builds, send the session back.
+word its system lacks, and a manual rule no concept builds, send the session back.
 
 ## 0. Find the system design
 
 Run `ostler path manual <slug>` from the code repository. Its product folder holds
 `manuals/` and `system-design/`. The `[design-guard]` table of the repository's
-`.agent-checks.toml` maps the folders this change touches to their nodes. Read those nodes,
-their parents, and the manuals their headers name.
+`.agent-checks.toml` maps the folders this change touches to their systems. Read the system
+page, follow its links to the concepts the change touches, and read the manuals their headers
+name.
 
-- **No node.** Write one, top-down, from sections 1 to 4 below. Its status is `proposed`
-  until the operator approves it.
-- **A node exists.** The request is a change to it. Section 2 starts from its concepts and
-  child nodes, and the change note records the diff.
+- **No system page.** Write one, top-down, from sections 1 to 4 below. Its status is
+  `proposed` until the operator approves it.
+- **A system page exists.** The request is a change to it. Section 2 starts from its
+  concepts, and the change note records the diff.
 
 The manuals come first. A behaviour a person meets is a manual rule before it is a concept,
 and [[manual-first]] writes it. A concept that builds no rule has no person behind it.
 
-Done when: you named the node you will edit or the name of the new one, and the manuals it
-builds.
+Done when: you named the pages you will edit or the new ones, and the manuals they build.
 
 ## The order is the rule
 
@@ -77,21 +78,22 @@ that carries it:
 
 1. **An instance of a concept.** The behaviour is one more case of what a concept already
    owns: one more step, one more check, one more finding. The system design does not change.
-2. **A wider concept.** A concept's Owns grows to cover it, still without "and". Its row
-   changes, and its Rules gain the new rule.
-3. **A new concept** inside an existing part.
-4. **A new part.**
+2. **A wider concept.** A concept's statement grows to cover it, still without "and". Its
+   page changes, and its Rules gain the new rule.
+3. **A new word or kind** on the concept that owns the case.
+4. **A new concept** page, linked from the pages that use it.
+5. **A new system.**
 
 A name the code needs and the vocabulary lacks is a question for this ladder. Name the code
-after the concept that owns the work, or climb. A term earns its row only as a domain word a
-person would recognise.
+after the concept that owns the work, or climb. A word earns its line only as a domain word a
+person would recognise, defined by what they see of it.
 
 Each rung below the first names, in the change note, why the rung above cannot carry it. A
 patch that ties one concept to another, such as a flag one reads from the other or a lap
 that exists for one case, is a missing rung 1 or 2: find the concept that owns the case.
 
-Rungs 3 and 4 change the whole the operator approved, and so does a new term. Present the
-new rows and stop. An unattended caller writes the rows, names each in its result under
+Rungs 3 to 5 change the whole the operator approved. Present the new pages and words and
+stop. An unattended caller writes the rows, names each in its result under
 `New design words`, and goes on. The hook asks for the same heading.
 
 Done when: the change sits on one rung, and the note names why each rung above it failed.
@@ -127,8 +129,9 @@ With a system design, start from its parts and concepts, and climb down the ladd
 "Fit before you add". The levels below are how a first design is written, and how a new part
 or concept is shaped.
 
-**Level 1: parts.** Split the whole problem into 3 to 7 parts. Each part is a child node. A part is a large
-responsibility a domain expert would recognise without seeing any code. For a compiler, the
+**Level 1: the story.** Write the system page: who uses the system, and the story of one use
+in 3 to 7 numbered steps. Each step links the concept it introduces. Those are the parts: a
+part is a large responsibility a domain expert would recognise without seeing any code. For a compiler, the
 parts are reading the source, checking its meaning and emitting the target. For each part,
 state what it owns, what it never knows, and what it hands to which other part. Then write
 the flow between the parts in a few lines. A part is a responsibility, not a stage. When a
@@ -140,12 +143,15 @@ Test the split before going on:
 - Two different code bases could both fit it.
 - No part is named after a stage, module or step of an existing implementation.
 
-**Level 2: concepts.** Break each part into its concepts, in its node's concepts table:
+**Level 2: concepts.** Give each part its page, and each concept the part needs a page beside
+it, linked from the page that uses it. A concept is an idea the person meets, never a code
+package, so concept pages sit side by side and the links carry the hierarchy.
 
-| Concept | Owns | Never knows | Rules |
-|---|---|---|---|
-
-- **Owns** is one responsibility. A responsibility that needs "and" is two concepts.
+- **In practice** says what the person sees of it: the command, the folder, the line in a
+  dashboard, with real values. A concept you cannot show in practice is not understood yet.
+- **The statement** is one responsibility. A responsibility that needs "and" is two concepts.
+- **Kinds** and **Words** define the names a concept needs and that own nothing alone, each
+  by what the person sees. Every name in bold on a page is defined on some page.
 - **Never knows** is the boundary. It names the neighbouring concept or part whose details
   stay out.
 - A concept is a noun from the domain. `Manager`, `Helper`, `Utils`, `Handler` and
@@ -153,7 +159,7 @@ Test the split before going on:
 - Each concept belongs to one part. A concept two parts need is one of three things: a
   shared value type, a read-only reference every part consults such as a catalog, or a
   sign the level 1 split is wrong. Say which.
-- A part with more than 7 concepts is two parts. Go back to level 1.
+- A page that links more than 7 concepts is two concepts. Go back a level.
 - **Rules** names the manual rules the concept builds. Every rule of the manuals is built by
   some concept, and a concept that builds none is cut.
 - Stop breaking down when a concept holds one responsibility. Go to a level 3 only inside a
@@ -200,7 +206,7 @@ others. It is never the base the new one extends.
 
 **Check the design against SOLID** before section 5, one question per principle:
 
-- **Single responsibility.** Does every concept's Owns read without "and"?
+- **Single responsibility.** Does every concept's statement read without "and"?
 - **Open/closed.** Would adding one more variant add one concept and one line where the choice
   is made, and change nothing else?
 - **Liskov substitution.** Is each variant a kind of its role only, and never a kind of another
@@ -222,9 +228,9 @@ concept inside it. Give one verdict per item:
 - **Reshape**: where it lives, and the mismatch.
 - **New**: where it will live, following the repo's placement rules.
 
-Map each code folder to its node in the `[design-guard]` table of `.agent-checks.toml`. Run
-`design_tree.py words` on the node, and list each existing file and public type the
-vocabulary lacks. Each one is code to rename, waste, or a domain word to add as a term.
+Map each code folder to its system in the `[design-guard]` table of `.agent-checks.toml`. Run
+`design_tree.py words` on the system, and list each existing file and public type the
+vocabulary lacks. Each one is code to rename, waste, or a domain word to add to a page.
 
 Then list what the existing system has that the design lacks. Each item is either waste or a
 concept the design missed. Say which, and fix the design if it is the second.
