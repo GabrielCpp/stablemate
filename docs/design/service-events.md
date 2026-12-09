@@ -208,7 +208,7 @@ Revision log:
 | Hearing | Reshape | `Arrange` in `arrange.py` is the hearing without its event. It gains the event it is heard as, the fields it reads, and the detail for one occurrence. |
 | Repeat rule | New | On the hearing. The second delivery is one more column the runtime derives. |
 | Landing | Exists | The watch, read again until the model's state shows (`runner.py`). |
-| Delivery, tap | New | One role beside the surfaces, the first variant for a bus that routes to queues. The AWS client becomes an optional dependency of the tool. |
+| Delivery, tap | New | One role beside the surfaces, the first variant for a bus that routes to queues. The user installs the AWS client beside the tool, because ostler ships no cloud SDK. |
 | Event index | Reshape | The book-wide search already reads every book under a root (`index.py`). It knows no event, and `search` has no kind for one. |
 | Disagreement, orphan | New | `check` judges one book today. These are the first findings that read two. |
 
@@ -252,7 +252,7 @@ the other service's call. It is not waste. It proves the whole chain, and it sta
 | A book with outside events made through another service's call | its cells play green | the gRPC book tests | pass | pass unchanged |
 | A book that declares no event | `check` exits 0, index unchanged | the index comparison | 0 findings on the fixture books | 0 findings, index byte-identical |
 | Other listeners on a shared bus | no event from any book run | nothing | none sent today | only events about records the run made, and none where the environment forbids publishing |
-| A person installing the tool without a bus | no AWS client needed | nothing | not a dependency | still optional |
+| A person installing the tool without a bus | no AWS client needed | nothing | not a dependency | still not a dependency |
 
 The third row is enforced by nothing today. It becomes the delivery invariant of section 3.
 The operator accepts the change: publishing test events on the bus is common practice in QA

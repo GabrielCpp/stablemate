@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, cast
 
-from ostler.book.errors import BookError
+from ostler.book.errors import BookError, Unhealthy
 from ostler.book.event import Event
 
 
@@ -39,8 +39,8 @@ class Delivery:
 class Bus(Delivery):
     """Publishes on a bus that routes to queues, as a person doing QA by hand does: one entry whose source and detail type
     are the event's own. It taps the bus with a queue the run makes for itself and a rule that sends every event of the bus
-    to it, both removed when the tap closes. The AWS clients come from `boto3`, an optional extra of the tool, or from the
-    caller: `client` for the bus, `queues` for the queue service."""
+    to it, both removed when the tap closes. The AWS clients come from `boto3`, which the user installs beside ostler, or from
+    the caller: `client` for the bus, `queues` for the queue service."""
 
     def __init__(self, name: str, endpoint: str = "", region: str = "", client: Any = None, queues: Any = None) -> None:
         self.name = name
@@ -65,8 +65,8 @@ class Bus(Delivery):
         try:
             boto3 = importlib.import_module("boto3")
         except ImportError:
-            raise BookError(f"publishing on bus {self.name} needs the AWS client: install the aws extra of ostler, "
-                            "for example pip install 'ostler[aws]'") from None
+            raise Unhealthy(f"publishing on bus {self.name} needs the AWS client boto3, which is not installed beside ostler: "
+                            "install it, for example `pipx inject ostler boto3` or `uv tool install ostler --with boto3`") from None
         if self.endpoint:
             return boto3.client(service, endpoint_url=self.endpoint, region_name=self.region or "us-east-1",
                                 aws_access_key_id="emulator", aws_secret_access_key="emulator")

@@ -13,7 +13,8 @@ from typing import Any, Iterator
 
 import pytest
 
-from ostler.book import BookError, Bus, Delivery
+from ostler.book import Bus, Delivery
+from ostler.book.errors import Unhealthy
 from ostler.book import tapping
 from ostler.book.runner import perform
 from ostler.book.scope import Scope
@@ -277,9 +278,9 @@ def test_the_bus_variant_removes_what_it_made_when_opening_fails_half_way(monkey
     assert [c[0] for c in calls] == ["create_queue", "put_rule", "delete_rule", "delete_queue"]
 
 
-def test_the_bus_variant_names_the_aws_extra_when_boto3_is_missing_for_the_tap(monkeypatch: pytest.MonkeyPatch):
+def test_the_bus_variant_stops_the_run_and_says_how_to_install_boto3_when_boto3_is_missing_for_the_tap(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setitem(sys.modules, "boto3", None)
-    with pytest.raises(BookError, match=r"install the aws extra of ostler"):
+    with pytest.raises(Unhealthy, match=r"`pipx inject ostler boto3`"):
         Bus("zeta-bus").open_tap()
 
 

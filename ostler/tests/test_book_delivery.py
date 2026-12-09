@@ -11,6 +11,7 @@ from typing import Any, cast
 import pytest
 
 from ostler.book import Again, Arrange, BookError, Bus, Delivery, Environment, Service
+from ostler.book.errors import Unhealthy
 from ostler.book.check import Finding, event_faults
 from ostler.book.domain import State
 from ostler.book.http_identities import Identities
@@ -164,9 +165,9 @@ def test_the_bus_variant_publishes_one_entry_with_the_events_source_name_detail_
                                "Detail": '{"ticket_id": "T-9", "by": "customer"}', "EventBusName": "zeta-bus"}]
 
 
-def test_the_bus_variant_says_which_extra_to_install_when_the_aws_client_is_missing(monkeypatch: pytest.MonkeyPatch):
+def test_the_bus_variant_stops_the_run_and_says_how_to_install_boto3_when_the_aws_client_is_missing(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setitem(sys.modules, "boto3", None)
-    with pytest.raises(BookError, match=r"install the aws extra of ostler"):
+    with pytest.raises(Unhealthy, match=r"`pipx inject ostler boto3`"):
         Bus("zeta-bus").place(TicketChanged, {"ticket_id": "T-9"})
 
 

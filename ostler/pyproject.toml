@@ -35,7 +35,6 @@ dependencies = [
 dev = ["pytest>=8.0", "pytest-xdist>=3.5", "pytest-timeout>=2.3", "playwright>=1.40", "pillow>=10.0"]
 vet = ["playwright>=1.40", "pillow>=10.0"]
 qa = ["playwright>=1.40"]
-aws = ["boto3>=1.34"]
 decisions = ["tree-sitter-language-pack>=0.9"]
 vectors = ["numpy>=1.26", "onnxruntime>=1.17", "tokenizers>=0.15", "huggingface-hub>=0.23"]
 
