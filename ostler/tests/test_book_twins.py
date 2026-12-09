@@ -105,6 +105,14 @@ def test_free_text_has_a_surrounding_spaces_and_a_case_twin():
     assert pairs["case"] == ("buy milk", "BUY MILK")
 
 
+def test_a_case_twin_keeps_each_slot_as_written():
+    assert _pairs(Str(), "{jira}/Browse")["case"] == ("{jira}/browse", "{jira}/BROWSE")
+
+
+def test_text_that_is_one_slot_has_no_case_twin():
+    assert "case" not in _pairs(Str(), "{jira}")
+
+
 def test_text_with_no_letters_has_no_case_twin():
     assert "case" not in _pairs(Str(), "1234")
 

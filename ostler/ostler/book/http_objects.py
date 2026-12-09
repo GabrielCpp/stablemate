@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, is_dataclass
 from datetime import date, timedelta
 from typing import Any, Callable, Iterable, Mapping, cast
@@ -179,9 +180,18 @@ def _str_twins(shape: Str, current: object, today: date) -> list[tuple[str, obje
         return []
     text = current.strip() if isinstance(current, str) and current.strip() else "sample"
     out: list[tuple[str, object, object]] = [("surrounding spaces", text, f"  {text}  ")]
-    if text.lower() != text.upper():
-        out.append(("case", text.lower(), text.upper()))
+    lower, upper = _cased(text, str.lower), _cased(text, str.upper)
+    if lower != upper:
+        out.append(("case", lower, upper))
     return out
+
+
+SLOT = re.compile(r"(\{[A-Za-z_][\w-]*\})")
+
+
+def _cased(text: str, case: Callable[[str], str]) -> str:
+    """`text` in one case, with each `{name}` slot kept as written, because a slot names what fills it."""
+    return "".join(part if SLOT.fullmatch(part) else case(part) for part in SLOT.split(text))
 
 
 def _num_twins(shape: Num, current: object, today: date) -> list[tuple[str, object, object]]:
