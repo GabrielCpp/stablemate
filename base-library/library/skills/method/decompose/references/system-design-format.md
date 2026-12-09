@@ -17,7 +17,9 @@ system-design/
 ```
 
 A node's parents are `index` and every node its name extends. A part is a child node. A
-node speaks its own words and every parent's.
+part speaks its own words and every parent's. A system speaks every part's words too, so
+code mapped to a system node may name anything its parts own, and code mapped to one part
+may not borrow a sibling's word.
 
 ## A node file
 
@@ -53,8 +55,8 @@ The coder walks one story through steps, each a brief and a check.
     none, such as `index`, cites no rule.
 - **Statement**: the line after the blank line. What the node does, in the person's words.
 - **Concepts**: exactly these four columns.
-  - A concept is one to three words, the first capitalised, such as `Step` or `Book
-    Element`. It appears once in the whole tree.
+  - A concept is one to three words, the first capitalised, such as `Step`, `Book
+    Element` or `Agent CLI`. It appears once in the whole tree.
   - **Owns** is one thing, written without "and".
   - **Rules** cites the manual rules the concept builds: `R2` when the header names one
     manual, `coder-steps R2` when it names several. Every rule of the named manuals is cited.
@@ -64,8 +66,8 @@ The coder walks one story through steps, each a brief and a check.
 
 ## The vocabulary
 
-A node's vocabulary is the lowercase words of its concepts and terms, and of every parent's,
-read singular. `Book Element` gives `book` and `element`. A code name is in the vocabulary
+A node's vocabulary is the lowercase words of its concepts and terms, and of every node it
+speaks for, read singular. `Book Element` gives `book` and `element`. A code name is in the vocabulary
 when each of its words is: `StepCheck`, `step_check`, `checks.py` and `steps/check.py` all
 split into `step` and `check`.
 
@@ -86,7 +88,9 @@ names no file.
 "ostler/ostler/play" = "ostler/playing"
 ```
 
-The longest folder that holds a file decides its node.
+The longest folder that holds a file decides its node, and the hook judges only the path
+below it. A legacy folder such as `runner/` gets its own line, so the new files inside it
+are judged by their own names and not by the folder's.
 
 ## What the hook refuses
 
