@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Iterator
+from types import SimpleNamespace
+from typing import Any, Iterator, cast
 
 import pytest
 
-from ostler.book import cli
-from ostler.book.systemgraph import answers_path
+from ostler.book import Environment, Service, cli
+from ostler.book.systemgraph import answers_path, default_hosts
 from tests.cross_book_fixture import build_workspace, reload_services
 
 
@@ -119,3 +120,16 @@ def test_explain_prints_outgoing_and_incoming_cross_book_calls(
     out_vault = capsys.readouterr().out
     assert "called by:" in out_vault
     assert "services.acme.runner:RunJob" in out_vault
+
+
+def _vendor(name: str) -> Service[Any]:
+    cloud = Environment("cloud", {"api": "http://api.test", "auth": "http://auth.test", "media": "http://media.test"})
+    return cast("Service[Any]", SimpleNamespace(name=name, environments={"cloud": cloud}, default_environment="cloud"))
+
+
+def test_an_endpoint_that_names_no_host_answers_at_every_host_of_a_book_without_pages():
+    assert default_hosts(_vendor("vendor")) == ("api", "auth", "media")
+
+
+def test_an_endpoint_that_names_no_host_answers_at_the_host_named_after_its_book():
+    assert default_hosts(_vendor("auth")) == ("auth",)

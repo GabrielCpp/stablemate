@@ -295,15 +295,19 @@ def mobile_hosts(service: Service[Any]) -> tuple[str, ...]:
     return ()
 
 
-def default_host(service: Service[Any]) -> str:
+def default_hosts(service: Service[Any]) -> tuple[str, ...]:
+    """The hosts an endpoint that names no host answers at: the host named after the service, else the hosts of the
+    default environment that no page of the service serves."""
     environments = getattr(service, "environments", {})
     default_env = getattr(service, "default_environment", "")
     environment = environments.get(default_env) or next(iter(environments.values()), None)
-    hosts = environment.hosts if environment is not None else {}
+    hosts = tuple(environment.hosts) if environment is not None else ()
     name = getattr(service, "name", "")
     if name in hosts:
-        return name
-    return next(iter(hosts)) if len(hosts) == 1 else ""
+        return (name,)
+    if len(hosts) == 1:
+        return hosts
+    return tuple(host for host in hosts if host != page_host(service))
 
 
 def is_http_endpoint(endpoint: type[Endpoint]) -> bool:

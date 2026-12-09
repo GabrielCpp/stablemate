@@ -14,7 +14,7 @@ from ostler.book.graphmodel import (
     OpenCall,
     answers_command,
     answers_path,
-    default_host,
+    default_hosts,
     is_command,
     is_http_endpoint,
     is_rpc,
@@ -52,12 +52,16 @@ def routers_of(found: Books) -> dict[str, list[tuple[str, type[Router]]]]:
     return table
 
 
+def answering(endpoint: type[Endpoint] | type[Rpc], service: Service[Any]) -> tuple[str, ...]:
+    return (endpoint.host,) if endpoint.host else default_hosts(service)
+
+
 def endpoints_at(found: Books, host: str) -> list[tuple[str, type[Endpoint]]]:
     return [
         (module, endpoint)
         for module, service in found.items()
         for endpoint in getattr(service, "endpoints", ())
-        if is_http_endpoint(endpoint) and (endpoint.host or default_host(service)) == host
+        if is_http_endpoint(endpoint) and host in answering(endpoint, service)
     ]
 
 
@@ -66,16 +70,17 @@ def rpcs_at(found: Books, host: str) -> list[tuple[str, type[Rpc]]]:
         (module, endpoint)
         for module, service in found.items()
         for endpoint in getattr(service, "endpoints", ())
-        if is_rpc(endpoint) and (endpoint.host or default_host(service)) == host
+        if is_rpc(endpoint) and host in answering(endpoint, service)
     ]
 
 
 def endpoint_hosts(found: Books) -> set[str]:
     return {
-        endpoint.host or default_host(service)
+        host
         for service in found.values()
         for endpoint in getattr(service, "endpoints", ())
         if is_http_endpoint(endpoint) or is_rpc(endpoint)
+        for host in answering(endpoint, service)
     } - {""}
 
 
@@ -310,8 +315,7 @@ def resolve_existing_links(module: str, service: Service[Any], found: Books) -> 
         if p_host:
             hosts_to_books.setdefault(p_host, set()).add(other_mod)
         for ep in getattr(other_svc, "endpoints", ()):
-            h = ep.host or default_host(other_svc)
-            if h:
+            for h in answering(ep, other_svc):
                 hosts_to_books.setdefault(h, set()).add(other_mod)
         for router in getattr(other_svc, "routers", ()):
             for route in router.routes:
