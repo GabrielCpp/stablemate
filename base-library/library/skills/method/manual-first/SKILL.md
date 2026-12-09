@@ -30,10 +30,12 @@ correction pass. Each one is a rule of the system whether or not anyone writes i
 
 ## 1. Find the manual that exists
 
-Manuals live in the product's `manuals/` folder in the artifacts folder. Run
-`ostler path manual <slug>` from the code repository: it prints the file for that slug, and
-its folder holds every manual of the product. List that folder and read each manual whose
-subject the change touches, before you write a line.
+A manual operates one system, so it lives in that system's folder of the system design,
+`system-design/<system>/manuals/<slug>.md`, beside the pages its routes link. A manual whose
+system has no design yet waits in the product's `manuals/`. Run `ostler path manual <slug>`
+from the code repository: it prints a file in the product's `manuals/`, and its sibling
+`system-design/` holds the systems. List both and read each manual whose subject the change
+touches, before you write a line.
 
 One manual covers one thing the person uses: a command, a screen, a feature, a generated
 artifact. Its slug names that thing, such as `map-pack`. When a manual covers the thing you
@@ -86,7 +88,7 @@ change or undo what they did.
 
 Under each use case write its **route**: numbered steps, each one thing the person does and
 what they see, each linking the rule that tells them, such as
-`([R3](../system-design/workhorse/run.md#r3))`. The route ends on what the person observes when
+`([R3](../run.md#r3))`. The route ends on what the person observes when
 the goal is met, and how they know it is met. A step no rule supports is a rule missing from
 the system. Add it, and step 4 prices it.
 
@@ -211,9 +213,8 @@ it, put the simpler design beside it, and say what the simpler one gives up.
 
 ## 7. Keep the manual true to the product
 
-The manual file holds the purpose and the use cases with their routes, at the path
-`ostler path manual <slug>` printed. Its rules sit on the system design pages. Save both
-before the code changes.
+The manual file holds the purpose and the use cases with their routes, in its system's
+`manuals/` folder. Its rules sit on the system's pages. Save both before the code changes.
 
 - Behaviour the code has and no rule states is a defect. Add its rule and run steps 4 and 5
   on it, or remove the behaviour.

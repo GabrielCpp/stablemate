@@ -31,11 +31,12 @@ word its system lacks, and a rule no manual route links, send the session back.
 Run `ostler path manual <slug>` from the code repository. Its product folder holds
 `manuals/` and `system-design/`. The `[design-guard]` table of the repository's
 `.agent-checks.toml` maps the folders this change touches to their systems. Read the system
-page, follow its links to the concepts the change touches, and read the manuals their headers
-name.
+page, follow its links to the concepts the change touches, and read the manuals in the
+system's `manuals/` folder.
 
 - **No system page.** Write one, top-down, from sections 1 to 4 below. Its status is
-  `proposed` until the operator approves it.
+  `proposed` until the operator approves it. Move the system's manuals from the product's `manuals/` into
+  `system-design/<system>/manuals/`, and turn their links to the rules' pages.
 - **A system page exists.** The request is a change to it. Section 2 starts from its
   concepts, and the change note records the diff.
 

@@ -1,8 +1,8 @@
 # The system design tree
 
-The tree is the folder `system-design/` beside the product's `manuals/` in the artifacts
-folder. `ostler path manual <slug>` prints a file in `manuals/`, so its parent's sibling is
-the tree. `design_tree.py`, in the agent library's `design-guard` hook, parses it, and the
+The tree is the folder `system-design/` in the product's folder of the artifacts folder.
+`ostler path manual <slug>` prints a file in the product's `manuals/`, so its parent's sibling
+is the tree. `design_tree.py`, in the agent library's `design-guard` hook, parses it, and the
 format below is the one it accepts.
 
 ## Pages
@@ -15,19 +15,23 @@ system-design/
   workhorse.md          the system Workhorse: its parts and how it works
   workhorse/run.md      the concept Run
   workhorse/turn.md     the concept Turn
+  workhorse/manuals/workhorse.md   a manual that operates Workhorse
 ```
 
-Concept pages sit side by side in their system's folder. A concept is an idea a person
+Concept pages sit side by side in their system's folder. The manuals that operate the
+system sit in its `manuals/` folder, beside the pages their routes link, and are no pages of
+the tree. A manual for a system with no design yet waits in the product's `manuals/`, and
+moves into the system's folder when the system page is written. A concept is an idea a person
 meets, never a code package, so a concept page holds no folder. Links carry the hierarchy.
 The system page fits on one screen: a diagram of the parts, the normal path in a few steps,
-and a table from each use case of the manual to the page that explains it. Each concept page links the concepts it relates to. A reader starts at the
+and a table from each use case of its manuals to the page that explains it, linked as
+`[U1](workhorse/manuals/workhorse.md#u1-launch-a-run-and-follow-it)`. Each concept page links the concepts it relates to. A reader starts at the
 system page and goes one level deeper per link. `design_tree.py outline` prints that order.
 
 ## A page
 
 ```markdown
 status: current
-manuals: coder-steps
 
 # Run
 
@@ -80,10 +84,8 @@ What its workflow is for.
 - <a id="r2"></a>**R2.** A run edits the repository you launch it in.
 ```
 
-- **Header**: `status:` and `manuals:`, one per line, and no other key.
-  - `status:` is `proposed` until the operator approves the page, then `current`. Only a
-    current page governs code.
-  - `manuals:` lists the manual slugs the page builds, separated by commas.
+- **Header**: `status:` and no other key. It is `proposed` until the operator approves the
+  page, then `current`. Only a current page governs code.
 - **`# Name`**: the concept, one to three words, the first capitalised, such as `Run`,
   `Work List` or `Agent CLI`. The file is named after it: `work-list.md`.
 - **Statement**: the line under the name. What it is, in the person's words.
@@ -113,7 +115,7 @@ What its workflow is for.
 - **Rules**: the rules the concept owns, one per line, `- <a id="r2"></a>**R2.** what the
   person sees`. A rule is numbered once across the system and sits on one page. The words of a
   rule are cited like any other line. A step of a route in a manual the system names links
-  it, such as `([R2](../system-design/workhorse/run.md#r2))`, and every rule is linked by
+  it, such as `([R2](../run.md#r2))` from `workhorse/manuals/`, and every rule is linked by
   one. `design_tree.py rules <tree> <system>` prints them all in order. Every rule of a named manual is built by a page.
 - **Any other `##` section** is prose, such as `Lifecycle`, `Fails`, `Relations` and
   `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
