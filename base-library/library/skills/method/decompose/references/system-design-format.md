@@ -54,7 +54,7 @@ person's words.
   `coder-steps R2` when it names several. A concept that builds no rule has no person behind
   it. Every rule of every named manual is cited by at least one concept.
 - **Code** lists where the concept lives: `path: Name, Name` entries separated by `;`, each
-  path relative to its code root. A path names a source file. A name is a public top-level
+  path relative to its code root. A path names a source file. A name is a public
   type: a Python class, an exported Go type, an exported TypeScript class, interface, type or
   enum, or a Rust `pub` struct, enum, trait, type or union. Functions, private types and
   variables stay out: they are the inside of the concept.
@@ -65,8 +65,8 @@ person's words.
 Under a current design, a session that stops with any of these is sent back once:
 
 1. A new source file under a code root that no **Code** cell lists.
-2. A source file that gains a public top-level type no **Code** cell names. A Go type inside a
-   `type (` group is not read.
+2. A source file that gains a public type no **Code** cell names. A parser reads Python, Go,
+   TypeScript and Rust. A Rust type counts inside any module except one under `#[cfg(test)]`.
 3. A concept that cites no rule, or a rule its manuals lack.
 4. A rule of a named manual that no concept cites.
 5. A concept row new to the design since its last commit. The reply then names each new
