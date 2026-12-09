@@ -72,7 +72,15 @@ What its workflow is for.
   folder, a file, a line in a dashboard.
 - **Never knows**: required. What stays out of it.
 - **Kinds** and **Words**: `- **Name**: what it means`, one name per line. A name is defined
-  once in the tree. A kind with its own page links it from its line.
+  once in the tree. A kind with its own page links it from its line. Define a name only when
+  the system cannot be said without it.
+- **Outside**: the same shape, for what lies beyond the system and its pages cite, such as
+  another tool or the workflow every example uses. Outside names stay out of the vocabulary,
+  so code may not take them.
+- **Citing**: a page cites only names the system defines. The parser holds a word in bold,
+  the first word of a code span and a capitalised word inside a sentence to it. A value with
+  a digit, such as `ACME-12` or `coder-47effc862641`, is an example and passes. A plain
+  lowercase word escapes the parser, and the writer holds it to the same rule.
 - **Rules**: `- R2` when one manual is in scope, `- coder-steps R2` otherwise. The page's
   manuals and its system's are in scope. Every rule of a named manual is built by a page.
 - **Any other `##` section** is prose, such as `The story`, `Lifecycle`, `Relations` and

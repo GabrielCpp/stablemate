@@ -151,7 +151,14 @@ package, so concept pages sit side by side and the links carry the hierarchy.
   dashboard, with real values. A concept you cannot show in practice is not understood yet.
 - **The statement** is one responsibility. A responsibility that needs "and" is two concepts.
 - **Kinds** and **Words** define the names a concept needs and that own nothing alone, each
-  by what the person sees. Every name in bold on a page is defined on some page.
+  by what the person sees.
+- **Cite only what is defined.** Every thing a page names, a command, a tool, a state, a
+  workflow used as an example, is defined on a page of the system. What lies beyond the
+  system goes under `Outside`, one line each. A thing you cannot define in a line is one you
+  cannot cite: pick an example that needs less.
+- **Define only what the system needs.** A name earns its line when the system's own work or
+  its person's use of it cannot be said without it. A role that never acts on the system, a
+  word only one example needs, or a second name for a value already named, is cut.
 - **Never knows** is the boundary. It names the neighbouring concept or part whose details
   stay out.
 - A concept is a noun from the domain. `Manager`, `Helper`, `Utils`, `Handler` and
