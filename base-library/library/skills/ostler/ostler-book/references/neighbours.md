@@ -29,6 +29,12 @@ TODO = Foreign(TodoRecord, owner="services.api", reads=("id", "title", "status")
 `owner` is the module of the owner's book. `reads` lists the fields of the owner's answers
 this service reads, and no more. `check` fails a field no answer of the owner has.
 
+An owner whose module holds a hyphen, such as `services.acme.api-service`, cannot be
+imported by name. Name its record by its class name instead:
+`Foreign("TodoRecord", owner="services.acme.api-service", reads=("id",))`. The name
+resolves to the record class the owner's book keeps, and `check` fails a name it keeps none
+of.
+
 ## A situation that starts from the owner's state
 
 ```python
@@ -93,7 +99,8 @@ matrix through this service.
 
 Name the record by a word: `Foreign("Ticket", owner="services.ticket", reads=("id",
 "status"))`. `check` prints a note and passes. No journey can need that record until the
-owner's book exists, and `check` fails the word once it does.
+owner's book exists. Once it does, the word resolves to the owner's record class of that
+name, and `check` fails a word the owner's book keeps no record of.
 
 ## What `check` says
 

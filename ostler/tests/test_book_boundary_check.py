@@ -86,12 +86,21 @@ def test_a_reference_by_a_word_to_an_owner_with_no_book_is_noted_and_does_not_bl
     assert "Ticket" in found.name + found.problem and "services.ticket" in found.problem
 
 
-def test_a_reference_by_a_word_to_an_owner_that_has_a_book_blocks_and_says_to_name_the_class(root: Path):
+def test_a_reference_by_a_name_the_owners_book_keeps_resolves_to_its_record_class(root: Path):
+    from ostler.book import Foreign, Needs
+
+    by_name = Foreign("TodoRecord", owner="services.api", reads=("id",))
+    by_class = importlib.import_module("services.api.model.todo").TodoRecord
+    assert by_name.record is by_class and not by_name.named
+    assert Needs(by_name, "open").foreign.record is by_class
+
+
+def test_a_reference_by_a_name_the_owners_book_does_not_keep_blocks_and_says_to_name_a_class(root: Path):
     with (root / "services" / "digest" / "foreign.py").open("a") as handle:
-        handle.write('\nTODO_BY_NAME = Foreign("TodoRecord", owner="services.api", reads=("id",))\n')
+        handle.write('\nTODO_BY_NAME = Foreign("TodoRow", owner="services.api", reads=("id",))\n')
     [found] = _boundary("services.digest")
     assert found.blocks
-    assert "name the record class" in found.problem and "services.api" in found.problem
+    assert "keeps no record of that name" in found.problem and "services.api" in found.problem
 
 
 OTHER_SERVICE = '''

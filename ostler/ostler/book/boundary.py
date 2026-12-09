@@ -4,7 +4,9 @@ makes the record and the owner's app answers about it; the book here only names 
 
 from __future__ import annotations
 
+import importlib
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Callable, Iterator, Mapping
 
 from ostler.book.cast import Actor
@@ -13,13 +15,24 @@ from ostler.book.status import Status
 
 
 class Word:
-    """The name of a record whose owner has no book yet: it reads like a record class where only the name is asked."""
+    """The name of a record no owner's book holds a class of: it reads like a record class where only the name is asked."""
 
     def __init__(self, name: str):
         self.__name__ = name
 
     def __repr__(self) -> str:
         return f"Word({self.__name__!r})"
+
+
+def kept_by(owner: str, name: str) -> Any:
+    """The record class named `name` that the book `owner` keeps, or the word while it keeps none."""
+    try:
+        book = importlib.import_module(f"{owner}.service").service
+        collections = type(book.new_model(date.today())).collections()
+    except Exception:
+        return Word(name)
+    kept = [*book.records, *(c.of for c in collections.values())]
+    return next((record for record in kept if record.__name__ == name), Word(name))
 
 
 class View(Mapping[str, Any]):
@@ -49,7 +62,9 @@ class View(Mapping[str, Any]):
 @dataclass(frozen=True)
 class Foreign:
     """A record `owner`, the module name of its book, stores. `reads` lists the fields of the owner's answers this
-    service reads. `record` is the record class of the owner's book, or its name while that book is not written.
+    service reads. `record` is the record class of the owner's book, or its name. A name resolves to the class of that
+    name the owner's book keeps, so a book whose module no import statement can spell is named by its record's name.
+    A name stays a word while the owner's book is not written.
     A screen book gives `takes`: from its model, the id the owner's app issued and the `View` of the arranged record,
     it builds the transaction that puts the record in the screen's own model."""
 
@@ -60,7 +75,7 @@ class Foreign:
 
     def __post_init__(self) -> None:
         if isinstance(self.record, str):
-            object.__setattr__(self, "record", Word(self.record))
+            object.__setattr__(self, "record", kept_by(self.owner, self.record))
 
     @property
     def named(self) -> bool:

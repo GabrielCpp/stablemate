@@ -492,7 +492,7 @@ def reference_faults(module: str, found: dict[str, Service[Any]], skipped: dict[
             if not ref.named:
                 continue
             if owner in found:
-                out.append(Finding(f"foreign {record}", f"{name} names {record} by a word, and {owner} has a book: name the record class of that book"))
+                out.append(Finding(f"foreign {record}", f"{name} names {record}, and {owner}'s book keeps no record of that name: name a record class of that book"))
             elif owner not in skipped:
                 out.append(Finding(f"foreign {record}", f"{name} names {record} by a word, and its owner {owner} has no book under the root yet", told=True))
         for where, given in needed_by(book):
