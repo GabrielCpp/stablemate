@@ -23,6 +23,7 @@ from ostler.book.journey import (Check, Given, Journey, JourneyResult, Listed, O
                                  StepResult, Undo, difference, masked)
 from ostler.book.calling import Calling
 from ostler.book.gating import Gating
+from ostler.book.filmed import offset, screenshot
 from ostler.book.landing import judge
 from ostler.book.model import Defect, Model
 from ostler.book.runids import run_ids
@@ -122,14 +123,10 @@ def attempt(step: object, model: Model, surface: Surface, baseline: tuple[object
         note = "; ".join(faults)
         result.note = f"{result.note}; {note}" if result.note else note
         result.ok = False
+    result.shot = screenshot(surface) if not result.ok and not result.skipped else ""
     Gating.record(result)
     Calling.record(result)
     return result
-
-
-def offset(surface: Surface) -> float | None:
-    ask = getattr(surface, "offset", None)
-    return cast(Callable[[], float | None], ask)() if callable(ask) else None
 
 
 def strays(surface: Surface) -> list[str]:

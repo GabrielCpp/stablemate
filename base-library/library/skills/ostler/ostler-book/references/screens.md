@@ -551,6 +551,10 @@ itself editable whether or not it takes keys, so a phase that lists a `Field` in
 its step with a fault that names the gap. A toolkit may drop a state on its way to AT-SPI: AccessKit
 0.19 forwards a toggle as pressed and drops expanded, so a gpui book claims an open toggle pressed.
 
+A desktop play films the session's display with ffmpeg, one video per journey under the run's
+`videos/` folder. A failing step also keeps one frame of the display as it was when the step
+failed, and the run names it beside the video.
+
 `fill` types with `adb input text`, so text outside printable ASCII is a `CannotReach`. It reads
 the field back and types again, up to three times, when a keystroke was lost. The video comes from
 `adb screenrecord`. The app's backstage (an auth account, a bridge that signs the device in) lives

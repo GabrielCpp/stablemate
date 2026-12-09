@@ -242,6 +242,7 @@ class StepResult:
     gated: tuple[tuple[str, Any, str], ...] = ()
     requests: tuple[str, ...] = ()
     called: tuple[str, ...] = ()
+    shot: str = ""
 
 
 @dataclass

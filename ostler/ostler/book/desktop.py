@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Callable, Mapping, TypeVar
 
+from ostler.book.desktopvideo import SIZE, Filming
 from ostler.book.errors import BookError, Unhealthy
 from ostler.book.listjudge import ListJudge
 from ostler.book.nodedriver import NodeDriver
@@ -26,7 +27,7 @@ from ostler.book.proxy import Recording
 from ostler.book.screen import ROLES, Component
 
 HELPER = Path(__file__).with_name("desktop_helper.py")
-SCREEN = "1280x800x24"
+SCREEN = f"{SIZE}x24"
 KINDS = {
     "textbox": {"entry", "password text", "text", "editbar", "terminal"},
     "button": {"push button", "toggle button", "button"},
@@ -99,7 +100,7 @@ def missing_tools(keyring: bool) -> list[str]:
     return missing
 
 
-class Desktop(NodeDriver):
+class Desktop(Filming, NodeDriver):
     """Same verbs as `Browser`, aimed at a desktop app's window. `command` is the app's argv and `env` the variables it
     adds to the session's. In both, `{home}` is a folder that is new at each `clear()`, so the app starts with no saved
     state. `keyring` starts a Secret Service in the session for an app that keeps a secret there."""
@@ -214,6 +215,7 @@ class Desktop(NodeDriver):
         return answer
 
     def stop(self) -> None:
+        self.finish()
         self.quit_app()
         self.stop_keyring()
         for process in [self.helper, *reversed(self.daemons)]:
@@ -378,15 +380,6 @@ class Desktop(NodeDriver):
     def back(self) -> None:
         self.ask("window", focus=True)
         self.ask("keys", combo="Escape")
-
-    def begin(self, name: str) -> None:
-        return None
-
-    def offset(self) -> float | None:
-        return None
-
-    def finish(self) -> str:
-        return ""
 
 
 def first_line(fd: int, failed: str) -> str:

@@ -574,7 +574,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
                   + ("  [alone]" if journey.alone else ""))
             for step in result.steps:
                 if not step.ok:
-                    print(f"      at: {step.text}\n      {step.note}" + video_note(result.video, step.at))
+                    print(f"      at: {step.text}\n      {step.note}" + video_note(result.video, step.at, step.shot))
                 elif step.skipped:
                     print(f"      {step.note}")
             if not result.ok:
@@ -1008,13 +1008,13 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
         f.write("\n".join(lines))
 
 
-def video_note(video: str, at: float | None) -> str:
+def video_note(video: str, at: float | None, shot: str = "") -> str:
     """Where to look in the recording of a step: the file and the clock a player shows."""
     from ostler.qa.report import video_clock
 
     if not video:
         return ""
-    return f"\n      video: {video}" + (f" at {video_clock(at)}" if at is not None else "")
+    return f"\n      video: {video}" + (f" at {video_clock(at)}" if at is not None else "") + (f"\n      screenshot: {shot}" if shot else "")
 
 
 def video_lines(results: list[JourneyResult], played: Played) -> list[str]:
@@ -1025,7 +1025,7 @@ def video_lines(results: list[JourneyResult], played: Played) -> list[str]:
     for result in results:
         for step in result.steps:
             if result.video and (not step.ok or step.known is not None):
-                out.append(f"- {result.journey.title()}: {step.text}: {video_clock(step.at or 0.0)} of {result.video}")
+                out.append(f"- {result.journey.title()}: {step.text}: {video_clock(step.at or 0.0)} of {result.video}" + (f", screenshot {step.shot}" if step.shot else ""))
     for cell in played.cells:
         if cell.video and (not cell.ok or cell.known is not None):
             out.append(f"- {cell.text}: {video_clock(cell.at or 0.0)} of {cell.video}")

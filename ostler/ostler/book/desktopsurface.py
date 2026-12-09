@@ -124,6 +124,13 @@ class DesktopSurface(PageSurface):
             return f"{component.found_by(self.lang)} is {aspect.name} {shown()!r}, wanted {value!r}"
         return None
 
+    def record(self, name: str) -> None:
+        """Starts the film named `name` of the window as it stands: a film is of the display, so the app needs no new start."""
+        self.browser.begin(name)
+
+    def screenshot(self) -> str:
+        return self.browser.screenshot()
+
     def timeouts(self) -> tuple[type[Exception], ...]:
         return (BookError,)
 
