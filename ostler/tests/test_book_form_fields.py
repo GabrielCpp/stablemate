@@ -115,7 +115,7 @@ def test_a_wrong_derivation_fails_the_step_and_the_note_names_both_sequences_of_
         _read(browser, screen)
         assert browser.list_faults() == [
             "the list Project.fields shows [('Name', 'textbox'), ('Budget', 'spinbutton'), ('Billable', 'checkbox')], "
-            "the book derives [('Name', 'textbox'), ('Budget', 'spinbutton')]"]
+            "the book derives [('Name', 'textbox'), ('Budget', 'spinbutton')] from GET /definition"]
 
 
 def test_a_field_drawn_with_the_wrong_kind_fails_the_step_and_the_note_names_both_kinds():
@@ -124,7 +124,7 @@ def test_a_field_drawn_with_the_wrong_kind_fails_the_step_and_the_note_names_bot
         _read(browser, screen)
         assert browser.list_faults() == [
             "the list Project.fields shows [('Name', 'textbox'), ('Budget', 'textbox'), ('Billable', 'checkbox')], "
-            "the book derives [('Name', 'textbox'), ('Budget', 'spinbutton'), ('Billable', 'checkbox')]"]
+            "the book derives [('Name', 'textbox'), ('Budget', 'spinbutton'), ('Billable', 'checkbox')] from GET /definition"]
 
 
 def test_a_control_with_no_accessible_name_is_read_with_an_empty_label_and_is_a_fault():

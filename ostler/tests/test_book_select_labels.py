@@ -71,4 +71,4 @@ def test_reading_the_labels_of_a_select_fails_the_step_when_the_list_differs_fro
     screen = screen_of(without_the_last)
     with _page(["Ana", "Bo"]) as browser:
         _labels(browser, screen)
-        assert browser.list_faults() == ["the list Board.assignee shows ['Ana', 'Bo'], the book derives ['Ana']"]
+        assert browser.list_faults() == ["the list Board.assignee shows ['Ana', 'Bo'], the book derives ['Ana'] from GET /users"]

@@ -189,7 +189,7 @@ def test_a_phone_list_whose_entries_come_in_another_order_than_the_asked_feed_fa
 
     device.fill(Chooser.who, "first")
 
-    assert device.list_faults() == ["the list Chooser.who shows ['Anyone', 'first', 'second'], the book derives ['Anyone', 'second', 'first']"]
+    assert device.list_faults() == ["the list Chooser.who shows ['Anyone', 'first', 'second'], the book derives ['Anyone', 'second', 'first'] from FindTodos of services.api"]
 
 
 def test_the_entry_rules_are_judged_on_a_phone_list(monkeypatch):
@@ -365,7 +365,7 @@ def test_the_asked_feed_fails_a_web_list_that_shows_what_the_backend_did_not_ans
     for browser in opened(page):
         browser.expecting({}, asked_feeds(Filtering()))
         browser.fill(Filter.assignee, "bo")
-        assert browser.list_faults() == ["the list Filter.assignee shows ['Anyone', 'ana', 'bo'], the book derives ['Anyone', 'ana']"]
+        assert browser.list_faults() == ["the list Filter.assignee shows ['Anyone', 'ana', 'bo'], the book derives ['Anyone', 'ana'] from FindTodos of services.api"]
 
 
 def test_the_description_of_a_screen_shows_the_asked_feed():

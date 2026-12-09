@@ -141,7 +141,7 @@ def test_a_pick_in_a_derived_list_fails_when_the_page_shows_the_users_in_the_ord
         _shows_the_users(browser)
         browser.fill(People.who, "ana")
         assert browser.list_faults() == [
-            "the list People.who shows ['Anyone', 'bo', 'ana'], the book derives ['Anyone', 'ana', 'bo']"]
+            "the list People.who shows ['Anyone', 'bo', 'ana'], the book derives ['Anyone', 'ana', 'bo'] from GET /users"]
 
 
 def _expects(always: list[str], never: list[str]) -> dict:
@@ -186,7 +186,7 @@ def test_a_list_picked_in_outside_a_step_is_judged_on_its_derived_claim_alone():
         _shows_the_users(browser)
         browser.fill(Both.who, "ana")
         assert browser.list_faults() == [
-            "the list Both.who shows ['Anyone', 'bo', 'ana'], the book derives ['Anyone', 'ana', 'bo']"]
+            "the list Both.who shows ['Anyone', 'bo', 'ana'], the book derives ['Anyone', 'ana', 'bo'] from GET /users"]
 
 
 class Look(Screen):
@@ -390,4 +390,4 @@ def test_a_derived_list_drawn_as_a_popup_fails_the_step_when_the_page_shows_anot
     with _popup_page(sort=False) as browser:
         browser.fill(Popup.who, "ana")
         assert browser.list_faults() == [
-            "the list Popup.who shows ['Anyone', 'bo', 'ana'], the book derives ['Anyone', 'ana', 'bo']"]
+            "the list Popup.who shows ['Anyone', 'bo', 'ana'], the book derives ['Anyone', 'ana', 'bo'] from GET /users"]

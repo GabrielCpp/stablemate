@@ -205,7 +205,7 @@ def test_a_planted_extra_row_turns_a_proxy_fed_phone_list_red(monkeypatch, serve
         surface.stepping()
         get(port, "/todos")
         shown.fill(Items.who, "first")
-        assert shown.list_faults() == ["the list Items.who shows ['Anyone', 'first', 'planted'], the book derives ['Anyone', 'first']"]
+        assert shown.list_faults() == ["the list Items.who shows ['Anyone', 'first', 'planted'], the book derives ['Anyone', 'first'] from GET /todos"]
     finally:
         surface.stop()
 

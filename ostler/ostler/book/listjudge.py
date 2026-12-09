@@ -116,7 +116,7 @@ class ListJudge:
             return
         derived = [*lists.labels(lang), *(tuple(entry) if isinstance(entry, list) else entry for entry in lists.derive(body, url))]
         if shown != derived:
-            self.faults.append(f"the list {name} shows {shown}, the book derives {derived}")
+            self.faults.append(f"the list {name} shows {shown}, the book derives {derived} from {getattr(lists.given, 'text', lists.given)}")
 
     def answer(self, given: Asked, name: str) -> Any:
         said = f"the list {name} is asked of {given.text}"

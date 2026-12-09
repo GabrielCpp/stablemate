@@ -41,7 +41,7 @@ def test_a_derived_that_reads_the_request_url_fails_the_step_when_the_page_drew_
         _read(browser, screen)
         assert browser.list_faults() == [
             "the list Project.fields shows [('Name', 'textbox'), ('Budget', 'spinbutton'), ('Billable', 'checkbox')], "
-            "the book derives [('Name', 'textbox'), ('Budget', 'spinbutton')]"]
+            "the book derives [('Name', 'textbox'), ('Budget', 'spinbutton')] from GET /definition"]
 
 
 def test_a_derived_of_the_body_alone_is_called_as_before():

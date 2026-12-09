@@ -111,8 +111,8 @@ def _after_a_round_trip(browser: Browser) -> None:
     browser.page.wait_for_selector('[data-testid="add-form"][data-ready="true"]')
 
 
-OWNER_FAULT = "the list Home.owner shows ['Nobody', 'bo', 'ana'], the book derives ['Nobody', 'ana', 'bo']"
-ASSIGNEE_FAULT = "the list Assign.assignee shows ['Anyone', 'bo', 'ana'], the book derives ['Anyone', 'ana', 'bo']"
+OWNER_FAULT = "the list Home.owner shows ['Nobody', 'bo', 'ana'], the book derives ['Nobody', 'ana', 'bo'] from data handed with the page of /"
+ASSIGNEE_FAULT = "the list Assign.assignee shows ['Anyone', 'bo', 'ana'], the book derives ['Anyone', 'ana', 'bo'] from GET /api/users"
 
 
 def test_a_list_handed_with_the_page_passes_on_a_first_visit_when_the_page_shows_what_the_book_derives(kit):
