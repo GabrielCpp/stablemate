@@ -236,6 +236,12 @@ def sql(self, statement: str) -> str:
     return done.stdout
 ```
 
+A stack names each service after the checkout folder that holds its book, so the same book
+runs as `event-viewer-zeroauthy` in one checkout and `stage-zeroauthy` in another.
+`self.environment.service_name("zeroauthy")` returns the name this checkout gives it, as a
+stack template's `service()` renders it. A host header or a tenant domain the stack builds
+from that name reads it there, never from a literal.
+
 ## Contracts
 
 A contract file lists many calls, so naming the file in one `source` does not cover it.

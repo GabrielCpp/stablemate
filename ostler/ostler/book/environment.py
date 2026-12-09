@@ -118,6 +118,20 @@ class Environment:
         command = ["docker", "exec", *(["-i"] if stdin is not None else []), self._containers[key], *argv]
         return self.runner(command, capture=True, stdin=stdin)
 
+    def service_name(self, service: str) -> str:
+        """The name the stack gives *service*, as a stack template's `service()` renders it. Write `book:service` when
+        two books define a service of that name."""
+        from ostler.environments import spec
+
+        catalog = spec.load(self._stack_root(), self._code())
+        found = [entry for ref, entry in catalog.services.items() if service in (ref, ref.split(":", 1)[-1])]
+        if not found:
+            refs = ", ".join(sorted(catalog.services)) or "none"
+            raise BookError(f"no stack service is named `{service}` (the stacks define {refs})")
+        if len(found) > 1:
+            raise BookError(f"{len(found)} stack services are named `{service}`: write `book:service`")
+        return found[0].compose_name
+
     def compose(self, args: Sequence[str], *, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
         """Runs `docker compose` with *args* against this environment's copy, as `run --rm` one-shots need."""
         copy = self._rendered_copy()
