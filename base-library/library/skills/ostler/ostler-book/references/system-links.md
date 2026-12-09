@@ -50,6 +50,9 @@ class NotFoundScreen(Screen):
 
 - **Mobile `MobileSurface.listens`:** A mobile surface that records traffic on a single host via
   `listens = {19080: "api"}` resolves its screen `sends` against that host automatically.
+- **Desktop `DesktopSurface.calls`:** A desktop surface names its hosts in `calls`, as a page does.
+  The run places each plain HTTP host `calls` names as the address of a recording proxy, so a list
+  stated with `request(...)` reads the app's own call. The proxy is gone when the play ends.
 - **Front door `Router`:** See [A front door](#a-front-door) below.
 
 A screen ask resolves in this order: a `calls` prefix, then a single-host `MobileSurface.listens`,

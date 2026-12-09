@@ -279,7 +279,7 @@ def holder_of(port: int) -> str:
 
 @dataclass
 class Proxy:
-    """Listens on `port` of this host and forwards to `target`, a `(host, port)` pair."""
+    """Listens on `port` of this host, or on a free one for 0, and forwards to `target`, a `(host, port)` pair."""
 
     port: int
     target: tuple[str, int]
@@ -301,6 +301,7 @@ class Proxy:
             by = f" by {held}" if held else ""
             raise BookError(f"the port {self.port} the app sends its requests to is already held{by}: {refused}") from None
         listener.listen(64)
+        self.port = listener.getsockname()[1]
         self.server = listener
         self.thread = threading.Thread(target=self.accept, daemon=True)
         self.thread.start()

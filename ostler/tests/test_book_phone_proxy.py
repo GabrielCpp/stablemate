@@ -11,7 +11,7 @@ from typing import Any, Iterator
 
 import pytest
 
-from ostler.book import BookError, Device, Environment, MobileSurface, Screen, T, request
+from ostler.book import BookError, DesktopSurface, Device, Environment, MobileSurface, Screen, T, request
 from ostler.book.proxy import Proxy
 from ostler.book.screen import Lists, Select
 from book_todo import module
@@ -257,3 +257,24 @@ def test_a_surface_stopped_frees_its_port(monkeypatch, served) -> None:
     surface.stop()
 
     Proxy(port, ("127.0.0.1", 1)).start().stop()
+
+
+def test_a_host_a_desktop_app_calls_is_placed_behind_a_recording_proxy_that_is_gone_after_the_play(upstream) -> None:
+    class Desk(DesktopSurface):
+        calls = {"/rest": "api"}
+        env = {"APP_SITE": "{api}", "APP_OTHER": "{other}"}
+
+    direct, other = f"http://127.0.0.1:{upstream[0]}", "http://127.0.0.1:9"
+    surface = Desk(Environment(name="local", hosts={"api": direct, "other": other}), (Items,), "en")
+    placed = surface.browser.env["APP_SITE"]
+    port = int(placed.rsplit(":", 1)[1])
+    try:
+        assert placed != direct
+        assert surface.browser.env["APP_OTHER"] == other
+        assert get(port, "/rest/api/3/issue/CASE-1/transitions") == [b'{"path": "/rest/api/3/issue/CASE-1/transitions"}']
+        seen = surface.recording.wait(0, lambda exchange: exchange.url.endswith("/transitions"), 5)
+        assert seen is not None and seen.json() == {"path": "/rest/api/3/issue/CASE-1/transitions"}
+    finally:
+        surface.stop()
+    with socket.socket() as probe:
+        assert probe.connect_ex(("127.0.0.1", port)) != 0

@@ -4,11 +4,13 @@ surface keeps only what is specific to its app, which is how each interaction is
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from ostler.book.desktop import Desktop
 from ostler.book.environment import Environment
 from ostler.book.errors import BookError
 from ostler.book.pagesurface import PageSurface
+from ostler.book.proxy import Proxy, Recording
 from ostler.book.screen import Is, Phase, Screen, Viewport
 
 
@@ -17,7 +19,10 @@ class DesktopSurface(PageSurface):
     `{home}` is the app's own folder, new at each `clear()` of the window, and `{<host>}` is the address of an
     environment host, as `{"APP_SITE": "{api}"}`. `keyring` gives the session a Secret Service for an app that keeps a
     secret there. `self.browser` is the window, so a book writes the same `fill`, `press` and `wait_for` calls as on
-    the web. A window has no address, so a screen is told by its root component alone."""
+    the web. A window has no address, so a screen is told by its root component alone.
+
+    Each plain HTTP host `calls` names is placed as the address of a recording proxy the surface holds in front of it
+    while it runs, so a list stated with `request(...)` reads the app's own call and the answer it got."""
 
     name = "desktop"
     command: tuple[str, ...] = ()
@@ -28,17 +33,43 @@ class DesktopSurface(PageSurface):
 
     def drive(self, environment: Environment, lang: str) -> Any:
         self.environment = environment
+        self.recording = Recording()
+        self.proxies: dict[str, Proxy] = {}
         return Desktop(tuple(self.placed(part) for part in self.command), {name: self.placed(value) for name, value in self.env.items()},
                        lang, keyring=self.keyring, timeout=self.timeout)
 
     def placed(self, text: str) -> str:
         for host in self.environment.hosts:
-            text = text.replace("{" + host + "}", self.environment.address(host))
+            if "{" + host + "}" in text:
+                text = text.replace("{" + host + "}", self.reached(host))
         return text
+
+    def reached(self, host: str) -> str:
+        """The address the app is given for `host`: the recording proxy's for a plain HTTP host `calls` names."""
+        address = self.environment.address(host)
+        target = urlsplit(address)
+        if host not in self.calls.values() or target.scheme != "http" or target.hostname is None or target.port is None:
+            return address
+        if host not in self.proxies:
+            self.proxies[host] = Proxy(0, (target.hostname, target.port), self.recording).start()
+        return target._replace(netloc=f"127.0.0.1:{self.proxies[host].port}").geturl()
 
     def start(self) -> None:
         self.browser.feeding(self.screens)
+        self.browser.recording = self.recording if self.calls else None
         self.browser.start()
+
+    def stepping(self) -> None:
+        self.browser.stepping()
+
+    def stop(self) -> None:
+        try:
+            self.browser.stop()
+        finally:
+            for proxy in self.proxies.values():
+                proxy.stop()
+            self.proxies = {}
+            self.browser.recording = None
 
     def reset(self) -> None:
         self.restore()
