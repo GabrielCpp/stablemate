@@ -32,6 +32,8 @@ from ostler.book.pagedata import handed
 from ostler.book.pagesurface import PageSurface
 from ostler.book.mobilesurface import MobileSurface
 from ostler.book.device import Device
+from ostler.book.desktop import Desktop
+from ostler.book.desktopsurface import DesktopSurface
 from ostler.book.outcome import CannotReach, Done, Outcome, Refusal, Refusals, Unreachable
 from ostler.book.httpsurface import HttpSurface
 from ostler.book.rpc import STATUS, GrpcClient, GrpcSurface, Rpc
@@ -49,7 +51,7 @@ from ostler.book.witness import Because, Unseen
 
 __all__ = [
     "Actor", "Again", "AppFlags", "Arrange", "Bus", "Call", "CliService", "Delivery", "Dependency", "Backstage", "CannotArrange", "Environment", "EventStream", "HttpService", "Invoke", "LaunchDarkly", "Request", "RpcCall", "SOLE", "StandIn", "Vendor", "in_order", "no_repeat", "of_pairs",
-    "checkout", "Browser", "Device", "MobileSurface", "PageSurface", "Received", "action", "answer", "asked", "handed", "refusal", "request",
+    "checkout", "Browser", "Desktop", "DesktopSurface", "Device", "MobileSurface", "PageSurface", "Received", "action", "answer", "asked", "handed", "refusal", "request",
     "Action", "App", "Become", "Change", "Collection", "Create", "Delete", "Documentation", "Entry", "Event", "Fixture", "Heard", "Index", "MoveToday", "Select",
     "Show", "State", "Total", "Transaction", "Unique", "Update",
     "Answer", "ApiKey", "Axes", "Bearer", "Bool", "BookError", "Unhealthy", "Bytes", "CannotReach", "Check", "Client", "Component", "Defect", "Diverges", "Done",
