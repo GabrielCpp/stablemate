@@ -279,3 +279,17 @@ what the row says, and the evidence lives where the row points. Groom run ids re
 - **A writer turn that waits on a play by its progress lines.** Built, not yet seen.
 - **A fix turn that clears every refusal in one turn.** Seen three turns and two replays on one
   book.
+
+## 2026-12-09: the coder book QA step proves a story on a desktop app
+
+- **Run:** the coder `book_qa` nodes driven in their flow order by a script, with no agent seat, on a
+  one-commit story of the jira4manager GPUI app. The story's code and book lived in worktrees on the
+  epic branch.
+- **Stablemate:** `ac9d7f290c`.
+- **Proved:** `covered_services` found the app book from the story's commit, `book_check` passed,
+  `book_plan` named the Status filter interaction, and `book_run` played the desktop journey green
+  twice: `1 pass, 0 known defects, 0 fail`. The book's stack built the worktree's app before each
+  play. The first build in the fresh worktree compiled only the app's crates and the whole play took
+  about two minutes. The second play found nothing to compile and took 22 seconds.
+- **By hand:** the story commit, the worktrees, and the script that called the nodes. No workhorse
+  run and no agent turn took part.
