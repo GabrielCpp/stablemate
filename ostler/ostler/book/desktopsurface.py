@@ -3,15 +3,22 @@ surface keeps only what is specific to its app, which is how each interaction is
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 from urllib.parse import urlsplit
 
 from ostler.book.desktop import Desktop
 from ostler.book.environment import Environment
+from ostler.book.phases import Aspect
 from ostler.book.errors import BookError
 from ostler.book.pagesurface import PageSurface
 from ostler.book.proxy import Proxy, Recording
-from ostler.book.screen import Is, Phase, Screen, Viewport
+from ostler.book.screen import Component, Is, Phase, Screen, Viewport
+
+READS = {"aria-expanded": "expanded", "checked": "checked", "aria-checked": "checked", "aria-selected": "selected",
+         "aria-pressed": "pressed", "aria-invalid": "invalid", "aria-busy": "busy"}
+UNREAD_DISABLED = ("a desktop text input reports itself editable over AT-SPI whether or not it takes keys, "
+                   "so the run cannot read it disabled")
 
 
 class DesktopSurface(PageSurface):
@@ -91,9 +98,31 @@ class DesktopSurface(PageSurface):
             raise BookError(f"a desktop window plays at the session's size: the step states the viewport {viewport.name}")
 
     def phase_faults(self, screen: type[Screen], phase: Phase, states: tuple[tuple[Is, str], ...]) -> list[str]:
-        unread = [f"{claim.component.found_by(self.lang)} {claim.aspect.name}: a desktop window reads no component states yet"
-                  for claim, _ in states]
-        return super().phase_faults(screen, phase, ()) + unread
+        """What the window shows against a phase that holds now. A state is read from the AT-SPI states of the node, and
+        a claim AT-SPI cannot answer, a disabled text input or a state it carries no word for, fails naming the gap."""
+        unread = [f"{component.found_by(self.lang)} disabled: {UNREAD_DISABLED}" for component in phase.disabled if component.kind == "field"]
+        readable = dataclasses.replace(phase, disabled=tuple(component for component in phase.disabled if component.kind != "field"))
+        faults = super().phase_faults(screen, readable, ())
+        for claim, value in states:
+            fault = self.holds(claim.component, claim.aspect, value, screen.root)
+            if fault is not None:
+                faults.append(fault)
+        return faults + unread
+
+    def holds(self, component: Component, aspect: Aspect, value: str, within: Component | None) -> str | None:
+        """None once the node's AT-SPI states show `value`, "true" or "false", for the aspect, within the driver's limit,
+        else what they showed."""
+        state = READS.get(aspect.attribute or aspect.name)
+        if state is None:
+            return f"{component.found_by(self.lang)} {aspect.name}: AT-SPI carries no state for {aspect.attribute or aspect.name}"
+        def shown() -> str:
+            return "true" if state in self.browser.states(component, within) else "false"
+
+        try:
+            self.browser.until(lambda: shown() == value, "")
+        except BookError:
+            return f"{component.found_by(self.lang)} is {aspect.name} {shown()!r}, wanted {value!r}"
+        return None
 
     def timeouts(self) -> tuple[type[Exception], ...]:
         return (BookError,)
@@ -102,4 +131,6 @@ class DesktopSurface(PageSurface):
         return []
 
     def disabled(self, component: Any, row: Any = None) -> str | None:
+        if component.kind == "field":
+            return f"{component.found_by(self.lang)} disabled: {UNREAD_DISABLED}"
         return None if self.browser.disabled(component) else f"{component.found_by(self.lang)} is enabled"

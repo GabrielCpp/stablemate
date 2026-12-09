@@ -544,6 +544,13 @@ A device has one size, so an interaction that states a `viewport` is a `BookErro
 phase's `shows`, `hides` and `disabled` are judged as on the web. A device reads no component
 states, so a phase that claims `states` fails its step on a phone with a fault that says so.
 
+A desktop window reads a phase's `states` from the AT-SPI states of the node: expanded, checked,
+selected, pressed, invalid and busy, each through the attribute the web reads. A claim on any
+other aspect fails its step naming the aspect AT-SPI cannot carry. A desktop text input reports
+itself editable whether or not it takes keys, so a phase that lists a `Field` in `disabled` fails
+its step with a fault that names the gap. A toolkit may drop a state on its way to AT-SPI: AccessKit
+0.19 forwards a toggle as pressed and drops expanded, so a gpui book claims an open toggle pressed.
+
 `fill` types with `adb input text`, so text outside printable ASCII is a `CannotReach`. It reads
 the field back and types again, up to three times, when a keystroke was lost. The video comes from
 `adb screenrecord`. The app's backstage (an auth account, a bridge that signs the device in) lives

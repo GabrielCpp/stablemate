@@ -11,6 +11,7 @@ from ostler.book import desktop as desktop_module
 from ostler.book.errors import Unhealthy
 from ostler.book.desktop import Accessible, accessible, missing_tools
 from ostler.book.outcome import CannotReach
+from ostler.book.phases import EXPANDED, Aspect, Condition, Is, Phase
 from ostler.book.screen import Button, Field, Select, Text
 
 
@@ -174,3 +175,40 @@ def test_the_surface_places_each_host_in_the_command_and_env() -> None:
     assert desktop.command == ("{home}/bin/app", "--site", "http://127.0.0.1:8787")
     assert desktop.env == {"APP_SITE": "http://127.0.0.1:8787", "APP_CONFIG": "{home}/config"}
     assert desktop.keyring is True
+
+
+SPRINT = Button("sprint-filter", T(en="Sprint"))
+SPRINT_OPEN = Phase("sprint open", when=Condition("the sprint filter is open"), states=(Is(SPRINT, EXPANDED, "true"),))
+
+
+def phased(helper: Helper, *states: str) -> DesktopSurface:
+    class App(DesktopSurface):
+        timeout = 0.0
+
+    helper.tree.append(raw([0, 4], "push button", (500, 20, 600, 50), id="sprint-filter", name="Sprint",
+                           states=("enabled", "sensitive", "showing", *states)))
+    return App(Environment(name="local", hosts={}), (SignIn,), "en")
+
+
+@pytest.mark.parametrize(("states", "faults"), [(("expanded",), []), ((), ["sprint-filter is expanded 'false', wanted 'true'"])])
+def test_a_phase_that_claims_a_filter_is_expanded_reads_the_nodes_expanded_state(helper: Helper, states: tuple[str, ...],
+                                                                                 faults: list[str]) -> None:
+    surface = phased(helper, *states)
+
+    assert surface.phase_faults(SignIn, SPRINT_OPEN, ((SPRINT_OPEN.states[0], "true"),)) == faults
+
+
+def test_a_claim_that_a_text_input_is_disabled_fails_naming_the_at_spi_gap(helper: Helper) -> None:
+    surface = phased(helper)
+
+    faults = surface.phase_faults(SignIn, Phase("locked", disabled=(SignIn.site, SPRINT)), ())
+
+    assert faults == ["sprint-filter is enabled", "sign-in-site disabled: a desktop text input reports itself editable over AT-SPI "
+                      "whether or not it takes keys, so the run cannot read it disabled"]
+
+
+def test_a_state_at_spi_carries_no_word_for_fails_naming_it(helper: Helper) -> None:
+    surface = phased(helper)
+    sorted_by = Is(SPRINT, Aspect("sorted", "aria-sort"), "ascending")
+
+    assert surface.phase_faults(SignIn, SPRINT_OPEN, ((sorted_by, "ascending"),)) == ["sprint-filter sorted: AT-SPI carries no state for aria-sort"]
