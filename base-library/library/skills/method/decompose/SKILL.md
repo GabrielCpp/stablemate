@@ -366,6 +366,10 @@ mapping leaves the design and the code disagreeing on paper before a line is wri
 - A concept owns no rule, or a rule sits on the system page when a concept does what it says.
 - A term was added so a code name would pass, and no person would recognise it.
 - The change note describes the change and the system design did not move.
+- A concept page holds what another concept offers, such as a page for the calls a workflow's
+  state makes. Those calls are the other concept's contract.
+- A name the author writes against appears only in a code block: a return type, a decorator,
+  a base class or a registration call. Each one is a term or an operation of some page.
 
 - Level 1 has more than 7 parts, or a part carries the name of an existing stage or module.
 - The concepts mirror the existing modules one to one.
