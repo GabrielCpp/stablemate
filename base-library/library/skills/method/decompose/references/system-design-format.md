@@ -77,7 +77,7 @@ What its workflow is for.
 
 ## Rules
 
-- [R2](../../manuals/workhorse.md#r2)
+- <a id="r2"></a>**R2.** A run edits the repository you launch it in.
 ```
 
 - **Header**: `status:` and `manuals:`, one per line, and no other key.
@@ -110,9 +110,11 @@ What its workflow is for.
   the first word of a code span and a capitalised word inside a sentence to it. A value with
   a digit, such as `ACME-12` or `coder-47effc862641`, is an example and passes. A plain
   lowercase word escapes the parser, and the writer holds it to the same rule.
-- **Rules**: one link per rule the page builds, such as
-  `- [R2](../../manuals/workhorse.md#r2)`, into a manual the page or its system names. The
-  manual puts the anchor `<a id="r2"></a>` before `**R2.**`, so the link opens the rule. Every rule of a named manual is built by a page.
+- **Rules**: the rules the concept owns, one per line, `- <a id="r2"></a>**R2.** what the
+  person sees`. A rule is numbered once across the system and sits on one page. The words of a
+  rule are cited like any other line. A step of a route in a manual the system names links
+  it, such as `([R2](../system-design/workhorse/run.md#r2))`, and every rule is linked by
+  one. `design_tree.py rules <tree> <system>` prints them all in order. Every rule of a named manual is built by a page.
 - **Any other `##` section** is prose, such as `Lifecycle`, `Fails`, `Relations` and
   `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
   a page of the tree.

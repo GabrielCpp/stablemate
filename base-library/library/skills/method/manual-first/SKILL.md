@@ -12,10 +12,12 @@ description of it is the code. The person pays every time they use it: they see 
 cannot say why, and stop trusting it.
 
 This skill makes that cost visible before anything is built. Write the **manual** first: the
-page the person reads to predict what the product does. List every **use case** the product
-is for, and write the **route** that travels each one through the manual. Then hand the
-manual to a small model that has never seen the design, and let it travel the same use
-cases. Where it gets lost, the manual is wrong, and often the design behind it.
+page the person reads to operate the product. List every **use case** the product is for, and
+write the **route** that travels each one. Each step of a route links the **rule** it relies on.
+A rule says what the system does, so it lives on the system design page of the concept that
+does it, and the manual only operates it. Then hand the rules to a small model that has never
+seen the routes, and let it travel the same use cases. Where it gets lost, a rule is wrong or
+missing, and often the design behind it.
 
 A behaviour the manual does not predict is a **surprise**, and a surprise is a defect.
 
@@ -24,7 +26,7 @@ A behaviour the manual does not predict is a **surprise**, and a surprise is a d
 Any behaviour a person meets: they run it, configure it, read its output, or live with what it
 makes. A feature, a command, a setting, a format, a generated artifact. It fires hardest on the
 small additions: a special case, a threshold, a clamp, a fallback, a retry, a mode, a flag, a
-correction pass. Each one is a rule in the manual whether or not anyone writes it there.
+correction pass. Each one is a rule of the system whether or not anyone writes it down.
 
 ## 1. Find the manual that exists
 
@@ -35,13 +37,13 @@ subject the change touches, before you write a line.
 
 One manual covers one thing the person uses: a command, a screen, a feature, a generated
 artifact. Its slug names that thing, such as `map-pack`. When a manual covers the thing you
-are changing, it is the one you edit, and its rules are the base of your manual diff. Write a
-new manual only for a thing no manual covers. When the thing exists and has no manual, write
-its current manual from the code first, so the diff has a base. Two manuals that state rules
-for the same behaviour merge into one.
+are changing, it is the one you edit, and the rules its routes link are the base of your rule
+diff. Write a new manual only for a thing no manual covers. When the thing exists and has no
+manual, write its current manual and rules from the code first, so the diff has a base. Two
+manuals whose routes cover the same behaviour merge into one.
 
 Done when: you have named the manual you will edit or the new slug, and listed every manual
-in the folder whose rules your change moves.
+whose routes link a rule your change moves.
 
 ## 2. Write the manual before the design
 
@@ -54,17 +56,20 @@ The manual reads top down in this order, so the reader meets flows before rules:
 - **Use cases.** A list of links, one line each, to the use cases below.
 - **Each use case.** Its own `## U1.` section: the start in one line, then its flow. Step 3
   writes them.
-- **Rules.** Last, as the reference the flows cite. Numbered R1, R2 and on, one line each:
-  "When <a situation the person can see>, <what they observe>." Name the numbers. Each line
-  starts with its anchor, `- <a id="r2"></a>**R2.**`, so a design page and a flow can link it.
+The manual holds no rule. The rules sit in the product's `system-design/`, under `## Rules`
+on the page of the concept that does what the rule says. Before the concepts exist, write them
+on the system page, `system-design/<system>.md`, and [[decompose]] moves each one to its
+concept. A rule is numbered R1, R2 and on, once across the system, one line each, in the
+person's words: "When <a situation the person can see>, <what they observe>." Each line starts
+with its anchor, `- <a id="r2"></a>**R2.**`, so a route can link it. The format reference of
+[[decompose]] holds the page format.
 
 Move a rule count, a diff, a pricing or a travel log into the change note, never the manual.
 
 A rule whose sentence needs "unless", "except" or "but" is two rules. Count both.
 
-The manual has a **rule count**. For a change to something that exists, write the manual
-diff: the rules added, removed and changed, and the count before and after. A change that
-moves a rule in another manual edits that manual too.
+The system has a **rule count**. For a change to something that exists, write the rule diff:
+the rules added, removed and changed, and the count before and after.
 
 ## 3. List every use case and travel it
 
@@ -80,12 +85,14 @@ person gives a bad input, a result surprises them and they want to know why, the
 change or undo what they did.
 
 Under each use case write its **route**: numbered steps, each one thing the person does and
-what they see, each citing the rule that tells them, such as `(R3)`. The route ends on what
-the person observes when the goal is met, and how they know it is met. A step no rule
-supports is a rule missing from the manual. Add it, and step 4 prices it.
+what they see, each linking the rule that tells them, such as
+`([R3](../system-design/workhorse/run.md#r3))`. The route ends on what the person observes when
+the goal is met, and how they know it is met. A step no rule supports is a rule missing from
+the system. Add it, and step 4 prices it.
 
-Done when: every person, input and choice starts at least one use case, every
-route cites only rules in the manual, and every rule is cited by at least one route.
+Done when: every person, input and choice starts at least one use case, and
+`design_tree.py check` on the product's `system-design/` passes. It refuses a route that links
+a rule no page states, a bare `(R3)`, and a rule no route links.
 
 ## 4. Pay for every rule
 
@@ -124,16 +131,20 @@ You wrote the manual and you know the design, so you read the gaps as filled. A 
 with fresh context reads only what is on the page, as the person will.
 
 Start one fresh subagent on the smallest model available. In Claude Code that is the Agent
-tool with `model: haiku`. Give it the manual and, for each use case, only its who, goal and
-start. Keep the routes, the design, the code and your reasoning out of the brief: a reader
-handed the answer checks the answer. Send this brief, filled in:
+tool with `model: haiku`. Give it the manual's purpose, any example line its routes share, the
+system's rules and, for each use case, only its who, goal and start.
+`design_tree.py rules <system-design> <system>` prints the rules. Keep the routes, the rest of
+the design, the code and your reasoning out of the brief: a reader handed the answer checks the
+answer. Send this brief, filled in:
 
 ```text
 You are reading the manual of a product you have never seen. Use only the text below. Open
 no file and run no command.
 
 <manual>
-{the manual, verbatim}
+{the purpose and the example line}
+
+{the rules}
 </manual>
 
 For each use case, write how the person reaches the goal:
@@ -176,8 +187,8 @@ can follow. Stop fixing the wording. Report it under step 6 with a simpler desig
 
 ## 6. Present the manual, not the mechanism
 
-The manual leads whenever the design goes to the person who asked: the purpose, the rules,
-the count and its diff, the use cases with their routes, and the small-model rounds, one line
+The manual leads whenever the design goes to the person who asked: the purpose, the use cases
+with their routes, the rules they link, the count and its diff, and the small-model rounds, one line
 each with what failed and what changed. The mechanism follows, as far as the reader asks. A
 design its requester can judge only by reading the mechanism is not ready to present.
 
@@ -200,23 +211,25 @@ it, put the simpler design beside it, and say what the simpler one gives up.
 
 ## 7. Keep the manual true to the product
 
-The manual file holds the purpose, the use cases with their routes, then the rules, at the path
-`ostler path manual <slug>` printed. Save it there before the code changes.
+The manual file holds the purpose and the use cases with their routes, at the path
+`ostler path manual <slug>` printed. Its rules sit on the system design pages. Save both
+before the code changes.
 
-- Behaviour the code has and the manual lacks is a defect. Add its rule and run steps 4 and 5
+- Behaviour the code has and no rule states is a defect. Add its rule and run steps 4 and 5
   on it, or remove the behaviour.
 - After building, travel every route on the built product. A step that does not show what
   the route says is a surprise. Fix the code or fix the rule, then travel it again.
 
-Done when: every route travels on the built product as written, and the saved manual states
-the rules the built product follows.
+Done when: every route travels on the built product as written, and the rules its routes link
+state what the built product does.
 
 ## Smells
 
 - The design is described by its mechanism, and nothing says what the person sees.
 - A rule's sentence carries "unless", "except" or "in some cases".
 - Two rules move the same outcome.
-- A rule no route cites, or a route step no rule supports.
+- A rule no route links, or a route step no rule supports.
+- A rule written in the manual and not on the concept that does it.
 - No use case where the person gives a bad input or wants to know why.
 - The small model's brief carried the routes, the design or the reasoning.
 - A small-model failure was waved off as the small model's mistake.

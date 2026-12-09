@@ -17,14 +17,14 @@ keeps two things:
 
 - **The system design tree**: one page per system and one page per concept, linked so a
   reader starts at the system and goes one level deeper per link. The system page says how
-  the system works. Each concept page states its interface contract and the manual rules it
-  builds. It is the whole, kept
+  the system works. Each concept page states its interface contract and the rules it owns:
+  what a person sees it do, which the manuals' routes link. It is the whole, kept
   current, and it names no file. Its names are the only words the code may name things with.
   [references/system-design-format.md](references/system-design-format.md) holds its format.
 - **The change note**: one per request, the diff to the system design and the plan to build it.
 
 The `design-guard` stop hook holds code to the tree. A new file or a public type named with a
-word its system lacks, and a manual rule no concept builds, send the session back.
+word its system lacks, and a rule no manual route links, send the session back.
 
 ## 0. Find the system design
 
@@ -39,10 +39,12 @@ name.
 - **A system page exists.** The request is a change to it. Section 2 starts from its
   concepts, and the change note records the diff.
 
-The manuals come first. A behaviour a person meets is a manual rule before it is a concept,
-and [[manual-first]] writes it. A concept that builds no rule has no person behind it.
+The manuals come first. A behaviour a person meets is a route and a rule before it is a
+concept, and [[manual-first]] writes them. A rule starts on the system page and moves to the
+concept that does what it says. A concept that owns no rule has no person behind it.
 
-Done when: you named the pages you will edit or the new ones, and the manuals they build.
+Done when: you named the pages you will edit or the new ones, and the manuals whose routes
+link their rules.
 
 ## The order is the rule
 
@@ -114,7 +116,7 @@ on. The note has these sections, in this order.
   the domain gives one.
 - What is out of scope? List the neighbouring problems this note does not solve.
 - When a person meets the result, write their manual here with [[manual-first]]. Each rule
-  in it is one the design must build and one the person must learn.
+  its routes link is one the design must hold and one the person must learn.
 
 ### 1b. Claims
 
@@ -174,8 +176,8 @@ package, so concept pages sit side by side and the links carry the hierarchy.
   shared value type, a read-only reference every part consults such as a catalog, or a
   sign the level 1 split is wrong. Say which.
 - A page that links more than 7 concepts is two concepts. Go back a level.
-- **Rules** names the manual rules the concept builds. Every rule of the manuals is built by
-  some concept, and a concept that builds none is cut.
+- **Rules** states the rules the concept owns, moved from the system page. Every rule sits
+  on the one concept that does what it says, and a concept that owns none is cut.
 - Stop breaking down when a concept holds one responsibility. Go to a level 3 only inside a
   concept that still needs "and".
 
@@ -360,7 +362,7 @@ mapping leaves the design and the code disagreeing on paper before a line is wri
 
 - A change adds a concept or a part, and the note never says why an existing one cannot
   carry it.
-- A concept cites no manual rule, or a manual rule is built by no concept.
+- A concept owns no rule, or a rule sits on the system page when a concept does what it says.
 - A term was added so a code name would pass, and no person would recognise it.
 - The change note describes the change and the system design did not move.
 
