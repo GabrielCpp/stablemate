@@ -29,10 +29,10 @@ def touches(service: Service[Any], journey: Any, names: frozenset[str]) -> bool:
             elif isinstance(given, Needs):
                 Owners.seed(given, model)
         for step in journey().steps(model.today):
-            if not plays(type(step)) and not isinstance(step, Arrange):
-                continue
             if type(step).__name__ in names:
                 return True
+            if not plays(type(step)) and not isinstance(step, Arrange):
+                continue
             if getattr(type(step), "carries", None) is not None:
                 model.perform(step)
     except Exception:
