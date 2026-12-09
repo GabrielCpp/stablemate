@@ -117,7 +117,7 @@ class Owners:
     """What this run holds of the owners it met. Class state, like `Landings`: a run is one process."""
 
     environment: Environment | None = None
-    surfaced: Callable[[Service[Any]], Surface] | None = None
+    surfaced: Callable[[Service[Any], Environment], Surface] | None = None
     fresh: Callable[[Service[Any], Surface], Model] | None = None
     books: dict[str, tuple[Service[Any], Surface]] = {}
     models: dict[str, Model] = {}
@@ -133,7 +133,7 @@ class Owners:
     pending = False
 
     @classmethod
-    def begin(cls, environment: Environment, surfaced: Callable[[Service[Any]], Surface],
+    def begin(cls, environment: Environment, surfaced: Callable[[Service[Any], Environment], Surface],
               fresh: Callable[[Service[Any], Surface], Model], person: Person | None = None) -> None:
         cls.environment, cls.surfaced, cls.fresh, cls.person = environment, surfaced, fresh, person
         cls.books, cls.models, cls.handed, cls.needs, cls.loaded = {}, {}, {}, [], []
@@ -226,9 +226,8 @@ class Owners:
         if cls.environment is None or cls.surfaced is None:
             raise BookError(f"{module} is an owner, and no run has begun to start its surface")
         service = cls.book(module)
-        cls.lacks(module, service)
         try:
-            surface = cls.surfaced(service)
+            surface = cls.surfaced(service, cls.reached(module, service))
         except BookError as wrong:
             raise BookError(f"{module} cannot be reached in {cls.environment.name}: {wrong}") from None
         surface.start()
@@ -237,17 +236,18 @@ class Owners:
         return cls.books[module]
 
     @classmethod
-    def lacks(cls, module: str, service: Service[Any]) -> None:
+    def reached(cls, module: str, service: Service[Any]) -> Environment:
+        """The run's hosts and secrets, which reach the one world every book shares, with the backstage of the owner's own environment
+        of that name. The run's environment names every host and secret the owner's declares."""
         environment = cls.environment
         assert environment is not None
         own = service.environments.get(environment.name) or service.environments.get(service.default_environment)
         if own is None:
-            return
-        hosts = [host for host in own.hosts if host not in environment.hosts]
-        secrets = [handle for handle in own.secrets if handle not in environment.secrets]
-        if hosts or secrets:
-            missing = [f"host {h}" for h in hosts] + [f"secret {s}" for s in secrets]
+            return environment
+        missing = [f"host {h}" for h in own.hosts if h not in environment.hosts] + [f"secret {s}" for s in own.secrets if s not in environment.secrets]
+        if missing:
             raise BookError(f"{module} needs {', '.join(missing)}, which environment {environment.name!r} lacks")
+        return dataclasses.replace(environment, backstage=own.backstage)
 
     @classmethod
     def arrange(cls, needed: Needs, model: Model, play: Play) -> StepResult:

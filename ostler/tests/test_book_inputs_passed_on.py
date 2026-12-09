@@ -107,7 +107,7 @@ def owner(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     setattr(held, "service", Service[Owned](name="owner", new_model=Owned, surface=lambda environment: Quiet(), journeys=(), stack=no_stack,
                                   endpoints=(OwnerCreate, OwnerFetch)))
     monkeypatch.setitem(sys.modules, f"{OWNER}.service", held)
-    Owners.begin(Environment("local", {}), lambda service: Quiet(), lambda service, surface: service.new_model(DAY))
+    Owners.begin(Environment("local", {}), lambda service, environment: Quiet(), lambda service, surface: service.new_model(DAY))
     yield
     Owners.close()
 

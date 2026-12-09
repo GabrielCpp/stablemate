@@ -103,7 +103,7 @@ def reached(service, owner: Kept):
 def kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Kept]:
     owner = Kept(tmp_path)
     monkeypatch.setenv("FAKE_TEAMS", str(owner.state))
-    Owners.begin(ENVIRONMENT, lambda service: reached(service, owner), fresh)
+    Owners.begin(ENVIRONMENT, lambda service, environment: reached(service, owner), fresh)
     yield owner
     Owners.close()
 

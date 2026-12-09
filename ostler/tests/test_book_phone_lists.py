@@ -121,7 +121,7 @@ def backend() -> Iterator[tuple[Any, list[Any]]]:
             sentas.append(call.by)
             return super().send(call)
 
-    Owners.begin(environment, lambda service: Recording(environment), fresh)
+    Owners.begin(environment, lambda service, reached: Recording(reached), fresh)
     yield server, sentas
     Owners.close()
     server.stop()
@@ -335,7 +335,7 @@ def signed(environment: Environment) -> Any:
 def opened(stack: Any) -> Iterator[Browser]:
     api, web = stack
     environment = Environment("local", {"api": api.url})
-    Owners.begin(environment, lambda service: signed(environment), fresh)
+    Owners.begin(environment, lambda service, reached: signed(reached), fresh)
     browser = Browser(f"http://127.0.0.1:{web.port}", "en", lang_query=None)
     browser.feeding((Filter,))
     browser.start()

@@ -369,7 +369,7 @@ def made_ready(service: Service[Any], args: argparse.Namespace) -> tuple[Surface
     if why:
         show_skips(args.environment, [why])
         return 0
-    Owners.begin(args.environment, lambda owner: _surface(owner, args.environment), fresh, service.person)
+    Owners.begin(args.environment, _surface, fresh, service.person)
     Deliveries.begin(service.delivery(args.environment))
     Gating.begin(service, args.environment)
     Calling.begin(service, args.environment)
