@@ -69,6 +69,29 @@ def test_no_false_positive_on_ordinary_text():
     assert redactor.redact(line) == line
 
 
+def test_key_shape_inside_a_word_is_left_alone():
+    redactor = SecretRedactor([])
+    line = json.dumps({"id": "ask-after-a-pause-and-keep-the-last-filters/review-1.1", "slug": "task-0123456789abcdef"}) + "\n"
+    assert redactor.redact(line) == line
+
+
+def test_key_shape_after_a_word_still_redacted_when_the_line_splits_before_it():
+    redactor = SecretRedactor([])
+    padding = "x" * 200
+    line = f"{padding} key sk-or-v1-abcdefghijklmnop\n"
+    out = redactor.redact(line)
+    assert "sk-or-v1-abcdefghijklmnop" not in out
+    assert REDACTED in out
+
+
+def test_one_line_keeps_a_word_whole_across_the_streaming_tail():
+    redactor = SecretRedactor([])
+    word = "ask-after-a-pause-and-keep-the-last-filters"
+    for cut in range(1, 120):
+        line = "y" * cut + " " + word + " " + "z" * 80
+        assert redactor.redact(line) == line
+
+
 class _BoomingRedactor(SecretRedactor):
     """A redactor whose rewrite step always raises — the seam for proving the fail-closed contract without waiting for a real internal error to occur."""
 
@@ -128,6 +151,9 @@ if __name__ == "__main__":
     test_holds_back_tail_across_a_split_value()
     test_prefix_heuristic_catches_truncated_echo_with_no_known_secrets()
     test_no_false_positive_on_ordinary_text()
+    test_key_shape_inside_a_word_is_left_alone()
+    test_key_shape_after_a_word_still_redacted_when_the_line_splits_before_it()
+    test_one_line_keeps_a_word_whole_across_the_streaming_tail()
     test_fails_closed_on_internal_error()
     test_redaction_keeps_ndjson_valid()
     test_stream_subprocess_redacts_known_secret_from_streamed_lines()

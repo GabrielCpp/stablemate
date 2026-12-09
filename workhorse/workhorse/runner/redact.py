@@ -11,7 +11,7 @@ from collections.abc import Iterable
 REDACTED = "••••"
 
 _PREFIX_PATTERNS = tuple(
-    re.compile(p)
+    re.compile(r"(?<![A-Za-z0-9])" + p)
     for p in (
         r"sk-[A-Za-z0-9_-]{10,}",
         r"ghp_[A-Za-z0-9]{20,}",
@@ -76,4 +76,10 @@ class SecretRedactor:
 
     def redact(self, text: str) -> str:
         """Redact one complete unit — a full line — in a single call."""
-        return self.feed(text) + self.flush()
+        try:
+            out = self._rewrite(self._buffer + text)
+            self._buffer = ""
+            return out
+        except Exception:
+            self._buffer = ""
+            return REDACTED
