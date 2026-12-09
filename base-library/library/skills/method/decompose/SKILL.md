@@ -16,8 +16,9 @@ the note is fitted to the system as it stands, and the whole was never designed.
 keeps two things:
 
 - **The system design tree**: one page per system and one page per concept, linked so a
-  reader starts at the system and goes one level deeper per link. Each concept says what a
-  person sees of it in practice and which manual rules it builds. It is the whole, kept
+  reader starts at the system and goes one level deeper per link. The system page says how
+  the system works. Each concept page states its interface contract and the manual rules it
+  builds. It is the whole, kept
   current, and it names no file. Its names are the only words the code may name things with.
   [references/system-design-format.md](references/system-design-format.md) holds its format.
 - **The change note**: one per request, the diff to the system design and the plan to build it.
@@ -129,13 +130,16 @@ With a system design, start from its parts and concepts, and climb down the ladd
 "Fit before you add". The levels below are how a first design is written, and how a new part
 or concept is shaped.
 
-**Level 1: the story.** Write the system page: who uses the system, and the story of one use
-in 3 to 7 numbered steps. Each step links the concept it introduces. Those are the parts: a
-part is a large responsibility a domain expert would recognise without seeing any code. For a compiler, the
-parts are reading the source, checking its meaning and emitting the target. For each part,
-state what it owns, what it never knows, and what it hands to which other part. Then write
-the flow between the parts in a few lines. A part is a responsibility, not a stage. When a
-part acts at more than one moment, the flow names each moment.
+**Level 1: how it works.** Write the system page. `## Parts` lists the parts, one line each,
+with the concept page it links: a part is a large responsibility a domain expert would
+recognise without seeing any code. For a compiler, the parts are reading the source,
+checking its meaning and emitting the target. Each line says what the part owns and what it
+hands to which other part. `## How it works` then plays each scenario the person meets, one
+`###` each, in numbered steps: the normal path, and each way it stops, fails, waits or is
+steered. Each step says which part acts, on what, and what changes. A reader who finishes
+the page can predict what the system does in each scenario. A list of definitions is not
+this page. A part is a responsibility, not a stage. When a part acts at more than one
+moment, the scenarios name each moment.
 
 Test the split before going on:
 
@@ -147,8 +151,11 @@ Test the split before going on:
 it, linked from the page that uses it. A concept is an idea the person meets, never a code
 package, so concept pages sit side by side and the links carry the hierarchy.
 
-- **In practice** says what the person sees of it: the command, the folder, the line in a
-  dashboard, with real values. A concept you cannot show in practice is not understood yet.
+- **Contract** lists what others call on it, one operation per line: its inputs, what it
+  does and what it guarantees. **Holds** says what it keeps and in what form: the file, its
+  fields, its states. A concept states one or both. **Lifecycle** gives its states in order,
+  and **Fails** says what goes wrong and what the caller then sees. A concept whose contract
+  you cannot write is not understood yet.
 - **The statement** is one responsibility. A responsibility that needs "and" is two concepts.
 - **Kinds** and **Words** define the names a concept needs and that own nothing alone, each
   by what the person sees.

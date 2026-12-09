@@ -12,15 +12,14 @@ The tree holds one page per system and one page per concept:
 ```text
 system-design/
   index.md              words every system shares, such as Story
-  workhorse.md          the system Workhorse and the story of one use
+  workhorse.md          the system Workhorse: its parts and how it works
   workhorse/run.md      the concept Run
   workhorse/turn.md     the concept Turn
 ```
 
 Concept pages sit side by side in their system's folder. A concept is an idea a person
 meets, never a code package, so a concept page holds no folder. Links carry the hierarchy.
-The system page tells the story of one use in 3 to 7 steps and links the concepts each step
-introduces. Each concept page links the concepts it relates to. A reader starts at the
+The system page lists its parts and plays each scenario the person meets, step by step. Each concept page links the concepts it relates to. A reader starts at the
 system page and goes one level deeper per link. `design_tree.py outline` prints that order.
 
 ## A page
@@ -33,10 +32,13 @@ manuals: coder-steps
 
 One execution of a workflow, from launch to its end, under one id.
 
-## In practice
+## Contract
 
-`groom dispatch enqueue coder` starts one and prints its id, `coder-47effc862641`. Its
-folder `.agents/runs/coder-47effc862641/` holds `checkpoint.json` and one folder per step.
+- `run` launches a run, or resumes one from its folder. It exits 0 when the run is done.
+
+## Holds
+
+The run's folder: `run.json`, `checkpoint.json`, and one folder per step.
 
 ## Kinds
 
@@ -68,8 +70,14 @@ What its workflow is for.
 - **`# Name`**: the concept, one to three words, the first capitalised, such as `Run`,
   `Work List` or `Agent CLI`. The file is named after it: `work-list.md`.
 - **Statement**: the line under the name. What it is, in the person's words.
-- **In practice**: required. What a person sees of it, with real values: a command, a
-  folder, a file, a line in a dashboard.
+- **Parts** and **How it works**: required on a system page. Parts lists each part, one
+  line each, linking its page. How it works plays each scenario in numbered steps under a
+  `###` heading: which part acts, on what, and what changes.
+- **Contract**: `` - `operation(inputs)` what it does and what it guarantees ``, one per
+  line. An operation's name joins the vocabulary and is citable, and two pages may each
+  hold an operation of the same name.
+- **Holds**: prose or a list of what the concept keeps and in what form. A concept page
+  carries `Contract`, `Holds` or both.
 - **Never knows**: required. What stays out of it.
 - **Kinds** and **Words**: `- **Name**: what it means`, one name per line. A name is defined
   once in the tree. A kind with its own page links it from its line. Define a name only when
@@ -83,14 +91,14 @@ What its workflow is for.
   lowercase word escapes the parser, and the writer holds it to the same rule.
 - **Rules**: `- R2` when one manual is in scope, `- coder-steps R2` otherwise. The page's
   manuals and its system's are in scope. Every rule of a named manual is built by a page.
-- **Any other `##` section** is prose, such as `The story`, `Lifecycle`, `Relations` and
+- **Any other `##` section** is prose, such as `Lifecycle`, `Fails`, `Relations` and
   `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
   a page of the tree.
 
 ## The vocabulary
 
 A system's vocabulary is the lowercase words of every name its pages define: each concept,
-kind and word, plus those of `index.md`, read singular. `Work List` gives `work` and `list`.
+kind, word and operation, plus those of `index.md`, read singular. `Work List` gives `work` and `list`.
 A code name is in the vocabulary when each of its words is: `StepCheck`, `step_check`,
 `checks.py` and `steps/check.py` all split into `step` and `check`.
 
