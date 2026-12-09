@@ -1,76 +1,103 @@
-# The system design file
+# The system design tree
 
-One file per system, at `<product>/system-design/<slug>.md` in the artifacts folder, beside the
-product's `manuals/`. The folder that `ostler path manual <slug>` prints sits in the same
-product folder, so `$(dirname $(dirname $(ostler path manual x)))/system-design/` finds it.
-The `design-guard` stop hook reads this file, so its header and its concepts table keep the
-exact shape below.
+The tree is the folder `system-design/` beside the product's `manuals/` in the artifacts
+folder. `ostler path manual <slug>` prints a file in `manuals/`, so its parent's sibling is
+the tree. `design_tree.py`, in the agent library's `design-guard` hook, parses it, and the
+format below is the one it accepts.
+
+## Nodes
+
+Each `.md` file is a node, named by its path without the suffix:
+
+```text
+system-design/
+  index.md            the product: its terms, the concepts every system shares
+  ostler.md           the system `ostler`
+  ostler/playing.md   the part `ostler/playing`, inside `ostler`
+```
+
+A node's parents are `index` and every node its name extends. A part is a child node. A
+node speaks its own words and every parent's.
+
+## A node file
 
 ```markdown
 date: 2026-12-09
-status: proposed
+status: current
 manuals: coder-steps
-code: stablemate:workflows/src/workhorse_workflows/coder
 
-The coder walks one story through four steps, each a brief and a check.
-
-## Parts
-
-| Part | Owns | Never knows | Hands to |
-|---|---|---|---|
-| Loop | which step a story is at and what moves it on | what any step's check judges | the step's brief to the agent |
+The coder walks one story through steps, each a brief and a check.
 
 ## Concepts
 
-| Concept | Part | Owns | Never knows | Rules | Code |
-|---|---|---|---|---|---|
-| Step | Loop | one brief and one check, named | how the run drives it | R2, R5 | `steps.py: Step` |
-| Check | Loop | the findings for one step | which step comes next | R6, R7 | `checks.py: Check, Finding` |
+| Concept | Owns | Never knows | Rules |
+|---|---|---|---|
+| Step | one brief and its check, named | how the run drives it | R2, R5 |
+| Check | the findings of one step | which step comes next | R6, R7 |
+
+## Terms
+
+| Term | Means |
+|---|---|
+| Finding | one thing a check refuses, with the line that shows it |
 
 ## Invariants
 
-- **I1.** A story moves on only on a green check. Owner: Loop.
-
-## Patterns
-
-- Between parts: one value handed along. Force: the run and the person walk the same steps.
+- **I1.** A story moves on only on a green check. Owner: Step.
 ```
 
-## Header
+- **Header**: `date:`, `status:` and `manuals:`, one per line, and no other key.
+  - `status:` is `proposed` until the operator approves the node, then `current`. Only a
+    current node governs code.
+  - `manuals:` lists the manual slugs the node builds, separated by commas. A node with
+    none, such as `index`, cites no rule.
+- **Statement**: the line after the blank line. What the node does, in the person's words.
+- **Concepts**: exactly these four columns.
+  - A concept is one to three words, the first capitalised, such as `Step` or `Book
+    Element`. It appears once in the whole tree.
+  - **Owns** is one thing, written without "and".
+  - **Rules** cites the manual rules the concept builds: `R2` when the header names one
+    manual, `coder-steps R2` when it names several. Every rule of the named manuals is cited.
+- **Terms**: one capitalised word and what it means. A term is a domain word the concepts
+  use, such as `Finding` or `Story`. It is no concept: it owns nothing.
+- **Any other `##` section** is prose. The parser keeps it out of the vocabulary.
 
-- `date:` the day of the last change.
-- `status:` `proposed` until the operator approves the design, then `current`. Only a current
-  design governs code. A proposed one is still checked against its manuals.
-- `manuals:` the manual slugs this system builds, separated by commas.
-- `code:` the code roots it governs, as `repo:path` separated by commas. The repo is the name
-  of the origin remote. A path is the folder from the repository root.
+## The vocabulary
 
-The line after the blank line is the design's statement: what the system does, in the
-person's words.
+A node's vocabulary is the lowercase words of its concepts and terms, and of every parent's,
+read singular. `Book Element` gives `book` and `element`. A code name is in the vocabulary
+when each of its words is: `StepCheck`, `step_check`, `checks.py` and `steps/check.py` all
+split into `step` and `check`.
 
-## Concepts table
+```bash
+python3 design_tree.py check <tree>          # one line per finding, exit 1 on any
+python3 design_tree.py dump <tree>           # every node, concept and term as JSON
+python3 design_tree.py words <tree> <node>   # the vocabulary of one node
+```
 
-- **Rules** cites each manual rule the concept builds: `R2` when the header names one manual,
-  `coder-steps R2` when it names several. A concept that builds no rule has no person behind
-  it. Every rule of every named manual is cited by at least one concept.
-- **Code** lists where the concept lives: `path: Name, Name` entries separated by `;`, each
-  path relative to its code root. A path names a source file. A name is a public
-  type: a Python class, an exported Go type, an exported TypeScript class, interface, type or
-  enum, or a Rust `pub` struct, enum, trait, type or union. Functions, private types and
-  variables stay out: they are the inside of the concept.
-- Leave **Code** empty while the concept is unbuilt.
+## Code follows a node
+
+The code repository maps folders to nodes in its `.agent-checks.toml`. The design itself
+names no file.
+
+```toml
+[design-guard]
+"ostler/ostler" = "ostler"
+"ostler/ostler/play" = "ostler/playing"
+```
+
+The longest folder that holds a file decides its node.
 
 ## What the hook refuses
 
-Under a current design, a session that stops with any of these is sent back once:
+A session that stops with any of these is sent back once. Tests stay free.
 
-1. A new source file under a code root that no **Code** cell lists.
-2. A source file that gains a public type no **Code** cell names. A parser reads Python, Go,
-   TypeScript and Rust. A Rust type counts inside any module except one under `#[cfg(test)]`.
-3. A concept that cites no rule, or a rule its manuals lack.
-4. A rule of a named manual that no concept cites.
-5. A concept row new to the design since its last commit. The reply then names each new
-   concept and its rules under the heading `New concepts`, so the operator sees the change
-   to what they approved.
-
-Tests stay free.
+1. Under a folder mapped to a current node, a new source file whose folders or name use a
+   word the node's vocabulary lacks. `__init__.py` and other dunder names pass.
+2. Under such a folder, a source file that gains a public type with such a word. A parser
+   reads Python classes, exported Go types, exported TypeScript classes, interfaces, types
+   and enums, and Rust `pub` structs, enums, traits, types and unions outside `#[cfg(test)]`.
+3. In a node file the session changed, every finding of `design_tree.py check`.
+4. A concept or a term new to a current node. The reply names each one under the heading
+   `New design words`, with the rules it builds, so the operator sees the change to what
+   they approved.

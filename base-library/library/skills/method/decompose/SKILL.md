@@ -15,30 +15,32 @@ A system grows bottom-up when each change is designed alone. Every request gets 
 the note is fitted to the system as it stands, and the whole was never designed. So this skill
 keeps two things:
 
-- **The system design**: one standing file per system, its parts and concepts, each concept
-  tied to the manual rules it builds and the code it lives in. It is the whole, kept current.
+- **The system design tree**: one node per system and per part, each holding its concepts
+  and terms, each concept tied to the manual rules it builds. It is the whole, kept current,
+  and it names no file. Its words are the only words the code may name things with.
   [references/system-design-format.md](references/system-design-format.md) holds its format.
 - **The change note**: one per request, the diff to the system design and the plan to build it.
 
-The `design-guard` stop hook holds code to the system design. A new file or a public class no
-concept names, and a manual rule no concept builds, send the session back.
+The `design-guard` stop hook holds code to the tree. A new file or a public type named with a
+word its node lacks, and a manual rule no concept builds, send the session back.
 
 ## 0. Find the system design
 
 Run `ostler path manual <slug>` from the code repository. Its product folder holds
-`manuals/` and `system-design/`. List both and read the system design whose `code:` roots
-hold the code this change touches, and the manuals its header names.
+`manuals/` and `system-design/`. The `[design-guard]` table of the repository's
+`.agent-checks.toml` maps the folders this change touches to their nodes. Read those nodes,
+their parents, and the manuals their headers name.
 
-- **No system design.** Write one, top-down, from sections 1 to 4 below. Its status is
-  `proposed` until the operator approves it.
-- **A system design exists.** The request is a change to it. Section 2 starts from its parts
-  and concepts, and the change note records the diff.
+- **No node.** Write one, top-down, from sections 1 to 4 below. Its status is `proposed`
+  until the operator approves it.
+- **A node exists.** The request is a change to it. Section 2 starts from its concepts and
+  child nodes, and the change note records the diff.
 
 The manuals come first. A behaviour a person meets is a manual rule before it is a concept,
 and [[manual-first]] writes it. A concept that builds no rule has no person behind it.
 
-Done when: you named the system design you will edit or the slug of the new one, and the
-manuals it builds.
+Done when: you named the node you will edit or the name of the new one, and the manuals it
+builds.
 
 ## The order is the rule
 
@@ -80,13 +82,17 @@ that carries it:
 3. **A new concept** inside an existing part.
 4. **A new part.**
 
+A name the code needs and the vocabulary lacks is a question for this ladder. Name the code
+after the concept that owns the work, or climb. A term earns its row only as a domain word a
+person would recognise.
+
 Each rung below the first names, in the change note, why the rung above cannot carry it. A
 patch that ties one concept to another, such as a flag one reads from the other or a lap
 that exists for one case, is a missing rung 1 or 2: find the concept that owns the case.
 
-Rungs 3 and 4 change the whole the operator approved. Present the new rows and stop. An
-unattended caller writes the rows, names each in its result under `New concepts`, and goes
-on. The hook asks for the same heading.
+Rungs 3 and 4 change the whole the operator approved, and so does a new term. Present the
+new rows and stop. An unattended caller writes the rows, names each in its result under
+`New design words`, and goes on. The hook asks for the same heading.
 
 Done when: the change sits on one rung, and the note names why each rung above it failed.
 
@@ -121,7 +127,7 @@ With a system design, start from its parts and concepts, and climb down the ladd
 "Fit before you add". The levels below are how a first design is written, and how a new part
 or concept is shaped.
 
-**Level 1: parts.** Split the whole problem into 3 to 7 parts. A part is a large
+**Level 1: parts.** Split the whole problem into 3 to 7 parts. Each part is a child node. A part is a large
 responsibility a domain expert would recognise without seeing any code. For a compiler, the
 parts are reading the source, checking its meaning and emitting the target. For each part,
 state what it owns, what it never knows, and what it hands to which other part. Then write
@@ -134,11 +140,10 @@ Test the split before going on:
 - Two different code bases could both fit it.
 - No part is named after a stage, module or step of an existing implementation.
 
-**Level 2: concepts.** Break each part into its concepts, in the system design's concepts
-table:
+**Level 2: concepts.** Break each part into its concepts, in its node's concepts table:
 
-| Concept | Part | Owns | Never knows | Rules | Code |
-|---|---|---|---|---|---|
+| Concept | Owns | Never knows | Rules |
+|---|---|---|---|
 
 - **Owns** is one responsibility. A responsibility that needs "and" is two concepts.
 - **Never knows** is the boundary. It names the neighbouring concept or part whose details
@@ -151,7 +156,6 @@ table:
 - A part with more than 7 concepts is two parts. Go back to level 1.
 - **Rules** names the manual rules the concept builds. Every rule of the manuals is built by
   some concept, and a concept that builds none is cut.
-- **Code** stays empty until section 5.
 - Stop breaking down when a concept holds one responsibility. Go to a level 3 only inside a
   concept that still needs "and".
 
@@ -218,8 +222,9 @@ concept inside it. Give one verdict per item:
 - **Reshape**: where it lives, and the mismatch.
 - **New**: where it will live, following the repo's placement rules.
 
-Write each verdict's place into the concept's **Code** cell: the files it lives in and its
-public classes. That cell is what the hook holds new code to.
+Map each code folder to its node in the `[design-guard]` table of `.agent-checks.toml`. Run
+`design_tree.py words` on the node, and list each existing file and public type the
+vocabulary lacks. Each one is code to rename, waste, or a domain word to add as a term.
 
 Then list what the existing system has that the design lacks. Each item is either waste or a
 concept the design missed. Say which, and fix the design if it is the second.
@@ -336,6 +341,7 @@ mapping leaves the design and the code disagreeing on paper before a line is wri
 - A change adds a concept or a part, and the note never says why an existing one cannot
   carry it.
 - A concept cites no manual rule, or a manual rule is built by no concept.
+- A term was added so a code name would pass, and no person would recognise it.
 - The change note describes the change and the system design did not move.
 
 - Level 1 has more than 7 parts, or a part carries the name of an existing stage or module.
