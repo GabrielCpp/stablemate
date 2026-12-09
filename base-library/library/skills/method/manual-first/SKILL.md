@@ -55,7 +55,8 @@ The manual reads top down in this order, so the reader meets flows before rules:
 - **Each use case.** Its own `## U1.` section: the start in one line, then its flow. Step 3
   writes them.
 - **Rules.** Last, as the reference the flows cite. Numbered R1, R2 and on, one line each:
-  "When <a situation the person can see>, <what they observe>." Name the numbers.
+  "When <a situation the person can see>, <what they observe>." Name the numbers. Each line
+  starts with its anchor, `- <a id="r2"></a>**R2.**`, so a design page and a flow can link it.
 
 Move a rule count, a diff, a pricing or a travel log into the change note, never the manual.
 

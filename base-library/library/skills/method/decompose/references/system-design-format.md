@@ -65,7 +65,7 @@ stateDiagram-v2
 ## Relations
 
 - walks a [Workflow](workflow.md).
-- changes a **worktree**, never the operator's own checkout.
+- changes the repository it is launched on, or a **worktree** cut for it.
 
 ## Never knows
 
@@ -77,7 +77,7 @@ What its workflow is for.
 
 ## Rules
 
-- R2
+- [R2](../../manuals/workhorse.md#r2)
 ```
 
 - **Header**: `status:` and `manuals:`, one per line, and no other key.
@@ -110,8 +110,9 @@ What its workflow is for.
   the first word of a code span and a capitalised word inside a sentence to it. A value with
   a digit, such as `ACME-12` or `coder-47effc862641`, is an example and passes. A plain
   lowercase word escapes the parser, and the writer holds it to the same rule.
-- **Rules**: `- R2` when one manual is in scope, `- coder-steps R2` otherwise. The page's
-  manuals and its system's are in scope. Every rule of a named manual is built by a page.
+- **Rules**: one link per rule the page builds, such as
+  `- [R2](../../manuals/workhorse.md#r2)`, into a manual the page or its system names. The
+  manual puts the anchor `<a id="r2"></a>` before `**R2.**`, so the link opens the rule. Every rule of a named manual is built by a page.
 - **Any other `##` section** is prose, such as `Lifecycle`, `Fails`, `Relations` and
   `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
   a page of the tree.
