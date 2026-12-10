@@ -64,6 +64,32 @@ farrier init                # write a starter agents.yml (--force to replace one
 `init` reads nothing — no library, no config — so it works on a fresh machine before
 `farrier config set-library`. It refuses to overwrite an existing `agents.yml`.
 
+To start a whole project in a folder that may be empty, give `init` a service:
+
+```bash
+farrier init --repo ./acme --service api --service-root api \
+  --packs go-service --scaffolds shared-docs:docs,go-service:api \
+  --init-cmd "go mod init example.com/api" --marker go.mod \
+  --assistants claude,codex --gates "lint=golangci-lint run,test=go test ./..."
+```
+
+It runs these steps in order and stops at the first that fails:
+
+1. `git init` with a `README.md` and an initial commit, unless the folder already has a commit.
+2. Merge the service into `agents.yml`, or start the file. The merge only adds: a pack,
+   scaffold, key or comment already there stays as written.
+3. Run `--init-cmd` in the service folder, unless `--marker` already exists there, then
+   check that the marker exists.
+4. Run `farrier install` when `--packs` names any, then `farrier scaffold` for each scaffold.
+5. Create the epics root, `epics/` in the artifacts folder.
+6. Verify what the coder workflow assumes, print each warning and error, and exit non-zero on an error.
+
+`--service-root` is the service folder inside the repo (default: the repo root).
+`--packs` and `--scaffolds` are comma-separated, and a scaffold entry `id:dir` renders into `dir`.
+`--assistants` picks the assistants a new `agents.yml` enables (default `claude`).
+`--gates` writes `<gate>=<command>` pairs under the service. Run it again for the next service.
+The options after `--service` need it, and `--force` does not combine with it.
+
 Then, from a repository that has one:
 
 ```bash

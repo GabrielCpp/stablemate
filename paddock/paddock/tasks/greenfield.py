@@ -58,7 +58,7 @@ INTERRUPTED_RC = 130
 
 @dataclass(frozen=True, slots=True)
 class Surface:
-    """One service genesis scaffolds: a stack, a root inside the repo, an init command.
+    """One service `farrier init` starts: a stack, a root inside the repo, an init command.
 
     `repo` names the member of a folder of repos the service is built in. It stays empty for one repo.
     """
@@ -101,10 +101,10 @@ class Fixture:
         return Path(self.milestone).name
 
     def params(self, repo: Path, surface: Surface) -> dict[str, str]:
-        """The flow params for one `workhorse-coder run genesis` invocation."""
+        """The options of one `farrier init` invocation."""
         joined = lambda *xs: ",".join(x for x in xs if x)  # noqa: E731
         return {
-            "target": str(repo),
+            "repo": str(repo),
             "service": surface.service,
             "service_root": surface.service_root,
             "packs": joined(self.packs, surface.packs),
@@ -256,15 +256,16 @@ def launch_phase(
     entry = latest_phase(run, phase)
     if entry is not None and entry["rc"] == 0:
         return None
-    prefix = uv_run(stablemate_checkout(run), "workhorse-workflows")
-    resume_argv = _resume_argv(run, entry)
+    plain = argv[0] == "farrier"
+    prefix = uv_run(stablemate_checkout(run), argv[0] if plain else "workhorse-workflows")
+    resume_argv = None if plain else _resume_argv(run, entry)
     if resume_argv is not None:
         command = [*prefix, Path(resume_argv[0]).name, *resume_argv[1:]]
     else:
         workflow = Path(argv[0]).name.removeprefix("workhorse-")
         run_id = phase_run_id(run, phase)
-        command = [*prefix, *argv, "--run-id", run_id]
-        _begin_phase(run, phase, f"{workflow}-{run_id}")
+        command = [*prefix, *argv] if plain else [*prefix, *argv, "--run-id", run_id]
+        _begin_phase(run, phase, "" if plain else f"{workflow}-{run_id}")
     started = time.monotonic()
     rc: int | None = None
     try:
@@ -277,22 +278,19 @@ def launch_phase(
     return result
 
 
-def run_genesis(run: Run, fixture: Fixture) -> None:
-    """Scaffold every surface, then seed the milestone into the tree genesis just made."""
+def run_init(run: Run, fixture: Fixture) -> None:
+    """Start every surface with `farrier init`, then seed the milestone into the tree it just made."""
     for surface in fixture.surfaces:
-        phase = f"genesis-{surface.service}"
+        phase = f"init-{surface.service}"
         result = launch_phase(
             run, phase,
-            ["workhorse-coder", "run", "genesis",
-             "--runs-dir", str(runs_dir(run)),
-             "--config", str(effective(run)),
-             *fixture.flags(surface_root(run, surface), surface)],
+            ["farrier", "init", *fixture.flags(surface_root(run, surface), surface)],
             cwd=surface_root(run, surface),
-            env=phase_env(run, fixture, "genesis"),
+            env=phase_env(run, fixture, "init"),
         )
         if result is not None and result.returncode != 0:
             raise TrialError(
-                f"genesis failed for surface {surface.service!r} (exit {result.returncode}) "
+                f"farrier init failed for surface {surface.service!r} (exit {result.returncode}) "
                 f"— see {result.log}"
             )
     latest = latest_phase(run, SEED_PHASE)
@@ -309,7 +307,7 @@ def seed_milestone(run: Run, fixture: Fixture) -> None:
     """Copy the approved milestone into the produced repo, and open an empty book per surface.
 
     The milestone's journeys name the books under `services/`, the author's ready gate
-    requires each named book to exist, and genesis makes none, so the round opens an empty
+    requires each named book to exist, and `farrier init` makes none, so the round opens an empty
     book per surface for the author to fill.
     """
     source = run.benchmark.root / fixture.milestone
@@ -317,7 +315,7 @@ def seed_milestone(run: Run, fixture: Fixture) -> None:
         raise TrialError(f"no milestone at {source} — is the benchmark folder the one that holds the milestone?")
     home = home_of(run)
     if not (home / "docs").is_dir():
-        raise TrialError(f"no {home / 'docs'} — genesis did not scaffold the docs tree")
+        raise TrialError(f"no {home / 'docs'} — farrier init did not scaffold the docs tree")
     shutil.copytree(source, milestone_folder(run, fixture), dirs_exist_ok=True)
     for surface in fixture.surfaces:
         book = home / BOOKS_DIR / surface.repo / surface.service if tree.stage_members(run) else home / BOOKS_DIR / surface.service
@@ -358,7 +356,7 @@ def git(repo: Path, *argv: str) -> None:
 
 
 def commit_baseline(run: Run) -> None:
-    """Commit everything genesis scaffolded, in every repo, before the first story runs."""
+    """Commit everything `farrier init` scaffolded, in every repo, before the first story runs."""
     for repo in repos_of(run):
         for argv in (["add", "-A"],
                      ["commit", "-m", "chore: scaffold the project", "--no-verify"]):
@@ -402,7 +400,7 @@ def run_author(run: Run, fixture: Fixture) -> None:
     """Split the approved milestone into epics and stories."""
     milestone = produced_milestone(run, fixture)
     if not milestone.is_file():
-        raise TrialError(f"no milestone at {milestone} — genesis first")
+        raise TrialError(f"no milestone at {milestone} — farrier init first")
     stop, thread = og.gates_watched(run, "author")
     thread.start()
     try:
@@ -449,9 +447,9 @@ def run_gates(run: Run, fixture: Fixture) -> None:
 
 
 def run_round(run: Run, fixture: Fixture) -> None:
-    """The whole build, as one step: genesis, milestone, author, coder, gates."""
+    """The whole build, as one step: init, milestone, author, coder, gates."""
     with no_leaks(stablemate_checkout(run), pinned=pin_held(run.pinned)):
-        run_genesis(run, fixture)
+        run_init(run, fixture)
         run_author(run, fixture)
         run_coder(run, fixture)
         run_gates(run, fixture)

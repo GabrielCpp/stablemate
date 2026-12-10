@@ -39,10 +39,7 @@ from farrier._vendor.stablemate_core.config import (
 from farrier._vendor.stablemate_core.schema import Manifest, toml_value
 from farrier._vendor.stablemate_core.profiles import UnknownProfileError, select_profile
 from farrier.eject import run_eject
-from farrier.frontmatter import (
-    banner_sources,
-    frontmatter_metadata,
-)
+from farrier.frontmatter import banner_sources, frontmatter_metadata
 from farrier.local_instructions import LOCAL_INSTRUCTION_FILES, local_instructions
 from farrier.hook_managers import (
     configured_manager,
@@ -50,6 +47,7 @@ from farrier.hook_managers import (
     install_runner,
 )
 from farrier.skill_hooks import STAGES, SkillHook
+from farrier.project import add_project_args, refuse_stray_flags, run_project
 from farrier.init import (
     USER_LIBRARY_PACKS,
     USER_LIBRARY_PROPOSAL,
@@ -161,6 +159,9 @@ def _add_install_args(parser: argparse.ArgumentParser) -> None:
 
 def _run_init(args: argparse.Namespace) -> int:
     """`farrier init` — write the starter ``agents.yml`` every other command reads."""
+    if args.service:
+        return run_project(args, main)
+    refuse_stray_flags(args)
     repo = args.repo.resolve()
     if not repo.is_dir():
         raise SystemExit(f"error: {repo} is not a directory")
@@ -647,6 +648,7 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Overwrite an existing agents.yml instead of refusing",
     )
+    add_project_args(init_p)
 
     install_p = sub.add_parser(
         "install", help="Render/install the selected packs into a repository (default)"

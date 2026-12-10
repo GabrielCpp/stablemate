@@ -54,6 +54,13 @@ wrong value and leaves the file unchanged, so prefer it to editing the file.
 
 ## Repository Setup
 
+An empty folder becomes a whole project in one call: `farrier init --repo <dir>
+--service <name> [--service-root <dir>] [--packs a,b] [--scaffolds id:dir,id]
+[--init-cmd "<cmd>" --marker <file>] [--assistants claude,codex] [--gates
+lint=<cmd>,test=<cmd>]`. It runs git, `agents.yml`, the service's own init command,
+install, the scaffolds and the epics root, then verifies the result. Run it again
+for each further service. Without `--service`, `init` writes the starter file below.
+
 `farrier init` writes a starter `agents.yml` at the repository root, with the
 common keys as commented examples; it needs no library configured and refuses to
 overwrite an existing config (`--force` replaces one). The live keys it leaves you

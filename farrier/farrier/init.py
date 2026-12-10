@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from string import Template
 
-from farrier._vendor.stablemate_core.harness import home_harnesses
+from farrier._vendor.stablemate_core.harness import home_harnesses, repo_harnesses
 from farrier.naming import repo_prefix
 
 _TEMPLATE = Template("""\
@@ -28,11 +29,7 @@ _TEMPLATE = Template("""\
 #   antigravity -> .agents/skills/<name>/SKILL.md, shared with codex (farrier only)
 #   pi      -> .agents/skills/<name>/SKILL.md, .pi/prompts/<name>.md (farrier only)
 agents:
-  claude: true
-  # codex: true
-  # copilot: true
-  # antigravity: true
-  # pi: true
+$agents
 
 # Named bundles from the library's packs/ directory, without the .yml suffix. A pack
 # selects skills, prompts, roots and scaffold ids, and may include other packs; all
@@ -82,6 +79,10 @@ USER_LIBRARY_PROPOSAL = (
 )
 
 
-def default_config(repo: Path) -> str:
-    """Render the starter ``agents.yml`` for the repository rooted at *repo*."""
-    return _TEMPLATE.substitute(name=repo_prefix(repo))
+def default_config(repo: Path, assistants: Sequence[str] = ("claude",)) -> str:
+    """Render the starter ``agents.yml`` for the repository rooted at *repo*, with *assistants* enabled."""
+    agents = "\n".join(
+        f"  {spec.name}: true" if spec.name in assistants else f"  # {spec.name}: true"
+        for spec in repo_harnesses()
+    )
+    return _TEMPLATE.substitute(name=repo_prefix(repo), agents=agents)

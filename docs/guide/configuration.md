@@ -15,6 +15,8 @@ Every stablemate tool reads the same `config.toml`. Set `$STABLEMATE_CONFIG` to 
 
 Run `farrier init` in a repository to write a starter `agents.yml`. It reads nothing, so it works on a fresh machine.
 
+Run `farrier init --service <name>` in an empty folder to start a whole project: git, `agents.yml`, the service's init command, install, scaffolds and the epics root. `farrier init --help` lists its options.
+
 Run `farrier config set-library <path>` to write the first `library_dir` into `config.toml`. The file does not need to exist before that.
 
 ## Find every option

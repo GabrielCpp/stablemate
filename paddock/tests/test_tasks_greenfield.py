@@ -21,15 +21,15 @@ FIXTURE = greenfield.Fixture(
     milestone="milestones/m1",
     decision_records="records",
     surfaces=(greenfield.Surface(service="api", service_root="api"),),
-    budget_s={"genesis": 60.0},
+    budget_s={"init": 60.0},
 )
 
 
 def test_a_budget_input_overrides_the_fixtures_phase_budget(tmp_path: Path) -> None:
-    assert greenfield.budget_of(fake_run(tmp_path), FIXTURE, "genesis") == 60.0
+    assert greenfield.budget_of(fake_run(tmp_path), FIXTURE, "init") == 60.0
     assert greenfield.budget_of(fake_run(tmp_path), FIXTURE, "author") == 0.0
-    run = fake_run(tmp_path, inputs={"budget_genesis": 5.0})
-    assert greenfield.budget_of(run, FIXTURE, "genesis") == 5.0
+    run = fake_run(tmp_path, inputs={"budget_init": 5.0})
+    assert greenfield.budget_of(run, FIXTURE, "init") == 5.0
 
 
 def test_the_milestone_is_copied_from_beside_the_tasks_module(tmp_path: Path) -> None:
@@ -148,7 +148,7 @@ def test_a_folder_seeds_each_surfaces_book_in_its_member_folder_of_the_docs_home
     assert not (books / "web").exists()
 
 
-def test_genesis_scaffolds_each_surface_in_its_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_init_starts_each_surface_in_its_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run = folder_run(tmp_path)
     _seed_milestone_source(run)
     (run.benchmark.root / "records").mkdir()
@@ -162,11 +162,13 @@ def test_genesis_scaffolds_each_surface_in_its_member(tmp_path: Path, monkeypatc
     monkeypatch.setattr(run, "cli", cli, raising=False)
     monkeypatch.setattr(greenfield, "stablemate_checkout", lambda _run: tmp_path)
 
-    greenfield.run_genesis(run, FOLDER_FIXTURE)
+    greenfield.run_init(run, FOLDER_FIXTURE)
 
     assert [cwd for _, cwd in calls] == [run.stage / PRODUCTS[0], run.stage / PRODUCTS[1]]
     for argv, cwd in calls:
-        assert argv[argv.index("--target") + 1] == str(cwd)
+        assert argv[argv.index("init") - 1 : argv.index("init") + 1] == ["farrier", "init"]
+        assert argv[argv.index("--repo") + 1] == str(cwd)
+        assert "workhorse-coder" not in argv
     home = run.stage / DOCS
     kept = list(home.glob(f"products/*/milestones/m1/{greenfield.MILESTONE_FILE}"))
     assert len(kept) == 1, kept
@@ -214,7 +216,7 @@ def test_the_baseline_is_committed_in_every_member(tmp_path: Path) -> None:
 def test_the_rounds_own_ledger_never_dirties_the_repo_it_builds(tmp_path: Path) -> None:
     run = fake_run(tmp_path)
     init_repo(run.stage, {"main.go": "package main\n"})
-    run.write_json(greenfield.runs_dir(run) / "genesis" / "run.json", {"rc": 0})
+    run.write_json(greenfield.runs_dir(run) / "init" / "run.json", {"rc": 0})
 
     greenfield.ignore_agent_runtime(run)
     greenfield.commit_baseline(run)
@@ -320,9 +322,9 @@ def test_the_seed_is_recorded_and_never_rerun(tmp_path: Path, monkeypatch: pytes
     (run.benchmark.root / "records" / "0001.md").write_text("# one\n", encoding="utf-8")
     calls = _recording_cli(run, monkeypatch, tmp_path)
 
-    greenfield.run_genesis(run, FOLDER_FIXTURE)
+    greenfield.run_init(run, FOLDER_FIXTURE)
 
-    assert [e["phase"] for e in greenfield.phases_of(run)] == ["genesis-api", "genesis-web", "seed"]
+    assert [e["phase"] for e in greenfield.phases_of(run)] == ["init-api", "init-web", "seed"]
     assert len(calls) == 2
 
     def seeded_again(*_: object) -> None:
@@ -331,15 +333,30 @@ def test_the_seed_is_recorded_and_never_rerun(tmp_path: Path, monkeypatch: pytes
     for name in ("seed_milestone", "seed_decision_records", "ignore_agent_runtime", "commit_baseline"):
         monkeypatch.setattr(greenfield, name, seeded_again)
 
-    greenfield.run_genesis(run, FOLDER_FIXTURE)
+    greenfield.run_init(run, FOLDER_FIXTURE)
 
     assert len(calls) == 2
-    assert [e["phase"] for e in greenfield.phases_of(run)] == ["genesis-api", "genesis-web", "seed"]
+    assert [e["phase"] for e in greenfield.phases_of(run)] == ["init-api", "init-web", "seed"]
 
 
 def test_an_unfinished_phase_shows_in_the_report() -> None:
     lines = greenfield.phase_lines([{"phase": "coder", "run_dir": "coder-coder", "rc": None, "wall_s": 60.0}])
     assert any("unfinished" in line for line in lines)
+
+
+def test_farrier_init_accepts_every_option_the_round_passes(tmp_path: Path) -> None:
+    cli = pytest.importorskip("farrier.cli")
+    surface = greenfield.Surface(
+        service="api", service_root="api", packs="go", scaffolds="go:api", init_cmd="go mod init x", marker="go.mod"
+    )
+    fixture = greenfield.Fixture(milestone="m", surfaces=(surface,), packs="general", docs_scaffold="docs")
+
+    args = cli._build_parser().parse_args(["init", *fixture.flags(tmp_path, surface)])
+
+    assert args.repo == tmp_path
+    assert (args.service, args.service_root, args.marker) == ("api", "api", "go.mod")
+    assert (args.packs, args.scaffolds) == ("general,go", "docs,go:api")
+    assert (args.init_cmd, args.assistants) == ("go mod init x", "claude,codex")
 
 
 @pytest.mark.parametrize("make_run", [fake_run, folder_run])
