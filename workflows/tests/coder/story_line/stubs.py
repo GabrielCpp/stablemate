@@ -146,12 +146,14 @@ class _Sub:
         self.reports: list[ReviewOutcome] = []
         self.run_dir = Path()
         self.reviewed: list[Work] = []
+        self.replans: list[str] = []
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> _Sub:
         for name, reply in (
             ("Dev", self._dev),
             ("Review", self._review),
             ("Spec", self._spec),
+            ("Replan", self._replan),
             ("Qa", self._qa),
             ("FixCi", self._fix_ci),
             ("Resolve", lambda _child: self.resolve_text),
@@ -190,6 +192,9 @@ class _Sub:
     def _tree(self, child: _StubFlow) -> Path:
         """Where the lane works: the story worktree it was handed, else the checkout."""
         return Path(child.repo_dir) if child.repo_dir else self.repo
+
+    def _replan(self, child: _StubFlow) -> None:
+        self.replans.append(child.work.note)
 
     def _review(self, child: _StubFlow) -> ReviewOutcome:
         self.reviewed.append(child.work)
@@ -259,7 +264,6 @@ class _Agent:
     def __init__(self, *, services: list[dict[str, Any]] | None = None) -> None:
         self.services = services if services is not None else []
         self.calls: list[str] = []
-        self.replans: list[str] = []
 
     def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
         stem = Path(node.prompt).stem
@@ -284,9 +288,6 @@ class _Agent:
     def _qa_fix_item(self, data: dict[str, Any]) -> dict[str, Any]:
         return {"status": "passed", "notes": ""}
 
-    def _replan_epic(self, data: dict[str, Any]) -> dict[str, Any]:
-        self.replans.append(data["operator_context"])
-        return {"status": "done", "notes": "re-grounded the epic"}
 
 
 

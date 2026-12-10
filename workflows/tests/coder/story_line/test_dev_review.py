@@ -176,8 +176,9 @@ def test_spec_replan_sends_the_story_to_replan(
     result = drive_flow(Coder(), env(), agent)
 
     assert result.status == "skipped", result
-    assert agent.calls == ["replan-epic"], agent.calls
-    assert agent.replans == [BLOCK_REASON], agent.replans
+    assert agent.calls == [], agent.calls
+    assert sub.replans == [BLOCK_REASON], sub.replans
+    assert sub.calls.count("Replan") == 1, sub.calls
     specified = [story_of(c.work.item) for c in sub.calls_to("Spec")]
     assert specified.count("STORY-1") == 2, specified
     assert sub.calls.count("Qa") == 2, sub.calls

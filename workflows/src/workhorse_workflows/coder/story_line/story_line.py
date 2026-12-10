@@ -7,10 +7,11 @@ from typing import ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
-from workhorse_workflows.coder.shared import causes, paths, roles
+from workhorse_workflows.coder.shared import causes, paths
 from workhorse_workflows.coder.shared import work as listing
 from workhorse_workflows.coder.fix_ci import FixCi
 from workhorse_workflows.coder.settle import Settle
+from workhorse_workflows.coder.replan import Replan
 from workhorse_workflows.coder.spec import Spec
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.review import Review
@@ -38,7 +39,7 @@ from workhorse_workflows.coder.shared.story_commit import check_repos_clean, com
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.qa import QaFlowResult
 from workhorse_workflows.coder.shared.schemas.settle import SettleReport
-from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, ReplanResult, StoryCheckout
+from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, StoryCheckout
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths, WorkspaceDirs
 
 
@@ -301,24 +302,9 @@ class Coder(Workflow):
         return None
 
     def replan(self, work: Work) -> Continue:
-        """Rewrite the epic from what the operator said, and re-file its open stories."""
+        """Hand the epic to the replan subflow, then re-file its open stories."""
         epic = self._epic_of(work.item)
-        self.logger.info("replanning epic %s", epic, extra={"activity": True})
-        turn = roles.turn(self, "replan-epic", returns=ReplanResult)
-        result = self.agent(
-            turn.prompt,
-            returns=turn.returns,
-            power="high",
-            add_dirs=self._dirs(),
-            args=turn.args | {
-                "epic": epic,
-                "story_slug": self._story.story_slug,
-                "story_id": self._story.story_id,
-                "story_path": self._story.story_path,
-                "spec_dir": self._story.spec_dir,
-                "operator_context": work.note,
-            },
-        )
+        self.handoff(Replan, work=work)
         if self._mode == "story":
             launch = self.call(resolve_launch, self.epic, self.story, mode="story")
         else:
@@ -327,7 +313,7 @@ class Coder(Workflow):
             self._worklist, epic, [entry.model_dump() for entry in launch.entries]
         )
         self.logger.info("re-filed %d stories of %s after the replan", len(filed), epic)
-        return Continue(result, self.pick)
+        return Continue(None, self.pick)
 
     def close(self, work: Work) -> Continue:
         """Close a proven item: own its findings, commit what the proof left uncommitted, stamp a story passed, fold its commits and mark it done."""
@@ -470,10 +456,6 @@ class Coder(Workflow):
             return tuple(self.output(snapshot_worktree_state).entries)
         except NodeNotRunError:
             return ()
-
-    def _dirs(self) -> list[str]:
-        """The directories every agent turn in this graph may read."""
-        return list(self.ctx.dirs)
 
     @property
     def _story(self) -> StoryPaths:

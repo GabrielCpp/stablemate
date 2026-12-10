@@ -214,7 +214,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "workflows/src/workhorse_workflows/author/epic_edit/nodes/edit.py" = 576
 "workflows/src/workhorse_workflows/coder/book_qa/flow.py" = 515
 "workflows/src/workhorse_workflows/coder/book_qa/nodes.py" = 999
-"workflows/src/workhorse_workflows/coder/story_line/story_line.py" = 481
+"workflows/src/workhorse_workflows/coder/story_line/story_line.py" = 463
 "workflows/src/workhorse_workflows/coder/shared/plan.py" = 443
 "workflows/src/workhorse_workflows/coder/shared/story_commit.py" = 421
 "workflows/src/workhorse_workflows/kit/git.py" = 407
