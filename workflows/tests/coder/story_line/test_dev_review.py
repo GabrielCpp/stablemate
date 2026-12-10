@@ -15,7 +15,6 @@ from workhorse.records import parse_checkpoint
 
 from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.coder.shared import work
-from workhorse_workflows.coder.shared.schemas.docs import DocsResult, DocsStatus
 from workhorse_workflows.coder.shared.schemas.qa import (
     QaFinding,
     QaFlowResult,
@@ -24,7 +23,7 @@ from workhorse_workflows.coder.shared.schemas.qa import (
 )
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse.worklist import WorkItem
-from workhorse_workflows.coder.work_item import DEFECT, Outcome
+from workhorse_workflows.coder.work_item import DEFECT, Outcome, story_of
 from workhorse_workflows.coder.story_line import Coder
 from coder.story_line.stubs import BLOCK_REASON, EPIC, _Agent, _StubFlow, _Sub, _booked_epic, _subjects
 
@@ -133,16 +132,14 @@ def test_the_story_is_specified_before_dev_and_a_refix_does_not_specify_again(
     git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The spec pass runs once, before the first dev turn, and hands its book paths to dev."""
+    """The spec pass runs once, before the first dev turn."""
     repo = _booked_epic(epic, write, git)
-    sub = _Sub(
-        repo, spec_page="services/app/journeys/x.py", book_statuses=["refix", "passed"]
-    ).install(monkeypatch)
+    sub = _Sub(repo, book_statuses=["refix", "passed"]).install(monkeypatch)
 
     drive_flow(Coder(), env(), _Agent())
 
-    assert sub.calls == ["Docs", "Dev", "Review", "Dev", "Review"], sub.calls
-    assert len(sub.calls_to("Docs")) == 1, sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Dev", "Review"], sub.calls
+    assert len(sub.calls_to("Spec")) == 1, sub.calls
 
 
 def test_an_item_with_no_open_finding_commits_without_a_second_dev_turn(
@@ -159,24 +156,21 @@ def test_an_item_with_no_open_finding_commits_without_a_second_dev_turn(
     assert len(sub.calls_to("Dev")) == 1, sub.calls
 
 
-@pytest.mark.parametrize("status", ["blocked", "failed"])
-def test_a_docs_lane_that_does_not_document_the_story_replans_its_epic(
-    status: DocsStatus,
+def test_spec_replan_sends_the_story_to_replan(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The docs lane parks on its own, so what reaches main is a block scoped to the epic."""
     repo = epic(count=2)
 
-    class _BlockingFirst(_Sub):
-        def _docs(self, child: _StubFlow) -> DocsResult:
-            if child.story == "STORY-1" and self.calls.count("Docs") == 1:
-                return DocsResult(status=status, notes=BLOCK_REASON)
-            return DocsResult(status="passed", notes="")
+    class _ReplanFirst(_Sub):
+        def _spec(self, child: _StubFlow) -> Outcome:
+            if story_of(child.work.item) == "STORY-1" and self.calls.count("Spec") == 1:
+                return Outcome(status="replan", notes=BLOCK_REASON)
+            return Outcome(status="passed")
 
-    sub = _BlockingFirst(repo).install(monkeypatch)
+    sub = _ReplanFirst(repo).install(monkeypatch)
     agent = _Agent()
 
     result = drive_flow(Coder(), env(), agent)
@@ -184,8 +178,8 @@ def test_a_docs_lane_that_does_not_document_the_story_replans_its_epic(
     assert result.status == "skipped", result
     assert agent.calls == ["replan-epic"], agent.calls
     assert agent.replans == [BLOCK_REASON], agent.replans
-    documented = [c.story for c in sub.calls_to("Docs")]
-    assert documented.count("STORY-1") == 2, documented
+    specified = [story_of(c.work.item) for c in sub.calls_to("Spec")]
+    assert specified.count("STORY-1") == 2, specified
     assert sub.calls.count("Qa") == 2, sub.calls
     assert "feat(acme): story STORY-1" in _subjects(repo), _subjects(repo)
 
@@ -251,8 +245,8 @@ def test_a_follow_up_on_the_worklist_is_picked_before_the_next_story_and_skips_s
     built = [c.work.item.id for c in sub.calls_to("Dev")]
     assert [w.split("/")[0] for w in built] == ["STORY-1", "STORY-1", "STORY-2"], built
     assert "follow-up" in built[1], built
-    assert [c.story for c in sub.calls_to("Docs")] == ["STORY-1", "STORY-2"], sub.calls
-    assert sub.calls[:5] == ["Docs", "Dev", "Review", "Qa", "Dev"], sub.calls
+    assert [story_of(c.work.item) for c in sub.calls_to("Spec")] == ["STORY-1", "STORY-2"], sub.calls
+    assert sub.calls[:5] == ["Spec", "Dev", "Review", "Qa", "Dev"], sub.calls
 
 
 def test_dev_churn_asks_resolve_and_reenters_dev_with_answer(
@@ -289,7 +283,7 @@ def test_a_story_none_of_whose_services_has_a_book_goes_to_scenario_qa(
 
     drive_flow(Coder(), env(), _Agent())
 
-    assert sub.calls == ["Docs", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
     assert sub.book_calls == [], sub.book_calls
 
 
@@ -336,7 +330,7 @@ def test_review_defect_sends_back_to_dev(
 
     drive_flow(Coder(), run_env, _Agent())
 
-    assert sub.calls == ["Docs", "Dev", "Review", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Dev", "Review", "Qa"], sub.calls
     second = sub.calls_to("Dev")[1]
     assert any("relative url accepted" in line for line in second.work.problems), second.work
     assert work.worklist(run_env.writer.run_dir).items(DEFECT)[0].status == "active"
@@ -358,7 +352,7 @@ def test_review_closed_prunes_defect(
 
     drive_flow(Coder(), run_env, _Agent())
 
-    assert sub.calls == ["Docs", "Dev", "Review", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Dev", "Review", "Qa"], sub.calls
     assert work.worklist(run_env.writer.run_dir).items(DEFECT) == []
 
 
@@ -374,7 +368,7 @@ def test_unread_asks_resolve_then_rereads(
 
     drive_flow(Coder(), env(), _Agent())
 
-    assert sub.calls == ["Docs", "Dev", "Review", "Resolve", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Resolve", "Review", "Qa"], sub.calls
     assert sub.calls_to("Resolve")[0].ask.note == "no reader"
 
 

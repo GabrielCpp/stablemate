@@ -12,7 +12,6 @@ from workhorse.pyflow import WorkflowFailed
 from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows.kit.qa import runner as qa_runner
-from workhorse_workflows.coder.story_line.spec import record_spec_book_paths
 from workhorse_workflows.coder.shared.branches import open_story
 from workhorse_workflows.coder.shared import work
 from workhorse_workflows.coder.shared.queue import begin_run, resolve_launch
@@ -42,7 +41,7 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Docs", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
     assert _output(run_env, check_repos_clean)["clean"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
@@ -108,7 +107,7 @@ def test_a_story_a_book_judges_never_enters_scenario_qa(
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Docs", "Dev", "Review"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review"], sub.calls
     assert sub.book_calls == ["BookQa"], sub.book_calls
     assert _output(run_env, stamp_story_passed)["stamped"] is True
 
@@ -165,27 +164,6 @@ def test_a_launch_over_every_epic_refuses_a_milestone_list_it_cannot_run(
         resolve_launch(logging.getLogger("test"), repo_dir=str(repo))
 
 
-def test_the_spec_passs_book_file_is_committed_before_dev_starts(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The workflow commits the spec pass's book delta, so dev's clean-repo check never counts the spec as dev's leftovers."""
-    repo = _booked_epic(epic, write, git)
-    sub = _Sub(repo, spec_page="services/app/journeys/x.py").install(monkeypatch)
-    run_env = env()
-
-    drive_flow(Coder(mode="story", story="STORY-1"), run_env, _Agent())
-
-    assert sub.dirty_at_dev == [], sub.dirty_at_dev
-    assert "docs(acme): specify STORY-1 in the book" in _subjects(repo), _subjects(repo)
-    assert _output(run_env, record_spec_book_paths)["book_paths"] == ["services/app/journeys/x.py"]
-    assert _dirty(repo) == "", _dirty(repo)
-
-
 def test_a_story_naming_no_service_reaches_dev_and_scenario_qa_with_no_spec_commit(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
@@ -193,16 +171,15 @@ def test_a_story_naming_no_service_reaches_dev_and_scenario_qa_with_no_spec_comm
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo = epic()
-    sub = _Sub(repo, docs_status="not_applicable").install(monkeypatch)
+    sub = _Sub(repo).install(monkeypatch)
     run_env = env()
 
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Docs", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
     assert sub.book_calls == [], sub.book_calls
     assert not any("in the book" in subject for subject in _subjects(repo)), _subjects(repo)
-    assert not (run_env.writer.run_dir / record_spec_book_paths.__name__).exists()
 
 
 def test_the_dev_owner_is_handed_its_work_item_and_the_branch_it_lands_on(

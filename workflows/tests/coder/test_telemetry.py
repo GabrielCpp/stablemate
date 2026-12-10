@@ -6,7 +6,6 @@ from typing import ClassVar
 from workhorse import otel
 from workhorse.pyflow import Continue, Done, Workflow
 from workhorse.pyflow.driver import drive
-from workhorse_workflows.coder.docs.flow import Docs
 from workhorse_workflows.coder.qa.flow import Qa
 from workhorse_workflows.author.epic_edit.flow import EpicEdit
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths
@@ -90,16 +89,9 @@ def test_qa_reports_its_repair_laps_and_its_blocks():
     assert labels == {"work_id": "04-tabs", "qa.laps": "2", "qa.blocks": "1"}
 
 
-def test_docs_reports_its_repair_laps_and_its_blocks():
-    """The owner's budgets are state parameters, so they land on the span as counters."""
-    labels = _sealed(Docs).state_labels({"laps": 2, "blocks": 1, "report": "a note"})
-    assert labels == {"work_id": "04-tabs", "docs.laps": "2", "docs.blocks": "1"}
-
-
 def test_a_state_with_no_loop_yet_reports_only_the_base_labels():
     """`start` runs before any lap, and must not invent counters for it."""
     assert _sealed(Qa).state_labels({}) == {"work_id": "04-tabs"}
-    assert _sealed(Docs).state_labels({}) == {"work_id": "04-tabs"}
 
 
 class _Recording(otel._NullTelemetry):

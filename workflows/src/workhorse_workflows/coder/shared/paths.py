@@ -97,6 +97,14 @@ def story_context_path(story_path: str, repo_dir: str | Path = "") -> Path:
     return launch_repo_root(repo_dir) / "context.md"
 
 
+def record_spec_book_paths(spec_dir: str, book_paths: list[str]) -> None:
+    if not spec_dir:
+        return
+    Path(spec_dir).mkdir(parents=True, exist_ok=True)
+    kept = list(dict.fromkeys(book_paths))
+    (Path(spec_dir) / SPEC_BOOK_PATHS_FILE).write_text(json.dumps(kept, indent=2), encoding="utf-8")
+
+
 def is_gate_context(path: str | Path) -> bool:
     """Is *path* a file an operator gate wrote, rather than work a story produced?"""
     name = Path(path).name
@@ -124,6 +132,7 @@ __all__ = [
     "is_tool_output",
     "launch_repo_root",
     "operator_context_path",
+    "record_spec_book_paths",
     "spec_book_paths",
     "story_context_path",
     "story_md",

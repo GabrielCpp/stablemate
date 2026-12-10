@@ -10,7 +10,7 @@ from workhorse_workflows.coder.shared import roles
 
 CODER = Path(roles.__file__).resolve().parent.parent
 PROMPTS = (
-    "docs/prompts/specify-story.md",
+    "spec/prompts/specify-story.md",
     "book_qa/prompts/qa-book.md",
     "dev/prompts/_dev-inputs.md",
     "dev/prompts/_dev-scope.md",
@@ -57,7 +57,7 @@ def test_no_prompt_of_the_book_only_path_names_the_markdown_book(
 def test_the_spec_prompt_ends_on_the_book_check_and_says_the_claims_are_red_until_the_build(
     tmp_path: Path,
 ) -> None:
-    text = _rendered("docs/prompts/specify-story.md", tmp_path, True)
+    text = _rendered("spec/prompts/specify-story.md", tmp_path, True)
 
     assert "ostler book check services.<name>" in text
     assert "expected to fail against\nthe current app until the build" in text

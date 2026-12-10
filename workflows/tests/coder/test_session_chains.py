@@ -8,11 +8,10 @@ from typing import Any
 
 import pytest
 
-from workhorse.pyflow import NodeNotRunError, WorkflowFailed
+from workhorse.pyflow import NodeNotRunError
 
 from workhorse_workflows.coder.shared.conversation import backbone, opening_phase
-from workhorse_workflows.coder.docs import flow as docs_flow
-from workhorse_workflows.coder.docs.flow import Docs
+from workhorse_workflows.coder.spec import Spec
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.shared import qa_owner
 from workhorse_workflows.coder.qa.flow import Qa
@@ -20,7 +19,6 @@ from workhorse_workflows.coder.qa.nodes import stack_target
 from workhorse_workflows.coder.shared.owner import owner_profile
 from workhorse_workflows.coder.book_qa.nodes import covered_services
 from workhorse_workflows.coder.shared.schemas.book_qa import CoveredServices
-from workhorse_workflows.coder.shared.schemas.docs import DocsResult
 from workhorse_workflows.coder.shared.schemas.qa import QaFlowResult, QaPlanRun, StackTarget, StackTornDown
 
 STORY = "STORY-1"
@@ -83,23 +81,15 @@ def spy(monkeypatch: pytest.MonkeyPatch) -> _Spy:
             run_dir=Path("/tmp/stablemate-test-run"),
         )
 
-    for flow in (Docs, Qa):
+    for flow in (Qa,):
         monkeypatch.setattr(flow, "agent", fake_agent)
         monkeypatch.setattr(flow, "reset_session", fake_reset)
         monkeypatch.setattr(flow, "logger", property(lambda _: logging.getLogger("test")))
         monkeypatch.setattr(flow, "_require_engine", fake_require_engine)
     monkeypatch.setattr(Qa, "_dirs", lambda _: [])
-    monkeypatch.setattr(docs_flow, "workspace_dirs", lambda _: [])
-    monkeypatch.setattr(Docs, "_spec_brief", lambda *a, **k: {})
     monkeypatch.setattr(Qa, "_owner_args", lambda *a, **k: {})
     monkeypatch.setattr(qa_owner, "release_copy", lambda _log, *_a, **_k: StackTornDown(torn_down="skipped"))
     return seen
-
-
-def _docs() -> Docs:
-    flow = Docs(story=STORY)
-    flow._ctx = SimpleNamespace(story_slug=STORY, story_id="", story_path="", spec_dir="", qa_dir="", story_services=[], worktree="")
-    return flow
 
 
 def _qa() -> Qa:
@@ -108,35 +98,6 @@ def _qa() -> Qa:
     return flow
 
 
-
-
-def test_every_docs_turn_continues_the_story_s_own_owner_conversation(spy: _Spy) -> None:
-    """Keyed per story: a repair turn already knows what the last turn wrote, and two stories in one run are editing different parts of the book."""
-    with pytest.raises(_Reached):
-        _docs().work(report="`ostler book check services.api` exited 1", laps=1)
-
-    turn = spy.turns[0]
-    assert turn["session"] == f"docs-spec:{STORY}"
-    assert turn["power"] == "high"
-    assert turn["profile"] == owner_profile("docs")
-    assert spy.resets == []
-
-
-def test_entering_the_docs_flow_starts_a_fresh_owner_conversation(spy: _Spy) -> None:
-    """The owner starts from the book, not from a conversation about a book that has moved."""
-    with pytest.raises(WorkflowFailed):
-        _docs().start()
-
-    assert spy.resets == [f"docs-spec:{STORY}"]
-
-
-def test_ending_the_docs_flow_ends_its_chain(spy: _Spy) -> None:
-    """A chain outliving its flow waits for the next entry to resume it, on a book that has moved."""
-    done = _docs()._ends(DocsResult(status="passed"))
-
-    assert isinstance(done.result, DocsResult) and done.result.status == "passed"
-    assert spy.resets == [f"docs-spec:{STORY}"]
-    assert f"story:{STORY}" not in spy.resets
 
 
 def test_every_lane_names_the_same_conversation_without_being_handed_anything(
@@ -151,7 +112,7 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
         story_slug=STORY, story_id="", story_path=str(story_md), spec_dir=str(spec_dir), qa_dir="",
         story_services=[], worktree="",
     )
-    for flow_cls in (Docs, Qa):
+    for flow_cls in (Qa,):
         monkeypatch.setattr(
             flow_cls,
             "seed_session",
@@ -163,27 +124,19 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
             lambda _self, node, *a, **k: ctx,
         )
 
-    for flow, chain in (
-        (_docs(), backbone),
-        (_qa(), backbone),
-    ):
-        flow.setup()
-        assert chain(flow) == f"story:{STORY}"
+    flow = _qa()
+    flow.setup()
+    assert backbone(flow) == f"story:{STORY}"
 
     assert seeded == []
 
 
 def test_no_lane_takes_a_session_id_as_a_parameter(spy: _Spy) -> None:
     """A `Workflow` field is settable from outside with `--params`, and a lane pointed at a conversation from outside answers out of that conversation's memory rather than from the tree in front of it."""
-    for flow_cls in (Docs, Qa, Dev):
+    for flow_cls in (Spec, Qa, Dev):
         assert "session_id" not in flow_cls.model_fields
 
 
-
-
-def test_the_two_lanes_never_share_a_conversation(spy: _Spy) -> None:
-    """One story is repaired in both lanes, and the two repairs edit different files against different worklists."""
-    assert _docs()._chain != _qa()._session
 
 
 def test_every_qa_turn_continues_the_story_s_own_owner_conversation(spy: _Spy) -> None:

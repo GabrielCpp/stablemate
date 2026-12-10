@@ -9,14 +9,14 @@ from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
 from workhorse_workflows.coder.shared import causes, paths, roles
 from workhorse_workflows.coder.shared import work as listing
-from workhorse_workflows.coder.docs import Docs
 from workhorse_workflows.coder.fix_ci import FixCi
 from workhorse_workflows.coder.settle import Settle
+from workhorse_workflows.coder.spec import Spec
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.review import Review
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse_workflows.coder.book_qa import BookQa
-from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services
+from workhorse_workflows.coder.book_qa.nodes import covered_services
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.qa.nodes import release_copy
@@ -33,20 +33,13 @@ from workhorse_workflows.coder.shared.judge import JUDGE_PROFILE, Judge, Questio
 from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.story_line.ship import open_run_prs
-from workhorse_workflows.coder.story_line.spec import record_spec_book_paths
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
-from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_book_delta, commit_leftovers, stamp_story_passed
+from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_leftovers, stamp_story_passed
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
-from workhorse_workflows.coder.shared.schemas.docs import DocsResult
 from workhorse_workflows.coder.shared.schemas.qa import QaFlowResult
 from workhorse_workflows.coder.shared.schemas.settle import SettleReport
 from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, ReplanResult, StoryCheckout
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths, WorkspaceDirs
-
-
-def _documented(result: DocsResult) -> bool:
-    """Did the book end up true of this story?"""
-    return result.status in ("passed", "not_applicable")
 
 
 class Coder(Workflow):
@@ -206,26 +199,11 @@ class Coder(Workflow):
         return Continue(story, self.dev, work=work)
 
     def specify(self, work: Work) -> Continue:
-        """Write the story's behaviour model and book delta before any code, or replan when the operator scoped its block to the epic."""
-        result = self._specify(work.item)
-        if not _documented(result):
-            return Continue(result, self.replan, work=work.told(result.notes))
-        if result.status == "not_applicable":
-            return Continue(result, self.dev, work=work)
-        story = self._story
-        covered = self.call(covered_services, list(story.story_services)).services
-        book = self.call(changed_book_paths, covered, list(self._preexisting())).paths
-        self.call(record_spec_book_paths, book, spec_dir=story.spec_dir)
-        self.call(
-            commit_book_delta,
-            self._epic_of(work.item),
-            story.story_slug,
-            story.spec_dir,
-            list(self._preexisting()),
-            story_id=story.story_id,
-            book_services=covered,
-        )
-        return Continue(result, self.dev, work=work)
+        """Write the story's behaviour model and book delta before any code, or replan when the story cannot be specified as written."""
+        outcome: Outcome = self.handoff(Spec, work=work)
+        if outcome.status == "replan":
+            return Continue(outcome, self.replan, work=work.told(outcome.notes))
+        return Continue(outcome, self.dev, work=work)
 
     @churn_detector(max=5, key=lambda work: work.item.id)
     def dev(self, work: Work) -> Continue:
@@ -421,18 +399,6 @@ class Coder(Workflow):
         self.logger.info("shipped %s: %s", opened.story_branch, shipped.summary)
         self._release_run_copy()
         return Done(shipped)
-
-    def _specify(self, item: Item) -> DocsResult:
-        """The `Docs` handoff: the spec pass before dev."""
-        return self.handoff(
-            Docs,
-            story=self._story.story_id,
-            epic=self._story_epic(item),
-            target_env=self.target_env,
-            preexisting=self._preexisting(),
-            operator_mode=self.operator_mode,
-            turn_minutes=self.turn_minutes,
-        )
 
     def _judge(self) -> Judge:
         """The one judge this flow asks: the word rule first, then one reading of what it left."""

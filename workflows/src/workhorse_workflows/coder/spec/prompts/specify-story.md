@@ -10,9 +10,6 @@ you leave out is one nobody builds on purpose and nobody checks. This turn ends 
 story's behaviour model written, the book delta derived from it, `ostler book check` exiting 0
 for every service, and the JSON result below.
 
-Your session is resumable. A later turn on this story continues this conversation with the
-workflow's report or an operator's answer.
-
 ## Inputs (authoritative, do not rediscover)
 
 - Story: `{{ workhorse_var('story_slug') }}` (id `{{ workhorse_var('story_id') }}`, epic `{{ workhorse_var('epic') }}`)
@@ -146,6 +143,10 @@ each exits 0.
 Return `blocked` only when the story cannot be specified without a decision that is not yours,
 and name the decision in `notes`. A story whose acceptance criteria contradict each other, or
 contradict an invariant the book already states, is such a decision.
+
+## Replan
+
+Return `replan` when the story cannot be specified as written: its acceptance criteria rest on a premise the epic or the book shows to be false, and no decision of yours repairs it. Put the reason in `notes`. What you wrote stays in the tree and is committed.
 
 ## Output
 

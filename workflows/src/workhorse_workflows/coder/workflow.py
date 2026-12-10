@@ -4,7 +4,6 @@ from __future__ import annotations
 from workhorse.cli import console_script
 from workhorse.pyflow import Registry
 from workhorse_workflows.coder.book_qa import BookQa
-from workhorse_workflows.coder.docs import Docs
 from workhorse_workflows.coder.fix_ci import FixCi
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.story_line import Coder
@@ -12,6 +11,7 @@ from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.review import Review
 from workhorse_workflows.coder.settle import Settle
+from workhorse_workflows.coder.spec import Spec
 from workhorse_workflows.coder.shared.blueprint import blueprint
 
 workflow = (
@@ -19,13 +19,13 @@ workflow = (
     .add_blueprints(blueprint)
     .add_flows(
         dev=Dev,
-        docs=Docs,
         qa=Qa,
         book_qa=BookQa,
         fix_ci=FixCi,
         settle=Settle,
         resolve=Resolve,
         review=Review,
+        spec=Spec,
     )
 )
 main = console_script(workflow.entry_point(Coder))

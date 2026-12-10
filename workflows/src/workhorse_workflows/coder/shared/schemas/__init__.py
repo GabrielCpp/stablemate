@@ -25,9 +25,7 @@ from workhorse_workflows.coder.shared.schemas.dev import (
     QaRunEntry,
 )
 from workhorse_workflows.coder.shared.schemas.docs import (
-    DocsResult,
     DocumentationGate,
-    SpecBookPaths,
     SpecResult,
 )
 from workhorse_workflows.coder.shared.schemas.judge import Ruling
@@ -103,9 +101,7 @@ __all__ = [
     "CiRepoPick",
     "CoderResult",
     "DispatchEntry",
-    "DocsResult",
     "DocumentationGate",
-    "SpecBookPaths",
     "SpecResult",
     "LaunchEntry",
     "LaunchSet",

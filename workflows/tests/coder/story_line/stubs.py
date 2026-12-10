@@ -16,7 +16,6 @@ from workhorse_workflows.kit import commit_all, commit_paths
 from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.story_line import story_line as coder_main
 from workhorse_workflows.coder.shared.schemas.ci import CiChecks, CiStatus
-from workhorse_workflows.coder.shared.schemas.docs import DocsResult, DocsStatus
 from workhorse_workflows.coder.shared.schemas.qa import (
     QaFinding,
     QaFlowResult,
@@ -100,7 +99,6 @@ class _StubFlow(Workflow):
     follow_up_reason: str = ""
     note: str = ""
     worklist_dir: str = ""
-    spec_book_paths: tuple[str, ...] = ()
     scope: tuple[str, ...] = ()
     ask: Any = None
     work: Any = None
@@ -117,9 +115,8 @@ class _Sub:
         leave_dirty: bool = False,
         leftover: str = "",
         dev_status: Literal["passed", "replan"] = "passed",
-        docs_status: DocsStatus = "passed",
-        docs_notes: str = "",
-        spec_page: str = "",
+        spec_status: Literal["passed", "replan"] = "passed",
+        spec_notes: str = "",
         qa_status: QaFlowStatus = "passed",
         qa_statuses: list[QaFlowStatus] | None = None,
         book_statuses: list[QaFlowStatus] | None = None,
@@ -133,9 +130,8 @@ class _Sub:
         self.leave_dirty = leave_dirty
         self.leftover = leftover
         self.dev_status: Literal["passed", "replan"] = dev_status
-        self.docs_status: DocsStatus = docs_status
-        self.docs_notes = docs_notes
-        self.spec_page = spec_page
+        self.spec_status: Literal["passed", "replan"] = spec_status
+        self.spec_notes = spec_notes
         self.dirty_at_qa: list[str] = []
         self.dirty_at_dev: list[str] = []
         self.qa_status: QaFlowStatus = qa_status
@@ -155,7 +151,7 @@ class _Sub:
         for name, reply in (
             ("Dev", self._dev),
             ("Review", self._review),
-            ("Docs", self._docs),
+            ("Spec", self._spec),
             ("Qa", self._qa),
             ("FixCi", self._fix_ci),
             ("Resolve", lambda _child: self.resolve_text),
@@ -223,13 +219,8 @@ class _Sub:
             extra.parent.mkdir(parents=True, exist_ok=True)
             extra.write_text("# left behind\n", encoding="utf-8")
 
-    def _docs(self, child: _StubFlow) -> DocsResult:
-        tree = self._tree(child)
-        if self.spec_page:
-            page = tree / self.spec_page
-            page.parent.mkdir(parents=True, exist_ok=True)
-            page.write_text("JOURNEY = 1\n", encoding="utf-8")
-        return DocsResult(status=self.docs_status, notes=self.docs_notes)
+    def _spec(self, child: _StubFlow) -> Outcome:
+        return Outcome(status=self.spec_status, notes=self.spec_notes)
 
     def _qa(self, child: _StubFlow) -> QaFlowResult:
         tree = self._tree(child)
