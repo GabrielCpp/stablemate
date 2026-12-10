@@ -5,7 +5,6 @@ import json
 import logging
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,17 +17,7 @@ from workhorse_workflows.coder.shared.judge import Judge
 from workhorse_workflows.coder.shared.schemas.backlog import (
     FiledBacklog,
 )
-from workhorse_workflows.coder.shared.schemas.dev_story import FollowUp
 from workhorse_workflows.coder.shared.schemas.qa import BacklogDrain
-
-@dataclass(frozen=True)
-class BacklogBullet:
-    """One `[id] text` open item, as the follow-up filer compares a new one against it."""
-
-    line: int
-    id: str
-    text: str
-
 
 def kebab(raw: str) -> str:
     """Sanitize an id to a stable kebab handle."""
@@ -38,11 +27,6 @@ def kebab(raw: str) -> str:
 def norm_desc(desc: str) -> str:
     """Normalize a description to an identity key; empty means "never matches"."""
     return re.sub(r"[^a-z0-9]+", " ", str(desc or "").lower()).strip()
-
-
-def id_token_set(item_id: str) -> frozenset[str]:
-    """The tokens of a kebab id, order-insensitive, so a word-permuted re-file collides."""
-    return frozenset(t for t in re.split(r"[.\-_]+", str(item_id or "").lower()) if t)
 
 
 def _load_items(logger: logging.Logger, items_path: Path) -> list[dict[str, Any]]:
@@ -185,22 +169,6 @@ def file_backlog_items(
     return BacklogDrain(appended=appended, skipped=skipped, notes=note)
 
 
-def _filed_as(bullets: list[BacklogBullet], title: str, reason: str) -> str:
-    """The id of the backlog item a follow-up already is: cited, one word off its id, or the same title."""
-    cited = f"{title} {reason}"
-    words = id_token_set(kebab(title))
-    heading = norm_desc(title)
-    for bullet in bullets:
-        if f"[{bullet.id}]" in cited:
-            return bullet.id
-        tokens = id_token_set(bullet.id)
-        if min(len(tokens), len(words)) >= 3 and len(tokens ^ words) <= 1:
-            return bullet.id
-        if heading and norm_desc(bullet.text.split(": ", 1)[0]) == heading:
-            return bullet.id
-    return ""
-
-
 def _workspace_repo(named: str, repos: Mapping[str, Any]) -> str:
     """The workspace repository a filing belongs to: the one it names, else the only one, else empty."""
     if named in repos:
@@ -208,70 +176,9 @@ def _workspace_repo(named: str, repos: Mapping[str, Any]) -> str:
     return next(iter(repos)) if len(repos) == 1 else ""
 
 
-@blueprint.node
-def file_follow_up_backlog(
-    logger: logging.Logger,
-    parent: str = "",
-    follow_ups: list[FollowUp] | None = None,
-    repo_dir: str = "",
-    workspace: str = "",
-) -> BacklogDrain:
-    """File a dev turn's follow-ups as records on the debt register."""
-    facade = Ostler(find_docs_root(repo_dir))
-    repos = resolve_workspace(workspace, repo_dir)
-    open_by_repo: dict[str, list[BacklogBullet]] = {}
-    new_paths: list[Path] = []
-    skipped = 0
-    for entry in follow_ups or []:
-        title = " ".join(entry.title.split())
-        reason = entry.reason.strip()
-        if not title:
-            skipped += 1
-            continue
-        repo = _workspace_repo(entry.repo.strip(), repos)
-        if not repo:
-            logger.info(
-                "follow-up %r names no repository of the workspace (%s), so it is not filed",
-                title, ", ".join(repos),
-            )
-            skipped += 1
-            continue
-        missing = [name for name in ("area", "pattern") if not getattr(entry, name).strip()]
-        if missing:
-            logger.info("follow-up %r has no %s, so it is not filed", title, " and no ".join(missing))
-            skipped += 1
-            continue
-        if repo not in open_by_repo:
-            open_by_repo[repo] = [
-                BacklogBullet(0, record.id, record.summary) for record in facade.open_records(repo)
-            ]
-        filed = _filed_as(open_by_repo[repo], title, reason)
-        if filed:
-            logger.info("follow-up %r is already on the register as [%s]", title, filed)
-            skipped += 1
-            continue
-        filing = facade.file_record(
-            repo=repo, area=entry.area.strip(), pattern=entry.pattern.strip(), summary=title,
-            filed_by="coder", symbols=entry.symbols, source_story=parent, body=reason,
-        )
-        if filing.record is None or filing.path is None:
-            logger.info("follow-up %r was not filed: %s", title, filing.message)
-            skipped += 1
-            continue
-        open_by_repo[repo].append(BacklogBullet(0, filing.record.id, filing.record.summary))
-        new_paths.append(filing.path)
-    appended = len(new_paths)
-    note = f"filed {appended} follow-up(s) of {parent} to the register, skipped {skipped}"
-    logger.info(note)
-    return BacklogDrain(appended=appended, skipped=skipped, notes=note)
-
-
 __all__ = [
-    "BacklogBullet",
     "file_backlog_items",
-    "file_follow_up_backlog",
     "filed_backlog",
-    "id_token_set",
     "kebab",
     "norm_desc",
     "unfiled",

@@ -194,20 +194,6 @@ def check_repos_clean(
     return WorktreeCleanliness(clean=not dirty, dirty=dirty, repos=names)
 
 
-def leftover_text(dirty: list[str]) -> str:
-    """The report an owner turn gets back when it left uncommitted paths behind."""
-    listing = "\n".join(f"- `{path}`" for path in dirty[:40])
-    elided = f"\n- … and {len(dirty) - 40} more" if len(dirty) > 40 else ""
-    return (
-        "Uncommitted work: these paths changed since the story began and are not "
-        f"committed.\n\n{listing}{elided}\n\n"
-        "Commit what this story wrote. Delete what a tool generated during the turn that is "
-        "not evidence, such as a test runner's failure screenshot or report. Leave alone what "
-        "the story did not write, and report `blocked` naming those paths, so the operator "
-        "decides what happens to them."
-    )
-
-
 @blueprint.node
 def commit_leftovers(
     logger: logging.Logger,
@@ -415,7 +401,6 @@ __all__ = [
     "commit_leftovers",
     "commit_plan_record",
     "commit_story",
-    "leftover_text",
     "stamp_story_passed",
     "uncommitted_paths",
 ]

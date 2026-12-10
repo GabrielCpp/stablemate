@@ -11,8 +11,7 @@ from typing import IO
 
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.contract import normalize_service_path
-from workhorse_workflows.coder.shared.schemas.dev import DispatchEntry, GateList, GateOutcome
-from workhorse_workflows.coder.shared.schemas.dev_story import FollowUp
+from workhorse_workflows.coder.shared.schemas.dev import GateList, GateOutcome
 from workhorse_workflows.kit import find_repo_root, resolve_workspace
 from workhorse_workflows.kit.manifest import read_manifest
 from workhorse_workflows.kit.tools import kill_group, spawn_grouped
@@ -21,7 +20,6 @@ MAX_GATE_OUTPUT = 4000
 
 GATE_SILENCE = 600
 
-GATE_BUDGET_S = 600
 
 _KEPT_OUTPUT = 64_000
 
@@ -293,31 +291,10 @@ def run_gate(
     )
 
 
-def slow_gate_follow_up(outcome: GateOutcome, entry: DispatchEntry, story: str) -> FollowUp | None:
-    """The debt record a clean gate over `GATE_BUDGET_S` files, so the suite's speed becomes work someone owns."""
-    if outcome.status != "clean" or outcome.seconds <= GATE_BUDGET_S:
-        return None
-    service = entry.service.partition("::")[2] or entry.service or entry.repo
-    budget = round(GATE_BUDGET_S / 60)
-    return FollowUp(
-        title=f"make the {outcome.gate} gate of {service} finish under {budget} min",
-        reason=(
-            f"`{outcome.command}` took {round(outcome.seconds / 60)} min on {story}. "
-            "Every dev lap reruns the gate after each fix, so its time is paid once per lap "
-            "on every story. Find where the time goes before changing anything: build or run, "
-            "and which tests."
-        ),
-        repo=entry.repo,
-        area="gates",
-        pattern="speed-up-gate",
-    )
-
-
 __all__ = [
     "declared_gates",
     "declared_services",
     "gate_command",
     "run_gate",
     "service_declaration",
-    "slow_gate_follow_up",
 ]

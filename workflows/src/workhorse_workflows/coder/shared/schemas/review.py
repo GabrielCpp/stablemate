@@ -13,22 +13,6 @@ from workhorse_workflows.kit.result import Result
 ReviewCategory = Literal["Bug", "Standard", "Reuse"]
 
 
-class ReviewFinding(Finding):
-    """A code-review finding: the base contract, plus which lens caught it and how sure it is."""
-
-    category: ReviewCategory = Field(
-        description="Which lens caught it. `Reuse` covers both duplicated code and a missed "
-        "utility; the implementation reviewer selects on it to report those separately.",
-    )
-
-    score: int = Field(
-        default=0,
-        description="The 0-100 confidence you scored it. Report every finding you scored, "
-        "whatever it scored: the flow splits the list on this number, so a low score demotes "
-        "a finding to advisory context, while one you drop yourself reaches nobody.",
-    )
-
-
 class ReviewContext(CoderResult):
     """`resolve-review-context.py` — where the review turns run, and what they may read."""
 
@@ -208,12 +192,6 @@ class StoryReview(CoderResult):
     heads: dict[str, str] = {}
 
 
-class SendBack(CoderResult):
-    """The heads each repo held before a QA send-back's repair, where its reading starts when no earlier reading of the story is recorded."""
-
-    bases: dict[str, str] = {}
-
-
 class Feedback(CoderResult):
     """`check_feedback` — an un-consumed operator note dropped into the run's inbox."""
 
@@ -222,7 +200,6 @@ class Feedback(CoderResult):
 
 
 __all__ = [
-    "SendBack",
     "Candidate",
     "CheckoutState",
     "Feedback",
@@ -232,7 +209,6 @@ __all__ = [
     "RepoRange",
     "ReviewCategory",
     "ReviewContext",
-    "ReviewFinding",
     "ReviewTarget",
     "StoryReview",
     "Verdict",

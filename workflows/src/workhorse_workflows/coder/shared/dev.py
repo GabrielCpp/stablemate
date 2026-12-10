@@ -15,7 +15,6 @@ from workhorse_workflows.coder.shared.schemas.dev import (
 )
 from ostler.select import is_done
 
-AWAITING = "AWAITING_OPERATOR"
 ANSWERED = "ANSWERED"
 CONSUMED = "CONSUMED"
 
