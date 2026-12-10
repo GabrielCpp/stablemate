@@ -176,6 +176,10 @@ page, when to read it.
   workflow used as an example, is defined on a page of the system. What lies beyond the
   system goes under `Outside`, one line each. A thing you cannot define in a line is one you
   cannot cite: pick an example that needs less.
+- **Link what you borrow.** A system built on another system of the tree names it under
+  `Outside` with a link to its system page. Each page that uses one of that system's
+  concepts, a work list or a gate, links the concept's page at its first use. The reader
+  then reaches the definition in one step, and the page restates none of it.
 - **Define only what the system needs.** A name earns its line when the system's own work or
   its person's use of it cannot be said without it. A role that never acts on the system, a
   word only one example needs, or a second name for a value already named, is cut.

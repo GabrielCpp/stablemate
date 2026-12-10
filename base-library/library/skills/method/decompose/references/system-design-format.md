@@ -172,7 +172,10 @@ What its workflow is for.
   the system cannot be said without it.
 - **Outside**: the same shape, for what lies beyond the system and its pages cite, such as
   another tool or the workflow every example uses. Outside names stay out of the vocabulary,
-  so code may not take them.
+  so code may not take them. A system built on another system of the tree names it here with
+  a link, `- **Workhorse**: the engine that runs it. See [Workhorse](workhorse.md).` Each of
+  its pages that uses the name of a concept of that system, singular or plural, then links
+  that concept's page at least once, and the check refuses a page that does not.
 - **Citing**: a page cites only names the system defines. The parser holds a word in bold
   and the first word of a code span to it. A plain word passes, so an error the code names,
   such as WorkflowFailed, is written by its real name. A value with
