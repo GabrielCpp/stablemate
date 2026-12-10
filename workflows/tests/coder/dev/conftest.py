@@ -112,23 +112,9 @@ def docs(
 
 
 @pytest.fixture
-def workspace(
-    tmp_path: Path,
-    docs: Path,
-    git: Callable[..., subprocess.CompletedProcess],
-    write: Callable[[Path, str], Path],
-    name_workspace: Callable[[dict[str, Path]], None],
-) -> dict[str, Path]:
+def workspace(tmp_path: Path, docs: Path, named_repo: Callable[[str, Path], Path]) -> dict[str, Path]:
     """One real code repo and the named workspace that lists it, outside the docs tree."""
-    root = tmp_path / "ws"
-    api = root / "api"
-    api.mkdir(parents=True)
-    git(api, "init", "-q", "-b", "main")
-    write(api / "README.md", "# api\n")
-    git(api, "add", "-A")
-    git(api, "commit", "-qm", "Initial commit")
-    name_workspace({"api": api})
-    return {"api": api}
+    return {"api": named_repo("api", tmp_path / "ws")}
 
 
 class ResolveStandIn:

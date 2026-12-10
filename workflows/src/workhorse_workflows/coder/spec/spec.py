@@ -21,6 +21,7 @@ from workhorse_workflows.coder.shared.owner import (
 from workhorse_workflows.coder.shared.schemas.docs import SpecResult
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs, workspace_dirs
+from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_book_delta, commit_leftovers
 from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, story_of
 from workhorse_workflows.kit import find_book_package, find_book_root, find_docs_root
@@ -79,6 +80,10 @@ class Spec(Workflow):
     def _book(self) -> list[str]:
         return list(self.output(covered_services).services)
 
+    @property
+    def _before(self) -> list[str]:
+        return list(self.output(snapshot_worktree_state).entries)
+
     def setup(self) -> StoryPaths:
         self.call(resolve_workspace_dirs)
         story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
@@ -89,6 +94,7 @@ class Spec(Workflow):
         return {"work_id": self.work.item.id}
 
     def start(self) -> Continue | Done:
+        self.call(snapshot_worktree_state)
         self.reset_session(self._chain)
         if not self.ctx.story_path:
             raise WorkflowFailed(f"no story path for {self.work.item.id!r}, so there is nothing to specify.")
@@ -146,18 +152,18 @@ class Spec(Workflow):
 
     def commit(self, outcome: Outcome) -> Done:
         story = self.ctx
-        written = self.call(changed_book_paths, self._book, []).paths
+        written = self.call(changed_book_paths, self._book, self._before).paths
         paths.record_spec_book_paths(story.spec_dir, written)
         self.call(
             commit_book_delta,
             story.story_epic,
             story.story_slug,
             story.spec_dir,
-            [],
+            self._before,
             story_id=story.story_id,
             book_services=self._book,
         )
-        state = self.call(check_repos_clean, story.story_slug, story.spec_dir, [])
+        state = self.call(check_repos_clean, story.story_slug, story.spec_dir, self._before)
         if not state.clean:
             self.call(
                 commit_leftovers,

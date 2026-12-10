@@ -76,6 +76,25 @@ def commit_story(
 
 
 @pytest.fixture
+def named_repo(
+    git: Callable[..., subprocess.CompletedProcess],
+    write: Callable[[Path, str], Path],
+    name_workspace: Callable[[dict[str, Path]], None],
+) -> Callable[[str, Path], Path]:
+    def make(name: str, root: Path) -> Path:
+        repo = root / name
+        repo.mkdir(parents=True)
+        git(repo, "init", "-q", "-b", "main")
+        write(repo / "README.md", f"# {name}\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "Initial commit")
+        name_workspace({name: repo})
+        return repo
+
+    return make
+
+
+@pytest.fixture
 def second_repo(
     tmp_path: Path,
     git: Callable[..., subprocess.CompletedProcess],

@@ -12,6 +12,7 @@ from workhorse_workflows.coder.shared.queue import resolve_launch
 from workhorse_workflows.coder.shared.schemas.queue import ReplanResult
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs, workspace_dirs
+from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_leftovers
 from workhorse_workflows.coder.work_item import Work, epic_of, story_of
 
@@ -39,6 +40,7 @@ class Replan(Workflow):
         return {"work_id": self.work.item.id}
 
     def start(self) -> Continue:
+        self.call(snapshot_worktree_state)
         return Continue(None, self.rewrite, work=self.work)
 
     def rewrite(self, work: Work) -> Continue:
@@ -68,7 +70,7 @@ class Replan(Workflow):
 
     def commit(self) -> Done:
         story = self.ctx
-        state = self.call(check_repos_clean, story.story_slug, story.spec_dir, [])
+        state = self.call(check_repos_clean, story.story_slug, story.spec_dir, list(self.output(snapshot_worktree_state).entries))
         if not state.clean:
             self.call(
                 commit_leftovers,

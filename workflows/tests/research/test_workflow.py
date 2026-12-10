@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from _fakes import StubRunner
+from _fakes import ScriptedAgent, StubRunner
 from workhorse.artifacts import ArtifactWriter
 from workhorse.config_run import RunConfig
 from workhorse.pyflow import WorkflowFailed
@@ -82,22 +82,8 @@ def _install_commit_msg_hook(repo: Path) -> None:
     hook.chmod(0o755)
 
 
-class _Agent:
+class _Agent(ScriptedAgent):
     """A scripted agent backend, keyed by prompt stem."""
-
-    def __init__(self, script: dict[str, list[dict[str, Any]]]) -> None:
-        self.script = {stem: list(replies) for stem, replies in script.items()}
-        self.calls: list[str] = []
-        self.args: list[dict[str, Any]] = []
-
-    def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
-        self.calls.append(node.id)
-        self.args.append(ctx.as_dict())
-        replies = self.script.get(node.id)
-        if not replies:
-            raise AssertionError(f"no scripted reply for {node.id!r} (calls: {self.calls})")
-        reply = replies.pop(0) if len(replies) > 1 else replies[0]
-        return f"(scripted) {node.prompt}", reply
 
     def counts(self) -> Counter[str]:
         return Counter(self.calls)

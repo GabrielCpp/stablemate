@@ -7,11 +7,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _fakes import ScriptedAgent
 from workhorse.pyflow import WorkflowFailed
 from workhorse.pyflow.engine import RunEnv
 
 from coder.dev.conftest import ResolveStandIn
-from coder.spec.test_flow import EPIC, EPIC_MD, OPERATOR_ANSWER, work
+from coder.book_story import EPIC_MD
+from coder.spec.test_flow import EPIC, OPERATOR_ANSWER, work
 from workhorse_workflows.coder.replan import Replan
 from workhorse_workflows.coder.replan import replan as replan_module
 from workhorse_workflows.coder.shared import work as listing
@@ -19,28 +21,21 @@ from workhorse_workflows.coder.shared import work as listing
 NOTE = "the deploy target does not exist"
 
 
-class _Agent:
-    def __init__(self, root: Path, *, statuses: tuple[str, ...] = ("done",), files: dict[str, str] | None = None) -> None:
-        self.statuses = list(statuses)
+class _Agent(ScriptedAgent):
+    def __init__(self, root: Path, *statuses: str, files: dict[str, str] | None = None) -> None:
+        super().__init__({"replan-epic": [{"status": status, "notes": "what the turn left undecided"} for status in statuses or ("done",)]})
         self.root = root
         self.files = files or {}
-        self.args: list[dict[str, Any]] = []
 
-    @property
-    def calls(self) -> list[str]:
-        return ["replan-epic" for _ in self.args]
-
-    def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
-        self.args.append(ctx.as_dict())
-        status = self.statuses.pop(0)
-        if status == "done":
-            epic = self.root / "epics" / EPIC / "epic.md"
-            epic.write_text(epic.read_text(encoding="utf-8") + "\nRewritten.\n", encoding="utf-8")
-            for name, text in self.files.items():
-                target = self.root / "epics" / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(text, encoding="utf-8")
-        return "(scripted)", {"status": status, "notes": "what the turn left undecided"}
+    def react(self, node: Any, reply: dict[str, Any]) -> None:
+        if reply["status"] != "done":
+            return
+        epic = self.root / "epics" / EPIC / "epic.md"
+        epic.write_text(epic.read_text(encoding="utf-8") + "\nRewritten.\n", encoding="utf-8")
+        for name, text in self.files.items():
+            target = self.root / "epics" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
 
 
 @pytest.fixture
@@ -82,6 +77,19 @@ def test_a_done_turn_commits_the_rewritten_stories_and_leaves_a_clean_tree(
     assert _status(docs) == "", _status(docs)
 
 
+def test_a_file_dirty_before_the_run_stays_out_of_the_commit(
+    docs: Path,
+    alongside: Path,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    (docs / "scratch.txt").write_text("not this run's\n", encoding="utf-8")
+
+    drive_flow(Replan(work=work(NOTE)), env(), _Agent(docs))
+
+    assert _status(docs) == "?? scratch.txt", _status(docs)
+
+
 def test_a_blocked_turn_asks_resolve_and_the_next_turn_carries_the_answer(
     docs: Path,
     alongside: Path,
@@ -89,7 +97,7 @@ def test_a_blocked_turn_asks_resolve_and_the_next_turn_carries_the_answer(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    agent = _Agent(docs, statuses=("blocked", "done"))
+    agent = _Agent(docs, "blocked", "done")
 
     drive_flow(Replan(work=work(NOTE)), env(), agent)
 

@@ -22,6 +22,7 @@ from workhorse_workflows.coder.spec import Spec, unbooked_message
 from workhorse_workflows.coder.spec import spec as spec_module
 from workhorse_workflows.coder.work_item import Outcome, Work
 from workhorse_workflows.coder.shared.schemas.book_qa import BookPlay
+from coder.book_story import EPIC_MD, STORY_MD
 from _epics import epics_root
 import _epics
 
@@ -40,57 +41,6 @@ OPERATOR_ANSWER = "One slug per locale."
 
 def work(note: str = "") -> Work:
     return Work(item=WorkItem(id=STORY, kind="story", payload={"epic": EPIC}), note=note)
-
-EPIC_MD = """---
-title: Epic One
-status: active
----
-
-# Epic One
-
-## Stories
-
-### STORY-1
-
-- title: Story One
-"""
-
-STORY_MD = """---
-id: STORY-1
-type: story
----
-
-# Story One
-
-## Dependencies
-
-(none)
-
-## Fixtures
-
-(none)
-
-## Context
-
-Users need a thing.
-
-## Acceptance Criteria
-
-- the thing exists
-
-## Non-Functional Acceptance Criteria
-
-- the thing is fast
-
-## Technical Notes
-
-- the thing is a function
-
-## Implementation Status
-
-- **Status**: Done
-"""
-
 
 def _plan_context(repo_name: str) -> dict[str, Any]:
     """The plan the dev run left behind, naming the one repo the story touched."""
@@ -113,12 +63,12 @@ def docs(repo: Path, write: Callable[[Path, str], Path]) -> Path:
 
 @pytest.fixture
 def alongside(
-    docs: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    name_workspace: Callable[[dict[str, Path]], None],
     tmp_path: Path,
-    write: Callable[[Path, str], Path],
+    docs: Path,
     git: Callable[..., subprocess.CompletedProcess],
+    write: Callable[[Path, str], Path],
+    name_workspace: Callable[[dict[str, Path]], None],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Path:
     """The docs repo *is* the code repo — the single-worktree shape, i.e."""
     (docs / spec_dir() / "plan-context.json").write_text(
@@ -127,6 +77,7 @@ def alongside(
     name_workspace({"acme": docs})
     shutil.copytree(epics_root(), docs / "epics")
     monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(docs))
+    git(docs, "add", "epics")
     git(docs, "commit", "-q", "--allow-empty", "-m", f"feat: seed\n\nStory: {STORY}")
     return docs
 
@@ -305,6 +256,22 @@ def test_a_documented_turn_with_a_passing_check_commits_the_book_and_passes(
     assert brief["epic_path"].endswith(f"{EPIC}/epic.md"), brief
     assert brief["book_services"] == ["api"], brief
     assert brief["report"] == "" and brief["operator_context"] == "", brief
+
+
+def test_a_file_dirty_before_the_run_stays_out_of_the_commit(
+    docs: Path,
+    booked: _Checks,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    (docs / "scratch.txt").write_text("not this run's\n", encoding="utf-8")
+
+    drive_flow(Spec(work=work()), env(), _Agent(page=True))
+
+    assert _dirty(docs) == "?? scratch.txt", _dirty(docs)
+    assert "scratch.txt" not in subprocess.run(
+        ["git", "ls-files"], cwd=docs, check=True, capture_output=True, text=True
+    ).stdout
 
 
 def test_the_turn_continues_one_session_per_story_with_the_spec_profile(
