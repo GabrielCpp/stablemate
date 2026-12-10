@@ -108,7 +108,7 @@ def _param(name: str, field: FieldInfo) -> CatalogParam:
 
 def flow_params(flow: type[Workflow]) -> list[CatalogParam]:
     """Every parameter declared by `flow`, less what the engine injects."""
-    injected = set(getattr(flow, "injects", ()))
+    injected = set(Workflow.injects)
     return [
         _param(name, field)
         for name, field in flow.model_fields.items()

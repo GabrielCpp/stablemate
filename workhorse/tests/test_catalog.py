@@ -183,3 +183,17 @@ def test_engine_worktree_false_omits_worktree_from_catalog_and_rejects_it():
     with pytest.raises(catalog.ParamValidationError) as refused:
         catalog.validate_params(entry.params, {"story": "S1", "worktree": True})
     assert refused.value.unknown == ["worktree"]
+
+
+class _Inheriting(Workflow):
+    turn_minutes: int = 180
+    injects = (*Workflow.injects, "turn_minutes")
+
+    def start(self):
+        return Done(None)
+
+
+def test_a_setting_a_flow_inherits_stays_a_launch_parameter_and_the_ambient_three_stay_hidden():
+    params = {param.name for param in catalog.flow_params(_Inheriting)}
+    assert "turn_minutes" in params
+    assert params.isdisjoint({"repo_dir", "workspace", "library_dirs"})
