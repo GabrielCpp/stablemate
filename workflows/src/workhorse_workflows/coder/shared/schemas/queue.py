@@ -77,17 +77,6 @@ class WorktreeCleanliness(CoderResult):
     repos: list[str] = []
 
 
-ScopeKind = Literal["inert", "whole"]
-
-
-@dry_run(kind="inert")
-class ProofScope(CoderResult):
-    """`proof_scope` — how much of the proof a leftover change reopens."""
-
-    kind: ScopeKind = "whole"
-    reasons: list[str] = []
-
-
 class StoryStamped(CoderResult):
     """`stamp_story_passed` — the story's `QA passed` status line, and whether it moved."""
 
@@ -117,9 +106,7 @@ __all__ = [
     "LaunchSet",
     "ReplanResult",
     "StoryCheckout",
-    "ProofScope",
     "RunScope",
-    "ScopeKind",
     "StoryCommitted",
     "StorySquashed",
     "StoryTips",

@@ -12,8 +12,8 @@ from pydantic import ValidationError
 from workhorse.pyflow import WorkflowFailed
 from workhorse.pyflow.run import _instantiate
 
-from workhorse_workflows.coder.main import Coder
-from workhorse_workflows.coder.main import flow as coder_main
+from workhorse_workflows.coder.story_line import Coder
+from workhorse_workflows.coder.story_line import story_line as coder_main
 from workhorse_workflows.coder.shared.queue import refuse_contradiction
 
 
@@ -34,7 +34,7 @@ def test_every_handoff_passes_turn_minutes() -> None:
         and node.func.attr == "handoff"
     ]
 
-    assert len(handoffs) == 8, len(handoffs)
+    assert len(handoffs) == 6, len(handoffs)
     for call in handoffs:
         assert "turn_minutes" in {k.arg for k in call.keywords}, ast.unparse(call)
 

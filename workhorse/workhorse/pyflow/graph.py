@@ -178,6 +178,9 @@ def _read_state(cls: type[Workflow], spec: StateSpec, workflow_dir: Path | None)
 
     found = _Found()
     _scan(cls, tree, found, {spec.name}, workflow_dir, owner=spec.name)
+    gate = getattr(spec.fn, "churn_gate", "")
+    if gate:
+        found.edges.append(Edge(target=gate, kind="continue", dangling=gate not in cls.state_names()))
     return StateNode(
         name=spec.name,
         edges=tuple(dict.fromkeys(found.edges)),

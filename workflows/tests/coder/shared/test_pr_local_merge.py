@@ -10,8 +10,8 @@ import pytest
 
 from workhorse._vendor.stablemate_core import book_branch
 
-from workhorse_workflows.coder.main.nodes import pr
-from workhorse_workflows.coder.main.nodes.pr import open_run_prs
+from workhorse_workflows.coder.story_line import ship as pr
+from workhorse_workflows.coder.story_line.ship import open_run_prs
 
 Git = Callable[..., subprocess.CompletedProcess]
 

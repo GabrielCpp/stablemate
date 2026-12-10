@@ -14,7 +14,7 @@ from _stacked import Git, _commit
 from workhorse.gates import apply_answer, status_of
 from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.engine import RunEnv
-from workhorse_workflows.coder.main import Coder
+from workhorse_workflows.coder.story_line import Coder
 
 from workhorse_workflows.coder.settle import lock, nodes
 from workhorse_workflows.coder.settle.flow import Settle

@@ -1,7 +1,7 @@
 """A story's line in the PR body carries its review's top line when the story has one."""
 from __future__ import annotations
 
-from workhorse_workflows.coder.main.nodes.pr import _pr_body
+from workhorse_workflows.coder.story_line.ship import _pr_body
 
 TOP = "Read by stablemate-brief on claude (high): 2 confirmed, 2 closed, 0 declined and accepted, 0 open."
 

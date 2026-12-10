@@ -1,23 +1,26 @@
-"""`coder`: the run that works its launch's stories off one worklist, one dev owner per item."""
+"""`coder`: the main workflow, the only owner of a run. It walks each work item through the subflows and delivers the run."""
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, ClassVar, Literal
+from typing import ClassVar, Literal
 
 from pydantic import PositiveInt
 from workhorse import worklist as wl
-from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
-from workhorse_workflows.coder.shared import causes, paths, roles, work
+from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow
+from workhorse_workflows.coder.shared import causes, paths, roles
+from workhorse_workflows.coder.shared import work as listing
 from workhorse_workflows.coder.docs import Docs
-from workhorse_workflows.coder.fix import Fix
 from workhorse_workflows.coder.fix_ci import FixCi
 from workhorse_workflows.coder.settle import Settle
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.book_qa import BookQa
-from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services, read_book_record
+from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.qa.nodes import release_copy
 from workhorse_workflows.kit.qa.runner import copy_lease
+from workhorse_workflows.coder.churn_limit import churn_detector
+from workhorse_workflows.coder.shared.dev import read_gate
+from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.coder.shared.branches import held_question, open_story, run_branch
 from workhorse_workflows.coder.shared.launch import check_launch
 from workhorse_workflows.coder.shared.merges import check_dependencies
@@ -26,10 +29,10 @@ from workhorse_workflows.coder.shared.owner import TURN_MINUTES
 from workhorse_workflows.coder.shared.judge import JUDGE_PROFILE, Judge, Question, ReadingJudge, RuleJudge, Tiered, accepting, judge_args
 from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
-from workhorse_workflows.coder.main.nodes.pr import open_run_prs
-from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
+from workhorse_workflows.coder.story_line.ship import open_run_prs
+from workhorse_workflows.coder.story_line.spec import record_spec_book_paths
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
-from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_book_delta, commit_leftovers, proof_scope, snapshot_proven_state, stamp_story_passed
+from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_book_delta, commit_leftovers, stamp_story_passed
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.docs import DocsResult
 from workhorse_workflows.coder.shared.schemas.qa import QaFlowResult
@@ -44,7 +47,7 @@ def _documented(result: DocsResult) -> bool:
 
 
 class Coder(Workflow):
-    """Work every story the launch names, in order, each by one dev owner, and deliver the run."""
+    """The main workflow and only owner of a run: it files the launch's stories, walks each work item through the subflows in order and ships the run."""
 
     mode: Literal["all", "epic", "story"] = "all"
     epic: str = ""
@@ -53,7 +56,6 @@ class Coder(Workflow):
     target_env: Literal["local", "dev"] = "local"
     base_branch: str = ""
     book_play_minutes: int = 15
-    book_base_play: bool = True
     turn_minutes: PositiveInt = TURN_MINUTES
 
     injects: ClassVar[tuple[str, ...]] = paths.AMBIENT
@@ -71,9 +73,9 @@ class Coder(Workflow):
         item = self._active
         return {
             "work_id": item.id if item else self.story,
-            "epic": self._epic,
+            "epic": self._epic_of(item),
             "mode": self._mode,
-            "progress": work.progress(self._worklist, item.id if item else None).progress,
+            "progress": listing.progress(self._worklist, item.id if item else None).progress,
         }
 
     def start(self) -> Continue | Await:
@@ -95,15 +97,15 @@ class Coder(Workflow):
             return Await(self.run_dir / "settle-held.md", held, self.start).because("settle holds the branch")
         self.call(begin_run, str(self.run_dir))
         launch = self.call(resolve_launch, self.epic, self.story, mode=self.mode)
-        filed = work.file(
+        filed = listing.file(
             self._worklist,
-            work.story_items([entry.model_dump() for entry in launch.entries]),
+            listing.story_items([entry.model_dump() for entry in launch.entries]),
             by="launch",
         )
         self.logger.info("filed %d of %d launch stories", len(filed), len(launch.entries))
         self._check_dependencies(launch.entries, checked.parent)
         self.logger.info("the run works on one branch")
-        return Continue(launch, self.route)
+        return Continue(launch, self.pick)
 
     @staticmethod
     def _held_line(report: SettleReport, branches: list[str]) -> str:
@@ -127,15 +129,16 @@ class Coder(Workflow):
                 earlier=earlier,
             )
 
-    def route(self) -> Continue | Done:
-        """Take the next story or follow-up off the worklist, or deliver the run when none is left."""
+    def pick(self) -> Continue:
+        """Take the next follow-up, else the next story, off the worklist, or ship the run when none is left."""
         causes.consolidate(self._worklist, self.logger)
-        causes.own(self._judge(), self._worklist, self.logger)
-        taken = self._worklist.claim(1, kind=work.PROGRESS_KINDS, strict=True)
+        taken = self._worklist.claim(1, kind=listing.FOLLOW_UP) or self._worklist.claim(
+            1, kind=listing.STORY, strict=True
+        )
         if taken:
-            return Continue(None, self.prepare)
+            return Continue(None, self.open, work=Work(item=taken[0]))
         self.logger.info("the worklist is done")
-        return Continue(None, self.deliver)
+        return Continue(None, self.ship)
 
     def _open_story(self, story: str) -> StoryCheckout:
         """Cut the story's branch and worktree from the operator's own checkout, whichever worktree the last story used."""
@@ -177,54 +180,58 @@ class Coder(Workflow):
         """Tear down this run's own stack copy at its end, and leave the shared one serving."""
         self.call(release_copy, near="", lease=self._copy())
 
-    def prepare(self) -> Continue | Await:
+    def open(self, work: Work) -> Continue | Await:
         """Open the item's story worktree, resolve the story to paths, and record what was already dirty."""
-        item = self._item
-        opened = self._open_story(work.story_of(item))
+        item = work.item
+        opened = self._open_story(listing.story_of(item))
         if opened.held:
             return Await(
                 self.run_dir / "branch-held.md",
                 held_question([opened.held], opened.story_branch),
-                self.prepare,
+                self.open,
+                work=work,
             )
         if opened.parked:
-            return Await(self.run_dir / "branch-held.md", opened.parked, self.prepare)
+            return Await(self.run_dir / "branch-held.md", opened.parked, self.open, work=work)
         self.call(snapshot_worktree_state)
-        story = self.call(prepare_story, work.story_of(item), self._epic)
+        story = self.call(prepare_story, listing.story_of(item), self._epic_of(item))
         self.call(record_tips, story.story_id, opened.story_branch, str(self.run_dir))
-        self.logger.info("preparing %s%s", item.id, self._progress(), extra={"activity": True})
-        return Continue(story, self.specify)
+        self.logger.info("opening %s%s", item.id, self._progress(item), extra={"activity": True})
+        if item.kind == listing.STORY:
+            return Continue(story, self.specify, work=work)
+        return Continue(story, self.dev, work=work)
 
-    def specify(self) -> Continue:
+    def specify(self, work: Work) -> Continue:
         """Write the story's behaviour model and book delta before any code, or replan when the operator scoped its block to the epic."""
-        result = self._specify()
+        result = self._specify(work.item)
         if not _documented(result):
-            return Continue(result, self.replan, notes=result.notes)
+            return Continue(result, self.replan, work=work.told(result.notes))
         if result.status == "not_applicable":
-            return Continue(result, self.dev)
+            return Continue(result, self.dev, work=work)
         story = self._story
         covered = self.call(covered_services, list(story.story_services)).services
         book = self.call(changed_book_paths, covered, list(self._preexisting())).paths
         self.call(record_spec_book_paths, book)
         self.call(
             commit_book_delta,
-            self._epic,
+            self._epic_of(work.item),
             story.story_slug,
             story.spec_dir,
             list(self._preexisting()),
             story_id=story.story_id,
             book_services=covered,
         )
-        return Continue(result, self.dev)
+        return Continue(result, self.dev, work=work)
 
-    def dev(self, note: str = "") -> Continue:
+    @churn_detector(max=5, key=lambda work: work.item.id)
+    def dev(self, work: Work) -> Continue:
         """Hand the item to its dev owner, which builds, reviews and fixes it, and answers every finding."""
-        item = self._item
-        self.logger.info("developing %s%s", item.id, self._progress(), extra={"activity": True})
+        item = work.item
+        self.logger.info("developing %s%s", item.id, self._progress(item), extra={"activity": True})
         result = self.handoff(
             Dev,
             story=self._story.story_id,
-            epic=self._story_epic(),
+            epic=self._story_epic(item),
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
             target_env=self.target_env,
@@ -234,87 +241,85 @@ class Coder(Workflow):
             work_id=item.id,
             follow_up_title=str(item.payload.get("title") or ""),
             follow_up_reason=str(item.payload.get("reason") or ""),
-            note=note,
+            note=work.note,
             preexisting=self._preexisting(),
             worklist_dir=str(self.run_dir),
             spec_book_paths=self._spec_book_paths(),
         )
         if result.status == "replan":
-            return Continue(result, self.replan, notes=result.operator_notes)
-        return Continue(result, self.qa)
+            return Continue(result, self.replan, work=work.told(result.operator_notes))
+        return Continue(result, self.qa, work=work)
 
-    def _book_qa(self) -> QaFlowResult:
-        """The `BookQa` handoff: the story's plays and their end review."""
+    def operator(self, question: str, state: str, value: Work) -> Await:
+        """Park on the churn gate with the question the limit asked."""
+        return Await(self.run_dir / "churn.md", question, self.answer, state=state, value=value)
+
+    def answer(self, state: str, value: Work) -> Continue:
+        """Enter the state the limit stopped again, with the operator's answer as the work's note."""
+        said = read_gate(self.logger, self.run_dir / "churn.md")
+        return Continue(None, getattr(self, state), work=value.told(said.content))
+
+    def _prove(self, work: Work) -> QaFlowResult:
+        """The proof of the story: the books' play when a service of the story has a book, else the scenario QA."""
+        story = self._story
+        covered = self.call(
+            covered_services, list(story.story_services), story_slug=story.story_slug, story_id=story.story_id
+        ).services
+        if covered:
+            return self.handoff(
+                BookQa,
+                story=story.story_id,
+                epic=self._story_epic(work.item),
+                operator_mode=self.operator_mode,
+                turn_minutes=self.turn_minutes,
+                target_env=self.target_env,
+                lease=self._copy(),
+                book_play_minutes=self.book_play_minutes,
+                preexisting=self._preexisting(),
+            )
         return self.handoff(
-            BookQa,
-            story=self._story.story_id,
-            epic=self._story_epic(),
-            operator_mode=self.operator_mode,
-            turn_minutes=self.turn_minutes,
-            target_env=self.target_env,
-            lease=self._copy(),
-            book_play_minutes=self.book_play_minutes,
-            book_base_play=self.book_base_play,
-            preexisting=self._preexisting(),
-        )
-
-    def _booked(self) -> bool:
-        """Did a service book judge this story? Its lane leaves a record naming the services it played."""
-        return bool(self.call(read_book_record, self._story.spec_dir).services)
-
-    def qa(self) -> Continue:
-        """The first gate the item turns on: the service books and their end review, or what they found back to the dev owner. Only a story no book covers goes on to the scenario QA."""
-        book = self._book_qa()
-        sent_back = self._sent_back(book)
-        if sent_back is not None:
-            return sent_back
-        if self._booked():
-            self._snapshot_proven()
-            return Continue(book, self.drain)
-        return Continue(book, self.scenario_qa)
-
-    def scenario_qa(self) -> Continue:
-        """The scenario QA of the story: pass it, or send what it found back to the dev owner."""
-        result = self.handoff(
             Qa,
-            story=self._story.story_id,
-            epic=self._story_epic(),
+            story=story.story_id,
+            epic=self._story_epic(work.item),
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
             target_env=self.target_env,
             lease=self._copy(),
             preexisting=self._preexisting(),
         )
-        sent_back = self._sent_back(result)
+
+    def qa(self, work: Work) -> Continue:
+        """Prove the item: pass it to close, or send what the proof found back to the dev owner."""
+        result = self._prove(work)
+        sent_back = self._sent_back(result, work)
         if sent_back is not None:
             return sent_back
-        self._snapshot_proven()
-        return Continue(result, self.drain)
+        return Continue(result, self.close, work=work)
 
-    def _sent_back(self, result: QaFlowResult) -> Continue | None:
-        """Where a QA verdict that is not a pass goes: the replan, or the dev owner with its findings."""
+    def _sent_back(self, result: QaFlowResult, work: Work) -> Continue | None:
+        """Where a QA verdict that is not a pass goes: the replan, or the dev owner with its findings filed."""
         if result.status == "replan":
-            return Continue(result, self.replan, notes=result.operator_notes)
+            return Continue(result, self.replan, work=work.told(result.operator_notes))
         if result.status == "refix":
-            slug = self._story.story_slug
-            self.logger.info("QA found product defects in %s — back to its dev owner", slug)
-            number = work.next_round(self._worklist, self._item.id, "qa")
-            findings = [f.model_dump() for f in result.findings]
-            return Continue(result, self.refix, number=number, findings=findings)
+            item = work.item
+            self.logger.info("QA found product defects in %s — back to its dev owner", item.id)
+            number = listing.next_round(self._worklist, item.id, "qa")
+            filed = causes.file_findings(
+                self._judge(),
+                self._worklist,
+                item.id,
+                "qa",
+                number,
+                [f.model_dump() for f in result.findings],
+                by="qa",
+            )
+            self.logger.info("filed %d QA finding(s) against %s", len(filed), item.id)
+            return Continue(result, self.dev, work=work.told(""))
         return None
 
-    def refix(self, number: int = 1, findings: list[dict[str, Any]] | None = None) -> Continue:
-        """File QA's findings against the item, and hand them to its dev owner to answer."""
-        item = self._item
-        filed = causes.file_findings(
-            self._judge(), self._worklist, item.id, "qa", number, findings or [], by="qa"
-        )
-        self.logger.info("filed %d QA finding(s) against %s", len(filed), item.id)
-        return Continue(None, self.dev)
-
-    def replan(self, notes: str = "") -> Continue:
+    def replan(self, work: Work) -> Continue:
         """Rewrite the epic from what the operator said, and re-file its open stories."""
-        epic = self._epic
+        epic = self._epic_of(work.item)
         self.logger.info("replanning epic %s", epic, extra={"activity": True})
         turn = roles.turn(self, "replan-epic", returns=ReplanResult)
         result = self.agent(
@@ -328,116 +333,59 @@ class Coder(Workflow):
                 "story_id": self._story.story_id,
                 "story_path": self._story.story_path,
                 "spec_dir": self._story.spec_dir,
-                "operator_context": notes,
+                "operator_context": work.note,
             },
         )
         if self._mode == "story":
             launch = self.call(resolve_launch, self.epic, self.story, mode="story")
         else:
             launch = self.call(resolve_launch, epic, mode="epic" if epic and epic != ALL_EPICS else "all")
-        filed = work.amend(
+        filed = listing.amend(
             self._worklist, epic, [entry.model_dump() for entry in launch.entries]
         )
         self.logger.info("re-filed %d stories of %s after the replan", len(filed), epic)
-        return Continue(result, self.route)
+        return Continue(result, self.pick)
 
-    def drain(self) -> Continue:
-        """Hand the backlog to the `fix` flow, which drains it to dry and returns."""
-        result = self.handoff(
-            Fix,
-            target_env=self.target_env,
-            operator_mode=self.operator_mode,
-            turn_minutes=self.turn_minutes,
-        )
-        return Continue(result, self.commit)
-
-    def commit(self) -> Continue:
-        """Stamp the item passed, committing or reproving what the later lanes left uncommitted first."""
+    def close(self, work: Work) -> Continue:
+        """Close a proven item: own its findings, commit what the proof left uncommitted, stamp a story passed, fold its commits and mark it done."""
+        item = work.item
         story = self._story
-        if work.open_findings(self._worklist, self._item.id):
-            causes.own(self._judge(), self._worklist, self.logger, owners={self._item.id})
+        causes.own(self._judge(), self._worklist, self.logger, owners={item.id})
         state = self.call(
             check_repos_clean, story.story_slug, story.spec_dir, list(self._preexisting())
         )
         if not state.clean:
-            scope = self.call(
-                proof_scope,
-                story.story_slug,
-                story.spec_dir,
-                story.story_path,
-                state.dirty,
-                proven=list(self._proven()),
-            )
-            if scope.kind != "inert":
-                return Continue(scope, self.reprove, dirty=state.dirty)
             self.call(
                 commit_leftovers,
-                self._epic,
+                self._epic_of(item),
                 story.story_slug,
                 story.spec_dir,
                 state.dirty,
                 story_id=story.story_id,
             )
-        if self._item.kind == work.STORY:
+        if item.kind == listing.STORY:
             self.call(
                 stamp_story_passed,
-                self._epic,
+                self._epic_of(item),
                 story.story_slug,
                 story.story_path,
                 story_id=story.story_id,
             )
-        return Continue(state, self.standing)
+            if self.mode != "story":
+                self.call(
+                    squash_story,
+                    story.story_id,
+                    story.story_path,
+                    story.story_slug,
+                    self._branch(),
+                    str(self.run_dir),
+                )
+        listing.move(self._worklist, [item.id], listing.DONE, kind=item.kind, by="standing")
+        self.logger.info("%s is done%s", item.id, self._progress(item), extra={"activity": True})
+        return Continue(None, self.pick)
 
-    def reprove(self, dirty: list[str] | None = None) -> Continue:
-        """Rerun the proof the leftovers reopen, then commit them, or send what failed back to the dev owner."""
-        story = self._story
-        if self._booked():
-            result = self._book_qa()
-        else:
-            result = self.handoff(
-                Qa,
-                story=story.story_id,
-                epic=self._story_epic(),
-                operator_mode=self.operator_mode,
-                turn_minutes=self.turn_minutes,
-                target_env=self.target_env,
-                lease=self._copy(),
-                preexisting=self._preexisting(),
-                rerun=True,
-            )
-        sent_back = self._sent_back(result)
-        if sent_back is not None:
-            return sent_back
-        self._snapshot_proven()
-        self.call(
-            commit_leftovers,
-            self._epic,
-            story.story_slug,
-            story.spec_dir,
-            dirty or [],
-            story_id=story.story_id,
-        )
-        return Continue(result, self.commit)
-
-    def standing(self) -> Continue:
-        """The item passed: fold a story's commits into one in an epic or all run, and mark it done on the run's worklist."""
-        item = self._item
-        if item.kind == work.STORY and self.mode != "story":
-            story = self._story
-            self.call(
-                squash_story,
-                story.story_id,
-                story.story_path,
-                story.story_slug,
-                self._branch(),
-                str(self.run_dir),
-            )
-        work.move(self._worklist, [item.id], work.DONE, kind=item.kind, by="standing")
-        self.logger.info("%s is done%s", item.id, self._progress(), extra={"activity": True})
-        return Continue(None, self.route)
-
-    def deliver(self) -> Continue | Done:
-        """Open the run branch's PR in every repo it changed."""
+    def ship(self) -> Done:
+        """Open the run branch's PR in every repo it changed, and hand them to the ship lane, which gets CI green and leaves the merge to a reviewer."""
         opened = self._opened()
         if opened is None:
             self.logger.info("no story was opened — nothing to deliver")
@@ -451,55 +399,35 @@ class Coder(Workflow):
             self.epic if self.mode == "epic" else "",
             story.story_path if story else "",
             story.story_slug if story else "",
-            work.delivered(self._worklist),
+            listing.delivered(self._worklist),
             run_id=self.run_id,
         )
         if not last.pr_urls:
             self.logger.info("no PR opened for %s — nothing to wait on", opened.story_branch)
             self._release_run_copy()
             return Done(last)
-        return Continue(last, self.ship)
-
-    def ship(self) -> Done:
-        """Hand the run branch's PRs to the ship lane, which gets CI green and leaves the merge to a reviewer."""
-        opened = self._opened()
-        branch = opened.story_branch if opened is not None else ""
         shipped = self.handoff(
             FixCi,
-            branch=branch,
+            branch=opened.story_branch,
             base="",
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
         )
-        self.logger.info("shipped %s: %s", branch, shipped.summary)
+        self.logger.info("shipped %s: %s", opened.story_branch, shipped.summary)
         self._release_run_copy()
         return Done(shipped)
 
-    def _specify(self) -> DocsResult:
+    def _specify(self, item: Item) -> DocsResult:
         """The `Docs` handoff: the spec pass before dev."""
         return self.handoff(
             Docs,
             story=self._story.story_id,
-            epic=self._story_epic(),
+            epic=self._story_epic(item),
             target_env=self.target_env,
             preexisting=self._preexisting(),
             operator_mode=self.operator_mode,
             turn_minutes=self.turn_minutes,
         )
-
-    def _snapshot_proven(self) -> None:
-        """Record the leftovers the passing QA saw, so commit reproves only what moves after it."""
-        story = self._story
-        self.call(
-            snapshot_proven_state, story.story_slug, story.spec_dir, list(self._preexisting())
-        )
-
-    def _proven(self) -> tuple[str, ...]:
-        """The leftovers the last passing QA saw with their digests, or nothing when none passed."""
-        try:
-            return tuple(self.output(snapshot_proven_state).entries)
-        except NodeNotRunError:
-            return ()
 
     def _spec_book_paths(self) -> tuple[str, ...]:
         """The executable-book paths the spec pass wrote for this story, or nothing when it never ran."""
@@ -523,30 +451,22 @@ class Coder(Workflow):
 
         return Tiered(RuleJudge({"cause": causes.cause_rule}), ReadingJudge(read))
 
-    def _story_epic(self) -> str:
-        """`prepare_story.story_epic or _epic` — the *story's* epic."""
-        return self._story.story_epic or self._epic
+    def _story_epic(self, item: Item | None = None) -> str:
+        """`prepare_story.story_epic or the item's epic` — the *story's* epic."""
+        return self._story.story_epic or self._epic_of(item)
 
     @property
     def _worklist(self) -> wl.WorkList:
         """The run's worklist, read from disk each time."""
-        return work.worklist(self.run_dir)
+        return listing.worklist(self.run_dir)
 
     @property
     def _active(self) -> wl.WorkItem | None:
-        """The story or follow-up `route` claimed, or nothing between items."""
+        """The story or follow-up `pick` claimed, read off the worklist for the places that hold no work."""
         return next(
-            (it for it in self._worklist.items(work.PROGRESS_KINDS) if it.status == work.ACTIVE),
+            (it for it in self._worklist.items(listing.PROGRESS_KINDS) if it.status == listing.ACTIVE),
             None,
         )
-
-    @property
-    def _item(self) -> wl.WorkItem:
-        """The story or follow-up this iteration is working."""
-        item = self._active
-        if item is None:
-            raise WorkflowFailed("no story or follow-up is active on the worklist")
-        return item
 
     @property
     def _mode(self) -> str:
@@ -556,10 +476,8 @@ class Coder(Workflow):
         except NodeNotRunError:
             return "story" if self.story else "epic"
 
-    @property
-    def _epic(self) -> str:
-        """The epic of the item being worked, or the one the launch named."""
-        item = self._active
+    def _epic_of(self, item: Item | None) -> str:
+        """The epic of the item, or the one the launch named."""
         epic = str(item.payload.get("epic") or "") if item is not None else ""
         return epic or ("" if self.epic == ALL_EPICS else self.epic)
 
@@ -569,7 +487,7 @@ class Coder(Workflow):
         return opened.story_branch if opened is not None else ""
 
     def _launched_story(self) -> StoryPaths | None:
-        """The story a story launch worked, as `prepare` resolved it, or nothing for an epic launch."""
+        """The story a story launch worked, as `open` resolved it, or nothing for an epic launch."""
         if self._mode != "story":
             return None
         try:
@@ -577,14 +495,13 @@ class Coder(Workflow):
         except NodeNotRunError:
             return None
 
-    def _progress(self) -> str:
+    def _progress(self, item: Item) -> str:
         """The ` · 3/7` suffix an activity line carries when the run knows how far through it is."""
-        item = self._active
-        progress = work.progress(self._worklist, item.id if item else None).progress
+        progress = listing.progress(self._worklist, item.id).progress
         return f" · {progress}" if progress else ""
 
     def _preexisting(self) -> tuple[str, ...]:
-        """What `prepare`'s snapshot found already dirty, or nothing when it never ran."""
+        """What `open`'s snapshot found already dirty, or nothing when it never ran."""
         try:
             return tuple(self.output(snapshot_worktree_state).entries)
         except NodeNotRunError:
@@ -596,6 +513,5 @@ class Coder(Workflow):
 
     @property
     def _story(self) -> StoryPaths:
-        """The story this iteration is building, as `prepare` resolved it."""
+        """The story this iteration is building, as `open` resolved it."""
         return self.output(prepare_story)
-

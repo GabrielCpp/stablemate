@@ -12,8 +12,8 @@ import pytest
 from _workspace import Workspace
 from workhorse._vendor.stablemate_core import config
 
-from workhorse_workflows.coder.main.nodes import pr
-from workhorse_workflows.coder.main.nodes.pr import open_run_prs
+from workhorse_workflows.coder.story_line import ship as pr
+from workhorse_workflows.coder.story_line.ship import open_run_prs
 from workhorse_workflows.coder.shared import branches, stacking
 
 Git = Callable[..., subprocess.CompletedProcess]

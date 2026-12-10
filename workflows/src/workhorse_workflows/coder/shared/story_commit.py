@@ -11,16 +11,12 @@ from workhorse_workflows.kit.worktrees import main_folder
 from workhorse_workflows.coder.shared import commits, paths, story_status
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.plan import get_affected_repos, load_plan_context
-from workhorse_workflows.coder.shared.proof_scope import inert_paths, scope
 from workhorse_workflows.coder.shared.schemas.queue import (
-    ProofScope,
     StoryCommitted,
     StoryStamped,
     WorktreeCleanliness,
 )
-from workhorse_workflows.coder.shared.schemas.worktree import ProvenState
 from workhorse_workflows.coder.shared.worktree import (
-    digest,
     is_product,
     not_product_roots,
     untouched_since,
@@ -198,23 +194,6 @@ def check_repos_clean(
     return WorktreeCleanliness(clean=not dirty, dirty=dirty, repos=names)
 
 
-@blueprint.node
-def snapshot_proven_state(
-    logger: logging.Logger,
-    story_slug: str = "",
-    spec_dir: str = "",
-    preexisting: list[str] | None = None,
-    repo_dir: str = "",
-    workspace: str = "",
-    roots: list[str] | None = None,
-) -> ProvenState:
-    """Record each path `check_repos_clean` would list now with its digest, because the QA that just passed saw those bytes."""
-    found, _ = _leftovers(logger, spec_dir, preexisting, repo_dir, workspace, roots)
-    entries = [f"{name}:{rel}\0{digest(repo_path, rel)}" for name, repo_path, rel in found]
-    logger.info("%s: QA passed over %d uncommitted path(s)", story_slug or "story", len(entries))
-    return ProvenState(entries=entries)
-
-
 def leftover_text(dirty: list[str]) -> str:
     """The report an owner turn gets back when it left uncommitted paths behind."""
     listing = "\n".join(f"- `{path}`" for path in dirty[:40])
@@ -227,67 +206,6 @@ def leftover_text(dirty: list[str]) -> str:
         "the story did not write, and report `blocked` naming those paths, so the operator "
         "decides what happens to them."
     )
-
-
-def _key_of(roots: list[tuple[str, Path]], absolute: Path) -> str | None:
-    """The `<repo name>:<repo-relative path>` key of *absolute* in the deepest checkout holding it."""
-    held = [
-        (name, repo_path.resolve())
-        for name, repo_path in roots
-        if absolute.is_relative_to(repo_path.resolve())
-    ]
-    if not held:
-        return None
-    name, repo_path = max(held, key=lambda pair: len(pair[1].parts))
-    return f"{name}:{absolute.relative_to(repo_path).as_posix()}"
-
-
-@blueprint.node
-def proof_scope(
-    logger: logging.Logger,
-    story_slug: str = "",
-    spec_dir: str = "",
-    story_path: str = "",
-    dirty: list[str] | None = None,
-    repo_dir: str = "",
-    workspace: str = "",
-    proven: list[str] | None = None,
-) -> ProofScope:
-    """How much of the story's proof the paths it left uncommitted reopen: only the product paths whose bytes moved since the passing QA saw them."""
-    root = find_repo_root(repo_dir)
-    roots = _affected_roots(logger, root, spec_dir, workspace, repo_dir)
-    changed = list(dirty or [])
-    held = {entry.partition("\0")[0]: entry.partition("\0")[2] for entry in proven or ()}
-    seen: set[str] = set()
-    for name, repo_path in roots:
-        prefix = f"{name}:"
-        seen |= {
-            key
-            for key in changed
-            if key.startswith(prefix)
-            and key in held
-            and held[key] == digest(repo_path, key[len(prefix):])
-        }
-    inert: set[str] = set(seen)
-    unproduct: set[str] = set()
-    excluded = not_product_roots(repo_dir)
-    for name, repo_path in roots:
-        unproduct |= inert_paths(name, repo_path, story_path, changed, excluded)
-    inert |= unproduct
-    logger.info(
-        "%s: %d leftover path(s) are bytes QA already saw, %d are not product",
-        story_slug or "story",
-        len(seen),
-        len(unproduct - seen),
-    )
-    decided = scope(changed, inert)
-    logger.info(
-        "%s: the leftovers reopen %s of the proof%s",
-        story_slug or "story",
-        decided.kind,
-        "".join(f"\n  {reason}" for reason in decided.reasons),
-    )
-    return decided
 
 
 @blueprint.node
@@ -498,8 +416,6 @@ __all__ = [
     "commit_plan_record",
     "commit_story",
     "leftover_text",
-    "proof_scope",
-    "snapshot_proven_state",
     "stamp_story_passed",
     "uncommitted_paths",
 ]

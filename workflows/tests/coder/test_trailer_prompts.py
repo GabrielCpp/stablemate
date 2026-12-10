@@ -19,7 +19,7 @@ PROMPTS = [
     "dev/prompts/_dev-rules.md",
     "qa/prompts/qa-story.md",
     "fix/prompts/fix-item.md",
-    "main/prompts/replan-epic.md",
+    "story_line/prompts/replan-epic.md",
     "fix_ci/prompts/fix-ci.md",
 ]
 

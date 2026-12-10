@@ -9,7 +9,7 @@ import pytest
 from workhorse.pyflow import WorkflowFailed
 from workhorse.pyflow.engine import RunEnv
 
-from workhorse_workflows.coder.main import Coder
+from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.shared.launch import check_launch
 
 CONTRADICTIONS = [

@@ -14,7 +14,6 @@ from _epics import epics_root
 from _workspace import Workspace, cut_run_worktrees
 from workhorse.pyflow.errors import WorkflowFailed
 from workhorse_workflows.coder.shared import story_commit
-from workhorse_workflows.coder.shared.schemas.queue import ProofScope
 from workhorse_workflows.coder.shared.worktree import digest
 
 
@@ -129,121 +128,6 @@ def _book(
     git(repo, "commit", "-qm", "seed")
     monkeypatch.chdir(repo)
     return str(spec)
-
-
-def _scope(
-    logger: logging.Logger,
-    repo: Path,
-    spec: str,
-    dirty: list[str],
-    proven: list[str] | None = None,
-) -> ProofScope:
-    return story_commit.proof_scope(
-        logger,
-        story_slug=SLUG,
-        spec_dir=spec,
-        story_path=f"{STORY_FOLDER}/story.md",
-        dirty=dirty,
-        repo_dir=str(repo),
-        proven=proven,
-    )
-
-
-def _proven(repo: Path, dirty: list[str]) -> list[str]:
-    prefix = f"{repo.name}:"
-    return [f"{key}\0{digest(repo, key[len(prefix):])}" for key in dirty]
-
-
-def test_leftovers_unchanged_since_qa_passed_reopen_nothing(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    write(repo / "src" / "server.py", "def run():\n    return 2\n")
-    write(repo / "fixtures" / "seed.json", "{}\n")
-    dirty = [f"{repo.name}:src/server.py", f"{repo.name}:fixtures/seed.json"]
-
-    result = _scope(logger, repo, spec, dirty, _proven(repo, dirty))
-
-    assert result.kind == "inert", result
-
-
-def test_a_leftover_edited_after_qa_passed_reopens_the_proof(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    write(repo / "src" / "server.py", "def run():\n    return 2\n")
-    write(repo / "fixtures" / "seed.json", "{}\n")
-    dirty = [f"{repo.name}:src/server.py", f"{repo.name}:fixtures/seed.json"]
-    proven = _proven(repo, dirty)
-    write(repo / "src" / "server.py", "def run():\n    return 3\n")
-
-    result = _scope(logger, repo, spec, dirty, proven)
-
-    assert result.kind == "whole", result
-
-
-def test_a_backlog_record_and_a_spec_file_in_an_artifacts_dir_inside_the_repo_are_inert(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(repo / "artifacts"))
-    write(repo / "artifacts" / "backlogs" / "qa" / "record.json", "{}\n")
-    write(repo / "artifacts" / "specs" / SLUG / "notes.json", "{}\n")
-    dirty = [
-        f"{repo.name}:artifacts/backlogs/qa/record.json",
-        f"{repo.name}:artifacts/specs/{SLUG}/notes.json",
-    ]
-
-    result = _scope(logger, repo, spec, dirty)
-
-    assert result.kind == "inert", result
-
-
-def test_a_story_markdown_leftover_is_inert(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-
-    result = _scope(logger, repo, spec, [f"{repo.name}:{STORY_FOLDER}/story.md"])
-
-    assert result.kind == "inert"
-
-
-def test_any_product_leftover_or_another_repos_path_reruns_the_whole_plan(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-
-    fixture = _scope(logger, repo, spec, [f"{repo.name}:fixtures/seed.json"])
-    foreign = _scope(logger, repo, spec, ["web-app:src/page.ts"])
-
-    assert fixture.kind == "whole", fixture
-    assert foreign.kind == "whole", foreign
 
 
 def test_the_leftovers_commit_lands_exactly_the_dirty_paths(

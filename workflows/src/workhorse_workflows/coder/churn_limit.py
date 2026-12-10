@@ -53,6 +53,7 @@ def churn_detector(
             _keep(self.run_dir, counts | {slot: entries})
             return state(self, *args, **kwargs)
 
+        setattr(guarded, "churn_gate", gate)  # noqa: B010
         return guarded
 
     return decorate

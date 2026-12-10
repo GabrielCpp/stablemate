@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from workhorse import gates
 from workhorse_workflows.kit import find_docs_root
@@ -38,24 +39,29 @@ def check_story_status(
     return StoryStatusCheck(status="dirty", written=written)
 
 
-@blueprint.node
-def read_operator_context(logger: logging.Logger, story_path: str = "") -> OperatorAnswer:
-    """Take the operator's answer off `<story-folder>/context.md` and consume it."""
-    ctx = paths.story_context_path(story_path)
-    if not ctx.exists():
-        logger.warning("no operator context at %s — treating the block as unanswered", ctx)
+def read_gate(logger: logging.Logger, gate: Path) -> OperatorAnswer:
+    """Take the operator's answer off the gate file at `gate` and consume it."""
+    if not gate.exists():
+        logger.warning("no operator context at %s — treating the block as unanswered", gate)
         return OperatorAnswer()
 
-    content = ctx.read_text(encoding="utf-8")
+    content = gate.read_text(encoding="utf-8")
     if gates.status_of(content) == ANSWERED:
-        ctx.write_text(gates.set_status(content, CONSUMED), encoding="utf-8")
-        logger.info("consumed the operator's answer in %s", ctx)
+        gate.write_text(gates.set_status(content, CONSUMED), encoding="utf-8")
+        logger.info("consumed the operator's answer in %s", gate)
 
     scope = "epic" if gates.scope_of(content) == "epic" else "story"
     return OperatorAnswer(answered=True, scope=scope, content=content)
 
 
+@blueprint.node
+def read_operator_context(logger: logging.Logger, story_path: str = "") -> OperatorAnswer:
+    """Take the operator's answer off `<story-folder>/context.md` and consume it."""
+    return read_gate(logger, paths.story_context_path(story_path))
+
+
 __all__ = [
     "check_story_status",
+    "read_gate",
     "read_operator_context",
 ]

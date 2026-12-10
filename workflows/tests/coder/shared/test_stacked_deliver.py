@@ -12,7 +12,7 @@ import pytest
 from _stacked import CHILD, PARENT, SERVICES, Git, Hub, _commit, _open, _parent
 from _workspace import Workspace
 
-from workhorse_workflows.coder.main.nodes import pr
+from workhorse_workflows.coder.story_line import ship as pr
 from workhorse_workflows.coder.shared import branches, delivery
 from workhorse_workflows.kit.worktrees import worktree_path
 

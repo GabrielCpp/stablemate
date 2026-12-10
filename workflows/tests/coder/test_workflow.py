@@ -7,11 +7,13 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
+from unittest.mock import patch
 
 import pytest
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.artifacts import ArtifactWriter
-from workhorse.pyflow import Done, Workflow, WorkflowFailed
+from workhorse.pyflow import Continue, Done, Workflow, WorkflowFailed
+from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.driver import read_resume
 from workhorse.pyflow.engine import RunEnv
 from workhorse.records import parse_checkpoint
@@ -19,12 +21,9 @@ from workhorse.records import parse_checkpoint
 from workhorse_workflows.kit import commit_all, commit_paths
 from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.coder.shared import commits, delivery
-from workhorse_workflows.coder.shared.schemas.backlog import FixPick
-from workhorse_workflows.coder.book_qa import nodes as book_nodes
-from workhorse_workflows.coder.shared.schemas.book_qa import ServiceCalls
-from workhorse_workflows.coder.main import flow as coder_main
-from workhorse_workflows.coder.main.nodes import pr
-from workhorse_workflows.coder.main.nodes.spec import record_spec_book_paths
+from workhorse_workflows.coder.story_line import story_line as coder_main
+from workhorse_workflows.coder.story_line import ship as pr
+from workhorse_workflows.coder.story_line.spec import record_spec_book_paths
 from workhorse_workflows.coder.shared.branches import open_story
 from workhorse_workflows.coder.shared import work
 from workhorse_workflows.coder.shared.queue import begin_run, resolve_launch
@@ -33,7 +32,6 @@ from workhorse_workflows.coder.shared.story_commit import (
     commit_leftovers,
     stamp_story_passed,
 )
-from workhorse_workflows.coder.shared.story import prepare_story
 from workhorse_workflows.coder.shared.schemas.ci import CiChecks, CiStatus
 from workhorse_workflows.coder.shared.schemas.docs import DocsResult, DocsStatus
 from workhorse_workflows.coder.shared.schemas.qa import (
@@ -43,8 +41,8 @@ from workhorse_workflows.coder.shared.schemas.qa import (
     QaResult,
 )
 from workhorse_workflows.coder.shared.schemas.dev_story import DevOutcome
-from workhorse_workflows.coder.main import Coder
-from _epics import epics_root, spec_dir
+from workhorse_workflows.coder.story_line import Coder
+from _epics import epics_root
 from _milestones import milestone_folder, write_launch_milestone
 
 EPIC = "EPIC-1"
@@ -89,16 +87,6 @@ Users need a thing.
 """
 
 GAVE_UP = "QA FAILED after 3 QA-plan review revision attempts — needs manual review"
-
-BULLET = "widget-pagination"
-BULLET_TEXT = "the widget list does not paginate"
-FIX_SLUG = "the-widget-list-does-not-paginate"
-BACKLOG = f"""# Backlog
-
-## Filed by coder
-
-- [{BULLET}] {BULLET_TEXT}
-"""
 
 BLOCK_REASON = "the handler allows every origin when the allow-list is unset"
 
@@ -166,7 +154,7 @@ def _story_message(package: str, slug: str) -> str:
 
 
 class _StubFlow(Workflow):
-    """Every keyword the graph's five handoffs pass, because `Workflow` forbids extras."""
+    """Every keyword the graph's handoffs pass, because `Workflow` forbids extras."""
 
     story: str = ""
     epic: str = ""
@@ -175,7 +163,6 @@ class _StubFlow(Workflow):
     target_env: str = ""
     lease: str = ""
     book_play_minutes: int = 15
-    book_base_play: bool = True
     turn_minutes: int = 180
     sandbox: bool = False
     repo: str = ""
@@ -188,7 +175,6 @@ class _StubFlow(Workflow):
     note: str = ""
     worklist_dir: str = ""
     spec_book_paths: tuple[str, ...] = ()
-    rerun: bool = False
     scope: tuple[str, ...] = ()
 
 
@@ -202,7 +188,6 @@ class _Sub:
         changes: bool = True,
         leave_dirty: bool = False,
         leftover: str = "",
-        late: str = "",
         dev_status: Literal["ready", "replan"] = "ready",
         docs_status: DocsStatus = "passed",
         docs_notes: str = "",
@@ -210,7 +195,6 @@ class _Sub:
         qa_status: QaFlowStatus = "passed",
         qa_statuses: list[QaFlowStatus] | None = None,
         book_statuses: list[QaFlowStatus] | None = None,
-        booked: bool = False,
         ci_status: CiStatus = "passed",
         explode: set[str] | None = None,
     ) -> None:
@@ -218,7 +202,6 @@ class _Sub:
         self.changes = changes
         self.leave_dirty = leave_dirty
         self.leftover = leftover
-        self.late = late
         self.dev_status: Literal["ready", "replan"] = dev_status
         self.docs_status: DocsStatus = docs_status
         self.docs_notes = docs_notes
@@ -230,7 +213,6 @@ class _Sub:
         self.book_statuses: list[QaFlowStatus] = book_statuses or []
         self.book_calls: list[str] = []
         self.book_seen: list[_StubFlow] = []
-        self.booked = booked
         self.ci_status: CiStatus = ci_status
         self.explode = explode or set()
         self.calls: list[str] = []
@@ -242,7 +224,6 @@ class _Sub:
             ("Docs", self._docs),
             ("Qa", self._qa),
             ("FixCi", self._fix_ci),
-            ("Fix", self._fix),
         ):
             monkeypatch.setattr(coder_main, name, self._flow(name, reply))
         monkeypatch.setattr(
@@ -321,10 +302,6 @@ class _Sub:
         )
 
     def _book(self, child: _StubFlow) -> QaFlowResult:
-        if self.booked:
-            book_nodes.write_book_record(
-                logging.getLogger("test"), str(spec_dir(child.story)), [ServiceCalls(service="app")]
-            )
         status = self.book_statuses.pop(0) if self.book_statuses else "passed"
         findings = (
             [QaFinding(id="book-1", target="acme/services/api", issue="the claim fails")]
@@ -340,13 +317,6 @@ class _Sub:
     def _fix_ci(self, child: _StubFlow) -> CiChecks:
         return CiChecks(status=self.ci_status, summary="")
 
-    def _fix(self, child: _StubFlow) -> FixPick:
-        """The drain, run to dry — which is the only shape `Fix` ever returns to a parent."""
-        if self.late and self.calls.count("Fix") == 1:
-            extra = self._tree(child) / self.late
-            extra.parent.mkdir(parents=True, exist_ok=True)
-            extra.write_text("# written after qa passed\n", encoding="utf-8")
-        return FixPick(has_fix=False, reason="the backlog is dry")
 
 
 
@@ -444,7 +414,7 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Docs", "Dev", "Qa", "Fix"], sub.calls
+    assert sub.calls == ["Docs", "Dev", "Qa"], sub.calls
     assert _output(run_env, check_repos_clean)["clean"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
@@ -478,11 +448,13 @@ def test_every_coder_lane_plays_on_the_run_copy(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    write: Callable[[Path, str], Path],
+    git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
     booked: bool,
 ) -> None:
-    repo = epic()
-    sub = _Sub(repo, booked=booked).install(monkeypatch)
+    repo = _booked_epic(epic, write, git) if booked else epic()
+    sub = _Sub(repo).install(monkeypatch)
     run_env = env()
 
     drive_flow(Coder(), run_env, _Agent())
@@ -494,38 +466,24 @@ def test_every_coder_lane_plays_on_the_run_copy(
     assert {lane.lease for lane in lanes} == {lease}, [lane.lease for lane in lanes]
 
 
-def test_a_story_a_book_judged_never_enters_scenario_qa(
+def test_a_story_a_book_judges_never_enters_scenario_qa(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    write: Callable[[Path, str], Path],
+    git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    repo = epic()
-    sub = _Sub(repo, booked=True).install(monkeypatch)
+    repo = _booked_epic(epic, write, git)
+    sub = _Sub(repo).install(monkeypatch)
     run_env = env()
 
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Docs", "Dev", "Fix"], sub.calls
+    assert sub.calls == ["Docs", "Dev"], sub.calls
     assert sub.book_calls == ["BookQa"], sub.book_calls
     assert _output(run_env, stamp_story_passed)["stamped"] is True
-
-
-def test_a_leftover_of_a_booked_story_reproves_through_the_books(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = epic()
-    sub = _Sub(repo, late="src/late.py", booked=True).install(monkeypatch)
-
-    result = drive_flow(Coder(), env(), _Agent())
-
-    assert result.status == "skipped", result
-    assert sub.book_calls == ["BookQa", "BookQa"], sub.book_calls
-    assert "Qa" not in sub.calls, sub.calls
 
 
 def _second_epic(write: Callable[[Path, str], Path], name: str, slug: str) -> None:
@@ -623,7 +581,8 @@ def test_a_story_naming_no_service_reaches_dev_and_scenario_qa_with_no_spec_comm
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Docs", "Dev", "Qa", "Fix"], sub.calls
+    assert sub.calls == ["Docs", "Dev", "Qa"], sub.calls
+    assert sub.book_calls == [], sub.book_calls
     assert not any("in the book" in subject for subject in _subjects(repo)), _subjects(repo)
     assert not (run_env.writer.run_dir / record_spec_book_paths.__name__).exists()
 
@@ -768,7 +727,7 @@ def test_a_run_cuts_one_branch_named_for_its_mode(
 
     assert _head(repo) == "main"
     assert _run_branches(repo) == [branch]
-    assert sub.calls == ["Docs", "Dev", "Qa", "Fix"], sub.calls
+    assert sub.calls == ["Docs", "Dev", "Qa"], sub.calls
 
 
 def test_the_cut_leaves_its_record_in_the_repository(
@@ -910,7 +869,7 @@ def test_turn_minutes_reaches_every_lane(
 
     drive_flow(Coder(turn_minutes=7), env(), _Agent())
 
-    assert {"Docs", "Dev", "Qa", "Fix"} <= set(sub.calls), sub.calls
+    assert {"Docs", "Dev", "Qa"} <= set(sub.calls), sub.calls
     assert {c.turn_minutes for c in sub.seen} == {7}, sub.seen
 
 
@@ -1035,30 +994,7 @@ def test_the_storys_operator_context_stays_out_of_the_repository(
     assert Path(context.format(story="STORY-1")).is_file()
 
 
-def test_an_uncited_leftover_reruns_the_whole_plan_without_another_dev_turn(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A leftover written after QA passed that no book page cites reproves the whole plan, and the dev owner is not called again."""
-    repo = epic()
-    sub = _Sub(repo, late="src/late.py").install(monkeypatch)
-    run_env = env()
-
-    result = drive_flow(Coder(), run_env, _Agent())
-
-    assert result.status == "skipped", result
-    assert len(sub.calls_to("Dev")) == 1, sub.calls
-    qas = sub.calls_to("Qa")
-    assert len(qas) == 2, sub.calls
-    assert (qas[0].rerun, qas[1].rerun, qas[1].scope) == (False, True, ()), qas
-    assert _output(run_env, check_repos_clean)["clean"] is True
-    assert _output(run_env, stamp_story_passed)["stamped"] is True
-    assert _dirty(repo) == "", _dirty(repo)
-
-
-def test_a_leftover_qa_already_passed_over_commits_without_a_rerun(
+def test_a_leftover_qa_already_passed_over_commits_at_close(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -1073,13 +1009,13 @@ def test_a_leftover_qa_already_passed_over_commits_without_a_rerun(
 
     assert result.status == "skipped", result
     assert len(sub.calls_to("Qa")) == 1, sub.calls
-    assert sub.calls == ["Docs", "Dev", "Qa", "Fix"], sub.calls
+    assert sub.calls == ["Docs", "Dev", "Qa"], sub.calls
     assert _output(run_env, commit_leftovers)["committed"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
 
 
-def test_a_leftover_that_is_only_the_storys_markdown_commits_without_a_rerun(
+def test_a_leftover_that_is_only_the_storys_markdown_commits_at_close(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -1098,23 +1034,6 @@ def test_a_leftover_that_is_only_the_storys_markdown_commits_without_a_rerun(
     assert len(sub.calls_to("Qa")) == 1, sub.calls
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
-
-
-def test_a_red_rerun_of_a_leftover_goes_back_to_refix(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The rerun is judged like a red QA: its findings go to the dev owner."""
-    repo = epic()
-    sub = _Sub(repo, late="src/late.py", qa_statuses=["passed", "refix"]).install(monkeypatch)
-
-    drive_flow(Coder(), env(), _Agent())
-
-    assert len(sub.calls_to("Qa")) >= 2, sub.calls
-    assert sub.calls_to("Qa")[1].rerun is True
-    assert len(sub.calls_to("Dev")) >= 2, sub.calls
 
 
 def test_a_refix_files_qas_findings_and_sends_the_story_back_to_its_dev_owner(
@@ -1155,14 +1074,16 @@ def test_a_refix_files_qas_findings_and_sends_the_story_back_to_its_dev_owner(
     assert second.worklist_dir == str(run_env.writer.run_dir), second
 
 
-def test_a_book_refix_reaches_the_dev_owner_before_the_scenario_qa_is_handed_off(
+def test_a_book_refix_reaches_the_dev_owner_and_the_books_judge_again(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    write: Callable[[Path, str], Path],
+    git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A claim the service book proves false goes back to the dev owner, and the scenario QA first runs on the code that answers it."""
-    repo = epic()
+    """A claim the service book proves false goes back to the dev owner, and the books judge the code that answers it."""
+    repo = _booked_epic(epic, write, git)
     sub = _Sub(repo, book_statuses=["refix", "passed"]).install(monkeypatch)
     run_env = env()
 
@@ -1170,9 +1091,7 @@ def test_a_book_refix_reaches_the_dev_owner_before_the_scenario_qa_is_handed_off
 
     assert sub.book_calls == ["BookQa", "BookQa"], sub.book_calls
     assert sub.calls.count("Dev") == 2, sub.calls
-    assert sub.calls.count("Qa") == 1, sub.calls
-    second_dev = [i for i, name in enumerate(sub.calls) if name == "Dev"][1]
-    assert sub.calls.index("Qa") > second_dev, sub.calls
+    assert "Qa" not in sub.calls, sub.calls
     filed = [
         it.payload
         for it in work.worklist(run_env.writer.run_dir).items(work.FINDING)
@@ -1222,22 +1141,13 @@ def test_the_story_is_specified_before_dev_and_a_refix_does_not_specify_again(
 ) -> None:
     """The spec pass runs once, before the first dev turn, and hands its book paths to dev."""
     repo = _booked_epic(epic, write, git)
-
-    class _Refixing(_Sub):
-        def _qa(self, child: _StubFlow) -> QaFlowResult:
-            nth = self.calls.count("Qa")
-            finding = QaFinding(id="qa-1", target="acme/src/links.py:12", issue="bad url")
-            return QaFlowResult(
-                status="refix" if nth == 1 else "passed",
-                qa=QaResult(status="failed" if nth == 1 else "passed"),
-                findings=[finding] if nth == 1 else [],
-            )
-
-    sub = _Refixing(repo, spec_page="services/app/journeys/x.py").install(monkeypatch)
+    sub = _Sub(
+        repo, spec_page="services/app/journeys/x.py", book_statuses=["refix", "passed"]
+    ).install(monkeypatch)
 
     drive_flow(Coder(), env(), _Agent())
 
-    assert sub.calls[:4] == ["Docs", "Dev", "Qa", "Dev"], sub.calls
+    assert sub.calls == ["Docs", "Dev", "Dev"], sub.calls
     assert len(sub.calls_to("Docs")) == 1, sub.calls
     paths = ("services/app/journeys/x.py",)
     assert [c.spec_book_paths for c in sub.calls_to("Dev")] == [paths, paths]
@@ -1288,57 +1198,13 @@ def test_a_docs_lane_that_does_not_document_the_story_replans_its_epic(
     assert "feat(acme): story STORY-1" in _subjects(repo), _subjects(repo)
 
 
-def test_a_green_story_hands_the_backlog_to_the_fix_flow(
-    epic: Callable[..., Path],
-    write: Callable[[Path, str], Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The drain is one handoff, and it is `Fix` — not a second copy of the loop here."""
-    repo = epic()
-    write(repo / "docs" / "backlog.md", BACKLOG)
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "File one fix")
-    sub = _Sub(repo).install(monkeypatch)
-    run_env = env()
-    agent = _Agent()
-
-    drive_flow(Coder(), run_env, agent)
-
-    assert sub.calls.count("Fix") == 1, sub.calls
-    assert agent.calls == [], agent.calls
-    assert _output(run_env, prepare_story)["story_slug"] == "STORY-1"
-    assert _output(run_env, prepare_story)["story_id"] == "STORY-1"
-    assert _output(run_env, check_repos_clean)["clean"] is True
-    assert _dirty(repo) == "", _dirty(repo)
-
-
-def test_the_drain_runs_even_when_the_backlog_is_empty(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The draw is `Fix`'s exit, not this graph's precondition."""
-    repo = epic()
-    sub = _Sub(repo).install(monkeypatch)
-
-    drive_flow(Coder(), env(), _Agent())
-
-    assert sub.calls.count("Fix") == 1, sub.calls
-
-
-
-
 def test_a_run_killed_in_qa_resumes_on_the_scenario_qa_without_replaying_the_book_lane(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The reason `dev`, `document`, `qa` and `scenario_qa` are four states and not one: a resume hands its parked scope to the first handoff its state makes, so the book lane must not sit in front of the scenario QA's."""
+    """A resume hands its parked scope to the first handoff its state makes, so the state that kills in scenario QA makes no book handoff before it."""
     repo = epic()
     _Sub(repo, explode={"Qa"}).install(monkeypatch)
     run_env = env()
@@ -1349,7 +1215,7 @@ def test_a_run_killed_in_qa_resumes_on_the_scenario_qa_without_replaying_the_boo
 
     checkpoint = parse_checkpoint((run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text())
     resume = read_resume(checkpoint)
-    assert resume.state == "scenario_qa", resume
+    assert resume.state == "qa", resume
     assert resume.flow == "Coder", resume
 
     sub = _Sub(repo).install(monkeypatch)
@@ -1357,6 +1223,107 @@ def test_a_run_killed_in_qa_resumes_on_the_scenario_qa_without_replaying_the_boo
 
     assert result.status == "skipped", result
     assert "Dev" not in sub.calls, sub.calls
-    assert sub.calls == ["Qa", "Fix"], sub.calls
+    assert sub.calls == ["Qa"], sub.calls
     assert sub.book_calls == [], sub.book_calls
     assert [c.epic for c in sub.calls_to("Qa")] == [EPIC], "the epic is read back, not carried"
+
+
+def test_a_follow_up_on_the_worklist_is_picked_before_the_next_story_and_skips_specify(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic(count=2)
+
+    class _Filing(_Sub):
+        def _dev(self, child: _StubFlow) -> DevOutcome:
+            outcome = super()._dev(child)
+            if child.work_id == "STORY-1" and self.calls.count("Dev") == 1:
+                held = work.worklist(child.worklist_dir)
+                parent = work.find(held, "STORY-1")
+                assert parent is not None
+                work.file(
+                    held,
+                    work.follow_up_items(held, parent, [{"title": "Repair links", "reason": "bad url"}]),
+                    by="dev",
+                )
+            return outcome
+
+    sub = _Filing(repo).install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    built = [c.work_id for c in sub.calls_to("Dev")]
+    assert [w.split("/")[0] for w in built] == ["STORY-1", "STORY-1", "STORY-2"], built
+    assert "follow-up" in built[1], built
+    assert [c.story for c in sub.calls_to("Docs")] == ["STORY-1", "STORY-2"], sub.calls
+    assert sub.calls[:4] == ["Docs", "Dev", "Qa", "Dev"], sub.calls
+
+
+def test_the_sixth_entry_of_dev_for_one_item_asks_the_operator_and_the_answer_reaches_dev(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    laps: list[QaFlowStatus] = ["refix", "refix", "refix", "refix", "refix", "passed"]
+    sub = _Sub(repo, qa_statuses=laps).install(monkeypatch)
+    run_env = env()
+    asked: list[str] = []
+
+    def answered(path: Path, **kwargs: Any) -> None:
+        asked.append(path.read_text(encoding="utf-8"))
+        path.write_text("STATUS: ANSWERED\n\nkeep the url relative\n", encoding="utf-8")
+
+    with patch.object(pyflow_park, "wait_for_answer", answered):
+        result = drive_flow(Coder(), run_env, _Agent())
+
+    assert result.status == "skipped", result
+    assert len(asked) == 1, asked
+    assert "dev was entered 5 times for STORY-1 and still came back" in asked[0], asked[0]
+    devs = sub.calls_to("Dev")
+    assert len(devs) == 6, sub.calls
+    assert [d.note for d in devs[:5]] == [""] * 5
+    assert "keep the url relative" in devs[5].note, devs[5].note
+    assert (run_env.writer.run_dir / "churn.md").is_file()
+
+
+def test_a_story_none_of_whose_services_has_a_book_goes_to_scenario_qa(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic(services="services: [app]\n")
+    sub = _Sub(repo).install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    assert sub.calls == ["Docs", "Dev", "Qa"], sub.calls
+    assert sub.book_calls == [], sub.book_calls
+
+
+def test_an_empty_worklist_goes_from_pick_straight_to_ship(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    sub = _Sub(repo).install(monkeypatch)
+    released: list[str] = []
+    monkeypatch.setattr(qa_runner, "release_copy", lambda _log, **kw: released.append(kw["lease"]))
+
+    class _Bare(Coder):
+        def start(self) -> Continue:
+            return Continue(None, self.pick)
+
+    run_env = env()
+
+    result = drive_flow(_Bare(), run_env, _Agent())
+
+    assert result is None
+    assert sub.calls == [], sub.calls
+    assert released == [qa_runner.copy_lease(run_env.writer.run_id)], released

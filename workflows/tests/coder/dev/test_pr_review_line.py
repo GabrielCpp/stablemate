@@ -6,7 +6,7 @@ from pathlib import Path
 import _epics
 
 from coder.dev.story import STORY
-from workhorse_workflows.coder.main.nodes.pr import _review_lines
+from workhorse_workflows.coder.story_line.ship import _review_lines
 from workhorse_workflows.coder.shared.schemas.review import ReviewReport, StoryReview
 
 TOP = "Read by stablemate-brief on claude (high): 2 confirmed, 2 closed, 0 declined and accepted, 0 open."
