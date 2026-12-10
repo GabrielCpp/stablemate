@@ -60,7 +60,16 @@ stateDiagram-v2
 
 ## Contract
 
-- `run` launches a run, or resumes one from its folder. It exits 0 when the run is done.
+### `run [FLOW] [--resume FOLDER]`
+
+Launches a run of a flow, or takes a stopped one up again from its folder.
+
+- `FLOW`: the flow to start. Left out, the distribution's own flow.
+- `--resume FOLDER`: the folder of a stopped run. The run goes on from the state it stopped in.
+
+Exits 0 when the run is done and 1 when it failed.
+
+Fails with exit 2, before anything is written, when the folder holds no checkpoint.
 
 ## Kinds
 
@@ -105,11 +114,19 @@ What its workflow is for.
   message each way on a wire, a folder with who writes each file, a signature with its
   defaults. A name a block shows is citable in a code span on any page of the system. A
   name in a diagram is not.
-- **Contract**: `` - `operation(inputs)` what it does and what it guarantees ``, one per
-  line. A command, a method, a decorator and a registration call all take this shape, such
-  as `` `node(retries, stub)` `` for a decorator. A contract holds only what its own concept
-  offers. What a user of it calls belongs to the concept that offers the call. An operation's name joins the vocabulary and is citable, and two pages may each
-  hold an operation of the same name.
+- **Contract**: one `###` section per item, headed by the item in a code span with every
+  argument a caller can pass and its default, such as ``### `claim(n, *, kind=None)` ``.
+  The line under the heading says what the item is for: what its caller gets. Each
+  argument then has a line, `` - `n`: what it is ``, with its unit or allowed values, its
+  default and what leaving it out does. A paragraph starting `Returns` and one starting
+  `Fails` follow when there is something to say. A command lists each flag and each bare
+  placeholder as an argument, such as `` - `--to STATE`: `` and `` - `NAME`: ``. An item
+  with no argument, such as an error or a setting read from the environment, keeps its
+  section and its purpose line. A command, a method, a decorator and a registration call
+  all take this shape. A name has one section on a page. A contract holds only what its
+  own concept offers. What a user of it calls belongs to the concept that offers the call.
+  An item's name joins the vocabulary and is citable, its arguments are citable in a code
+  span, and two pages may each hold an item of the same name.
 - **Holds**: what the concept keeps, in what form and where, with its shape in a code
   block. A concept page carries `Contract`, `Holds` or both.
 - **Lifecycle**: how it changes, with a mermaid diagram.
