@@ -291,3 +291,4 @@ reasons = [
 "workhorse/workhorse/cli" = "workhorse"
 "workhorse/workhorse/runner" = "workhorse"
 "workflows/src/workhorse_workflows/coder" = "coder"
+unmapped = [".agents", "base-library", "core", "farrier", "groom", "ostler", "paddock", "saddlebag", "scripts", "workflows"]
