@@ -72,8 +72,6 @@ system page and goes one level deeper per link. `design_tree.py outline` prints 
 ## A page
 
 ```markdown
-status: current
-
 # Run
 
 One execution of a workflow, from launch to its end, under one id.
@@ -126,8 +124,9 @@ What its workflow is for.
 - **Worktree**: a git checkout cut for the run.
 ```
 
-- **Header**: `status:` and no other key. It is `proposed` until the operator approves the
-  page, then `current`. Only a current page governs code.
+- **No header.** A page starts at its `#` heading. Every page binds the code from the day
+  it is written. It states what the code does or what the code is to become, and no line
+  says which, so nobody has a status to flip.
 - **`# Name`**: the concept, one to three words, the first capitalised, such as `Run`,
   `Work List` or `Agent CLI`. The file is named after it: `work-list.md`.
 - **Statement**: the line under the name. What it is, in the person's words.
@@ -247,17 +246,17 @@ are judged by their own names and not by the folder's.
 
 A session that stops with any of these is sent back once. Tests stay free.
 
-1. Under a folder mapped to a current page, a new source file whose folders or name use a
+1. Under a folder mapped to a page, a new source file whose folders or name use a
    word the vocabulary lacks. `__init__.py` and other dunder names pass.
 2. Under such a folder, a source file that gains a public type with such a word. A parser
    reads Python classes, exported Go types, exported TypeScript classes, interfaces, types
    and enums, and Rust `pub` structs, enums, traits, types and unions outside `#[cfg(test)]`.
-3. A contract item of a current page that the Python under the mapped folders no longer
-   matches, when the session changed that code or a page. An item with arguments in
+3. A contract item of a page that the Python under the mapped folders does not
+   match, when the session changed that code or a page. An item with arguments in
    brackets is held to the parameters of a function, a method or a class of its name. A
    command is held to its name and each flag as a string of the code. A bare name is held
    to a definition, a constant or a string. Folders with no Python are not judged.
 4. In a page the session changed, every finding of `design_tree.py check`.
-5. A concept or word new to a current page. The reply names each one under the
+5. A concept or word new to a page. The reply names each one under the
    heading `New design words`, with the contract item that needs it, so the operator sees the change to
    what they approved.

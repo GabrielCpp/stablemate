@@ -36,8 +36,7 @@ Run `ostler path manual <slug>` from the code repository. Its product folder hol
 page, follow its links to the concepts the change touches, and read the manuals in the
 system's `manuals/` folder.
 
-- **No system page.** Write one, top-down, from sections 1 to 4 below. Its status is
-  `proposed` until the operator approves it. Move the system's manuals from the product's `manuals/` into
+- **No system page.** Write one, top-down, from sections 1 to 4 below. Move the system's manuals from the product's `manuals/` into
   `system-design/<system>/manuals/`, and turn their links to the rules' pages.
 - **A system page exists.** The request is a change to it. Section 2 starts from its
   concepts, and the change note records the diff.
@@ -369,7 +368,10 @@ look up. Do that before writing the note when it takes minutes.
 ## Stop
 
 Present the system design's diff and the change note, and stop. Write no code and edit no
-source file until I approve them. My approval sets a new system design to `status: current`.
+source file until I approve them. A page carries no status. From the day it is written it
+binds the code: it states what the code does or what the code is to become, and the guard
+lists each contract item the code does not match yet. A design you do not mean to build stays
+out of the tree, in the change note.
 If plan mode is on, the note is the plan. When the caller is another agent, return both paths,
 the rung the change sits on, any new concept or part, section 5b and section 7, plus anything
 else the caller asked for.
