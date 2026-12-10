@@ -1,5 +1,47 @@
 # Changelog
 
+## [2.5.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.4.0...groom-v2.5.0) (2026-12-10)
+
+
+### Features
+
+* **groom:** decide a run's state in one function ([0cdd954](https://github.com/GabrielCpp/stablemate/commit/0cdd9547a4df8dc1836450cd73d44c6c6ad1e30e))
+* **groom:** lead a dispatched run's id with its story ([e08a0c0](https://github.com/GabrielCpp/stablemate/commit/e08a0c0a958636a06efb98a4b30c610daa758cc8))
+* **groom:** let the dashboard name a run ([75be41d](https://github.com/GabrielCpp/stablemate/commit/75be41d35953681019845ce6ffc04fd855151067))
+* **groom:** list a final run for a day and give a closing run a grace ([228173c](https://github.com/GabrielCpp/stablemate/commit/228173ccce36ab96f3117a9aae7b9f9d0b0753a3))
+* **groom:** name a dispatched run with --run-id ([85db91a](https://github.com/GabrielCpp/stablemate/commit/85db91a5c785676b344fd3f24eb89a473582866f))
+* **groom:** one form field per param and a state per item ([e60e87e](https://github.com/GabrielCpp/stablemate/commit/e60e87e6d6b7ec3387ef7875718af3c1f4a020f8))
+* **groom:** pick configured workspaces and default dir to artifacts ([9f0f6e6](https://github.com/GabrielCpp/stablemate/commit/9f0f6e699841c17b1e3cf80e1913f81787446faf))
+* **groom:** queue each installed workflow from its catalog entry ([0dfe909](https://github.com/GabrielCpp/stablemate/commit/0dfe9098b8e909adb6f29fd413d46370499896dd))
+* **groom:** read one run status at read time ([fc33c48](https://github.com/GabrielCpp/stablemate/commit/fc33c484d1b94341842c1ee00388713577a3a427))
+* **groom:** show the agent conversation count on the active time tile ([33a5a89](https://github.com/GabrielCpp/stablemate/commit/33a5a895341ae096407167fc07a7e7a886161342))
+* **groom:** show the control socket state beside the telemetry node ([d34b68c](https://github.com/GabrielCpp/stablemate/commit/d34b68c3476c2ceba7930413617effc7223ebb54))
+* **groom:** support external workflows and typed dispatch params ([f56f68a](https://github.com/GabrielCpp/stablemate/commit/f56f68ad9c3159cabfde20f4f073e815eb75242e))
+* improvement to review and QA ([d874580](https://github.com/GabrielCpp/stablemate/commit/d8745809920d39ebf117b4d7b3500987380f1349))
+
+
+### Bug Fixes
+
+* **groom:** import uuid for generated dispatch item ids ([0790943](https://github.com/GabrielCpp/stablemate/commit/079094311da48c6ca879114c9ae15591b92c8e95))
+* **groom:** keep a run's live turn visible beside zeroed turn series ([6ad4fda](https://github.com/GabrielCpp/stablemate/commit/6ad4fdab5d195b4fc5a48aee009239f5b7f7e28c))
+* **groom:** keep default events awake when wait takes until ([bd8f28b](https://github.com/GabrielCpp/stablemate/commit/bd8f28bde242343962a2b331ba4e130b0fee1aea))
+* **groom:** name an older server when status rows lack a status ([b163518](https://github.com/GabrielCpp/stablemate/commit/b1635180286e5a908ed0d9aea2c161560b98c9ca))
+* **groom:** polish dispatch dark ui, modal scroll, a11y, and async locks ([86e54f0](https://github.com/GabrielCpp/stablemate/commit/86e54f0df947fb016c6b63d878846cbc40c7ea8b))
+* **groom:** purge a test run's heartbeat with its telemetry ([43595bc](https://github.com/GabrielCpp/stablemate/commit/43595bc22a3bbb5ed0260f8e5e10455362b48429))
+* **groom:** read a ctrl-c stopped item as interrupted after a restart ([1582f9b](https://github.com/GabrielCpp/stablemate/commit/1582f9b702d86c277dd3072b7440352ae6fbf42c))
+* **groom:** read the catalog from the workhorse scripts on path ([952c705](https://github.com/GabrielCpp/stablemate/commit/952c705503a24f1b0f82b7a33da99f2e477d4cbb))
+* **groom:** show a retried turn as running while its retry streams ([b2d200d](https://github.com/GabrielCpp/stablemate/commit/b2d200d1415eca26796b22c0531f58a7a1a2d9a8))
+* **groom:** show the running step under its flow and state ([0e08bca](https://github.com/GabrielCpp/stablemate/commit/0e08bca64b1e552fd31d91adb617f51c07d08bf2))
+* **groom:** stop a dispatched run with the signal ctrl-c sends ([fa05890](https://github.com/GabrielCpp/stablemate/commit/fa0589025615e7b12d6ca45644ac09e66759920f))
+* **groom:** store each run's latest heartbeat ([1f3d96d](https://github.com/GabrielCpp/stablemate/commit/1f3d96df766ec70027306ec1d3f151cd7be23c1c))
+
+
+### Code Refactoring
+
+* **groom:** count sessions and conversations in the run profile ([64b8152](https://github.com/GabrielCpp/stablemate/commit/64b81528e80161cb1675c7146257bfbdfa0d8c0a))
+* **groom:** read the branch diff base from the shared trunk lookup ([021c8f3](https://github.com/GabrielCpp/stablemate/commit/021c8f3386e7f68fcbdbd4d178d032778c2f6661))
+* **ostler:** split two long files to meet the length gate ([f2624b0](https://github.com/GabrielCpp/stablemate/commit/f2624b05652c9135efb0c494904846b4fc8bb2ab))
+
 ## [2.4.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.3.0...groom-v2.4.0) (2026-11-30)
 
 
