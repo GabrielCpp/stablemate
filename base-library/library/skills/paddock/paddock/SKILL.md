@@ -20,41 +20,41 @@ hiding it.
 ## The model
 
 ```
-<paddock_dir>/
-  gold/<benchmark>/{home-config.toml, tasks.py, data/}
-  workspace/<benchmark>/<task>/<data commit>-<code commit>/<n>/
-  results/<benchmark>/<task>/<data commit>-<code commit>/<n>/
+<root>/
+  <benchmark>/{home-config.toml, tasks.py, bench/<repo>/}
+  out/running/<benchmark>/<task>/<data commit>-<code commit>/<n>/
+  out/done/<benchmark>/<task>/<data commit>-<code commit>/<n>/
 ```
 
-- **Benchmark**: a folder under `gold/` that you write. `data/` is a git repo, the thing
-  the steps work on: your app, a fixture repo, a seeded defect. When a task works across
-  several repositories, `data/` is instead a folder whose children are each a git repo, and
-  the stage holds each one under its own name (`run.repos["<name>"]`). `home-config.toml` is the
-  base home config for every task of the benchmark, in the same format as
-  `~/.config/stablemate/config.toml`.
+- **Benchmark**: a folder of the root that you write. `bench/` holds plain files, no git:
+  each folder under it is one repo the steps work on, and paddock builds it into a repo of
+  one commit in the stage. `run.repos["<name>"]` reaches each one, and `run.repo` is the
+  one named like the benchmark. `home-config.toml` is the base home config for every task
+  of the benchmark, in the same format as `~/.config/stablemate/config.toml`.
 - **Task**: what `tasks.py` declares. A name, an optional config override, inputs,
   ordered steps and an optional score. Config and inputs are properties of the task.
   Two models or two budgets are two tasks, never a command-line flag.
 - **Run name axes**: data commit, code commit, number. The code commit is the HEAD of
   the git checkout paddock runs from, so paddock needs one. A run is reproducible by its
   name. Two runs with the same task and the same axes differ only by chance.
-- **Result**: a plain folder holding `ledger.json`, `score.json`, the merged
-  `config.toml` and the after-state `stage/`. `workspace/` and `results/` are scratch.
-  Copy out by hand anything worth keeping.
+- **Result**: the round's folder, moved from `out/running/` to `out/done/` when it
+  finishes. It holds `ledger.json`, `score.json`, the merged `config.toml`, the step logs
+  and the after-state `stage/`. `out/` is scratch and stays untracked. Copy out by hand
+  anything worth keeping.
 
-`paddock_dir` is a key of the home config. With it unset the root is
-`~/.local/share/stablemate/paddock`. Point it at a folder outside every repo you work
-in, because each run holds full copies of its data.
+The root is the git repo paddock runs in, when a folder at its root holds a `tasks.py`.
+Anywhere else it is the home config's `paddock_dir`, and with that unset
+`~/.local/share/stablemate/paddock`.
 
 ## Operating a benchmark
 
-1. **Know what is there.** `paddock list` prints one line per task under `gold/`:
+1. **Know what is there.** `paddock list` prints one line per task of the root:
    benchmark, task, steps, scored or unscored. Read the task's module docstring to learn
    what it measures before running it.
-2. **Commit first.** The stage is a clone of `data/` at HEAD (of every child repo, when
-   `data/` is a folder of them), and the code under test is a **pin** of its checkout at
-   HEAD. Uncommitted edits in either are not in the run.
-   Commit the change you mean to measure, then run.
+2. **Commit the code first.** The stage holds `bench/` as it is on disk, edits included,
+   and the data commit is a digest of those files. The code under test is a **pin** of
+   its checkout at HEAD, so uncommitted code edits are not in the run. Commit the change
+   you mean to measure, then run.
 3. **Run it.** `paddock run <benchmark> <task>`. It prints each step's outcome, the score
    and the result folder, and exits non-zero when a step failed. A real round lasts tens
    of minutes, so launch it in the background and wait on its exit. A round that was

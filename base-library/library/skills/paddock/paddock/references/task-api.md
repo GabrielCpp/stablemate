@@ -22,9 +22,9 @@ needs. The helpers under `paddock.tasks` are the rest of it.
 
 | Attribute | What it is |
 |---|---|
-| `run.repo`, `run.stage` | the copy of `data/` the steps mutate. `run.repo` refuses a folder of repos |
+| `run.repo`, `run.stage` | `run.stage` holds every staged repo. `run.repo` is the one named like the benchmark, and refuses a bench with no such folder |
 | `run.repos` | each staged repo by name, read-only. Pass one as `cwd=` to `run.cli` |
-| `run.data` | the benchmark's own `data/`, read and never written |
+| `run.data` | the benchmark's own `bench/`, read and never written |
 | `run.artifacts` | this step's log directory, kept in the workspace |
 | `run.workdir(name)` | a fresh directory under `scratch/`, left out of the result |
 | `run.config` | the absolute path of the merged config |
