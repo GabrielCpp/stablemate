@@ -76,6 +76,21 @@ def commit_story(
 
 
 @pytest.fixture
+def second_repo(
+    tmp_path: Path,
+    git: Callable[..., subprocess.CompletedProcess],
+    write: Callable[[Path, str], Path],
+) -> Path:
+    web = tmp_path / "ws" / "web"
+    web.mkdir(parents=True)
+    git(web, "init", "-q", "-b", "main")
+    write(web / "README.md", "# web\n")
+    git(web, "add", "-A")
+    git(web, "commit", "-qm", "Initial commit")
+    return web
+
+
+@pytest.fixture
 def write() -> Callable[[Path, str], Path]:
     """Write text to a path, creating parents."""
 

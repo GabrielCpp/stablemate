@@ -14,7 +14,7 @@ def settle_failures(flow: Dev, ids: list[str]) -> list[str]:
     """Check the answer to each handed defect, and name what has no answer or an answer that does not hold."""
     if not ids:
         return []
-    context = flow.call(resolve_review_context, flow.ctx.spec_dir, workspace=flow.workspace)
+    context = flow.call(resolve_review_context, flow.ctx.spec_dir, workspace=flow.workspace, branch=flow._branch)
     verdict = flow.call(
         settle_findings,
         flow.ctx.story_slug,

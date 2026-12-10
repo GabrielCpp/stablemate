@@ -11,7 +11,6 @@ from typing import Any
 from workhorse.runner.failure import BackendInvocationError, TurnDeadlineExceeded
 
 from workhorse_workflows.coder.shared import commits
-from workhorse_workflows.kit.git import commit_all
 
 
 RED_MAKEFILE = "lint:\n\t@echo 'links.go:1: undefined: allowList'; exit 1\n"
@@ -44,20 +43,24 @@ class FakeAgent:
         replan: bool = False,
         red: int = 0,
         unanswered: bool = False,
+        withhold: int = 0,
         stray: bool = False,
         cut: tuple[str, ...] = (),
         silent: tuple[str, ...] = (),
         repo: str = "api",
+        answer_from: Path | None = None,
     ) -> None:
         self.workspace = workspace
         self.blocked = dict(blocked or {})
         self.replan = replan
         self.red = red
         self.unanswered = unanswered
+        self.withhold = withhold
         self.stray = stray
         self.cut = list(cut)
         self.silent = list(silent)
         self.repo = repo
+        self.answer_from = answer_from
         self.turns: list[str] = []
         self.args: list[dict[str, Any]] = []
         self.stems: list[str] = []
@@ -86,6 +89,11 @@ class FakeAgent:
         self._code(data)
         if phase == "repair" and not self.unanswered:
             self._answer(data)
+        if phase == "fix" and self.unanswered:
+            if self.withhold:
+                self.withhold -= 1
+            else:
+                self._answer_report(data)
         return f"(scripted) {node.prompt}", {"status": "ready", "notes": f"{phase} done"}
 
     def counts(self) -> Counter[str]:
@@ -123,14 +131,25 @@ class FakeAgent:
         message = commits.message(
             "feat", commits.scope(repo.name), "reject relative link destinations", story=str(data.get("story_id", "STORY-1"))
         )
-        commit_all(repo, message)
+        self._commit_own(repo, message)
         if self.stray:
             (repo / "scratch.go").write_text("package links\n", encoding="utf-8")
 
+    def _commit_own(self, repo: Path, message: str) -> None:
+        for names in (["links.go", "links_test.go"], ["Makefile"]):
+            subprocess.run(["git", "add", "-A", "--", *names], cwd=repo, capture_output=True, check=False)
+        subprocess.run(["git", "commit", "-qm", message], cwd=repo, capture_output=True, check=False)
+
     def _answer(self, data: dict[str, Any]) -> None:
-        repo = self.workspace[self.repo]
-        sha = git_head(repo)
         ids = re.findall(r"^- (\S+): ", str(data["findings"]), re.MULTILINE)
+        self._write_answers(data, ids)
+
+    def _answer_report(self, data: dict[str, Any]) -> None:
+        found = re.findall(r"`(\S+/defect-\d+)`", str(data["report"]))
+        self._write_answers(data, found)
+
+    def _write_answers(self, data: dict[str, Any], ids: list[str]) -> None:
+        sha = git_head(self.answer_from or self.workspace[self.repo])
         Path(str(data["answers_file"])).write_text(
             "".join(
                 f"\n## {item}: fixed\n- commit: {sha}\n- path: {self.repo}/links.go\n- test: {TEST_NAME}\n"

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
 
@@ -214,6 +215,7 @@ def test_unanswered_problem_fails_lint(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
+    drive_flow(make_dev(docs), env(), FakeAgent(workspace))
     agent = FakeAgent(workspace, unanswered=True)
 
     result = drive_flow(make_dev(docs, problems=(PROBLEM,)), env(), agent)
@@ -258,3 +260,65 @@ def test_the_build_is_handed_the_book_paths_the_spec_recorded(
 
     assert agent.args_for("implement")[0]["spec_book_paths"] == ["services/app/journeys/x.py"]
     assert paths.spec_book_paths(str(spec)) == ("services/app/journeys/x.py",)
+
+
+def test_a_file_dirty_before_dev_starts_is_not_in_its_commit(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    git: Callable[..., subprocess.CompletedProcess],
+) -> None:
+    (workspace["api"] / "mine.txt").write_text("not the story's\n", encoding="utf-8")
+    agent = FakeAgent(workspace, stray=True)
+
+    result = drive_flow(make_dev(docs), env(), agent)
+
+    assert result.status == "passed", result
+    committed = git(workspace["api"], "log", "--name-only", "--format=").stdout.split()
+    assert "scratch.go" in committed, committed
+    assert "mine.txt" not in committed, committed
+    assert "?? mine.txt" in git(workspace["api"], "status", "--porcelain").stdout
+
+
+def test_a_handed_defect_left_unanswered_after_a_fix_lap_still_fails_lint(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    drive_flow(make_dev(docs), env(), FakeAgent(workspace))
+    agent = FakeAgent(workspace, unanswered=True, withhold=1)
+
+    result = drive_flow(make_dev(docs, problems=(PROBLEM,)), env(), agent)
+
+    assert result.status == "passed", result
+    assert agent.turns == ["repair", "fix", "fix"], agent.turns
+    assert "still open" in str(agent.args_for("fix")[1]["report"]), agent.args_for("fix")[1]["report"]
+
+
+def test_evidence_in_the_book_worktree_is_seen_by_the_answer_check(
+    tmp_path: Path,
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    git: Callable[..., subprocess.CompletedProcess],
+    resolve: ResolveStandIn,
+) -> None:
+    drive_flow(make_dev(docs), env(), FakeAgent(workspace))
+    top = core_config.ensure_artifacts_repo()
+    git(top, "add", "-A")
+    git(top, "commit", "-qm", "chore: the artifacts so far", "--allow-empty")
+    book = tmp_path / "book"
+    git(top, "worktree", "add", "-q", "-b", "story/STORY-1", str(book))
+    (book / "journey.md").write_text("the book says it\n", encoding="utf-8")
+    git(book, "add", "-A")
+    git(book, "commit", "-qm", "docs: the book says it")
+    git(docs, "checkout", "-q", "-b", "story/STORY-1")
+    agent = FakeAgent(workspace, answer_from=book)
+
+    result = drive_flow(make_dev(docs, problems=(PROBLEM,)), env(), agent)
+
+    assert result.status == "passed", result
+    assert agent.turns == ["repair"], agent.turns

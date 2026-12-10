@@ -3,14 +3,12 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
 
 from ostler import Ostler
 from workhorse._vendor.stablemate_core import book_branch, config as core_config, worktree
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.shared import relaunching, stacking
 from workhorse_workflows.coder.shared.blueprint import blueprint
-from workhorse_workflows.coder.shared.plan import get_affected_repos, plan_context
 from workhorse_workflows.coder.shared.schemas.dev import BranchOutcome
 from workhorse_workflows.coder.shared.delivery import record_cut
 from workhorse_workflows.coder.shared.schemas.queue import StoryCheckout
@@ -45,6 +43,23 @@ def held_question(checkouts: list[str], branch: str) -> str:
     """What the run asks the operator when a checkout of theirs has a branch the run needs."""
     where = ", ".join(checkouts)
     return f"Switch {where} off {branch} so the run can work on it."
+
+
+@blueprint.node
+def hold_workspace(
+    logger: logging.Logger,
+    branch: str = "",
+    repo_dir: str = "",
+    workspace: str = "",
+    base_branch: str = "",
+    run_dir: str = "",
+) -> str:
+    """What the operator must settle before the run branch opens in every code repo of the workspace, after opening it everywhere it can."""
+    outcome = branch_code_repos(
+        logger, branch=branch, repo_dir=repo_dir, workspace=workspace, base_branch=base_branch, run_dir=run_dir
+    )
+    asks = [held_question(outcome.held, branch)] if outcome.held else []
+    return "\n".join([*asks, *outcome.parked])
 
 
 def run_branch(repo_dir: str, mode: str, epic: str, story: str, run_id: str) -> str:
@@ -238,18 +253,15 @@ def open_story(
 @blueprint.node
 def branch_code_repos(
     logger: logging.Logger,
-    spec_dir: str = "",
     branch: str = "",
     repo_dir: str = "",
     workspace: str = "",
-    plan: dict[str, Any] | None = None,
     base_branch: str = "",
     run_dir: str = "",
 ) -> BranchOutcome:
-    """Open a worktree of the run's branch in every code repo the plan names, cutting it where the repo lacks it."""
+    """Open a worktree of the run's branch in every code repo of the workspace, cutting it where the repo lacks it."""
     docs_root = find_docs_root(repo_dir)
     repos = resolve_workspace(workspace, repo_dir)
-    plan_ctx, _ = plan_context(plan, spec_dir, docs_root, repos, logger)
 
     requested = base_branch.strip()
     parent = stacking.recorded_parent(repo_folders(repo_dir, workspace), branch) or requested
@@ -257,7 +269,7 @@ def branch_code_repos(
     already: list[str] = []
     held: list[str] = []
     parked: list[str] = []
-    for repo_name in get_affected_repos(plan_ctx, repos):
+    for repo_name in sorted(repos):
         repo_path = Path(repos[repo_name]["path"])
         if repo_path == docs_root:
             continue
@@ -362,6 +374,7 @@ __all__ = [
     "book_worktree",
     "branch_code_repos",
     "held_question",
+    "hold_workspace",
     "is_artifacts_repo",
     "land_book",
     "repo_folders",

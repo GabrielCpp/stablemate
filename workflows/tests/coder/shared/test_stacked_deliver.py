@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from _stacked import CHILD, PARENT, SERVICES, Git, Hub, _commit, _open, _parent
+from _stacked import CHILD, PARENT, Git, Hub, _commit, _open, _parent
 from _workspace import Workspace
 
 from workhorse_workflows.coder.story_line import ship as pr
@@ -54,7 +54,6 @@ def _stacked_run(logger: logging.Logger, stack: Workspace, git: Git, hub: Hub) -
         branch=CHILD,
         repo_dir=str(stack.api),
         workspace="acme",
-        plan=SERVICES,
         base_branch=PARENT,
     )
     _commit(git, Path(opened.worktree), "child-api.py")

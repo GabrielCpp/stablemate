@@ -107,6 +107,21 @@ def test_second_review_after_record_is_clean(built: str, env: Env, drive_as: Dri
     assert second.calls == []
 
 
+def test_a_repo_first_changed_after_the_first_review_is_read_on_the_second(
+    built: str, workspace: dict[str, Path], env: Env, drive_as: Drive, git: Git, write: Write
+) -> None:
+    first = ScriptedAgent({READ: [read()]})
+    drive_as(Review(work=story_work(built)), env(), first)
+    commit(git, write, workspace["web"], "later", built)
+    second = ScriptedAgent({READ: [read()]})
+
+    report = drive_as(Review(work=story_work(built)), env(), second)
+
+    assert report.status == "clean", report
+    assert second.calls == [READ]
+    assert str(workspace["web"]) in str(second.args[0])
+
+
 def test_unavailable_reader_is_unread(built: str, env: Env, drive_as: Drive) -> None:
     agent = ScriptedAgent({READ: [unavailable()]})
 

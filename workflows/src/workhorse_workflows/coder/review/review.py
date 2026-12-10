@@ -17,6 +17,7 @@ from workhorse.pyflow import (
 )
 from workhorse.runner.failure import OutputParseError
 from workhorse.worklist import WorkItem
+from git.exc import GitError
 from pydantic import PositiveInt
 
 from workhorse_workflows.coder.review.nodes import (
@@ -30,6 +31,7 @@ from workhorse_workflows.coder.review.report import top_line
 from workhorse_workflows.coder.review.turns import options, reason
 from workhorse_workflows.coder.shared import paths
 from workhorse_workflows.coder.shared.owner import TURN_MINUTES
+from workhorse_workflows.coder.shared.provenance import story_base
 from workhorse_workflows.coder.shared.review import ANSWERS_FILE, answer_sections
 from workhorse_workflows.coder.shared.schemas.review import (
     Candidate,
@@ -42,6 +44,7 @@ from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.work_item import DEFECT, Work, epic_of, story_of
 from workhorse_workflows.kit.schema import schema_block
+from workhorse_workflows.kit.workspace import resolve_workspace
 
 
 @dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
@@ -63,6 +66,20 @@ class Review(Workflow):
         """Which work item this run is on: what the run's activity line shows."""
         return {"work_id": self.work.item.id}
 
+    def _starts(self, heads: dict[str, str], story_id: str, story_slug: str) -> dict[str, str]:
+        """Where each repo's reading starts: the head a reading recorded, else where the story's own work begins there."""
+        starts = dict(heads)
+        refs = tuple(dict.fromkeys(ref for ref in (story_id, story_slug) if ref))
+        for entry in resolve_workspace(self.workspace, self.repo_dir).values():
+            path = entry["path"]
+            if path in starts:
+                continue
+            try:
+                starts[path] = story_base(Path(path), refs)
+            except (GitError, ValueError):
+                continue
+        return starts
+
     def start(self) -> Continue | Done:
         """List the commits no reading has covered, and record the checkouts as they stand."""
         story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
@@ -74,7 +91,7 @@ class Review(Workflow):
             story.story_path,
             story.spec_dir,
             story.story_slug,
-            bases=held.heads if held and held.heads else None,
+            bases=self._starts(held.heads, story.story_id, story.story_slug) if held and held.heads else None,
         )
         if not target.repos:
             status = "unread" if target.unreadable else "clean"

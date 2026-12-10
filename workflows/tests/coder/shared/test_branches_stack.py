@@ -27,31 +27,24 @@ def _commit_on(git: Git, root: Path, branch: str, filename: str, *, create: bool
     return git(root, "rev-parse", "HEAD").stdout.strip()
 
 
-def test_branch_code_repos_stacks_only_planned_repos_and_skips_untouched_ones(
+def test_branch_code_repos_opens_the_run_branch_in_every_workspace_repo(
     workspace: Workspace, logger: logging.Logger, git: Git
 ) -> None:
     api_parent_sha = _commit_on(git, workspace.api, "feat/parent-api", "parent_api.py", create=True)
     web_parent_sha = _commit_on(git, workspace.web, "feat/parent-web", "parent_web.ts", create=True)
 
     outcome = branches.branch_code_repos(
-        logger,
-        branch="ACME-3",
-        repo_dir=str(workspace.api),
-        workspace="acme",
-        plan={"services": [{"repo": "web", "path": ".", "type": "ts", "plan_file": "plan.md"}]},
+        logger, branch="ACME-3", repo_dir=str(workspace.api), workspace="acme"
     )
 
-    assert outcome.branched == ["web"]
-    tree = config.checkout_on(workspace.web, "ACME-3")
-    assert tree != workspace.web
-    assert git(tree, "rev-parse", "HEAD").stdout.strip() == web_parent_sha
+    assert outcome.branched == ["api", "web"]
+    assert git(config.checkout_on(workspace.web, "ACME-3"), "rev-parse", "HEAD").stdout.strip() == web_parent_sha
+    assert git(config.checkout_on(workspace.api, "ACME-3"), "rev-parse", "HEAD").stdout.strip() == api_parent_sha
     assert git(workspace.web, "branch", "--show-current").stdout.strip() == "feat/parent-web"
     assert git(workspace.api, "branch", "--show-current").stdout.strip() == "feat/parent-api"
-    assert git(workspace.api, "branch", "--list", "ACME-3").stdout.strip() == ""
-    assert api_parent_sha != web_parent_sha
 
 
-def test_branch_code_repos_includes_shared_packages_and_falls_back_to_trunk(
+def test_branch_code_repos_falls_back_to_trunk_where_no_pr_carries_the_parent(
     workspace: Workspace,
     logger: logging.Logger,
     git: Git,
@@ -72,10 +65,6 @@ def test_branch_code_repos_includes_shared_packages_and_falls_back_to_trunk(
         branch="feat/child",
         repo_dir=str(workspace.api),
         workspace="acme",
-        plan={
-            "services": [{"repo": "api", "path": ".", "type": "go", "plan_file": "plan.md"}],
-            "shared_packages": [{"repo": "web", "path": ".", "type": "ts", "plan_file": "plan.md"}],
-        },
         base_branch="feat/parent",
     )
 
@@ -120,3 +109,28 @@ def test_an_epic_opens_one_pr_per_repo_from_the_epic_branch(
     assert by_repo[workspace.api.name][:2] == ("epic/ACME-1", "main")
     assert by_repo[workspace.web.name][:2] == ("epic/ACME-1", "main")
     assert all("Stacked on" not in body for _, _, body in by_repo.values())
+
+
+def test_a_repo_with_no_commit_past_its_base_opens_no_pull_request(
+    workspace: Workspace, tmp_path: Path, logger: logging.Logger, git: Git, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for repo, name in ((workspace.api, "api.git"), (workspace.web, "web.git")):
+        bare = tmp_path / name
+        subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+        git(repo, "remote", "add", "origin", str(bare))
+    branches.branch_code_repos(logger, branch="epic/ACME-1", repo_dir=str(workspace.api), workspace="acme")
+    _commit_on(git, config.checkout_on(workspace.api, "epic/ACME-1"), "epic/ACME-1", "api.py", create=False)
+
+    recorded: list[str] = []
+
+    def record_pr(_logger, path, _branch, _base, _title, _body, _token):
+        recorded.append(Path(path).name)
+        return "opened", f"https://example.com/{Path(path).name}/pull/1"
+
+    monkeypatch.setattr(pr, "_push_and_pr", record_pr)
+    monkeypatch.setattr(pr, "resolve_github_token", lambda _path: "token")
+
+    out = open_run_prs(logger, "epic/ACME-1", "main", repo_dir=str(workspace.api), workspace="acme")
+
+    assert out.status == "opened"
+    assert recorded == [workspace.api.name]

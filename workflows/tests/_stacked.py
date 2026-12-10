@@ -20,7 +20,6 @@ Git = Callable[..., subprocess.CompletedProcess]
 
 PARENT = "story/P"
 CHILD = "run/r1"
-SERVICES = {"services": [{"repo": "web", "path": ".", "type": "ts", "plan_file": "plan.md"}]}
 
 
 class Hub:

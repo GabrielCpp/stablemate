@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from _stacked import CHILD, PARENT, SERVICES, Git, Hub, _beat, _commit, _launch, _open, _parent, _sha
+from _stacked import CHILD, PARENT, Git, Hub, _beat, _commit, _launch, _open, _parent, _sha
 from _workspace import Workspace
 from workhorse.pyflow import WorkflowFailed
 
@@ -116,11 +116,10 @@ def test_a_stacked_cut_takes_the_pr_head_where_the_parent_has_one_and_trunk_else
         branch=CHILD,
         repo_dir=str(stack.api),
         workspace="acme",
-        plan=SERVICES,
         base_branch=PARENT,
     )
 
-    assert outcome.branched == ["web"]
+    assert outcome.branched == ["api", "web"]
     assert _sha(git, stack.api, CHILD) == pushed != unpushed
     assert _sha(git, stack.web, CHILD) == _sha(git, stack.web, "main")
     assert not (Path(opened.worktree) / "local-only.py").exists()
@@ -250,9 +249,9 @@ def test_a_relaunch_without_a_base_branch_reads_the_parent_from_the_record(
 ) -> None:
     pushed, unpushed = _parent(git, stack.api, hub)
     _open(logger, stack, base=PARENT)
-    outcome = branches.branch_code_repos(logger, branch=CHILD, repo_dir=str(stack.api), workspace="acme", plan=SERVICES)
+    outcome = branches.branch_code_repos(logger, branch=CHILD, repo_dir=str(stack.api), workspace="acme")
 
-    assert outcome.branched == ["web"]
+    assert outcome.branched == ["api", "web"]
     web_record = delivery.read_record(stack.web, CHILD)
     assert web_record is not None
     assert web_record.parent == PARENT

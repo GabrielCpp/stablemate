@@ -15,11 +15,7 @@ from workhorse_workflows.coder.dev.report import findings_text, plan_arg, report
 from workhorse_workflows.coder.dev.settling import settle_failures
 from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.shared import paths, roles
-from workhorse_workflows.coder.shared.branches import (
-    branch_code_repos,
-    held_question,
-    resolve_trunk,
-)
+from workhorse_workflows.coder.shared.branches import resolve_trunk
 from workhorse_workflows.coder.shared.conversation import (
     brief_dir,
     brief_ledger,
@@ -56,6 +52,7 @@ from workhorse_workflows.coder.shared.story_commit import (
     commit_leftovers,
     commit_plan_record,
 )
+from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, story_of
 from workhorse_workflows.kit import (
     current_branch,
@@ -138,6 +135,7 @@ class Dev(Workflow):
     def start(self) -> Continue:
         """Repair the defects the owner handed over, or plan the item when it handed none."""
         reset_briefs(self._state_dir, self.work.item.id)
+        self.call(snapshot_worktree_state)
         if self.work.problems:
             return Continue(None, self.repair, work=self.work)
         return Continue(None, self.plan, work=self.work)
@@ -270,10 +268,7 @@ class Dev(Workflow):
         return Continue(result, self.implement, work=work.told(""))
 
     def implement(self, work: Work) -> Continue:
-        """Open the run branch in every repo the plan names, then run the build turn on the plan's conversation."""
-        held = self._branch_planned()
-        if held:
-            return self._ask(held, "implement", work)
+        """Run the build turn on the plan's conversation."""
         self.logger.info("building %s", work.item.id, extra={"activity": True})
         try:
             result = self._turn("implement", work)
@@ -282,19 +277,6 @@ class Dev(Workflow):
         if result.status == "blocked":
             return self._ask(result.notes, "implement", work)
         return Continue(result, self.lint, work=work)
-
-    def _branch_planned(self) -> str:
-        """What the operator must settle before the run branch opens in every repo the plan names, after opening it everywhere it can."""
-        branch = self._branch
-        if not branch:
-            return ""
-        outcome = self.call(
-            branch_code_repos, self.ctx.spec_dir, branch, run_dir=str(self.run_dir)
-        )
-        if outcome.branched:
-            self.call(resolve_workspace_dirs)
-        asks = [held_question(outcome.held, branch)] if outcome.held else []
-        return "\n".join([*asks, *outcome.parked])
 
     def repair(self, work: Work) -> Continue:
         """Run one turn that fixes each defect handed to it and answers it in the answer file."""
@@ -317,11 +299,15 @@ class Dev(Workflow):
         failure = first_failure(self, 0)
         if failure is not None:
             problems.append(report_text(failure))
-        problems += settle_failures(self, [_problem_id(line) for line in work.problems])
+        problems += settle_failures(self, [_problem_id(line) for line in self.work.problems])
         if problems:
             return Continue(None, self.fix, work=work.facing(problems))
         state = self.call(
-            check_repos_clean, self.ctx.story_slug, self.ctx.spec_dir, [], skip_artifacts=True
+            check_repos_clean,
+            self.ctx.story_slug,
+            self.ctx.spec_dir,
+            list(self.output(snapshot_worktree_state).entries),
+            skip_artifacts=True,
         )
         if not state.clean:
             self.call(

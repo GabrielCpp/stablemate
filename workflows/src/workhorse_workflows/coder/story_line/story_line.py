@@ -24,7 +24,7 @@ from workhorse_workflows.kit.qa.runner import copy_lease
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
 from workhorse_workflows.coder.story_line.defects import file_qa_findings, file_report, open_defects, settle_findings, tiered_judge
-from workhorse_workflows.coder.shared.branches import held_question, open_story, run_branch
+from workhorse_workflows.coder.shared.branches import held_question, hold_workspace, open_story, run_branch
 from workhorse_workflows.coder.shared.launch import check_launch
 from workhorse_workflows.coder.shared.merges import check_dependencies
 from workhorse_workflows.coder.shared.squashing import record_tips, squash_story
@@ -187,15 +187,16 @@ class Coder(Workflow):
         """Open the item's story worktree, resolve the story to paths, and record what was already dirty."""
         item = work.item
         opened = self._open_story(listing.story_of(item))
-        if opened.held:
-            return Await(
-                self.run_dir / "branch-held.md",
-                held_question([opened.held], opened.story_branch),
-                self.open,
-                work=work,
-            )
-        if opened.parked:
-            return Await(self.run_dir / "branch-held.md", opened.parked, self.open, work=work)
+        asked = held_question([opened.held], opened.story_branch) if opened.held else opened.parked
+        asked = asked or self.call(
+            hold_workspace,
+            branch=opened.story_branch,
+            repo_dir=self.repo_dir or "",
+            run_dir=str(self.run_dir),
+            base_branch=self.base_branch or "",
+        )
+        if asked:
+            return Await(self.run_dir / "branch-held.md", asked, self.open, work=work)
         self.call(snapshot_worktree_state)
         story = self.call(prepare_story, listing.story_of(item), self._epic_of(item))
         self.call(record_tips, story.story_id, opened.story_branch, str(self.run_dir))

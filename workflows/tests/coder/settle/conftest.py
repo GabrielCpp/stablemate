@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from _settled import Github, install
-from _stacked import SERVICES, Git, _commit
+from _stacked import Git, _commit
 from _workspace import Workspace
 from workhorse._vendor.stablemate_core import config as core_config
 
@@ -37,7 +37,6 @@ class World:
             branch=branch,
             repo_dir=str(self.stack.api),
             workspace="acme",
-            plan=SERVICES,
             base_branch=base,
         )
         return {"api": Path(opened.worktree), "web": worktree_path(self.stack.web, branch)}

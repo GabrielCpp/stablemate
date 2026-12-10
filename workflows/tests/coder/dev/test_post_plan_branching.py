@@ -1,4 +1,4 @@
-"""Post-planning lazy branching in `Dev` and `Coder`."""
+"""Dev leaves the branches of the workspace to the owner."""
 from __future__ import annotations
 
 import subprocess
@@ -9,7 +9,6 @@ from typing import Any
 from _epics import epics_root
 from coder.dev.fake_agent import FakeAgent
 from coder.dev.story import EPIC, STORY, STORY_MD
-from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow.engine import RunEnv
 
 from coder.dev.story import make_dev
@@ -41,8 +40,8 @@ class _SingleRepoPlanAgent(FakeAgent):
         return text, data
 
 
-def test_dev_plan_branches_only_planned_repo_from_the_epic_branch_before_build(
-    tmp_path: Path,
+def test_dev_branches_no_repo_after_its_plan_names_one(
+    second_repo: Path,
     docs: Path,
     workspace: dict[str, Path],
     name_workspace: Callable[[dict[str, Path]], None],
@@ -51,18 +50,13 @@ def test_dev_plan_branches_only_planned_repo_from_the_epic_branch_before_build(
     drive_flow: Callable[..., Any],
     git: Git,
 ) -> None:
-    """When `story_services` is empty and the planner selects `api`, only `api` gets a story branch before build, cut from its epic branch."""
+    """The owner opens the run branch before Dev starts, so a plan that names a repo makes Dev cut nothing."""
     story_file = epics_root() / EPIC / "stories" / STORY / "story.md"
     story_file.write_text(
         STORY_MD.replace("services: [api, web]\n", ""), encoding="utf-8"
     )
 
-    web = tmp_path / "ws" / "web"
-    web.mkdir(parents=True)
-    git(web, "init", "-q", "-b", "main")
-    write(web / "README.md", "# web\n")
-    git(web, "add", "-A")
-    git(web, "commit", "-qm", "Initial commit")
+    web = second_repo
     two_repos = {"api": workspace["api"], "web": web}
     name_workspace(two_repos)
 
@@ -70,7 +64,6 @@ def test_dev_plan_branches_only_planned_repo_from_the_epic_branch_before_build(
     (two_repos["api"] / "parent.go").write_text("package links\n", encoding="utf-8")
     git(two_repos["api"], "add", "-A")
     git(two_repos["api"], "commit", "-qm", "api epic commit")
-    api_base_sha = git(two_repos["api"], "rev-parse", "HEAD").stdout.strip()
 
     git(two_repos["web"], "checkout", "-q", "-b", "ACME-1")
     (two_repos["web"] / "parent.js").write_text("export const x = 1;\n", encoding="utf-8")
@@ -85,9 +78,7 @@ def test_dev_plan_branches_only_planned_repo_from_the_epic_branch_before_build(
 
     assert result.status == "passed"
     assert agent.build_start_branches == {"api": "epic/EPIC-1", "web": "ACME-1"}
-    story_tree = core_config.checkout_on(two_repos["api"], "ACME-3")
-    assert story_tree != two_repos["api"]
-    assert git(story_tree, "rev-parse", "HEAD").stdout.strip() == api_base_sha
+    assert git(two_repos["api"], "branch", "--list", "ACME-3").stdout.strip() == ""
+    assert git(two_repos["web"], "branch", "--list", "ACME-3").stdout.strip() == ""
     assert git(two_repos["api"], "branch", "--show-current").stdout.strip() == "epic/EPIC-1"
     assert git(two_repos["web"], "branch", "--show-current").stdout.strip() == "ACME-1"
-    assert git(two_repos["web"], "branch", "--list", "ACME-3").stdout.strip() == ""
