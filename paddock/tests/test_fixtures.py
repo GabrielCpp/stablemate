@@ -37,7 +37,7 @@ def test_a_story_naming_an_undeclared_fixture_stops_the_task_before_it_runs(
     make_benchmark: MakeBenchmark, root: Path
 ) -> None:
     benchmark = make_benchmark()
-    _story_naming_a_fixture(benchmark.data, "qa:\n  fixtures: {}\n")
+    _story_naming_a_fixture(benchmark.data / "smoke", "qa:\n  fixtures: {}\n")
 
     with pytest.raises(TaskError, match="declares fixture 'seeded_accounts'"):
         loader.load_task(root, "smoke", "smoke")
@@ -45,7 +45,7 @@ def test_a_story_naming_an_undeclared_fixture_stops_the_task_before_it_runs(
 
 def test_a_story_naming_a_declared_fixture_loads(make_benchmark: MakeBenchmark, root: Path) -> None:
     benchmark = make_benchmark()
-    _story_naming_a_fixture(benchmark.data, DECLARED)
+    _story_naming_a_fixture(benchmark.data / "smoke", DECLARED)
 
     _, task = loader.load_task(root, "smoke", "smoke")
 

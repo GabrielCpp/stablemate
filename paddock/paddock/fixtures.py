@@ -8,12 +8,12 @@ from pathlib import Path
 from ostler.qa.fixtures import declared, preflight_errors, referenced
 from workhorse_workflows.coder.shared.schemas.dev import lift_fixture
 
-from paddock import loader, paths
+from paddock import loader
 
 
 def _label(root: Path) -> str:
-    """The benchmark's name for its `data/` repo, the repo's own name inside a folder of repos."""
-    return root.parent.name if root.name == paths.DATA else root.name
+    """The repo's own folder name under `bench/`."""
+    return root.name
 
 
 def check_app(root: Path) -> list[str]:

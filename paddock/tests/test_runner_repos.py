@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
 from pathlib import Path
 
 import pytest
 from smoke import git
-from test_runner import MakeBenchmark, run, smoke
+from test_runner import MakeBenchmark, smoke
 
 from paddock import fs, names
 from paddock.loader import Benchmark
@@ -17,14 +16,11 @@ from paddock.names import RunName
 from paddock.runner import Run, RunError, execute
 
 
-def add_repo(parent: Path, name: str) -> Path:
-    repo = parent / name
-    repo.mkdir(parents=True)
-    (repo / "README.md").write_text(f"{name}\n", encoding="utf-8")
-    git(repo, "init", "--initial-branch", "main")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-m", "initial")
-    return repo
+def add_folder(parent: Path, name: str) -> Path:
+    folder = parent / name
+    folder.mkdir(parents=True)
+    (folder / "README.md").write_text(f"{name}\n", encoding="utf-8")
+    return folder
 
 
 def make_folder_of_repos(benchmark: Benchmark) -> tuple[Path, Path]:
@@ -33,36 +29,30 @@ def make_folder_of_repos(benchmark: Benchmark) -> tuple[Path, Path]:
             fs.remove_tree(entry)
         else:
             entry.unlink()
-    return add_repo(benchmark.data, "api"), add_repo(benchmark.data, "web")
+    return add_folder(benchmark.data, "api"), add_folder(benchmark.data, "web")
 
 
-def test_a_folder_of_repos_is_staged_under_each_name_with_its_history(
+def test_each_folder_of_bench_is_staged_as_a_repo_under_its_name(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     benchmark = make_benchmark()
     api, _web = make_folder_of_repos(benchmark)
     (api / "more.txt").write_text("more\n", encoding="utf-8")
-    git(api, "add", "-A")
-    git(api, "commit", "-m", "second")
     result = execute(*smoke(benchmark), root=root, checkout=repo)
     assert (result.stage / "api" / "more.txt").is_file()
     assert (result.stage / "web" / "README.md").read_text(encoding="utf-8") == "web\n"
-    assert git(result.stage / "api", "log", "--format=%s").splitlines() == ["second", "initial"]
-    assert git(result.stage / "api", "remote") == ""
+    assert git(result.stage / "api", "status", "--porcelain") == ""
     assert git(result.stage / "web", "remote") == ""
 
 
-def test_a_folders_data_commit_is_a_digest_that_follows_each_repo(
+def test_the_data_commit_follows_every_file_of_every_folder(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     benchmark = make_benchmark()
-    api, web = make_folder_of_repos(benchmark)
-    lines = f"api {git(api, 'rev-parse', 'HEAD')}\nweb {git(web, 'rev-parse', 'HEAD')}\n"
+    _api, web = make_folder_of_repos(benchmark)
     first = execute(*smoke(benchmark), root=root, checkout=repo)
-    assert first.name.data_commit == hashlib.sha1(lines.encode("utf-8")).hexdigest()
+    assert first.name.data_commit == names.data_commit(benchmark.data)
     (web / "more.txt").write_text("more\n", encoding="utf-8")
-    git(web, "add", "-A")
-    git(web, "commit", "-m", "more")
     second = execute(*smoke(benchmark), root=root, checkout=repo)
     assert second.name.data_commit != first.name.data_commit
 
@@ -71,27 +61,19 @@ def test_the_ledger_lists_each_staged_repos_head(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     benchmark = make_benchmark()
-    api, web = make_folder_of_repos(benchmark)
+    make_folder_of_repos(benchmark)
     result = execute(*smoke(benchmark), root=root, checkout=repo)
     ledger = json.loads((result.result / "ledger.json").read_text(encoding="utf-8"))
-    assert ledger["repos"] == {"api": git(api, "rev-parse", "HEAD"), "web": git(web, "rev-parse", "HEAD")}
+    assert set(ledger["repos"]) == {"api", "web"}
+    assert all(len(head) == 40 for head in ledger["repos"].values())
 
 
-def test_a_single_repo_ledger_lists_the_benchmark_name_and_the_data_head(
-    make_benchmark: MakeBenchmark, root: Path, repo: Path
-) -> None:
-    result = run(make_benchmark, root, repo)
-    ledger = json.loads((result.result / "ledger.json").read_text(encoding="utf-8"))
-    assert ledger["repos"] == {"smoke": ledger["data_commit"]}
-
-
-def test_a_child_without_a_repository_is_refused_by_name(
+def test_a_bench_with_no_folder_is_refused(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     benchmark = make_benchmark()
-    make_folder_of_repos(benchmark)
-    (benchmark.data / "notes").mkdir()
-    with pytest.raises(RunError, match="notes"):
+    fs.remove_tree(benchmark.data / "smoke")
+    with pytest.raises(RunError, match="holds no folder"):
         execute(*smoke(benchmark), root=root, checkout=repo)
 
 
@@ -109,13 +91,14 @@ def bare_run(benchmark: Benchmark, workspace: Path) -> Run:
     )
 
 
-def test_a_single_repo_runs_repos_is_the_benchmark_name_and_the_stage(
+def test_run_repo_is_the_folder_named_like_the_benchmark(
     make_benchmark: MakeBenchmark, tmp_path: Path
 ) -> None:
     benchmark = make_benchmark()
+    add_folder(benchmark.data, "artifacts")
     handle = bare_run(benchmark, tmp_path / "ws")
-    assert dict(handle.repos) == {"smoke": handle.stage}
-    assert handle.repo == handle.stage
+    assert dict(handle.repos) == {"artifacts": handle.stage / "artifacts", "smoke": handle.stage / "smoke"}
+    assert handle.repo == handle.stage / "smoke"
 
 
 def test_a_folder_of_repos_run_maps_each_child_to_its_place_in_the_stage(
@@ -158,23 +141,15 @@ def test_cli_in_one_repo_of_a_folder_of_repos_works(
     assert handle.cli(sys.executable, "-c", "pass", cwd=handle.repos["api"]).ok
 
 
-def test_data_commit_reads_a_repository_and_a_folder_of_repositories(tmp_path: Path) -> None:
-    single = add_repo(tmp_path, "single")
-    assert names.data_commit(single) == names.git_head(single)
-    folder = tmp_path / "folder"
-    api = add_repo(folder, "api")
-    web = add_repo(folder, "web")
-    (folder / ".hidden").mkdir()
-    lines = f"api {names.git_head(api)}\nweb {names.git_head(web)}\n"
-    assert names.data_commit(folder) == hashlib.sha1(lines.encode("utf-8")).hexdigest()
-    git(web, "commit", "--allow-empty", "-m", "next")
-    assert names.data_commit(folder) != hashlib.sha1(lines.encode("utf-8")).hexdigest()
-
-
-def test_data_commit_is_empty_when_a_child_has_no_commit_or_there_is_none(tmp_path: Path) -> None:
-    folder = tmp_path / "folder"
+def test_data_commit_digests_names_and_contents_and_is_empty_without_a_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "bench"
     assert names.data_commit(folder) == ""
-    add_repo(folder, "api")
-    (folder / "blank").mkdir()
-    git(folder / "blank", "init", "--initial-branch", "main")
-    assert names.data_commit(folder) == ""
+    add_folder(folder, "api")
+    first = names.data_commit(folder)
+    assert len(first) == 40
+    assert names.data_commit(folder) == first
+    (folder / "api" / "README.md").write_text("changed\n", encoding="utf-8")
+    changed = names.data_commit(folder)
+    assert changed != first
+    (folder / "api" / "README.md").rename(folder / "api" / "OTHER.md")
+    assert names.data_commit(folder) != changed

@@ -1,8 +1,10 @@
-"""Staging a benchmark's data: clone its repositories into a round's workspace."""
+"""Staging a benchmark's data: build each folder of its plain files into a repository in a round's workspace."""
 
 from __future__ import annotations
 
 import logging
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -12,39 +14,49 @@ from paddock.loader import Benchmark
 
 logger = logging.getLogger(__name__)
 
+FIXED_DATE = "2000-01-01T00:00:00+00:00"
+IDENTITY = {
+    "GIT_AUTHOR_NAME": "paddock",
+    "GIT_AUTHOR_EMAIL": "paddock@localhost",
+    "GIT_AUTHOR_DATE": FIXED_DATE,
+    "GIT_COMMITTER_NAME": "paddock",
+    "GIT_COMMITTER_EMAIL": "paddock@localhost",
+    "GIT_COMMITTER_DATE": FIXED_DATE,
+}
+
 
 def git(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, check=False)
 
 
-def clone_repo(data: Path, stage: Path) -> None:
-    """Clone the repository *data* into *stage* at its HEAD, with no remote to push the round's work to."""
-    if git("status", "--porcelain", cwd=data).stdout.strip():
-        logger.warning("%s has uncommitted changes; the run copies its HEAD and will not see them", data)
-    cloned = git("clone", "--quiet", "--no-hardlinks", str(data), str(stage), cwd=data.parent)
-    if cloned.returncode != 0:
-        raise RunError(f"could not copy {data} to {stage}: {cloned.stderr.strip()}")
-    for remote in git("remote", cwd=stage).stdout.split():
-        if git("remote", "remove", remote, cwd=stage).returncode != 0:
-            raise RunError(f"could not strip remote {remote!r} from the copy of {data}")
+def build_repo(files: Path, stage: Path) -> None:
+    """Copy the plain files of *files* into *stage* and commit them, so the same files give the same commit."""
+    shutil.copytree(files, stage, symlinks=True)
+    env = {**os.environ, **IDENTITY}
+    for args in (
+        ("init", "--quiet", "--initial-branch", "main"),
+        ("add", "--all", "--force"),
+        ("-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+         "commit", "--quiet", "--no-verify", "--allow-empty", "-m", f"{files.name} as the benchmark ships it"),
+    ):
+        done = subprocess.run(["git", *args], cwd=str(stage), env=env, capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            raise RunError(f"could not build {stage} from {files}: git {args[0]}: {done.stderr.strip()}")
 
 
 def copy_data(data: Path, stage: Path) -> None:
-    """Clone *data* into *stage*: one repository as is, a folder of repositories one per name."""
-    if (data / ".git").exists():
-        clone_repo(data, stage)
-        return
-    children = names.repo_children(data)
+    """Build each folder of *data* into a repository of the same name under *stage*."""
     stage.mkdir(parents=True)
-    for child in children:
-        clone_repo(child, stage / child.name)
+    for child in names.repo_children(data):
+        build_repo(child, stage / child.name)
 
 
 def check_data(benchmark: Benchmark) -> None:
-    """Refuse a `data/` that is neither a repository nor a folder of them."""
+    """Refuse a `bench/` with no folder, or with a folder that carries its own git."""
     data = benchmark.data
-    if (data / ".git").exists():
-        return
-    for child in names.repo_children(data):
-        if not (child / ".git").exists():
-            raise RunError(f"benchmark {benchmark.name!r}: {child} is not a git repository")
+    children = names.repo_children(data)
+    if not children:
+        raise RunError(f"benchmark {benchmark.name!r}: {data} holds no folder to stage as a repo")
+    for child in children:
+        if (child / ".git").exists():
+            raise RunError(f"benchmark {benchmark.name!r}: {child} holds a .git, and a benchmark ships plain files")

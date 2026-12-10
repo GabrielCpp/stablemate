@@ -56,7 +56,7 @@ def staged_books(into: Path) -> list[Path]:
     for repo in loader.data_repos(root):
         if not (repo / "docs").is_dir():
             continue
-        copy = into / "-".join(repo.relative_to(paths.gold_dir(root)).parts)
+        copy = into / "-".join(repo.relative_to(root).parts)
         copy.mkdir(parents=True)
         for entry in repo.iterdir():
             if entry.name == "docs":

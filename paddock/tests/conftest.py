@@ -64,19 +64,16 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def make_benchmark(root: Path) -> Callable[..., Benchmark]:
-    """Build a benchmark under `gold/`: a two-file git repository as `data/`, a base config and a tasks module."""
+    """Build a benchmark folder: two plain files under `bench/<name>/`, a base config and a tasks module."""
 
     def build(
         tasks: str = SMOKE_TASKS, *, name: str = "smoke", base: str = BASE_CONFIG
     ) -> Benchmark:
-        directory = root / "gold" / name
-        data = directory / "data"
-        data.mkdir(parents=True, exist_ok=True)
-        (data / "README.md").write_text("smoke\n", encoding="utf-8")
-        (data / "app.py").write_text("print('smoke')\n", encoding="utf-8")
-        git(data, "init", "--initial-branch", "main")
-        git(data, "add", "-A")
-        git(data, "commit", "-m", "initial")
+        directory = root / name
+        files = directory / "bench" / name
+        files.mkdir(parents=True, exist_ok=True)
+        (files / "README.md").write_text("smoke\n", encoding="utf-8")
+        (files / "app.py").write_text("print('smoke')\n", encoding="utf-8")
         (directory / "home-config.toml").write_text(base, encoding="utf-8")
         (directory / "tasks.py").write_text(tasks, encoding="utf-8")
         return loader.load_benchmark(root, name)

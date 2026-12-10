@@ -1,4 +1,4 @@
-"""Load a benchmark from the root's `gold/` folder and freeze the task it declared."""
+"""Load a benchmark from a folder of the benchmark root and freeze the task it declared."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from paddock.registry import REGISTRY, Task, TaskError, collect
 
 @dataclass(frozen=True, slots=True)
 class Benchmark:
-    """One folder under `gold/`: the repository under measurement, its base config and its tasks."""
+    """One folder of the root: the plain files under measurement, its base config and its tasks."""
 
     name: str
     directory: Path
@@ -72,28 +72,31 @@ def _forget_helpers(directory: Path) -> None:
 
 
 def benchmark_names(root: Path) -> list[str]:
-    gold = paths.gold_dir(root)
-    if not gold.is_dir():
+    """Each folder of *root* that declares tasks."""
+    if not root.is_dir():
         return []
-    return sorted(entry.name for entry in gold.iterdir() if entry.is_dir() and not entry.name.startswith("."))
+    return sorted(
+        entry.name
+        for entry in root.iterdir()
+        if entry.is_dir() and not entry.name.startswith(".") and (entry / paths.TASKS).is_file()
+    )
 
 
 def data_repos(root: Path) -> list[Path]:
-    """Every repository the benchmarks under *root* work on: each `data/`, or each repo in a folder of them."""
+    """Every repo folder the benchmarks under *root* stage."""
     return [repo for name in benchmark_names(root) for repo in benchmark_repos(root, name)]
 
 
 def benchmark_repos(root: Path, name: str) -> list[Path]:
-    """The repositories one benchmark works on: its `data/`, or each repo in a folder of them."""
-    data = paths.benchmark_dir(root, name) / paths.DATA
-    return [data] if (data / ".git").exists() else names.repo_children(data)
+    """The folders under one benchmark's `bench/`, each staged as its own repo."""
+    return names.repo_children(paths.benchmark_dir(root, name) / paths.DATA)
 
 
 def load_benchmark(root: Path, name: str) -> Benchmark:
     directory = paths.benchmark_dir(root, name)
     if not directory.is_dir():
         known = ", ".join(benchmark_names(root)) or "(none)"
-        raise TaskError(f"no benchmark named {name!r} in {paths.gold_dir(root)}. Known: {known}")
+        raise TaskError(f"no benchmark named {name!r} in {root}. Known: {known}")
     missing = [
         part
         for part in (paths.HOME_CONFIG, paths.TASKS, paths.DATA)

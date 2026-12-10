@@ -36,10 +36,10 @@ def run(
 
 def test_a_run_is_named_by_its_axes(make_benchmark: MakeBenchmark, root: Path, repo: Path) -> None:
     result = run(make_benchmark, root, repo)
-    data = root / "gold" / "smoke" / "data"
-    expected = f"smoke/smoke/{git(data, 'rev-parse', 'HEAD')[:12]}-{git(repo, 'rev-parse', 'HEAD')[:12]}/1"
+    data = root / "smoke" / "bench"
+    expected = f"smoke/smoke/{names.data_commit(data)[:12]}-{git(repo, 'rev-parse', 'HEAD')[:12]}/1"
     assert str(result.name) == expected
-    assert result.workspace == root / "workspace" / expected
+    assert result.workspace == root / "out" / "done" / expected
     assert result.stage == result.workspace / "stage"
 
 
@@ -63,10 +63,7 @@ def test_a_new_data_commit_is_a_new_name(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     first = run(make_benchmark, root, repo)
-    data = root / "gold" / "smoke" / "data"
-    (data / "more.txt").write_text("more\n", encoding="utf-8")
-    git(data, "add", "-A")
-    git(data, "commit", "-m", "more")
+    (root / "smoke" / "bench" / "smoke" / "more.txt").write_text("more\n", encoding="utf-8")
     second = execute(*smoke(loader.load_benchmark(root, "smoke")), root=root, checkout=repo)
     assert second.name.data_commit != first.name.data_commit
     assert second.name.n == 1
@@ -77,25 +74,27 @@ def test_the_data_commit_is_recorded_in_the_ledger(
 ) -> None:
     result = run(make_benchmark, root, repo)
     ledger = json.loads((result.result / "ledger.json").read_text(encoding="utf-8"))
-    data = root / "gold" / "smoke" / "data"
-    assert ledger["data_commit"] == git(data, "rev-parse", "HEAD")
+    assert ledger["data_commit"] == names.data_commit(root / "smoke" / "bench")
     assert ledger["stablemate"] == git(repo, "rev-parse", "HEAD")
     assert ledger["name"] == str(result.name)
     assert [step["name"] for step in ledger["steps"]] == ["touch"]
     assert ledger["steps"][0]["commands"] == [[sys.executable, "-c", "print('hello')"]]
 
 
-def test_the_stage_is_the_data_at_head_with_no_remote(
+def test_each_bench_folder_is_staged_as_one_commit_that_the_same_files_repeat(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     benchmark = make_benchmark()
-    (benchmark.data / "README.md").write_text("edited, not committed\n", encoding="utf-8")
-    result = execute(*smoke(benchmark), root=root, checkout=repo)
-    assert (result.stage / "app.py").is_file()
-    assert (result.stage / "README.md").read_text(encoding="utf-8") == "smoke\n"
-    assert (result.stage / "made-by-the-step.txt").is_file()
-    assert git(result.stage, "remote") == ""
-    assert git(result.stage, "rev-parse", "HEAD") == result.name.data_commit
+    (benchmark.data / "smoke" / "README.md").write_text("edited\n", encoding="utf-8")
+    first = execute(*smoke(benchmark), root=root, checkout=repo)
+    second = execute(*smoke(benchmark), root=root, checkout=repo)
+    staged = first.stage / "smoke"
+    assert (staged / "app.py").is_file()
+    assert (staged / "README.md").read_text(encoding="utf-8") == "edited\n"
+    assert (staged / "made-by-the-step.txt").is_file()
+    assert git(staged, "remote") == ""
+    assert git(staged, "log", "--format=%s") == "smoke as the benchmark ships it"
+    assert git(staged, "rev-parse", "HEAD") == git(second.stage / "smoke", "rev-parse", "HEAD")
 
 
 def test_the_task_override_is_laid_over_the_base_config(
@@ -112,7 +111,7 @@ def test_the_task_override_is_laid_over_the_base_config(
         "default_cli": "claude",
         "profiles": {"claude": {"cli": "claude", "model": "task-model"}},
         "extra": 1,
-        "artifacts_dir": str(result.stage.with_name("stage.artifacts")),
+        "artifacts_dir": str(names.workspace_dir(root, result.name) / "stage.artifacts"),
     }
 
 
@@ -122,7 +121,7 @@ def test_a_base_without_artifacts_dir_gets_one_beside_the_stage(
     benchmark = make_benchmark()
     result = execute(*smoke(benchmark), root=root, checkout=repo)
     merged = tomllib.loads((result.workspace / "config.toml").read_text(encoding="utf-8"))
-    assert merged["artifacts_dir"] == str(result.stage.with_name("stage.artifacts"))
+    assert merged["artifacts_dir"] == str(names.workspace_dir(root, result.name) / "stage.artifacts")
 
 
 def test_a_step_gets_the_merged_config_and_nothing_from_the_command_line(
@@ -137,7 +136,7 @@ def test_a_step_gets_the_merged_config_and_nothing_from_the_command_line(
     result = run(make_benchmark, root, repo, body)
     assert result.ok
     recorded = (result.workspace / "artifacts" / "touch" / "config-path.txt").read_text(encoding="utf-8")
-    assert Path(recorded) == result.workspace / "config.toml"
+    assert Path(recorded) == names.workspace_dir(root, result.name) / "config.toml"
 
 
 def test_a_step_and_the_score_see_the_runs_config_and_no_operator_artifacts(
@@ -161,7 +160,7 @@ def test_a_step_and_the_score_see_the_runs_config_and_no_operator_artifacts(
 
     result = run(make_benchmark, root, repo, body)
 
-    expected = f"{result.workspace / 'config.toml'}|None"
+    expected = f"{names.workspace_dir(root, result.name) / 'config.toml'}|None"
     for phase in ("touch", "score"):
         assert (result.workspace / "artifacts" / phase / "env.txt").read_text(encoding="utf-8") == expected
     assert os.environ[ARTIFACTS_DIR_ENV] == "/operator/artifacts"
@@ -291,12 +290,12 @@ def test_quiet_suppresses_the_tee_without_touching_the_log(
     assert "hello" in log.read_text(encoding="utf-8")
 
 
-def test_a_data_directory_that_is_not_a_repository_is_refused(
+def test_a_bench_folder_that_carries_its_own_git_is_refused(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     benchmark = make_benchmark()
-    (benchmark.data / ".git").rename(benchmark.data / ".git-moved")
-    with pytest.raises(RunError, match="not a git repository"):
+    git(benchmark.data / "smoke", "init", "--initial-branch", "main")
+    with pytest.raises(RunError, match="holds a .git"):
         execute(*smoke(benchmark), root=root, checkout=repo)
 
 
@@ -342,27 +341,14 @@ def test_a_json_file_is_never_readable_half_written(
     assert not torn, f"a reader saw a half-written file: {torn[0]!r}"
 
 
-def test_a_result_is_a_folder_of_four_entries(
+def test_a_finished_round_moves_from_running_to_done(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     result = run(make_benchmark, root, repo)
-    assert result.result == root / "results" / str(result.name)
-    assert sorted(entry.name for entry in result.result.iterdir()) == [
-        "config.toml", "ledger.json", "score.json", "stage",
-    ]
-    assert (result.result / "config.toml").read_bytes() == (result.workspace / "config.toml").read_bytes()
-    assert git(result.result / "stage", "rev-parse", "HEAD") == result.name.data_commit
-
-
-def test_the_result_stage_matches_the_after_state(
-    make_benchmark: MakeBenchmark, root: Path, repo: Path
-) -> None:
-    result = run(make_benchmark, root, repo)
-    kept = result.result / "stage"
-    assert (kept / "made-by-the-step.txt").is_file()
-    here = sorted(p.relative_to(result.stage).as_posix() for p in result.stage.rglob("*") if ".git/" not in p.as_posix())
-    there = sorted(p.relative_to(kept).as_posix() for p in kept.rglob("*") if ".git/" not in p.as_posix())
-    assert here == there
+    assert result.result == root / "out" / "done" / str(result.name)
+    assert not (root / "out" / "running" / str(result.name)).exists()
+    assert {"config.toml", "ledger.json", "score.json", "stage"} <= {entry.name for entry in result.result.iterdir()}
+    assert (result.result / "stage" / "smoke" / "made-by-the-step.txt").is_file()
 
 
 def test_the_ledger_records_each_commands_exit_code(
@@ -381,8 +367,8 @@ def test_a_commands_environment_names_the_merged_config(
         '    run.cli(sys.executable, "-c", "import os, pathlib; pathlib.Path(\'seen.txt\').write_text(os.environ[\'STABLEMATE_CONFIG\'])", check=True)\n',
     )
     result = run(make_benchmark, root, repo, body)
-    seen = (result.stage / "seen.txt").read_text(encoding="utf-8").strip()
-    assert Path(seen) == result.workspace / "config.toml"
+    seen = (result.stage / "smoke" / "seen.txt").read_text(encoding="utf-8").strip()
+    assert Path(seen) == names.workspace_dir(root, result.name) / "config.toml"
 
 
 def test_a_step_reads_the_tasks_inputs_and_the_benchmark(
@@ -413,8 +399,8 @@ def test_the_operators_artifacts_dir_stays_out_of_a_run(
         '    run.cli(sys.executable, "-c", "import os, pathlib; pathlib.Path(\'child.txt\').write_text(os.environ.get(\'STABLEMATE_ARTIFACTS_DIR\', \'absent\'))", check=True)\n',
     )
     result = run(make_benchmark, root, repo, body)
-    assert (result.stage / "in-process.txt").read_text(encoding="utf-8") == "absent"
-    assert (result.stage / "child.txt").read_text(encoding="utf-8").strip() == "absent"
+    assert (result.stage / "smoke" / "in-process.txt").read_text(encoding="utf-8") == "absent"
+    assert (result.stage / "smoke" / "child.txt").read_text(encoding="utf-8").strip() == "absent"
     assert os.environ["STABLEMATE_ARTIFACTS_DIR"] == "/operator/artifacts"
 
 
@@ -438,14 +424,14 @@ def test_an_interrupted_round_leaves_its_workspace_and_no_result(
     stop_flag(benchmark).write_text("", encoding="utf-8")
     with pytest.raises(RoundInterrupted, match="paddock resume smoke smoke 1"):
         execute(benchmark, benchmark.task("smoke"), root=root, checkout=repo)
-    workspace = next((root / "workspace" / "smoke" / "smoke").glob("*/1"))
+    workspace = next((root / "out" / "running" / "smoke" / "smoke").glob("*/1"))
     state = json.loads((workspace / "round.json").read_text(encoding="utf-8"))
     assert state["pin_requested"] is True
     assert state["stablemate"] == git(repo, "rev-parse", "HEAD")
     assert [segment["outcome"] for segment in state["segments"]] == ["interrupted"]
     steps = json.loads((workspace / "steps.json").read_text(encoding="utf-8"))
     assert [step["name"] for step in steps] == ["first"]
-    assert not (root / "results").exists()
+    assert not (root / "out" / "done").exists()
     assert not (workspace / "project").exists()
 
 
@@ -467,8 +453,8 @@ def test_resume_runs_only_the_steps_that_did_not_finish(
     assert result.ok
     assert [(o.name, o.status) for o in result.outcomes] == [("first", "ok"), ("second", "ok")]
     assert (result.workspace / "calls.txt").read_text(encoding="utf-8") == "first\n"
-    assert (result.result / "stage" / "first.txt").is_file()
-    assert (result.result / "stage" / "second.txt").is_file()
+    assert (result.result / "stage" / "smoke" / "first.txt").is_file()
+    assert (result.result / "stage" / "smoke" / "second.txt").is_file()
     ledger = json.loads((result.result / "ledger.json").read_text(encoding="utf-8"))
     assert [segment["outcome"] for segment in ledger["segments"]] == ["interrupted", "finished"]
     assert [step["name"] for step in ledger["steps"]] == ["first", "second"]
@@ -497,7 +483,7 @@ def test_resume_pins_the_sha_the_round_started_on_after_the_source_moved(
     ledger = json.loads((result.result / "ledger.json").read_text(encoding="utf-8"))
     assert result.name.stablemate == original
     assert ledger["project"]["head"] == original
-    assert (result.result / "stage" / "pin-head.txt").read_text(encoding="utf-8") == original
+    assert (result.result / "stage" / "smoke" / "pin-head.txt").read_text(encoding="utf-8") == original
     assert not [c for c in ledger["caveats"] if c.startswith("self-touched: ")]
 
 
@@ -505,7 +491,7 @@ def test_resume_refuses_when_the_recorded_sha_is_gone_from_the_source(
     make_benchmark: MakeBenchmark, root: Path, repo: Path
 ) -> None:
     benchmark = interrupted_round(make_benchmark, root, repo)
-    path = next((root / "workspace" / "smoke" / "smoke").glob("*/1")) / "round.json"
+    path = next((root / "out" / "running" / "smoke" / "smoke").glob("*/1")) / "round.json"
     state = json.loads(path.read_text(encoding="utf-8"))
     state["stablemate"] = "f" * 40
     path.write_text(json.dumps(state), encoding="utf-8")

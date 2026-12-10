@@ -157,7 +157,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     root = paths.root()
     benchmarks, broken = loader.load_all(root)
     if not benchmarks and not broken:
-        print(f"no benchmarks in {paths.gold_dir(root)}")
+        print(f"no benchmarks in {root}")
         return 0
     for benchmark in benchmarks:
         for task in benchmark.tasks:

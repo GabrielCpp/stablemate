@@ -11,13 +11,13 @@ from paddock.fixtures import check_app
 
 def main() -> int:
     root = paths.root()
-    if not paths.gold_dir(root).exists():
-        print(f"ok: no benchmark corpus at {paths.gold_dir(root)}, skipped")
+    if not loader.benchmark_names(root):
+        print(f"ok: no benchmark corpus at {root}, skipped")
         return 0
 
     apps = loader.data_repos(root)
     if not apps:
-        print(f"check-fixtures: no benchmark repos under {paths.gold_dir(root)}", file=sys.stderr)
+        print(f"check-fixtures: no benchmark repos under {root}", file=sys.stderr)
         return 1
 
     problems = [problem for app in apps for problem in check_app(app)]

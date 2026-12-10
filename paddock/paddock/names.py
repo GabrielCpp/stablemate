@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,19 +54,22 @@ def repo_children(data: Path) -> list[Path]:
 
 
 def data_commit(data: Path) -> str:
-    """HEAD of *data*, or a digest of each child repository's HEAD, or `""` when any has no commit."""
-    if (data / ".git").exists():
-        return git_head(data)
+    """A digest of every file in each folder of *data*, or `""` when it has no folder."""
     children = repo_children(data)
     if not children:
         return ""
-    lines = []
+    digest = hashlib.sha1()
     for child in children:
-        head = git_head(child)
-        if not head:
-            return ""
-        lines.append(f"{child.name} {head}\n")
-    return hashlib.sha1("".join(lines).encode("utf-8")).hexdigest()
+        for path in sorted(child.rglob("*")):
+            if path.is_symlink():
+                content = os.readlink(path).encode("utf-8")
+            elif path.is_file():
+                content = path.read_bytes()
+            else:
+                continue
+            digest.update(f"{path.relative_to(data).as_posix()}\0{len(content)}\0".encode())
+            digest.update(content)
+    return digest.hexdigest()
 
 
 def workspace_dir(root: Path, name: RunName) -> Path:

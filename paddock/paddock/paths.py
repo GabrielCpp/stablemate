@@ -7,26 +7,27 @@ from pathlib import Path
 
 from paddock._vendor.stablemate_core.config import resolve_paddock_dir
 
-GOLD = "gold"
-WORKSPACE = "workspace"
-RESULTS = "results"
+WORKSPACE = Path("out", "running")
+RESULTS = Path("out", "done")
 
 HOME_CONFIG = "home-config.toml"
 TASKS = "tasks.py"
-DATA = "data"
+DATA = "bench"
 
 
-def root() -> Path:
-    """The benchmark root the home config names."""
-    return resolve_paddock_dir()
+def root(start: Path | None = None) -> Path:
+    """The benchmark repo the command runs in, else the benchmark root the home config names."""
+    here = repo_root(start)
+    return here if holds_benchmarks(here) else resolve_paddock_dir()
 
 
-def gold_dir(root: Path) -> Path:
-    return root / GOLD
+def holds_benchmarks(directory: Path) -> bool:
+    """Whether a child folder of *directory* declares tasks."""
+    return any(child.is_dir() and (child / TASKS).is_file() for child in directory.iterdir())
 
 
 def benchmark_dir(root: Path, benchmark: str) -> Path:
-    return gold_dir(root) / benchmark
+    return root / benchmark
 
 
 def repo_root(start: Path | None = None) -> Path:

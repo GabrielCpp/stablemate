@@ -92,13 +92,15 @@ def test_a_benchmark_is_its_folder_and_its_task(make_benchmark: MakeBenchmark, r
     benchmark = make_benchmark()
     assert benchmark.name == "smoke"
     assert [item.name for item in benchmark.tasks] == ["smoke"]
-    assert benchmark.home_config == root / "gold" / "smoke" / "home-config.toml"
-    assert benchmark.data == root / "gold" / "smoke" / "data"
+    assert benchmark.home_config == root / "smoke" / "home-config.toml"
+    assert benchmark.data == root / "smoke" / "bench"
 
 
-def test_every_benchmark_under_gold_is_listed(make_benchmark: MakeBenchmark, root: Path) -> None:
+def test_every_folder_of_the_root_with_tasks_is_listed(make_benchmark: MakeBenchmark, root: Path) -> None:
     make_benchmark()
     make_benchmark(SMOKE_TASKS.replace('name="smoke"', 'name="other"'), name="second")
+    (root / "out" / "running").mkdir(parents=True)
+    (root / "docs").mkdir()
     assert loader.benchmark_names(root) == ["second", "smoke"]
     loaded, broken = loader.load_all(root)
     assert [item.tasks[0].name for item in loaded] == ["other", "smoke"]
@@ -121,21 +123,21 @@ def test_an_unknown_task_names_the_one_the_benchmark_declares(make_benchmark: Ma
         loader.load_task(root, "smoke", "missing")
 
 
-def test_the_data_repos_are_each_data_repo_or_each_repo_in_a_folder_of_them(
+def test_the_data_repos_are_the_folders_of_each_bench(
     make_benchmark: MakeBenchmark, root: Path
 ) -> None:
     make_benchmark()
-    folder = root / "gold" / "multi" / "data"
-    for repo in ("web-app", "api-service"):
-        (folder / repo / ".git").mkdir(parents=True)
+    make_benchmark(name="multi")
+    folder = root / "multi" / "bench"
+    (folder / "api-service").mkdir()
     (folder / ".hidden").mkdir()
     assert loader.data_repos(root) == [
-        folder / "api-service", folder / "web-app", root / "gold" / "smoke" / "data"]
+        folder / "api-service", folder / "multi", root / "smoke" / "bench" / "smoke"]
 
 
 def test_a_benchmark_missing_a_part_names_it(make_benchmark: MakeBenchmark, root: Path) -> None:
     make_benchmark()
-    (root / "gold" / "smoke" / "home-config.toml").unlink()
+    (root / "smoke" / "home-config.toml").unlink()
     with pytest.raises(TaskError, match="lacks home-config.toml"):
         loader.load_benchmark(root, "smoke")
 

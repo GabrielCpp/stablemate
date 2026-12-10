@@ -10,39 +10,38 @@ copy the data  ->  run the steps  ->  (score it)  ->  write the result
 
 ## The benchmark root
 
-The root is the `paddock_dir` key of the home config. It defaults to `~/.local/share/stablemate/paddock`. Three folders hold everything.
+paddock reads the benchmarks of the git repo it runs in, when a folder at that repo's root holds a `tasks.py`. Run it anywhere else and the root is the `paddock_dir` key of the home config, which defaults to `~/.local/share/stablemate/paddock`.
 
 ```
-<paddock_dir>/
-  gold/<benchmark>/
+<root>/
+  <benchmark>/
     home-config.toml          the base stablemate config for every task
     tasks.py                  the task and its steps
-    data/                     a git repo, the thing the steps work on, or a folder of git repos when a task works across several
-  workspace/<benchmark>/<task>/<data commit>-<stablemate sha>/<n>/
-    stage/                    a copy of data/ at HEAD, mutated by the steps
+    bench/<repo>/             plain files, no .git; each folder becomes one repo of the stage
+  out/running/<benchmark>/<task>/<data commit>-<stablemate sha>/<n>/
+    stage/<repo>/             each bench folder built into a repo of one commit, mutated by the steps
     scratch/                  the steps' own working space
     config.toml               the merged config the run used
     artifacts/<step>/         logs, one folder per step
-  results/<benchmark>/<task>/<data commit>-<stablemate sha>/<n>/
+  out/done/<benchmark>/<task>/<data commit>-<stablemate sha>/<n>/
+                              the same folder, moved here when the round finishes, plus
     ledger.json               steps, durations, commands, exit codes, caveats, the HEAD of each staged repo under `repos`
     score.json                what the score function returned, or null
-    config.toml               the merged config the run used
-    stage/                    the after-state of the copy
 ```
 
-A run is named by its axes. The data commit is the HEAD of `data/` when the run started, or a digest of each repo's HEAD when `data/` is a folder of repos. The stablemate sha is the HEAD of the checkout paddock was imported from. The number counts the runs that share both.
+A run is named by its axes. The data commit is a digest of every file under `bench/`. The stablemate sha is the HEAD of the checkout paddock was imported from. The number counts the runs that share both.
 
-Anything the maintainer wants to keep for good is copied out of `results/` by hand.
+`out/` belongs in the benchmark repo's `.gitignore`. Anything the maintainer wants to keep for good is copied out of `out/done/` by hand.
 
 ## The nouns
 
-**Benchmark**: a folder under `gold/` with a base config, a tasks module and a data repo.
+**Benchmark**: a folder of the root with a base config, a tasks module and a `bench/` of plain files.
 
 **Task**: what `tasks.py` declares, one or several per module. A name, an optional config override, an ordered list of steps and an optional score function.
 
 **Config**: the base `home-config.toml` with the task's override deep-merged over it. Task values win. A task with no override gets the base file byte for byte. A relative `artifacts_dir` names a folder inside the stage, so a benchmark whose data carries its own artifacts repo writes `artifacts_dir = "<repo name>"`. A relative path in a `[workspaces]` entry names a repo inside the stage too, as in `web = ["web-app", "api-service"]`. The engine writes the result into the run and hands it to every stablemate command through `--config`, and sets `STABLEMATE_CONFIG` to it in the environment of every command the run starts. A step takes nothing from the command line. The run drops `STABLEMATE_ARTIFACTS_DIR` from what it inherits, and the `[workspaces]` table the trial reads is the one in its own config, so the operator's own workspaces and artifacts repo never reach it. A step that wants either sets it in the `env` it passes to `run.cli`.
 
-**Result**: the folder under `results/`. It holds the ledger, the score, the config and the stage.
+**Result**: the round's folder under `out/done/`. It holds the ledger, the score, the config, the step logs and the stage.
 
 **Score**: a ruler the task brought. There is no harness-side judging. A task either measures itself or leaves its output for whoever drives the session to read.
 
@@ -85,15 +84,15 @@ def caught(run) -> Score:
 
 The helpers a tasks module reaches for live in the package as `paddock.tasks`. They drive stablemate across the process boundary, read the forensics a round left, and run the frozen-app, mutant, replay and greenfield rounds. Fixtures and rubrics those helpers read sit beside the benchmark's `tasks.py`. A private helper module may sit there too: the loader puts the benchmark folder on `sys.path` only while `tasks.py` is imported, so a top-level `import helper` works and nothing stays on the path afterwards. A benchmark calls `paddock.tasks.stablemate.install_agents(run)` as a step when its stage needs the agents layer rendered. It runs `farrier install` in each staged repo that has an `agents.yml`, and refuses a stage where none does.
 
-The frozen-app, mutant, replay and greenfield helpers take a stage that is one repo or a folder of repos. In a folder, every path in a trial carries its member name first, as in `api-service/app.py`. A folder benchmark keeps its stories in the answer-key dir beside `defects.yml`, because `data/` can hold only repos. A replay `Pin` names a commit per member as `{"api-service": "<sha>"}`, and a member left out is cloned at its staged HEAD. A greenfield `Surface` names its member with `repo=`. The docs home is the member that `artifacts_dir` names.
+The frozen-app, mutant, replay and greenfield helpers take a stage that is one repo or a folder of repos. In a folder, every path in a trial carries its member name first, as in `api-service/app.py`. A folder benchmark keeps its stories in the answer-key dir beside `defects.yml`, because each folder of `bench/` becomes a repo. A replay `Pin` names a commit per member as `{"api-service": "<sha>"}`, and a member left out is cloned at its staged HEAD. A greenfield `Surface` names its member with `repo=`. The docs home is the member that `artifacts_dir` names.
 
 ### The `run` handle
 
 | | |
 |---|---|
-| `run.repo`, `run.stage` | the copy of the data repo the steps mutate. `run.repo` is the single-repo shorthand and refuses a folder of repos |
-| `run.repos` | each staged repo by name, read-only: `{benchmark name: stage}` for a single repo, one entry per child of `data/` otherwise |
-| `run.data` | the benchmark's own `data/` repo, which a step reads and never writes |
+| `run.repo`, `run.stage` | `run.stage` holds every staged repo. `run.repo` is the one named like the benchmark, and refuses a bench with no such folder |
+| `run.repos` | each staged repo by name, read-only, one entry per folder of `bench/` |
+| `run.data` | the benchmark's own `bench/`, which a step reads and never writes |
 | `run.artifacts` | this step's artifact directory, kept in the workspace |
 | `run.workdir(name)` | a fresh directory under `scratch/`, never copied into the result |
 | `run.config` | the absolute path to the merged stablemate config |
@@ -105,7 +104,7 @@ The frozen-app, mutant, replay and greenfield helpers take a stage that is one r
 
 Steps invoke workflows by subprocess of the real CLI. They never import workhorse in-process. The benchmark measures the surface an operator uses, and an in-process call would measure a different one. `run.cli` also aligns `PWD` to the working directory and drops `OLDPWD`. An agent CLI that resolves its project root from the environment would otherwise treat the harness's own repo as the project and commit its work there.
 
-The stage is a clone of `data/` at HEAD with every remote removed. Uncommitted edits in `data/` are not in the copy, and the runner warns when it sees them. When `data/` is a folder of repos, each one is cloned under its own name in the stage, and the steps reach them as `run.repos["<name>"]`. A step that wants a tree to outlive the run copies it into `run.artifacts`.
+paddock builds each folder of `bench/` into a repo of the same name in the stage, with one commit of a fixed author and date, so the same files always give the same commit. A folder that carries its own `.git` is refused. The steps reach the repos as `run.repos["<name>"]`. A step that wants a tree to outlive the run copies it into `run.artifacts`.
 
 ### The project a round drives is pinned
 
@@ -248,7 +247,7 @@ in the stage. That case is manual. After killing a round, and before `paddock re
 brings it back, list the survivors and finish the job:
 
 ```bash
-python -c "import sys, pathlib; from paddock import reap; print(*reap.survivors(pathlib.Path(sys.argv[1])), sep='\n')" workspace/<benchmark>/<task>
+python -c "import sys, pathlib; from paddock import reap; print(*reap.survivors(pathlib.Path(sys.argv[1])), sep='\n')" out/running/<benchmark>/<task>
 ```
 
 The reaper reads each process's working directory through `psutil`, so it works the same on
@@ -263,7 +262,7 @@ forget and expensive to have forgotten.
 ```bash
 paddock run <benchmark> <task>   # copy the data, run the steps, (score), write the result
 paddock resume <benchmark> <task> [n]   # continue an interrupted round on its pinned sha
-paddock list                     # one line per task under gold/: benchmark, task, steps, scored or not
+paddock list                     # one line per task of the root: benchmark, task, steps, scored or not
 paddock sandbox build            # the image a book run is isolated in
 paddock sandbox run ... -- CMD   # CMD in the app, with no stablemate checkout in sight
 ```

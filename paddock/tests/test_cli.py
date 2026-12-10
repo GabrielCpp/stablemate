@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from paddock import paths
+import shutil
+
+from paddock import names, paths
 from paddock.cli import main
 from paddock.loader import Benchmark
 
@@ -75,7 +77,7 @@ def test_list_goes_on_past_a_benchmark_that_cannot_load(
     make_benchmark: MakeBenchmark, root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     make_benchmark(name="broken")
-    (root / "gold" / "broken" / "tasks.py").write_text("from paddock.tasks import gone_helper\n", encoding="utf-8")
+    (root / "broken" / "tasks.py").write_text("from paddock.tasks import gone_helper\n", encoding="utf-8")
     make_benchmark()
     with pytest.raises(SystemExit) as stopped:
         main(["list"])
@@ -115,7 +117,7 @@ def test_list_on_an_empty_root_says_where_it_looked(
 ) -> None:
     with pytest.raises(SystemExit):
         main(["list"])
-    assert str(root.resolve() / "gold") in capsys.readouterr().out
+    assert f"no benchmarks in {root.resolve()}" in capsys.readouterr().out
 
 
 def test_run_takes_a_benchmark_and_a_task(
@@ -126,7 +128,7 @@ def test_run_takes_a_benchmark_and_a_task(
         main(["run", "smoke", "smoke", "--no-pin-project", "--quiet"])
     assert stopped.value.code == 0
     out = capsys.readouterr().out
-    assert f"run     smoke/smoke/{git(benchmark.data, 'rev-parse', 'HEAD')[:12]}-" in out
+    assert f"run     smoke/smoke/{names.data_commit(benchmark.data)[:12]}-" in out
     assert "1/1 fine" in out
 
 
@@ -174,3 +176,22 @@ def test_resume_with_nothing_to_resume_exits_1(
         main(["resume", "smoke", "alpha", "--quiet"])
     assert stopped.value.code == 1
     assert "no workspace holds" in caplog.text
+
+
+def test_run_inside_a_benchmark_repo_reads_it_and_ends_in_its_out_done(
+    make_benchmark: MakeBenchmark,
+    root: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    make_benchmark()
+    checkout = tmp_path / "bench-repo"
+    shutil.move(root / "smoke", checkout / "smoke")
+    git(checkout, "init", "--initial-branch", "main")
+    monkeypatch.chdir(checkout / "smoke")
+    with pytest.raises(SystemExit) as stopped:
+        main(["run", "smoke", "smoke", "--no-pin-project", "--quiet"])
+    assert stopped.value.code == 0
+    assert f"result  {checkout.resolve() / 'out' / 'done' / 'smoke' / 'smoke'}" in capsys.readouterr().out
+    assert not list((checkout / "out" / "running").rglob("round.json"))

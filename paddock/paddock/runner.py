@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -131,18 +130,17 @@ class Run:
 
     @property
     def repos(self) -> Mapping[str, Path]:
-        """Each staged repository by name: the benchmark's own name for a single repo, else one per child of `data/`."""
-        if (self.data / ".git").exists():
-            return MappingProxyType({self.benchmark.name: self.stage})
+        """Each staged repository by name, one per folder of `bench/`."""
         return MappingProxyType(
             {child.name: self.stage / child.name for child in names.repo_children(self.data)}
         )
 
     @property
     def repo(self) -> Path:
-        """The copy of a single-repo benchmark's data the steps mutate."""
-        if (self.data / ".git").exists():
-            return self.stage
+        """The staged repo named like the benchmark, which the steps mutate."""
+        own = self.repos.get(self.benchmark.name)
+        if own is not None:
+            return own
         listed = ", ".join(self.repos)
         raise RunError(
             f"benchmark {self.benchmark.name!r} stages several repos ({listed}); "
@@ -266,7 +264,7 @@ def execute(
     check_data(benchmark)
     data_commit = names.data_commit(benchmark.data)
     if not data_commit:
-        raise RunError(f"benchmark {benchmark.name!r}: {benchmark.data} is not a git repository with a commit")
+        raise RunError(f"benchmark {benchmark.name!r}: {benchmark.data} holds no folder to stage")
     stablemate = names.git_head(source)
     if not stablemate:
         raise RunError(f"{source} is not a git checkout, so the run cannot name the stablemate commit it measures")
@@ -352,13 +350,13 @@ def _unfinished_workspace(root: Path, benchmark: str, task: str, n: int | None) 
     if n is not None:
         found = [(number, path) for number, path in found if number == n]
     if not found:
+        done = sorted((int(p.name), p) for p in (root / paths.RESULTS / benchmark / task).glob("*/*") if p.name.isdigit())
+        if finished := [(number, path) for number, path in done if n in (None, number)]:
+            raise RunError(f"round {finished[-1][0]} of {benchmark}/{task} already finished: its result is {finished[-1][1]}")
         which = f"round {n} of " if n is not None else "an interrupted round of "
         raise RunError(f"no workspace holds {which}{benchmark}/{task} to resume")
-    open_ones = [(number, path) for number, path in found if not (root / paths.RESULTS / path.relative_to(root / paths.WORKSPACE)).exists()]
-    if not open_ones:
-        raise RunError(f"round {found[-1][0]} of {benchmark}/{task} already finished: its result exists")
-    highest = max(number for number, _ in open_ones)
-    tied = [path for number, path in open_ones if number == highest]
+    highest = max(number for number, _ in found)
+    tied = [path for number, path in found if number == highest]
     if len(tied) > 1:
         listed = ", ".join(path.parent.name for path in tied)
         raise RunError(f"round {highest} of {benchmark}/{task} is open under several names ({listed}); remove the ones to leave")
@@ -432,18 +430,18 @@ def _drive(
         failed = [f"step {o.name!r} {o.status}" for o in outcomes if o.status != "ok"]
         caveats = (*state["caveats"], *failed, *escaped, *(score.caveats if score else ()))
         _end_segment(state, "finished")
-        result = names.result_dir(root, name)
-        _write_ledger(run, result / "ledger.json", outcomes, caveats, state)
-        run.write_json(result / "score.json", score.as_json() if score else None)
-        shutil.copyfile(run.config, result / "config.toml")
-        shutil.copytree(run.stage, result / "stage", symlinks=True)
+        _write_ledger(run, run.workspace / "ledger.json", outcomes, caveats, state)
+        run.write_json(run.workspace / "score.json", score.as_json() if score else None)
     finally:
         project_mod.release(pinned)
 
+    result = names.result_dir(root, name)
+    result.parent.mkdir(parents=True, exist_ok=True)
+    fs.replace(run.workspace, result)
     return RunResult(
         name=name,
-        workspace=run.workspace,
-        stage=run.stage,
+        workspace=result,
+        stage=result / "stage",
         result=result,
         outcomes=tuple(outcomes),
         score=score,
