@@ -8,6 +8,11 @@ tags: [reflection]
 
 Name the purpose before choosing topics. Ask, “Who should experience a change, and what would that change be?” For a 1:1, consider what each person can see from their side of the working relationship.
 
+When a hook sends you here in the middle of work, the topic is the work in hand and the
+purpose is the request or the goal the hook names. Run the four whys on that work alone, test
+the outcome against the purpose, and end on one line: continue, change course, or stop and
+report. Then go back to the work.
+
 For each topic you might bring, work through these steps.
 
 1. **Start with a moment.** Describe a decision you made, a pattern you observed, or a tension you felt. Use the first person. Treat another person’s experience as an open question unless they have described it.

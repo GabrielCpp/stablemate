@@ -22,6 +22,25 @@ what read the result: the measure and the cases it was read on.
 A resumed goal starts by reading all four. Nothing paid runs before step 6: every reading
 up to there comes from the record.
 
+## Steering
+
+The `goal-steer` stop hook reads this folder in every session that loaded this skill, and the
+clock hook names `GOAL.md` as the purpose self-reflect tests. They read four headings, so keep
+them exact:
+
+- `## Open tracks` in `TRACKS.md`: one bullet per track not yet worked, the next one first.
+  The hook holds the turn open on the top bullet. A track that ends leaves this list for
+  `TRIED.md`.
+- `## Spent routes` in `TRACKS.md`: each route step 8 spent, with the reading that spent it.
+- `## Open question` in `GOAL.md`: a choice only the operator can make, with its shapes, their
+  cost and the recommendation. The hook lets the turn end while it has a body. When the
+  operator answers, move the answer under step 1 and empty the section.
+- `## Met` in `GOAL.md`: the operator's words saying the goal is met. Only the operator's
+  words go there, and the hook then lets every turn end.
+
+A turn ends with work left only on one of these: background work still running, an open
+question, or the operator's met. Do not use any other stop judge in its place.
+
 ## 1. The problem and the use cases, in the operator's words
 
 Copy the operator's problem statement into `GOAL.md` word for word, with the benchmark they
@@ -36,8 +55,14 @@ list as the recommendation. Until they answer, the loop runs on the draft, marke
 agent's, and the operator's list replaces it the moment it arrives. A use case the operator
 adds later is appended with its date, and the next reading covers it.
 
-Done when `GOAL.md` quotes the operator's problem, holds their numbered use cases, and names
-the benchmark and the record.
+Under the use cases, write **the means**: what must produce the result for it to count, and
+what must not. A score says how much. The means says by whose work: "the product's own
+planner makes every decision", "no reading past the fog", "no copy of the opponent". Draft it
+when the operator gave none, ask once with the draft as the recommendation, and run on the
+draft until they answer. A use case met by a forbidden means is not met, however it scores.
+
+Done when `GOAL.md` quotes the operator's problem, holds their numbered use cases and the
+means, and names the benchmark and the record.
 
 ## 2. The dimensions
 
@@ -100,8 +125,15 @@ fix, because it decides which fixes are worth running. A reading the operator al
 supply, such as what their own way of working costs, goes to the operator and not into a
 track.
 
-Done when `TRACKS.md` holds the ranked tracks, each with its check and the dimension it
-protects.
+Each track names its **route**: the mechanism that would produce the result. A track whose
+route reaches the use cases by another means than step 1 names, or swaps the thing being
+built for something borrowed, is a **fork**. A fork is never worked on the agent's own
+decision, whatever standing rule says the agent decides alone, because it changes what the
+product is. Write it under `## Open question` in `GOAL.md` with both shapes, their cost and a
+recommendation, and work the best track that is not a fork.
+
+Done when `TRACKS.md` holds the ranked tracks under `## Open tracks`, each with its route, its
+check and the dimension it protects.
 
 ## 6. Work one track
 
@@ -139,7 +171,12 @@ with its evidence, and one line saying where the goal stands.
 
 ## 8. Again
 
-Rewrite the dimensions and the profile with what the reading taught. Then reread `TRIED.md`.
+Rewrite the dimensions and the profile with what the reading taught. Then group `TRIED.md`
+by route. A route whose last three tracks read inside the noise is **spent**: write it under
+`## Spent routes` with the reading that spent it. No track runs on a spent route, however
+cheap it is to start. When every route is spent, the next step is brainstorm on a new route
+that keeps the means, or an open question when only the operator can choose. Then reread
+`TRIED.md`.
 A line is as dead as the measure that killed it. When the cause answer or the measure has
 changed since a line was written, a line whose verdict rested on the old one returns to
 `TRACKS.md` with a check on the new one. Return to step 4.
@@ -151,12 +188,15 @@ starts from the reading and not from the last track.
 
 Each line checkable from the directory alone:
 
+- `GOAL.md` names the means beside the use cases, and every fork sits under `## Open question`
+  or under step 1 as the operator's answer.
 - `GOAL.md` quotes the operator's problem and their numbered use cases, holds the ordered
   dimensions with who feels each, and holds a reading per loop with one line per use case and
   one per dimension.
 - `PROFILE.md` cites the record for every dimension and holds the cause question with its
   answer.
-- `TRACKS.md` ranks every track by the dimension it protects, each with its check.
+- `TRACKS.md` ranks every open track under `## Open tracks` by the dimension it protects, each
+  with its route and its check, and lists every spent route under `## Spent routes`.
 - `TRIED.md` has a line for every track or fix that ended, in words a reader outside the
   project follows, each naming the measure and the cases that read its result.
 - No spend went above the ceiling, and every spend above the standing authorization carries
