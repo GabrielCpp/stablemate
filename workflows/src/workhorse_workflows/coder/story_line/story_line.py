@@ -16,10 +16,10 @@ from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.book_qa import BookQa
 from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services
 from workhorse_workflows.coder.qa import Qa
+from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.qa.nodes import release_copy
 from workhorse_workflows.kit.qa.runner import copy_lease
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.shared.dev import read_gate
 from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.coder.shared.branches import held_question, open_story, run_branch
 from workhorse_workflows.coder.shared.launch import check_launch
@@ -58,7 +58,7 @@ class Coder(Workflow):
     book_play_minutes: int = 15
     turn_minutes: PositiveInt = TURN_MINUTES
 
-    injects: ClassVar[tuple[str, ...]] = paths.AMBIENT
+    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
 
     ENGINE_WORKTREE: ClassVar[bool] = False
 
@@ -250,14 +250,10 @@ class Coder(Workflow):
             return Continue(result, self.replan, work=work.told(result.operator_notes))
         return Continue(result, self.qa, work=work)
 
-    def operator(self, question: str, state: str, value: Work) -> Await:
-        """Park on the churn gate with the question the limit asked."""
-        return Await(self.run_dir / "churn.md", question, self.answer, state=state, value=value)
-
-    def answer(self, state: str, value: Work) -> Continue:
-        """Enter the state the limit stopped again, with the operator's answer as the work's note."""
-        said = read_gate(self.logger, self.run_dir / "churn.md")
-        return Continue(None, getattr(self, state), work=value.told(said.content))
+    def operator(self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] = "operator") -> Continue:
+        """Ask through resolve, then enter the state the limit stopped again, with the answer as the work's note."""
+        answer = self.handoff(Resolve, ask=value.told(question), operator_mode=mode)
+        return Continue(None, getattr(self, state), work=value.told(answer))
 
     def _prove(self, work: Work) -> QaFlowResult:
         """The proof of the story: the books' play when a service of the story has a book, else the scenario QA."""

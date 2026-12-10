@@ -7,13 +7,11 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
-from unittest.mock import patch
 
 import pytest
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.artifacts import ArtifactWriter
 from workhorse.pyflow import Continue, Done, Workflow, WorkflowFailed
-from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.driver import read_resume
 from workhorse.pyflow.engine import RunEnv
 from workhorse.records import parse_checkpoint
@@ -176,6 +174,7 @@ class _StubFlow(Workflow):
     worklist_dir: str = ""
     spec_book_paths: tuple[str, ...] = ()
     scope: tuple[str, ...] = ()
+    ask: Any = None
 
 
 class _Sub:
@@ -197,8 +196,10 @@ class _Sub:
         book_statuses: list[QaFlowStatus] | None = None,
         ci_status: CiStatus = "passed",
         explode: set[str] | None = None,
+        resolve_text: str = "",
     ) -> None:
         self.repo = repo
+        self.resolve_text = resolve_text
         self.changes = changes
         self.leave_dirty = leave_dirty
         self.leftover = leftover
@@ -224,6 +225,7 @@ class _Sub:
             ("Docs", self._docs),
             ("Qa", self._qa),
             ("FixCi", self._fix_ci),
+            ("Resolve", lambda _child: self.resolve_text),
         ):
             monkeypatch.setattr(coder_main, name, self._flow(name, reply))
         monkeypatch.setattr(
@@ -1261,7 +1263,7 @@ def test_a_follow_up_on_the_worklist_is_picked_before_the_next_story_and_skips_s
     assert sub.calls[:4] == ["Docs", "Dev", "Qa", "Dev"], sub.calls
 
 
-def test_the_sixth_entry_of_dev_for_one_item_asks_the_operator_and_the_answer_reaches_dev(
+def test_dev_churn_asks_resolve_and_reenters_dev_with_answer(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -1269,25 +1271,19 @@ def test_the_sixth_entry_of_dev_for_one_item_asks_the_operator_and_the_answer_re
 ) -> None:
     repo = epic()
     laps: list[QaFlowStatus] = ["refix", "refix", "refix", "refix", "refix", "passed"]
-    sub = _Sub(repo, qa_statuses=laps).install(monkeypatch)
-    run_env = env()
-    asked: list[str] = []
+    sub = _Sub(repo, qa_statuses=laps, resolve_text="keep the url relative").install(monkeypatch)
 
-    def answered(path: Path, **kwargs: Any) -> None:
-        asked.append(path.read_text(encoding="utf-8"))
-        path.write_text("STATUS: ANSWERED\n\nkeep the url relative\n", encoding="utf-8")
-
-    with patch.object(pyflow_park, "wait_for_answer", answered):
-        result = drive_flow(Coder(), run_env, _Agent())
+    result = drive_flow(Coder(), env(), _Agent())
 
     assert result.status == "skipped", result
-    assert len(asked) == 1, asked
-    assert "dev was entered 5 times for STORY-1 and still came back" in asked[0], asked[0]
+    asked = sub.calls_to("Resolve")
+    assert len(asked) == 1, sub.calls
+    assert asked[0].ask.note.startswith("dev was entered 5 times for STORY-1"), asked[0].ask
+    assert asked[0].operator_mode == "operator"
     devs = sub.calls_to("Dev")
     assert len(devs) == 6, sub.calls
     assert [d.note for d in devs[:5]] == [""] * 5
-    assert "keep the url relative" in devs[5].note, devs[5].note
-    assert (run_env.writer.run_dir / "churn.md").is_file()
+    assert devs[5].note == "keep the url relative", devs[5].note
 
 
 def test_a_story_none_of_whose_services_has_a_book_goes_to_scenario_qa(

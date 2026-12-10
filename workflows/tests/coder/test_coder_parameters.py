@@ -34,9 +34,13 @@ def test_every_handoff_passes_turn_minutes() -> None:
         and node.func.attr == "handoff"
     ]
 
-    assert len(handoffs) == 6, len(handoffs)
+    assert handoffs
+    inherited = "turn_minutes" in Coder.injects
     for call in handoffs:
-        assert "turn_minutes" in {k.arg for k in call.keywords}, ast.unparse(call)
+        child = getattr(coder_main, ast.unparse(call.args[0]))
+        passed = "turn_minutes" in {k.arg for k in call.keywords}
+        takes = "turn_minutes" in child.model_fields
+        assert passed or (inherited and takes), ast.unparse(call)
 
 
 @pytest.mark.parametrize("value", [0, -1, 1.5, "abc"])
