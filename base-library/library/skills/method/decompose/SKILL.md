@@ -133,7 +133,9 @@ With a system design, start from its parts and concepts, and climb down the ladd
 "Fit before you add". The levels below are how a first design is written, and how a new part
 or concept is shaped.
 
-**Level 1: how it works.** Write the system page, and keep it to one screen. It opens with a
+**Level 1: how it works.** Name every person the system serves first, such as the operator
+who runs it and the author who programs it. Each one reaches their use cases from the system
+page. Write the system page, and keep it to one screen. It opens with a
 mermaid diagram of the parts and what passes between them. `## Parts` lists the parts, one
 line each, linking its page: a part is a large responsibility a domain expert would
 recognise without seeing any code. For a compiler, the parts are reading the source,
@@ -179,6 +181,12 @@ package, so concept pages sit side by side and the links carry the hierarchy.
 - A page that links more than 7 concepts is two concepts. Go back a level.
 - **Rules** states the rules the concept owns, moved from the system page. Every rule sits
   on the one concept that does what it says, and a concept that owns none is cut.
+- **An author's surface is part of the design.** When a person programs against the system,
+  such as a workflow author on an engine, list what their code writes against: the unit they
+  declare, what a unit returns to move on, the smallest call it makes, how units tie together
+  and get registered, and how they try it without cost. Each one is a concept with a page or
+  an operation of one, owned by the concept that offers it. A use case of that person starts
+  from what they write, not from a command they run.
 - Stop breaking down when a concept holds one responsibility. Go to a level 3 only inside a
   concept that still needs "and".
 

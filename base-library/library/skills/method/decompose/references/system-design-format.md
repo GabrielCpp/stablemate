@@ -63,8 +63,8 @@ stateDiagram-v2
 
 ## Kinds
 
-- **Dry Run**: a run that answers every step with a stub, so an author tests the paths.
-- **Turn**: a step an agent takes. See [Turn](turn.md).
+- **Dry Run**: a run where no agent works, so an author tests the paths. See [Dry Run](dry-run.md).
+- **Resumed Run**: a run started again from its folder, in the state it stopped in.
 
 ## Relations
 
@@ -96,7 +96,9 @@ What its workflow is for.
 - **Code blocks**: a fenced block shows a shape, such as a file's fields, a folder or a
   diagram. The parser reads nothing inside one, so its names need no definition.
 - **Contract**: `` - `operation(inputs)` what it does and what it guarantees ``, one per
-  line. An operation's name joins the vocabulary and is citable, and two pages may each
+  line. A command, a method, a decorator and a registration call all take this shape, such
+  as `` `node(retries, stub)` `` for a decorator. A contract holds only what its own concept
+  offers. What a user of it calls belongs to the concept that offers the call. An operation's name joins the vocabulary and is citable, and two pages may each
   hold an operation of the same name.
 - **Holds**: what the concept keeps, in what form and where, with its shape in a code
   block. A concept page carries `Contract`, `Holds` or both.
@@ -110,8 +112,9 @@ What its workflow is for.
   so code may not take them.
 - **Citing**: a page cites only names the system defines. The parser holds a word in bold,
   the first word of a code span and a capitalised word inside a sentence to it. A value with
-  a digit, such as `ACME-12` or `coder-47effc862641`, is an example and passes. A plain
-  lowercase word escapes the parser, and the writer holds it to the same rule.
+  a digit, such as `ACME-12` or `coder-47effc862641`, is an example and passes. A name in
+  capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is a setting and passes. A plain lowercase word
+  escapes the parser, and the writer holds it to the same rule.
 - **Rules**: the rules the concept owns, one per line, `- <a id="r2"></a>**R2.** what the
   person sees`. A rule is numbered once across the system and sits on one page. The words of a
   rule are cited like any other line. A step of a route in a manual the system names links

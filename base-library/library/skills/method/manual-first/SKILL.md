@@ -56,6 +56,8 @@ The manual reads top down in this order, so the reader meets flows before rules:
 
 - **What it is for.** One sentence.
 - **Use cases.** A list of links, one line each, to the use cases below.
+- **The example.** One line that fixes the names every route uses: the workflow, the
+  repository, the folder. Each route then fills its commands from it.
 - **Each use case.** Its own `## U1.` section: the start in one line, then its flow. Step 3
   writes them.
 The manual holds no rule. The rules sit in the product's `system-design/`, under `## Rules`
@@ -65,6 +67,11 @@ concept. A rule is numbered R1, R2 and on, once across the system, one line each
 person's words: "When <a situation the person can see>, <what they observe>." Each line starts
 with its anchor, `- <a id="r2"></a>**R2.**`, so a route can link it. The format reference of
 [[decompose]] holds the page format.
+
+Write each rule of an existing system from the code or the tool's `--help`, never from
+memory. A rule the reader trusts as written and the product breaks is worse than no rule.
+A rule that leans on another tool's settings names that tool's own reference command, such
+as `farrier config reference profiles`, and copies none of its schema.
 
 Move a rule count, a diff, a pricing or a travel log into the change note, never the manual.
 
@@ -135,7 +142,10 @@ with fresh context reads only what is on the page, as the person will.
 Start one fresh subagent on the smallest model available. In Claude Code that is the Agent
 tool with `model: haiku`. Give it the manual's purpose, any example line its routes share, the
 system's rules and, for each use case, only its who, goal and start.
-`design_tree.py rules <system-design> <system>` prints the rules. Keep the routes, the rest of
+`design_tree.py rules <system-design> <system>` prints the rules. When the brief is long,
+write it to one file in the scratchpad and tell the reader to read that file and open no
+other. When a rule names another tool's reference, tell the reader that naming it is enough.
+Keep the routes, the rest of
 the design, the code and your reasoning out of the brief: a reader handed the answer checks the
 answer. Send this brief, filled in:
 
@@ -180,12 +190,16 @@ design both support. Anything else **fails**:
 Every failure is the manual's. The small model is the reader the manual is written for, so
 arguing that it misread is arguing that the person will misread too. Fix the manual. When the
 fix adds a rule, run step 4 on it, and ask whether the design should change instead so the
-rule is not needed. Then start a new subagent, never the same one, because the first one
+rule is not needed. Check each fix against the code before you write it, as step 2 asks:
+a fix written from memory teaches the next reader a wrong step. Then start a new subagent, never the same one, because the first one
 learned the answers. Send every use case again, because a fix for one can break another.
 
-Done when: one fresh small model travels every use case to its result with no question. After
-three rounds with a use case still failing, the design is too complex for a manual its person
-can follow. Stop fixing the wording. Report it under step 6 with a simpler design.
+Done when: one fresh small model travels every use case to its result with no question.
+
+A use case that fails three rounds on the same gap is a design too complex for a manual its
+person can follow. Stop fixing the wording, and report it under step 6 with a simpler design.
+A use case that asks a new question each round is a thin manual filling in: keep adding the
+rule, and report the round count under step 6.
 
 ## 6. Present the manual, not the mechanism
 
@@ -234,6 +248,8 @@ state what the built product does.
 - No use case where the person gives a bad input or wants to know why.
 - The small model's brief carried the routes, the design or the reasoning.
 - A small-model failure was waved off as the small model's mistake.
+- A rule was written from memory, or copies another tool's settings instead of naming its
+  reference.
 - A fallback, retry or repair pass the manual never mentions.
 - A flag added so both designs can ship.
 - The presentation names a command or a rule range and never shows it used in a flow.
