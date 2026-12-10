@@ -94,7 +94,7 @@ change or undo what they did.
 
 Under each use case write its **route**: numbered steps, each one thing the person does and
 what they see, each linking the contract item whose rule tells them, by the item's name, such as
-`([run](../run.md#run))`. The route ends on what the person observes when
+`([run](../running/run.md#run))`. The route ends on what the person observes when
 the goal is met, and how they know it is met. A step no rule supports is a rule missing from
 the system. Add it, and step 4 prices it.
 

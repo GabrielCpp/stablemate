@@ -13,16 +13,36 @@ The tree holds one page per system and one page per concept:
 system-design/
   index.md              words every system shares, such as Story
   workhorse.md          the system Workhorse: its parts and how it works
-  workhorse/run.md      the concept Run
-  workhorse/turn.md     the concept Turn
+  workhorse/running/run.md   the concept Run, in the group Running
+  workhorse/work/turn.md     the concept Turn, in the group Work
   workhorse/manuals/workhorse.md   a manual that operates Workhorse
 ```
 
-Concept pages sit side by side in their system's folder. The manuals that operate the
+A reader holds about seven things at once, so a folder holds at most seven pages side by
+side. A system of up to seven concepts keeps their pages in its folder. A larger system sorts
+them into groups, one folder per group under the system's. Name a group for what its pages do
+together for one reader, such as Running or Steering, never for a code package. The system
+page's `## Parts` then holds one `### Group` heading per folder, with one line that says what
+the group is for and a link to each page of the folder:
+
+```markdown
+## Parts
+
+### Running
+
+What the engine does to carry a run through.
+
+- [Run](workhorse/running/run.md): one launch of a workflow.
+- [Recovery](workhorse/running/recovery.md): what a failed turn tries before the run stops.
+```
+
+The heading's slug is the folder's name. The parser refuses a group folder with no heading, a
+page listed under another group than its folder, an eighth page in one folder, and a folder
+inside a group. The manuals that operate the
 system sit in its `manuals/` folder, beside the pages their routes link, and are no pages of
 the tree. A manual for a system with no design yet waits in the product's `manuals/`, and
 moves into the system's folder when the system page is written. A concept is an idea a person
-meets, never a code package, so a concept page holds no folder. Links carry the hierarchy.
+meets, never a code package, so a concept page holds no folder of its own. Links carry the hierarchy.
 The system page holds the whole picture: a diagram of the parts with each arrow numbered, an
 `Interfaces` table with one row per arrow, the normal path in steps, and a table from each use
 case of its manuals to the page that explains it, linked as
@@ -99,7 +119,7 @@ What its workflow is for.
 - **Interfaces**: a table with one row per boundary between two parts, numbered as the
   diagram's arrows are. A row says who calls whom, what crosses, in what form and which page
   states it in full, such as `| 9 | turn to agent CLI | the prompt, the model, the session |
-  one child process per attempt | [Agent CLI](workhorse/agent-cli.md) |`. Each row links a
+  one child process per attempt | [Agent CLI](workhorse/running/agent-cli.md) |`. Each row links a
   page, and every concept page is named by a row. A concept no row names talks to nothing,
   so it is a word of another page.
 - **Code blocks**: a fenced block shows a shape: a file's fields with what each means, a
@@ -140,7 +160,7 @@ What its workflow is for.
   capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is a setting and passes.
 - **No `Rules` section**: a rule is part of a `Contract` item or of nothing. It is written
   in the item as what it does, what it returns or a failure mode. A step of a route in a
-  manual the system names links the item by its name, such as `([run](../run.md#run))` from
+  manual the system names links the item by its name, such as `([run](../running/run.md#run))` from
   `workhorse/manuals/`, and the parser refuses a link that reaches no item of that page. It
   also refuses the retired headings `Rules`, `Words`, `Holds`, `Fails`, `Kinds` and
   `Relations`. A boundary between two concepts is a row of the system page's `Interfaces`

@@ -154,7 +154,9 @@ Test the split before going on:
 
 **Level 2: concepts.** Give each part its page, and each concept the part needs a page beside
 it, linked from the page that uses it. A concept is an idea the person meets, never a code
-package, so concept pages sit side by side and the links carry the hierarchy.
+package, so no concept page holds a folder of its own and the links carry the hierarchy. A
+system of more than seven concepts sorts their pages into group folders, each named under
+the system page's `## Parts`, so the person reads a handful of groups before any page.
 
 - Each concept page answers four questions in this order. What is it: the statement. What
   does it look like and where is it stored: **Feature**, with its shape in a code block, such
