@@ -10,7 +10,7 @@ from loaded_code import names, strings
 
 import workhorse_workflows
 from workhorse_workflows.coder.book_qa.flow import BookQa
-from workhorse_workflows.coder.dev.flow import Dev
+from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.docs.flow import Docs
 from workhorse_workflows.coder.qa.flow import Qa
 from workhorse_workflows.coder.shared.resolution import resolver_args

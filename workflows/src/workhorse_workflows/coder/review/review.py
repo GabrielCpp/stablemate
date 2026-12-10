@@ -1,0 +1,220 @@
+"""Read one item's unread commits in fresh sessions, check each candidate in another, and report what held."""
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from typing import ClassVar, Literal
+
+from workhorse.pyflow import (
+    dry_run,
+    AgentTimeout,
+    AgentTurnFailed,
+    Continue,
+    Done,
+    NodeNotRunError,
+    Workflow,
+    WorkflowFailed,
+)
+from workhorse.runner.failure import OutputParseError
+from workhorse.worklist import WorkItem
+from pydantic import PositiveInt
+
+from workhorse_workflows.coder.review.nodes import (
+    checkout_state,
+    record_review,
+    resolve_review_target,
+    stored_review,
+    write_review_report,
+)
+from workhorse_workflows.coder.review.report import top_line
+from workhorse_workflows.coder.review.turns import options, reason
+from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.shared.owner import TURN_MINUTES
+from workhorse_workflows.coder.shared.review import ANSWERS_FILE, answer_sections
+from workhorse_workflows.coder.shared.schemas.review import (
+    Candidate,
+    Reading,
+    RepoRange,
+    ReviewOutcome,
+    Verification,
+)
+from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
+from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
+from workhorse_workflows.coder.work_item import DEFECT, Work, epic_of, story_of
+from workhorse_workflows.kit.schema import schema_block
+
+
+@dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
+class Review(Workflow):
+    """Read the commits of one work item that no reading has covered, and report the defects a second reading confirms."""
+
+    work: Work
+    turn_minutes: PositiveInt = TURN_MINUTES
+
+    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+
+    ENGINE_WORKTREE: ClassVar[bool] = False
+
+    def setup(self) -> WorkspaceDirs:
+        """Every directory an agent turn in this run may read."""
+        return self.call(resolve_workspace_dirs)
+
+    def labels(self) -> dict[str, str]:
+        """Which work item this run is on: what the run's activity line shows."""
+        return {"work_id": self.work.item.id}
+
+    def start(self) -> Continue | Done:
+        """List the commits no reading has covered, and record the checkouts as they stand."""
+        story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
+        held = stored_review(story.spec_dir)
+        target = self.call(
+            resolve_review_target,
+            "",
+            story.story_id,
+            story.story_path,
+            story.spec_dir,
+            story.story_slug,
+            bases=held.heads if held and held.heads else None,
+        )
+        if not target.repos:
+            status = "unread" if target.unreadable else "clean"
+            return self._done(status, summary="; ".join(target.skipped))
+        self.call(checkout_state, target.workspace_paths)
+        return Continue(None, self.read, ranges=target.repos).because("target fixed: first reading")
+
+    def read(self, ranges: list[RepoRange]) -> Continue | Done:
+        """One fresh turn that lists the candidate defects of the story's unread commits."""
+        self.logger.info("reading %d repo(s)", len(ranges), extra={"activity": True})
+        try:
+            reading = self.agent(
+                "review/prompts/review-read.md",
+                returns=Reading,
+                **options(self, f"review:{self.run_id}:read", self.turn_minutes),
+                args=self._args(ranges, result_schema=schema_block(Reading)),
+            )
+        except (AgentTimeout, AgentTurnFailed, OutputParseError) as ended:
+            return self._done("unread", ranges, summary=f"the reading failed: {reason(ended)}")
+        if reading.status == "unavailable":
+            return self._done("unread", ranges, summary="the reader replied unavailable")
+        if not reading.candidates and not self.work.problems:
+            return self._done("clean", ranges)
+        return Continue(reading, self.verify, ranges=ranges, candidates=reading.candidates).because(
+            "candidates raised: verify them"
+        )
+
+    def verify(
+        self, ranges: list[RepoRange], candidates: list[Candidate], attempt: int = 0
+    ) -> Continue | Done:
+        """One fresh turn that decides every candidate against the code and marks each defect the repair answered."""
+        self.logger.info("verifying %d candidate(s)", len(candidates), extra={"activity": True})
+        try:
+            verification = self.agent(
+                "review/prompts/review-verify.md",
+                returns=Verification,
+                **options(self, f"review:{self.run_id}:verify:{attempt}", self.turn_minutes),
+                args=self._args(
+                    ranges,
+                    result_schema=schema_block(Verification),
+                    candidates=[c.model_dump() for c in candidates],
+                    answered=self._answered(),
+                ),
+            )
+        except (AgentTimeout, AgentTurnFailed, OutputParseError) as ended:
+            if attempt == 0:
+                return Continue(None, self.verify, ranges=ranges, candidates=candidates, attempt=1).because(
+                    "verification failed once: try again"
+                )
+            return self._done("unread", ranges, summary=f"the verification failed twice: {reason(ended)}")
+        covered: set[int] = set()
+        defects: list[WorkItem] = []
+        for verdict in verification.verdicts:
+            if not 1 <= verdict.number <= len(candidates) or verdict.number in covered:
+                continue
+            covered.add(verdict.number)
+            covered.update(m for m in verdict.merged if 1 <= m <= len(candidates))
+            if verdict.outcome == "confirmed":
+                defects.append(self._defect(verdict.target, verdict.issue, verdict.repair))
+        if len(covered) < len(candidates):
+            left = len(candidates) - len(covered)
+            return self._done("unread", ranges, summary=f"the verification left {left} candidate(s) undecided")
+        problems = {line.split(": ", 1)[0].strip() for line in self.work.problems}
+        marks = {m.id: m.outcome for m in verification.marks if m.id in problems}
+        closed = [fid for fid in sorted(problems) if marks.get(fid) == "closed"]
+        still_open = [fid for fid in sorted(problems) if marks.get(fid) != "closed"]
+        status = "findings" if defects or still_open else "clean"
+        return self._done(status, ranges, defects=defects, closed=closed, still_open=still_open)
+
+    def _done(
+        self,
+        status: Literal["clean", "findings", "unread"],
+        ranges: list[RepoRange] | None = None,
+        *,
+        defects: list[WorkItem] | None = None,
+        closed: list[str] | None = None,
+        still_open: list[str] | None = None,
+        summary: str = "",
+    ) -> Done:
+        """Fail when a reading moved a checkout, record what was read unless it was unread, and report."""
+        before = self._before()
+        after = self.call(checkout_state, list(before)).states if before else {}
+        moved = [p for p, state in before.items() if after.get(p) != state]
+        if moved:
+            raise WorkflowFailed(f"the review changed the checkout of {', '.join(moved)}")
+        report = ReviewOutcome(
+            status=status,
+            defects=defects or [],
+            closed=closed or [],
+            still_open=still_open or [],
+            summary=summary,
+        )
+        report = report.model_copy(update={"summary": top_line(report, len(ranges or []))})
+        report = self.call(write_review_report, report, str(self.run_dir))
+        if status != "unread" and ranges:
+            story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
+            self.call(record_review, report, {r.path: r.head for r in ranges}, story.spec_dir)
+        self.logger.info("%s", report.summary, extra={"activity": True})
+        return Done(report).because(f"review {report.status}")
+
+    def _before(self) -> dict[str, str]:
+        """The checkouts as `start` recorded them, or none when it recorded none."""
+        try:
+            return self.output(checkout_state).states
+        except NodeNotRunError:
+            return {}
+
+    def _args(self, ranges: list[RepoRange], **extra: object) -> dict[str, object]:
+        """What every review prompt reads about the change, with the turn's own values."""
+        story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
+        return {
+            "repos": [r.model_dump() for r in ranges],
+            "has_story": True,
+            "story_path": story.story_path,
+            "spec_dir": story.spec_dir,
+            **extra,
+        }
+
+    def _answered(self) -> list[dict[str, str]]:
+        """Each defect the work hands back as answered, with the developer's section of the answer file."""
+        story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
+        try:
+            sections = answer_sections((Path(story.spec_dir) / ANSWERS_FILE).read_text(encoding="utf-8"))
+        except OSError:
+            sections = {}
+        answered = []
+        for line in self.work.problems:
+            fid, _, text = line.partition(": ")
+            answered.append({"id": fid.strip(), "summary": text.strip(), "answer": sections.get(fid.strip(), "")})
+        return answered
+
+    def _defect(self, target: str, issue: str, repair: str) -> WorkItem:
+        """The defect item a confirmed verdict becomes, under an id its content fixes."""
+        key = hashlib.sha256(f"{target}{issue}".encode()).hexdigest()[:8]
+        return WorkItem(
+            id=f"{self.work.item.id}/defect-{key}",
+            kind=DEFECT,
+            status="pending",
+            payload={"item": self.work.item.id, "summary": f"{target}: {issue}", "cause": repair},
+        )
+
+
+__all__ = ["Review"]

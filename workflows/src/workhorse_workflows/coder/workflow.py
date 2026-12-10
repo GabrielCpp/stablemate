@@ -10,7 +10,7 @@ from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.qa import Qa
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.review import Review, ReviewClosing, ReviewCompare
+from workhorse_workflows.coder.review import Review
 from workhorse_workflows.coder.settle import Settle
 from workhorse_workflows.coder.shared.blueprint import blueprint
 
@@ -26,8 +26,6 @@ workflow = (
         settle=Settle,
         resolve=Resolve,
         review=Review,
-        review_closing=ReviewClosing,
-        review_compare=ReviewCompare,
     )
 )
 main = console_script(workflow.entry_point(Coder))

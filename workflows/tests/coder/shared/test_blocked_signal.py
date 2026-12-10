@@ -10,7 +10,7 @@ from workhorse_workflows.coder.shared.schemas._base import (
 )
 from workhorse_workflows.coder.shared.schemas.qa import QaFinding, QaOwnerResult
 from workhorse_workflows.kit.schema import schema_block
-from workhorse_workflows.coder.shared.schemas.review import ReviewFinding, ReviewReport
+from workhorse_workflows.coder.shared.schemas.review import Candidate, Reading
 
 
 class _Stated(CoderResult):
@@ -88,12 +88,12 @@ def test_the_narrowed_finding_lists_still_answer_actionable() -> None:
     assert [f.target for f in verdict.actionable] == ["web/src/todo.ts:40"]
 
 
-def test_the_review_report_parses_loose_findings() -> None:
-    """A finding with no target or repair parses, and nothing can act on it."""
-    result = ReviewReport.model_validate(
+def test_a_reading_parses_loose_candidates() -> None:
+    """A candidate with no target or repair parses, and nothing can act on it."""
+    result = Reading.model_validate(
         {
-            "status": "findings",
-            "findings": [
+            "status": "read",
+            "candidates": [
                 {"target": "api/db.go:20", "issue": "n+1", "repair": "batch the query",
                  "category": "Bug", "severity": "high"},
                 {"issue": "naming", "category": "Standard"},
@@ -101,42 +101,14 @@ def test_the_review_report_parses_loose_findings() -> None:
         }
     )
     assert not result.blocked
-    assert [f.repair for f in result.actionable] == ["batch the query"]
+    assert [c.repair for c in result.candidates if c.actionable] == ["batch the query"]
 
 
-def test_the_finding_shape_the_review_reports_is_actionable() -> None:
-    """The finding the review reports, parsed by the model that receives it."""
-    result = ReviewReport.model_validate(
-        {
-            "status": "findings",
-            "findings": [
-                {
-                    "target": "api-service/internal/link/store.go:118",
-                    "issue": "the short code is generated without checking for a collision",
-                    "repair": "insert with a unique constraint and retry on conflict",
-                    "category": "Bug",
-                    "score": 92,
-                },
-                {
-                    "target": "api-service/internal/link/path.go:14",
-                    "issue": "re-derives the canonical path",
-                    "repair": "call pkg/urlpath.Canonical",
-                    "category": "Reuse",
-                    "score": 84,
-                },
-            ],
-        }
-    )
-    assert len(result.actionable) == 2
-    assert [f.category for f in result.findings] == ["Bug", "Reuse"]
-    assert [f.score for f in result.findings] == [92, 84]
-
-
-def test_the_review_report_asks_for_the_finding_keys_the_model_reads() -> None:
-    """The report's schema names every key a finding is read by, and none a finding no longer carries."""
-    body = schema_block(ReviewReport)
-    for key in ("target", "issue", "repair", "category", "score"):
+def test_the_reading_asks_for_the_candidate_keys_the_verifier_reads() -> None:
+    """The reading's schema names every key a candidate is read by, and none a candidate no longer carries."""
+    body = schema_block(Reading)
+    for key in ("target", "issue", "repair", "category"):
         assert f'"{key}"' in body, key
-    finding = json.dumps(ReviewFinding.model_json_schema())
-    for dropped in ("required_fix", '"repo"', '"file"', '"line"'):
-        assert dropped not in finding, dropped
+    candidate = json.dumps(Candidate.model_json_schema())
+    for dropped in ("required_fix", '"repo"', '"file"', '"line"', '"score"'):
+        assert dropped not in candidate, dropped

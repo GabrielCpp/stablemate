@@ -6,13 +6,15 @@ from typing import ClassVar, Literal
 
 from pydantic import PositiveInt
 from workhorse import worklist as wl
-from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow
+from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
 from workhorse_workflows.coder.shared import causes, paths, roles
 from workhorse_workflows.coder.shared import work as listing
 from workhorse_workflows.coder.docs import Docs
 from workhorse_workflows.coder.fix_ci import FixCi
 from workhorse_workflows.coder.settle import Settle
 from workhorse_workflows.coder.dev import Dev
+from workhorse_workflows.coder.review import Review
+from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse_workflows.coder.book_qa import BookQa
 from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services
 from workhorse_workflows.coder.qa import Qa
@@ -20,13 +22,14 @@ from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.qa.nodes import release_copy
 from workhorse_workflows.kit.qa.runner import copy_lease
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.work_item import Item, Work
+from workhorse_workflows.coder.work_item import Item, Outcome, Work
+from workhorse_workflows.coder.story_line.defects import file_qa_findings, file_report, open_defects, settle_findings, tiered_judge
 from workhorse_workflows.coder.shared.branches import held_question, open_story, run_branch
 from workhorse_workflows.coder.shared.launch import check_launch
 from workhorse_workflows.coder.shared.merges import check_dependencies
 from workhorse_workflows.coder.shared.squashing import record_tips, squash_story
 from workhorse_workflows.coder.shared.owner import TURN_MINUTES
-from workhorse_workflows.coder.shared.judge import JUDGE_PROFILE, Judge, Question, ReadingJudge, RuleJudge, Tiered, accepting, judge_args
+from workhorse_workflows.coder.shared.judge import JUDGE_PROFILE, Judge, Question, accepting, judge_args
 from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.story_line.ship import open_run_prs
@@ -211,7 +214,7 @@ class Coder(Workflow):
         story = self._story
         covered = self.call(covered_services, list(story.story_services)).services
         book = self.call(changed_book_paths, covered, list(self._preexisting())).paths
-        self.call(record_spec_book_paths, book)
+        self.call(record_spec_book_paths, book, spec_dir=story.spec_dir)
         self.call(
             commit_book_delta,
             self._epic_of(work.item),
@@ -225,30 +228,45 @@ class Coder(Workflow):
 
     @churn_detector(max=5, key=lambda work: work.item.id)
     def dev(self, work: Work) -> Continue:
-        """Hand the item to its dev owner, which builds, reviews and fixes it, and answers every finding."""
+        """Hand the item to its dev owner, which builds it or repairs the defects open against it and answers each."""
         item = work.item
         self.logger.info("developing %s%s", item.id, self._progress(item), extra={"activity": True})
-        result = self.handoff(
-            Dev,
-            story=self._story.story_id,
-            epic=self._story_epic(item),
-            operator_mode=self.operator_mode,
-            turn_minutes=self.turn_minutes,
-            target_env=self.target_env,
-            lease=self._copy(),
-            branch=self._branch(),
-            base_branch=self.base_branch,
-            work_id=item.id,
-            follow_up_title=str(item.payload.get("title") or ""),
-            follow_up_reason=str(item.payload.get("reason") or ""),
-            note=work.note,
-            preexisting=self._preexisting(),
-            worklist_dir=str(self.run_dir),
-            spec_book_paths=self._spec_book_paths(),
-        )
+        handed = open_defects(self._worklist, item.id)
+        result: Outcome = self.handoff(Dev, work=work.facing(handed))
+        self._clean_after("dev")
         if result.status == "replan":
-            return Continue(result, self.replan, work=work.told(result.operator_notes))
-        return Continue(result, self.qa, work=work)
+            return Continue(result, self.replan, work=work.told(result.notes))
+        settle_findings(self._worklist, item.id)
+        return Continue(result, self.review, work=work.told(""))
+
+    def review(self, work: Work) -> Continue:
+        """Hand the item's unread commits to a review, file the defects it confirms and prune the ones it closed."""
+        item = work.item
+        answered = open_defects(self._worklist, item.id)
+        report: ReviewOutcome = self.handoff(Review, work=work.facing(answered))
+        self._clean_after("review")
+        if report.status == "unread":
+            return Continue(
+                report,
+                self.operator,
+                question=report.summary,
+                state="review",
+                value=work,
+                mode=self.operator_mode,
+            )
+        file_report(self._worklist, report)
+        if report.defects or report.still_open:
+            return Continue(report, self.dev, work=work)
+        return Continue(report, self.qa, work=work)
+
+    def _clean_after(self, subflow: str) -> None:
+        """Fail the run naming `subflow` when it left a repo dirty beyond what the run found."""
+        story = self._story
+        state = self.call(
+            check_repos_clean, story.story_slug, story.spec_dir, list(self._preexisting()), skip_artifacts=True
+        )
+        if not state.clean:
+            raise WorkflowFailed(f"{subflow} left uncommitted changes: {', '.join(state.dirty)}")
 
     def operator(self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] = "operator") -> Continue:
         """Ask through resolve, then enter the state the limit stopped again, with the answer as the work's note."""
@@ -299,17 +317,7 @@ class Coder(Workflow):
         if result.status == "refix":
             item = work.item
             self.logger.info("QA found product defects in %s — back to its dev owner", item.id)
-            number = listing.next_round(self._worklist, item.id, "qa")
-            filed = causes.file_findings(
-                self._judge(),
-                self._worklist,
-                item.id,
-                "qa",
-                number,
-                [f.model_dump() for f in result.findings],
-                by="qa",
-            )
-            self.logger.info("filed %d QA finding(s) against %s", len(filed), item.id)
+            file_qa_findings(self._judge(), self._worklist, item.id, result, self.logger)
             return Continue(result, self.dev, work=work.told(""))
         return None
 
@@ -425,13 +433,6 @@ class Coder(Workflow):
             turn_minutes=self.turn_minutes,
         )
 
-    def _spec_book_paths(self) -> tuple[str, ...]:
-        """The executable-book paths the spec pass wrote for this story, or nothing when it never ran."""
-        try:
-            return tuple(self.output(record_spec_book_paths).book_paths)
-        except NodeNotRunError:
-            return ()
-
     def _judge(self) -> Judge:
         """The one judge this flow asks: the word rule first, then one reading of what it left."""
 
@@ -445,7 +446,7 @@ class Coder(Workflow):
                 accept=accepting(question),
             )
 
-        return Tiered(RuleJudge({"cause": causes.cause_rule}), ReadingJudge(read))
+        return tiered_judge(read)
 
     def _story_epic(self, item: Item | None = None) -> str:
         """`prepare_story.story_epic or the item's epic` — the *story's* epic."""

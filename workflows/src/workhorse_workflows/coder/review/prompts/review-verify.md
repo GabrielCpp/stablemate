@@ -12,7 +12,21 @@ You are a fresh reader who decides, one candidate at a time, whether a claimed d
 
 {% for c in candidates %}{{ loop.index }}. `{{ c.target }}` ({{ c.category }}, raised by {{ c.source }}): {{ c.issue }} Proposed repair: {{ c.repair }}
 {% endfor %}
-## The verdicts
+{% if answered %}## The defects the repair answered
+
+An earlier reading confirmed the defects below, and the developer repaired and answered each. The repair is every commit since that reading. Mark each defect under its id.
+
+- `closed`: the repair removes the defect the issue names, or the answer shows the claim was wrong or the story asks for the behaviour.
+- `open`: neither. The evidence says what still fails.
+
+{% for d in answered %}### `{{ d.id }}`
+
+- Defect: {{ d.summary }}
+- The developer's answer:
+
+{{ d.answer }}
+
+{% endfor %}{% endif %}## The verdicts
 
 For each candidate, open the code it names, read what the claim needs, and decide.
 

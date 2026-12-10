@@ -13,7 +13,7 @@ from workhorse.pyflow import NodeNotRunError, WorkflowFailed
 from workhorse_workflows.coder.shared.conversation import backbone, opening_phase
 from workhorse_workflows.coder.docs import flow as docs_flow
 from workhorse_workflows.coder.docs.flow import Docs
-from workhorse_workflows.coder.dev.flow import Dev
+from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.shared import qa_owner
 from workhorse_workflows.coder.qa.flow import Qa
 from workhorse_workflows.coder.qa.nodes import stack_target

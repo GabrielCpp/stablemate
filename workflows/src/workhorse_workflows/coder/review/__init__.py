@@ -1,8 +1,6 @@
-"""`review`: the reading of a branch's change, alone, with or without a story."""
+"""`review`: the reading of one item's unread commits, in fresh sessions."""
 from __future__ import annotations
 
-from workhorse_workflows.coder.review.closing import ReviewClosing
-from workhorse_workflows.coder.review.compare import ReviewCompare
-from workhorse_workflows.coder.review.flow import Review
+from workhorse_workflows.coder.review.review import Review
 
-__all__ = ["Review", "ReviewClosing", "ReviewCompare"]
+__all__ = ["Review"]

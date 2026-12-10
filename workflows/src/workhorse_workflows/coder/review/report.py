@@ -1,76 +1,30 @@
 """The review report: its top line and its markdown, rendered from the report value."""
 from __future__ import annotations
 
-from collections.abc import Sequence
-
-from workhorse_workflows.coder.shared.schemas.review import Mark, ReviewReport
+from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 
 
-def _weaker(line: str, report: ReviewReport) -> str:
-    """`line` with the shortfalls of the reading after it."""
-    if not report.shortfalls:
-        return line
-    joined = "; ".join(report.shortfalls)
+def top_line(report: ReviewOutcome, repos: int) -> str:
+    """The one line that says what a reading of `repos` repo(s) found and which answered defects it closed."""
     if report.status == "unread":
-        return f"{line} Unread: {joined}."
-    return f"{line} Weaker than ranked: {joined}."
-
-
-def top_line(report: ReviewReport, base: str) -> str:
-    """The one line that says who read the change, what held and what was weaker than ranked."""
-    if report.status == "nothing":
-        left_out = f" Left out: {'; '.join(report.shortfalls)}." if report.shortfalls else ""
-        return f"Nothing to review against {base}.{left_out}"
-    line = (
-        f"Read by {report.reviewer or 'nobody'} on {report.cli or 'an unnamed CLI'} ({report.power}): "
-        f"{len(report.confirmed)} confirmed, {len(report.dropped)} dropped, {len(report.unverified)} unverified."
+        return f"Unread: {report.summary}" if report.summary else "Unread."
+    return (
+        f"Read {repos} repo(s): {len(report.defects)} defect(s) confirmed, "
+        f"{len(report.closed)} closed, {len(report.still_open)} still open."
     )
-    return _weaker(line, report)
 
 
-def closing_line(report: ReviewReport, marks: Sequence[Mark]) -> str:
-    """The top line of a story's review once its repair was read: what held of the confirmed findings."""
-    count = {outcome: sum(1 for m in marks if m.outcome == outcome) for outcome in ("closed", "decline-accepted", "open")}
-    line = (
-        f"Read by {report.reviewer or 'nobody'} on {report.cli or 'an unnamed CLI'} ({report.power}): "
-        f"{len(report.confirmed)} confirmed, {count['closed']} closed, "
-        f"{count['decline-accepted']} declined and accepted, {count['open']} open."
-    )
-    return _weaker(line, report)
-
-
-def render(report: ReviewReport) -> str:
-    """The report as markdown: the top line, the repos, the findings, the unverified, the time and the dropped."""
-    out = [report.summary, ""]
-    out.append("## Reviewed")
-    out.append("")
-    out += [
-        f"- `{r.path}`: `{r.base}` to `{r.head}`{' plus uncommitted changes' if r.dirty else ''}"
-        for r in report.reviewed
-    ] or ["- nothing"]
-    out += ["", "## Confirmed findings", ""]
-    if not report.confirmed:
+def render(report: ReviewOutcome) -> str:
+    """The report as markdown: the top line, the defects it confirmed and the ids it closed or left open."""
+    out = [report.summary, "", "## Defects", ""]
+    if not report.defects:
         out.append("None.")
-    for verdict in report.confirmed:
-        out += [
-            f"### {verdict.target}",
-            "",
-            f"- Category: {verdict.category}",
-            f"- Issue: {verdict.issue}",
-            f"- Repair: {verdict.repair}",
-            f"- Evidence: {verdict.evidence}",
-            "",
-        ]
-    if report.unverified:
-        out += ["## Unverified candidates", ""]
-        out += [f"- `{c.target}` ({c.category}, from {c.source}): {c.issue}" for c in report.unverified]
-        out.append("")
-    out += ["## Time", "", f"{report.seconds:.0f} seconds in agent turns.", ""]
-    if report.dropped:
-        out += ["## Dropped candidates", ""]
-        out += [f"- Candidate {v.number}: {v.evidence}" for v in report.dropped]
-        out.append("")
+    for defect in report.defects:
+        out += [f"### {defect.payload.get('summary', defect.id)}", "", f"- Id: {defect.id}", f"- Cause: {defect.payload.get('cause', '')}", ""]
+    out += ["## Closed", ""] + ([f"- {fid}" for fid in report.closed] or ["None."])
+    out += ["", "## Still open", ""] + ([f"- {fid}" for fid in report.still_open] or ["None."])
+    out.append("")
     return "\n".join(out)
 
 
-__all__ = ["closing_line", "render", "top_line"]
+__all__ = ["render", "top_line"]

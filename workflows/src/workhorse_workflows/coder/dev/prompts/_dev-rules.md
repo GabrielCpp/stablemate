@@ -7,7 +7,7 @@
 
 Leave the story's `status:` frontmatter and its `## Implementation Status` **Status** line
 exactly as you found them. Record what you ran as prose under that heading instead. A gate
-re-reads that line after the review phase and sends the story back to you if it changed.
+re-reads that line after every turn and sends the story back to you if it changed.
 
 ## Review Notes
 

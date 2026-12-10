@@ -6,7 +6,7 @@ from pathlib import Path
 from workhorse.pyflow.graph import registry_graphs
 from workhorse.pyflow.preflight import preflight
 
-from workhorse_workflows.coder.dev.flow import REVIEW_REFERENCES
+from workhorse_workflows.coder.dev.dev import REVIEW_REFERENCES
 from workhorse_workflows.coder.workflow import workflow
 
 

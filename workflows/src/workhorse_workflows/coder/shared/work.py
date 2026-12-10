@@ -167,6 +167,7 @@ def follow_up_items(
             order=start + step * (i + 1),
             payload={
                 "parent": parent.id,
+                "story": story_of(parent),
                 "epic": str(parent.payload.get("epic") or ""),
                 "story_id": str(parent.payload.get("story_id") or ""),
                 "title": title,
@@ -313,7 +314,7 @@ def resume_note(run_dir: str | Path, work_id: str, story_path: str, spec_dir: st
         lines.append("")
     findings = findings_of(work, work_id)
     if findings:
-        lines += ["### Findings filed against this work", ""]
+        lines += ["### ReviewOutcome filed against this work", ""]
         lines += [_finding_line(it) for it in findings]
         lines.append("")
     log = answer_log_path(run_dir)

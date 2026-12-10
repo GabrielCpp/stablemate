@@ -4,24 +4,20 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import UTC, datetime
 from pathlib import Path
 
 from git.exc import GitError
 from ostler.book.sources import story_commits
-from workhorse import inbox
-from workhorse.cli.inbox import INBOX_FILE
 from workhorse.pyflow import WorkflowFailed
 
-from workhorse_workflows.coder.review.report import closing_line, render, top_line
+from workhorse_workflows.coder.review.report import render
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.branches import stack_start_ref
 from workhorse_workflows.coder.shared.provenance import story_base
 from workhorse_workflows.coder.shared.schemas.review import (
     CheckoutState,
-    Mark,
     RepoRange,
-    ReviewReport,
+    ReviewOutcome,
     ReviewTarget,
     StoryReview,
 )
@@ -176,26 +172,16 @@ def checkout_state(logger: logging.Logger, paths: list[str]) -> CheckoutState:
 
 
 @blueprint.node
-def write_review_report(
-    logger: logging.Logger, report: ReviewReport, run_dir: str
-) -> ReviewReport:
-    """Write `review.md` and `review.json` under the run directory and tell the operator's inbox about any shortfall."""
+def write_review_report(logger: logging.Logger, report: ReviewOutcome, run_dir: str) -> ReviewOutcome:
+    """Write `review.md` and `review.json` under the run directory."""
     root = Path(run_dir)
-    written = report.model_copy(update={"report_path": str(root / REPORT_MD)})
     root.mkdir(parents=True, exist_ok=True)
-    (root / REPORT_MD).write_text(render(written), encoding="utf-8")
+    (root / REPORT_MD).write_text(render(report), encoding="utf-8")
     (root / REPORT_JSON).write_text(
-        json.dumps(written.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8"
+        json.dumps(report.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8"
     )
-    if written.shortfalls:
-        path = root / INBOX_FILE
-        note = f"shortfall-{hashlib.sha256(written.summary.encode()).hexdigest()[:12]}"
-        if note not in {m.id for m in inbox.all_messages(path)}:
-            inbox.append(
-                path, id=note, body=written.summary, at=datetime.now(UTC).isoformat(), kind="shortfall"
-            )
-    logger.info("wrote the review report to %s", written.report_path)
-    return written
+    logger.info("wrote the review report to %s", root / REPORT_MD)
+    return report
 
 
 def _save(spec_dir: str, review: StoryReview) -> StoryReview:
@@ -217,53 +203,22 @@ def stored_review(spec_dir: str) -> StoryReview | None:
 
 @blueprint.node
 def record_review(
-    logger: logging.Logger, report: ReviewReport, filed: list[str], spec_dir: str
+    logger: logging.Logger, report: ReviewOutcome, heads: dict[str, str], spec_dir: str
 ) -> StoryReview:
-    """Save a story's review report with the ids its confirmed findings were filed under as `review.json`, adding to what an earlier round saved."""
+    """Save a story's latest review report as `review.json`, with the head each repo was read to over the heads an earlier reading recorded."""
     held = stored_review(spec_dir)
-    if held is None:
-        review = StoryReview(summary=report.summary, report=report, filed=filed)
-    else:
-        fresh = [n for n, fid in enumerate(filed) if fid not in held.filed]
-        merged = held.report.model_copy(
-            update={
-                "status": "findings" if held.filed or fresh else report.status,
-                "confirmed": [*held.report.confirmed, *(report.confirmed[n] for n in fresh)],
-                "findings": [*held.report.findings, *(report.findings[n] for n in fresh)],
-                "dropped": [*held.report.dropped, *report.dropped],
-                "unverified": [*held.report.unverified, *report.unverified],
-                "reviewed": list({r.path: r for r in [*held.report.reviewed, *report.reviewed]}.values()),
-                "shortfalls": [*held.report.shortfalls, *(x for x in report.shortfalls if x not in held.report.shortfalls)],
-            }
-        )
-        summary = closing_line(merged, held.marks) if held.marks else top_line(merged, "its trunk")
-        review = held.model_copy(
-            update={"summary": summary, "report": merged, "filed": [*held.filed, *(filed[n] for n in fresh)]}
-        )
+    review = StoryReview(
+        summary=report.summary, report=report, heads={**(held.heads if held else {}), **heads}
+    )
     _save(spec_dir, review)
     logger.info("recorded the review of the story in %s", spec_dir)
     return review
-
-
-@blueprint.node
-def record_marks(logger: logging.Logger, marks: list[Mark], spec_dir: str) -> StoryReview:
-    """Write the closing marks into a story's `review.json`, each over the older mark of its finding, and recompute its top line."""
-    held = stored_review(spec_dir)
-    if held is None:
-        raise WorkflowFailed(f"no review of the story is recorded in {spec_dir}")
-    kept = {m.id: m for m in held.marks}
-    kept.update({m.id: m for m in marks})
-    ordered = [kept[fid] for fid in held.filed if fid in kept]
-    review = held.model_copy(update={"marks": ordered, "summary": closing_line(held.report, ordered)})
-    logger.info("marked %d finding(s) in %s", len(marks), spec_dir)
-    return _save(spec_dir, review)
 
 
 __all__ = [
     "REPORT_JSON",
     "REPORT_MD",
     "checkout_state",
-    "record_marks",
     "record_review",
     "resolve_review_target",
     "stored_review",

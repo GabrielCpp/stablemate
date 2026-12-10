@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 from workhorse.pyflow import dry_run
+from workhorse.worklist import WorkItem as Item
 
 from workhorse_workflows.coder.shared.schemas._base import CoderResult, Finding
 from workhorse_workflows.kit.result import Result
@@ -152,6 +153,20 @@ class Verdict(Result):
         return self
 
 
+class Mark(Result):
+    """The verification's outcome for one defect the repair answered."""
+
+    id: str = Field(description="The defect's id, as the prompt gives it.")
+    outcome: Literal["closed", "open"] = Field(
+        description="`closed` when the repair removes the defect, or the answer shows the claim "
+        "was wrong or the story asks for the behaviour. `open` when neither.",
+    )
+    evidence: str = Field(
+        description="What you read that settles it: the lines quoted or cited by `repo/path:line`. "
+        "On `open`, what still fails.",
+    )
+
+
 @dry_run(status="verified")
 class Verification(CoderResult):
     """`review-verify.md`: one verdict for each candidate, merged where two name one defect."""
@@ -162,6 +177,11 @@ class Verification(CoderResult):
         description="One verdict per candidate. A candidate folded into another verdict through "
         "`merged` has none of its own.",
     )
+    marks: list[Mark] = Field(
+        default=[],
+        description="One mark per defect the prompt lists under the answered defects, under the "
+        "id the prompt gives it. Empty when the prompt lists none.",
+    )
 
 
 class CheckoutState(CoderResult):
@@ -170,90 +190,22 @@ class CheckoutState(CoderResult):
     states: dict[str, str] = {}
 
 
-class ReviewReport(CoderResult):
-    """`write_review_report`: what the operator receives, and the file it was written to."""
+class ReviewOutcome(CoderResult):
+    """`review(work)`'s reply: what the reading found, and which answered defects it closed."""
 
-    status: Literal["clean", "findings", "unverified", "unread", "nothing"] = "nothing"
-    findings: list[ReviewFinding] = []
-    confirmed: list[Verdict] = []
-    dropped: list[Verdict] = []
-    unverified: list[Candidate] = []
-    cli: str = ""
-    reviewer: str = ""
-    power: str = ""
-    shortfalls: list[str] = []
-    reviewed: list[RepoRange] = []
-    seconds: float = 0.0
+    status: Literal["clean", "findings", "unread"] = "clean"
+    defects: list[Item] = []
+    closed: list[str] = []
+    still_open: list[str] = []
     summary: str = ""
-    report_path: str = ""
-
-
-class Progress(Result):
-    """What a review run carries between its steps: who read, what fell short, the seconds spent, the checkouts it started from."""
-
-    reviewer: str = ""
-    shortfalls: tuple[str, ...] = ()
-    seconds: float = 0.0
-    before: dict[str, str] | None = None
-
-    def spent(self, seconds: float) -> Progress:
-        """This progress with `seconds` more spent."""
-        return self.model_copy(update={"seconds": self.seconds + seconds})
-
-    def noted(self, *notices: str) -> Progress:
-        """This progress with `notices` added to its shortfalls."""
-        return self.model_copy(update={"shortfalls": (*self.shortfalls, *notices)})
-
-
-class Decided(Result):
-    """What the verification settled: the verdicts that held, the ones dropped, the candidates no verdict covers."""
-
-    confirmed: tuple[Verdict, ...] = ()
-    dropped: tuple[Verdict, ...] = ()
-    unverified: tuple[Candidate, ...] = ()
-
-
-class ClosingFinding(Result):
-    """One confirmed finding the closing reading is handed, with the developer's answer to it."""
-
-    id: str = Field(description="The finding's id, as the answer file heads it.")
-    target: str = Field(default="", description="Where the defect was reported.")
-    issue: str = Field(default="", description="What was reported wrong there.")
-    repair: str = Field(default="", description="The change the reviewer proposed.")
-    answer: str = Field(default="", description="The developer's answer to it, as the answer file gives it.")
-
-
-class Mark(Result):
-    """The closing reading's outcome for one confirmed finding."""
-
-    id: str = Field(description="The finding's id, as the prompt gives it.")
-    outcome: Literal["closed", "decline-accepted", "open"] = Field(
-        description="`closed` when the repair removes the defect. `decline-accepted` when the "
-        "answer shows the claim was wrong or the story asks for the behaviour. `open` when neither.",
-    )
-    evidence: str = Field(
-        description="What you read that settles it: the lines quoted or cited by `repo/path:line`. "
-        "On `open`, what still fails.",
-    )
-
-
-@dry_run(marks=[])
-class Closing(CoderResult):
-    """`review-close.md`: one mark for each confirmed finding the repair was read against."""
-
-    marks: list[Mark] = Field(
-        default=[],
-        description="One mark per finding the prompt lists, under the id the prompt gives it.",
-    )
 
 
 class StoryReview(CoderResult):
-    """`<spec_dir>/review.json`: the story's review report, the work items its confirmed findings became and their marks."""
+    """`<spec_dir>/review.json`: the story's latest review report and the head each repo was read to."""
 
     summary: str = ""
-    report: ReviewReport = ReviewReport()
-    filed: list[str] = []
-    marks: list[Mark] = []
+    report: ReviewOutcome = ReviewOutcome()
+    heads: dict[str, str] = {}
 
 
 class SendBack(CoderResult):
@@ -273,18 +225,14 @@ __all__ = [
     "SendBack",
     "Candidate",
     "CheckoutState",
-    "Closing",
-    "ClosingFinding",
-    "Decided",
     "Feedback",
     "Mark",
-    "Progress",
     "Reading",
+    "ReviewOutcome",
     "RepoRange",
     "ReviewCategory",
     "ReviewContext",
     "ReviewFinding",
-    "ReviewReport",
     "ReviewTarget",
     "StoryReview",
     "Verdict",

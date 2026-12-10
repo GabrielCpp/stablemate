@@ -9,10 +9,12 @@ from typing import Any
 import subprocess
 
 import pytest
+from workhorse.pyflow import Done, Workflow
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 
 from _epics import epics_root
 from coder.dev.story import EPIC, STORY, STORY_MD
+from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.dev import gates
 from workhorse_workflows.coder.shared.schemas._base import Finding
 from workhorse_workflows.coder.shared.schemas.dev import CheckSet, CopyCheck, DispatchEntry
@@ -127,3 +129,31 @@ def workspace(
     git(api, "commit", "-qm", "Initial commit")
     name_workspace({"api": api})
     return {"api": api}
+
+
+class ResolveStandIn:
+    """A `Resolve` that records each question and the mode it was asked in, and answers one canned text."""
+
+    def __init__(self) -> None:
+        self.answer = "settled by the operator"
+        self.asked: list[Any] = []
+        self.modes: list[str] = []
+        outer = self
+
+        class Resolve(Workflow):
+            ask: Any = None
+            operator_mode: str = ""
+
+            def start(self) -> Done:
+                outer.asked.append(self.ask)
+                outer.modes.append(self.operator_mode)
+                return Done(outer.answer)
+
+        self.flow = Resolve
+
+
+@pytest.fixture
+def resolve(monkeypatch: pytest.MonkeyPatch) -> ResolveStandIn:
+    stand_in = ResolveStandIn()
+    monkeypatch.setattr(dev_module, "Resolve", stand_in.flow)
+    return stand_in

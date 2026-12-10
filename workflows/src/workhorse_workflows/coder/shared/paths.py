@@ -1,6 +1,7 @@
 """Where things are: repo-root resolution, and the derived artifact paths."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from ostler import path as okf_path
@@ -13,6 +14,8 @@ AMBIENT = ("repo_dir", "workspace", "library_dirs")
 
 RUN_SETTINGS = AMBIENT + ("operator_mode", "turn_minutes", "target_env")
 
+SPEC_BOOK_PATHS_FILE = "spec-book-paths.json"
+
 TOOL_OUTPUT_DIRS = frozenset(
     {
         "__screenshots__",
@@ -24,6 +27,15 @@ TOOL_OUTPUT_DIRS = frozenset(
         "test-results",
     }
 )
+
+
+def spec_book_paths(spec_dir: str) -> tuple[str, ...]:
+    """The executable-book paths the spec pass wrote for the story, or nothing when it never ran."""
+    try:
+        loaded = json.loads((Path(spec_dir) / SPEC_BOOK_PATHS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ()
+    return tuple(str(path) for path in loaded) if isinstance(loaded, list) else ()
 
 
 def launch_repo_root(repo_dir: str | Path = "") -> Path:
@@ -102,6 +114,7 @@ def is_tool_output(path: str | Path) -> bool:
 __all__ = [
     "AMBIENT",
     "OPERATOR_DIR",
+    "SPEC_BOOK_PATHS_FILE",
     "TOOL_OUTPUT_DIRS",
     "epic_dir",
     "epic_dir_rel",
@@ -111,6 +124,7 @@ __all__ = [
     "is_tool_output",
     "launch_repo_root",
     "operator_context_path",
+    "spec_book_paths",
     "story_context_path",
     "story_md",
 ]

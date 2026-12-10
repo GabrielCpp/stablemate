@@ -5,9 +5,7 @@ from typing import Any
 
 from workhorse.pyflow import Workflow
 
-from workhorse_workflows.coder.review.nodes import resolve_review_target
-from workhorse_workflows.coder.shared.owner import SILENCE_S, TURN_MINUTES, owner_profile, turn_seconds
-
+from workhorse_workflows.coder.shared.owner import SILENCE_S, owner_profile, turn_seconds
 
 REASON_CHARS = 200
 
@@ -17,12 +15,12 @@ def reason(exc: BaseException) -> str:
     return " ".join(str(exc).split())[:REASON_CHARS].rstrip(".") or type(exc).__name__
 
 
-def options(flow: Workflow, key: str, power: str) -> dict[str, Any]:
+def options(flow: Workflow, key: str, turn_minutes: int) -> dict[str, Any]:
     """The options of one fresh, capped turn on session chain `key`."""
     flow.reset_session(key)
-    allowance = turn_seconds(TURN_MINUTES)
+    allowance = turn_seconds(turn_minutes)
     return {
-        "power": power,
+        "power": "high",
         "timeout": allowance,
         "deadline": allowance,
         "silence": SILENCE_S,
@@ -32,17 +30,4 @@ def options(flow: Workflow, key: str, power: str) -> dict[str, Any]:
     }
 
 
-def args(flow: Workflow, **extra: Any) -> dict[str, Any]:
-    """What every review prompt reads about the change, with the turn's own values."""
-    target = flow.output(resolve_review_target)
-    return {
-        "repos": [r.model_dump() for r in target.repos],
-        "has_story": bool(target.story_id),
-        "story_path": target.story_path,
-        "spec_dir": target.spec_dir,
-        "repairs": [r.model_dump() for r in getattr(flow, "repairs", ())],
-        **extra,
-    }
-
-
-__all__ = ["args", "options", "reason"]
+__all__ = ["options", "reason"]

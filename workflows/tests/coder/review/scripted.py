@@ -11,8 +11,6 @@ from workhorse.runner.backends.null import NullBackend
 from workhorse.runner.failure import BackendInvocationError, TurnDeadlineExceeded
 
 READ = "review-read"
-OBLIGATIONS = "review-obligations"
-SEQUENCES = "review-sequences"
 VERIFY = "review-verify"
 
 Reply = dict[str, Any] | Exception
@@ -68,9 +66,14 @@ def dropped(number: int) -> dict[str, Any]:
     return {"number": number, "outcome": "dropped", "evidence": "the caller bounds it"}
 
 
-def verified(*verdicts: dict[str, Any]) -> dict[str, Any]:
-    """A verification reply carrying these verdicts."""
-    return {"status": "verified", "verdicts": list(verdicts)}
+def verified(*verdicts: dict[str, Any], marks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """A verification reply carrying these verdicts and the marks of the answered defects."""
+    return {"status": "verified", "verdicts": list(verdicts), "marks": marks or []}
+
+
+def mark(item: str, outcome: str = "closed") -> dict[str, Any]:
+    """The mark the verification gives one answered defect."""
+    return {"id": item, "outcome": outcome, "evidence": "api/main.go:3 was read"}
 
 
 class ScriptedAgent(CallLog):

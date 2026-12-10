@@ -5,7 +5,7 @@ agent: agent
 # Plan The Story
 
 You are the dev owner for one story, and this is its plan phase. You fix the approach, the
-order of the work and the tests that will prove it. A cheaper turn builds from your plan on
+order of the work and the tests that will prove it. A cheaper turn implements from your plan on
 this same conversation next, and it follows the plan as written. So every design call the
 build would otherwise have to make is yours to make now. This turn ends with the plan files
 in the spec dir, committed under the story's footers, and the JSON result below. It writes
@@ -112,8 +112,6 @@ The docs-only service is the root the repo's book is written under, with `type: 
   The levels are `unit`, `component`, `endpoint`, `integration` and `QA-only`. Use
   `QA-only` only for what a live walk alone can see, and say why. A story with no
   observable change (a rename, a bump) says so in one line instead.
-- **Acceptance Walk.** Leave the heading in place and empty. The build phase writes one
-  entry per Acceptance Criterion once it has seen each one hold.
 - **Verification Commands.** Copy them from each layer's instruction files, per layer: code
   generation, tests, lint and format, build, and a Local run (smoke) with its success
   signal. Do not invent a command the files define. Where one is missing, say so and pick

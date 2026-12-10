@@ -1,9 +1,8 @@
 """The first failing check of a dev lap: the story's status line, a copy the story added, then each service gate."""
 from __future__ import annotations
 
-from workhorse.pyflow import Workflow
+from workhorse.pyflow import NodeNotRunError, Workflow
 
-from workhorse_workflows.coder.shared.backlog import file_follow_up_backlog
 from workhorse_workflows.coder.shared.clones import check_copies
 from workhorse_workflows.coder.shared.dev import check_story_status
 from workhorse_workflows.coder.shared.failure import from_findings, from_gate
@@ -11,11 +10,7 @@ from workhorse_workflows.coder.shared.plan import resolve_impl_context
 from workhorse_workflows.coder.shared.reach import resolve_check_set
 from workhorse_workflows.coder.shared.schemas._base import Finding
 from workhorse_workflows.coder.shared.schemas.dev import FailureReport, GateOutcome
-from workhorse_workflows.coder.shared.service_gates import (
-    GATE_ORDER,
-    run_gate,
-    slow_gate_follow_up,
-)
+from workhorse_workflows.coder.shared.service_gates import GATE_ORDER, run_gate
 
 
 def first_failure(flow: Workflow, lap: int) -> FailureReport | None:
@@ -25,7 +20,10 @@ def first_failure(flow: Workflow, lap: int) -> FailureReport | None:
         epic=flow.ctx.story_epic,
         story_path=flow.ctx.story_path,
     )
-    impl = flow.output(resolve_impl_context)
+    try:
+        impl = flow.output(resolve_impl_context)
+    except NodeNotRunError:
+        impl = flow.call(resolve_impl_context, flow.ctx.spec_dir)
     if stamped.status == "dirty":
         return from_findings(
             "story status",
@@ -70,7 +68,4 @@ def first_failure(flow: Workflow, lap: int) -> FailureReport | None:
             )
             if outcome.status == "dirty":
                 return from_gate(outcome, entry.cwd, lap)
-            slow = slow_gate_follow_up(outcome, entry, flow.ctx.story_slug)
-            if slow is not None:
-                flow.call(file_follow_up_backlog, parent=flow.ctx.story_id, follow_ups=[slow])
     return None

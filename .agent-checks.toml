@@ -214,8 +214,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "workflows/src/workhorse_workflows/author/epic_edit/nodes/edit.py" = 576
 "workflows/src/workhorse_workflows/coder/book_qa/flow.py" = 515
 "workflows/src/workhorse_workflows/coder/book_qa/nodes.py" = 999
-"workflows/src/workhorse_workflows/coder/dev/flow.py" = 718
-"workflows/src/workhorse_workflows/coder/story_line/story_line.py" = 517
+"workflows/src/workhorse_workflows/coder/story_line/story_line.py" = 515
 "workflows/src/workhorse_workflows/coder/shared/plan.py" = 443
 "workflows/src/workhorse_workflows/coder/shared/story_commit.py" = 421
 "workflows/src/workhorse_workflows/kit/git.py" = 407
@@ -226,11 +225,9 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "workflows/src/workhorse_workflows/research/workflow.py" = 1405
 "workflows/tests/author/test_workflow.py" = 1510
 "workflows/tests/coder/book_qa/test_flow.py" = 2369
-"workflows/tests/coder/dev/test_flow.py" = 1219
 "workflows/tests/coder/docs/test_flow.py" = 645
 "workflows/tests/coder/qa/test_flow.py" = 1510
 "workflows/tests/coder/shared/test_story_commit.py" = 436
-"workflows/tests/coder/test_workflow.py" = 1329
 "workflows/tests/research/test_workflow.py" = 1628
 "workhorse/tests/test_agent_cap.py" = 699
 "workhorse/tests/test_agent_recovery.py" = 656
@@ -269,17 +266,31 @@ reasons = [
 ]
 
 [[check-clones.coincidence]]
-files = ["workflows/tests/coder/dev/test_flow.py", "workflows/tests/coder/dev/test_self_check.py"]
-reasons = [
-  "test_flow.py drives the whole dev flow and asserts its phase counts, so each test repeats the drive and the status check",
-  "test_self_check.py drives the same flow to assert the scoped rerun, so each test repeats the drive and the status check on its own scenario",
-]
-
-[[check-clones.coincidence]]
 files = ["workflows/src/workhorse_workflows/coder/story_line/story_line.py", "workhorse/workhorse/pyflow/workflow.py"]
 reasons = [
   "flow.py overrides _fill, so its signature repeats the base one that the engine calls and a subclass must match",
   "workflow.py declares the base _fill that fills the ambient fields every flow shares",
+]
+
+[[check-clones.coincidence]]
+files = ["workflows/tests/coder/story_line/test_flow.py", "workflows/tests/coder/story_line/test_branches.py"]
+reasons = [
+  "test_flow.py walks the pick, spec and ship lanes of a story, so its tests take the same pytest fixtures as every test of the package",
+  "test_branches.py walks the branch, cut and epic cases of a run, so its tests take the same pytest fixtures as every test of the package",
+]
+
+[[check-clones.coincidence]]
+files = ["workflows/tests/coder/story_line/test_flow.py", "workflows/tests/coder/story_line/test_dev_review.py"]
+reasons = [
+  "test_flow.py walks the pick, spec and ship lanes of a story, so its tests take the same pytest fixtures as every test of the package",
+  "test_dev_review.py walks the dev and review hand-offs of a story, so its tests take the same pytest fixtures as every test of the package",
+]
+
+[[check-clones.coincidence]]
+files = ["workflows/tests/coder/story_line/test_branches.py", "workflows/tests/coder/story_line/test_dev_review.py"]
+reasons = [
+  "test_branches.py walks the branch, cut and epic cases of a run, so its tests take the same pytest fixtures as every test of the package",
+  "test_dev_review.py walks the dev and review hand-offs of a story, so its tests take the same pytest fixtures as every test of the package",
 ]
 
 [design-guard]

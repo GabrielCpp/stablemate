@@ -31,18 +31,12 @@ the operator's answer to <story slug>, dev stage, the copy that raised it, and w
 
 A follow-up is undone product work on this story's feature that the working slice does not
 need: a refactor, a wider surface, a polish the criteria do not ask for. A copy that predates
-this story is one, with the pattern `extract-module`.{% if not follow_up_title %}
-The build and review phases file it in their result with a title a person can act on, and the
-reason the slice works without it. Name the `repo` of the workspace it sits in, the `area` as
-one lowercase kebab word for the module or service it belongs to, the `pattern` as a short kebab
-phrase for the kind of fix, such as `extract-module` or `widen-api`, and the `symbols`, the files
-or symbols it touches. The run files each one as a record on the debt register, where a person or
-a later epic takes it up. A follow-up with no area or no pattern is refused. This run does not
-work it.{% endif %} A product call the story leaves open is neither. It is a block, under
+this story is one, with the pattern `extract-module`. Name it in `notes` with a title a person
+can act on and the reason the slice works without it. This run does not work it. A product call the story leaves open is neither. It is a block, under
 Blocked.
 
 A defect or warning that predates this story and that its change did not cause is a
-follow-up too. The run files it as a pre-existing defect.
+follow-up too, and goes in `notes` the same way.
 
 Some things read like follow-ups and are not. A remark about docs, or about the status of
 `story.md` or a plan file, is not one. A note about the toolchain is not one. Each is a run
@@ -51,8 +45,8 @@ finding for the operator, and it goes in `notes`.
 {% if book_services %}## The book
 
 The story's claims for {% for name in book_services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %} live in its executable book under `{{ workhorse_var('service_books') }}/<name>/`, written before you started. The book lane
-updates the book after review, so the plan lists no edit under `{{ workhorse_var('service_books') }}/<name>/`, and the build and
-review phases change nothing there. A claim in it you cannot meet is a block that names the claim.
+updates the book after review, so the plan lists no edit under `{{ workhorse_var('service_books') }}/<name>/`, and the implement and
+repair phases change nothing there. A claim in it you cannot meet is a block that names the claim.
 {% endif %}
 
 ## Blocked

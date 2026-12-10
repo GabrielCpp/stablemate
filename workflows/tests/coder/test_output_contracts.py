@@ -94,9 +94,13 @@ def test_rendered_contracts_ask_for_a_document(name: str) -> None:
 
 def test_a_field_named_title_survives_the_pruning() -> None:
     """The pruner drops a schema's `title` keyword, never a property a model names `title`."""
-    block = render.schema_block(_model("DevResult"))
+
+    class Titled(BaseModel):
+        title: str
+
+    block = render.schema_block(Titled)
     schema = json.loads(block[block.index("```json") + len("```json") : block.rindex("```")])
-    assert "title" in schema["$defs"]["FollowUp"]["properties"]
+    assert "title" in schema["properties"]
 
 
 @pytest.mark.parametrize("name", MODEL_NAMES)
