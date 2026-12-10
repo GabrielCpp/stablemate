@@ -26,7 +26,7 @@ keeps two things:
 - **The change note**: one per request, the diff to the system design and the plan to build it.
 
 The `design-guard` stop hook holds code to the tree. A new file or a public type named with a
-word its system lacks, and a rule no manual route links, send the session back.
+word its system lacks, and a contract item the code no longer matches, send the session back.
 
 ## 0. Find the system design
 
@@ -160,12 +160,14 @@ package, so concept pages sit side by side and the links carry the hierarchy.
   does it look like and where is it stored: **Feature**, with its shape in a code block, such
   as the file's fields or the method's signature. How does it change: **Lifecycle**, with a
   mermaid diagram of its states or steps. How do others use it: **Contract**, one section
-  per item with its purpose, each argument, what it returns and its **failure modes**: what
-  goes wrong and what the caller then sees. A concept states Feature, Contract or both. A
+  per item with its purpose, who it is for, each argument, what it returns and its
+  **failure modes**: what goes wrong and what the caller then sees. A concept states Feature, Contract or both. A
   concept whose shape you cannot draw is not understood yet.
 - **The statement** is one responsibility. A responsibility that needs "and" is two concepts.
-- **Kinds** and **Lexicon** define the names a concept needs and that own nothing alone, each
-  by what the person sees.
+- **Lexicon** defines the names a concept needs and that own nothing alone, its kinds among
+  them, each by what the person sees.
+- **A boundary is stated once**, in the system page's `Interfaces` table. A concept page
+  keeps no list of its relations.
 - **Cite only what is defined.** Every thing a page names, a command, a tool, a state, a
   workflow used as an example, is defined on a page of the system. What lies beyond the
   system goes under `Outside`, one line each. A thing you cannot define in a line is one you

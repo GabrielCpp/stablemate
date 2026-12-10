@@ -64,6 +64,8 @@ stateDiagram-v2
 
 Launches a run of a flow, or takes a stopped one up again from its folder.
 
+For the operator.
+
 - `FLOW`: the flow to start. Left out, the distribution's own flow.
 - `--resume FOLDER`: the folder of a stopped run. The run goes on from the state it stopped in.
 
@@ -73,22 +75,14 @@ Exits 0 when the run is done and 1 when it failed.
 
 - When the folder holds no checkpoint: exit 2, before anything is written.
 
-## Kinds
-
-- **Dry Run**: a run where no agent works, so an author tests the paths. See [Dry Run](dry-run.md).
-- **Resumed Run**: a run started again from its folder, in the state it stopped in.
-
-## Relations
-
-- walks a [Workflow](workflow.md).
-- changes the repository it is launched on, or a **worktree** cut for it.
-
 ## Never knows
 
 What its workflow is for.
 
 ## Lexicon
 
+- **Dry Run**: a run where no agent works, so an author tests the paths. See [Dry Run](dry-run.md).
+- **Resumed Run**: a run started again from its folder, in the state it stopped in.
 - **Worktree**: a git checkout cut for the run.
 ```
 
@@ -114,11 +108,14 @@ What its workflow is for.
   name in a diagram is not.
 - **Contract**: one `###` section per item, headed by the item in a code span with every
   argument a caller can pass and its default, such as ``### `claim(n, *, kind=None)` ``.
-  The line under the heading says what the item is for: what its caller gets. Each
+  The line under the heading says what the item is for: what its caller gets. A line
+  `For the operator.`, `For the author.` or `For the engine.` then says who uses it. Each
   argument then has a line, `` - `n`: what it is ``, with its unit or allowed values, its
   default and what leaving it out does. A paragraph starting `Returns` follows when the caller
   uses what comes back. `#### Failure modes` then lists each way the item goes wrong, one
-  line each, `- When <the situation>: <what the caller sees>`. A command lists each flag and each bare
+  line each, `- When <the situation>: <what the caller sees>`. A failure a call triggers is
+  stated there and nowhere else. A page-level `## Failure modes` holds only what no call
+  triggers, such as the process dying. A command lists each flag and each bare
   placeholder as an argument, such as `` - `--to STATE`: `` and `` - `NAME`: ``. An item
   with no argument, such as an error or a setting read from the environment, keeps its
   section and its purpose line. A command, a method, a decorator and a registration call
@@ -130,24 +127,25 @@ What its workflow is for.
   block. A concept page carries `Contract`, `Feature` or both.
 - **Lifecycle**: how it changes, with a mermaid diagram.
 - **Never knows**: required. What stays out of it.
-- **Kinds** and **Lexicon**: `- **Name**: what it means`, one name per line. A name is defined
-  once in the tree. A kind with its own page links it from its line. Define a name only when
+- **Lexicon**: `- **Name**: what it means`, one name per line, the concept's kinds among
+  them. A name is defined once in the tree. A name with its own page links it from its line. Define a name only when
   the system cannot be said without it.
 - **Outside**: the same shape, for what lies beyond the system and its pages cite, such as
   another tool or the workflow every example uses. Outside names stay out of the vocabulary,
   so code may not take them.
-- **Citing**: a page cites only names the system defines. The parser holds a word in bold,
-  the first word of a code span and a capitalised word inside a sentence to it. A value with
+- **Citing**: a page cites only names the system defines. The parser holds a word in bold
+  and the first word of a code span to it. A plain word passes, so an error the code names,
+  such as WorkflowFailed, is written by its real name. A value with
   a digit, such as `ACME-12` or `coder-47effc862641`, is an example and passes. A name in
-  capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is a setting and passes. A plain lowercase word
-  escapes the parser, and the writer holds it to the same rule.
+  capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is a setting and passes.
 - **No `Rules` section**: a rule is part of a `Contract` item or of nothing. It is written
   in the item as what it does, what it returns or a failure mode. A step of a route in a
   manual the system names links the item by its name, such as `([run](../run.md#run))` from
   `workhorse/manuals/`, and the parser refuses a link that reaches no item of that page. It
-  also refuses the retired headings `Rules`, `Words` and `Holds`.
-- **Any other `##` section** is prose, such as `Lifecycle`, `Relations` and
-  `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
+  also refuses the retired headings `Rules`, `Words`, `Holds`, `Fails`, `Kinds` and
+  `Relations`. A boundary between two concepts is a row of the system page's `Interfaces`
+  table and is stated nowhere else.
+- **Any other `##` section** is prose, such as `Lifecycle` and `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
   a page of the tree.
 
 ## Precise enough to build from
@@ -176,7 +174,7 @@ Stop when the blind reader's silent answers are about the code's inside and not 
 ## The vocabulary
 
 A system's vocabulary is the lowercase words of every name its pages define: each concept,
-kind, word and operation, plus those of `index.md`, read singular. `Work List` gives `work` and `list`.
+lexicon name and contract item, plus those of `index.md`, read singular. `Work List` gives `work` and `list`.
 A code name is in the vocabulary when each of its words is: `StepCheck`, `step_check`,
 `checks.py` and `steps/check.py` all split into `step` and `check`.
 
@@ -211,7 +209,12 @@ A session that stops with any of these is sent back once. Tests stay free.
 2. Under such a folder, a source file that gains a public type with such a word. A parser
    reads Python classes, exported Go types, exported TypeScript classes, interfaces, types
    and enums, and Rust `pub` structs, enums, traits, types and unions outside `#[cfg(test)]`.
-3. In a page the session changed, every finding of `design_tree.py check`.
-4. A concept, kind or word new to a current page. The reply names each one under the
-   heading `New design words`, with the rules it builds, so the operator sees the change to
+3. A contract item of a current page that the Python under the mapped folders no longer
+   matches, when the session changed that code or a page. An item with arguments in
+   brackets is held to the parameters of a function, a method or a class of its name. A
+   command is held to its name and each flag as a string of the code. A bare name is held
+   to a definition, a constant or a string. Folders with no Python are not judged.
+4. In a page the session changed, every finding of `design_tree.py check`.
+5. A concept or word new to a current page. The reply names each one under the
+   heading `New design words`, with the contract item that needs it, so the operator sees the change to
    what they approved.
