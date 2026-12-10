@@ -290,3 +290,4 @@ reasons = [
 "workhorse/workhorse/pyflow" = "workhorse"
 "workhorse/workhorse/cli" = "workhorse"
 "workhorse/workhorse/runner" = "workhorse"
+"workflows/src/workhorse_workflows/coder" = "coder"
