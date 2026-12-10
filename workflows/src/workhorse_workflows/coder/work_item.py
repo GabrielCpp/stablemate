@@ -37,4 +37,17 @@ class Outcome(BaseModel):
     notes: str = ""
 
 
-__all__ = ["DEFECT", "FOLLOW_UP", "STORY", "Item", "Outcome", "Work"]
+def story_of(item: Item) -> str:
+    """The story this item belongs to: its own id for a story, else the story its payload names."""
+    named = item.payload.get("story")
+    if named:
+        return str(named)
+    return item.id if item.kind == STORY else ""
+
+
+def epic_of(item: Item) -> str:
+    """The epic this item belongs to, from its payload."""
+    return str(item.payload.get("epic") or "")
+
+
+__all__ = ["DEFECT", "FOLLOW_UP", "STORY", "Item", "Outcome", "Work", "epic_of", "story_of"]

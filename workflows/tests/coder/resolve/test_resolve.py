@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from _epics import epics_root
+from workhorse.pyflow import Continue, Done, Workflow
+from workhorse.pyflow import park as pyflow_park
+from workhorse.pyflow.engine import RunEnv
+
+from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.work_item import Item, Work
+
+EPIC = "EPIC-1"
+STORY = "STORY-1"
+QUESTION = "dev was entered 5 times for STORY-1 and still came back"
+DECISION = "keep the url relative"
+OPERATOR = "use the staging account"
+
+EPIC_MD = "---\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n### STORY-1\n\n- title: Story One\n"
+STORY_MD = (
+    "---\nid: STORY-1\ntype: story\n---\n\n# Story One\n\n## Dependencies\n\n(none)\n\n## Fixtures\n\n(none)\n\n"
+    "## Context\n\nUsers need a thing.\n\n## Acceptance Criteria\n\n- the thing exists\n\n"
+    "## Non-Functional Acceptance Criteria\n\n- the thing is fast\n\n## Technical Notes\n\n- the thing is a function\n\n"
+    "## Implementation Status\n\n- **Status**: Not started\n"
+)
+
+
+@pytest.fixture
+def story(repo: Path, write: Callable[[Path, str], Path]) -> Path:
+    write(epics_root() / EPIC / "epic.md", EPIC_MD)
+    return write(epics_root() / EPIC / "stories" / STORY / "story.md", STORY_MD)
+
+
+@pytest.fixture
+def item() -> Item:
+    return Item(id=STORY, kind="story")
+
+
+class Resolver:
+    def __init__(self, decision: str = "answered") -> None:
+        self.decision = decision
+        self.args: list[dict[str, Any]] = []
+
+    def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
+        values = ctx.as_dict()
+        self.args.append(values)
+        if self.decision == "answered":
+            context = Path(values["story_path"]).parent / "context.md"
+            context.write_text(f"STATUS: ANSWERED\n\n## Decision\n\n{DECISION}\n\n## Grounded in\n\n- a page\n", encoding="utf-8")
+            return "(scripted)", {"decision": "answered", "summary": "one line", "grounded": ["a page"]}
+        return "(scripted)", {"decision": "escalated", "summary": "only the operator can say"}
+
+
+class Operator:
+    def __init__(self) -> None:
+        self.gates: list[str] = []
+
+    def __call__(self, path: Path, **kwargs: Any) -> None:
+        self.gates.append(path.read_text(encoding="utf-8"))
+        path.write_text(f"STATUS: ANSWERED\n\n{OPERATOR}\n", encoding="utf-8")
+
+
+class Asker(Workflow):
+    answers: list[str] = []
+
+    def start(self) -> Continue:
+        return Continue(None, self.ask)
+
+    def ask(self) -> Done:
+        first = self.handoff(Resolve, ask=QUESTION)
+        second = self.handoff(Resolve, ask="and the second question")
+        return Done([first, second])
+
+
+def test_auto_answer_returns_the_decision_text(
+    story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    human = Operator()
+    resolver = Resolver()
+
+    with patch.object(pyflow_park, "wait_for_answer", human):
+        result = drive_flow(Resolve(ask=Work(item=item, note=QUESTION)), env(), resolver)
+
+    assert result == DECISION
+    assert human.gates == []
+    assert len(resolver.args) == 1
+
+
+def test_auto_escalation_parks_and_returns_operator_text(
+    story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    human = Operator()
+
+    with patch.object(pyflow_park, "wait_for_answer", human):
+        result = drive_flow(Resolve(ask=Work(item=item, note=QUESTION)), env(), Resolver("escalated"))
+
+    assert len(human.gates) == 1
+    assert QUESTION in human.gates[0]
+    assert "only the operator can say" in human.gates[0]
+    assert OPERATOR in result
+
+
+def test_operator_mode_takes_no_turn(
+    story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    resolver = Resolver()
+    human = Operator()
+
+    with patch.object(pyflow_park, "wait_for_answer", human):
+        drive_flow(Resolve(ask=Work(item=item, note=QUESTION), operator_mode="operator"), env(), resolver)
+
+    assert resolver.args == []
+    assert len(human.gates) == 1
+
+
+def test_operator_answer_is_kept_and_read_next_time(
+    story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    decisions = story.parent / "decisions.md"
+    with patch.object(pyflow_park, "wait_for_answer", Operator()):
+        drive_flow(Resolve(ask=Work(item=item, note=QUESTION), operator_mode="operator"), env(), Resolver())
+    assert OPERATOR in decisions.read_text(encoding="utf-8")
+    assert QUESTION in decisions.read_text(encoding="utf-8")
+
+    resolver = Resolver()
+    drive_flow(Resolve(ask=Work(item=item, note="another question")), env(name="again"), resolver)
+
+    assert resolver.args[0]["decisions"] == str(decisions)
+
+
+def test_a_question_without_a_work_item_is_kept_in_the_owner_run_folder(
+    repo: Path, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    run_env = env()
+    resolver = Resolver("escalated")
+
+    with patch.object(pyflow_park, "wait_for_answer", Operator()):
+        result = drive_flow(Asker(), run_env, resolver)
+
+    owner = run_env.writer.run_dir
+    assert all(OPERATOR in text for text in result)
+    assert OPERATOR in (owner / "decisions.md").read_text(encoding="utf-8")
+    assert resolver.args[0]["decisions"] == ""
+    assert resolver.args[1]["decisions"] == str(owner / "decisions.md")
+    assert resolver.args[1]["block_notes"] == "and the second question"

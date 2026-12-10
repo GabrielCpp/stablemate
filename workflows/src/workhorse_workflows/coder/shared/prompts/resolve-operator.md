@@ -31,6 +31,8 @@ limit — take the time you need), with full tool access: read, edit, run comman
 
 {{ block_notes }}
 
+{% if decisions %}Read {{ decisions }} before anything else: each section is an operator answer kept for this story, and it is authority.{% endif %}
+
 ## The operator context file
 
 The human-operator file is **`context.md` in the same directory as `{{ story_path }}`**

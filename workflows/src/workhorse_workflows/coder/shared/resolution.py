@@ -41,6 +41,7 @@ class Resolving(Workflow):
         notes: str,
         add_dirs: list[str],
         story: StoryPaths | None = None,
+        decisions: str = "",
     ) -> OperatorResolution | ResolverCut:
         """Run the resolver turn on a block, or report it cut with the notes the operator should read."""
         try:
@@ -51,7 +52,7 @@ class Resolving(Workflow):
                 timeout=self._turn_s,
                 deadline=self._turn_s,
                 add_dirs=add_dirs,
-                args=resolver_args(self, block_kind=block_kind, notes=notes, story=story),
+                args=resolver_args(self, block_kind=block_kind, notes=notes, story=story, decisions=decisions),
             )
         except AgentTimeout as exc:
             return ResolverCut(f"{notes}\n\n{cut_notes('The resolver turn', exc)}")
@@ -63,6 +64,7 @@ def resolver_args(
     block_kind: str,
     notes: str,
     story: StoryPaths | None = None,
+    decisions: str = "",
 ) -> dict[str, str]:
     """The template arguments a `shared/prompts/resolve-operator.md` turn takes."""
     ident: StoryPaths | Any = story if story is not None else flow.ctx
@@ -76,6 +78,7 @@ def resolver_args(
         "product_dir": str(product_dir(repo_dir)),
         "block_kind": block_kind,
         "block_notes": notes,
+        "decisions": decisions,
         "result_schema": schema_block(OperatorResolution),
     }
 

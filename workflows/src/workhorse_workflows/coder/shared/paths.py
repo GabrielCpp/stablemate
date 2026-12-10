@@ -11,6 +11,8 @@ OPERATOR_DIR = ".agents/operator"
 
 AMBIENT = ("repo_dir", "workspace", "library_dirs")
 
+RUN_SETTINGS = AMBIENT + ("operator_mode", "turn_minutes", "target_env")
+
 TOOL_OUTPUT_DIRS = frozenset(
     {
         "__screenshots__",
