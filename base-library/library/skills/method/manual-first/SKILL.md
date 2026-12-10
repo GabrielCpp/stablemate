@@ -60,13 +60,12 @@ The manual reads top down in this order, so the reader meets flows before rules:
   repository, the folder. Each route then fills its commands from it.
 - **Each use case.** Its own `## U1.` section: the start in one line, then its flow. Step 3
   writes them.
-The manual holds no rule. The rules sit in the product's `system-design/`, under `## Rules`
-on the page of the concept that does what the rule says. Before the concepts exist, write them
-on the system page, `system-design/<system>.md`, and [[decompose]] moves each one to its
-concept. A rule is numbered R1, R2 and on, once across the system, one line each, in the
-person's words: "When <a situation the person can see>, <what they observe>." Each line starts
-with its anchor, `- <a id="r2"></a>**R2.**`, so a route can link it. The format reference of
-[[decompose]] holds the page format.
+The manual holds no rule. A rule is part of a contract item or of nothing: it sits in the
+product's `system-design/`, inside the `## Contract` item that does what the rule says, on the
+page of the concept that offers the item. It is written as what the item does, what it returns
+or one of its failure modes, in the person's words: "When <a situation the person can see>,
+<what they observe>." A rule no item can hold is behaviour the system does not offer. Cut it,
+or [[decompose]] adds the item. The format reference of [[decompose]] holds the page format.
 
 Write each rule of an existing system from the code or the tool's `--help`, never from
 memory. A rule the reader trusts as written and the product breaks is worse than no rule.
@@ -94,14 +93,14 @@ person gives a bad input, a result surprises them and they want to know why, the
 change or undo what they did.
 
 Under each use case write its **route**: numbered steps, each one thing the person does and
-what they see, each linking the rule that tells them, such as
-`([R3](../run.md#r3))`. The route ends on what the person observes when
+what they see, each linking the contract item whose rule tells them, by the item's name, such as
+`([run](../run.md#run))`. The route ends on what the person observes when
 the goal is met, and how they know it is met. A step no rule supports is a rule missing from
 the system. Add it, and step 4 prices it.
 
 Done when: every person, input and choice starts at least one use case, and
 `design_tree.py check` on the product's `system-design/` passes. It refuses a route that links
-a rule no page states, a bare `(R3)`, and a rule no route links.
+a contract item no page states.
 
 ## 4. Pay for every rule
 
@@ -141,8 +140,8 @@ with fresh context reads only what is on the page, as the person will.
 
 Start one fresh subagent on the smallest model available. In Claude Code that is the Agent
 tool with `model: haiku`. Give it the manual's purpose, any example line its routes share, the
-system's rules and, for each use case, only its who, goal and start.
-`design_tree.py rules <system-design> <system>` prints the rules. When the brief is long,
+`## Contract` sections of the pages its routes link and, for each use case, only its who,
+goal and start. When the brief is long,
 write it to one file in the scratchpad and tell the reader to read that file and open no
 other. When a rule names another tool's reference, tell the reader that naming it is enough.
 Keep the routes, the rest of
@@ -161,7 +160,7 @@ no file and run no command.
 
 For each use case, write how the person reaches the goal:
 - Number the steps. Each step is one thing the person does and what they see.
-- End each step with the rule that told you, such as (R3).
+- End each step with the contract item that told you, such as (run).
 - End with the result the person sees when the goal is met.
 - Where the manual does not say what to do or what happens, write QUESTION: and the
   question, and stop that use case there.
@@ -208,7 +207,7 @@ with their routes, the rules they link, the count and its diff, and the small-mo
 each with what failed and what changed. The mechanism follows, as far as the reader asks. A
 design its requester can judge only by reading the mechanism is not ready to present.
 
-Present every use case as a walkthrough, never as a rule range such as "R10 to R13 are the
+Present every use case as a walkthrough, never as a list of items such as "these four are the
 commands". Each walkthrough gives:
 
 - Who, the goal and the start, in one line.

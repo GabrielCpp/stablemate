@@ -157,14 +157,14 @@ it, linked from the page that uses it. A concept is an idea the person meets, ne
 package, so concept pages sit side by side and the links carry the hierarchy.
 
 - Each concept page answers four questions in this order. What is it: the statement. What
-  does it look like and where is it stored: **Holds**, with its shape in a code block, such
+  does it look like and where is it stored: **Feature**, with its shape in a code block, such
   as the file's fields or the method's signature. How does it change: **Lifecycle**, with a
-  mermaid diagram of its states or steps. How do others use it: **Contract**, one operation
-  per line with its inputs, what it does and what it guarantees. A concept states Holds,
-  Contract or both, and **Fails** says what goes wrong and what the caller then sees. A
+  mermaid diagram of its states or steps. How do others use it: **Contract**, one section
+  per item with its purpose, each argument, what it returns and its **failure modes**: what
+  goes wrong and what the caller then sees. A concept states Feature, Contract or both. A
   concept whose shape you cannot draw is not understood yet.
 - **The statement** is one responsibility. A responsibility that needs "and" is two concepts.
-- **Kinds** and **Words** define the names a concept needs and that own nothing alone, each
+- **Kinds** and **Lexicon** define the names a concept needs and that own nothing alone, each
   by what the person sees.
 - **Cite only what is defined.** Every thing a page names, a command, a tool, a state, a
   workflow used as an example, is defined on a page of the system. What lies beyond the
@@ -181,8 +181,8 @@ package, so concept pages sit side by side and the links carry the hierarchy.
   shared value type, a read-only reference every part consults such as a catalog, or a
   sign the level 1 split is wrong. Say which.
 - A page that links more than 7 concepts is two concepts. Go back a level.
-- **Rules** states the rules the concept owns, moved from the system page. Every rule sits
-  on the one concept that does what it says, and a concept that owns none is cut.
+- **A rule is part of a contract item or of nothing.** Every rule sits in the item that does
+  what it says, on the one concept that offers it. A page holds no list of rules.
 - **An author's surface is part of the design.** When a person programs against the system,
   such as a workflow author on an engine, list what their code writes against: the unit they
   declare, what a unit returns to move on, the smallest call it makes, how units tie together

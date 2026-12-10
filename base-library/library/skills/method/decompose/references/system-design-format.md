@@ -38,7 +38,7 @@ status: current
 
 One execution of a workflow, from launch to its end, under one id.
 
-## Holds
+## Feature
 
 The run's folder:
 
@@ -69,7 +69,9 @@ Launches a run of a flow, or takes a stopped one up again from its folder.
 
 Exits 0 when the run is done and 1 when it failed.
 
-Fails with exit 2, before anything is written, when the folder holds no checkpoint.
+#### Failure modes
+
+- When the folder holds no checkpoint: exit 2, before anything is written.
 
 ## Kinds
 
@@ -85,13 +87,9 @@ Fails with exit 2, before anything is written, when the folder holds no checkpoi
 
 What its workflow is for.
 
-## Words
+## Lexicon
 
 - **Worktree**: a git checkout cut for the run.
-
-## Rules
-
-- <a id="r2"></a>**R2.** A run edits the repository you launch it in.
 ```
 
 - **Header**: `status:` and no other key. It is `proposed` until the operator approves the
@@ -118,8 +116,9 @@ What its workflow is for.
   argument a caller can pass and its default, such as ``### `claim(n, *, kind=None)` ``.
   The line under the heading says what the item is for: what its caller gets. Each
   argument then has a line, `` - `n`: what it is ``, with its unit or allowed values, its
-  default and what leaving it out does. A paragraph starting `Returns` and one starting
-  `Fails` follow when there is something to say. A command lists each flag and each bare
+  default and what leaving it out does. A paragraph starting `Returns` follows when the caller
+  uses what comes back. `#### Failure modes` then lists each way the item goes wrong, one
+  line each, `- When <the situation>: <what the caller sees>`. A command lists each flag and each bare
   placeholder as an argument, such as `` - `--to STATE`: `` and `` - `NAME`: ``. An item
   with no argument, such as an error or a setting read from the environment, keeps its
   section and its purpose line. A command, a method, a decorator and a registration call
@@ -127,11 +126,11 @@ What its workflow is for.
   own concept offers. What a user of it calls belongs to the concept that offers the call.
   An item's name joins the vocabulary and is citable, its arguments are citable in a code
   span, and two pages may each hold an item of the same name.
-- **Holds**: what the concept keeps, in what form and where, with its shape in a code
-  block. A concept page carries `Contract`, `Holds` or both.
+- **Feature**: what the concept keeps, in what form and where, with its shape in a code
+  block. A concept page carries `Contract`, `Feature` or both.
 - **Lifecycle**: how it changes, with a mermaid diagram.
 - **Never knows**: required. What stays out of it.
-- **Kinds** and **Words**: `- **Name**: what it means`, one name per line. A name is defined
+- **Kinds** and **Lexicon**: `- **Name**: what it means`, one name per line. A name is defined
   once in the tree. A kind with its own page links it from its line. Define a name only when
   the system cannot be said without it.
 - **Outside**: the same shape, for what lies beyond the system and its pages cite, such as
@@ -142,12 +141,12 @@ What its workflow is for.
   a digit, such as `ACME-12` or `coder-47effc862641`, is an example and passes. A name in
   capitals, such as `WORKHORSE_MAX_RUNTIME_S`, is a setting and passes. A plain lowercase word
   escapes the parser, and the writer holds it to the same rule.
-- **Rules**: the rules the concept owns, one per line, `- <a id="r2"></a>**R2.** what the
-  person sees`. A rule is numbered once across the system and sits on one page. The words of a
-  rule are cited like any other line. A step of a route in a manual the system names links
-  it, such as `([R2](../run.md#r2))` from `workhorse/manuals/`, and every rule is linked by
-  one. `design_tree.py rules <tree> <system>` prints them all in order. Every rule of a named manual is built by a page.
-- **Any other `##` section** is prose, such as `Lifecycle`, `Fails`, `Relations` and
+- **No `Rules` section**: a rule is part of a `Contract` item or of nothing. It is written
+  in the item as what it does, what it returns or a failure mode. A step of a route in a
+  manual the system names links the item by its name, such as `([run](../run.md#run))` from
+  `workhorse/manuals/`, and the parser refuses a link that reaches no item of that page. It
+  also refuses the retired headings `Rules`, `Words` and `Holds`.
+- **Any other `##` section** is prose, such as `Lifecycle`, `Relations` and
   `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
   a page of the tree.
 
