@@ -156,7 +156,8 @@ Test the split before going on:
 it, linked from the page that uses it. A concept is an idea the person meets, never a code
 package, so no concept page holds a folder of its own and the links carry the hierarchy. A
 system of more than seven concepts sorts their pages into group folders, each named under
-the system page's `## Parts`, so the person reads a handful of groups before any page.
+the system page's `## Parts`, so the person reads a handful of groups before any page. Each group
+folder holds an `index.md` that says what the group is for and, per page, when to read it.
 
 - Each concept page answers four questions in this order. What is it: the statement. What
   does it look like and where is it stored: **Feature**, with its shape in a code block, such

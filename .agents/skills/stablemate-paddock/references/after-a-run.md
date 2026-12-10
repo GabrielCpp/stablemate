@@ -11,15 +11,17 @@ Editable path on this machine: `farrier source .agents/skills/stablemate-paddock
 ## The result
 
 ```
-results/<benchmark>/<task>/<data commit>-<code commit>/<n>/
+out/done/<benchmark>/<task>/<data commit>-<code commit>/<n>/
   ledger.json   steps, durations, commands, exit codes, pinned sha, dirty flag, the HEAD of each staged repo under `repos`, caveats
   score.json    the Score the task returned, or null
   config.toml   the merged config the run used
-  stage/        the after-state of the copy
+  artifacts/    the step logs, one folder per step
+  stage/        the after-state of each staged repo
 ```
 
-The step logs stay in `workspace/…/artifacts/<step>/`. Read them there when a step
-failed. A scored and an unscored run of the same round differ only by `score.json`.
+A round lives in `out/running/` while it runs and moves whole to `out/done/` when it
+finishes. An interrupted round stays in `out/running/` for `paddock resume`. Read the step
+logs under `artifacts/<step>/` when a step failed. A scored and an unscored run of the same round differ only by `score.json`.
 
 The ledger's caveats come from the pin's detector. Each `self-touched:` line names one
 way the round wrote into the pinned code: the tree was edited, the fence is gone, HEAD
@@ -67,7 +69,7 @@ After killing a round, list the survivors and terminate them:
 ```bash
 for d in /proc/[0-9]*; do
   cwd=$(readlink "$d/cwd" 2>/dev/null) || continue
-  case "$cwd" in */workspace/<benchmark>/<task>/*) echo "${d#/proc/} $cwd";; esac
+  case "$cwd" in */out/running/<benchmark>/<task>/*) echo "${d#/proc/} $cwd";; esac
 done
 ```
 
