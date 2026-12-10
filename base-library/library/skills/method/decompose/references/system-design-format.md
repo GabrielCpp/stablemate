@@ -36,10 +36,11 @@ What the engine does to carry a run through.
 - [Recovery](workhorse/running/recovery.md): what a failed turn tries before the run stops.
 ```
 
-Each group folder holds an `index.md`, so a reader chooses a page before opening one. Its
-`#` heading is the group's name. The line under it says what the group is for and when to
-start there. Each page of the folder then has one line that says what the page is and when
-to read it:
+Every folder holds an `index.md`, the system's folder and each group folder, so a reader
+chooses a page before opening one. Its `#` heading is the folder's name. The line under it
+says what the folder groups and when to start there. Each page of the folder then has one
+line that says what the page is and when to read it. A system's index names each group by
+its index, such as `- [Running](running/index.md): ...`, and the manual by its file:
 
 ```markdown
 # Running
@@ -52,8 +53,8 @@ What the engine does to carry a run through. Start here to learn what happens af
 
 Write `Read it when` from the reader's situation, such as a run that loops, never from the
 page's content. The index is no page of the tree: it defines no name and holds no contract.
-The parser refuses a group folder with no index, an index that skips a page of its folder,
-and a line with no `Read it when`.
+The parser refuses a folder with no index, an index that skips a page or a group of its
+folder, and a line with no `Read it when`.
 
 The heading's slug is the folder's name. The parser refuses a group folder with no heading, a
 page listed under another group than its folder, an eighth page in one folder, and a folder
