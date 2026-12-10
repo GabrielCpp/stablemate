@@ -213,20 +213,8 @@ def sync_story_fixtures(
     return FixturesSynced(changed=True)
 
 
-@blueprint.node
-def prepare_fix_story(
-    logger: logging.Logger,
-    story: str = "",
-    epic: str = "",
-    repo_dir: str = "",
-) -> StoryPaths:
-    """`prepare_story` under a second node id, for the backlog drain nested in the main loop."""
-    return prepare_story(logger, story=story, epic=epic, repo_dir=repo_dir)
-
-
 __all__ = [
     "guard_story_file",
-    "prepare_fix_story",
     "prepare_story",
     "resolve_story",
     "resolve_workspace_dirs",

@@ -151,9 +151,7 @@ and cites its sources is not thereby a complete or a correct one.
 
 Coder documents a story after implementation and review, before QA. A clean QA pass then
 commits without repeating that agent flow. Any QA state that may edit code, setup, or book
-grounding sets a checkpointed `docs_recheck_required` taint. The nested backlog-fix drain
-preserves the incoming taint: Fix owns documentation and commits for each drained item.
-Tainted stories must pass Docs again before commit.
+grounding sets a checkpointed `docs_recheck_required` taint. Tainted stories must pass Docs again before commit.
 
 The taint is monotonic and defaults to required when checkpoint or QA state lacks it, so
 missing state never authorizes publishing stale documentation. If the required recheck is

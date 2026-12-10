@@ -1,4 +1,4 @@
-"""The dev flow's models: plan, path validation, dispatch, implement, gate, fix."""
+"""The dev flow's models: plan, path validation, dispatch, implement, gate."""
 from __future__ import annotations
 
 import hashlib
@@ -9,9 +9,6 @@ from pydantic import AliasChoices, Field, field_validator, model_validator
 from workhorse.pyflow import dry_run
 
 from workhorse_workflows.coder.shared.schemas._base import CoderResult, Finding
-
-
-ImplStatus = Literal["done", "applied", "no_changes_needed", "needs_changes", "blocked"]
 
 
 class PlanService(CoderResult):
@@ -156,25 +153,6 @@ class PlanFields(CoderResult):
         if isinstance(v, list):
             return [{"path": item} if isinstance(item, str) else item for item in v]
         return v
-
-
-@dry_run(status="done")
-class ImplResult(CoderResult):
-    """`fix/prompts/fix-item.md` — one drained item implemented, or the blocker."""
-
-    status: ImplStatus = Field(
-        description="`done` only when the implementation is complete, verification passed "
-        "and the touched layers were smoked. `applied` when the repair asked for is written "
-        "and exercised. `no_changes_needed` when the item was already fixed in the tree. "
-        "`needs_changes` when you got part of the way and the rest is still open. `blocked` "
-        "when you could not complete it or could not run it locally. There is no blank "
-        "answer: a turn that cannot name one of these has not reported, and it is retried.",
-    )
-    notes: str = Field(
-        default="",
-        description="What you implemented and verified, including how you ran it locally "
-        "and what you observed — or, when blocked, the blocker.",
-    )
 
 
 class FailureReport(CoderResult):
@@ -372,8 +350,6 @@ __all__ = [
     "DispatchEntry",
     "FailureReport",
     "ImplContext",
-    "ImplResult",
-    "ImplStatus",
     "GateList",
     "GateOutcome",
     "OperatorAnswer",

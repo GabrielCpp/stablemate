@@ -138,7 +138,7 @@ From the user, added after the first review:
 From the user, added after the owner collapse:
 
 34. Every lane has its own single owner agent. The build lane is called dev, and its
-    owner is the Dev owner. QA, docs, the backlog drain and the ship lane each get one,
+    owner is the Dev owner. QA, docs and the ship lane each get one,
     and none of them is the Dev owner. Each owner gives triage, fixes and checks to
     subagents.
 
@@ -522,9 +522,7 @@ Answer is a shared value type. The Dev owner writes it, and Sign-off reads it.
   repairs through its subagents. The `check` lints and dry-runs the plan, verifies the
   evidence, and runs the regression suites. A product defect leaves QA as a finding,
   and the main flow files it against the story for the Dev owner. The docs owner writes and
-  reviews the book through subagents, and ostler's grounding gate is its `check`. The
-  backlog drain gives each item one owner turn that fixes and QAs it, and the repo's
-  gates are its `check`. The CI owner diagnoses, fixes and commits, and the push and
+  reviews the book through subagents, and ostler's grounding gate is its `check`.  The CI owner diagnoses, fixes and commits, and the push and
   the poll are its `check`. Every per-lane loop of repair turns, audits and triage
   turns is gone.
 
@@ -719,8 +717,6 @@ Answer is a shared value type. The Dev owner writes it, and Sign-off reads it.
 
 - **The docs lane between review and QA.** A concept the design missed: the book must
   match the code before QA reads it. It stays a step in Route, out of scope here.
-- **The fix lane draining a backlog across stories.** Out of scope. Items owned by the
-  active story go to the Dev owner.
 - **The defect backlog** (`coder/shared/paths.py:60-62`,
   `coder/shared/schemas/backlog.py`). A second todo list with its own pick, prune and mark
   scripts. The design keeps it out because it outlives the run. (A9)

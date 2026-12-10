@@ -220,10 +220,10 @@ the same rows. An agent reads `--json`.
 ## 7. What coder emits (point 5)
 
 1. **A `story` label on every lane.** A child flow's labels replace its parent's, and the
-   fix and CI-fix flows declare none. Their spans carry no work id today, so their time
+   CI-fix flow declares none. Its spans carry no work id today, so its time
    falls outside every story. Dev's `work_id` is a finding id such as `<story>/qa-1.1` while
    it fixes, so a breakdown by `work_id` splits a story's fix time across its findings. Main,
-   dev, docs, QA and both fix flows add `story`. A label is the only dimension groom groups
+   dev, docs, QA and the CI-fix flow add `story`. A label is the only dimension groom groups
    by, so the join stays in coder.
 2. **No stamp code.** The output stamp covers every visit: `run_qa_plan` status, QA findings
    counts, dev and docs status, and the handoffs' results.
@@ -238,7 +238,7 @@ story --json` answers the operator's question per story:
 | The operator asks | The row answers with |
 | ----------------- | -------------------- |
 | active hours | `active_s` |
-| laps per lane | `visits` on the `dev`, `docs`, `qa` and `fix` handoff nodes |
+| laps per lane | `visits` on the `dev`, `docs` and `qa` handoff nodes |
 | failed QA runs | `out.run_qa_plan.status.failed` |
 | findings | `out.qa-story.findings.len`, and `facts.story.done.findings.*` by disposition |
 | gates | `waits`, with outcome |

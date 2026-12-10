@@ -212,7 +212,7 @@ Revision log:
   - Writers change from `<slug>.md` to the command: `coder/shared/prompts/resolve-operator.md`,
     `coder/dev/prompts/_dev-scope.md`, and rule 2.13 in
     `base-library/.../code-structure/references/modules.md`.
-  - Readers glob `*/decision.md`: `coder/fix/prompts/fix-item.md` and the resolver prompt.
+  - Readers glob `*/decision.md`: the resolver prompt.
   - ostler `doc_roots` gains a `decisions` root, so `ostler search` indexes it.
   - Frontmatter: `repo`, `status` (`accepted`), `summary`. Body sections: Question, Decided,
     Grounded in, Context, following the template rule 2.13 ships today. No `area` field,

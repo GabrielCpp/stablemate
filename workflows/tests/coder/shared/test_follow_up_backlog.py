@@ -8,12 +8,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from ostler import Ostler, doctor
-from ostler.model import load
+from ostler import Ostler
 from pydantic import ValidationError
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow.blueprint import node_spec
-from workhorse_workflows.coder.shared.backlog import close_fix_item, file_follow_up_backlog, seed_fix_story
+from workhorse_workflows.coder.shared.backlog import file_follow_up_backlog
 from workhorse_workflows.coder.shared.schemas.dev_story import FollowUp
 from workhorse_workflows.coder.shared.story_commit import check_repos_clean
 
@@ -286,10 +285,8 @@ def test_a_bookkeeping_commit_is_not_refused_by_the_repository_hooks(
     drained = file_follow_up_backlog(
         logger, parent="acme-story", follow_ups=[_follow_up("Warm the cache", "")], repo_dir=str(repo)
     )
-    closed = close_fix_item(logger, "acme-cache", {"acme": "0123456789abcdef"}, repo_dir=str(repo))
 
     assert drained.appended == 1, drained
-    assert closed.closed is True, closed
     assert _subjects(artifacts) == ["init"]
     assert git(repo, "log", "-1", "--format=%s").stdout.strip() == "ignore the agents dir"
     assert check_repos_clean(logger, story_slug="acme-story", repo_dir=str(repo)).clean is True
@@ -385,44 +382,3 @@ def test_the_same_title_in_another_repository_is_a_different_cause(
 
     assert drained.appended == 1, drained
     assert sorted(f.split("/")[0] for f in _folders(artifacts)) == ["api-service", "web-app"]
-
-
-def test_the_fixes_bucket_the_coder_creates_needs_no_milestone(
-    repo: Path,
-    logger: logging.Logger,
-) -> None:
-    assert Ostler(repo).create_milestone("mvp", "MVP").ok
-
-    seeded = seed_fix_story(
-        logger,
-        record_id="acme-cache",
-        summary="Clear the cache on sign-out",
-        repo_dir=str(repo),
-        repo="acme",
-        area=AREA,
-    )
-
-    graph = load(repo)
-    bucket = next(epic for epic in graph.epics if epic.name == seeded.epic)
-    assert bucket.followups is True
-    unowned = [f.ref for f in doctor.run(graph).findings if f.code == "epic-without-milestone"]
-    assert unowned == [], unowned
-
-
-def test_the_fix_story_seed_names_the_record_it_came_from(
-    repo: Path,
-    logger: logging.Logger,
-) -> None:
-    assert Ostler(repo).create_milestone("mvp", "MVP").ok
-
-    seeded = seed_fix_story(
-        logger,
-        record_id="acme-cache",
-        summary="Clear the cache on sign-out",
-        repo_dir=str(repo),
-        repo="acme",
-        area=AREA,
-    )
-
-    seeds = Ostler(repo).list("seed", epic=seeded.epic)
-    assert [s["sourceRecord"] for s in seeds if s["id"] == "acme-cache"] == ["acme-cache"]

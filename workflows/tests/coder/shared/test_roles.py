@@ -132,8 +132,8 @@ def test_the_envelope_is_the_calling_flows_own_copy(tmp_path):
     assert roles.turn(_flow("qa", tmp_path), "qa-story", returns=DevResult).prompt == (
         "qa/prompts/qa-story.md"
     )
-    assert roles.turn(_flow("fix", tmp_path), "qa-story", returns=DevResult).prompt == (
-        "fix/prompts/qa-story.md"
+    assert roles.turn(_flow("dev", tmp_path), "qa-story", returns=DevResult).prompt == (
+        "dev/prompts/qa-story.md"
     )
 
 
@@ -175,7 +175,7 @@ def test_one_repo_override_serves_every_flows_copy(tmp_path):
         yaml.safe_dump({"prompts": {"qa-story": "go/plan.md"}})
     )
 
-    for name in ("qa", "fix"):
+    for name in ("qa", "dev"):
         turn = roles.turn(_flow(name, repo), "qa-story", returns=DevResult)
         assert turn.prompt == f"{name}/prompts/qa-story.md"
         body = Path(turn.args["_body_dir"]) / Path(turn.args["body_template"]).name

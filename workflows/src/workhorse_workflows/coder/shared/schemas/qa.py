@@ -14,7 +14,7 @@ QaFlowStatus = Literal["passed", "replan", "refix"]
 
 @dry_run(status="passed")
 class QaRunResult(CoderResult):
-    """One QA verdict an agent turn was asked for — the fix lane's check, retry and recheck."""
+    """One QA verdict an agent turn was asked for."""
 
     status: Literal["passed", "failed", "blocked"] = Field(
         description="`passed` when every acceptance criterion is verified by something you "

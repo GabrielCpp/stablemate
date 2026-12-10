@@ -32,7 +32,7 @@ procedure in full, though it only hands those procedures on.
 
 **Out of scope.**
 
-- Splitting the QA, docs or fix-item owners into phases. Their procedures move to their own
+- Splitting the QA or docs owners into phases. Their procedures move to their own
   files, and their repair laps get short follow-up notes. Their turn structure stays.
 - Migrating body overrides or flavor files that target repos wrote for `dev-story` or
   `dev-rework`. The retired roles fail loudly at render. The repo that owns the override

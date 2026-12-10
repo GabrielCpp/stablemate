@@ -342,13 +342,6 @@ def test_an_unfinished_phase_shows_in_the_report() -> None:
     assert any("unfinished" in line for line in lines)
 
 
-def test_genesis_accepts_every_param_the_round_passes(tmp_path: Path) -> None:
-    genesis = pytest.importorskip("workhorse_workflows.coder.genesis.flow").Genesis
-    params = FIXTURE.params(tmp_path, FIXTURE.surfaces[0])
-    assert set(params) <= set(genesis.model_fields)
-    assert params["assistants"] == "claude,codex"
-
-
 @pytest.mark.parametrize("make_run", [fake_run, folder_run])
 def test_a_phase_keeps_its_artifacts_inside_the_round(tmp_path: Path, make_run: Callable[[Path], Run]) -> None:
     run = make_run(tmp_path)

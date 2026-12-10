@@ -62,11 +62,6 @@ dependencies = [
   # find the lines a branch added. Hand-scanning it means every `startswith("+++ b/")`
   # test is a guess that the line is a header rather than a hunk body that looks like one.
   "unidiff>=0.7",
-  # Genesis merges a service into a repo's existing `agents.yml`, and that file is
-  # hand-written and commented. A round-trip loader is the whole requirement: pyyaml
-  # would round-trip it into a comment-free re-serialization, which is a config file
-  # the operator no longer recognizes as theirs.
-  "ruamel.yaml>=0.18",
   # The GitHub token is a saddlebag secret that agents.yml names, so the workflows
   # never read it from the environment. A workflow resolves it through `secret_value`.
   "stablemate-saddlebag>=2",

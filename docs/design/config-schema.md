@@ -202,8 +202,7 @@ Revision log:
   of scope. The manifest's `template` and `repo` maps carry keys the library's Jinja reads,
   which no code inventory can list.
 - **R3.** Section 2 Editing covers both files. Farrier's eject edits the manifest
-  (`farrier/farrier/yaml_edit.py`), genesis writes it (`workflows/.../coder/genesis/nodes.py:187`),
-  and paddock line-edits it (`paddock/paddock/replay.py:199`).
+  (`farrier/farrier/yaml_edit.py`), and paddock line-edits it (`paddock/paddock/replay.py:199`).
 - **R4.** Section 2 Evolution: the manifest carries no version. Its older shapes are aliases
   read in place today: `vars`, `workflow.services`, `workflow.lint`,
   `workflow.github_token_env`, the list form of `agents`, the string forms of
@@ -211,8 +210,7 @@ Revision log:
 - **R5.** Section 3 adds I9, section 1 drops dead keys. Top-level `prompts` is a list to
   farrier (`farrier/farrier/sources.py:229`) and a role map to the coder
   (`workflows/.../coder/shared/roles.py:106`). Six keys are documented or written but read by
-  nothing: `workflow.storyCoder.*`, `exclude.scaffolds`, top-level `workflows` (written by
-  genesis at `nodes.py:213`), `workflow.repoUrl`, `workflow.branch`, `workflow.agentsDir`,
+  nothing: `workflow.storyCoder.*`, `exclude.scaffolds`, top-level `workflows`, `workflow.repoUrl`, `workflow.branch`, `workflow.agentsDir`,
   `workflow.envPassthrough`.
 - **R6.** Section 1 puts `prices.toml` out of scope. Groom keeps prices in its own file
   (`groom/groom/prices.py:69`).
@@ -320,7 +318,7 @@ they live now.
 - **L3.** Inventoried: every key path of both files, grouped by reader above.
 - **L4.** The manifest has no version. R4.
 - **L5.** Machine-config writes go through `tomli-w` and drop comments.
-- **L6.** Farrier, genesis and paddock write the manifest. R3.
+- **L6.** Farrier and paddock write the manifest. R3.
 
 ## 5b. What must not move
 
@@ -360,8 +358,7 @@ section 1.
    Done when: `farrier install --repo` on this repo and on a scratch client produces no diff;
    the reference lists every manifest key farrier reads.
 4. **Manifest, the workflows' and ostler's keys.** Their readers move onto the Document. The
-   top-level `prompts` role map folds into `workflow.prompts`. Genesis stops writing
-   `workflows:`. Dead keys leave the example files and the book.
+   top-level `prompts` role map folds into `workflow.prompts`. Dead keys leave the example files and the book.
    Done when: the reference lists every manifest key the inventory found and no dead one; a coder dry run and
    `ostler qa` read the same values as before on this repo.
 5. **The docs point at one source.** The farrier and workflows book pages for both files

@@ -8,7 +8,7 @@ description: >
   the operator-gate dashboard and the telemetry store behind it. For saddlebag:
   signing in and running commands with secrets the agent never sees. The coder-* commands run
   story development and QA by hand: coder-docs, coder-dev, coder-review, coder-qa,
-  coder-book-qa, coder-fix and coder-fix-ci. coder-human-docs writes the README
+  coder-book-qa and coder-fix-ci. coder-human-docs writes the README
   overview, the commands that manage the product and the guide page of each task. book-write
   and book-catch-up run the okf-book flows.
 # The `stablemate/` segment is the library namespace and is stripped from the

@@ -1,4 +1,4 @@
-"""The backlog, both ends of it: what the coder files into it, and what it drains back out."""
+"""The backlog the coder files follow-ups and QA findings into."""
 from __future__ import annotations
 
 import json
@@ -9,20 +9,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ostler import Ostler, ids, markdown
-from ostler.register import Record
-from workhorse.pyflow import WorkflowFailed
-from workhorse_workflows.kit import find_docs_root, open_repo
+from ostler import Ostler
+from workhorse_workflows.kit import find_docs_root
 from workhorse_workflows.kit.workspace import resolve_workspace
-from workhorse_workflows.coder.shared import causes, paths
+from workhorse_workflows.coder.shared import causes
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.judge import Judge
 from workhorse_workflows.coder.shared.schemas.backlog import (
     FiledBacklog,
-    FixClosed,
-    FixEvidence,
-    FixPick,
-    FixStorySeed,
 )
 from workhorse_workflows.coder.shared.schemas.dev_story import FollowUp
 from workhorse_workflows.coder.shared.schemas.qa import BacklogDrain
@@ -272,291 +266,13 @@ def file_follow_up_backlog(
     return BacklogDrain(appended=appended, skipped=skipped, notes=note)
 
 
-def _age(record: Record) -> tuple[bool, str, str]:
-    """Oldest first: an id that carries no ULID (an imported one) before every minted id, minted ids by their ULID."""
-    ulid = ids.ulid_of(record.id)
-    return bool(ulid), ulid, record.id
-
-
-@blueprint.node
-def select_fix_item(
-    logger: logging.Logger, repo_dir: str = "", workspace: str = ""
-) -> FixPick:
-    """Draw the oldest open `qa` record of the workspace's repos, or report the pool dry."""
-    root = find_docs_root(repo_dir)
-    repos = resolve_workspace(workspace, repo_dir)
-    drainable = sorted(
-        (
-            r
-            for r in Ostler(root).records().records
-            if r.repo in repos and r.status == "open" and r.filed_by == "qa"
-        ),
-        key=_age,
-    )
-    if not drainable:
-        logger.info("no open qa record in %s — nothing to drain", ", ".join(repos))
-        return FixPick(reason=f"no open qa record in {', '.join(repos)} — nothing to drain")
-    record = drainable[0]
-    logger.info("drew '%s' from the register", record.id)
-    return FixPick(
-        has_fix=True,
-        record_id=record.id,
-        repo=record.repo,
-        area=record.area,
-        summary=record.summary,
-        body=record.body,
-        reason=f"drew '{record.id}' from the register",
-    )
-
-
-@blueprint.node
-def seed_fix_story(
-    logger: logging.Logger,
-    record_id: str = "",
-    summary: str = "",
-    epics_dir: str = "",
-    epic: str = "",
-    repo_dir: str = "",
-    repo: str = "",
-    area: str = "",
-    body: str = "",
-) -> FixStorySeed:
-    """Register the drawn record as a single-AC story in the perpetual `fixes` bucket."""
-    bucket = epic.strip() or "fixes"
-    record_id = record_id.strip()
-    summary = summary.strip()
-
-    if not record_id:
-        logger.warning("no record_id supplied — cannot seed a fix story")
-        raise WorkflowFailed(
-            "no record_id supplied (expected select_fix_item's record_id output)"
-        )
-    if not summary:
-        logger.warning("no summary supplied — cannot seed a fix story")
-        raise WorkflowFailed(
-            "no summary supplied (expected select_fix_item's summary output)"
-        )
-
-    root = find_docs_root(repo_dir)
-    facade = Ostler(root)
-    where = (repo, area, body.strip())
-    bucket = _ensure_fixes_epic(facade, bucket)
-    epic_dir_rel = paths.epic_dir_rel(root, bucket, epics_dir)
-
-    for story in facade.list("story", epic=bucket):
-        if record_id not in (story.get("covers") or []):
-            continue
-        slug = str(story.get("slug", ""))
-        path = str(story.get("path", "")) or f"{epic_dir_rel}/stories/{story.get('id') or slug}/story.md"
-        _author_story_body(root / path, record_id, summary, logger, *where)
-        logger.info("story '%s' already covers '%s' — reusing", slug, record_id)
-        return FixStorySeed(
-            epic=bucket,
-            epic_dir=epic_dir_rel,
-            story_slug=slug,
-            story_id=str(story.get("id", "") or ""),
-            story_dir=str(Path(path).parent),
-            story_path=path,
-            record_id=record_id,
-            reason=f"story '{slug}' already covers '{record_id}' — reusing (idempotent)",
-        )
-
-    facade.add_seed(
-        bucket,
-        record_id,
-        status="researched",
-        summary=summary,
-        meta={"sourceRecord": record_id},
-    )
-
-    slug = _fix_slug(summary)
-    result = facade.create_story(bucket, slug, summary, covers=[record_id])
-    if not result.ok:
-        raise WorkflowFailed(
-            f"could not create fix story '{slug}' in '{bucket}': {result.message}"
-        )
-
-    story_dir_rel = f"{epic_dir_rel}/stories/{result.entity_id}"
-    story_path_rel = f"{story_dir_rel}/story.md"
-    _author_story_body(root / story_path_rel, record_id, summary, logger, *where)
-
-    logger.info("registered fix story '%s' covering '%s' in '%s'", slug, record_id, bucket)
-    return FixStorySeed(
-        epic=bucket,
-        epic_dir=epic_dir_rel,
-        story_slug=slug,
-        story_id=result.entity_id or "",
-        story_dir=story_dir_rel,
-        story_path=story_path_rel,
-        record_id=record_id,
-        reason=(
-            f"registered fix story '{slug}' ({result.entity_id or '?'}) covering "
-            f"'{record_id}' in '{bucket}', authored with a single AC line and its "
-            f"filing context"
-        ),
-    )
-
-
-def _fix_slug(text: str, *, max_len: int = 60) -> str:
-    """The fix story's slug, from its bullet text."""
-    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-    if len(slug) > max_len:
-        slug = slug[:max_len].rstrip("-")
-    return slug or "fix"
-
-
-def _ensure_fixes_epic(facade: Ostler, epic: str) -> str:
-    """Create the fixes bucket if it is missing; return the directory name it actually has."""
-    name = Path(facade.epic_path(epic)).name
-    if (facade.root / facade.epic_path(epic) / "epic.md").is_file():
-        return name
-    result = facade.create_epic(epic, "Coder-filed fixes", followups=True)
-    if result.ok:
-        return result.entity_name or name
-    name = Path(facade.reload().epic_path(epic)).name
-    if (facade.root / facade.epic_path(epic) / "epic.md").is_file():
-        return name
-    raise WorkflowFailed(
-        f"could not self-create the '{epic}' epic bucket: {result.message}"
-    )
-
-
-def _fill_empty_section(story_path: Path, heading: str, lines: list[str]) -> bool:
-    """Write `lines` under `## <heading>`, but only if that section is still empty."""
-    try:
-        text = story_path.read_text(encoding="utf-8")
-    except OSError:
-        return False
-    doc = markdown.split(text)
-    section = doc.find_section(heading)
-    if section is None or not section.is_empty:
-        return False
-    body = doc.body.split("\n")
-    body[section.line_start + 1 : section.line_end] = ["", *lines, ""]
-    doc.replace_body(body)
-    story_path.write_text(doc.render(), encoding="utf-8")
-    return True
-
-
-def _author_story_body(
-    story_path: Path, record_id: str, summary: str, logger: logging.Logger,
-    repo: str = "", area: str = "", body: str = "",
-) -> None:
-    """Write every current required section from the one known fix record."""
-    wrote = _fill_empty_section(story_path, "Acceptance Criteria", [f"- {summary}"])
-    place = f" in `{repo}/{area}`" if repo and area else ""
-    wrote |= _fill_empty_section(
-        story_path,
-        "Context",
-        [
-            f"- Filed by QA as debt record `{record_id}`{place} of the artifacts register: "
-            f"a defect or gap found while proving another story and left rather than fixed "
-            f"in place.",
-            "- Scope is that single record and nothing else — one fix, one acceptance "
-            "criterion.",
-            *(["", *body.splitlines()] if body else []),
-        ],
-    )
-    wrote |= _fill_empty_section(
-        story_path,
-        "Non-Functional Acceptance Criteria",
-        ["(none)"],
-    )
-    wrote |= _fill_empty_section(
-        story_path,
-        "Technical Notes",
-        ["No prior implementation reference exists."],
-    )
-    if wrote:
-        logger.info(
-            "wrote the story body for '%s' from record '%s'",
-            story_path.parent.name,
-            record_id,
-        )
-
-
-_CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-_ULID_TIME_LEN = 10
-
-
-def _filed_epoch(record_id: str) -> int | None:
-    """The filing time in whole seconds, read from the id's ULID, or None when it carries none."""
-    ulid = ids.ulid_of(record_id).upper()
-    if not ulid:
-        return None
-    millis = 0
-    for char in ulid[:_ULID_TIME_LEN]:
-        millis = millis * 32 + _CROCKFORD.index(char)
-    return millis // 1000
-
-
-@blueprint.node
-def already_fixed(
-    logger: logging.Logger, record_id: str = "", repo_dir: str = "", workspace: str = ""
-) -> FixEvidence:
-    """Find a commit made since the record was filed that touches the symbols it names."""
-    record_id = record_id.strip()
-    records = Ostler(find_docs_root(repo_dir)).records().records
-    record = next((r for r in records if r.id == record_id), None)
-    if record is None:
-        return _unproven(logger, record_id, "no such record")
-    filed = _filed_epoch(record.id)
-    if filed is None:
-        return _unproven(logger, record_id, "its id carries no filing time")
-    if not record.symbols:
-        return _unproven(logger, record_id, "it names no symbols")
-    entry = resolve_workspace(workspace, repo_dir).get(record.repo)
-    if entry is None:
-        return _unproven(logger, record_id, f"{record.repo} is not in the workspace")
-    sha = open_repo(entry["path"]).git.log(
-        "-1", "--format=%H", f"--since=@{filed}", "HEAD", "--", *record.symbols
-    ).strip()
-    if not sha:
-        return _unproven(logger, record_id, f"no commit since it was filed touches {', '.join(record.symbols)}")
-    reason = f"{record.repo}@{sha[:7]} touched {', '.join(record.symbols)} after '{record_id}' was filed"
-    logger.info(reason)
-    return FixEvidence(found=True, repo=record.repo, sha=sha, reason=reason)
-
-
-def _unproven(logger: logging.Logger, record_id: str, why: str) -> FixEvidence:
-    reason = f"nothing shows '{record_id}' already fixed: {why}"
-    logger.info(reason)
-    return FixEvidence(reason=reason)
-
-
-@blueprint.node
-def close_fix_item(
-    logger: logging.Logger,
-    record_id: str = "",
-    landed: dict[str, str] | None = None,
-    repo_dir: str = "",
-    prefix: str = "fixed in",
-) -> FixClosed:
-    """Close a drained record as done, naming the commit that fixed it in each repository."""
-    record_id = record_id.strip()
-    if not record_id or not landed:
-        logger.info("no record or no landed commit — nothing to close")
-        return FixClosed(record_id=record_id, reason="no record or no landed commit — nothing to close")
-    reason = f"{prefix} " + ", ".join(f"{repo}@{sha[:7]}" for repo, sha in landed.items())
-    result = Ostler(find_docs_root(repo_dir)).close_record(record_id, "done", reason)
-    if result.ok:
-        logger.info("closed '%s' as done: %s", record_id, reason)
-    else:
-        logger.warning("could not close '%s': %s", record_id, result.message)
-    return FixClosed(closed=result.ok, record_id=record_id, reason=result.message)
-
-
 __all__ = [
     "BacklogBullet",
-    "already_fixed",
-    "close_fix_item",
     "file_backlog_items",
     "file_follow_up_backlog",
     "filed_backlog",
     "id_token_set",
     "kebab",
     "norm_desc",
-    "seed_fix_story",
-    "select_fix_item",
     "unfiled",
 ]

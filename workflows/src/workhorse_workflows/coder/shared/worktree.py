@@ -77,14 +77,6 @@ def snapshot_worktree_state(
     )
 
 
-@blueprint.node
-def snapshot_owner_baseline(
-    logger: logging.Logger, roots: list[str] | None = None
-) -> DirtyAtStart:
-    """`snapshot_worktree_state` under a second node id: what was dirty once the run had seeded the item."""
-    return snapshot_worktree_state(logger, roots=list(roots or []))
-
-
 def not_product_roots(repo_dir: str) -> list[Path]:
     """The resolved folders no proof is reopened by: the artifacts dir, and the book root of a workspace run."""
     artifacts = core_config.resolve_artifacts_dir().resolve()
@@ -105,7 +97,6 @@ __all__ = [
     "digest",
     "is_product",
     "not_product_roots",
-    "snapshot_owner_baseline",
     "snapshot_worktree_state",
     "untouched_since",
 ]

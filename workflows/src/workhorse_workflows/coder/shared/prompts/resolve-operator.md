@@ -21,7 +21,7 @@ limit — take the time you need), with full tool access: read, edit, run comman
 ## The block
 
 - Stage: **{{ block_kind }}** — `dev` (the story's build owner, or its checks, could
-  not proceed), `implementation` (a backlog item's fix could not proceed), `qa` (a QA
+  not proceed), `qa` (a QA
   block), `docs` (the documentation phase refusing to write the book's claim as true), or
   `ci` (an epic branch's CI stays red).
 - Story: `{{ story_path }}`

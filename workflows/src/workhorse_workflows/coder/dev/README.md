@@ -18,4 +18,4 @@ Each phase writes its full brief to the run's state before its turn. A phase tha
 
 An older open finding of the same cause as a newer one is merged into the newest.
 
-The follow-ups a dev turn reports become records in the debt register, one `record.md` folder each under the artifacts repo's `backlog/<repo>/<area>/<id>/`. The fix lane drains only `Filed by coder`, so no run works them.
+The follow-ups a dev turn reports become records in the debt register, one `record.md` folder each under the artifacts repo's `backlog/<repo>/<area>/<id>/`. No run drains them.

@@ -95,7 +95,7 @@ story ──> write claims ──> build ──> document ──> prove ──> 
                              │           │          │  └─ gate invalid ─> prove
                              │           │          └──── red ─────────> build | book owner | upward
                              └───────────┴──────────────── dirty tree ──> scope
-                                                 findings ──> fix lane ──> build
+                                                 findings ──> build
                                        any phase ──> gate ──> operator ──> same phase
                                        run dies  ──> operator ──> resume
 ```
