@@ -20,7 +20,9 @@ keeps two things:
   the system works. Each concept page states its interface contract and the rules it owns:
   what a person sees it do, which the manuals' routes link. It is the whole, kept
   current, and it names no file. Its names are the only words the code may name things with.
-  [references/system-design-format.md](references/system-design-format.md) holds its format.
+  [references/system-design-format.md](references/system-design-format.md) holds its format,
+  and the two-reader test that says when a page is precise enough to build from. Run that
+  test before you present a new or changed system page.
 - **The change note**: one per request, the diff to the system design and the plan to build it.
 
 The `design-guard` stop hook holds code to the tree. A new file or a public type named with a
@@ -372,6 +374,8 @@ mapping leaves the design and the code disagreeing on paper before a line is wri
 - A change adds a concept or a part, and the note never says why an existing one cannot
   carry it.
 - A concept owns no rule, or a rule sits on the system page when a concept does what it says.
+- A boundary is stated as a verb, such as "is answered by", with no shape, order or number
+  behind it. A reader then knows two parts talk and not what crosses.
 - A term was added so a code name would pass, and no person would recognise it.
 - The change note describes the change and the system design did not move.
 - A concept page holds what another concept offers, such as a page for the calls a workflow's

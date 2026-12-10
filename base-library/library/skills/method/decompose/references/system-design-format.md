@@ -23,8 +23,9 @@ system sit in its `manuals/` folder, beside the pages their routes link, and are
 the tree. A manual for a system with no design yet waits in the product's `manuals/`, and
 moves into the system's folder when the system page is written. A concept is an idea a person
 meets, never a code package, so a concept page holds no folder. Links carry the hierarchy.
-The system page fits on one screen: a diagram of the parts, the normal path in a few steps,
-and a table from each use case of its manuals to the page that explains it, linked as
+The system page holds the whole picture: a diagram of the parts with each arrow numbered, an
+`Interfaces` table with one row per arrow, the normal path in steps, and a table from each use
+case of its manuals to the page that explains it, linked as
 `[U1](workhorse/manuals/workhorse.md#u1-launch-a-run-and-follow-it)`. Each concept page links the concepts it relates to. A reader starts at the
 system page and goes one level deeper per link. `design_tree.py outline` prints that order.
 
@@ -90,11 +91,20 @@ What its workflow is for.
   `Work List` or `Agent CLI`. The file is named after it: `work-list.md`.
 - **Statement**: the line under the name. What it is, in the person's words.
 - **Diagram**: a system page holds a ```` ```mermaid ```` block of its parts.
-- **Parts** and **How it works**: required on a system page. Parts lists each part, one
-  line each, linking its page. How it works gives the normal path in numbered steps and maps
-  each use case of the manual to the page that explains it.
-- **Code blocks**: a fenced block shows a shape, such as a file's fields, a folder or a
-  diagram. The parser reads nothing inside one, so its names need no definition.
+- **Parts**, **Interfaces** and **How it works**: required on a system page. Parts lists each
+  part, one line each, linking its page. How it works gives the normal path in numbered steps,
+  the order of writes within one step, how the system ends, and maps each use case of the
+  manual to the page that explains it.
+- **Interfaces**: a table with one row per boundary between two parts, numbered as the
+  diagram's arrows are. A row says who calls whom, what crosses, in what form and which page
+  states it in full, such as `| 9 | turn to agent CLI | the prompt, the model, the session |
+  one child process per attempt | [Agent CLI](workhorse/agent-cli.md) |`. Each row links a
+  page, and every concept page is named by a row. A concept no row names talks to nothing,
+  so it is a word of another page.
+- **Code blocks**: a fenced block shows a shape: a file's fields with what each means, a
+  message each way on a wire, a folder with who writes each file, a signature with its
+  defaults. A name a block shows is citable in a code span on any page of the system. A
+  name in a diagram is not.
 - **Contract**: `` - `operation(inputs)` what it does and what it guarantees ``, one per
   line. A command, a method, a decorator and a registration call all take this shape, such
   as `` `node(retries, stub)` `` for a decorator. A contract holds only what its own concept
@@ -123,6 +133,29 @@ What its workflow is for.
 - **Any other `##` section** is prose, such as `Lifecycle`, `Fails`, `Relations` and
   `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
   a page of the tree.
+
+## Precise enough to build from
+
+A page is finished when a reader who has only the pages could write the part. Each boundary
+states four things, on the page of the part that owns it:
+
+- **Shape**: every field of a file or a message, every argument of a call with its default.
+- **Order**: which write comes first, so a reader knows what a stop at any point leaves.
+- **Numbers**: each count, pause and limit, with the setting that changes it.
+- **Failure**: what the caller sees when it fails, and what is kept.
+
+Test it with two readers on a small model, each in a fresh session:
+
+1. **The blind reader** gets the pages and no code. Write one question per row of
+   `Interfaces` and per file a part keeps, such as "list every field of the checkpoint and
+   when it is written". It answers each as stated, partial or silent, naming the page. Every
+   partial or silent answer is a line to add to a page.
+2. **The tying reader** gets the pages and the code of one part. It lists each public name
+   no page accounts for, each behaviour an integrator needs that no page states, and each
+   sentence the code does not do. Read every contradiction against the code before changing
+   a page, because a small model also misreads.
+
+Stop when the blind reader's silent answers are about the code's inside and not a boundary.
 
 ## The vocabulary
 
