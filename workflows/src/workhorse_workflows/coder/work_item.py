@@ -1,6 +1,7 @@
 """The value every subflow is handed, and the value most of them return."""
 from __future__ import annotations
 
+import hashlib
 from typing import Literal
 
 from pydantic import BaseModel
@@ -50,4 +51,15 @@ def epic_of(item: Item) -> str:
     return str(item.payload.get("epic") or "")
 
 
-__all__ = ["DEFECT", "FOLLOW_UP", "STORY", "Item", "Outcome", "Work", "epic_of", "story_of"]
+def defect(work: Work, target: str, issue: str, repair: str) -> Item:
+    """The defect item open against `work`, under an id its target and issue fix."""
+    key = hashlib.sha256(f"{target}{issue}".encode()).hexdigest()[:8]
+    return Item(
+        id=f"{work.item.id}/defect-{key}",
+        kind=DEFECT,
+        status="pending",
+        payload={"item": work.item.id, "summary": f"{target}: {issue}", "cause": repair},
+    )
+
+
+__all__ = ["DEFECT", "FOLLOW_UP", "STORY", "Item", "Outcome", "Work", "defect", "epic_of", "story_of"]

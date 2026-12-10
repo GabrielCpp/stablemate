@@ -1,7 +1,6 @@
 """Read one item's unread commits in fresh sessions, check each candidate in another, and report what held."""
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import ClassVar, Literal
 
@@ -42,7 +41,7 @@ from workhorse_workflows.coder.shared.schemas.review import (
 )
 from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
-from workhorse_workflows.coder.work_item import DEFECT, Work, epic_of, story_of
+from workhorse_workflows.coder.work_item import Work, defect, epic_of, story_of
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.kit.workspace import resolve_workspace
 
@@ -150,7 +149,7 @@ class Review(Workflow):
             covered.add(verdict.number)
             covered.update(m for m in verdict.merged if 1 <= m <= len(candidates))
             if verdict.outcome == "confirmed":
-                defects.append(self._defect(verdict.target, verdict.issue, verdict.repair))
+                defects.append(defect(self.work, verdict.target, verdict.issue, verdict.repair))
         if len(covered) < len(candidates):
             left = len(candidates) - len(covered)
             return self._done("unread", ranges, summary=f"the verification left {left} candidate(s) undecided")
@@ -222,16 +221,6 @@ class Review(Workflow):
             fid, _, text = line.partition(": ")
             answered.append({"id": fid.strip(), "summary": text.strip(), "answer": sections.get(fid.strip(), "")})
         return answered
-
-    def _defect(self, target: str, issue: str, repair: str) -> WorkItem:
-        """The defect item a confirmed verdict becomes, under an id its content fixes."""
-        key = hashlib.sha256(f"{target}{issue}".encode()).hexdigest()[:8]
-        return WorkItem(
-            id=f"{self.work.item.id}/defect-{key}",
-            kind=DEFECT,
-            status="pending",
-            payload={"item": self.work.item.id, "summary": f"{target}: {issue}", "cause": repair},
-        )
 
 
 __all__ = ["Review"]
