@@ -235,6 +235,13 @@ without `tests` or `__pycache__`, and writes one hook group into `~/.claude/sett
 `~/.codex/hooks.json`. On Pi a generated extension, `~/.pi/agent/extensions/farrier-guards.ts`, calls the command, and Pi servers go to `~/.pi/agent/mcp.json`. On OpenCode a generated plugin, `~/.config/opencode/plugins/farrier-guards.ts`,
 calls the command instead. `{dir}` in `command` stands for the installed folder.
 
+`build` names a command that stages more files for the installed folder. Farrier runs it from the
+guard's folder, with `{target}` as an empty staging folder, and installs what it writes there on top
+of the folder's own files. Install and `--check` both run it, so it writes nowhere but `{target}`. A
+build that exits non-zero stops the install, and nothing is written. Every record in a list names the
+same `build`, because the folder has one. A folder under `library/hooks/` without a `hook.yml` is no
+guard. It can hold code that several guards' builds stage, such as a shared package.
+
 `when` says when the guard runs. `tool`, the default, runs it before each call of a tool it
 `watches`. `done` runs it when the agent ends its turn, as a `Stop` hook, and takes no `watches`.
 OpenCode and Pi have no such moment, so a `done` guard must name `opencode` and `pi` in `not_on`.
