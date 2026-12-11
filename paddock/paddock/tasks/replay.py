@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -12,8 +11,8 @@ from typing import Any
 
 from paddock import fs
 from paddock.tasks import forensics as fx, tree
+from paddock.tasks.witness import capture_witness
 from paddock.tasks import stablemate as sm
-from paddock.tasks.stablemate import trial_artifacts
 from paddock.runner import CommandResult, Run
 from paddock.registry import Score
 from paddock.tasks import inputs
@@ -24,52 +23,9 @@ QA_OUTPUTS = (
     "qa-smoke-proof.txt",
 )
 
-WITNESS_CONFIGS = ("agents.yml", ".agents.yml", "ostler.yml", "ostler.yaml")
+KNOWN_FLOWS = ("spec", "scenario_qa", "book_qa", "dev", "story")
 
-
-def capture_witness(
-    repo: Path, dest: Path, extra: tuple[str, ...] = (), *, run: Run | None = None
-) -> Path:
-    """Copy the part of a finished trial tree the score reads, into the staged result.
-
-    A folder of repos keeps each member's configs under its name, and the docs home's `docs/` and `epics/`, whose story folders hold the specs, where they sit in the tree.
-    """
-    dest.mkdir(parents=True, exist_ok=True)
-    member_names = tree.stage_members(run) if run is not None else ()
-    if run is not None and member_names:
-        home = tree.docs_home(run, repo)
-        shelf = tree.docs_home(run, dest)
-        for name in ("docs", "epics"):
-            if (home / name).is_dir():
-                shutil.copytree(home / name, shelf / name, dirs_exist_ok=True)
-        for member, source in tree.repos_at(repo, member_names).items():
-            for name in WITNESS_CONFIGS:
-                if (source / name).is_file():
-                    (dest / member).mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(source / name, dest / member / name)
-    else:
-        if (repo / "docs").is_dir():
-            shutil.copytree(repo / "docs", dest / "docs", dirs_exist_ok=True)
-        if (trial_artifacts(repo) / "epics").is_dir():
-            shutil.copytree(trial_artifacts(repo) / "epics", trial_artifacts(dest) / "epics", dirs_exist_ok=True)
-        for name in WITNESS_CONFIGS:
-            if (repo / name).is_file():
-                shutil.copyfile(repo / name, dest / name)
-    for rel in extra:
-        source = repo / rel
-        if source.is_dir():
-            shutil.copytree(
-                source,
-                dest / rel,
-                dirs_exist_ok=True,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules"),
-            )
-        elif source.is_file():
-            (dest / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, dest / rel)
-    return dest
-
-KNOWN_FLOWS = ("qa", "docs", "dev", "story")
+QA_FLOWS = ("scenario_qa", "book_qa")
 
 BUDGET_S = 2400.0
 
@@ -82,7 +38,7 @@ DEPS_SECTION = "## Dependencies\n\n(none)\n\n"
 class Pin:
     """One story and the commit each flow's replay is entered at.
 
-    A folder of repos names the commit per member: `{"qa": {"api-service": "c1"}}`.
+    A folder of repos names the commit per member: `{"scenario_qa": {"api-service": "c1"}}`.
     A member left out is replayed at its staged HEAD.
     """
 
@@ -191,7 +147,7 @@ def rewind(repo: Path, fixture: Fixture, pin: Pin, flow: str, *, run: Run | None
     member_names = tree.members(repo)
     if member_names and run is None:
         raise sm.TrialError(f"{repo} is a folder of repos; rewind needs the run to find its docs home")
-    if flow == "qa":
+    if flow in QA_FLOWS:
         spec = tree.spec_dir(run, repo, pin.story) if run is not None else sm.spec_dir(repo, pin.story)
         if not spec.is_dir():
             pinned = pin.commits_of(flow, member_names)
@@ -329,14 +285,18 @@ def launch_flow(
 ) -> CommandResult:
     """Drive `workhorse-coder run <flow>`, or the whole story, over the trial tree at *repo*, under the workspace a folder of repos carries."""
     launch = tree.launch(run, repo)
-    mode_flags = ("--mode", "story") if flow == "story" else ()
+    if flow == "story":
+        name: tuple[str, ...] = ()
+        selection = ("--mode", "story", "--story", story)
+    else:
+        name = (flow,)
+        selection = ("--work", json.dumps({"item": {"id": story, "kind": "story"}}))
     return run.cli(
         *sm.uv_run(sm.stablemate_checkout(run), "workhorse-workflows"),
-        "workhorse-coder", "run", *(() if flow == "story" else (flow,)),
+        "workhorse-coder", "run", *name,
         "--runs-dir", str(runs_dir), "--run-id", run_id,
         *launch.flags(),
-        *mode_flags,
-        "--story", story,
+        *selection,
         "--repo-dir", str(launch.repo_dir),
         cwd=launch.repo_dir,
         env={

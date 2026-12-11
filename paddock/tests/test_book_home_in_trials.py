@@ -67,10 +67,10 @@ def test_a_single_repo_replay_checkout_stages_the_book_in_the_repo(tmp_path: Pat
     commit = commit_all(data, "later")
     git(tmp_path, "clone", "--quiet", str(data), str(run.stage))
     run.scratch.mkdir()
-    pin = replay.Pin("S-1", {"docs": commit})
+    pin = replay.Pin("S-1", {"spec": commit})
 
     dest = replay.checkout(
-        run, replay.Fixture(app="x", pins=(pin,)), pin, "docs", tmp_path / "trial" / "x", lambda _repo: None
+        run, replay.Fixture(app="x", pins=(pin,)), pin, "spec", tmp_path / "trial" / "x", lambda _repo: None
     )
 
     assert book_of(dest) == {"home": "repo"}
