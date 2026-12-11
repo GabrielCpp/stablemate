@@ -45,14 +45,13 @@ Everything else an agent writes outside the code also goes to the artifacts fold
 | Document | Lives under the artifacts folder at | Command |
 |---|---|---|
 | milestone | `products/<product>/milestones/NNNN-<slug>/milestone.md` | `ostler path milestone <slug>` |
-| design note | `products/<product>/designs/<slug>.md` | `ostler path design <slug>` |
 | manual | `products/<product>/manuals/<slug>.md` | `ostler path manual <slug>` |
 | working notes, untracked | `notes/<repo>/<slug>/` | `ostler path notes <slug>` |
 | a story's working notes, `notes.md` in its folder | the story's folder under the artifacts folder | `ostler path notes <story-id>` |
 
 A story's code branch is `story/<story-id>` and its epic's is `epic/<epic-id>`. `ostler path branch <story-id>` prints the first, and `--epic` the second. A coder run merges each passed story into its epic branch and opens one PR per repo from it. `ostler env down <run-id>` brings down the stack copy a run leased.
 
-`<product>` is `book.product` in the repository's `agents.yml`, else the repository's name. Repositories that name the same product share its pages, milestones, designs and manuals. `<repo>` files what one codebase owns: its service books, register and notes.
+`<product>` is `book.product` in the repository's `agents.yml`, else the repository's name. Repositories that name the same product share its pages, milestones and manuals. `<repo>` files what one codebase owns: its service books, register and notes.
 
 A decision tied to one service is a file in that service book's `decisions/`. An answer that spans services is a product page. Read both with `ostler search <term> --kind decision|product`.
 

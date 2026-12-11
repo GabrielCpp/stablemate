@@ -72,7 +72,7 @@ memory. A rule the reader trusts as written and the product breaks is worse than
 A rule that leans on another tool's settings names that tool's own reference command, such
 as `farrier config reference profiles`, and copies none of its schema.
 
-Move a rule count, a diff, a pricing or a travel log into the change note, never the manual.
+Move a rule count, a diff, a pricing or a travel log into your result, never the manual.
 
 A rule whose sentence needs "unless", "except" or "but" is two rules. Count both.
 
@@ -254,4 +254,4 @@ state what the built product does.
 - The presentation names a command or a rule range and never shows it used in a flow.
 - The rule count rose and nothing was cut.
 - A new manual written beside an existing one for the same thing.
-- A behaviour is described only in a commit message, a design note or the code.
+- A behaviour is described only in a commit message or the code.

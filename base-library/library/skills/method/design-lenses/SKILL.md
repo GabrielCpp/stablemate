@@ -1,6 +1,6 @@
 ---
 name: design-lenses
-description: "Load before a design leaves its designer: a milestone before approval, a decompose note before its slices, or any design that holds a collection, keeps a copy of remote data, calls a remote service or draws a screen. Bounds the design to what the request changes, runs each lens on the use cases that change, and gives every limit one answer: designed with a decision, a state and a proof, inherited from today, or accepted with its cost."
+description: "Load before a design leaves its designer: a milestone before approval, a system design before its slices, or any design that holds a collection, keeps a copy of remote data, calls a remote service or draws a screen. Bounds the design to what the request changes, runs each lens on the use cases that change, and gives every limit one answer: designed with a decision, a state and a proof, inherited from today, or accepted with its cost."
 tags: [design, planning, review]
 ---
 
@@ -108,16 +108,16 @@ delta is applied or sent to the owner as one question.
 
 ## 6. Put each answer where its reader looks
 
-- **Decisions** go where the design keeps its decisions: a design note's patterns, a book
-  decision, or the milestone record. A milestone's architecture decisions state only the
+- **Decisions** go where the design keeps its decisions: the system design page the choice
+  shapes, a book decision, or the milestone record. A milestone's architecture decisions state only the
   choice and its reason.
 - **States** go into the manual's route and the mockup they belong to. Each group of failure
   modes is one state, and the mockup draws it. A milestone journey stays prose.
-- **Proofs** go into the manual's use cases or the design note. A milestone's acceptance names
+- **Proofs** go into the manual's use cases or the story of the slice. A milestone's acceptance names
   only the outcome the person sees.
 - **Accepted tradeoffs** and **Found, not taken** go into the design, one short line each, where
   the owner reads them before approval.
-- **The grid and the reflections** go into the design note, or into the milestone's
+- **The grid and the reflections** go into the session's result, or into the milestone's
   `artifacts/design-lenses.md`. The design links them.
 
 A story written from the design carries the decisions of the delta lines it covers. The rest

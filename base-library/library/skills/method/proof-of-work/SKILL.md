@@ -28,13 +28,13 @@ Open [references/surfaces.md](references/surfaces.md) for the exact retained art
 
 ## Phase 1: Proof Plan (at design time)
 
-Write the **Proof plan** inside the design note, paired with its slices and `done-when` lines. Keeping it inside the design stops the proof from drifting away from the promises it tests.
+Write the **Proof plan** with the slices it proves, in each slice's story, or in the plan of the work when no story exists. Each slice carries its `done-when` lines. Keeping the plan with the slices stops the proof from drifting away from the design.
 
 Include proof cases for four sources:
 
 - **Core user goals.** Every outcome the design's problem statement promises, from entry to observable result. When [[manual-first]] ran, its walkthroughs are the default proof cases. When [[behaviour-model]] ran, include its key user-visible journeys, refusals, and durability or concurrency invariants.
 - **Failure and bad-input paths.** At least one realistic error, invalid input, or refusal a user can trigger, showing the clear message and clean recovery.
-- **What must not move.** Every receiver listed in [[decompose]] section 5b: existing user flows, layout, or measured budgets (speed, memory, size) with before-and-after values on the same input.
+- **What must not move.** Every receiver listed in [[decompose]] section 6: existing user flows, layout, or measured budgets (speed, memory, size) with before-and-after values on the same input.
 - **Internal refactors.** Prove the user-facing flow above the refactored layer still works unchanged at the boundary, plus any promised budget move measured before and after.
 
 Give each proof case five fields:

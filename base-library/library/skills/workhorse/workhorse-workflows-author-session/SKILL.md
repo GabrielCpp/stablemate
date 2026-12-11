@@ -30,7 +30,7 @@ recommendation, because the milestone is theirs.
 
 ### 1. Ground
 
-Read the milestone, its grills, every design note it links and its journey mockups. Read the
+Read the milestone, its grills, every system design page it links and its journey mockups. Read the
 book with `ostler book search`, `explain` and `decisions` for each surface a journey changes,
 then read the source behind those surfaces.
 

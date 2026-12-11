@@ -236,8 +236,8 @@ the tax dwarfs them. Both keep the mechanism's stages, so both are execution fix
 that drops or merges a stage is a design cause and goes to the caller first.
 
 A change that crosses two modules, adds a concept, or gives the workflow a second way to do
-something runs [[decompose]] here, and its design note is the change written. A rebuild
-then runs [[vertical-slicing]] on the note, and its first slice is this cycle's change,
+something runs [[decompose]] here, and the system design page it changes is the change written. A rebuild
+then runs [[vertical-slicing]] on that page, and its first slice is this cycle's change,
 with the stage's next visit as its yardstick.
 
 Three entries that look like a place to leave the tax are not:

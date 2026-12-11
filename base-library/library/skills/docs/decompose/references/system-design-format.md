@@ -1,6 +1,11 @@
-# The system design tree
+# The system design book
 
-The tree is the folder `system-design/` in the product's folder of the artifacts folder.
+A system design book states how one system works, for a person who has to approve it and
+for a builder who has to hold code to it. It is the only place a design is written. No note
+is kept beside it for one change.
+
+The book is a tree of pages in the folder `system-design/` of the product's folder, in the
+artifacts folder.
 `ostler path manual <slug>` prints a file in the product's `manuals/`, so its parent's sibling
 is the tree. `design_tree.py`, in the agent library's `design-guard` hook, parses it, and the
 format below is the one it accepts.
@@ -69,16 +74,62 @@ case of its manuals to the page that explains it, linked as
 `[U1](workhorse/manuals/workhorse.md#u1-launch-a-run-and-follow-it)`. Each concept page links the concepts it relates to. A reader starts at the
 system page and goes one level deeper per link. `design_tree.py outline` prints that order.
 
+## How a page reads
+
+A person reads a page top-down and may stop after any layer with a true, smaller account.
+The guard reads the same page for its names and its contract. So a page keeps two things
+apart: the prose a person approves, and the items code is held to.
+
+1. **Name and statement.** The `#` heading is the concept. The line under it is one whole
+   sentence a stranger can parse: what the concept is and what it does to what. A
+   category alone fails. `A subflow.` says nothing. `Review reads each change a second
+   time and reports the defects it confirms.` says the subject.
+2. **Opening.** One paragraph under the statement, one claim per sentence. It says who
+   meets the concept, at what moment, and what they get from it. Its last sentence names
+   what the page covers, in the order of its sections.
+3. **Sections.** At most seven. Each opens with a paragraph of ten words or more that sets
+   the situation: who acts, where, and at what moment. A list, a table, a diagram or a code
+   block comes after that paragraph, never first.
+4. **Points.** At most seven in a list. A point is one sentence of at most thirty words. It
+   states one thing a person watching the system can call true or false. A list that needs
+   an eighth point is two sections or two pages.
+5. **Items.** `Feature` shapes and `Contract` items come after the prose sections. A reader
+   who stops before them still knows what the concept does and why.
+6. **Closing.** `Never knows` is the last section. Its first sentence restates the page's
+   main point. The sentences after it name what stays out, and whose it is.
+
+Four rules hold on every layer:
+
+- **Say it in plain words first.** Prose names a thing by what a person sees of it and
+  links the page that defines it. A code span appears only in a `Feature` block, in a
+  `Contract` item and in the lines of its arguments.
+- **A term is explained where it first appears,** in a few words or by a link. A term used
+  once gives way to its description.
+- **A page states behaviour, never a transport.** A failure mode says what the caller then
+  sees, in the caller's words. The code, the status or the exit number that carries it
+  belongs to the shared skill for that kind of interface. A page names one only where the
+  system chose against that skill, and says why.
+- **Thin is the other failure.** A section that holds one line of categories leaves the
+  reader to guess. Write the sentence you would say to a colleague.
+
+A page over 900 words of prose holds two concepts, or a section that is its own page.
+
 ## A page
 
 ```markdown
 # Run
 
-One execution of a workflow, from launch to its end, under one id.
+A run is one execution of a workflow, from its launch to its end, kept under one id.
+
+The operator starts a run and comes back to it later, often after it stopped. The engine
+keeps everything the run needs in one folder, so a stopped run can go on from where it
+stopped. This page covers what a run keeps, how it moves between its states, and the
+command that starts or resumes one.
 
 ## Feature
 
-The run's folder:
+A run keeps its whole record in one folder, written as it goes. The operator reads the
+folder to learn how a run started, where it stands and how it ended.
 
 ```text
 .agents/runs/<id>/
@@ -87,6 +138,9 @@ The run's folder:
 ```
 
 ## Lifecycle
+
+A run is running from its launch until it is done, it fails or the operator stops it. Only
+a stopped run can be resumed.
 
 ```mermaid
 stateDiagram-v2
@@ -98,6 +152,9 @@ stateDiagram-v2
 
 ## Contract
 
+The operator has one command for a run. It starts a new run or takes a stopped one up
+again.
+
 ### `run [FLOW] [--resume FOLDER]`
 
 Launches a run of a flow, or takes a stopped one up again from its folder.
@@ -107,21 +164,22 @@ For the operator.
 - `FLOW`: the flow to start. Left out, the distribution's own flow.
 - `--resume FOLDER`: the folder of a stopped run. The run goes on from the state it stopped in.
 
-Exits 0 when the run is done and 1 when it failed.
+Returns once the run is done or has failed, and says which.
 
 #### Failure modes
 
-- When the folder holds no checkpoint: exit 2, before anything is written.
-
-## Never knows
-
-What its workflow is for.
+- When the folder holds no checkpoint: the command refuses before anything is written.
 
 ## Lexicon
 
 - **Dry Run**: a run where no agent works, so an author tests the paths. See [Dry Run](dry-run.md).
 - **Resumed Run**: a run started again from its folder, in the state it stopped in.
 - **Worktree**: a git checkout cut for the run.
+
+## Never knows
+
+A run carries one workflow from launch to end and keeps what a resume needs. It never
+knows what its workflow is for. That belongs to the workflow's own page.
 ```
 
 - **No header.** A page starts at its `#` heading. Every page binds the code from the day
@@ -129,7 +187,8 @@ What its workflow is for.
   says which, so nobody has a status to flip.
 - **`# Name`**: the concept, one to three words, the first capitalised, such as `Run`,
   `Work List` or `Agent CLI`. The file is named after it: `work-list.md`.
-- **Statement**: the line under the name. What it is, in the person's words.
+- **Statement**: the line under the name, one whole sentence on one line. What it is and
+  what it does, in the person's words. The opening paragraph follows after a blank line.
 - **Diagram**: a system page holds a ```` ```mermaid ```` block of its parts.
 - **Parts**, **Interfaces** and **How it works**: required on a system page. Parts lists each
   part, one line each, linking its page. How it works gives the normal path in numbered steps,
@@ -168,7 +227,7 @@ What its workflow is for.
   or in list lines that open `The start state`. A page that lists one state lists every
   state, because the guard holds the list to the public methods of the workflow's class.
 - **Lifecycle**: how it changes, with a mermaid diagram.
-- **Never knows**: required. What stays out of it.
+- **Never knows**: required, and last. The page's main point again, then what stays out of it.
 - **Lexicon**: `- **Name**: what it means`, one name per line, the concept's kinds among
   them. A name is defined once in the tree. A name with its own page links it from its line. Define a name only when
   the system cannot be said without it.

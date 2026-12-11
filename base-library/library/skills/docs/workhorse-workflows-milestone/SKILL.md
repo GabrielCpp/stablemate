@@ -24,7 +24,7 @@ the features and the intent of a release: what changes for whom, and why. Write 
 product's words, as a short brief to the owner.
 
 The detail lives one level down. Button text, labels, screen states, counts, timings, query
-shapes, file layouts and rule ids go into the manuals, the mockups and the design notes, and
+shapes, file layouts and rule ids go into the manuals, the mockups and the system design book, and
 the milestone links them in one line. A sentence that only a story writer needs belongs there.
 A milestone longer than two screens holds detail that belongs one level down.
 
@@ -173,7 +173,7 @@ Record choices that materially constrain more than one epic: ownership boundarie
 trusted and untrusted components, data placement, protocol shape, compatibility policy,
 and retirement and cutover rules. Each decision is one or two sentences: the choice and the
 reason that stops Author from choosing the tempting wrong alternative. The mechanics go into
-the design note or the manual.
+the system design page or the manual.
 
 Do not turn this section into a proposed file tree, class list, endpoint inventory, or task
 sequence. Those are planning outputs downstream of the milestone.
@@ -235,9 +235,7 @@ The human may edit it, and an edit overrules the PM's answer. Do not file a gril
 
 ## Design links
 
-Decompose notes go where `ostler path design <slug>` prints. `milestone.md` links them as
-`../../designs/<slug>.md`. Doctor checks that every relative link in `milestone.md`
-resolves to a file, and the epic split reads the notes it links.
+The design of a system lives in its system design book, the `system-design/` folder beside `manuals/` in the product's folder. `milestone.md` links the pages its journeys rest on, as `../../system-design/<system>.md` or a page under that system's folder. Doctor checks that every relative link in `milestone.md` resolves to a file, and the epic split reads the pages it links.
 
 ## What stays out
 
@@ -250,7 +248,7 @@ resolves to a file, and the epic split reads the notes it links.
 - **No story-spec material.** Per-story plans, reviews, QA plans, and evidence belong in the
   story's spec folder (`ostler path spec <story>`) after Author has written the story.
 - **No detail below the intent.** Labels, states, numbers and rule ids belong to the manuals,
-  the mockups and the design notes.
+  the mockups and the system design book.
 - **No scope the request did not name.** A journey or an epic that serves no part of the request
   is a non-goal until the owner asks for it.
 - **No unresolved choice disguised as flexibility.** "Use Datastore or Cloud Storage" is an
@@ -263,8 +261,7 @@ resolves to a file, and the epic split reads the notes it links.
    evidence.
 2. Grill it. Record each settled tree in `grills/<topic>.md` and fold the decisions into the
    sections they belong to.
-3. Run decompose where a design is needed. Keep the notes where `ostler path design <slug>` prints and link them
-   from `milestone.md`.
+3. Run decompose where a design is needed. It writes the system design book. Link the pages it changed from `milestone.md`.
 4. Write a mockup for each journey that changes a screen, at
    `mockups/<journey-slug>.html`.
 5. Run `ostler doctor` and fix every milestone finding.
