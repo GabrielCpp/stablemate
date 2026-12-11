@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 from workhorse.pyflow import dry_run
 
 from workhorse_workflows.coder.shared.schemas._base import CoderResult
@@ -11,15 +11,6 @@ from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
 
 
 type CiStatus = Literal["passed", "failed", "unavailable", "blocked"]
-
-
-class CiRepoPick(CoderResult):
-    """`select_ci_repo` — which repo's CI to look at next, if any."""
-
-    has_repo: bool = False
-    repo: str = ""
-    repo_cwd: str = ""
-    processed: list[str] = []
 
 
 class CiChecks(CoderResult):
@@ -61,22 +52,8 @@ class ShipOutcome(CoderResult):
     )
 
 
-class CiLoop(BaseModel):
-    """What one lap of the ship lane carries to the next: the repo, the repair turns, the misses, the merges."""
-
-    repo: str = ""
-    repo_dir: str = ""
-    processed: list[str] = []
-    laps: int = 0
-    unread: list[str] = []
-    merging: bool = False
-    merges: int = 0
-
-
 __all__ = [
     "CiChecks",
-    "CiLoop",
-    "CiRepoPick",
     "CiStatus",
     "ShipOutcome",
     "PushOutcome",

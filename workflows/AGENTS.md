@@ -78,10 +78,10 @@ an escalation too. The parking half of this rule is untouched — a block it can
 
 Decisions accumulate in the artifacts folder, at the root ostler resolves
 (`coder/shared/paths.py::decisions_dir`). Answering writes one, so the second run to
-hit the same question reads the ruling instead of parking on it again. Every lane caps the
-*resolver* rather than the block, with the one `MAX_BLOCKS` in `coder/shared/owner.py`. A
-lane spends that budget on an answer exactly as on an escalation, so a resolver that keeps
-applying a rule the block does not clear walks toward a person instead of lapping forever.
+hit the same question reads the ruling instead of parking on it again. Every looping
+state carries the churn detector in `coder/churn_limit.py`, which counts its entries and
+hands the question to Resolve when the count runs out, so a resolver that keeps applying a
+rule the block does not clear walks toward a person instead of lapping forever.
 The branch, the vocabulary and the argument all live in `coder/shared/resolution.py`.
 
 ```bash

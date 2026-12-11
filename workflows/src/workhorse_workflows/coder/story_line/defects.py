@@ -1,14 +1,9 @@
 """The defects open against one work item."""
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from workhorse import worklist as wl
 
-from workhorse_workflows.coder.shared import causes
 from workhorse_workflows.coder.shared import work as listing
-from workhorse_workflows.coder.shared.judge import Judge, Question, ReadingJudge, RuleJudge, Tiered
-from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse_workflows.coder.work_item import DEFECT
 
@@ -32,8 +27,3 @@ def file_report(board: wl.WorkList, report: ReviewOutcome) -> None:
         board.prune(item_id, kind=DEFECT)
     if report.still_open:
         board.requeue(report.still_open, "the review found it still open", kind=DEFECT)
-
-
-def tiered_judge(read: Callable[[Question], Ruling]) -> Judge:
-    """The word rule first, then `read` for what it left."""
-    return Tiered(RuleJudge({"cause": causes.cause_rule}), ReadingJudge(read))

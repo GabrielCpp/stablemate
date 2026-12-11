@@ -14,10 +14,6 @@ COMMAND_CAP_S = 1500
 
 HUMAN_MODES = frozenset({"human", "operator"})
 
-MAX_BLOCKS = 3
-
-MAX_LAPS = 3
-
 CUT_CONTINUE_NOTE = (
     "Your last turn was cut at its time allowance. Your session is kept. "
     "Finish only what remains of this phase, run its checks once, commit, and hand off. "
@@ -72,8 +68,6 @@ __all__ = [
     "CUT_CONTINUE_NOTE",
     "COMMAND_CAP_S",
     "HUMAN_MODES",
-    "MAX_BLOCKS",
-    "MAX_LAPS",
     "SILENCE_S",
     "TURN_MINUTES",
     "cut_notes",

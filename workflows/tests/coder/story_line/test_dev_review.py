@@ -13,7 +13,6 @@ from workhorse.pyflow.driver import read_resume
 from workhorse.pyflow.engine import RunEnv
 from workhorse.records import parse_checkpoint
 
-from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.coder.shared import work
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse.worklist import WorkItem
@@ -88,38 +87,6 @@ def test_book_qa_is_handed_the_work_and_the_play_budget(
     [handed] = sub.book_seen
     assert handed.work.item.kind == "story", handed
     assert handed.play_minutes == 9, handed
-
-
-def test_a_finding_still_open_at_commit_is_owned_by_a_follow_up_filed_for_its_cause(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The commit files one follow-up that owns the finding, records the escape, and goes on."""
-    repo = epic()
-
-    class _Leaving(_Sub):
-        def _dev(self, child: _StubFlow) -> Outcome:
-            outcome = super()._dev(child)
-            held = work.worklist(self.run_dir)
-            work.file(
-                held,
-                work.finding_items(child.work.item.id, "review", 1, [{"issue": "relative url accepted"}]),
-                by="review",
-            )
-            return outcome
-
-    sub = _Leaving(repo).install(monkeypatch)
-    run_env = env()
-    sub.run_dir = run_env.writer.run_dir
-
-    drive_flow(Coder(), run_env, _Agent())
-
-    held = work.worklist(run_env.writer.run_dir)
-    assert len(sub.calls_to("Dev")) >= 1, sub.calls
-    assert len(work.escapes(held, "STORY-1")) == 1, held.items()
-    assert work.open_findings(held, "STORY-1") == []
 
 
 def test_the_story_is_specified_before_dev_and_a_refix_does_not_specify_again(
@@ -294,8 +261,6 @@ def test_an_empty_worklist_goes_from_pick_straight_to_ship(
 ) -> None:
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
-    released: list[str] = []
-    monkeypatch.setattr(qa_runner, "release_copy", lambda _log, **kw: released.append(kw["lease"]))
 
     class _Bare(Coder):
         def start(self) -> Continue:
@@ -307,7 +272,6 @@ def test_an_empty_worklist_goes_from_pick_straight_to_ship(
 
     assert result is None
     assert sub.calls == [], sub.calls
-    assert released == [qa_runner.copy_lease(run_env.writer.run_id)], released
 
 
 def _defect(item: str, n: int = 1, summary: str = "relative url accepted") -> WorkItem:

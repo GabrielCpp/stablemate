@@ -19,18 +19,14 @@ from workhorse_workflows.coder.book_qa import BookQa
 from workhorse_workflows.coder.book_qa.nodes import covered_services
 from workhorse_workflows.coder.qa import ScenarioQa
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.shared.stack import release_copy
-from workhorse_workflows.kit.qa.runner import copy_lease
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
-from workhorse_workflows.coder.story_line.defects import file_report, open_defects, tiered_judge
+from workhorse_workflows.coder.story_line.defects import file_report, open_defects
 from workhorse_workflows.coder.shared.branches import held_question, hold_workspace, open_story, run_branch
 from workhorse_workflows.coder.shared.launch import check_launch
 from workhorse_workflows.coder.shared.merges import check_dependencies
 from workhorse_workflows.coder.shared.squashing import record_tips, squash_story
 from workhorse_workflows.coder.shared.owner import TURN_MINUTES
-from workhorse_workflows.coder.shared.judge import JUDGE_PROFILE, Judge, Question, accepting, judge_args
-from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.ship import Ship
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
@@ -167,14 +163,6 @@ class Coder(Workflow):
         except NodeNotRunError:
             return None
 
-    def _copy(self) -> str:
-        """The stack copy every lane of this run plays on."""
-        return copy_lease(self.run_id)
-
-    def _release_run_copy(self) -> None:
-        """Tear down this run's own stack copy at its end, and leave the shared one serving."""
-        self.call(release_copy, near="", lease=self._copy())
-
     def open(self, work: Work) -> Continue | Await:
         """Open the item's story worktree, resolve the story to paths, and record what was already dirty."""
         item = work.item
@@ -293,10 +281,9 @@ class Coder(Workflow):
         return Continue(None, self.pick)
 
     def close(self, work: Work) -> Continue:
-        """Close a proven item: own its findings, commit what the proof left uncommitted, stamp a story passed, fold its commits and mark it done."""
+        """Close a proven item: commit what the proof left uncommitted, stamp a story passed, fold its commits and mark it done."""
         item = work.item
         story = self._story
-        causes.own(self._judge(), self._worklist, self.logger, owners={item.id})
         state = self.call(
             check_repos_clean, story.story_slug, story.spec_dir, list(self._preexisting())
         )
@@ -335,26 +322,9 @@ class Coder(Workflow):
         opened = self._opened()
         if opened is None:
             self.logger.info("no story was opened — nothing to deliver")
-            self._release_run_copy()
             return Done(None)
         shipped = self.handoff(Ship, branch=opened.story_branch, base_branch=opened.base_branch)
-        self._release_run_copy()
         return Done(shipped)
-
-    def _judge(self) -> Judge:
-        """The one judge this flow asks: the word rule first, then one reading of what it left."""
-
-        def read(question: Question) -> Ruling:
-            return self.agent(
-                "shared/prompts/judge.md",
-                returns=Ruling,
-                power="medium",
-                profile=JUDGE_PROFILE,
-                args=judge_args(question),
-                accept=accepting(question),
-            )
-
-        return tiered_judge(read)
 
     def _story_epic(self, item: Item | None = None) -> str:
         """`prepare_story.story_epic or the item's epic` — the *story's* epic."""

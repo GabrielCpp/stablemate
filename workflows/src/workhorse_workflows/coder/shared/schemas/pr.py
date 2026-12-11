@@ -1,4 +1,4 @@
-"""What the run's PR boundary decided: open it, merge it, or escalate it."""
+"""What the run's PR boundary decided: open it, or resolve a conflict."""
 from __future__ import annotations
 
 from typing import Literal
@@ -16,19 +16,6 @@ class RunPrs(CoderResult):
     pr_urls: list[str] = []
     repo_dirs: list[str] = []
     green: bool = False
-
-
-class MergeOutcome(CoderResult):
-    """`merge-pr.py` — `merged`, `unavailable` or `failed`, and the base it targeted."""
-
-    merge_status: Literal["merged", "unavailable", "failed"] = "failed"
-    base_branch: str = ""
-
-
-class MergeFlagged(CoderResult):
-    """`flag-merge-failure.py` — did the give-up note reach the PR?"""
-
-    merge_flagged: bool = False
 
 
 @dry_run(status="fixed")
@@ -55,7 +42,5 @@ class MergeFixResult(CoderResult):
 
 __all__ = [
     "MergeFixResult",
-    "MergeFlagged",
-    "MergeOutcome",
     "RunPrs",
 ]

@@ -67,7 +67,7 @@ def test_a_coder_run_never_brings_down_the_shared_copy(
     drive_flow(Coder(), run_env, _Agent())
 
     assert shared_down == []
-    assert released == [qa_runner.copy_lease(run_env.writer.run_id)], released
+    assert released == [], released
 
 
 def test_a_story_a_book_judges_never_enters_scenario_qa(

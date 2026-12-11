@@ -1,4 +1,4 @@
-"""The CI fix loop's deterministic work: the repo pick, the poll, the push."""
+"""The CI fix loop's deterministic work: the poll and the push."""
 from __future__ import annotations
 
 import logging
@@ -10,7 +10,7 @@ from typing import Literal
 from github import GithubException
 from workhorse_workflows.kit import find_repo_root
 from workhorse_workflows.coder.shared.blueprint import blueprint
-from workhorse_workflows.coder.shared.schemas.ci import CiChecks, CiRepoPick, PushOutcome
+from workhorse_workflows.coder.shared.schemas.ci import CiChecks, PushOutcome
 from workhorse_workflows.kit import (
     branch_exists,
     find_open_pr,
@@ -20,7 +20,6 @@ from workhorse_workflows.kit import (
     repo_full_name_from_url,
     resolve_github_token,
     resolve_repo,
-    resolve_workspace,
 )
 
 FAIL_CONCLUSIONS = frozenset(
@@ -34,42 +33,6 @@ AUTH_RE = re.compile(
 )
 
 NO_RUNS_POLL_LIMIT = 6
-
-
-@blueprint.node
-def select_ci_repo(
-    logger: logging.Logger,
-    repo: str = "",
-    processed: list[str] | None = None,
-    workspace: str = "",
-    launch_dir: str = "",
-) -> CiRepoPick:
-    """The next repo whose CI has not been looked at yet, or "none left"."""
-    seen = list(processed or [])
-    repos = resolve_workspace(workspace, launch_dir)
-
-    if repo:
-        if repo in seen:
-            return CiRepoPick(processed=seen)
-        if repo not in repos:
-            logger.warning("repo '%s' not found in workspace — skipping", repo)
-            return CiRepoPick(processed=seen)
-        return _picked(repo, repos[repo], seen, launch_dir)
-
-    for name, info in repos.items():
-        if name not in seen:
-            return _picked(name, info, seen, launch_dir)
-    return CiRepoPick(processed=seen)
-
-
-def _picked(name: str, info: dict, processed: list[str], launch_dir: str = "") -> CiRepoPick:
-    """`name` chosen, and appended to the processed list the caller carries onward."""
-    return CiRepoPick(
-        has_repo=True,
-        repo=name,
-        repo_cwd=str(info.get("path", find_repo_root(launch_dir))),
-        processed=[*processed, name],
-    )
 
 
 @blueprint.node
@@ -284,5 +247,4 @@ __all__ = [
     "poll_pr_checks",
     "push_ci_fix",
     "push_epic_branch",
-    "select_ci_repo",
 ]
