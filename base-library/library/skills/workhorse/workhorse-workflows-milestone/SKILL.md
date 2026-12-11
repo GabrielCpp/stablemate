@@ -115,9 +115,13 @@ may set `proposed` and, after explicit human approval, `approved`.
 
 ### Outcome
 
-State the actor-visible or operator-visible change in two short paragraphs: what becomes
-possible, what is replaced, and why the release matters. Name the system boundary, not the
-implementation sequence.
+Quote the owner's request first, line by line, as they wrote it. Then state the actor-visible
+or operator-visible change in two short paragraphs: what becomes possible, what is replaced,
+and why the release matters. Name the system boundary, not the implementation sequence.
+
+The request bounds the milestone. Every journey, decision and acceptance line traces to a line
+of it. A design method that finds more, such as a limit the product already has, puts it under
+Non-Goals instead of growing the release. The owner widens the release. A writer does not.
 
 ### Release Boundary
 
@@ -144,7 +148,8 @@ Each journey also names:
 - the actor and entry point;
 - ordered observable steps;
 - the outcome;
-- required online, offline, empty, stale, failure, permission, or recovery states;
+- the states this release adds or changes, such as empty, stale, failure or recovery. A state
+  the release leaves alone keeps today's behaviour and goes unnamed;
 - preservation requirements when an existing journey is replaced.
 
 The journey stays readable without source paths. Put implementation evidence in the
@@ -202,6 +207,11 @@ Name tempting adjacent outcomes that this milestone deliberately does not delive
 non-goal must narrow a realistic interpretation of the outcome. Do not catalogue unrelated
 features.
 
+Two kinds of line land here from the design. An **accepted tradeoff** names a limit the person
+still meets, who pays for it, and the sign that would reopen it. A **found, not taken** line
+names something the design found that serves the person and no line of the request. The owner
+reads both before approval and moves a line into the release by asking for it.
+
 ## Grill records
 
 The session writes each settled grill tree into `grills/<topic>.md`. A record keeps the
@@ -232,6 +242,8 @@ resolves to a file, and the epic split reads the notes it links.
   milestones. Split them into folders.
 - **No story-spec material.** Per-story plans, reviews, QA plans, and evidence belong in the
   story's spec folder (`ostler path spec <story>`) after Author has written the story.
+- **No scope the request did not name.** A journey or an epic that traces to no request line
+  is a non-goal until the owner asks for it.
 - **No unresolved choice disguised as flexibility.** "Use Datastore or Cloud Storage" is an
   open decision. Settle it with the owner before the milestone leaves `proposed`.
 
