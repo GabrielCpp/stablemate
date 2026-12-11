@@ -124,15 +124,15 @@ class ScenarioQa(QaWorkflow):
             with scoped_envs(self.output(stack_target).env):
                 result: QaOwnerResult = self.agent(
                     turn.prompt,
-                    returns=turn.returns,
-                    **self._owner_options(),
-                    args=turn.args
-                    | self._owner_args()
-                    | {
-                        "report": "\n\n".join(work.problems),
-                        "operator_context": work.note,
-                        "failed_scenarios": failed_scenarios or [],
-                    },
+                    **self._turn_kwargs(
+                        turn,
+                        self._owner_args()
+                        | {
+                            "report": "\n\n".join(work.problems),
+                            "operator_context": work.note,
+                            "failed_scenarios": failed_scenarios or [],
+                        },
+                    ),
                 )
         except AgentTimeout as exc:
             return Continue(None, self.operator, question=cut_notes("The QA turn", exc), state="write", value=work)

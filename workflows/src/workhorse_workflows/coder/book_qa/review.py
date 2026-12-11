@@ -4,16 +4,12 @@ from __future__ import annotations
 from workhorse_workflows.coder.shared.schemas.book_qa import (
     BaseRed,
     BaseVerdict,
-    BookQaRecord,
     FlagDifference,
     FlagVerdict,
     QaReviewResult,
     ReviewVerdict,
 )
 from workhorse_workflows.coder.shared.schemas.qa import QaFinding
-
-REVIEW_LAPS = 1
-
 
 def by_criterion(verdicts: list[ReviewVerdict], count: int) -> dict[int, ReviewVerdict]:
     """The first verdict given each criterion numbered 1 to `count`. A number outside that range is dropped."""
@@ -148,35 +144,7 @@ def regression_findings(verdicts: list[BaseVerdict], reds: list[BaseRed]) -> lis
     ]
 
 
-def unobserved(verdicts: list[ReviewVerdict], count: int) -> list[ReviewVerdict]:
-    """The verdicts of `unobserved` kind, in criterion order."""
-    held = by_criterion(verdicts, count)
-    return [verdict for _, verdict in sorted(held.items()) if verdict.verdict == "unobserved"]
-
-
-def owed_claims(record: BookQaRecord, criteria: list[str]) -> list[str]:
-    """The claims the scenario seat owes: the ones the books could not state, then each criterion no play observed. A record with a finding owes none, because the story goes back to its developer."""
-    if record.findings:
-        return []
-    return [*record.unreached, *(_unseen_claim(v, criteria) for v in record.unobserved)]
-
-
-def owed_criteria(record: BookQaRecord, count: int) -> tuple[list[int], list[str]]:
-    """The criterion numbers the scenario seat owes, and the book claims it owes beside them."""
-    if record.services and not record.findings:
-        return [v.criterion for v in record.unobserved], list(record.unreached)
-    return list(range(1, count + 1)), []
-
-
-def _unseen_claim(verdict: ReviewVerdict, criteria: list[str]) -> str:
-    n = verdict.criterion
-    text = criteria[n - 1] if 1 <= n <= len(criteria) else f"criterion {n} of the story"
-    why = f": {verdict.evidence}" if verdict.evidence else ""
-    return f"{text} (acceptance criterion {n}, which no book play observed{why})"
-
-
 __all__ = [
-    "REVIEW_LAPS",
     "by_criterion",
     "by_flag",
     "by_red",
@@ -187,10 +155,8 @@ __all__ = [
     "missing_reds",
     "missing_reds_text",
     "missing_text",
-    "owed_claims",
     "red_label",
     "regression_findings",
     "review_gaps",
     "unmet_findings",
-    "unobserved",
 ]

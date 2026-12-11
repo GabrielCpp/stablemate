@@ -186,9 +186,9 @@ def test_a_difference_judged_harm_goes_back_to_the_developer_unstamped(decided: 
     result, _ = _judged(decided, {**REVIEWED, "flag_verdicts": [HARM]})
 
     assert result.status == "refix", result
-    assert [f.id for f in result.findings] == ["review-flag-1"], result.findings
-    assert result.findings[0].target == "acme/todo.ts:12"
-    assert "the completed items from the list" in result.findings[0].issue
+    [filed] = result.defects
+    assert filed.payload["summary"].startswith("acme/todo.ts:12: "), filed
+    assert "the completed items from the list" in filed.payload["summary"], filed
 
 
 def test_a_difference_the_review_left_unjudged_gets_one_more_review_turn(decided: _DecidedLane) -> None:

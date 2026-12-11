@@ -215,15 +215,6 @@ class StoryCriteria(CoderResult):
     criteria: list[str] = []
 
 
-class BookQaRecord(CoderResult):
-    """`book-qa.json`: the calls a passed check played, the findings it stood on and the claims the book could not state, so a later visit replays them."""
-
-    services: list[ServiceCalls] = []
-    findings: list[QaFinding] = []
-    unreached: list[str] = []
-    unobserved: list[ReviewVerdict] = []
-
-
 class DependentBook(Result):
     """A book that reaches a call the story changed through the cross-book graph, the elements it reaches it from, and the plays that check them."""
 
@@ -277,10 +268,4 @@ class StoryBase(CoderResult):
     bases: dict[str, str] = {}
 
 
-class UnreachedClaims(CoderResult):
-    """`write_unreached_claims`: the claims `qa-unreached.json` now holds for the scenario seat."""
-
-    claims: list[str] = []
-
-
-__all__ = ["BookDecisions", "FlagDifference", "FlagDifferences", "FlagVerdict", "FlagVerdictKind", "BasePlay", "BaseRed", "BaseVerdict", "BaseVerdictKind", "BookPaths","BookPlan", "DependentBook", "DependentPlays", "BookPlay", "BookQaOwnerResult", "BookQaRecord", "BookScope", "CoveredServices", "QaReviewResult", "ReviewVerdict", "ReviewVerdictKind", "ServiceCalls", "StoryBase", "StoryCriteria", "UnreachedClaims"]
+__all__ = ["BookDecisions", "FlagDifference", "FlagDifferences", "FlagVerdict", "FlagVerdictKind", "BasePlay", "BaseRed", "BaseVerdict", "BaseVerdictKind", "BookPaths","BookPlan", "DependentBook", "DependentPlays", "BookPlay", "BookQaOwnerResult", "BookScope", "CoveredServices", "QaReviewResult", "ReviewVerdict", "ReviewVerdictKind", "ServiceCalls", "StoryBase", "StoryCriteria"]

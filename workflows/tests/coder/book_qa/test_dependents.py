@@ -80,7 +80,8 @@ def test_the_base_play_records_the_red_plays_of_the_apps_that_ask_a_changed_endp
     scripted = book(plans=PLANS, run=(0, 1, 0, 1), reports={2: "# web\n\n## FAIL Add a todo\n"})
     agent = _Agent(lane, reviews=({**REVIEWED, "base_verdicts": [CLAIMED]},))
 
-    result = drive_flow(_flow(book_base_play=True), env(), agent)
+    (_spec_dir() / "qa-base.json").unlink()
+    result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
     base = _spec_dir() / "qa" / "base" / "api" / "dependents" / "services.web"

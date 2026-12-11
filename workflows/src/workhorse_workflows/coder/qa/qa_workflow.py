@@ -86,6 +86,9 @@ class QaWorkflow(Workflow):
     def _owner_options(self, session: str = "") -> dict[str, Any]:
         return owner_options(session or self._session, turn_seconds(self.turn_minutes), self._dirs())
 
+    def _turn_kwargs(self, turn: Any, args: dict[str, Any]) -> dict[str, Any]:
+        return {"returns": turn.returns, **self._owner_options(), "args": turn.args | args}
+
     def operator(
         self, question: str, state: str, value: Work, carry: dict[str, Any] | None = None
     ) -> Continue:

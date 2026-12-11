@@ -16,15 +16,10 @@ from workhorse_workflows.kit import commit_all, commit_paths
 from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.story_line import story_line as coder_main
 from workhorse_workflows.coder.shared.schemas.ci import CiChecks, CiStatus
-from workhorse_workflows.coder.shared.schemas.qa import (
-    QaFinding,
-    QaFlowResult,
-    QaFlowStatus,
-    QaResult,
-)
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
-from workhorse_workflows.coder.work_item import Outcome, Work, story_of
+from workhorse_workflows.coder.work_item import Outcome, Work, defect, story_of
 
+OutcomeStatus = Literal["passed", "replan", "refix"]
 EPIC = "EPIC-1"
 RUN_BRANCH = "run/t"
 MILESTONE = "0001-launch"
@@ -88,6 +83,7 @@ class _StubFlow(Workflow):
     target_env: str = ""
     lease: str = ""
     book_play_minutes: int = 15
+    play_minutes: int = 15
     turn_minutes: int = 180
     sandbox: bool = False
     repo: str = ""
@@ -117,9 +113,9 @@ class _Sub:
         dev_status: Literal["passed", "replan"] = "passed",
         spec_status: Literal["passed", "replan"] = "passed",
         spec_notes: str = "",
-        qa_status: QaFlowStatus = "passed",
-        qa_statuses: list[QaFlowStatus] | None = None,
-        book_statuses: list[QaFlowStatus] | None = None,
+        qa_status: OutcomeStatus = "passed",
+        qa_statuses: list[OutcomeStatus] | None = None,
+        book_statuses: list[OutcomeStatus] | None = None,
         ci_status: CiStatus = "passed",
         explode: set[str] | None = None,
         resolve_text: str = "",
@@ -134,9 +130,9 @@ class _Sub:
         self.spec_notes = spec_notes
         self.dirty_at_qa: list[str] = []
         self.dirty_at_dev: list[str] = []
-        self.qa_status: QaFlowStatus = qa_status
-        self.qa_statuses: list[QaFlowStatus] = qa_statuses or []
-        self.book_statuses: list[QaFlowStatus] = book_statuses or []
+        self.qa_status: OutcomeStatus = qa_status
+        self.qa_statuses: list[OutcomeStatus] = qa_statuses or []
+        self.book_statuses: list[OutcomeStatus] = book_statuses or []
         self.book_calls: list[str] = []
         self.book_seen: list[_StubFlow] = []
         self.ci_status: CiStatus = ci_status
@@ -234,18 +230,10 @@ class _Sub:
         self._leave_behind(tree, story_of(child.work.item))
         return Outcome(status=status)
 
-    def _book(self, child: _StubFlow) -> QaFlowResult:
+    def _book(self, child: _StubFlow) -> Outcome:
         status = self.book_statuses.pop(0) if self.book_statuses else "passed"
-        findings = (
-            [QaFinding(id="book-1", target="acme/services/api", issue="the claim fails")]
-            if status == "refix"
-            else []
-        )
-        return QaFlowResult(
-            status=status,
-            qa=QaResult(status="failed" if findings else "passed"),
-            findings=findings,
-        )
+        found = [defect(child.work, "acme/services/api", "the claim fails", "state it")] if status == "refix" else []
+        return Outcome(status=status, defects=found)
 
     def _fix_ci(self, child: _StubFlow) -> CiChecks:
         return CiChecks(status=self.ci_status, summary="")

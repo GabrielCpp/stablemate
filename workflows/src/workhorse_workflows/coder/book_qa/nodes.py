@@ -18,7 +18,6 @@ from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import cut_short
 from workhorse_workflows.coder.book_qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
-from workhorse_workflows.coder.book_qa.review import owed_claims
 from workhorse_workflows.coder.shared import commits, paths
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.provenance import story_base
@@ -27,17 +26,12 @@ from workhorse_workflows.coder.shared.schemas.book_qa import (
     BookPaths,
     BookPlan,
     BookPlay,
-    BookQaRecord,
     BookScope,
     CoveredServices,
     DependentBook,
-    ReviewVerdict,
-    ServiceCalls,
     StoryBase,
-    UnreachedClaims,
 )
 from workhorse_workflows.coder.shared.schemas.docs import DocumentationGate
-from workhorse_workflows.coder.shared.schemas.qa import QaFinding
 from workhorse_workflows.coder.shared.schemas.queue import StoryCommitted
 from workhorse_workflows.coder.shared.story_commit import uncommitted_paths
 from workhorse_workflows.coder.shared.worktree import is_product, not_product_roots, untouched_since
@@ -72,10 +66,8 @@ CHANGE_SECTIONS = frozenset(
         "## Changed beside the named symbols, functions not told apart",
     }
 )
-RECORD_FILE = "book-qa.json"
 BOOK_OUT = Path("qa") / "book"
 CELLS_OUT = "cells"
-UNREACHED_FILE = "qa-unreached.json"
 PLAN_FILE = "qa-plan.md"
 TIMEOUT_EXIT = 3
 AFFECTED_USAGE_EXIT = 2
@@ -848,53 +840,6 @@ def _calls_by_module(root: Path, modules: tuple[str, ...]) -> dict[str, frozense
 
 
 @blueprint.node
-def read_book_record(logger: logging.Logger, spec_dir: str) -> BookQaRecord:
-    """The calls a passed check of this story played, or an empty record when none did."""
-    return _load_record(Path(spec_dir))
-
-
-def _load_record(spec: Path) -> BookQaRecord:
-    record = spec / RECORD_FILE
-    if not record.is_file():
-        return BookQaRecord()
-    return BookQaRecord.model_validate(json.loads(record.read_text(encoding="utf-8")))
-
-
-@blueprint.node
-def write_book_record(
-    logger: logging.Logger,
-    spec_dir: str,
-    services: list[ServiceCalls],
-    findings: list[QaFinding] | None = None,
-    unreached: list[str] | None = None,
-    unobserved: list[ReviewVerdict] | None = None,
-) -> BookQaRecord:
-    """Record the calls a passed check played, the findings it stood on and the claims the book could not state, so a second visit for the story replays them. A green replay means a declared defect still holds, so its finding still stands."""
-    record = BookQaRecord(services=services, findings=findings or [], unreached=unreached or [], unobserved=unobserved or [])
-    target = Path(spec_dir) / RECORD_FILE
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(record.model_dump(exclude_defaults=True), indent=2) + "\n", encoding="utf-8")
-    logger.info("recorded the calls of %d service(s) in %s", len(services), target)
-    return record
-
-
-
-@blueprint.node
-def write_unreached_claims(
-    logger: logging.Logger, spec_dir: str, criteria: list[str] | None = None, repo_dir: str = ""
-) -> UnreachedClaims:
-    """Write `qa-unreached.json` in the spec dir: the claims a clean book record could not state and the criteria no play observed, which are all the scenario seat owes."""
-    root = find_docs_root(repo_dir)
-    spec = root / spec_dir
-    target = spec / UNREACHED_FILE
-    claims = owed_claims(_load_record(spec), criteria or [])
-    spec.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(claims, indent=2) + "\n", encoding="utf-8")
-    logger.info("the scenario seat owes %d claim(s) the books left", len(claims))
-    return UnreachedClaims(claims=claims)
-
-
-@blueprint.node
 def commit_service_book(
     logger: logging.Logger,
     services: list[str],
@@ -961,8 +906,6 @@ def commit_service_book(
 __all__ = [
     "BOOK_OUT",
     "CELLS_OUT",
-    "RECORD_FILE",
-    "UNREACHED_FILE",
     "PLAN_FILE",
     "book_check",
     "book_dir",
@@ -974,14 +917,11 @@ __all__ = [
     "book_scope",
     "commit_service_book",
     "covered_services",
-    "read_book_record",
     "shared_book_paths",
     "stamp_books_verified",
     "play_tool",
     "story_base_of",
     "story_reading",
     "touched_services",
-    "write_book_record",
     "write_qa_plan",
-    "write_unreached_claims",
 ]

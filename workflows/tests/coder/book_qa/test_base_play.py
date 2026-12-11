@@ -31,13 +31,14 @@ class _BasedLane:
     drive_flow: Callable[..., Any]
 
     def drive(self, agent: _Agent) -> Any:
-        return self.drive_flow(_flow(book_base_play=True), self.env(), agent)
+        return self.drive_flow(_flow(), self.env(), agent)
 
 
 @pytest.fixture
 def based(
     lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> _BasedLane:
+    (_spec_dir() / "qa-base.json").unlink()
     return _BasedLane(lane, book, env, drive_flow)
 
 
@@ -73,9 +74,9 @@ def test_a_red_play_the_review_judges_a_regression_goes_back_to_the_developer_un
     result = based.drive(_Agent(based.repo, reviews=({**REVIEWED, "base_verdicts": [broke]},)))
 
     assert result.status == "refix", result
-    assert [f.id for f in result.findings] == ["review-base-1"], result.findings
-    assert result.findings[0].target == "acme/roles.go:12"
-    assert "`api` journey `Onboard staff`" in result.findings[0].issue, result.findings[0].issue
+    [filed] = result.defects
+    assert filed.payload["summary"].startswith("acme/roles.go:12: "), filed
+    assert "`api` journey `Onboard staff`" in filed.payload["summary"], filed
     assert scripted.argv["verified"] == []
     review = (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
     assert "regression" in review and "403" in review, review

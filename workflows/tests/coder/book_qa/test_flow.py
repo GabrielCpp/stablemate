@@ -10,7 +10,6 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
-from unittest.mock import patch
 
 import pytest
 from _epics import epics_root
@@ -19,19 +18,23 @@ from _books import SHARED_FILES, TODO_BOOK, import_shared, write_todo_book
 from _workspace import Workspace, cut_run_worktrees
 from ostler.book.index import cache_path
 from workhorse import otel
-from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
 from workhorse.runner.failure import TurnDeadlineExceeded
 from workhorse.templates import render
 
-from workhorse_workflows.coder.book_qa import flow as book_flow
+from workhorse_workflows.coder.book_qa import book_qa as book_flow
 from workhorse_workflows.coder.book_qa import nodes as book_nodes
-from workhorse_workflows.coder.book_qa.flow import BookQa
-from workhorse_workflows.coder.shared import qa_owner, roles
-from workhorse_workflows.coder.shared.owner import MAX_LAPS
+from workhorse_workflows.coder.book_qa.book_qa import BookQa
+from workhorse_workflows.coder.qa import qa_workflow
+from workhorse_workflows.coder.shared import roles
 from workhorse_workflows.coder.shared.schemas.qa import StackStatus, StackTarget, StackTornDown
+from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay
 from workhorse_workflows.coder.shared.worktree import digest
+from workhorse_workflows.coder.work_item import Item, Work
+from coder.qa.test_flow import _Parked, _Resolve, resolve
+
+__all__ = ["resolve"]
 
 STORY = "STORY-1"
 EPIC = "EPIC-1"
@@ -91,18 +94,6 @@ REVIEWED: dict[str, Any] = {
         {"criterion": 2, "verdict": "tested", "evidence": "tests/test_speed.py::test_fast"},
     ]
 }
-
-
-class _Parked(Exception):
-    """Raised by the patched `wait_for_answer` to stop a run right at its `Await`."""
-
-
-def _parked_at(seen: list[str]) -> Callable[..., None]:
-    def stop(path: Path, **kwargs: Any) -> None:
-        seen.append(path.read_text(encoding="utf-8"))
-        raise _Parked
-
-    return stop
 
 
 def _spec_dir() -> Path:
@@ -261,9 +252,9 @@ class _Stack:
             return StackTornDown(torn_down="yes")
 
         for fn in (stack_target, ensure_stack, hold_copy, release_copy):
-            original = getattr(qa_owner, fn.__name__)
+            original = getattr(qa_workflow, fn.__name__)
             setattr(fn, NODE_ATTR, replace(node_spec(original), fn=fn))
-            for module in (book_flow, qa_owner):
+            for module in (book_flow, qa_workflow):
                 if hasattr(module, fn.__name__):
                     monkeypatch.setattr(module, fn.__name__, fn)
         return self
@@ -353,6 +344,7 @@ def lane(
     write(repo / "services" / "api" / "service.py", "# the api book\n")
     write(repo / "services" / "api" / "records.py", "# base\n")
     write(repo / "services" / "api" / "journeys" / "existing.py", "# base\n")
+    write(_spec_dir() / "qa-base.json", BasePlay().model_dump_json())
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "chore: add the api book")
     return repo
@@ -374,8 +366,13 @@ def stack(monkeypatch: pytest.MonkeyPatch) -> _Stack:
     return _Stack().install(monkeypatch)
 
 
-def _flow(book_base_play: bool = False, **kwargs: Any) -> BookQa:
-    return BookQa(story=STORY, operator_mode="human", book_base_play=book_base_play, **kwargs)
+def _work(item: str = STORY, kind: str = "story", **payload: Any) -> Work:
+    return Work(item=Item(id=item, kind=kind, payload=payload or {"epic": EPIC}))
+
+
+def _flow(work: Work | None = None, **kwargs: Any) -> BookQa:
+    return BookQa(work=work or _work(), operator_mode="human", **kwargs)
+
 
 def _commits(repo: Path, git: Callable[..., subprocess.CompletedProcess[str]]) -> list[str]:
     return git(repo, "log", "--format=%s%n%b%x00").stdout.split("\0")[:-1]
@@ -397,13 +394,13 @@ def test_a_story_with_no_covered_service_passes_with_no_seat_and_no_stack(
 
     result = drive_flow(_flow(), env(), agent)
 
-    assert (result.status, result.findings) == ("passed", [])
+    assert (result.status, result.defects) == ("passed", [])
     assert agent.calls == [], agent.calls
     assert (stack.targets, stack.ensured, stack.released) == (0, 0, 0)
     assert scripted.argv["check"] == [] and scripted.argv["run"] == []
 
 
-def test_a_green_pass_plays_the_named_calls_records_them_and_lands_the_book(
+def test_a_green_pass_plays_the_named_calls_and_lands_the_book(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     book: Callable[..., _Book],
@@ -417,14 +414,12 @@ def test_a_green_pass_plays_the_named_calls_records_them_and_lands_the_book(
 
     result = drive_flow(_flow(), env(), agent)
 
-    assert (result.status, result.findings) == ("passed", [])
+    assert (result.status, result.defects) == ("passed", [])
     assert agent.counts() == {"qa-book": 1}, agent.counts()
     [argv] = scripted.argv["run"]
     assert argv[argv.index("--only") + 1] == "ListX,BuildX", argv
     assert argv[argv.index("--copy") + 1] == stack_lease(argv), argv
     assert argv[argv.index("services.api") - 1] == "run", argv
-    record = json.loads((_spec_dir() / "book-qa.json").read_text(encoding="utf-8"))
-    assert record == {"services": CALLS}, record
     landed = _commits(lane, git)[0]
     assert landed.startswith("test(acme): play ") and "Story: STORY-1" in landed, landed
     assert git(lane, "status", "--porcelain").stdout == ""
@@ -570,12 +565,13 @@ def test_the_book_lane_stamps_nothing_after_a_red_play(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     """A stamp over a book that did not pass would hide the next catch-up from what is wrong."""
     scripted = book(run=(1,))
-    seen: list[str] = []
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), _Agent(lane))
 
     assert scripted.argv["verified"] == []
@@ -664,42 +660,6 @@ def test_a_book_with_no_verified_commit_is_not_stamped(
     assert [_module_of(argv) for argv in scripted.argv["verified"]] == ["services.api"]
 
 
-def test_a_resumed_lane_that_already_stamped_does_not_stamp_again(
-    lane: Path,
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A book current at the app's HEAD owes no second stamp, so the replay lands no second commit for it."""
-    write(_spec_dir() / "book-qa.json", json.dumps({"services": CALLS}))
-    scripted = book(stamped=("services.api",), changed={"services.api": API_CHANGED})
-
-    result = drive_flow(_flow(), env(), _Agent(lane))
-
-    assert result.status == "passed", result
-    assert scripted.argv["verified"] == []
-
-
-def test_the_claims_the_seat_could_not_state_are_recorded_beside_its_calls(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """The scenario lane reads the record to learn which claims the book left to it."""
-    book()
-    unreached = ["no request reaches the report service"]
-    agent = _Agent(lane, {"status": "passed", "calls": CALLS, "unreached": unreached})
-
-    drive_flow(_flow(), env(), agent)
-
-    record = json.loads((_spec_dir() / "book-qa.json").read_text(encoding="utf-8"))
-    assert record == {"services": CALLS, "unreached": unreached}, record
-
-
 def stack_lease(argv: list[str]) -> str:
     return argv[argv.index("--copy") + 1]
 
@@ -719,7 +679,8 @@ def test_a_finding_beside_a_green_run_goes_back_to_the_developer_and_the_book_st
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "refix", result
-    assert [f.id for f in result.findings] == ["list-drops-token"], result.findings
+    [filed] = result.defects
+    assert filed.payload["summary"].endswith(FINDING["issue"]), filed
     assert "Story: STORY-1" in _commits(lane, git)[0]
     assert stack.released == 1
 
@@ -779,56 +740,49 @@ def test_a_red_check_goes_back_to_the_seat_before_any_play(
     assert len(scripted.argv["run"]) == 1
 
 
-def test_a_run_that_stays_red_parks_at_the_operator_after_the_lap_budget(
+def test_a_run_that_stays_red_asks_resolve_on_the_fourth_write(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     """A workflow never gives up: a spent repair budget is an `Await`, not a failure."""
     book(run=(1,))
     agent = _Agent(lane)
-    seen: list[str] = []
+    resolve.park = True
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
-    assert agent.counts() == {"qa-book": MAX_LAPS + 1}, agent.counts()
-    assert len(seen) == 1 and "repair turn(s)" in seen[0] and "run said exit 1" in seen[0], seen
+    assert agent.counts() == {"qa-book": 3}, agent.counts()
+    (asked,) = resolve.asked
+    assert "write was entered 3 times" in asked.note, asked
 
 
-def _answers(seen: list[str]) -> Callable[..., None]:
-    def answered(path: Path, **kwargs: Any) -> None:
-        seen.append(path.read_text(encoding="utf-8"))
-        path.write_text("STATUS: ANSWERED\n\nKeep the covered services as they are.\n", encoding="utf-8")
-
-    return answered
-
-
-def test_a_book_turn_cut_at_its_deadline_parks_and_resumes_on_the_same_session(
+def test_a_book_turn_cut_at_its_deadline_asks_resolve_and_resumes_on_the_same_session(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     book()
     agent = _Agent(lane, cut=True)
-    seen: list[str] = []
 
-    with patch.object(pyflow_park, "wait_for_answer", _answers(seen)):
-        result = drive_flow(BookQa(story=STORY, operator_mode="auto"), env(), agent)
+    result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
     assert agent.counts() == {"qa-book": 2}, agent.counts()
-    (gate,) = seen
-    assert "The book turn ran out of its 3 h" in gate, gate
-    assert "Its session is kept" in gate, gate
+    (asked,) = resolve.asked
+    assert "ran out of its 3 h" in asked.note, asked
+    assert "Its session is kept" in asked.note, asked
     first, second = agent.kwargs
     assert first["session_chain"] == second["session_chain"] != ""
     assert second["resume_session"] is True
-    assert "Keep the covered services" in str(agent.args[1]["operator_context"]), agent.args[1]
+    assert resolve.answer in str(agent.args[1]["operator_context"]), agent.args[1]
     assert agent.nodes[0].deadline == agent.nodes[0].timeout == 10800.0
 
 
@@ -853,18 +807,20 @@ def test_a_run_that_could_not_judge_asks_the_operator_and_spends_no_second_turn(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     """Exit 3 says nothing about the story, so it is never a finding and never a lap."""
     scripted = book(run=(3,))
     agent = _Agent(lane)
-    seen: list[str] = []
+    resolve.park = True
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     assert agent.counts() == {"qa-book": 1}, agent.counts()
     assert len(scripted.argv["run"]) == 1
-    assert len(seen) == 1 and "the QA environment" in seen[0] and "run said exit 3" in seen[0], seen
+    (asked,) = resolve.asked
+    assert "ostler book run" in asked.note and "run said exit 3" in asked.note, asked
 
 
 def test_a_stack_that_did_not_come_up_asks_the_operator_before_the_seat_starts(
@@ -873,18 +829,20 @@ def test_a_stack_that_did_not_come_up_asks_the_operator_before_the_seat_starts(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     """The seat cannot repair a stack, so it must not be paid for a turn on one."""
     stack.ready = "no"
     book()
     agent = _Agent(lane)
-    seen: list[str] = []
+    resolve.park = True
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     assert agent.calls == [], agent.calls
-    assert "the QA environment" in seen[0] and "`serve`" in seen[0], seen
+    (asked,) = resolve.asked
+    assert "The stack did not come up" in asked.note and "`serve`" in asked.note, asked
 
 
 def test_the_lane_passes_the_storys_services_to_the_stack_target(
@@ -902,134 +860,6 @@ def test_the_lane_passes_the_storys_services_to_the_stack_target(
     assert stack.services == ["api"], stack.services
 
 
-def test_a_second_visit_replays_the_recorded_calls_with_no_seat(
-    lane: Path,
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """After a developer fix the same calls are the exam, and a model turn buys nothing while they pass."""
-    write(_spec_dir() / "book-qa.json", json.dumps({"services": CALLS}))
-    scripted = book()
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.calls == [], agent.calls
-    [argv] = scripted.argv["run"]
-    assert argv[argv.index("--only") + 1] == "ListX,BuildX", argv
-
-
-def test_a_replay_keeps_the_recorded_unreached_claims(
-    lane: Path,
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A replay with no seat turn must not lose the claims the book never stated."""
-    unreached = ["no request reaches the report service"]
-    write(_spec_dir() / "book-qa.json", json.dumps({"services": CALLS, "unreached": unreached}))
-    book()
-    agent = _Agent(lane)
-
-    drive_flow(_flow(), env(), agent)
-
-    record = json.loads((_spec_dir() / "book-qa.json").read_text(encoding="utf-8"))
-    assert record == {"services": CALLS, "unreached": unreached}, record
-    assert agent.calls == [], agent.calls
-
-
-def test_a_recorded_finding_goes_to_the_seat_to_be_judged_again(
-    lane: Path,
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A replay cannot tell a fixed defect from a standing one, so the seat judges each earlier finding again."""
-    write(_spec_dir() / "book-qa.json", json.dumps({"services": CALLS, "findings": [FINDING]}))
-    book()
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.counts() == {"qa-book": 1}, agent.counts()
-    report = agent.args[0]["report"]
-    assert report.startswith("Check: the findings of the earlier pass"), report
-    assert FINDING["id"] in report and FINDING["issue"] in report, report
-    assert agent.review_args, "the end review did not run"
-    record = json.loads((_spec_dir() / "book-qa.json").read_text(encoding="utf-8"))
-    assert "findings" not in record, record
-
-
-def test_a_recorded_finding_the_seat_reports_again_goes_back_to_the_developer(
-    lane: Path,
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A finding the app still fails stays on the record and goes back to the developer."""
-    write(_spec_dir() / "book-qa.json", json.dumps({"services": CALLS, "findings": [FINDING]}))
-    book()
-    agent = _Agent(lane, {"status": "findings", "findings": [FINDING], "calls": CALLS})
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "refix", result
-    assert [f.id for f in result.findings] == ["list-drops-token"], result.findings
-    assert agent.counts() == {"qa-book": 1}, agent.counts()
-    record = json.loads((_spec_dir() / "book-qa.json").read_text(encoding="utf-8"))
-    assert [f["id"] for f in record["findings"]] == ["list-drops-token"], record
-
-
-def test_a_record_with_no_finding_is_still_replayed_with_no_seat(
-    lane: Path,
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A recorded pass with no finding keeps its replay."""
-    write(_spec_dir() / "book-qa.json", json.dumps({"services": CALLS}))
-    book()
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.calls == [], agent.calls
-
-
-def test_a_red_replay_goes_to_the_seat_with_the_output_as_its_report(
-    lane: Path,
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A fix that moved the app's answer leaves the book stale, and the seat is the one who restates it."""
-    write(_spec_dir() / "book-qa.json", json.dumps({"services": CALLS}))
-    book(run=(1, 0))
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.counts() == {"qa-book": 1}, agent.counts()
-    assert "run said exit 1" in agent.args[0]["report"], agent.args[0]["report"]
-
-
 def test_a_product_edit_outside_the_book_is_refused_and_sent_back_unlanded(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
@@ -1037,17 +867,18 @@ def test_a_product_edit_outside_the_book_is_refused_and_sent_back_unlanded(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     """The seat edits the book only, so a changed product path must not ride into the story's commit."""
     book()
     agent = _Agent(lane, stray="README.md")
+    resolve.park = True
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at([])), pytest.raises(_Parked):
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     assert "`README.md`" in agent.args[1]["report"], agent.args[1]["report"]
     assert not any("play " in c for c in _commits(lane, git)), _commits(lane, git)
-    assert not (_spec_dir() / "book-qa.json").exists()
 
 
 WORKSPACE_BOOK = "services/api/api"
@@ -1132,11 +963,13 @@ def test_in_a_workspace_a_code_edit_by_the_book_seat_is_refused(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     book()
     agent = _Agent(workspace_lane.artifacts, folder=WORKSPACE_BOOK, stray=str(workspace_lane.api / "app.py"))
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at([])), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     assert "`app.py`" in agent.args[1]["report"], agent.args[1]["report"]
@@ -1259,11 +1092,13 @@ def test_a_refused_book_commit_is_logged_with_each_path_and_sent_to_the_seat(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     caplog: pytest.LogCaptureFixture,
+    resolve: _Resolve,
 ) -> None:
     book()
     agent = _Agent(lane, stray="README.md")
 
-    with caplog.at_level(logging.WARNING), patch.object(pyflow_park, "wait_for_answer", _parked_at([])), pytest.raises(_Parked):
+    resolve.park = True
+    with caplog.at_level(logging.WARNING), pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     logged = [record.getMessage() for record in caplog.records if "the book commit was refused" in record.getMessage()]
@@ -1359,17 +1194,15 @@ def test_a_pass_that_changed_a_shared_part_plays_the_selection_and_owes_the_rest
 
 def test_a_shared_edit_beside_a_new_journey_still_owes_the_shared_path(
     lane: Path,
-    write: Callable[[Path, str], Path],
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
     """One shared path is owed, whatever else the pass added."""
-    write(lane / "services" / "api" / "fixtures.py", "# new\n")
     scripted = book()
 
-    drive_flow(_flow(), env(), _Agent(lane, touch="journeys/new.py"))
+    drive_flow(_flow(), env(), _Agent(lane, touch="journeys/new.py", stray="services/api/fixtures.py"))
 
     assert not _played_whole(scripted.argv["run"][0]), scripted.argv["run"]
     assert "- owed to the scheduled whole play: services/api/fixtures.py" in _plan_md()
@@ -1387,23 +1220,6 @@ def test_the_limit_defaults_to_fifteen_minutes(
     drive_flow(_flow(), env(), _Agent(lane))
 
     assert scripted.timeouts == [15 * 60]
-
-
-def test_the_recorded_replay_stays_targeted_when_nothing_changed(
-    lane: Path,
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A replay has no seat turn and no change, so the whole book buys nothing."""
-    write(_spec_dir() / "book-qa.json", json.dumps({"services": CALLS}))
-    scripted = book()
-
-    drive_flow(_flow(), env(), _Agent(lane))
-
-    assert not _played_whole(scripted.argv["run"][0]), scripted.argv["run"]
 
 
 def test_a_play_of_the_named_calls_registers_nothing(
@@ -1583,8 +1399,6 @@ def test_the_plan_selects_the_calls_and_the_seats_own_are_not_played(
     assert result.status == "passed", result
     [argv] = scripted.argv["run"]
     assert argv[argv.index("--only") + 1] == "Picked", argv
-    record = json.loads((_spec_dir() / "book-qa.json").read_text(encoding="utf-8"))
-    assert record == {"services": [{"service": "api", "calls": ["Picked"]}]}, record
 
 
 def test_a_selection_runs_against_the_story_base_into_the_spec_dir(
@@ -1677,11 +1491,13 @@ def test_a_whole_plan_with_nothing_narrowed_plays_nothing_and_is_owed(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     scripted = book(plans={"services.api": affected_report("whole", reason="a fallback made the plan whole")})
     agent = _Agent(lane)
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at([])), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     assert scripted.argv["run"] == []
@@ -1695,11 +1511,13 @@ def test_a_story_that_plays_nothing_and_owes_something_goes_back_to_the_seat_wit
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     book(plans={"services.api": affected_report("whole", reason="a fallback made the plan whole")})
     agent = _Agent(lane)
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at([])), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     report = agent.args[1]["report"]
@@ -1720,8 +1538,7 @@ def test_an_outside_system_book_whose_shared_paths_changed_owes_them_without_hol
 
     agent = _Agent(lane, touch="model/records.py")
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at([])):
-        result = drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
     assert scripted.argv["run"] == []
@@ -1746,7 +1563,7 @@ def test_what_a_play_will_cover_is_logged_as_activity_before_the_play(
     )
 
     with caplog.at_level(logging.INFO):
-        drive_flow(_flow(book_play_minutes=9), env(), _Agent(lane))
+        drive_flow(_flow(play_minutes=9), env(), _Agent(lane))
 
     assert scripted.argv["run"]
     assert seen[0] == "playing 2 call(s) and 1 journey(s) of api, limit 9 min", seen
@@ -1758,12 +1575,14 @@ def test_a_changed_function_no_element_names_goes_back_to_the_seat_and_nothing_i
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     uncovered = [{"path": "src/api.py", "function": "build"}, {"path": "src/db.py", "function": ""}]
     scripted = book(plans={"services.api": affected_report(uncovered=uncovered)})
     agent = _Agent(lane)
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at([])), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     assert scripted.argv["run"] == []
@@ -1797,12 +1616,14 @@ def test_a_story_whose_changes_select_no_play_goes_back_to_the_seat(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     diff = {"app_files": 2, "book_files": 0, "not_computed": {"count": 1, "paths": ["docs/a.md"]}}
     scripted = book(plans={"services.api": affected_report("empty", diff=diff, reason="no element names them")})
     agent = _Agent(lane)
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at([])), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     assert scripted.argv["run"] == []
@@ -1836,22 +1657,23 @@ def test_a_play_that_does_not_end_in_time_goes_to_the_operator_as_an_environment
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     scripted = book(hang=True)
     agent = _Agent(lane)
-    seen: list[str] = []
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
-        drive_flow(_flow(book_play_minutes=7), env(), agent)
+    resolve.park = True
+    with pytest.raises(_Parked):
+        drive_flow(_flow(play_minutes=7), env(), agent)
 
     assert scripted.timeouts == [7 * 60]
     assert agent.counts() == {"qa-book": 1}, agent.counts()
-    assert "the QA environment" in seen[0], seen
+    (asked,) = resolve.asked
     assert (
         "the play of api did not end within 7 minutes: the story's plays are limited to 7 minutes (book_play_minutes)"
-        in seen[0]
-    ), seen
-    assert "half a report" in seen[0], seen
+        in asked.note
+    ), asked
+    assert "half a report" in asked.note, asked
 
 
 def test_the_plan_is_written_from_code_with_the_calls_and_the_exit_of_each_play(
@@ -2000,7 +1822,7 @@ def test_each_direct_play_has_the_whole_limit(
 ) -> None:
     scripted = book(plans={"services.api": _direct()}, on_run=lambda: clock.__setitem__(0, clock[0] + 300))
 
-    drive_flow(_flow(book_play_minutes=7), env(), _Agent(lane))
+    drive_flow(_flow(play_minutes=7), env(), _Agent(lane))
 
     assert scripted.timeouts == [420, 420]
 
@@ -2040,14 +1862,16 @@ def test_a_direct_journeys_play_cut_at_the_limit_goes_to_the_operator(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     book(plans={"services.api": _direct()}, hangs=(1,))
-    seen: list[str] = []
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), _Agent(lane))
 
-    assert "the QA environment" in seen[0], seen
+    (asked,) = resolve.asked
+    assert "ostler book run" in asked.note, asked
 
 
 def test_a_direct_calls_play_with_no_journeys_before_it_goes_to_the_operator_at_the_limit(
@@ -2056,14 +1880,16 @@ def test_a_direct_calls_play_with_no_journeys_before_it_goes_to_the_operator_at_
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     book(plans={"services.api": _direct(direct_journeys=[])}, hang=True)
-    seen: list[str] = []
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), _Agent(lane))
 
-    assert "the QA environment" in seen[0], seen
+    (asked,) = resolve.asked
+    assert "ostler book run" in asked.note, asked
 
 
 def test_the_reached_selection_is_listed_as_owed_and_never_played(
@@ -2109,11 +1935,13 @@ def test_a_direct_plan_that_names_nothing_directly_goes_back_to_the_seat_with_wh
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     scripted = book(plans={"services.api": _direct(direct_journeys=[], direct_only=[], reached={"calls": 3, "journeys": 2, "causes": []})})
     agent = _Agent(lane)
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at([])), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
     assert scripted.argv["run"] == []
@@ -2147,30 +1975,15 @@ def test_the_end_review_does_not_run_when_a_play_is_red(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     book(run=(1,))
     agent = _Agent(lane)
-    seen: list[str] = []
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
+    resolve.park = True
+    with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
-    assert agent.review_args == []
-
-
-def test_the_end_review_does_not_run_when_the_seat_reports_a_finding(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    book()
-    agent = _Agent(lane, {"status": "findings", "findings": [FINDING], "calls": CALLS})
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "refix", result
     assert agent.review_args == []
 
 
@@ -2195,34 +2008,27 @@ def test_an_unmet_criterion_finishes_refix_with_a_finding_and_no_stamp(
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "refix", result
-    assert [f.id for f in result.findings] == ["review-criterion-1"], result.findings
-    assert result.findings[0].target == "acme/cli.py:10"
+    [filed] = result.defects
+    assert filed.payload["summary"].startswith("acme/cli.py:10: "), filed
     assert scripted.argv["verified"] == []
     assert _commits(lane, git)[0].startswith("test(acme): play "), _commits(lane, git)[0]
-    record = json.loads((_spec_dir() / "book-qa.json").read_text(encoding="utf-8"))
-    assert record == {"services": CALLS}, record
 
 
-def test_an_unobserved_criterion_passes_and_is_recorded(
+def test_an_unobserved_criterion_passes_and_is_written_to_the_review(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     book()
     seen = {"criterion": 2, "verdict": "unobserved", "evidence": "nothing shows it"}
     agent = _Agent(lane, reviews=({"verdicts": [REVIEWED["verdicts"][0], seen]},))
 
-    with caplog.at_level(logging.WARNING):
-        result = drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
-    record = json.loads((_spec_dir() / "book-qa.json").read_text(encoding="utf-8"))
-    assert record["unobserved"] == [seen], record
     assert "unobserved" in (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
-    assert "observed 1 of 2 criteria nowhere" in caplog.text
 
 
 def test_a_cut_end_review_asks_the_operator_and_runs_again_on_its_session(
@@ -2231,29 +2037,69 @@ def test_a_cut_end_review_asks_the_operator_and_runs_again_on_its_session(
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
+    resolve: _Resolve,
 ) -> None:
     book()
     agent = _Agent(lane, review_cut=True)
-    seen: list[str] = []
 
-    with patch.object(pyflow_park, "wait_for_answer", _answers(seen)):
-        result = drive_flow(BookQa(story=STORY, operator_mode="auto"), env(), agent)
+    result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
     assert agent.counts() == {"qa-book": 1}, agent.counts()
     assert len(agent.review_args) == 2
-    (gate,) = seen
-    assert "The end review ran out of its 3 h" in gate, gate
+    (asked,) = resolve.asked
+    assert "ran out of its 3 h" in asked.note, asked
     first, second = agent.review_kwargs
     assert first["session_chain"] == second["session_chain"] != ""
     assert first["session_chain"] != agent.kwargs[0]["session_chain"]
     assert second["resume_session"] is True
-    assert "Keep the covered services" in str(agent.review_args[1]["operator_context"]), agent.review_args[1]
+    assert resolve.answer in str(agent.review_args[1]["operator_context"]), agent.review_args[1]
     assert agent.review_nodes[0].deadline == 10800.0
     assert agent.review_nodes[1].deadline == agent.review_nodes[1].timeout == 10800.0
 
 
-def test_a_review_that_leaves_a_criterion_out_laps_once_then_asks(
+def test_a_judge_that_leaves_a_criterion_out_runs_once_more_then_asks_resolve(
+    lane: Path,
+    book: Callable[..., _Book],
+    stack: _Stack,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    resolve: _Resolve,
+) -> None:
+    book()
+    agent = _Agent(lane, reviews=({"verdicts": [REVIEWED["verdicts"][0]]},))
+    resolve.park = True
+
+    with pytest.raises(_Parked):
+        drive_flow(_flow(), env(), agent)
+
+    assert len(agent.review_args) == 2
+    assert "no verdict for criterion 2" in agent.review_args[1]["report"]
+    (asked,) = resolve.asked
+    assert "judge was entered 2 times" in asked.note, asked
+
+
+def test_a_refix_commits_the_books_before_it_returns(
+    lane: Path,
+    git: Callable[..., subprocess.CompletedProcess[str]],
+    book: Callable[..., _Book],
+    stack: _Stack,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    book()
+    unmet = {"criterion": 1, "verdict": "unmet", "evidence": "no such option", "target": "acme/cli.py:10", "repair": "add it"}
+    agent = _Agent(lane, reviews=({"verdicts": [unmet, REVIEWED["verdicts"][1]]},))
+
+    result = drive_flow(_flow(), env(), agent)
+
+    assert result.status == "refix", result
+    assert "Story: STORY-1" in _commits(lane, git)[0]
+    assert git(lane, "status", "--porcelain").stdout == ""
+    assert stack.released == 1, stack.released
+
+
+def test_a_follow_up_is_judged_on_the_repair_it_names(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -2261,15 +2107,14 @@ def test_a_review_that_leaves_a_criterion_out_laps_once_then_asks(
     drive_flow: Callable[..., Any],
 ) -> None:
     book()
+    follow_up = _work("FOLLOW-1", "follow_up", story=STORY, epic=EPIC, title="the list keeps the token")
     agent = _Agent(lane, reviews=({"verdicts": [REVIEWED["verdicts"][0]]},))
-    seen: list[str] = []
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
-        drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(follow_up), env(), agent)
 
-    assert len(agent.review_args) == 2
-    assert "no verdict for criterion 2" in agent.review_args[1]["report"]
-    assert "the end review" in seen[0] and "after one more turn" in seen[0], seen
+    assert result.status == "passed", result
+    assert agent.args[0]["criteria"] == ["the list keeps the token"], agent.args[0]
+    assert agent.review_args[0]["criteria"] == ["the list keeps the token"], agent.review_args[0]
 
 
 def test_a_review_that_answers_on_its_second_turn_passes(

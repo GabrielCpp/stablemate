@@ -15,14 +15,11 @@ from workhorse.records import parse_checkpoint
 
 from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.coder.shared import work
-from workhorse_workflows.coder.shared.schemas.qa import (
-    QaFlowStatus,
-)
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse.worklist import WorkItem
 from workhorse_workflows.coder.work_item import DEFECT, Outcome, defect, story_of
 from workhorse_workflows.coder.story_line import Coder
-from coder.story_line.stubs import BLOCK_REASON, EPIC, _Agent, _StubFlow, _Sub, _booked_epic, _subjects
+from coder.story_line.stubs import BLOCK_REASON, EPIC, OutcomeStatus, _Agent, _StubFlow, _Sub, _booked_epic, _subjects
 
 
 def test_a_refix_files_each_defect_against_the_item_and_sends_the_story_back_to_its_dev_owner(
@@ -73,6 +70,24 @@ def test_a_book_refix_reaches_the_dev_owner_and_the_books_judge_again(
     assert "ScenarioQa" not in sub.calls, sub.calls
     filed = work.worklist(run_env.writer.run_dir).items(DEFECT)
     assert [d.payload["summary"] for d in filed] == ["acme/services/api: the claim fails"], filed
+
+
+def test_book_qa_is_handed_the_work_and_the_play_budget(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    write: Callable[[Path, str], Path],
+    git: Callable[..., subprocess.CompletedProcess],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = _booked_epic(epic, write, git)
+    sub = _Sub(repo).install(monkeypatch)
+
+    drive_flow(Coder(book_play_minutes=9), env(), _Agent())
+
+    [handed] = sub.book_seen
+    assert handed.work.item.kind == "story", handed
+    assert handed.play_minutes == 9, handed
 
 
 def test_a_finding_still_open_at_commit_is_owned_by_a_follow_up_filed_for_its_cause(
@@ -240,7 +255,7 @@ def test_dev_churn_asks_resolve_and_reenters_dev_with_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo = epic()
-    laps: list[QaFlowStatus] = ["refix", "refix", "refix", "refix", "refix", "passed"]
+    laps: list[OutcomeStatus] = ["refix", "refix", "refix", "refix", "refix", "passed"]
     sub = _Sub(repo, qa_statuses=laps, resolve_text="keep the url relative").install(monkeypatch)
 
     result = drive_flow(Coder(), env(), _Agent())

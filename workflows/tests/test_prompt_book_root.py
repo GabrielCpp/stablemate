@@ -9,7 +9,7 @@ import pytest
 from loaded_code import names, strings
 
 import workhorse_workflows
-from workhorse_workflows.coder.book_qa.flow import BookQa
+from workhorse_workflows.coder.book_qa.book_qa import BookQa
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.shared.resolution import resolver_args
@@ -42,8 +42,8 @@ def test_no_prompt_names_a_service_book_under_a_fixed_services_folder() -> None:
 
 @pytest.mark.parametrize(
     "owner",
-    [BookQa._owner_args, spec_brief, book_args],  # pyright: ignore[reportPrivateUsage]
-    ids=["book_qa", "spec", "book_args"],
+    [spec_brief, book_args],
+    ids=["spec", "book_args"],
 )
 def test_every_flow_that_renders_book_root_passes_it(owner: Any) -> None:
     assert "book_root" in strings(owner)
@@ -52,8 +52,8 @@ def test_every_flow_that_renders_book_root_passes_it(owner: Any) -> None:
 
 @pytest.mark.parametrize(
     "owner",
-    [BookQa._owner_args, spec_brief, book_args, resolver_args],  # pyright: ignore[reportPrivateUsage]
-    ids=["book_qa", "spec", "book_args", "resolution"],
+    [spec_brief, book_args, resolver_args],
+    ids=["spec", "book_args", "resolution"],
 )
 def test_every_flow_that_renders_service_books_passes_it(owner: Any) -> None:
     assert {"service_package", "service_books"} <= strings(owner)
@@ -62,8 +62,8 @@ def test_every_flow_that_renders_service_books_passes_it(owner: Any) -> None:
 
 @pytest.mark.parametrize(
     "owner",
-    [Dev._story_args, ScenarioQa._owner_args],  # pyright: ignore[reportPrivateUsage]
-    ids=["dev", "qa"],
+    [Dev._story_args, ScenarioQa._owner_args, BookQa._owner_args],  # pyright: ignore[reportPrivateUsage]
+    ids=["dev", "qa", "book_qa"],
 )
 def test_the_flows_that_read_the_books_take_their_paths_from_book_args(owner: Any) -> None:
     assert "book_args" in names(owner)

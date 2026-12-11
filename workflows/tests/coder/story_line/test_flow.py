@@ -70,25 +70,6 @@ def test_a_coder_run_never_brings_down_the_shared_copy(
     assert released == [qa_runner.copy_lease(run_env.writer.run_id)], released
 
 
-def test_the_books_lane_plays_on_the_run_copy(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = _booked_epic(epic, write, git)
-    sub = _Sub(repo).install(monkeypatch)
-    run_env = env()
-
-    drive_flow(Coder(), run_env, _Agent())
-
-    lease = qa_runner.copy_lease(run_env.writer.run_id)
-    assert len(sub.book_seen) == 1, sub.book_seen
-    assert {lane.lease for lane in sub.book_seen} == {lease}, [lane.lease for lane in sub.book_seen]
-
-
 def test_a_story_a_book_judges_never_enters_scenario_qa(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],

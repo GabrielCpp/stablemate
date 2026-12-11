@@ -9,7 +9,6 @@ from workhorse.pyflow import dry_run
 from workhorse_workflows.coder.shared.schemas._base import CoderResult, Finding
 from workhorse_workflows.kit.qa.schemas import QaPlanRun, QaResult, QaStatus, StackStatus
 
-QaFlowStatus = Literal["passed", "replan", "refix"]
 
 
 @dry_run(status="passed")
@@ -162,21 +161,10 @@ class QaOwnerResult(CoderResult):
     )
 
 
-class QaFlowResult(CoderResult):
-    """What the QA flow hands back to the run."""
-
-    status: QaFlowStatus = "passed"
-    qa: QaResult = QaResult()
-    operator_notes: str = ""
-    findings: list[QaFinding] = []
-
-
 __all__ = [
     "FailedScenarios",
     "QaCleared",
     "QaFinding",
-    "QaFlowResult",
-    "QaFlowStatus",
     "QaOwnerResult",
     "QaPlanRun",
     "QaPlanValidation",

@@ -23,7 +23,7 @@ from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.shared.stack import release_copy
 from workhorse_workflows.kit.qa.runner import copy_lease
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.work_item import Item, Outcome, Work, defect
+from workhorse_workflows.coder.work_item import Item, Outcome, Work
 from workhorse_workflows.coder.story_line.defects import file_report, open_defects, tiered_judge
 from workhorse_workflows.coder.shared.branches import held_question, hold_workspace, open_story, run_branch
 from workhorse_workflows.coder.shared.launch import check_launch
@@ -37,7 +37,6 @@ from workhorse_workflows.coder.story_line.ship import open_run_prs
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
 from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_leftovers, stamp_story_passed
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
-from workhorse_workflows.coder.shared.schemas.qa import QaFlowResult
 from workhorse_workflows.coder.shared.schemas.settle import SettleReport
 from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, StoryCheckout
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths, WorkspaceDirs
@@ -259,26 +258,8 @@ class Coder(Workflow):
             covered_services, list(story.story_services), story_slug=story.story_slug, story_id=story.story_id
         ).services
         if covered:
-            return self._outcome(
-                self.handoff(
-                    BookQa,
-                    story=story.story_id,
-                    epic=self._story_epic(work.item),
-                    operator_mode=self.operator_mode,
-                    turn_minutes=self.turn_minutes,
-                    target_env=self.target_env,
-                    lease=self._copy(),
-                    book_play_minutes=self.book_play_minutes,
-                    preexisting=self._preexisting(),
-                ),
-                work,
-            )
+            return self.handoff(BookQa, work=work, play_minutes=self.book_play_minutes)
         return self.handoff(ScenarioQa, work=work)
-
-    def _outcome(self, result: QaFlowResult, work: Work) -> Outcome:
-        """The old Book QA verdict as the outcome a subflow returns."""
-        found = [defect(work, f.target, f.issue, f.repair) for f in result.findings]
-        return Outcome(status=result.status, defects=found, notes=result.operator_notes)
 
     def qa(self, work: Work) -> Continue:
         """Prove the item: pass it to close, or send what the proof found back to the dev owner."""

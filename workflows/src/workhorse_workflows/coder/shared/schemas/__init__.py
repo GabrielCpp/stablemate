@@ -37,7 +37,6 @@ from workhorse_workflows.coder.shared.schemas.pr import (
 )
 from workhorse_workflows.coder.shared.schemas.qa import (
     QaCleared,
-    QaFlowResult,
     QaPlanRun,
     QaPlanValidation,
     QaResult,
@@ -123,7 +122,6 @@ __all__ = [
     "PushOutcome",
     "QaCleared",
     "ReplanResult",
-    "QaFlowResult",
     "QaPlanRun",
     "QaPlanValidation",
     "QaResult",

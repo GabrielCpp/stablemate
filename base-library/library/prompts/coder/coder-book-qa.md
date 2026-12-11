@@ -5,8 +5,7 @@ argument-hint: "<story-id>"
 
 # Book QA for story $ARGUMENTS
 
-This command does by hand what the coder `book_qa` subflow does
-(`workhorse-coder run book_qa`). The story's code is built and reviewed on its branch. This session proves each
+This command does by hand what the coder `book_qa` subflow does. The story's code is built and reviewed on its branch. This session proves each
 acceptance criterion by playing the book against the running app. A criterion is proven
 when a play observed it. A green unit test alone leaves it unproven.
 

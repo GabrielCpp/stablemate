@@ -22,7 +22,9 @@ turn.
 - Docs root: `{{ workhorse_var('docs_root') }}`
 - Book root: `{{ workhorse_var('book_root') }}`
 - Target environment: `{{ workhorse_var('target_env') }}`
-- Story base commit: `{{ workhorse_var('story_base') }}`
+- The criteria below are the claims your books must state, each as `ac:<n>`. A follow-up has one, the repair it names:
+{% for c in criteria %}  - `ac:{{ loop.index }}`: {{ c }}
+{% endfor %}- Story base commit: `{{ workhorse_var('story_base') }}`
 - Covered services, each with an executable book at `{{ workhorse_var('service_books') }}/<name>/`:
 {% for name in services %}  - `{{ name }}`
 {% endfor %}

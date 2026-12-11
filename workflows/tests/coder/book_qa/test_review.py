@@ -1,14 +1,12 @@
 """The end review's criteria, verdict helpers, review file and record."""
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 
 from workhorse_workflows.coder.book_qa import base as book_base
-from workhorse_workflows.coder.book_qa import nodes as book_nodes
 from workhorse_workflows.coder.book_qa.review import missing_criteria, missing_reds, regression_findings, unmet_findings
-from workhorse_workflows.coder.shared.schemas.book_qa import BaseRed, BaseVerdict, ReviewVerdict, ServiceCalls
+from workhorse_workflows.coder.shared.schemas.book_qa import BaseRed, BaseVerdict, ReviewVerdict
 from workhorse_workflows.coder.shared.walk import criteria_count, criteria_texts, story_criteria
 
 STORY = """# Story
@@ -79,17 +77,6 @@ def test_the_review_file_is_a_table_of_criterion_verdict_and_evidence(tmp_path: 
     assert lines[:4] == ["# QA review", "", "| criterion | verdict | evidence |", "| --- | --- | --- |"]
     assert lines[4] == "| 1. one | played | a \\| b second line |"
     assert lines[5] == "| 2. two | none |  |"
-
-
-def test_the_record_keeps_only_the_unobserved_verdicts(tmp_path: Path) -> None:
-    seen = _verdict(2, "unobserved", evidence="nothing")
-    book_nodes.write_book_record(
-        logging.getLogger("test"), str(tmp_path), [ServiceCalls(service="api")], None, None, [seen]
-    )
-    record = json.loads((tmp_path / "book-qa.json").read_text(encoding="utf-8"))
-    assert record["unobserved"] == [{"criterion": 2, "verdict": "unobserved", "evidence": "nothing"}]
-    book_nodes.write_book_record(logging.getLogger("test"), str(tmp_path), [ServiceCalls(service="api")])
-    assert "unobserved" not in json.loads((tmp_path / "book-qa.json").read_text(encoding="utf-8"))
 
 
 def test_a_regression_becomes_a_finding_named_after_its_red_play_and_other_kinds_do_not() -> None:
