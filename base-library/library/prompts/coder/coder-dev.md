@@ -1,13 +1,18 @@
 ---
-description: "Take one specified story to reviewed code in this session: the plan, the build, the review, the triage and the repair laps. The coder dev subflow by hand. coder-book-qa picks the branch up from here."
+description: "Take one specified story to reviewed code in this session: the plan, the build, a review, the repair of its defects and the gate laps. The coder dev and review subflows by hand. coder-book-qa picks the branch up from here."
 argument-hint: "<story-id>"
 ---
 
 # Build story $ARGUMENTS
 
-This command does by hand what the coder `dev` subflow does in its plan, build and review
-turns (`workhorse-coder run dev`). Story `$ARGUMENTS` is specified: its model and its book
-delta are committed on its branch, as coder-docs leaves them. You own it from there to a
+This command does by hand what the coder `dev` and `review` subflows do for one story.
+Dev builds the story and repairs the defects handed to it (`workhorse-coder run dev
+--work '{"item": {"id": "$ARGUMENTS", "kind": "story"}}'`). Review reads the change and
+returns confirmed defects (`workhorse-coder run review --work '{"item": {"id": "$ARGUMENTS",
+"kind": "story"}}'`). The owner sends each open defect back to Dev.
+
+Story `$ARGUMENTS` is specified: its model and its book delta are committed on its branch,
+as coder-docs leaves them. You own it from there to a
 reviewed branch. Each step ends on a check. A step whose check fails is repaired in place
 before the next one starts.
 
@@ -76,27 +81,34 @@ and an Observed line.
 
 ## 4. Review
 
-Run `workhorse-coder run review --params '{"base":"<base branch>","story":"$ARGUMENTS"}'`
-and read the report it prints. Do not hand the review your view of the change.
+Run `workhorse-coder run review --work '{"item": {"id": "$ARGUMENTS", "kind": "story"}}'`
+and read the report it prints. It reads the commits no earlier reading covered and lists
+each defect a second reading confirmed. Do not hand the review your view of the change or
+the plan. An `unread` report means nothing was read, so ask why and read again.
 
-**Done when** you have read the report.
+**Done when** you have read a `clean` or `findings` report.
 
-## 5. Triage and fix
+## 5. Repair
 
-Triage each finding yourself as a real defect, not a defect, behaviour the story asks for,
-or an improvement. Before you decline a finding, read the code it targets and say what you
-read. Fix a real defect at its cause and re-walk the criteria it touches. File an
-improvement with `ostler backlog add`, naming its repo, area, pattern and symbols. Write
-the triage with its reasons to `<spec>/review-answers.md`.
+Each confirmed defect goes back to the build side. Triage each one yourself as a real
+defect, not a defect, behaviour the story asks for, or an improvement the working slice
+does not need. Before you decline a defect, read the code it targets and say what you
+read. Fix a real defect at its cause and re-walk the criteria it touches. A defect whose
+cause the story does not own is a follow-up. Name it in your report and leave it unfixed.
+Write one answer for every defect, with its reasons, to `<spec>/review-answers.md`.
 
-**Done when** every finding has a triage line and every real defect is fixed and committed.
+Then run the review again. It marks each defect you answered as closed or still open.
+Repair the open ones and review again until none is open.
 
-## 6. Repair laps
+**Done when** every defect has an answer, the last review leaves none open and every fix
+is committed.
 
-Rerun the verification commands. A red gate starts a repair lap. A repair lap fixes only
-what the failure names and runs no new review. A repair makes the code meet the check.
-The check stays as strict as the plan wrote it. Stop after three laps that leave the gate
-red and report the failure with its output.
+## 6. Gate laps
+
+Rerun the verification commands after each repair. A red gate starts a gate lap. A gate
+lap fixes only what the failure names and runs no new review. A repair makes the code meet
+the check. The check stays as strict as the plan wrote it. Stop after three laps that
+leave the gate red and report the failure with its output.
 
 **Done when** every verification command exits 0 on the last commit. Then run the
 coder-book-qa command on `$ARGUMENTS`.

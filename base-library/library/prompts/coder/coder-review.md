@@ -1,11 +1,11 @@
 ---
-description: "Review a branch's whole diff, or a plan before it is built, and report the findings without triage or fixes. The coder review step by hand, to compare against what a run's reviewer filed."
+description: "Review a branch's whole diff, or a plan before it is built, and report the findings without triage or fixes. The coder review subflow by hand, to compare against what a run's reviewer filed."
 argument-hint: "<base-ref | plan.md> [story-id]"
 ---
 
 # Review $ARGUMENTS
 
-This command runs the review the coder `dev` subflow runs, on its own. Use it to
+This command runs the coder `review` subflow on its own. Use it to
 check what a run's review should have found, or to review a plan before anyone builds it.
 You edit nothing. You report findings and stop.
 
@@ -20,10 +20,10 @@ You edit nothing. You report findings and stop.
 
 ## 1. A diff
 
-Run `workhorse-coder run review --params '{"base":"<ref>"}'`, adding `"story":"<id>"` when a
-story id was given, and read the report it prints. The flow reads the change in fresh
-sessions and confirms or drops each candidate. Report what it confirmed, and name the
-unverified candidates as unverified.
+Run `workhorse-coder run review --work '{"item": {"id": "<id>", "kind": "story"}}'` and
+read the report it prints. The flow takes the story and no ref. It reads the commits no
+earlier reading covered, in fresh sessions, and confirms or drops each candidate. Report
+what it confirmed, and name an `unread` report or an undecided candidate as unverified.
 
 ## 2. A plan
 

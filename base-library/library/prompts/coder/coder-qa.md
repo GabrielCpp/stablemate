@@ -1,11 +1,12 @@
 ---
-description: "Prove a built story by scenario QA against its local stack: one scenario per criterion, a scored run, every failure classified, and a qa.md verdict. The coder qa subflow by hand. Product defects come back as findings, never fixes."
+description: "Prove a built story by scenario QA against its local stack: one scenario per criterion, a scored run, every failure classified, and a qa.md verdict. The coder scenario_qa subflow by hand. Product defects come back as findings, never fixes."
 argument-hint: "<story-id>"
 ---
 
 # Scenario QA for story $ARGUMENTS
 
-This command does by hand what the coder `qa` subflow does in its owner turn.
+This command does by hand what the coder `scenario_qa` subflow does in its owner turn
+(`workhorse-coder run scenario_qa --work '{"item": {"id": "$ARGUMENTS", "kind": "story"}}'`).
 coder-book-qa sends a story here when no book covers it. You select the scenarios, run them, debug each failure
 and record the result. QA never fixes the product. A defect in the story's code is a
 finding you report.

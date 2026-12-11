@@ -1,12 +1,12 @@
 ---
-description: "Specify one story in its service books before any code: the behaviour model, the book delta and a fresh review of both. The coder docs subflow by hand. coder-dev picks the story up from here."
+description: "Specify one story in its service books before any code: the behaviour model, the book delta and a fresh review of both. The coder spec subflow by hand. coder-dev picks the story up from here."
 argument-hint: "<story-id>"
 ---
 
 # Specify story $ARGUMENTS
 
-This command does by hand what the coder `docs` subflow does in one turn
-(`workhorse-coder run docs`). No code for story `$ARGUMENTS` exists yet. You write what it
+This command does by hand what the coder `spec` subflow does in one turn
+(`workhorse-coder run spec --work '{"item": {"id": "$ARGUMENTS", "kind": "story"}}'`). No code for story `$ARGUMENTS` exists yet. You write what it
 will do, before anyone builds it. The build follows what you write, and book QA plays the
 claims you write. A behaviour you leave out is one nobody builds on purpose and nobody
 checks.
