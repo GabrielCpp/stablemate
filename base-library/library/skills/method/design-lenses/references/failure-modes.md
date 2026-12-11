@@ -5,13 +5,16 @@ one as a feature. It has a trigger, a detection, a state the person meets, what 
 out and a proof. The happy route is one path through the design. The failure modes are most of
 the others, and the person meets them at their worst moment.
 
+This table covers the steps the request adds or changes. A step the request leaves alone keeps
+today's failure handling, even when that handling is poor. Its modes belong to another request.
+
 ## 1. Mark the steps that can fail
 
-Walk the route of every use case. Mark each step that calls a remote side, writes, waits, reads
-the person's input, or reads state that someone else can change. A step that does none of these
-cannot fail in a way the design owns.
+Walk the route of every use case. Take each step the request adds or changes. Mark it when it
+calls a remote side, writes, waits, reads the person's input, or reads state that someone else
+can change. A step that does none of these cannot fail in a way the design owns.
 
-Done when: every step of every route is marked or has one clause saying why it cannot fail.
+Done when: every changed step is marked or has one clause saying why it cannot fail.
 
 ## 2. Draw the modes from every source
 
@@ -40,6 +43,11 @@ Order the modes by the worst thing the person can lose:
 
 Design from the top. A mode in the first three ranks never ships with a generic message.
 
+A mode whose state the product already shows today, which the request does not make worse, is
+**accepted**. Write one line: the mode, what the person meets today, and the sign that would
+reopen it. It takes no row below. Ranks 4 and 5 are accepted by default when today's product
+already names what failed.
+
 ## 4. Design each mode
 
 Write one row per mode with six fields:
@@ -63,14 +71,14 @@ an ungrouped table.
 A fallback that changes what the screen means, such as a cached, partial or default value, says
 so on screen. A fallback nobody can see is a false truth.
 
-Done when: every mode has the six fields, every group has one state, and no state in the first
-three ranks reads like "Something went wrong".
+Done when: every mode is designed with the six fields or accepted in one line, every group has
+one state, and no state in the first three ranks reads like "Something went wrong".
 
 ## 5. Fail the way out
 
 For each way out, ask three questions. What if it fails too? What if the person takes it twice?
-What if they leave while it runs? Stop when an answer lands on a mode the table already holds.
-An answer that lands nowhere is a new row.
+What if they leave while it runs? Stop when an answer lands on a mode the table already holds, or
+on an accepted line. An answer that lands nowhere is a new row.
 
 Done when: every way out has its three answers, each landing on a row.
 

@@ -1,6 +1,6 @@
 ---
 name: design-lenses
-description: "Load before a design leaves its designer: a milestone before approval, a decompose note before its slices, or any design that holds a collection, keeps a copy of remote data, calls a remote service or draws a screen. Splits the design into use cases, runs each lens on each one, designs every failure mode of each step and reflects on each, until every limit and every failure has a decision, a state the person meets and a proof."
+description: "Load before a design leaves its designer: a milestone before approval, a decompose note before its slices, or any design that holds a collection, keeps a copy of remote data, calls a remote service or draws a screen. Bounds the design to what the request changes, runs each lens on the use cases that change, and gives every limit one answer: designed with a decision, a state and a proof, inherited from today, or accepted with its cost."
 tags: [design, planning, review]
 ---
 
@@ -8,58 +8,69 @@ tags: [design, planning, review]
 
 A design fails its person at a limit nobody looked at. The collection outgrows what the design
 loads. The copy on screen is an hour old and says nothing. The remote service refuses the
-hundredth call. A field has no name a screen reader can say. Someone took each of these as a
-decision, or skipped it, and none of them was a state the person could see.
+hundredth call. A field has no name a screen reader can say.
 
-This skill makes every limit visible before anything is built. It splits the design into use
-cases, runs each **lens** over each use case, and reflects on every answer. A lens is a set of
-questions about one kind of limit. A lens answer is done when it has three parts:
+A design also fails its owner when it designs every limit it can find. The lenses find limits
+in proportion to the surface they look at, not to the request. Run them on the whole product
+and a three-line request comes back as a release. So this skill looks only where the request
+changes something, and it gives every limit one of three answers:
 
-- **Decision.** What the design chose and why, in one line the next reader can reverse.
-- **State.** What the person sees when the limit is reached, in the person's words.
-- **Proof.** The check that shows the state in the running product, at the person's boundary.
+- **Designed.** A decision in one line the next reader can reverse, the state the person sees
+  in their words, and the proof that shows the state in the running product.
+- **Inherited.** The request leaves this behaviour alone. Name today's behaviour in one clause.
+- **Accepted.** The limit is real, and designing it costs more than it is worth to this
+  request. Name what the person meets, who pays, and the sign that would reopen it.
 
-A decision with no state is a hidden limit. A state with no proof is a hope.
+A designed decision with no state is a hidden limit. An accepted limit is a visible one. The
+owner reads it in the design and can ask for it.
 
-## 1. Frame the person
+## 1. Frame the person and the delta
 
 Run [[whole-first]] question 1: the root-need chain, the frame and the scenario. Run the
 scenario on the person's largest real data, their slowest connection and their busiest moment.
-Write each of the three as a number in the frame: the largest collection, the slowest round
-trip, and how many people act how often. A number you do not know is a guess with its source.
-It is never a blank.
+Write each of the three as a number in the frame. A number you do not know is a guess with its
+source. It is never a blank.
+
+Then write the **delta**: one line for each behaviour the request adds or changes, in the
+requester's words. The delta bounds every later step. The root need explains the delta. It
+never widens it. A behaviour no delta line names is inherited.
 
 Done when: the frame names the person, their moment, and the largest, slowest and busiest
-case, each with a source tag.
+case, each with a source tag, and the delta lists what the request changes.
 
 ## 2. Split into use cases
 
-Run [[manual-first]] steps 1 to 3. Find or write the manual, number its rules, and list the use
-cases with their routes. Then add three use cases the lenses need, when the manual lacks them:
+Run [[manual-first]] steps 1 to 3 on the routes that pass through a delta line. Find or write
+the manual, number its rules, and list those use cases with their routes. Then add these use
+cases when a delta line makes them reachable and the manual lacks them:
 
 - the person on the largest data the frame names,
 - the person who comes back after time away, to data that changed under them,
 - the person when the remote side is slow, refusing or gone,
 - the person whose action fails halfway, or who cannot tell whether it happened.
 
-Done when: every rule is cited by a route, and these four use cases have routes.
+A route the delta does not touch is not a use case here, even when it has the same limit.
 
-## 3. Run every lens on every use case
+Done when: every rule the delta adds or changes is cited by a route.
 
-Run each lens in [references/lenses.md](references/lenses.md) on each use case. The lenses are
-**Size**, **Freshness**, **Load**, **Failure**, **Person** and **Interface**. Write the answers
-as a grid, one row per use case and one column per lens. A lens that does not touch a use case
-gets "does not apply" and a one-clause reason.
+## 3. Run every lens on the changed steps
+
+Run each lens in [references/lenses.md](references/lenses.md) on each use case, at the steps
+the delta adds or changes. The lenses are **Size**, **Freshness**, **Load**, **Failure**,
+**Person** and **Interface**. Write the answers as a grid, one row per use case and one column
+per lens. A lens that does not touch a use case gets "does not apply" and a one-clause reason.
 
 The Failure lens is a table of its own. Run [references/failure-modes.md](references/failure-modes.md)
-on every route: mark the steps that can fail, draw their modes from five sources, rank them by
-what the person loses, design each with its detection, state, way out and proof, then fail the
-way out. Load it whenever a route calls, writes, waits or reads input.
+on the steps the delta adds or changes that call, write, wait or read input.
 
-A lens answer that adds a rule adds it to the manual. A lens answer that adds a state adds it
-to the route of its use case.
+Choose **Accepted** when the limit predates the request and the request does not make it
+worse. Choose **Designed** when the request creates the limit or makes it worse. List each
+accepted limit under the design's accepted tradeoffs.
 
-Done when: the grid has no empty cell, every answer has its decision, state and proof, and the
+A designed answer that adds a rule adds it to the manual. A designed answer that adds a state
+adds it to the route of its use case.
+
+Done when: the grid has no empty cell, every answer is designed, inherited or accepted, and the
 failure-mode table meets its own done line.
 
 ## 4. Reflect on each use case
@@ -75,21 +86,25 @@ Run [[self-reflect]] on each use case, with the root need from step 1 as the pur
    the rule and ask the whys again.
 5. **How you would know.** Name the proof from step 3 as a moment in the running product.
 
-A rule whose fourth why reaches no link of the chain serves nobody. Cut it. Then run
-[[manual-first]] step 4 on every rule the lenses added. A mode, a setting or a fallback earns
-its line when two use cases need different behaviour. Otherwise choose one behaviour.
+A rule whose fourth why reaches no link of the chain serves nobody. Cut it. A rule that serves
+the root need and no delta line goes to **Found, not taken**, a list for the owner, and leaves
+the design. Then run [[manual-first]] step 4 on every rule the lenses added. A mode, a setting
+or a fallback earns its line when two use cases need different behaviour. Otherwise choose one
+behaviour.
 
 Done when: every use case has four linked whys ending on a consequence the person notices, and
-every rule that failed them is cut or changed.
+every rule that failed them is cut, changed or found and not taken.
 
 ## 5. Travel and judge
 
 Run [[manual-first]] step 5, so a fresh small model travels every use case through the manual.
 Then run [[whole-first]] question 3, so a fresh judge walks the scenario through the design and
-its mockups. Neither brief carries the grid or the reflections.
+its mockups. Neither brief carries the grid or the reflections. Both briefs carry the delta.
 
-Done when: the small model travels every use case with no question, and every reshape the judge
-returned is applied or sent to the owner as one question.
+A reshape the judge returns outside the delta goes to Found, not taken.
+
+Done when: the small model travels every use case with no question, and every reshape inside the
+delta is applied or sent to the owner as one question.
 
 ## 6. Put each answer where its reader looks
 
@@ -98,24 +113,29 @@ returned is applied or sent to the owner as one question.
 - **States** go into the journey or the route they belong to, as required states. Each group of
   failure modes is one required state, and the mockup draws it.
 - **Proofs** go into the acceptance, one line each, naming what the person sees.
+- **Accepted tradeoffs** and **Found, not taken** go into the design, one line each, where the
+  owner reads them before approval.
 - **The grid and the reflections** go into the design note, or into the milestone's
   `artifacts/design-lenses.md`. The design links them.
 
-A writer who later splits the design into stories carries every lens decision a story's surface
-touches into that story's criteria. Say so in the design, so the story's reviewer checks it.
+A story written from the design carries the decisions of the delta lines it covers. The rest
+stay in the design, and the story links it.
 
-Done when: every decision, state and proof sits in its section, and the design links the grid.
+Done when: every answer sits in its section, and the design links the grid.
 
 ## Smells
 
-- A cap, page size, timeout, retry count or cache lifetime appears as a number with no state.
+- The design holds an epic, a journey or a decision that no delta line names.
+- The design accepts nothing. Every limit it found became work.
+- A limit that predates the request is designed, and the request did not make it worse.
+- A cap, page size, timeout, retry count or cache lifetime the request adds appears as a number
+  with no state.
 - A count, a total or "all" is computed over a collection the design loads in part.
-- A copy of remote data has no answer to how old it may be, and nothing tells the person.
+- A copy of remote data the request adds has no answer to how old it may be.
 - A local operation returns a result the person reads as the remote truth.
-- A lens is answered for one screen and not for the sibling screens that hold the same data.
+- A delta line is answered for one screen and not for the sibling screens that hold the same data.
 - A setting exists so that both answers can ship.
 - A proof tests the mechanism, such as a page size, and not what the person sees.
-- The grid has a column of "does not apply" with no reasons.
 - An error state reads "Something went wrong": it names neither what failed nor what is kept.
 - A failure loses the person's input, or a retry repeats a write that may have landed.
 - The failure states are one per status code, not one per way out.
