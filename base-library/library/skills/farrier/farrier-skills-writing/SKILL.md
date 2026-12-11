@@ -153,6 +153,10 @@ then pair it with the positive target.
 
 ## Pruning
 
+- **Scope.** Before adding a line, name every kind of work the skill serves. A line that does
+  not hold for all of them goes to the product's design or to the skill that calls this one.
+  A case from the conversation is evidence for a general rule. Write that rule, or write
+  nothing.
 - **Single source of truth.** One authoritative place per meaning, so changing the behaviour
   is a one-place edit. Duplication costs maintenance and tokens, and inflates a meaning's
   prominence past its real rank. (The accidental inverse of a leading word, which repeats a
