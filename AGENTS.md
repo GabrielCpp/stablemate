@@ -69,8 +69,11 @@ design pages. `ostler path design` prints where they live. Read the system's pag
 before you change its code, and use its words for every file and public type.
 
 A commit check holds each commit to the design. It refuses a file or a public type
-named with a word the design does not hold. It refuses a contract item the commit
-stops matching. It refuses a new flag or a new environment variable that no page
+named with a word the design does not hold. It refuses a new file under a folder or a
+module that starts with no name the system owns: a page, a term or a contract item. It
+refuses a contract item the commit stops matching. It refuses a state a page lists that
+the commit leaves without a public method, and a new public method on a workflow whose
+page lists no such state. It refuses a new flag or a new environment variable that no page
 states. It refuses new code under no mapped folder once the table lists `unmapped`.
 The check gives the same answer on every try.
 
