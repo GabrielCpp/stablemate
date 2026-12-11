@@ -1,5 +1,5 @@
 ---
-name: workhorse-workflows-milestone
+name: milestone-writing
 description: "Writing the milestone folder the workhorse Author workflow reads: milestone.md, grill records, mockups and the ready gate. Load when creating, converting, reviewing or grilling a milestone, or judging if one is ready for Author."
 applyTo: "**/products/*/milestones/*/milestone.md"
 tags: [planning, docs]

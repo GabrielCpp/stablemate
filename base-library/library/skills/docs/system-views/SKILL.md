@@ -1,5 +1,5 @@
 ---
-name: ostler-system-views
+name: system-views
 description: "Writing and refreshing a view, a page that documents how several services of a product work together, drawn from their books: an architecture diagram, the flow of calls and events on one path, a usage handbook, a system document. The request names the subject and the reader, the team or someone outside the project. Load when asked to document or draw a system or a flow that crosses services, for any reader, or when `ostler book pages --stale` lists a view."
 tags: [standards, docs]
 ---

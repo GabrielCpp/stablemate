@@ -7,7 +7,7 @@ tags: [standards, docs]
 # Writing for agents
 
 This skill is about the **writing** — the levers that make an agent take the same process
-every run. Its neighbours own the other two halves: [[ostler-repo-docs]] decides *which surface*
+every run. Its neighbours own the other two halves: [[repo-docs]] decides *which surface*
 material belongs on (root `CLAUDE.md`, nested, README, `docs/`), and [[farrier-agent-library]] owns
 the plumbing (library layout, `agents.yml` selection, `farrier install`). The packaging
 differs across all three; the writing does not.
@@ -196,7 +196,7 @@ default? Anything that fails goes to its rung on the hierarchy, or goes away.
 ## When to reach for the neighbors
 
 - **Which surface the material belongs on** — root vs nested `CLAUDE.md`, README, `docs/` →
-  [[ostler-repo-docs]]. That skill decides *where*; this one decides *how it is written*.
+  [[repo-docs]]. That skill decides *where*; this one decides *how it is written*.
 - **Library plumbing** — adding a skill to a pack, `agents.yml` selection, re-installing the
   generated `.claude/` and `.github/` copies → [[farrier-agent-library]]. Those copies carry a
   `do_not_edit` key: change the library source and re-install.

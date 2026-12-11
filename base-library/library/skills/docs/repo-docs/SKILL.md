@@ -1,5 +1,5 @@
 ---
-name: ostler-repo-docs
+name: repo-docs
 description: "Writing a repo's CLAUDE.md, README.md and docs/: what earns always-loaded context and where each rule belongs. Load when editing a CLAUDE.md or README, adding a rule agents keep missing, or when a file outgrew its budget."
 tags: [standards, docs]
 ---

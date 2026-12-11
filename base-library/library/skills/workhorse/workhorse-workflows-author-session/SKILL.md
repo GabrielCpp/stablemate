@@ -12,7 +12,7 @@ tell the two apart. The owner's judgement replaces the workflow's reviewers at t
 checkpoints.
 
 Start from a milestone with `status: approved`. A milestone still `proposed` goes through
-[[workhorse-workflows-milestone]] first.
+[[milestone-writing]] first.
 
 ## The two pacing modes
 

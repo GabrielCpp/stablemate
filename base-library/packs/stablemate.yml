@@ -21,7 +21,7 @@ skills:
   - saddlebag/*
   - workhorse/*
   - method/change-review
-  - docs/ostler-repo-docs
-  - docs/ostler-system-views
+  - docs/repo-docs
+  - docs/system-views
   - docs/revise-docs
-  - docs/workhorse-workflows-milestone
+  - docs/milestone-writing
