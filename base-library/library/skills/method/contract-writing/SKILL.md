@@ -95,8 +95,12 @@ discloses in layers.
 A story holds exactly three parts, in this order, with no part inside them. Parts a
 tool writes and reads, such as dependencies, do not count.
 
-- **Context.** Prose with no list. It says who meets what today, what it costs them
-  and what they get. It links the design page or the book the story changes.
+- **Context.** Prose with no list. It opens on the whole problem, as the parent of
+  the story states it, and links that parent. Then it says which part of that
+  problem this story takes, and that other stories take the rest. It says who meets
+  that part today, what it costs them and what they get. It links the design page or
+  the book the story changes. A story that reads as the whole problem hides how far
+  the problem reaches.
 - **Acceptance criteria.** One to seven lines. Each is one sentence of at most thirty
   words: one thing a person does and sees once the story ships. A line may link the
   page that holds its cases. A story that needs an eighth line is two stories.
