@@ -17,6 +17,17 @@ It tells Author what the release must make true and which decisions every decomp
 must preserve. It does not perform the decomposition itself. Epics group coherent user
 journeys in coding order. Stories are the vertical increments that deliver them.
 
+## The altitude
+
+A milestone is prose a person reads in a few minutes. It states the concepts, the aspiration,
+the features and the intent of a release: what changes for whom, and why. Write it in the
+product's words, as a short brief to the owner.
+
+The detail lives one level down. Button text, labels, screen states, counts, timings, query
+shapes, file layouts and rule ids go into the manuals, the mockups and the design notes, and
+the milestone links them in one line. A sentence that only a story writer needs belongs there.
+A milestone longer than two screens holds detail that belongs one level down.
+
 ## The boundary
 
 Write one milestone when all of its scope has one release gate. Internal phases,
@@ -115,12 +126,12 @@ may set `proposed` and, after explicit human approval, `approved`.
 
 ### Outcome
 
-Quote the owner's request first, line by line, as they wrote it. Then state the actor-visible
-or operator-visible change in two short paragraphs: what becomes possible, what is replaced,
-and why the release matters. Name the system boundary, not the implementation sequence.
+State the change a person sees in two or three short paragraphs: what is wrong today, what
+becomes possible, and why it matters. Write the request's intent in your own words. Do not
+quote it or tag its lines. Name the system boundary, not the implementation sequence.
 
-The request bounds the milestone. Every journey, decision and acceptance line traces to a line
-of it. A design method that finds more, such as a limit the product already has, puts it under
+The request bounds the milestone. Every journey, decision and acceptance line serves a part of
+it. A design method that finds more, such as a limit the product already has, puts it under
 Non-Goals instead of growing the release. The owner widens the release. A writer does not.
 
 ### Release Boundary
@@ -143,17 +154,10 @@ Use one `###` section per journey. Each journey starts with a services bullet:
 The bullet lists the books under `services/` that the journey goes through. Doctor
 rejects a journey with no bullet and a book that does not exist.
 
-Each journey also names:
-
-- the actor and entry point;
-- ordered observable steps;
-- the outcome;
-- the states this release adds or changes, such as empty, stale, failure or recovery. A state
-  the release leaves alone keeps today's behaviour and goes unnamed;
-- preservation requirements when an existing journey is replaced.
-
-The journey stays readable without source paths. Put implementation evidence in the
-decision or compatibility sections instead.
+Then one short paragraph tells the journey: who the person is, what they set out to do, what
+they do, and what they have at the end. Mention a failure only when the release changes how
+the person meets it. Steps, screen states and exact wording go into the manual and the
+mockup.
 
 A journey that changes a screen may carry a mockup at `mockups/<journey-slug>.html`.
 The story author reads it when present, and doctor does not require it. The journey slug
@@ -167,8 +171,9 @@ Author also requires a story-local mockup for each story that lists such a book 
 
 Record choices that materially constrain more than one epic: ownership boundaries,
 trusted and untrusted components, data placement, protocol shape, compatibility policy,
-and retirement and cutover rules. Give enough of the reason to stop Author from choosing
-the tempting wrong alternative.
+and retirement and cutover rules. Each decision is one or two sentences: the choice and the
+reason that stops Author from choosing the tempting wrong alternative. The mechanics go into
+the design note or the manual.
 
 Do not turn this section into a proposed file tree, class list, endpoint inventory, or task
 sequence. Those are planning outputs downstream of the milestone.
@@ -194,9 +199,10 @@ out.
 
 ### Acceptance
 
-Define the milestone gate in observable terms. Cover every journey and every cross-cutting
-decision, including cutover and removal evidence. Acceptance says what a reviewer can prove
-in the running system or its produced artifacts, not which classes or files exist.
+Define the milestone gate in observable terms, one line per outcome, in the person's words.
+Cover every journey and every cross-cutting decision, including cutover and removal. A line
+says what a reviewer can see in the running system, not which classes or files exist, and
+not the fixture or the exact text that proves it.
 
 Do not pre-write story acceptance criteria. Several stories may contribute evidence to one
 milestone line, and Author decides where each line lands.
@@ -207,10 +213,11 @@ Name tempting adjacent outcomes that this milestone deliberately does not delive
 non-goal must narrow a realistic interpretation of the outcome. Do not catalogue unrelated
 features.
 
-Two kinds of line land here from the design. An **accepted tradeoff** names a limit the person
-still meets, who pays for it, and the sign that would reopen it. A **found, not taken** line
-names something the design found that serves the person and no line of the request. The owner
-reads both before approval and moves a line into the release by asking for it.
+Two kinds of line land here from the design, each in one short line. An **accepted
+tradeoff** names a limit the person still meets. A **found, not taken** line names something
+the design found that serves the person and no part of the request. The owner reads both
+before approval and moves a line into the release by asking for it. The reason and the sign
+that would reopen a line stay in the design record.
 
 ## Grill records
 
@@ -242,7 +249,9 @@ resolves to a file, and the epic split reads the notes it links.
   milestones. Split them into folders.
 - **No story-spec material.** Per-story plans, reviews, QA plans, and evidence belong in the
   story's spec folder (`ostler path spec <story>`) after Author has written the story.
-- **No scope the request did not name.** A journey or an epic that traces to no request line
+- **No detail below the intent.** Labels, states, numbers and rule ids belong to the manuals,
+  the mockups and the design notes.
+- **No scope the request did not name.** A journey or an epic that serves no part of the request
   is a non-goal until the owner asks for it.
 - **No unresolved choice disguised as flexibility.** "Use Datastore or Cloud Storage" is an
   open decision. Settle it with the owner before the milestone leaves `proposed`.

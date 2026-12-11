@@ -108,13 +108,15 @@ delta is applied or sent to the owner as one question.
 
 ## 6. Put each answer where its reader looks
 
-- **Decisions** go where the design keeps its decisions: a milestone's architecture decisions, a
-  design note's patterns, or a book decision.
-- **States** go into the journey or the route they belong to, as required states. Each group of
-  failure modes is one required state, and the mockup draws it.
-- **Proofs** go into the acceptance, one line each, naming what the person sees.
-- **Accepted tradeoffs** and **Found, not taken** go into the design, one line each, where the
-  owner reads them before approval.
+- **Decisions** go where the design keeps its decisions: a design note's patterns, a book
+  decision, or the milestone record. A milestone's architecture decisions state only the
+  choice and its reason.
+- **States** go into the manual's route and the mockup they belong to. Each group of failure
+  modes is one state, and the mockup draws it. A milestone journey stays prose.
+- **Proofs** go into the manual's use cases or the design note. A milestone's acceptance names
+  only the outcome the person sees.
+- **Accepted tradeoffs** and **Found, not taken** go into the design, one short line each, where
+  the owner reads them before approval.
 - **The grid and the reflections** go into the design note, or into the milestone's
   `artifacts/design-lenses.md`. The design links them.
 
