@@ -112,6 +112,9 @@ Each layer lets the reader stop and still hold a true, smaller account.
 - **Title.** Name the subject and what happens to it, in two words or more. A reader
   who sees the title alone can say what it is about and whose it is. A lone category
   word fails: `Access` says nothing, `Who can open a project` says the subject.
+  Write it as a sentence a stranger can parse: a person or a named kind of thing,
+  then what they do or get. A label from a screen is no subject alone. Say what
+  kind of thing carries it, or make the person the subject.
 - **Opening.** One paragraph under the title, one claim per sentence. It says who
   meets what today and what they get. Its last sentence names the subjects the page
   covers, in the words of the part titles. It leaves the closing unnamed.
