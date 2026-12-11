@@ -20,8 +20,6 @@ OWNER_PROMPTS = {
     "book-qa-review": "book_qa/prompts/qa-review.md",
     "spec": "spec/prompts/specify-story.md",
     "ship": "ship/prompts/ship.md",
-    "fix-ci": "fix_ci/prompts/fix-ci.md",
-    "fix-merge": "fix_ci/prompts/fix-merge.md",
 }
 
 

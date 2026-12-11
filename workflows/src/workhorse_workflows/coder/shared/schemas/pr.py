@@ -33,7 +33,7 @@ class MergeFlagged(CoderResult):
 
 @dry_run(status="fixed")
 class MergeFixResult(CoderResult):
-    """`fix_ci/prompts/fix-merge.md`: the conflict resolution the ship lane's merge turn wrote."""
+    """`settle/prompts/resolve-replay.md`: the conflict resolution the replay turn wrote."""
 
     status: Literal["fixed", "failed", "blocked"] = Field(
         description="`fixed` — the branches merge cleanly now and the resolution is "

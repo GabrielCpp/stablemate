@@ -17,7 +17,7 @@ from workhorse_workflows.coder.shared.owner import (
     owner_profile,
     turn_seconds,
 )
-from workhorse_workflows.coder.shared.schemas.ci import CiChecks, FixCiResult
+from workhorse_workflows.coder.shared.schemas.ci import CiChecks, ShipOutcome
 from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
 from workhorse_workflows.coder.shared.story import resolve_workspace_dirs
 from workhorse_workflows.coder.ship.branch import open_run_prs
@@ -64,9 +64,9 @@ class Ship(Workflow):
     def fix(self, red: CiChecks) -> Continue:
         repo = Path(red.repo_dir).name
         self.logger.info("fixing the CI of %s in %s", self.branch, repo, extra={"activity": True})
-        turn = roles.turn(self, "ship", returns=FixCiResult)
+        turn = roles.turn(self, "ship", returns=ShipOutcome)
         try:
-            result: FixCiResult = self.agent(
+            result: ShipOutcome = self.agent(
                 turn.prompt,
                 returns=turn.returns,
                 power="high",

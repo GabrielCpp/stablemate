@@ -4,7 +4,6 @@ from __future__ import annotations
 from workhorse.cli import console_script
 from workhorse.pyflow import Registry
 from workhorse_workflows.coder.book_qa import BookQa
-from workhorse_workflows.coder.fix_ci import FixCi
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.qa import ScenarioQa
@@ -23,7 +22,6 @@ workflow = (
         dev=Dev,
         scenario_qa=ScenarioQa,
         book_qa=BookQa,
-        fix_ci=FixCi,
         settle=Settle,
         ship=Ship,
         resolve=Resolve,

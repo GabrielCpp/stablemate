@@ -94,7 +94,7 @@ resolver-authority half of the rule — that an `answered` arm exists only where
 was grounded in something already written, at the `operator_mode` sites in
 `author/main/flow.py`, `coder/dev/flow.py`,
 `coder/qa/flow.py`, `coder/spec/spec.py` and
-`coder/fix_ci/flow.py` — which needs the
+`coder/ship/ship.py` — which needs the
 control-flow graph, not a grep, same as everything else this check cannot see
 structurally. See the script's own docstring before widening it.
 
@@ -112,7 +112,7 @@ machinery around the run.
 
 ## A prompt is a file, unless it is too small to be one
 
-`self.agent("fix_ci/prompts/fix-merge.md", …)` stays the default spelling. The file is
+`self.agent("settle/prompts/resolve-replay.md", …)` stays the default spelling. The file is
 what `references.missing_references` reads, and what the AST sweeps under `workflows/tests/` check for output shape, undeclared
 variables and existence.
 

@@ -39,7 +39,7 @@ class PushOutcome(CoderResult):
 
 
 @dry_run(status="fixed")
-class FixCiResult(CoderResult):
+class ShipOutcome(CoderResult):
     """`ship/prompts/ship.md`: the CI owner's report, `fixed`, `failed` or `blocked`."""
 
     status: Literal["fixed", "failed", "blocked"] = Field(
@@ -78,7 +78,7 @@ __all__ = [
     "CiLoop",
     "CiRepoPick",
     "CiStatus",
-    "FixCiResult",
+    "ShipOutcome",
     "PushOutcome",
     "WorkspaceDirs",
 ]

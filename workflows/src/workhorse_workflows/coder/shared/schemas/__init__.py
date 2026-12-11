@@ -5,7 +5,7 @@ from workhorse_workflows.coder.shared.schemas._base import CoderResult
 from workhorse_workflows.coder.shared.schemas.ci import (
     CiChecks,
     CiRepoPick,
-    FixCiResult,
+    ShipOutcome,
     PushOutcome,
 )
 from workhorse_workflows.coder.shared.schemas.dev import (
@@ -100,7 +100,7 @@ __all__ = [
     "Candidate",
     "CheckoutState",
     "Feedback",
-    "FixCiResult",
+    "ShipOutcome",
     "GateList",
     "GateOutcome",
     "ImplContext",
