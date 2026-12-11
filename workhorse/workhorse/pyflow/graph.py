@@ -7,12 +7,11 @@ import sys
 import textwrap
 from collections import deque
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import cast
 
-from workhorse.pyflow.errors import PyflowError, WorkflowDefinitionError
-from workhorse.pyflow.prompts import PromptResolver
+from workhorse.pyflow.errors import WorkflowDefinitionError
+from workhorse.pyflow.prompts import dotted_name, prompt_literals
 from workhorse.pyflow.registry import Registry
 from workhorse.pyflow.workflow import StateSpec, Workflow
 
@@ -29,6 +28,8 @@ class Edge:
     reason: str = ""
     dynamic: bool = False
     dangling: bool = False
+    via: str = ""
+    binds: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -139,13 +140,41 @@ def state_graph(
 ) -> FlowGraph:
     """Read `cls` into a `FlowGraph`."""
     specs = (cls.states.get(name) for name in sorted(cls.state_names()))
-    states = tuple(_read_state(cls, spec, workflow_dir) for spec in specs if spec is not None)
+    states = _resolve_returns(
+        tuple(_read_state(cls, spec, workflow_dir) for spec in specs if spec is not None)
+    )
     return FlowGraph(
         workflow=cls.__name__,
         names=tuple(names),
         start=cls.start_state,
         states=states,
     )
+
+
+def _resolve_returns(states: tuple[StateNode, ...]) -> tuple[StateNode, ...]:
+    """Replace each return to the state a parameter names with an edge to every state a caller binds it to."""
+    names = {node.name for node in states}
+    resolved: list[StateNode] = []
+    for node in states:
+        edges: list[Edge] = []
+        for edge in node.edges:
+            values = dict.fromkeys(
+                value
+                for other in states
+                for into in other.edges
+                if edge.via and into.target == node.name and not into.dynamic
+                for param, value in into.binds
+                if param == edge.via
+            )
+            if not values:
+                edges.append(edge)
+                continue
+            edges.extend(
+                replace(edge, target=value, dynamic=False, via="", dangling=value not in names)
+                for value in values
+            )
+        resolved.append(replace(node, edges=tuple(dict.fromkeys(edges))))
+    return tuple(resolved)
 
 
 def registry_graphs(registry: Registry) -> list[FlowGraph]:
@@ -180,7 +209,14 @@ def _read_state(cls: type[Workflow], spec: StateSpec, workflow_dir: Path | None)
     _scan(cls, tree, found, {spec.name}, workflow_dir, owner=spec.name)
     gate = getattr(spec.fn, "churn_gate", "")
     if gate:
-        found.edges.append(Edge(target=gate, kind="continue", dangling=gate not in cls.state_names()))
+        found.edges.append(
+            Edge(
+                target=gate,
+                kind="continue",
+                dangling=gate not in cls.state_names(),
+                binds=(("state", spec.name),),
+            )
+        )
     return StateNode(
         name=spec.name,
         edges=tuple(dict.fromkeys(found.edges)),
@@ -195,8 +231,13 @@ def _scan(
     seen: set[str],
     workflow_dir: Path | None = None,
     owner: str = "",
+    bound: dict[str, str] | None = None,
 ) -> None:
-    """Record every seam this body reaches, following its own private helpers."""
+    """Record every seam this body reaches, following its own private helpers.
+
+    `bound` holds the string literals the caller passed to the helper this body belongs to.
+    """
+    bound = bound or {}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or node in found.consumed:
             continue
@@ -204,14 +245,14 @@ def _scan(
         if inner is not None:
             found.consumed.add(inner)
             node = inner
-        dotted = _dotted(node.func)
+        dotted = dotted_name(node.func)
         if dotted is None:
             continue
         tail = dotted.rsplit(".", 1)[-1]
         if tail == "Done":
             found.edges.append(Edge(target="", kind="done", reason=reason))
         elif tail in _TARGET_ARG:
-            found.edges.append(_read_edge(cls, tail, node, reason))
+            found.edges.append(_read_edge(cls, tail, node, reason, bound))
         elif dotted == "self.call":
             ident = _first_ident(node)
             if ident:
@@ -224,7 +265,7 @@ def _scan(
                     Step("agent", label, _text_title(body), inline=True, text=body)
                 )
                 continue
-            prompts = _prompt_literals(cls, node, tree)
+            prompts = prompt_literals(cls, node, tree)
             for prompt in prompts:
                 found.steps.append(Step("agent", prompt, _prompt_title(prompt, workflow_dir)))
             if not prompts and node.args:
@@ -243,9 +284,11 @@ def _scan(
                 found.steps.append(Step("handoff", child))
         elif dotted == f"self.{tail}" and tail.startswith("_") and tail not in seen:
             seen.add(tail)
-            helper = _source_tree(getattr(cls, tail, None))
+            fn = getattr(cls, tail, None)
+            helper = _source_tree(fn)
             if helper is not None:
-                _scan(cls, helper, found, seen, workflow_dir, owner=owner)
+                passed = _literal_args(fn, node, 0, bound)
+                _scan(cls, helper, found, seen, workflow_dir, owner=owner, bound=passed)
 
 
 _PIPELINE_OWN = frozenset({"to", "n", "work", "laps", "strict"})
@@ -256,7 +299,7 @@ def _scan_drain_target(cls: type[Workflow], call: ast.Call, found: _Found) -> No
     to = next((kw.value for kw in call.keywords if kw.arg == "to"), None)
     if to is None:
         return
-    if isinstance(to, ast.Attribute) and _dotted(to.value) == "self":
+    if isinstance(to, ast.Attribute) and dotted_name(to.value) == "self":
         extra = tuple(kw.arg for kw in call.keywords if kw.arg and kw.arg not in _PIPELINE_OWN)
         found.edges.append(
             Edge(
@@ -268,7 +311,7 @@ def _scan_drain_target(cls: type[Workflow], call: ast.Call, found: _Found) -> No
             )
         )
         return
-    dotted = _dotted(to)
+    dotted = dotted_name(to)
     if dotted:
         found.steps.append(Step("handoff", dotted.rsplit(".", 1)[-1]))
 
@@ -281,27 +324,60 @@ def _unwrap_because(call: ast.Call) -> tuple[ast.Call | None, str]:
     inner = func.value
     if not isinstance(inner, ast.Call):
         return None, ""
-    dotted = _dotted(inner.func)
+    dotted = dotted_name(inner.func)
     if dotted is None or dotted.rsplit(".", 1)[-1] not in ("Continue", "Await", "Done"):
         return None, ""
     return inner, _first_literal(call) or ""
 
 
-def _read_edge(cls: type[Workflow], ctor: str, call: ast.Call, reason: str = "") -> Edge:
+def _read_edge(
+    cls: type[Workflow], ctor: str, call: ast.Call, reason: str, bound: dict[str, str]
+) -> Edge:
     index = _TARGET_ARG[ctor]
     kind = "await" if ctor == "Await" else "continue"
     expr = call.args[index] if len(call.args) > index else None
 
-    if isinstance(expr, ast.Attribute) and _dotted(expr.value) == "self":
-        target = expr.attr
+    named = _getattr_name(expr)
+    target = expr.attr if isinstance(expr, ast.Attribute) and dotted_name(expr.value) == "self" else None
+    if named is not None:
+        target = _literal(named, bound)
+    if target is not None:
+        spec = cls.states.get(target)
         return Edge(
             target=target,
             kind=kind,
             params=_param_names(cls, target, call, index),
             reason=reason,
             dangling=target not in cls.state_names(),
+            binds=tuple(_literal_args(spec.fn if spec else None, call, index + 1, bound).items()),
         )
-    return Edge(target=_unparse(expr), kind=kind, reason=reason, dynamic=True)
+    via = named.id if isinstance(named, ast.Name) else ""
+    return Edge(target=_unparse(expr), kind=kind, reason=reason, dynamic=True, via=via)
+
+
+def _getattr_name(expr: ast.expr | None) -> ast.expr | None:
+    """The name argument of `getattr(self, name)`, else None."""
+    if not (isinstance(expr, ast.Call) and dotted_name(expr.func) == "getattr" and len(expr.args) == 2):
+        return None
+    return expr.args[1] if dotted_name(expr.args[0]) == "self" else None
+
+
+def _literal(expr: ast.expr, bound: dict[str, str]) -> str | None:
+    """The string `expr` stands for: a string constant, or a name the caller bound to one."""
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return expr.value
+    return bound.get(expr.id) if isinstance(expr, ast.Name) else None
+
+
+def _literal_args(fn: object, call: ast.Call, skip: int, bound: dict[str, str]) -> dict[str, str]:
+    """The parameters of `fn` that `call` passes a string literal, positional ones after `skip` named by the signature."""
+    try:
+        names = list(inspect.signature(fn).parameters)[1:] if callable(fn) else []
+    except (TypeError, ValueError):
+        names = []
+    pairs = list(zip(names, call.args[skip:], strict=False))
+    pairs += [(kw.arg, kw.value) for kw in call.keywords if kw.arg]
+    return {name: value for name, expr in pairs if (value := _literal(expr, bound)) is not None}
 
 
 def _param_names(
@@ -337,21 +413,12 @@ def _source_tree(fn: object) -> ast.AST | None:
         return None
 
 
-def _dotted(node: ast.expr) -> str | None:
-    """`self.call` for an Attribute chain of plain names, else None."""
-    if isinstance(node, ast.Name):
-        return node.id
-    if isinstance(node, ast.Attribute):
-        base = _dotted(node.value)
-        return f"{base}.{node.attr}" if base else None
-    return None
-
 
 def _first_ident(call: ast.Call) -> str | None:
     """The name of the first positional argument — a node or workflow reference."""
     if not call.args:
         return None
-    dotted = _dotted(call.args[0])
+    dotted = dotted_name(call.args[0])
     return dotted.rsplit(".", 1)[-1] if dotted else None
 
 
@@ -383,113 +450,6 @@ def _text_title(text: str) -> str:
     return ""
 
 
-def _prompt_literals(cls: type[Workflow], call: ast.Call, scope: ast.AST) -> list[str]:
-    """Every prompt path the first positional argument can be, when the source says so.
-
-    A bare string is one, a ternary of strings is each of its arms, a module constant is its value,
-    and a subscript of a module mapping of strings is the value its key names, or each value when the key is not a constant.
-    A local bound in `scope` to a call of a `PromptResolver` is the path that resolver declares for the call's literals,
-    and a local bound to a ternary of such calls is each arm's path.
-    """
-    if not call.args:
-        return []
-    found: list[str] = []
-    stack: list[ast.expr] = [call.args[0]]
-    while stack:
-        expr = stack.pop(0)
-        if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
-            found.append(expr.value)
-        elif isinstance(expr, ast.IfExp):
-            stack[:0] = [expr.body, expr.orelse]
-        elif isinstance(expr, ast.Name) and isinstance(value := _module_constant(cls, expr.id), str):
-            found.append(value)
-        elif resolved := _resolved_prompts(cls, expr, scope):
-            found.extend(resolved)
-        elif isinstance(expr, ast.Subscript) and isinstance(expr.value, ast.Name):
-            named = _module_constant(cls, expr.value.id)
-            if not isinstance(named, dict) or not named:
-                return []
-            mapping = cast("dict[object, object]", named)
-            values = {key: value for key, value in mapping.items() if isinstance(value, str)}
-            if len(values) != len(mapping):
-                return []
-            key = _module_value(cls, expr.slice)
-            found.extend([values[key]] if key in values else dict.fromkeys(values.values()))
-        else:
-            return []
-    return found
-
-
-def _resolved_prompts(cls: type[Workflow], expr: ast.expr, scope: ast.AST) -> list[str]:
-    """The paths a `PromptResolver` declares for the local `expr` reads, one per call `scope` bound that local to.
-
-    Empty unless every such call resolves.
-    """
-    local = expr.value if isinstance(expr, ast.Attribute) else expr
-    if not isinstance(local, ast.Name):
-        return []
-    paths: list[str] = []
-    for call in _local_calls(scope, local.id):
-        resolver = _module_value(cls, call.func)
-        if not isinstance(resolver, PromptResolver):
-            return []
-        literals = [
-            arg.value for arg in call.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
-        ]
-        try:
-            paths.append(resolver.prompt_path(cls, *literals))
-        except (TypeError, ValueError, PyflowError):
-            return []
-    return paths
-
-
-def _local_calls(scope: ast.AST, name: str) -> list[ast.Call]:
-    """The calls `name = <call>(...)` binds in `scope`, each arm when it binds a ternary of calls, else none."""
-    for node in ast.walk(scope):
-        if not isinstance(node, ast.Assign):
-            continue
-        if len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name) or node.targets[0].id != name:
-            continue
-        value = node.value
-        if isinstance(value, ast.Call):
-            return [value]
-        arms = _ternary_arms(value)
-        if arms and all(isinstance(arm, ast.Call) for arm in arms):
-            return [arm for arm in arms if isinstance(arm, ast.Call)]
-    return []
-
-
-def _ternary_arms(expr: ast.expr) -> list[ast.expr]:
-    """The arms of a ternary, nested ones flattened, else empty."""
-    if not isinstance(expr, ast.IfExp):
-        return []
-    return [
-        arm
-        for branch in (expr.body, expr.orelse)
-        for arm in (_ternary_arms(branch) or [branch])
-    ]
-
-
-def _module_constant(cls: type[Workflow], name: str) -> object:
-    """The value `name` is bound to at the top of the module that defines `cls`, else None."""
-    module = sys.modules.get(cls.__module__)
-    return getattr(module, name, None) if module is not None else None
-
-
-def _module_value(cls: type[Workflow], expr: ast.expr) -> object:
-    """The value a literal or a dotted module name stands for in the module that defines `cls`, else None."""
-    if isinstance(expr, ast.Constant):
-        return expr.value
-    dotted = _dotted(expr)
-    if not dotted:
-        return None
-    head, *rest = dotted.split(".")
-    target = _module_constant(cls, head)
-    for attr in rest:
-        target = getattr(target, attr, None)
-    return target
-
-
 def _unparse(expr: ast.expr | None) -> str:
     if expr is None:
         return "?"
@@ -501,7 +461,7 @@ def _unparse(expr: ast.expr | None) -> str:
 
 def _doc_summary(cls: type[Workflow], ref: ast.expr) -> str:
     """The first line of the docstring of the node `ref` names, else empty."""
-    dotted = _dotted(ref)
+    dotted = dotted_name(ref)
     if not dotted:
         return ""
     head, *rest = dotted.split(".")
