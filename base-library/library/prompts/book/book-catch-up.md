@@ -1,9 +1,10 @@
 ---
 description: "Bring stale service books back in step with their code: update changed elements, name new files, fix dead pointers, settle format findings, then play what changed. Run after code lands without its book delta."
-argument-hint: "<repo root> [service module ...]"
 ---
 
-# Catch up the books for $ARGUMENTS
+# Catch up the books
+
+The request names the repo root, then optionally some service modules. Below they are called the repo root and the modules. With no module named, every book in the repo is in scope.
 
 Code landed and its books did not follow. This session brings each book back to the code
 as it stands. The code is the authority for what a stale element says. The book's
@@ -13,7 +14,7 @@ Load {{ skill_link("ostler-book") }} before the first edit under a book.
 
 ## 1. Sort the books
 
-For each book in the repo, or each module the arguments name, run:
+For each book in the repo, or each module the request names, run:
 
 ```bash
 ostler book stale <module> --app <repo root>

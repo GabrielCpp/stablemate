@@ -1,15 +1,12 @@
 ---
 name: decompose
 description: "Load when asked to design something, to 'suggest how to' build it, told 'we need a mechanism to', before a feature, module, cross-module change or second way to do something, or when a fix needs a new file or class. Keeps each system's standing design and fits every change into it top-down."
-argument-hint: "[the problem to decompose]"
 tags: [design, planning]
 ---
 
 # Decompose
 
-Design this top-down before touching any code:
-
-$ARGUMENTS
+The request gives the problem to decompose. Design it top-down before touching any code.
 
 A system grows bottom-up when each change is designed alone. Every request gets a clean note,
 the note is fitted to the system as it stands, and the whole was never designed. So this skill

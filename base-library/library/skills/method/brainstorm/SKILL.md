@@ -1,15 +1,12 @@
 ---
 name: brainstorm
 description: "Load when asked 'what are my options', 'how could we', 'propose options', or to refactor X, or when a problem has no plan yet. Diverges on the repo's facts and converges to a ranked shortlist with tradeoffs."
-argument-hint: "[the problem, question or space to generate options for]"
 tags: [brainstorm]
 ---
 
 # Brainstorm
 
-Generate options for this, and settle none of them:
-
-$ARGUMENTS
+The request gives the problem, question or space to generate options for. Generate options for it, and settle none of them.
 
 [[grill]] narrows a plan that exists. This skill widens a space that has no plan yet.
 Nothing here is a decision until I pick one.

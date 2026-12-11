@@ -1,16 +1,13 @@
 ---
 name: grill
 description: "Load when I share a plan or idea ('I was thinking about changing that to', 'the idea would be', a plan file path), or ask to grill or stress-test one. Asks numbered questions with recommendations until no branch is open."
-argument-hint: "[the plan, decision or idea to stress-test]"
 tags: [grill]
 ---
 
 # Grill
 
-Stress-test this until we share one understanding of it. Having enough to start is not the
-bar:
-
-$ARGUMENTS
+The request gives the plan, decision or idea to stress-test. Stress-test it until we share one understanding of it. Having enough to start is not the
+bar.
 
 Map it as a **design tree**: every decision branches into the decisions that hang off it. A
 decision nobody has taken is a branch nobody has visited. It gets taken later, by you, at implementation time, and nobody notices it was a decision.

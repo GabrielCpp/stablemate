@@ -62,8 +62,10 @@ tags: [backend, standards, tests]
 ---
 ```
 
-A prompt takes `description` plus the optional slash-command keys farrier passes through —
-`argument-hint`, `model`, `allowed-tools` — and may interpolate `$ARGUMENTS` in its body.
+A prompt takes `description` plus the optional slash-command keys farrier passes through,
+`model` and `allowed-tools`. A skill or prompt names its input in plain words, such as "The
+request names the service", and never uses an argument placeholder, because not every harness
+fills it.
 
 **Quote every `description` and `applyTo`.** Unquoted, YAML reads punctuation as syntax and
 the loss is silent: a leading `*` opens an alias, `{` opens a flow mapping, a `#` truncates

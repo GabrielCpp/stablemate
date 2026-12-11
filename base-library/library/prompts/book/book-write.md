@@ -1,9 +1,10 @@
 ---
 description: "Write a service's first book from its code: every endpoint, screen and command as an element, the reasons behind each screen, then laps of check, play and missing until the book covers the app."
-argument-hint: "<repo root> [service name]"
 ---
 
-# Write the first book for $ARGUMENTS
+# Write the first book
+
+The request names the repo root, then optionally a service name. Below they are called the repo root and the service.
 
 The book states what the app does today, read from its code, docs and history. It
 replays against the running app, so every claim is one a play can confirm. Write in
