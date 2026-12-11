@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import textwrap
 from collections.abc import Sequence
 
 from workhorse.pyflow.graph import Edge, FlowGraph, StateNode
@@ -152,7 +153,7 @@ def _emit_state(
             parts = [f"handoff → {labels.get(step.name, step.name)}"]
         else:
             parts = [step.file, *([step.summary] if step.summary else [])]
-        label = "\\n".join(_esc(part) for part in parts)
+        label = _wrapped(parts)
         lines.append(f'      {step_id} [label="{label}", {_STEP_STYLE[step.kind]}];')
     for tail, head in zip(ids, ids[1:], strict=False):
         lines.append(f"      {tail} -> {head} [style=invis];")
@@ -189,7 +190,7 @@ def _edge(prefix: str, node: StateNode, edges: Sequence[Edge], graph: FlowGraph)
     attrs = []
     reasons = list(dict.fromkeys(e.reason for e in edges if e.reason))
     if reasons:
-        attrs.append(f'label="{_esc(" / ".join(reasons))}"')
+        attrs.append(f'label="{_wrapped([" / ".join(reasons)])}"')
     params = list(dict.fromkeys(p for e in edges for p in e.params))
     if params:
         attrs.append(f'tooltip="{_esc(", ".join(params))}"')
@@ -201,6 +202,15 @@ def _edge(prefix: str, node: StateNode, edges: Sequence[Edge], graph: FlowGraph)
         attrs.append(clip)
     suffix = f" [{', '.join(attrs)}]" if attrs else ""
     return f"{head}{_exit(prefix, node)} -> {target}{suffix}"
+
+
+_WRAP = 36
+
+
+def _wrapped(parts: Sequence[str]) -> str:
+    """A DOT label holding each part on lines no wider than `_WRAP`, so a long caption grows a box down, not across."""
+    lines = [line for part in parts for line in textwrap.wrap(part, _WRAP) or [""]]
+    return "\\n".join(_esc(line) for line in lines)
 
 
 def _id(prefix: str, name: str) -> str:
