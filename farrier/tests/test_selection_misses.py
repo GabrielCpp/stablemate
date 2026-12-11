@@ -92,9 +92,9 @@ def test_glob_selecting_nothing_warns_but_proceeds(tmp_path: Path, capsys) -> No
     write_config(repo, BASE + "skills:\n  - demo/real-skill\n  - demo/nothing-*\n")
 
     assert install(repo, library) == 0
-    out = capsys.readouterr().out
-    assert "warning:" in out
-    assert "glob 'demo/nothing-*' in agents.yml `skills:` selected nothing" in out
+    captured = capsys.readouterr()
+    assert "warning:" not in captured.out
+    assert "glob 'demo/nothing-*' in agents.yml `skills:` selected nothing" in captured.err
 
 
 def test_valid_selection_still_installs(tmp_path: Path) -> None:

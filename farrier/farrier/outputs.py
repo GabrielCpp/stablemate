@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shlex
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from fnmatch import fnmatch
@@ -242,7 +243,8 @@ def check_selection(
             close = suggestions(pattern.replace("*", "").replace("?", ""), available)
             hint = f" Closest names: {', '.join(close)}." if close else ""
             print(
-                f"warning: glob {pattern!r} in {origin} `{kind}:` selected nothing.{hint}"
+                f"warning: glob {pattern!r} in {origin} `{kind}:` selected nothing.{hint}",
+                file=sys.stderr,
             )
         if literals:
             reports.append(
