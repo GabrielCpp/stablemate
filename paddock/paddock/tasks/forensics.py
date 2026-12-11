@@ -14,7 +14,7 @@ from paddock.tasks.stablemate import TrialError
 
 
 REPAIR_NODES = {
-    "fix_genesis", "fix_story", "fix_ci", "fix_merge", "setup_fix", "fix_knowledge",
+    "fix_genesis", "fix_story", "ship", "fix_merge", "setup_fix", "fix_knowledge",
     "rework_story", "rework_epics", "apply_review", "apply_qa_fixes",
 }
 ESCALATION_NODES = {
