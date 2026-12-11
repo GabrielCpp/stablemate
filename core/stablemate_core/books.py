@@ -152,12 +152,6 @@ def milestones_home(start: Path, artifacts: Path | None = None) -> Path | None:
     return None if home is None else home / "milestones"
 
 
-def designs_home(start: Path, artifacts: Path | None = None) -> Path | None:
-    """Where the design notes of the product of the code at ``start`` live, None when ``start`` has no product."""
-    home = product_home(start, artifacts)
-    return None if home is None else home / "designs"
-
-
 def manuals_home(start: Path, artifacts: Path | None = None) -> Path | None:
     """Where the manuals of the product of the code at ``start`` live, None when ``start`` has no product."""
     home = product_home(start, artifacts)

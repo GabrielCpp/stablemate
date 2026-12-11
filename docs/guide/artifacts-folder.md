@@ -18,7 +18,6 @@ hand.
   products/<product>/
     <slug>.md                                     product book, one page per rule
     milestones/NNNN-<slug>/milestone.md           a release contract, with its mockups beside it
-    designs/<slug>.md                             a design note a milestone links
     manuals/<slug>.md                             a manual: the rules a person meets and the routes through them
   services/<repo>/<name>/                         service book of one service of one repository
     decisions/<slug>.md                           why, tied to an element of that service
@@ -39,7 +38,6 @@ artifacts repository ignores it.
 | Document | Command that prints its place |
 | --- | --- |
 | milestone folder | `ostler path milestone <slug>` |
-| design note | `ostler path design <slug>` |
 | manual | `ostler path manual <slug>` |
 | working notes | `ostler path notes <slug>` |
 | epic folder | `ostler path epic <slug>` |
@@ -66,7 +64,7 @@ book:
   `services/<repo>/`, its register under `backlogs/<repo>/` and its notes under `notes/<repo>/`.
   The name is the workspace member name, else the folder name in lower case.
 - **The product name** files what several codebases share: the product pages, the milestones,
-  the design notes and the manuals under `products/<product>/`.
+  the manuals and the system design book under `products/<product>/`.
 
 - **Third-party vendor books** shared by several products live under `services/third_party/<vendor>/`
   with `Documentation(sites=(...))` and no `app`, referenced from any product book via
@@ -89,7 +87,7 @@ keeps the hits of one book. `ostler book search` is the same search over the boo
 - The code, and its `agents.yml`.
 - Run folders under `.agents/`.
 - The book, for a tool that publishes its own: `book.home: repo` keeps `services/<name>/` and
-  `product/` in the repository. Milestones, designs, manuals and notes still go
+  `product/` in the repository. Milestones, manuals and notes still go
   to the artifacts folder.
 
 A repository or an artifacts folder that still holds `docs/decisions` or

@@ -65,7 +65,7 @@ history needs `git filter-repo --replace-text`, not a removal commit.
 ## The system design binds the code
 
 Each folder under `[design-guard]` in `.agent-checks.toml` is built from one system's
-design pages. `ostler path design` prints where they live. Read the system's pages
+design pages. They live in the `system-design/` folder beside the folder `ostler path manual <slug>` prints. Read the system's pages
 before you change its code, and use its words for every file and public type.
 
 A commit check holds each commit to the design. It refuses a file or a public type

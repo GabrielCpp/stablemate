@@ -161,24 +161,6 @@ def test_path_milestone_refuses_an_unknown_slug_naming_the_create_command(tmp_pa
     assert "create it with `ostler create milestone`" in capsys.readouterr().out
 
 
-def test_path_design_names_the_file_in_the_product_and_creates_nothing(tmp_path, capsys):
-    code = main(["-C", str(tmp_path), "path", "design", "sketch"])
-
-    home = books.designs_home(tmp_path)
-    assert home is not None
-    expected = home / "sketch.md"
-    assert code == 0
-    assert capsys.readouterr().out.strip() == str(expected)
-    assert not expected.parent.exists()
-
-
-def test_path_design_refuses_a_slug_that_is_not_kebab_case(tmp_path, capsys):
-    code = main(["-C", str(tmp_path), "path", "design", "../Escape"])
-
-    assert code == 1
-    assert "kebab-case" in capsys.readouterr().out
-
-
 def test_path_manual_names_the_file_in_the_product_and_creates_nothing(tmp_path, capsys):
     code = main(["-C", str(tmp_path), "path", "manual", "map-pack"])
 

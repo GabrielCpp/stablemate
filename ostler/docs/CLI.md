@@ -71,7 +71,7 @@ ostler query stories-covering-seed <arg> [--json]
 ostler next-epic [--json]                     # first epic in milestone order with unfinished work
 ostler next-story <epic> [--json]             # next runnable story (deps satisfied, not done)
 ostler path epic <epic> | path spec <story-id> | path story <story-id> | path branch <story-id|epic-id> [--epic]
-ostler path milestone <slug> | path notes <slug> | path design <slug> | path manual <slug>
+ostler path milestone <slug> | path notes <slug> | path manual <slug>
 ```
 
 `search` ranks rows with BM25 across one index: a row per markdown section of every document root,
