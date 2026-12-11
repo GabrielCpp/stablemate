@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from _answering import Operator
 from _epics import epics_root
 from workhorse.pyflow import Continue, Done, Workflow
 from workhorse.pyflow import park as pyflow_park
@@ -55,15 +56,6 @@ class Resolver:
         return "(scripted)", {"decision": "escalated", "summary": "only the operator can say"}
 
 
-class Operator:
-    def __init__(self) -> None:
-        self.gates: list[str] = []
-
-    def __call__(self, path: Path, **kwargs: Any) -> None:
-        self.gates.append(path.read_text(encoding="utf-8"))
-        path.write_text(f"STATUS: ANSWERED\n\n{OPERATOR}\n", encoding="utf-8")
-
-
 class Asker(Workflow):
     answers: list[str] = []
 
@@ -79,7 +71,7 @@ class Asker(Workflow):
 def test_auto_answer_returns_the_decision_text(
     story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
-    human = Operator()
+    human = Operator(OPERATOR)
     resolver = Resolver()
 
     with patch.object(pyflow_park, "wait_for_answer", human):
@@ -93,7 +85,7 @@ def test_auto_answer_returns_the_decision_text(
 def test_auto_escalation_parks_and_returns_operator_text(
     story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
-    human = Operator()
+    human = Operator(OPERATOR)
 
     with patch.object(pyflow_park, "wait_for_answer", human):
         result = drive_flow(Resolve(ask=Work(item=item, note=QUESTION)), env(), Resolver("escalated"))
@@ -108,7 +100,7 @@ def test_operator_mode_takes_no_turn(
     story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
     resolver = Resolver()
-    human = Operator()
+    human = Operator(OPERATOR)
 
     with patch.object(pyflow_park, "wait_for_answer", human):
         drive_flow(Resolve(ask=Work(item=item, note=QUESTION), operator_mode="operator"), env(), resolver)
@@ -121,7 +113,7 @@ def test_operator_answer_is_kept_and_read_next_time(
     story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
     decisions = story.parent / "decisions.md"
-    with patch.object(pyflow_park, "wait_for_answer", Operator()):
+    with patch.object(pyflow_park, "wait_for_answer", Operator(OPERATOR)):
         drive_flow(Resolve(ask=Work(item=item, note=QUESTION), operator_mode="operator"), env(), Resolver())
     assert OPERATOR in decisions.read_text(encoding="utf-8")
     assert QUESTION in decisions.read_text(encoding="utf-8")
@@ -132,13 +124,13 @@ def test_operator_answer_is_kept_and_read_next_time(
     assert resolver.args[0]["decisions"] == str(decisions)
 
 
-def test_a_question_without_a_work_item_is_kept_in_the_owner_run_folder(
+def test_a_question_without_a_work_item_is_kept_in_the_launch_run_folder_one_handoff_down(
     repo: Path, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
     run_env = env()
     resolver = Resolver("escalated")
 
-    with patch.object(pyflow_park, "wait_for_answer", Operator()):
+    with patch.object(pyflow_park, "wait_for_answer", Operator(OPERATOR)):
         result = drive_flow(Asker(), run_env, resolver)
 
     owner = run_env.writer.run_dir
@@ -147,3 +139,32 @@ def test_a_question_without_a_work_item_is_kept_in_the_owner_run_folder(
     assert resolver.args[0]["decisions"] == ""
     assert resolver.args[1]["decisions"] == str(owner / "decisions.md")
     assert resolver.args[1]["block_notes"] == "and the second question"
+
+
+class Middle(Workflow):
+    def start(self) -> Continue:
+        return Continue(None, self.ask)
+
+    def ask(self) -> Done:
+        return Done(self.handoff(Resolve, ask="a question from below the launch"))
+
+
+class Launch(Workflow):
+    def start(self) -> Continue:
+        return Continue(None, self.ask)
+
+    def ask(self) -> Done:
+        return Done(self.handoff(Middle))
+
+
+def test_a_question_from_two_handoffs_down_is_kept_in_the_launch_run_folder(
+    repo: Path, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    run_env = env()
+
+    with patch.object(pyflow_park, "wait_for_answer", Operator(OPERATOR)):
+        result = drive_flow(Launch(), run_env, Resolver("escalated"))
+
+    launch = run_env.writer.run_dir
+    assert OPERATOR in result
+    assert OPERATOR in (launch / "decisions.md").read_text(encoding="utf-8")

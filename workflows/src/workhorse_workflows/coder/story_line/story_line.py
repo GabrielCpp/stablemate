@@ -9,7 +9,6 @@ from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
 from workhorse_workflows.coder.shared import causes, paths
 from workhorse_workflows.coder.shared import work as listing
-from workhorse_workflows.coder.fix_ci import FixCi
 from workhorse_workflows.coder.settle import Settle
 from workhorse_workflows.coder.replan import Replan
 from workhorse_workflows.coder.spec import Spec
@@ -33,7 +32,7 @@ from workhorse_workflows.coder.shared.owner import TURN_MINUTES
 from workhorse_workflows.coder.shared.judge import JUDGE_PROFILE, Judge, Question, accepting, judge_args
 from workhorse_workflows.coder.shared.schemas.judge import Ruling
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
-from workhorse_workflows.coder.story_line.ship import open_run_prs
+from workhorse_workflows.coder.ship import Ship
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
 from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_leftovers, stamp_story_passed
 from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
@@ -332,35 +331,13 @@ class Coder(Workflow):
         return Continue(None, self.pick)
 
     def ship(self) -> Done:
-        """Open the run branch's PR in every repo it changed, and hand them to the ship lane, which gets CI green and leaves the merge to a reviewer."""
+        """Hand the run branch to the ship subflow, which opens its pull requests and gets CI green."""
         opened = self._opened()
         if opened is None:
             self.logger.info("no story was opened — nothing to deliver")
             self._release_run_copy()
             return Done(None)
-        story = self._launched_story()
-        last = self.call(
-            open_run_prs,
-            opened.story_branch,
-            opened.base_branch,
-            self.epic if self.mode == "epic" else "",
-            story.story_path if story else "",
-            story.story_slug if story else "",
-            listing.delivered(self._worklist),
-            run_id=self.run_id,
-        )
-        if not last.pr_urls:
-            self.logger.info("no PR opened for %s — nothing to wait on", opened.story_branch)
-            self._release_run_copy()
-            return Done(last)
-        shipped = self.handoff(
-            FixCi,
-            branch=opened.story_branch,
-            base="",
-            operator_mode=self.operator_mode,
-            turn_minutes=self.turn_minutes,
-        )
-        self.logger.info("shipped %s: %s", opened.story_branch, shipped.summary)
+        shipped = self.handoff(Ship, branch=opened.story_branch, base_branch=opened.base_branch)
         self._release_run_copy()
         return Done(shipped)
 
@@ -413,15 +390,6 @@ class Coder(Workflow):
         """The branch planned code repos are put on, or nothing when every repo keeps its own."""
         opened = self._opened()
         return opened.story_branch if opened is not None else ""
-
-    def _launched_story(self) -> StoryPaths | None:
-        """The story a story launch worked, as `open` resolved it, or nothing for an epic launch."""
-        if self._mode != "story":
-            return None
-        try:
-            return self.output(prepare_story)
-        except NodeNotRunError:
-            return None
 
     def _progress(self, item: Item) -> str:
         """The ` · 3/7` suffix an activity line carries when the run knows how far through it is."""

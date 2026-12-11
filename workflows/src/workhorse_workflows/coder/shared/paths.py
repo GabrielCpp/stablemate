@@ -29,6 +29,14 @@ TOOL_OUTPUT_DIRS = frozenset(
 )
 
 
+def launch_run_folder(run_dir: str | Path) -> Path:
+    """The run folder of the launch, from the run folder of any flow handed off below it."""
+    folder = Path(run_dir)
+    while folder.name == "_flow":
+        folder = folder.parent.parent
+    return folder
+
+
 def spec_book_paths(spec_dir: str) -> tuple[str, ...]:
     """The executable-book paths the spec pass wrote for the story, or nothing when it never ran."""
     try:

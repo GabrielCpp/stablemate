@@ -14,6 +14,8 @@ class RunPrs(CoderResult):
 
     status: Literal["opened", "skipped"] = "skipped"
     pr_urls: list[str] = []
+    repo_dirs: list[str] = []
+    green: bool = False
 
 
 class MergeOutcome(CoderResult):

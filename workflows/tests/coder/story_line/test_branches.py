@@ -10,8 +10,8 @@ import pytest
 from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows.coder.shared import delivery
-from workhorse_workflows.coder.story_line import ship as pr
 from workhorse_workflows.coder.shared.branches import open_story
+from workhorse_workflows.coder.shared.schemas.pr import RunPrs
 from workhorse_workflows.coder.shared.story_commit import (
     commit_leftovers,
     stamp_story_passed,
@@ -44,7 +44,8 @@ def test_an_all_run_works_every_story_on_the_one_run_branch_and_opens_no_pr_offl
     }
     assert _head(repo) == "main"
     assert result.status == "skipped", result
-    assert "FixCi" not in sub.calls, sub.calls
+    (lane,) = sub.ship_seen
+    assert (lane.branch, lane.base_branch) == (RUN_BRANCH, "main")
 
 
 def _run_branches(repo: Path) -> list[str]:
@@ -116,38 +117,23 @@ def test_a_finished_epic_leaves_the_milestones_as_they_were(
     assert _dirty(repo) == "", _dirty(repo)
 
 
-def test_an_opened_pr_goes_to_the_ship_lane_for_ci_and_stays_open(
+def test_the_run_branch_goes_to_the_ship_subflow_and_its_result_is_the_run_s(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The ship lane gets CI green on the epic branch, and with no base it merges nothing."""
     repo = epic()
-    subprocess.run(["git", "remote", "add", "origin", "https://example.com/acme.git"], cwd=repo, check=True)
-    sub = _Sub(repo).install(monkeypatch)
-    opened: list[tuple[str, str, str, str]] = []
-
-    def _push_and_pr(
-        logger: Any, path: Path, branch: str, base: str, title: str, body: str, token: str
-    ) -> tuple[str, str]:
-        opened.append((branch, base, title, body))
-        return "opened", f"https://example.com/{path.name}/pull/1"
-
-    monkeypatch.setattr(pr, "resolve_github_token", lambda path: "token")
-    monkeypatch.setattr(pr, "_push_and_pr", _push_and_pr)
+    sub = _Sub(repo, prs=RunPrs(status="opened", pr_urls=["https://example.com/acme/pull/1"])).install(monkeypatch)
 
     result = drive_flow(Coder(mode="epic", epic=EPIC, operator_mode="human"), env(), _Agent())
 
-    [(branch, base, title, body)] = opened
-    assert (branch, base, title) == ("epic/EPIC-1", "main", "feat(acme): epic One")
-    assert "- `STORY-1`" in body, body
-    (lane,) = sub.calls_to("FixCi")
-    assert (lane.branch, lane.base, lane.operator_mode) == ("epic/EPIC-1", "", "human")
-    assert result.status == "passed", result
+    (lane,) = sub.ship_seen
+    assert (lane.branch, lane.base_branch, lane.operator_mode) == ("epic/EPIC-1", "main", "human")
+    assert result.status == "opened", result
 
 
-def test_a_run_over_two_epics_opens_and_ships_one_pr(
+def test_a_run_over_two_epics_ships_one_branch(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -155,7 +141,6 @@ def test_a_run_over_two_epics_opens_and_ships_one_pr(
     git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An all run delivers one branch: one PR for every story of every epic, and one ship lane."""
     repo = epic()
     write(
         epics_root() / "EPIC-2" / "epic.md",
@@ -168,25 +153,11 @@ def test_a_run_over_two_epics_opens_and_ships_one_pr(
     write_launch_milestone(repo, EPIC, "EPIC-2")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "Plan a second epic", "--allow-empty")
-    git(repo, "remote", "add", "origin", "https://example.com/acme.git")
     sub = _Sub(repo).install(monkeypatch)
-    opened: list[tuple[str, str, str, str]] = []
-
-    def _push_and_pr(
-        logger: Any, path: Path, branch: str, base: str, title: str, body: str, token: str
-    ) -> tuple[str, str]:
-        opened.append((branch, base, title, body))
-        return "opened", f"https://example.com/{path.name}/pull/{len(opened)}"
-
-    monkeypatch.setattr(pr, "resolve_github_token", lambda path: "token")
-    monkeypatch.setattr(pr, "_push_and_pr", _push_and_pr)
 
     drive_flow(Coder(operator_mode="human"), env(), _Agent())
 
-    assert [item[0] for item in opened] == [RUN_BRANCH], opened
-    assert opened[0][2] == "feat(acme): coder run t", opened[0][2]
-    assert "- `STORY-1`" in opened[0][3] and "- `STORY-2`" in opened[0][3], opened[0][3]
-    assert [lane.branch for lane in sub.calls_to("FixCi")] == [RUN_BRANCH]
+    assert [lane.branch for lane in sub.ship_seen] == [RUN_BRANCH]
 
 
 def test_the_epic_reaches_the_sub_flows_and_story_mode_passes_its_own(

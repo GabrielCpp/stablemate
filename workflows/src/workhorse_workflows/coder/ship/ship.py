@@ -1,0 +1,100 @@
+"""One owner gets each repo's pull request green, and the run never merges it."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import ClassVar, Literal
+
+from pydantic import PositiveInt
+from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, dry_run
+from workhorse_workflows.coder.churn_limit import churn_detector
+from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.shared import paths, roles
+from workhorse_workflows.coder.shared.ci import poll_pr_checks, push_ci_fix
+from workhorse_workflows.coder.shared.owner import (
+    SILENCE_S,
+    TURN_MINUTES,
+    cut_notes,
+    owner_profile,
+    turn_seconds,
+)
+from workhorse_workflows.coder.shared.schemas.ci import CiChecks, FixCiResult
+from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
+from workhorse_workflows.coder.shared.story import resolve_workspace_dirs
+from workhorse_workflows.coder.ship.branch import open_run_prs
+
+
+@dry_run(branch="dry-run-branch")
+class Ship(Workflow):
+    """Open the run branch's pull requests, read their CI, and hand each red repo to one fixing turn."""
+
+    branch: str
+    base_branch: str = ""
+    operator_mode: Literal["auto", "human", "operator"] = "auto"
+    turn_minutes: PositiveInt = TURN_MINUTES
+
+    ENGINE_WORKTREE: ClassVar[bool] = False
+    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+
+    def setup(self) -> WorkspaceDirs:
+        return self.call(resolve_workspace_dirs)
+
+    def start(self) -> Continue | Done:
+        prs = self.call(open_run_prs, branch=self.branch, base_branch=self.base_branch)
+        if not prs.pr_urls:
+            return Done(prs)
+        return Continue(prs, self.poll)
+
+    def poll(self) -> Continue | Done:
+        prs = self.output(open_run_prs)
+        for repo_dir in prs.repo_dirs:
+            checks = self.call(poll_pr_checks, repo_dir, self.branch).model_copy(update={"repo_dir": repo_dir})
+            if checks.status == "blocked":
+                return Continue(
+                    checks,
+                    self.operator,
+                    question=f"the CI token cannot read checks on {Path(repo_dir).name}: {checks.summary}",
+                    state="poll",
+                    value=checks,
+                )
+            if checks.status == "failed":
+                return Continue(checks, self.fix, red=checks)
+        return Done(prs.model_copy(update={"green": True}))
+
+    @churn_detector(max=3, key=lambda red: red.repo_dir)
+    def fix(self, red: CiChecks) -> Continue:
+        repo = Path(red.repo_dir).name
+        self.logger.info("fixing the CI of %s in %s", self.branch, repo, extra={"activity": True})
+        turn = roles.turn(self, "ship", returns=FixCiResult)
+        try:
+            result: FixCiResult = self.agent(
+                turn.prompt,
+                returns=turn.returns,
+                power="high",
+                timeout=turn_seconds(self.turn_minutes),
+                deadline=turn_seconds(self.turn_minutes),
+                silence=SILENCE_S,
+                profile=owner_profile("ci"),
+                session=f"ship:{self.branch}:{repo}",
+                cwd=red.repo_dir,
+                add_dirs=list(self.ctx.dirs),
+                args=turn.args
+                | {"ci_branch": self.branch, "report": red.summary, "operator_context": red.note},
+            )
+        except AgentTimeout as exc:
+            return Continue(None, self.operator, question=cut_notes("The CI owner turn", exc), state="fix", value=red)
+        if result.blocked:
+            return Continue(result, self.operator, question=result.notes, state="fix", value=red)
+        pushed = self.call(push_ci_fix, red.repo_dir, self.branch)
+        if pushed.status != "pushed":
+            question = f"Could not push the fix for {self.branch} in {repo}: {pushed.notes}"
+            return Continue(pushed, self.operator, question=question, state="fix", value=red)
+        return Continue(pushed, self.poll)
+
+    def operator(self, question: str, state: str, value: CiChecks) -> Continue:
+        answer = self.handoff(Resolve, ask=question)
+        if state == "poll":
+            return Continue(None, self.poll)
+        return Continue(None, self.fix, red=value.model_copy(update={"note": answer}))
+
+
+__all__ = ["Ship"]

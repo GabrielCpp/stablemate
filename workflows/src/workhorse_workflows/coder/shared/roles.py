@@ -32,6 +32,7 @@ ROLES: dict[str, str] = {
     "qa-review": "judge each acceptance criterion of a story after its plays, in one capped turn",
     "specify-story": "write the story's behaviour model and the book delta it implies, before any code",
     "fix-ci": "repair a red CI run",
+    "ship": "repair a red CI run",
     "replan-epic": "replan an epic whose stories no longer fit",
 }
 

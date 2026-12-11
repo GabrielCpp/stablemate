@@ -57,14 +57,14 @@ class Resolve(Resolving):
         return Path(self.ctx.story_path).parent / DECISIONS
 
     def setup(self) -> StoryPaths:
-        """Resolve the story the question is about; a question with no story is kept in the owner run's folder."""
+        """Resolve the story the question is about; a question with no story is kept in the launch run's folder."""
         self.call(resolve_workspace_dirs)
         story = StoryPaths()
         if isinstance(self.ask, Work):
             story = self.call(prepare_story, story_of(self.ask.item), epic_of(self.ask.item))
         if story.story_path:
             return story
-        return story.model_copy(update={"story_path": str(self.run_dir.parent.parent / "ask.md")})
+        return story.model_copy(update={"story_path": str(paths.launch_run_folder(self.run_dir) / "ask.md")})
 
     def start(self) -> Continue:
         """Try the resolver turn in `auto` mode, and go straight to the operator in any other."""

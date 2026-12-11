@@ -19,6 +19,7 @@ PROMPTS = [
     "dev/prompts/_dev-rules.md",
     "qa/prompts/qa-story.md",
     "replan/prompts/replan-epic.md",
+    "ship/prompts/ship.md",
     "fix_ci/prompts/fix-ci.md",
 ]
 

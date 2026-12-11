@@ -240,15 +240,6 @@ def escapes(work: wl.WorkList, story: str) -> list[wl.WorkItem]:
     return [it for it in work.items(FOLLOW_UP) if it.payload.get("escaped_from") == story]
 
 
-def delivered(work: wl.WorkList) -> list[str]:
-    """The ids of the stories the run finished, in the order it worked them."""
-    return [
-        str(it.payload.get("story_id") or it.id)
-        for it in work.items(STORY)
-        if it.status == DONE
-    ]
-
-
 def progress(work: wl.WorkList, current: str | None = None) -> wl.WorkSnapshot:
     """How far the run is through its stories and follow-ups."""
     return work.snapshot(current, PROGRESS_KINDS)
@@ -327,7 +318,6 @@ __all__ = [
     "WORKLIST_FILE",
     "amend",
     "answer_log_path",
-    "delivered",
     "escapes",
     "file",
     "find",

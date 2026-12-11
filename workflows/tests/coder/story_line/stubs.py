@@ -15,7 +15,7 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse_workflows.kit import commit_all, commit_paths
 from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.story_line import story_line as coder_main
-from workhorse_workflows.coder.shared.schemas.ci import CiChecks, CiStatus
+from workhorse_workflows.coder.shared.schemas.pr import RunPrs
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse_workflows.coder.work_item import Outcome, Work, defect, story_of
 
@@ -116,7 +116,7 @@ class _Sub:
         qa_status: OutcomeStatus = "passed",
         qa_statuses: list[OutcomeStatus] | None = None,
         book_statuses: list[OutcomeStatus] | None = None,
-        ci_status: CiStatus = "passed",
+        prs: RunPrs | None = None,
         explode: set[str] | None = None,
         resolve_text: str = "",
     ) -> None:
@@ -135,7 +135,9 @@ class _Sub:
         self.book_statuses: list[OutcomeStatus] = book_statuses or []
         self.book_calls: list[str] = []
         self.book_seen: list[_StubFlow] = []
-        self.ci_status: CiStatus = ci_status
+        self.ship_calls: list[str] = []
+        self.ship_seen: list[_StubFlow] = []
+        self.prs = prs or RunPrs()
         self.explode = explode or set()
         self.calls: list[str] = []
         self.seen: list[_StubFlow] = []
@@ -151,12 +153,14 @@ class _Sub:
             ("Spec", self._spec),
             ("Replan", self._replan),
             ("ScenarioQa", self._qa),
-            ("FixCi", self._fix_ci),
             ("Resolve", lambda _child: self.resolve_text),
         ):
             monkeypatch.setattr(coder_main, name, self._flow(name, reply))
         monkeypatch.setattr(
             coder_main, "BookQa", self._flow("BookQa", self._book, calls=self.book_calls, seen=self.book_seen)
+        )
+        monkeypatch.setattr(
+            coder_main, "Ship", self._flow("Ship", self._ship, calls=self.ship_calls, seen=self.ship_seen)
         )
         return self
 
@@ -235,8 +239,8 @@ class _Sub:
         found = [defect(child.work, "acme/services/api", "the claim fails", "state it")] if status == "refix" else []
         return Outcome(status=status, defects=found)
 
-    def _fix_ci(self, child: _StubFlow) -> CiChecks:
-        return CiChecks(status=self.ci_status, summary="")
+    def _ship(self, child: _StubFlow) -> RunPrs:
+        return self.prs
 
 
 

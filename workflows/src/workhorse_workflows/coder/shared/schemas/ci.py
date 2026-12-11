@@ -27,6 +27,8 @@ class CiChecks(CoderResult):
 
     status: CiStatus = "failed"
     summary: str = ""
+    repo_dir: str = ""
+    note: str = ""
 
 
 class PushOutcome(CoderResult):
@@ -38,7 +40,7 @@ class PushOutcome(CoderResult):
 
 @dry_run(status="fixed")
 class FixCiResult(CoderResult):
-    """`fix_ci/prompts/fix-ci.md`: the CI owner's report, `fixed`, `failed` or `blocked`."""
+    """`ship/prompts/ship.md`: the CI owner's report, `fixed`, `failed` or `blocked`."""
 
     status: Literal["fixed", "failed", "blocked"] = Field(
         description="`fixed`: you found the failure, repaired it, verified the failing job's "

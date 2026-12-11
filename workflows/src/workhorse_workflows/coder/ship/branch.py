@@ -5,9 +5,7 @@ import logging
 from pathlib import Path
 
 from github import GithubException
-from ostler import Ostler, path as okf_path
 from workhorse._vendor.stablemate_core import books, config as core_config
-from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.kit.worktrees import main_folder
 from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder.shared.blueprint import blueprint
@@ -35,16 +33,14 @@ from workhorse_workflows.kit import (
     run_tool,
 )
 
+PR_BODY = "---\n*Opened by the coder workflow. It waits for CI to pass and leaves the merge to a reviewer.*"
+
 
 @blueprint.node
 def open_run_prs(
     logger: logging.Logger,
     branch: str = "",
     base_branch: str = "main",
-    epic: str = "",
-    story_path: str = "",
-    story_slug: str = "",
-    stories: list[str] | None = None,
     repo_dir: str = "",
     workspace: str = "",
     run_id: str = "",
@@ -56,11 +52,10 @@ def open_run_prs(
 
     docs_root = find_docs_root(repo_dir)
     repos = resolve_workspace(workspace, repo_dir)
-    description = _run_description(docs_root, branch, epic, story_path, story_slug, run_id)
-    reviews = _review_lines(docs_root, stories or [])
-    default_body = _pr_body(stories or [], reviews=reviews)
+    description = commits.describe(branch)
 
     pr_urls: list[str] = []
+    repo_dirs: list[str] = []
     outcomes: list[str] = []
     stacked: list[tuple[str, Path, str]] = []
     for name, path, base in _targets(docs_root, base_branch, repos):
@@ -83,20 +78,21 @@ def open_run_prs(
             continue
         parent, base = _stack_base(logger, path, branch, base)
         title = commits.subject("feat", commits.scope(name), description)
-        result, url = _push_and_pr(logger, path, branch, base, title, default_body, token)
+        result, url = _push_and_pr(logger, path, branch, base, title, PR_BODY, token)
         if result == "skipped":
             outcomes.append("failed")
             continue
         outcomes.append("pr")
         if url:
             pr_urls.append(url)
+            repo_dirs.append(str(path))
         if parent:
             stacked.append((name, path, parent))
 
     for name, path, parent in stacked:
         _link_stack(logger, name, path, parent, branch)
     _deliver_book(logger, repo_dir, branch, outcomes)
-    return RunPrs(status="opened" if pr_urls else "skipped", pr_urls=pr_urls)
+    return RunPrs(status="opened" if pr_urls else "skipped", pr_urls=pr_urls, repo_dirs=repo_dirs)
 
 
 def _stack_base(logger: logging.Logger, path: Path, branch: str, base: str) -> tuple[str, str]:
@@ -147,7 +143,7 @@ def _targets(docs_root: Path, base_branch: str, repos: dict) -> list[tuple[str, 
     """The docs repo against the run's base unless it is the artifacts repo, then each code repo against its own base."""
     targets: list[tuple[str, Path, str]] = []
     if not is_artifacts_repo(docs_root):
-        targets.append((main_folder(docs_root).name, docs_root, base_branch))
+        targets.append((main_folder(docs_root).name, docs_root, base_branch or resolve_trunk(docs_root)))
     seen = {docs_root.resolve()}
     for name, info in repos.items():
         path = Path(info.get("path", ""))
@@ -156,52 +152,6 @@ def _targets(docs_root: Path, base_branch: str, repos: dict) -> list[tuple[str, 
         seen.add(path.resolve())
         targets.append((name, path, resolve_trunk(path)))
     return targets
-
-
-def _run_description(root: Path, branch: str, epic: str, story_path: str, story_slug: str, run_id: str = "") -> str:
-    """The PR title's description: the story's title, else the epic's, else the run's id, else the branch name."""
-    if story_path and story_slug:
-        return commits.story_description(root, story_path, story_slug)
-    if epic:
-        name = okf_path.epic_slug_in(root, epic) or epic
-        try:
-            epic_md = okf_path.epic_dir_in(root, epic) / "epic.md"
-            return commits.story_description(root, okf_path.display_path(root, epic_md), name)
-        except (OSError, ValueError, RuntimeError):
-            return commits.describe(name)
-    if run_id:
-        return commits.describe(f"coder run {run_id}")
-    return commits.describe(branch)
-
-
-def _review_lines(docs_root: Path, stories: list[str]) -> dict[str, str]:
-    """The top line of each story's `review.json`, for the stories that have one."""
-    facade = Ostler(docs_root)
-    lines: dict[str, str] = {}
-    for story in stories:
-        try:
-            held = stored_review(str(facade.spec_path(story)))
-        except (OSError, ValueError):
-            continue
-        if held:
-            lines[story] = held.summary
-    return lines
-
-
-def _pr_body(stories: list[str], *, reviews: dict[str, str] | None = None) -> str:
-    """The PR description: the stories the run delivered with their review line, and that the PR waits for review."""
-    parts = []
-    if stories:
-        found = reviews or {}
-        parts.append(
-            "## Stories\n\n"
-            + "\n".join(f"- `{story}`: {found[story]}" if story in found else f"- `{story}`" for story in stories)
-        )
-    parts.append(
-        "---\n*Opened by the coder workflow. It waits for CI to pass and leaves the merge "
-        "to a reviewer.*"
-    )
-    return "\n\n".join(parts)
 
 
 def _push_and_pr(
