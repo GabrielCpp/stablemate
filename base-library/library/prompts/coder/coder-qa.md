@@ -1,12 +1,13 @@
 ---
 description: "Prove a built story by scenario QA against its local stack: one scenario per criterion, a scored run, every failure classified, and a qa.md verdict. The coder scenario_qa subflow by hand. Product defects come back as findings, never fixes."
-argument-hint: "<story-id>"
 ---
 
-# Scenario QA for story $ARGUMENTS
+# Scenario QA for the story
+
+The request names the story. Below it is called the story. In a command, STORY stands for the story's id.
 
 This command does by hand what the coder `scenario_qa` subflow does in its owner turn
-(`workhorse-coder run scenario_qa --work '{"item": {"id": "$ARGUMENTS", "kind": "story"}}'`).
+(`workhorse-coder run scenario_qa --work '{"item": {"id": "STORY", "kind": "story"}}'`).
 coder-book-qa sends a story here when no book covers it. You select the scenarios, run them, debug each failure
 and record the result. QA never fixes the product. A defect in the story's code is a
 finding you report.
@@ -17,13 +18,13 @@ Load {{ skill_link("ostler-cli") }} for `ostler env` and QA plans.
 ## 1. Select
 
 Read the story, its acceptance criteria, `<spec>/plan.md` and `<spec>/review-answers.md`.
-`ostler path spec $ARGUMENTS` names the spec folder. Read the repo's `AGENTS.md` and
+`ostler path spec STORY` names the spec folder. Read the repo's `AGENTS.md` and
 `docs/qa/lessons.md` when it exists.
 
 Then read the book of each service the story touches, before any code or test. Run
 `ostler book search <noun>` for each noun a criterion names, `ostler book explain <module>
 <Element>` for each screen, endpoint and journey it finds, `ostler book pages` and
-`ostler book decisions <module> --story $ARGUMENTS`. Run `ostler search <noun> --root
+`ostler book decisions <module> --story STORY`. Run `ostler search <noun> --root
 epics,specs` for the same nouns and read the earlier stories and specs that state the same
 behaviour. A criterion that contradicts one is reported as such in `qa.md`. The book says how to bring the stack up,
 which account signs in, how a user reaches each screen and what each step shows. A scenario
@@ -108,7 +109,7 @@ absent.
 
 ## 5. Record
 
-Create `qa.md` once with `timeout 30 ostler create spec $ARGUMENTS qa.md`, then write below
+Create `qa.md` once with `timeout 30 ostler create spec STORY qa.md`, then write below
 its frontmatter. Rewrite it on every pass.
 
 ```markdown
@@ -134,5 +135,5 @@ result. Commit the plan and `qa.md` by path with a `test` subject and the
 **Done when** `qa.md` is committed. Report `passed`, or each product finding with its
 criterion, what you observed and the evidence path.
 
-After QA passes, run `coder-human-docs $ARGUMENTS` to update the instructions
+After QA passes, run `coder-human-docs STORY` to update the instructions
 people follow in the product checkout.

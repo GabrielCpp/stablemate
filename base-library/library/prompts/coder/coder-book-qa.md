@@ -1,9 +1,10 @@
 ---
 description: "Prove a built story through its service books: state each acceptance criterion as a book claim, play it against a local stack, judge every criterion, then land the book. The coder book_qa subflow by hand. A story no book covers goes to coder-qa."
-argument-hint: "<story-id>"
 ---
 
-# Book QA for story $ARGUMENTS
+# Book QA for the story
+
+The request names the story. Below it is called the story. In a command, STORY stands for the story's id.
 
 This command does by hand what the coder `book_qa` subflow does. The story's code is built and reviewed on its branch. This session proves each
 acceptance criterion by playing the book against the running app. A criterion is proven
@@ -15,14 +16,14 @@ Load {{ skill_link("ostler-book") }} before the first edit under a book. Load
 ## 1. Read
 
 Read the story, its acceptance criteria, `<spec>/plan.md` and `<spec>/review-answers.md`.
-`ostler path spec $ARGUMENTS` names the spec folder. Read the decisions the story touches
-with `ostler book decisions <module> --story $ARGUMENTS`.
+`ostler path spec STORY` names the spec folder. Read the decisions the story touches
+with `ostler book decisions <module> --story STORY`.
 
 **Done when** you can name each service whose behaviour the story changed.
 
 ## 2. Pick the books
 
-Run `ostler book stale <module> --app <repo root> --story $ARGUMENTS` for each service.
+Run `ostler book stale <module> --app <repo root> --story STORY` for each service.
 A service with a book takes the book path below. A story no book covers goes to step 8.
 
 **Done when** every touched service is on the book path or on the fallback.
@@ -58,7 +59,7 @@ book and list it as a finding for the code.
 ## 5. Play
 
 Run `ostler book check <module> --app <repo root>` until it exits 0. Run
-`ostler book affected <module> --app <repo root> --story $ARGUMENTS` to list what the
+`ostler book affected <module> --app <repo root> --story STORY` to list what the
 story reaches. Play each affected journey with `--journey <name>`, then each affected
 call with `--only <call>`. Run one play at a time, under a timeout. Play only what the
 story reaches.
@@ -91,7 +92,7 @@ unobserved one goes to step 8 as a claim the books left.
 
 ## 7. Land
 
-Run `ostler book verified <module> --app <repo root> --story $ARGUMENTS`. Commit the book
+Run `ostler book verified <module> --app <repo root> --story STORY`. Commit the book
 change by path with a `test` subject and the `Story:` trailer. Run
 `ostler book land` to move the book onto its branch.
 
@@ -100,7 +101,7 @@ change by path with a `test` subject and the `Story:` trailer. Run
 ## 8. Fallback: scenario QA
 
 A story no book covers, each criterion no book claim can state and each criterion the
-review judged unobserved goes to the coder-qa command on `$ARGUMENTS`.
+review judged unobserved goes to the coder-qa command on `STORY`.
 
-When book QA finishes the story’s proof, run `coder-human-docs $ARGUMENTS` after
+When book QA finishes the story’s proof, run `coder-human-docs STORY` after
 any product repairs have passed QA. Scenario QA owns this handoff when it runs.

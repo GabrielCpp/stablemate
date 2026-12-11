@@ -1,12 +1,11 @@
 ---
 description: "Get a run branch's CI green: read the failing logs, fix each cause, prove it locally and commit. The coder ship subflow by hand. Nothing is pushed or merged."
-argument-hint: "<run branch>"
 ---
 
-# Get $ARGUMENTS green
+# Get the run branch green
 
 This command does by hand what the coder `ship` subflow does
-(`workhorse-coder run ship`). `$ARGUMENTS` names the run branch. You own the diagnosis,
+(`workhorse-coder run ship`). The request names the run branch. You own the diagnosis,
 every fix and the local proof. You do not push, open or merge a pull request. The person
 running this pushes and merges.
 

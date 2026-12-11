@@ -1,9 +1,10 @@
 ---
 description: "Write and verify the human documentation for one delivered story: the README overview, the commands that manage the product, and the guide page of the changed task."
-argument-hint: "<story-id>"
 ---
 
-# Human docs for story $ARGUMENTS
+# Human docs for the story
+
+The request names the story. Below it is called the story. In a command, STORY stands for the story's id.
 
 Give the person using this version a way to start the product and do the task the
 story changed. Write the instructions in the product checkout. Leave the story file
@@ -11,8 +12,8 @@ and its status to Coder.
 
 ## Find the reader's task
 
-Resolve the story and its evidence with `ostler path story $ARGUMENTS` and
-`ostler path spec $ARGUMENTS`. Read its criteria, the affected service book and
+Resolve the story and its evidence with `ostler path story STORY` and
+`ostler path spec STORY`. Read its criteria, the affected service book and
 decisions, the story's own changes and their QA results. Describe the revision the
 docs land on, which may hold later stories. Keep concurrent edits out of the story's
 claims and commits.

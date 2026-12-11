@@ -1,12 +1,13 @@
 ---
 description: "Specify one story in its service books before any code: the behaviour model, the book delta and a fresh review of both. The coder spec subflow by hand. coder-dev picks the story up from here."
-argument-hint: "<story-id>"
 ---
 
-# Specify story $ARGUMENTS
+# Specify the story
+
+The request names the story. Below it is called the story. In a command, STORY stands for the story's id.
 
 This command does by hand what the coder `spec` subflow does in one turn
-(`workhorse-coder run spec --work '{"item": {"id": "$ARGUMENTS", "kind": "story"}}'`). No code for story `$ARGUMENTS` exists yet. You write what it
+(`workhorse-coder run spec --work '{"item": {"id": "STORY", "kind": "story"}}'`). No code for the story exists yet. You write what it
 will do, before anyone builds it. The build follows what you write, and book QA plays the
 claims you write. A behaviour you leave out is one nobody builds on purpose and nobody
 checks.
@@ -16,12 +17,12 @@ for the book and {{ skill_link("behaviour-model") }} before step 2.
 
 ## 1. Read
 
-- `ostler path story $ARGUMENTS` names the story file. `ostler path spec $ARGUMENTS`
-  names its spec folder. `ostler path branch $ARGUMENTS` names its branch.
+- `ostler path story STORY` names the story file. `ostler path spec STORY`
+  names its spec folder. `ostler path branch STORY` names its branch.
 - Work on that branch, in a worktree when the main checkout is busy.
 - Read the story, every acceptance criterion and the epic's `## User Journeys`.
 - For each service the story touches, read the book's `decisions/*.md` and its
-  `DISAGREEMENTS.md`. `ostler book decisions <module> --story $ARGUMENTS` lists the
+  `DISAGREEMENTS.md`. `ostler book decisions <module> --story STORY` lists the
   decisions the story reaches. Read every page `ostler book pages` lists.
 
 **Done when** the branch is checked out and you can name each service the story touches.
@@ -80,4 +81,4 @@ the story and the epic do not support in your report, with the reason.
 
 **Done when** every gap is answered or listed, and `ostler book check` exits 0. Commit the
 model and the book by path with the `Story:` trailer, then run the coder-dev
-command on `$ARGUMENTS`.
+command on `STORY`.

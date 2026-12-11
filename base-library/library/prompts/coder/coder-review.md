@@ -1,15 +1,14 @@
 ---
 description: "Review a branch's whole diff, or a plan before it is built, and report the findings without triage or fixes. The coder review subflow by hand, to compare against what a run's reviewer filed."
-argument-hint: "<base-ref | plan.md> [story-id]"
 ---
 
-# Review $ARGUMENTS
+# Review the target
 
 This command runs the coder `review` subflow on its own. Use it to
 check what a run's review should have found, or to review a plan before anyone builds it.
 You edit nothing. You report findings and stop.
 
-`$ARGUMENTS` holds the target, then an optional story id.
+The request holds the target, then an optional story id. Below they are called the target and the story id.
 
 - A path to a markdown file is a plan. Review it as section 2 says.
 - Anything else is a git ref. Review the diff from it to `HEAD` as section 1 says. With no

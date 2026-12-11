@@ -1,17 +1,18 @@
 ---
 description: "Take one specified story to reviewed code in this session: the plan, the build, a review, the repair of its defects and the gate laps. The coder dev and review subflows by hand. coder-book-qa picks the branch up from here."
-argument-hint: "<story-id>"
 ---
 
-# Build story $ARGUMENTS
+# Build the story
+
+The request names the story. Below it is called the story. In a command, STORY stands for the story's id.
 
 This command does by hand what the coder `dev` and `review` subflows do for one story.
 Dev builds the story and repairs the defects handed to it (`workhorse-coder run dev
---work '{"item": {"id": "$ARGUMENTS", "kind": "story"}}'`). Review reads the change and
-returns confirmed defects (`workhorse-coder run review --work '{"item": {"id": "$ARGUMENTS",
+--work '{"item": {"id": "STORY", "kind": "story"}}'`). Review reads the change and
+returns confirmed defects (`workhorse-coder run review --work '{"item": {"id": "STORY",
 "kind": "story"}}'`). The owner sends each open defect back to Dev.
 
-Story `$ARGUMENTS` is specified: its model and its book delta are committed on its branch,
+The story is specified: its model and its book delta are committed on its branch,
 as coder-docs leaves them. You own it from there to a
 reviewed branch. Each step ends on a check. A step whose check fails is repaired in place
 before the next one starts.
@@ -21,8 +22,8 @@ for the book.
 
 ## 1. Start
 
-- `ostler path story $ARGUMENTS` names the story file. `ostler path spec $ARGUMENTS`
-  names its spec folder. `ostler path branch $ARGUMENTS` names its branch.
+- `ostler path story STORY` names the story file. `ostler path spec STORY`
+  names its spec folder. `ostler path branch STORY` names its branch.
 - Work on that branch, in a worktree when the main checkout is busy.
 - Read the story, every acceptance criterion, the epic around it and `<spec>/model.md`.
 - Read the book delta the story committed. The code makes those claims true.
@@ -37,7 +38,7 @@ for each noun the criteria name finds the screens, endpoints, rules and journeys
 and `ostler book explain <module> <Element>` gives each one's source. `ostler search <noun>
 --root epics,specs` for the same nouns finds the earlier stories and specs that state the
 same behaviour. Cite in the plan each one it builds on, keeps or overturns. Create the
-plan with `ostler create spec $ARGUMENTS plan.md`, then fill these sections:
+plan with `ostler create spec STORY plan.md`, then fill these sections:
 
 - **Approach**: the shape of the change in a paragraph.
 - **Changes**: one line per change, marked reuse, extend or new, with the search that
@@ -51,7 +52,7 @@ plan with `ostler create spec $ARGUMENTS plan.md`, then fill these sections:
 - **Verification Commands**: the exact gate commands, each under a timeout.
 
 Commit the plan on the branch. To check the plan before building, run the coder-review
-command on `<spec>/plan.md $ARGUMENTS` and fix what it reports.
+command on `<spec>/plan.md STORY` and fix what it reports.
 
 **Done when** every acceptance criterion has at least one test scenario and the plan is
 committed.
@@ -81,7 +82,7 @@ and an Observed line.
 
 ## 4. Review
 
-Run `workhorse-coder run review --work '{"item": {"id": "$ARGUMENTS", "kind": "story"}}'`
+Run `workhorse-coder run review --work '{"item": {"id": "STORY", "kind": "story"}}'`
 and read the report it prints. It reads the commits no earlier reading covered and lists
 each defect a second reading confirmed. Do not hand the review your view of the change or
 the plan. An `unread` report means nothing was read, so ask why and read again.
@@ -111,4 +112,4 @@ the check. The check stays as strict as the plan wrote it. Stop after three laps
 leave the gate red and report the failure with its output.
 
 **Done when** every verification command exits 0 on the last commit. Then run the
-coder-book-qa command on `$ARGUMENTS`.
+coder-book-qa command on `STORY`.
