@@ -1,0 +1,162 @@
+digraph Dev {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_dev_f0__ {
+    label="dev";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__fix {
+      label="fix"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__fix__0 [label="dev-plan.md\nPlan The Story", shape=note, fillcolor=lightyellow];
+      f0__fix__1 [label="dev-implement.md\nImplement The Item From Its Plan", shape=note, fillcolor=lightyellow];
+      f0__fix__2 [label="dev-repair.md\nRepair The Defects Handed To You", shape=note, fillcolor=lightyellow];
+      f0__fix__3 [label="dev-fix.md\nFix What The Checks Named", shape=note, fillcolor=lightyellow];
+      f0__fix__4 [label="dev-follow-up.md\nContinue The Phase", shape=note, fillcolor=lightyellow];
+      f0__fix__5 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__fix__6 [label="declared_services\nThe services each repo declares, as\n`name` at `path` — for the planner.", shape=box, fillcolor=white];
+      f0__fix__0 -> f0__fix__1 [style=invis];
+      f0__fix__1 -> f0__fix__2 [style=invis];
+      f0__fix__2 -> f0__fix__3 [style=invis];
+      f0__fix__3 -> f0__fix__4 [style=invis];
+      f0__fix__4 -> f0__fix__5 [style=invis];
+      f0__fix__5 -> f0__fix__6 [style=invis];
+    }
+    subgraph cluster_f0__implement {
+      label="implement"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__implement__0 [label="dev-plan.md\nPlan The Story", shape=note, fillcolor=lightyellow];
+      f0__implement__1 [label="dev-implement.md\nImplement The Item From Its Plan", shape=note, fillcolor=lightyellow];
+      f0__implement__2 [label="dev-repair.md\nRepair The Defects Handed To You", shape=note, fillcolor=lightyellow];
+      f0__implement__3 [label="dev-fix.md\nFix What The Checks Named", shape=note, fillcolor=lightyellow];
+      f0__implement__4 [label="dev-follow-up.md\nContinue The Phase", shape=note, fillcolor=lightyellow];
+      f0__implement__5 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__implement__6 [label="declared_services\nThe services each repo declares, as\n`name` at `path` — for the planner.", shape=box, fillcolor=white];
+      f0__implement__0 -> f0__implement__1 [style=invis];
+      f0__implement__1 -> f0__implement__2 [style=invis];
+      f0__implement__2 -> f0__implement__3 [style=invis];
+      f0__implement__3 -> f0__implement__4 [style=invis];
+      f0__implement__4 -> f0__implement__5 [style=invis];
+      f0__implement__5 -> f0__implement__6 [style=invis];
+    }
+    subgraph cluster_f0__lint {
+      label="lint"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__lint__0 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__lint__1 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
+      f0__lint__2 [label="stack_builds\nThe services of the books' stacks\nthat build from a path the code\ncheckout lacks.", shape=box, fillcolor=white];
+      f0__lint__0 -> f0__lint__1 [style=invis];
+      f0__lint__1 -> f0__lint__2 [style=invis];
+    }
+    subgraph cluster_f0__operator {
+      label="operator"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__plan {
+      label="plan"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__plan__0 [label="record_plan\nWrite the plan-context projection,\nand answer whether the plan is\nimplementable.", shape=box, fillcolor=white];
+      f0__plan__1 [label="commit_plan_record\nCommit what the run itself wrote\ninto the spec dir: the plan\nprojection and the spec stamps.", shape=box, fillcolor=white];
+      f0__plan__2 [label="resolve_impl_context\nDecode the approved plan against the\nworkspace into everything downstream\nneeds.", shape=box, fillcolor=white];
+      f0__plan__3 [label="dev-plan.md\nPlan The Story", shape=note, fillcolor=lightyellow];
+      f0__plan__4 [label="dev-implement.md\nImplement The Item From Its Plan", shape=note, fillcolor=lightyellow];
+      f0__plan__5 [label="dev-repair.md\nRepair The Defects Handed To You", shape=note, fillcolor=lightyellow];
+      f0__plan__6 [label="dev-fix.md\nFix What The Checks Named", shape=note, fillcolor=lightyellow];
+      f0__plan__7 [label="dev-follow-up.md\nContinue The Phase", shape=note, fillcolor=lightyellow];
+      f0__plan__8 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__plan__9 [label="declared_services\nThe services each repo declares, as\n`name` at `path` — for the planner.", shape=box, fillcolor=white];
+      f0__plan__0 -> f0__plan__1 [style=invis];
+      f0__plan__1 -> f0__plan__2 [style=invis];
+      f0__plan__2 -> f0__plan__3 [style=invis];
+      f0__plan__3 -> f0__plan__4 [style=invis];
+      f0__plan__4 -> f0__plan__5 [style=invis];
+      f0__plan__5 -> f0__plan__6 [style=invis];
+      f0__plan__6 -> f0__plan__7 [style=invis];
+      f0__plan__7 -> f0__plan__8 [style=invis];
+      f0__plan__8 -> f0__plan__9 [style=invis];
+    }
+    subgraph cluster_f0__repair {
+      label="repair"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__repair__0 [label="stamp_specs\nGive every spec doc in the story's\nspec dir an OKF `type`, or fail the\nrun.", shape=box, fillcolor=white];
+      f0__repair__1 [label="dev-plan.md\nPlan The Story", shape=note, fillcolor=lightyellow];
+      f0__repair__2 [label="dev-implement.md\nImplement The Item From Its Plan", shape=note, fillcolor=lightyellow];
+      f0__repair__3 [label="dev-repair.md\nRepair The Defects Handed To You", shape=note, fillcolor=lightyellow];
+      f0__repair__4 [label="dev-fix.md\nFix What The Checks Named", shape=note, fillcolor=lightyellow];
+      f0__repair__5 [label="dev-follow-up.md\nContinue The Phase", shape=note, fillcolor=lightyellow];
+      f0__repair__6 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__repair__7 [label="declared_services\nThe services each repo declares, as\n`name` at `path` — for the planner.", shape=box, fillcolor=white];
+      f0__repair__0 -> f0__repair__1 [style=invis];
+      f0__repair__1 -> f0__repair__2 [style=invis];
+      f0__repair__2 -> f0__repair__3 [style=invis];
+      f0__repair__3 -> f0__repair__4 [style=invis];
+      f0__repair__4 -> f0__repair__5 [style=invis];
+      f0__repair__5 -> f0__repair__6 [style=invis];
+      f0__repair__6 -> f0__repair__7 [style=invis];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="snapshot_worktree_state\nRecord what was already dirty before\nthis story's first dev turn, in the\nbook root and each code repo of the\nrun, or in each of *roots*.", shape=box, fillcolor=white];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__fix__6 -> f0__lint__0 [tooltip="work", ltail=cluster_f0__fix, lhead=cluster_f0__lint];
+    f0__fix__6 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__fix, lhead=cluster_f0__operator];
+    f0__fix__6 -> f0__fix__0 [tooltip="work"];
+    f0__implement__6 -> f0__lint__0 [tooltip="work", ltail=cluster_f0__implement, lhead=cluster_f0__lint];
+    f0__implement__6 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__implement, lhead=cluster_f0__operator];
+    f0__implement__6 -> f0__implement__0 [tooltip="work"];
+    f0__lint__2 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__lint];
+    f0__lint__2 -> f0__fix__0 [tooltip="work", ltail=cluster_f0__lint, lhead=cluster_f0__fix];
+    f0__operator__0 -> f0__fix__0 [ltail=cluster_f0__operator, lhead=cluster_f0__fix];
+    f0__operator__0 -> f0__implement__0 [ltail=cluster_f0__operator, lhead=cluster_f0__implement];
+    f0__operator__0 -> f0__plan__0 [ltail=cluster_f0__operator, lhead=cluster_f0__plan];
+    f0__operator__0 -> f0__repair__0 [ltail=cluster_f0__operator, lhead=cluster_f0__repair];
+    f0__plan__9 -> f0__implement__0 [tooltip="work", ltail=cluster_f0__plan, lhead=cluster_f0__implement];
+    f0__plan__9 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__plan];
+    f0__plan__9 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__plan, lhead=cluster_f0__operator];
+    f0__plan__9 -> f0__plan__0 [tooltip="work"];
+    f0__repair__7 -> f0__lint__0 [tooltip="work", ltail=cluster_f0__repair, lhead=cluster_f0__lint];
+    f0__repair__7 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__repair, lhead=cluster_f0__operator];
+    f0__repair__7 -> f0__repair__0 [tooltip="work"];
+    f0__start__0 -> f0__plan__0 [tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__plan];
+    f0__start__0 -> f0__repair__0 [tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__repair];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

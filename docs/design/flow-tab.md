@@ -116,7 +116,7 @@ Claims 1 to 4 are kept. Claim 5 is what makes the layered layout enough.
 | Receiver | Gets today | Enforced by | Before | Holds when |
 |---|---|---|---|---|
 | Operator answering a gate | a wait series closes on answer | groom alert tests | wait gauges carry node and labels | wait and node gauges unchanged |
-| Docs diagram readers | `author.dot` matches the code | `test_dot_matches_registry` | current DOT | byte-identical DOT |
+| Docs diagram readers | each flow's `.dot` under `workflows/docs/` matches the code | `test_dot_matches_registry` | current DOT | byte-identical DOT |
 | Run start | telemetry starts without reading the code | nothing | 0 s | machine built under 1 s for author |
 | Groom host | no extra binary needed | nothing | none | still none |
 

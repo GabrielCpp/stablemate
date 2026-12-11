@@ -1,0 +1,151 @@
+digraph EpicEdit {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_epic_edit_f0__ {
+    label="epic-edit";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__apply_plan {
+      label="apply_plan"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__apply_plan__0 [label="apply_edit_plan\nApply one validated plan\nidempotently through Ostler's\nstructural APIs.", shape=box, fillcolor=white];
+      f0__apply_plan__1 [label="validate_applied_edit\nProve disk matches the approved\ngraph and unaffected story bodies\nremain byte-stable.", shape=box, fillcolor=white];
+      f0__apply_plan__0 -> f0__apply_plan__1 [style=invis];
+    }
+    subgraph cluster_f0__check_coverage {
+      label="check_coverage"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__check_coverage__0 [label="validate_coverage\nEvery seed covered by a story, the\nstory graph acyclic, every story\nfile present.", shape=box, fillcolor=white];
+      f0__check_coverage__1 [label="handoff → PMReview", shape=box, fillcolor=plum];
+      f0__check_coverage__0 -> f0__check_coverage__1 [style=invis];
+    }
+    subgraph cluster_f0__design_mockup {
+      label="design_mockup"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__design_mockup__0 [label="design-mockup.md\nDesign a mockup for a new screen:\n`{{ workhorse_var('story_slug') }}`", shape=note, fillcolor=lightyellow];
+      f0__design_mockup__1 [label="check_mockup_needed\nA story needs a mockup exactly when\none of its services is a UI book.", shape=box, fillcolor=white];
+      f0__design_mockup__0 -> f0__design_mockup__1 [style=invis];
+    }
+    subgraph cluster_f0__draft_story {
+      label="draft_story"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__draft_story__0 [label="handoff → DraftLoop", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__finish {
+      label="finish"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__finish__0 [label="verify_integrity\n`ostler doctor` over the whole\ngraph, as a blocking gate.", shape=box, fillcolor=white];
+      f0__finish__1 [label="commit_author\nCommit the epic/story docs this run\nwrote, in the one repo it wrote them\nin, and the epic folder *epic_dir*\nin the repo that holds it.", shape=box, fillcolor=white];
+      f0__finish__2 [label="promote_record\nClose the record a story was\nauthored from as promoted, naming\nthe story and its epic.", shape=box, fillcolor=white];
+      f0__finish__0 -> f0__finish__1 [style=invis];
+      f0__finish__1 -> f0__finish__2 [style=invis];
+    }
+    subgraph cluster_f0__next_affected_story {
+      label="next_affected_story"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__next_affected_story__0 [label="select_affected_story\nResolve the next approved affected\nstory without widening the edit\nworklist.", shape=box, fillcolor=white];
+      f0__next_affected_story__1 [label="derive_story_services\nA story's services stay inside the\nsorted union of the services of the\nseeds it covers.", shape=box, fillcolor=white];
+      f0__next_affected_story__0 -> f0__next_affected_story__1 [style=invis];
+    }
+    subgraph cluster_f0__plan_edit {
+      label="plan_edit"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__plan_edit__0 [label="plan-epic-edit.md\nPlan an edit to epic `{{\nworkhorse_var('snapshot').epic }}`", shape=note, fillcolor=lightyellow];
+      f0__plan_edit__1 [label="read_register_listing\nThe open records of every\nrepository, one line each under a\nheader, for the planner to read.", shape=box, fillcolor=white];
+      f0__plan_edit__0 -> f0__plan_edit__1 [style=invis];
+    }
+    subgraph cluster_f0__refine_plan {
+      label="refine_plan"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__refine_plan__0 [label="refine-epic-edit-plan.md\nRefine an invalid epic edit plan", shape=note, fillcolor=lightyellow];
+      f0__refine_plan__1 [label="read_register_listing\nThe open records of every\nrepository, one line each under a\nheader, for the planner to read.", shape=box, fillcolor=white];
+      f0__refine_plan__0 -> f0__refine_plan__1 [style=invis];
+    }
+    subgraph cluster_f0__review_plan {
+      label="review_plan"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__review_plan__0 [label="handoff → PMReview", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__rewrite_epic {
+      label="rewrite_epic"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__rewrite_epic__0 [label="rewrite-epic-edit.md\nRewrite epic prose after an approved\ngraph edit", shape=note, fillcolor=lightyellow];
+      f0__rewrite_epic__1 [label="validate_epic_document\nCheck the model-authored epic prose\nwithout re-parsing Ostler-owned\ngraph metadata.", shape=box, fillcolor=white];
+      f0__rewrite_epic__2 [label="validate_applied_edit\nProve disk matches the approved\ngraph and unaffected story bodies\nremain byte-stable.", shape=box, fillcolor=white];
+      f0__rewrite_epic__0 -> f0__rewrite_epic__1 [style=invis];
+      f0__rewrite_epic__1 -> f0__rewrite_epic__2 [style=invis];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="snapshot_epic\nCapture the graph and story-body\nbaseline an edit is allowed to\nchange.", shape=box, fillcolor=white];
+    }
+    subgraph cluster_f0__validate_plan {
+      label="validate_plan"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__validate_plan__0 [label="validate_edit_plan\nReject an unsafe projected graph\nbefore any Ostler mutation runs.", shape=box, fillcolor=white];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__apply_plan__1 -> f0__rewrite_epic__0 [label="plan applied", tooltip="edit", ltail=cluster_f0__apply_plan, lhead=cluster_f0__rewrite_epic];
+    f0__apply_plan__1 -> f0__finish__0 [label="the epic was deleted", tooltip="edit", ltail=cluster_f0__apply_plan, lhead=cluster_f0__finish];
+    f0__check_coverage__1 -> f0__finish__0 [label="coverage holds", tooltip="edit", ltail=cluster_f0__check_coverage, lhead=cluster_f0__finish];
+    f0__design_mockup__1 -> f0__draft_story__0 [label="mockup drawn / no mockup needed", tooltip="edit, pick, index, mockup", ltail=cluster_f0__design_mockup, lhead=cluster_f0__draft_story];
+    f0__draft_story__0 -> f0__next_affected_story__0 [label="the PM passed the story", tooltip="edit, index", ltail=cluster_f0__draft_story, lhead=cluster_f0__next_affected_story];
+    f0__draft_story__0 -> f0__draft_story__0 [label="the story stayed blocked", tooltip="edit, pick, index, mockup", style=dashed, color=darkorange];
+    f0__finish__2 -> f0____end [label="edit committed", color=darkgoldenrod, ltail=cluster_f0__finish];
+    f0__next_affected_story__1 -> f0__design_mockup__0 [label="a story to rewrite", tooltip="edit, pick, index", ltail=cluster_f0__next_affected_story, lhead=cluster_f0__design_mockup];
+    f0__next_affected_story__1 -> f0__check_coverage__0 [label="no story left", tooltip="edit", ltail=cluster_f0__next_affected_story, lhead=cluster_f0__check_coverage];
+    f0__plan_edit__1 -> f0__validate_plan__0 [label="planned", tooltip="edit", ltail=cluster_f0__plan_edit, lhead=cluster_f0__validate_plan];
+    f0__refine_plan__1 -> f0__validate_plan__0 [label="refined", tooltip="edit, reworks", ltail=cluster_f0__refine_plan, lhead=cluster_f0__validate_plan];
+    f0__review_plan__0 -> f0__plan_edit__0 [label="out of plan reworks", tooltip="edit", style=dashed, color=darkorange, ltail=cluster_f0__review_plan, lhead=cluster_f0__plan_edit];
+    f0__review_plan__0 -> f0__apply_plan__0 [label="the PM passed the plan", tooltip="edit", ltail=cluster_f0__review_plan, lhead=cluster_f0__apply_plan];
+    f0__review_plan__0 -> f0__refine_plan__0 [label="the PM has findings", tooltip="edit, findings, reworks", ltail=cluster_f0__review_plan, lhead=cluster_f0__refine_plan];
+    f0__rewrite_epic__2 -> f0__rewrite_epic__0 [label="blocked or out of reworks / the epic\nhas findings", tooltip="edit, findings, reworks", style=dashed, color=darkorange];
+    f0__rewrite_epic__2 -> f0__next_affected_story__0 [label="the epic reads right", tooltip="edit, index", ltail=cluster_f0__rewrite_epic, lhead=cluster_f0__next_affected_story];
+    f0__start__0 -> f0__plan_edit__0 [label="baseline taken", tooltip="edit", ltail=cluster_f0__start, lhead=cluster_f0__plan_edit];
+    f0__validate_plan__0 -> f0__refine_plan__0 [label="the plan has findings", tooltip="edit, findings, reworks", ltail=cluster_f0__validate_plan, lhead=cluster_f0__refine_plan];
+    f0__validate_plan__0 -> f0__review_plan__0 [label="the plan is valid", tooltip="edit, reworks", ltail=cluster_f0__validate_plan, lhead=cluster_f0__review_plan];
+    f0__validate_plan__0 -> f0__plan_edit__0 [label="out of plan reworks", tooltip="edit", style=dashed, color=darkorange, ltail=cluster_f0__validate_plan, lhead=cluster_f0__plan_edit];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

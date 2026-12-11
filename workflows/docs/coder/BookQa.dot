@@ -1,0 +1,143 @@
+digraph BookQa {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_book_qa_f0__ {
+    label="book_qa";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__judge {
+      label="judge"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__judge__0 [label="story_criteria", shape=box, fillcolor=white];
+      f0__judge__1 [label="read_base_play\nThe red plays the story's base play\nkept, or an empty play when the\nstory never played its base.", shape=box, fillcolor=white];
+      f0__judge__2 [label="commit_service_book\nCommit the changed paths under each\ncovered service's book. A product\npath the seat changed outside those\nfolders is returned in `refused`,\nand nothing is committed.", shape=box, fillcolor=white];
+      f0__judge__3 [label="release_copy", shape=box, fillcolor=white];
+      f0__judge__4 [label="read_flag_differences\nThe flag differences the plays of\nthe cells declared, read from the\nreports under `qa/book/cells`, one\nentry per line in the order of the\nmodules.", shape=box, fillcolor=white];
+      f0__judge__5 [label="hold_copy\nName this run as the holder of its\ncopy, so a resumed run is not\nreclaimed mid-play.", shape=box, fillcolor=white];
+      f0__judge__6 [label="write_qa_review\nWrite `qa-review.md` in the spec dir\nfrom the end review's verdicts, one\nrow per acceptance criterion, then\none row per red play of the books as\nthey stood at story start and one\nper declared flag difference, with\nno agent involved.", shape=box, fillcolor=white];
+      f0__judge__7 [label="qa-review.md\nReview Each Acceptance Criterion\nAfter The Plays", shape=note, fillcolor=lightyellow];
+      f0__judge__0 -> f0__judge__1 [style=invis];
+      f0__judge__1 -> f0__judge__2 [style=invis];
+      f0__judge__2 -> f0__judge__3 [style=invis];
+      f0__judge__3 -> f0__judge__4 [style=invis];
+      f0__judge__4 -> f0__judge__5 [style=invis];
+      f0__judge__5 -> f0__judge__6 [style=invis];
+      f0__judge__6 -> f0__judge__7 [style=invis];
+    }
+    subgraph cluster_f0__operator {
+      label="operator"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__play {
+      label="play"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__play__0 [label="hold_copy\nName this run as the holder of its\ncopy, so a resumed run is not\nreclaimed mid-play.", shape=box, fillcolor=white];
+      f0__play__1 [label="write_qa_plan\nWrite `qa-plan.md` in the spec dir\nfrom the plans the book selected,\nthe cells of the touched decisions\nand the exit of each play, with no\nagent involved.", shape=box, fillcolor=white];
+      f0__play__2 [label="book_check\nBuild everything each module of the\nservice's book declares, with no\nstack, and return the first red exit\ncode and output tail.", shape=box, fillcolor=white];
+      f0__play__3 [label="book_decisions\nList the cells of the decisions the\nstory's change touched with `ostler\nbook cells`, keep each module's\nlisting in the spec dir for the\nplay, and name the inputs of the\ntouched screens that `ostler book\nmissing` says no condition reads. A\ncommand the tool cannot answer\nleaves that service with no cells\nand no gap.", shape=box, fillcolor=white];
+      f0__play__4 [label="book_plan\nSelect what to play for one service\nfrom the story's diff of the code\nand of the book with `ostler book\naffected`, merged over the modules\nof the book. Nothing needs a running\napp.", shape=box, fillcolor=white];
+      f0__play__5 [label="book_scope\nDecide whether the play of a\nservice's book is the whole book: it\nis when this pass changed a shared\npart of it.", shape=box, fillcolor=white];
+      f0__play__6 [label="book_run\nPlay the named calls of the\nservice's book against the run's\ncopy of the stack. Named journeys\nare a separate play, because\n`--only` and `--journey` combine as\nAND in one run: after the calls, or\nbefore them when `direct`. One\nbudget of `limit_minutes` minutes\ncovers the plays of the service, and\na direct calls play that follows\ngreen journeys gets the whole budget\nagain and skips the journeys that\npassed, and a play still running\nwhen it is spent is killed and exits\n3. The first play of the service\nreloads the data when `fresh`. A\ndirect calls play cut at the limit\nafter green journeys comes back\ngreen with the cut in `owed`.", shape=box, fillcolor=white];
+      f0__play__7 [label="play_dependents\nPlay each dependent book's\ninteractions and calls that reach a\nchanged call of `service`. A covered\nservice's book plays its own\nselection, so it is left out. A book\nno play reaches is owed, and so is a\nplay the copy could not judge within\nthe limit, because the copy may not\nserve that app. A book that was red\nin the story's base play stays red\nwithout stopping the story. With\n`stop`, the first other red ends the\nplays and comes back with its\noutput.", shape=box, fillcolor=white];
+      f0__play__0 -> f0__play__1 [style=invis];
+      f0__play__1 -> f0__play__2 [style=invis];
+      f0__play__2 -> f0__play__3 [style=invis];
+      f0__play__3 -> f0__play__4 [style=invis];
+      f0__play__4 -> f0__play__5 [style=invis];
+      f0__play__5 -> f0__play__6 [style=invis];
+      f0__play__6 -> f0__play__7 [style=invis];
+    }
+    subgraph cluster_f0__stamp {
+      label="stamp"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__stamp__0 [label="stamp_books_verified\nRecord the app's HEAD as the\nverified commit of each covered\nservice's book that was current when\nthe story started. A book already\ncurrent, a book with no verified\ncommit and a book behind before the\nstory are left alone. The first\nrefusal comes back with its output.", shape=box, fillcolor=white];
+      f0__stamp__1 [label="commit_service_book\nCommit the changed paths under each\ncovered service's book. A product\npath the seat changed outside those\nfolders is returned in `refused`,\nand nothing is committed.", shape=box, fillcolor=white];
+      f0__stamp__2 [label="release_copy", shape=box, fillcolor=white];
+      f0__stamp__0 -> f0__stamp__1 [style=invis];
+      f0__stamp__1 -> f0__stamp__2 [style=invis];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__start__1 [label="snapshot_worktree_state\nRecord what was already dirty before\nthis story's first dev turn, in the\nbook root and each code repo of the\nrun, or in each of *roots*.", shape=box, fillcolor=white];
+      f0__start__2 [label="resolve_impl_context\nDecode the approved plan against the\nworkspace into everything downstream\nneeds.", shape=box, fillcolor=white];
+      f0__start__3 [label="story_base_of\nThe commit the story's own work\nstarted from in the code repository\nof the first covered service, or an\nempty base when none is found, with\nthe base of each service's\nrepository.", shape=box, fillcolor=white];
+      f0__start__4 [label="stack_target\nThe book whose stack this story's QA\nruns against, and the copy *lease*\nnames there.", shape=box, fillcolor=white];
+      f0__start__5 [label="ensure_stack\nBring the durable QA stack up (or\nadopt one already serving) before\nthe runner.", shape=box, fillcolor=white];
+      f0__start__6 [label="play_base\nPlay the story's selection on each\ncovered book as it stands before the\nseat edits it, against the story's\napp, and keep the red plays in `qa-\nbase.json`. Each red step is\nsomething a user could do before the\nstory. A story plays its base once:\na kept file is read back, never\nplayed again.", shape=box, fillcolor=white];
+      f0__start__0 -> f0__start__1 [style=invis];
+      f0__start__1 -> f0__start__2 [style=invis];
+      f0__start__2 -> f0__start__3 [style=invis];
+      f0__start__3 -> f0__start__4 [style=invis];
+      f0__start__4 -> f0__start__5 [style=invis];
+      f0__start__5 -> f0__start__6 [style=invis];
+    }
+    subgraph cluster_f0__write {
+      label="write"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__write__0 [label="qa-book.md\nBring The Story's Service Books Up\nTo Its Claims", shape=note, fillcolor=lightyellow];
+      f0__write__1 [label="story_criteria", shape=box, fillcolor=white];
+      f0__write__2 [label="read_base_play\nThe red plays the story's base play\nkept, or an empty play when the\nstory never played its base.", shape=box, fillcolor=white];
+      f0__write__0 -> f0__write__1 [style=invis];
+      f0__write__1 -> f0__write__2 [style=invis];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__judge__7 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__judge];
+    f0__judge__7 -> f0__stamp__0 [tooltip="work", ltail=cluster_f0__judge, lhead=cluster_f0__stamp];
+    f0__judge__7 -> f0__write__0 [tooltip="work", ltail=cluster_f0__judge, lhead=cluster_f0__write];
+    f0__judge__7 -> f0__judge__0 [tooltip="work, findings, unreached, change_read"];
+    f0__judge__7 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__judge, lhead=cluster_f0__operator];
+    f0__operator__0 -> f0__judge__0 [ltail=cluster_f0__operator, lhead=cluster_f0__judge];
+    f0__operator__0 -> f0__play__0 [ltail=cluster_f0__operator, lhead=cluster_f0__play];
+    f0__operator__0 -> f0__start__0 [ltail=cluster_f0__operator, lhead=cluster_f0__start];
+    f0__operator__0 -> f0__write__0 [ltail=cluster_f0__operator, lhead=cluster_f0__write];
+    f0__play__7 -> f0__judge__0 [tooltip="work, findings, unreached, change_read", ltail=cluster_f0__play, lhead=cluster_f0__judge];
+    f0__play__7 -> f0__write__0 [tooltip="work", ltail=cluster_f0__play, lhead=cluster_f0__write];
+    f0__play__7 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__play, lhead=cluster_f0__operator];
+    f0__stamp__2 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__stamp];
+    f0__stamp__2 -> f0__write__0 [tooltip="work", ltail=cluster_f0__stamp, lhead=cluster_f0__write];
+    f0__start__6 -> f0__write__0 [tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__write];
+    f0__start__6 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__start];
+    f0__start__6 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__start, lhead=cluster_f0__operator];
+    f0__write__2 -> f0__play__0 [tooltip="work, findings, unreached", ltail=cluster_f0__write, lhead=cluster_f0__play];
+    f0__write__2 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__write, lhead=cluster_f0__operator];
+    f0__write__2 -> f0__write__0 [tooltip="work"];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

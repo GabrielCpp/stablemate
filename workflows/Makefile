@@ -22,6 +22,27 @@ test: ## Run the test suite (no network, no real sleeps)
 	# one worker as the serial tail.
 	uv run pytest -q -n auto --dist worksteal
 
+.PHONY: diagrams
+diagrams: ## Redraw docs/WORKFLOW/FLOW.dot and .svg for every flow of author and coder (needs graphviz)
+	uv run python -c "$$DIAGRAMS"
+	for f in docs/author/*.dot docs/coder/*.dot; do dot -Tsvg "$$f" -o "$${f%.dot}.svg"; done
+
+define DIAGRAMS
+from pathlib import Path
+from workhorse.pyflow.dot import to_dot
+from workhorse.pyflow.graph import registry_graphs
+from workhorse_workflows.author.workflow import workflow as author
+from workhorse_workflows.coder.workflow import workflow as coder
+for registry in (author, coder):
+    folder = Path("docs") / registry.name
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in [*folder.glob("*.dot"), *folder.glob("*.svg")]:
+        old.unlink()
+    for graph in registry_graphs(registry):
+        (folder / f"{graph.workflow}.dot").write_text(to_dot([graph], name=graph.workflow))
+endef
+export DIAGRAMS
+
 .PHONY: build
 build: clean ## Build sdist + wheel into this package's dist/
 	uv build --package $(NAME) --out-dir dist

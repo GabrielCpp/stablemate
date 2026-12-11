@@ -1,0 +1,87 @@
+digraph Spec {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_spec_f0__ {
+    label="spec";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__check {
+      label="check"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__check__0 [label="verify_book_spec\nGate the spec pass of covered\nservices: it ends when `ostler book\ncheck` exits 0 for each. A claim red\nagainst the app is expected before\nthe build and is not read here.", shape=box, fillcolor=white];
+    }
+    subgraph cluster_f0__commit {
+      label="commit"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__commit__0 [label="commit_book_delta\nCommit the book files the spec pass\nleft uncommitted, so an owner's\nclean-repo check never counts the\nbook as its leftovers. A service's\nbook is committed by its book\nfolder.", shape=box, fillcolor=white];
+      f0__commit__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__commit__2 [label="changed_book_paths\nThe uncommitted paths under each\ncovered service's book folder, less\nwhat was dirty before the story.", shape=box, fillcolor=white];
+      f0__commit__3 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
+      f0__commit__0 -> f0__commit__1 [style=invis];
+      f0__commit__1 -> f0__commit__2 [style=invis];
+      f0__commit__2 -> f0__commit__3 [style=invis];
+    }
+    subgraph cluster_f0__operator {
+      label="operator"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="snapshot_worktree_state\nRecord what was already dirty before\nthis story's first dev turn, in the\nbook root and each code repo of the\nrun, or in each of *roots*.", shape=box, fillcolor=white];
+    }
+    subgraph cluster_f0__write {
+      label="write"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__write__0 [label="specify-story.md\nSpecify The Story In The Book", shape=note, fillcolor=lightyellow];
+      f0__write__1 [label="handoff → Resolve", shape=box, fillcolor=plum];
+      f0__write__0 -> f0__write__1 [style=invis];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__check__0 -> f0__write__0 [tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__write];
+    f0__check__0 -> f0__commit__0 [tooltip="outcome", ltail=cluster_f0__check, lhead=cluster_f0__commit];
+    f0__commit__3 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__commit];
+    f0__operator__0 -> f0__write__0 [ltail=cluster_f0__operator, lhead=cluster_f0__write];
+    f0__start__0 -> f0__write__0 [tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__write];
+    f0__start__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__start];
+    f0__write__1 -> f0__check__0 [tooltip="work, status", ltail=cluster_f0__write, lhead=cluster_f0__check];
+    f0__write__1 -> f0__write__0 [tooltip="work"];
+    f0__write__1 -> f0__commit__0 [tooltip="outcome", ltail=cluster_f0__write, lhead=cluster_f0__commit];
+    f0__write__1 -> f0__operator__0 [ltail=cluster_f0__write, lhead=cluster_f0__operator];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

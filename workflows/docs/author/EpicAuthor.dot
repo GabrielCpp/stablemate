@@ -1,0 +1,59 @@
+digraph EpicAuthor {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_epic_author_f0__ {
+    label="epic-author";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__ask_pm {
+      label="ask_pm"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__ask_pm__0 [label="handoff → GapAnswer", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__author_epic {
+      label="author_epic"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__author_epic__0 [label="write-epic.md\nWrite the epic: `{{\nworkhorse_var('epic') }}`", shape=note, fillcolor=lightyellow];
+      f0__author_epic__1 [label="validate_authored_epic\nApply the main worklist's\ndocumented-epic evidence to one\nexplicit epic.", shape=box, fillcolor=white];
+      f0__author_epic__0 -> f0__author_epic__1 [style=invis];
+    }
+    f0__start [label="start"];
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start;
+    f0__ask_pm__0 -> f0__author_epic__0 [label="the PM answered", tooltip="draft", ltail=cluster_f0__ask_pm, lhead=cluster_f0__author_epic];
+    f0__author_epic__1 -> f0____end [label="the epic validates / out of budget", color=darkgoldenrod, ltail=cluster_f0__author_epic];
+    f0__author_epic__1 -> f0__ask_pm__0 [label="the writer has a question", tooltip="question, draft", ltail=cluster_f0__author_epic, lhead=cluster_f0__ask_pm];
+    f0__author_epic__1 -> f0__author_epic__0 [label="the epic failed validation", tooltip="draft"];
+    f0__start -> f0__author_epic__0 [label="nothing written yet", tooltip="draft", lhead=cluster_f0__author_epic];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

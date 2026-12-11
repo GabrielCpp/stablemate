@@ -1,0 +1,123 @@
+digraph ScenarioQa {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_scenario_qa_f0__ {
+    label="scenario_qa";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__operator {
+      label="operator"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__run {
+      label="run"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__run__0 [label="hold_copy\nName this run as the holder of its\ncopy, so a resumed run is not\nreclaimed mid-play.", shape=box, fillcolor=white];
+      f0__run__1 [label="run_qa_plan\nExecute the QA plan through ostler\nand normalize its four-state\noutcome.", shape=box, fillcolor=white];
+      f0__run__2 [label="stamp_specs\nGive every spec doc in the story's\nspec dir an OKF `type`, or fail the\nrun.", shape=box, fillcolor=white];
+      f0__run__3 [label="release_copy", shape=box, fillcolor=white];
+      f0__run__4 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__run__5 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
+      f0__run__6 [label="lint_live_runbook\nDoes the runbook for the owner's\nlive claims stand in plan-qa form?", shape=box, fillcolor=white];
+      f0__run__7 [label="story_criteria", shape=box, fillcolor=white];
+      f0__run__8 [label="ensure_stack\nBring the durable QA stack up (or\nadopt one already serving) before\nthe runner.", shape=box, fillcolor=white];
+      f0__run__9 [label="lint_qa_plan\n`ostler qa lint` on\n`<spec_dir>/qa_plan.py` — is this\nplan's AST safe to import?", shape=box, fillcolor=white];
+      f0__run__10 [label="verify_qa_evidence\nCheck a claimed QA pass against the\nproof on disk; downgrade to\n`invalid` if it lies.", shape=box, fillcolor=white];
+      f0__run__11 [label="check_feedback\nPoll the run's inbox once, without\never halting or asking.", shape=box, fillcolor=white];
+      f0__run__12 [label="detect_regression_suites\nWhich committed journey suites did\nthe approved plan put at risk?", shape=box, fillcolor=white];
+      f0__run__13 [label="flush_root_screenshots\nMove untracked root images into\n`<spec_dir>/qa/` so `git add -A`\ncannot commit them.", shape=box, fillcolor=white];
+      f0__run__14 [label="check_sentinel_ids\nFail the pass if this branch added a\nfabricated ID or an \"until X exists\"\nstub.", shape=box, fillcolor=white];
+      f0__run__15 [label="run_regression_suite\nRun the declared journey suites and\nreport their own verdict.", shape=box, fillcolor=white];
+      f0__run__0 -> f0__run__1 [style=invis];
+      f0__run__1 -> f0__run__2 [style=invis];
+      f0__run__2 -> f0__run__3 [style=invis];
+      f0__run__3 -> f0__run__4 [style=invis];
+      f0__run__4 -> f0__run__5 [style=invis];
+      f0__run__5 -> f0__run__6 [style=invis];
+      f0__run__6 -> f0__run__7 [style=invis];
+      f0__run__7 -> f0__run__8 [style=invis];
+      f0__run__8 -> f0__run__9 [style=invis];
+      f0__run__9 -> f0__run__10 [style=invis];
+      f0__run__10 -> f0__run__11 [style=invis];
+      f0__run__11 -> f0__run__12 [style=invis];
+      f0__run__12 -> f0__run__13 [style=invis];
+      f0__run__13 -> f0__run__14 [style=invis];
+      f0__run__14 -> f0__run__15 [style=invis];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="snapshot_worktree_state\nRecord what was already dirty before\nthis story's first dev turn, in the\nbook root and each code repo of the\nrun, or in each of *roots*.", shape=box, fillcolor=white];
+      f0__start__1 [label="clear_qa_evidence\nDelete last pass's scored outputs,\nverdict and report, keep its dry-run\nledgers, and make sure the spec dir\nexists.", shape=box, fillcolor=white];
+      f0__start__2 [label="resolve_impl_context\nDecode the approved plan against the\nworkspace into everything downstream\nneeds.", shape=box, fillcolor=white];
+      f0__start__3 [label="stack_target\nThe book whose stack this story's QA\nruns against, and the copy *lease*\nnames there.", shape=box, fillcolor=white];
+      f0__start__4 [label="ensure_stack\nBring the durable QA stack up (or\nadopt one already serving) before\nthe runner.", shape=box, fillcolor=white];
+      f0__start__0 -> f0__start__1 [style=invis];
+      f0__start__1 -> f0__start__2 [style=invis];
+      f0__start__2 -> f0__start__3 [style=invis];
+      f0__start__3 -> f0__start__4 [style=invis];
+    }
+    subgraph cluster_f0__write {
+      label="write"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__write__0 [label="hold_copy\nName this run as the holder of its\ncopy, so a resumed run is not\nreclaimed mid-play.", shape=box, fillcolor=white];
+      f0__write__1 [label="stamp_specs\nGive every spec doc in the story's\nspec dir an OKF `type`, or fail the\nrun.", shape=box, fillcolor=white];
+      f0__write__2 [label="sync_story_fixtures\nState under the story's `##\nFixtures` the fixtures its\n`qa_plan.py` uses, and commit it.", shape=box, fillcolor=white];
+      f0__write__3 [label="qa-story.md\nOwn The Story's QA", shape=note, fillcolor=lightyellow];
+      f0__write__4 [label="resolve_check_set\nThe plan's services, then each\nservice a changed file or a changed\nimport reaches.", shape=box, fillcolor=white];
+      f0__write__5 [label="lint_qa_plan\n`ostler qa lint` on\n`<spec_dir>/qa_plan.py` — is this\nplan's AST safe to import?", shape=box, fillcolor=white];
+      f0__write__6 [label="story_criteria", shape=box, fillcolor=white];
+      f0__write__7 [label="plan_summary\nThe plan's structure, rendered for a\nturn in a lane that did not plan it.", shape=box, fillcolor=white];
+      f0__write__0 -> f0__write__1 [style=invis];
+      f0__write__1 -> f0__write__2 [style=invis];
+      f0__write__2 -> f0__write__3 [style=invis];
+      f0__write__3 -> f0__write__4 [style=invis];
+      f0__write__4 -> f0__write__5 [style=invis];
+      f0__write__5 -> f0__write__6 [style=invis];
+      f0__write__6 -> f0__write__7 [style=invis];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__operator__0 -> f0__run__0 [ltail=cluster_f0__operator, lhead=cluster_f0__run];
+    f0__operator__0 -> f0__write__0 [ltail=cluster_f0__operator, lhead=cluster_f0__write];
+    f0__run__15 -> f0__write__0 [tooltip="work, failed_scenarios", ltail=cluster_f0__run, lhead=cluster_f0__write];
+    f0__run__15 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__run];
+    f0__run__15 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__run, lhead=cluster_f0__operator];
+    f0__start__4 -> f0__write__0 [tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__write];
+    f0__write__7 -> f0__run__0 [tooltip="work, findings, live", ltail=cluster_f0__write, lhead=cluster_f0__run];
+    f0__write__7 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__write, lhead=cluster_f0__operator];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

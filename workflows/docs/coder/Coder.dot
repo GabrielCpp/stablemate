@@ -1,0 +1,155 @@
+digraph Coder {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_default_f0__ {
+    label="default";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__close {
+      label="close"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__close__0 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__close__1 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
+      f0__close__2 [label="stamp_story_passed\nRecord the story's passing outcome,\nand commit that one line.", shape=box, fillcolor=white];
+      f0__close__3 [label="squash_story\nFold the story's commits into one in\neach repository whose tip moved\nsince the story began.", shape=box, fillcolor=white];
+      f0__close__0 -> f0__close__1 [style=invis];
+      f0__close__1 -> f0__close__2 [style=invis];
+      f0__close__2 -> f0__close__3 [style=invis];
+    }
+    subgraph cluster_f0__dev {
+      label="dev"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__dev__0 [label="handoff → Dev", shape=box, fillcolor=plum];
+      f0__dev__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__dev__0 -> f0__dev__1 [style=invis];
+    }
+    subgraph cluster_f0__open {
+      label="open"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__open__0 [label="open_story\nCut the run's branch and open its\nworktree beside the operator's\ncheckout, which stays where it is.", shape=box, fillcolor=white];
+      f0__open__1 [label="snapshot_worktree_state\nRecord what was already dirty before\nthis story's first dev turn, in the\nbook root and each code repo of the\nrun, or in each of *roots*.", shape=box, fillcolor=white];
+      f0__open__2 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
+      f0__open__3 [label="record_tips\nRecord the run branch's tip in each\nrepository that has it, unless this\nstory's tips are already on file.", shape=box, fillcolor=white];
+      f0__open__4 [label="hold_workspace\nWhat the operator must settle before\nthe run branch opens in every code\nrepo of the workspace, after opening\nit everywhere it can.", shape=box, fillcolor=white];
+      f0__open__0 -> f0__open__1 [style=invis];
+      f0__open__1 -> f0__open__2 [style=invis];
+      f0__open__2 -> f0__open__3 [style=invis];
+      f0__open__3 -> f0__open__4 [style=invis];
+    }
+    subgraph cluster_f0__operator {
+      label="operator"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
+    }
+    f0__pick [label="pick"];
+    subgraph cluster_f0__qa {
+      label="qa"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__qa__0 [label="handoff → ScenarioQa", shape=box, fillcolor=plum];
+      f0__qa__1 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__qa__2 [label="handoff → BookQa", shape=box, fillcolor=plum];
+      f0__qa__0 -> f0__qa__1 [style=invis];
+      f0__qa__1 -> f0__qa__2 [style=invis];
+    }
+    subgraph cluster_f0__replan {
+      label="replan"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__replan__0 [label="handoff → Replan", shape=box, fillcolor=plum];
+      f0__replan__1 [label="resolve_launch\nEvery story this launch works, in\norder, or a launch error before any\nturn runs.", shape=box, fillcolor=white];
+      f0__replan__0 -> f0__replan__1 [style=invis];
+    }
+    subgraph cluster_f0__review {
+      label="review"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__review__0 [label="handoff → Review", shape=box, fillcolor=plum];
+      f0__review__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__review__0 -> f0__review__1 [style=invis];
+    }
+    subgraph cluster_f0__ship {
+      label="ship"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__ship__0 [label="handoff → Ship", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__specify {
+      label="specify"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__specify__0 [label="handoff → Spec", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="check_launch\nRefuse a launch whose base branch or\nlive run contradicts the\nrepositories, before the run touches\nanything.", shape=box, fillcolor=white];
+      f0__start__1 [label="handoff → Settle", shape=box, fillcolor=plum];
+      f0__start__2 [label="begin_run\nDrop the worklist and answer log a\nprevious run left in this run dir.", shape=box, fillcolor=white];
+      f0__start__3 [label="resolve_launch\nEvery story this launch works, in\norder, or a launch error before any\nturn runs.", shape=box, fillcolor=white];
+      f0__start__4 [label="check_dependencies\nRefuse a story whose dependency is\nin neither trunk, the base branch\nnor earlier in the run, before any\nbranch is cut.", shape=box, fillcolor=white];
+      f0__start__0 -> f0__start__1 [style=invis];
+      f0__start__1 -> f0__start__2 [style=invis];
+      f0__start__2 -> f0__start__3 [style=invis];
+      f0__start__3 -> f0__start__4 [style=invis];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__close__3 -> f0__pick [ltail=cluster_f0__close];
+    f0__dev__1 -> f0__review__0 [tooltip="work", ltail=cluster_f0__dev, lhead=cluster_f0__review];
+    f0__dev__1 -> f0__replan__0 [tooltip="work", ltail=cluster_f0__dev, lhead=cluster_f0__replan];
+    f0__dev__1 -> f0__operator__0 [ltail=cluster_f0__dev, lhead=cluster_f0__operator];
+    f0__open__4 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__dev];
+    f0__open__4 -> f0__open__0 [tooltip="work", style=dashed, color=darkorange];
+    f0__open__4 -> f0__specify__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__specify];
+    f0__operator__0 -> f0__dev__0 [ltail=cluster_f0__operator, lhead=cluster_f0__dev];
+    f0__operator__0 -> f0__review__0 [ltail=cluster_f0__operator, lhead=cluster_f0__review];
+    f0__pick -> f0__ship__0 [lhead=cluster_f0__ship];
+    f0__pick -> f0__open__0 [tooltip="work", lhead=cluster_f0__open];
+    f0__qa__2 -> f0__replan__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__replan];
+    f0__qa__2 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__dev];
+    f0__qa__2 -> f0__close__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__close];
+    f0__replan__1 -> f0__pick [ltail=cluster_f0__replan];
+    f0__review__1 -> f0__qa__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__qa];
+    f0__review__1 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__review, lhead=cluster_f0__operator];
+    f0__review__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__dev];
+    f0__ship__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__ship];
+    f0__specify__0 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__specify, lhead=cluster_f0__dev];
+    f0__specify__0 -> f0__replan__0 [tooltip="work", ltail=cluster_f0__specify, lhead=cluster_f0__replan];
+    f0__start__4 -> f0__pick [ltail=cluster_f0__start];
+    f0__start__4 -> f0__start__0 [label="settle holds the branch", style=dashed, color=darkorange];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

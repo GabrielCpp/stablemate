@@ -1,0 +1,107 @@
+digraph DraftLoop {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_draft_f0__ {
+    label="draft";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__ask_pm {
+      label="ask_pm"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__ask_pm__0 [label="handoff → GapAnswer", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__check {
+      label="check"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__check__0 [label="validate_story\nThe bare-minimum story contract,\nchecked deterministically.", shape=box, fillcolor=white];
+      f0__check__1 [label="check_story_grounding\nDoes every seed the story claims\nbelong to its epic?", shape=box, fillcolor=white];
+      f0__check__2 [label="validate_epic_split\nValidate an ordered, non-empty epic\nlist without accepting prose, seeds,\nor stories.", shape=box, fillcolor=white];
+      f0__check__3 [label="derive_story_services\nA story's services stay inside the\nsorted union of the services of the\nseeds it covers.", shape=box, fillcolor=white];
+      f0__check__4 [label="validate_coverage\nEvery seed covered by a story, the\nstory graph acyclic, every story\nfile present.", shape=box, fillcolor=white];
+      f0__check__0 -> f0__check__1 [style=invis];
+      f0__check__1 -> f0__check__2 [style=invis];
+      f0__check__2 -> f0__check__3 [style=invis];
+      f0__check__3 -> f0__check__4 [style=invis];
+    }
+    subgraph cluster_f0__review {
+      label="review"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__review__0 [label="handoff → PMReview", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__rework {
+      label="rework"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__rework__0 [label="rework-epic-split.md\nRework an epic skeleton split", shape=note, fillcolor=lightyellow];
+      f0__rework__1 [label="split-stories.md\nSplit epic `{{ workhorse_var('epic')\n}}` into stories", shape=note, fillcolor=lightyellow];
+      f0__rework__2 [label="rework-story.md\nRework the story: `{{\nworkhorse_var('story_slug') }}`", shape=note, fillcolor=lightyellow];
+      f0__rework__3 [label="rework-story.md\nRework the story: `{{\nworkhorse_var('story_slug') }}`", shape=note, fillcolor=lightyellow];
+      f0__rework__4 [label="record_attempt\nAppend this attempt's failure to the\nstory's attempts ledger, and read it\nback.", shape=box, fillcolor=white];
+      f0__rework__0 -> f0__rework__1 [style=invis];
+      f0__rework__1 -> f0__rework__2 [style=invis];
+      f0__rework__2 -> f0__rework__3 [style=invis];
+      f0__rework__3 -> f0__rework__4 [style=invis];
+    }
+    f0__start [label="start"];
+    subgraph cluster_f0__write {
+      label="write"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__write__0 [label="split-epics.md\nSplit one milestone into epic\nskeletons", shape=note, fillcolor=lightyellow];
+      f0__write__1 [label="split-stories.md\nSplit epic `{{ workhorse_var('epic')\n}}` into stories", shape=note, fillcolor=lightyellow];
+      f0__write__2 [label="write-story.md\nWrite the story: `{{\nworkhorse_var('story_slug') }}`", shape=note, fillcolor=lightyellow];
+      f0__write__3 [label="write-story.md\nWrite the story: `{{\nworkhorse_var('story_slug') }}`", shape=note, fillcolor=lightyellow];
+      f0__write__0 -> f0__write__1 [style=invis];
+      f0__write__1 -> f0__write__2 [style=invis];
+      f0__write__2 -> f0__write__3 [style=invis];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start;
+    f0__ask_pm__0 -> f0__rework__0 [label="the PM answered", tooltip="draft", ltail=cluster_f0__ask_pm, lhead=cluster_f0__rework];
+    f0__ask_pm__0 -> f0__write__0 [label="the PM answered", tooltip="draft", ltail=cluster_f0__ask_pm, lhead=cluster_f0__write];
+    f0__check__4 -> f0__review__0 [label="the checks pass", tooltip="draft", ltail=cluster_f0__check, lhead=cluster_f0__review];
+    f0__check__4 -> f0__rework__0 [label="needs rework", tooltip="draft", ltail=cluster_f0__check, lhead=cluster_f0__rework];
+    f0__check__4 -> f0____end [label="out of budget", color=darkgoldenrod, ltail=cluster_f0__check];
+    f0__review__0 -> f0__rework__0 [label="needs rework", tooltip="draft", ltail=cluster_f0__review, lhead=cluster_f0__rework];
+    f0__review__0 -> f0____end [label="out of budget / the PM passed it", color=darkgoldenrod, ltail=cluster_f0__review];
+    f0__rework__4 -> f0__check__0 [label="reworked", tooltip="draft", ltail=cluster_f0__rework, lhead=cluster_f0__check];
+    f0__rework__4 -> f0__ask_pm__0 [label="the writer has a question", tooltip="question, phase, draft", ltail=cluster_f0__rework, lhead=cluster_f0__ask_pm];
+    f0__rework__4 -> f0____end [label="out of budget", color=darkgoldenrod, ltail=cluster_f0__rework];
+    f0__start -> f0__write__0 [label="nothing written yet", tooltip="draft", lhead=cluster_f0__write];
+    f0__start -> f0__check__0 [label="already written", tooltip="draft", lhead=cluster_f0__check];
+    f0__write__3 -> f0__check__0 [label="written", tooltip="draft", ltail=cluster_f0__write, lhead=cluster_f0__check];
+    f0__write__3 -> f0__ask_pm__0 [label="the writer has a question", tooltip="question, phase, draft", ltail=cluster_f0__write, lhead=cluster_f0__ask_pm];
+    f0__write__3 -> f0____end [label="out of budget", color=darkgoldenrod, ltail=cluster_f0__write];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""The tracked `.dot` diagrams in `workflows/docs/` render exactly what their registry declares."""
+"""Each tracked `.dot` diagram in `workflows/docs/` draws exactly the flow its registry declares."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,7 +7,7 @@ import pytest
 
 import workhorse_workflows
 from workhorse.pyflow.dot import to_dot
-from workhorse.pyflow.graph import registry_graphs
+from workhorse.pyflow.graph import FlowGraph, registry_graphs
 from workhorse.pyflow.registry import Registry
 from workhorse_workflows.author.workflow import workflow as author_workflow
 from workhorse_workflows.coder.workflow import workflow as coder_workflow
@@ -16,12 +16,22 @@ DOCS = Path(workhorse_workflows.__file__).parent.parent.parent / "docs"
 
 REGISTRIES = (author_workflow, coder_workflow)
 
+FLOWS = [(registry, graph) for registry in REGISTRIES for graph in registry_graphs(registry)]
+
+REDRAW = "redraw every diagram with `make -C workflows diagrams`"
+
+
+@pytest.mark.parametrize(
+    ("registry", "graph"), FLOWS, ids=[f"{r.name}-{g.workflow}" for r, g in FLOWS]
+)
+def test_tracked_dot_matches_the_flow_it_documents(registry: Registry, graph: FlowGraph) -> None:
+    tracked = DOCS / registry.name / f"{graph.workflow}.dot"
+    assert tracked.is_file(), f"{tracked} is missing: {REDRAW}"
+    assert tracked.read_text() == to_dot([graph], name=graph.workflow), f"{tracked} is stale: {REDRAW}"
+
 
 @pytest.mark.parametrize("registry", REGISTRIES, ids=[r.name for r in REGISTRIES])
-def test_tracked_dot_matches_the_registry_it_documents(registry: Registry) -> None:
-    tracked = DOCS / f"{registry.name}.dot"
-    expected = to_dot(registry_graphs(registry), name=registry.name)
-    script = f"workhorse-{registry.name}"
-    assert tracked.read_text() == expected, (
-        f"{tracked} is stale: regenerate it with `uv run {script} dot -o {tracked}`"
-    )
+def test_every_tracked_diagram_draws_a_live_flow(registry: Registry) -> None:
+    live = {f"{graph.workflow}.dot" for graph in registry_graphs(registry)}
+    tracked = {path.name for path in (DOCS / registry.name).glob("*.dot")}
+    assert tracked <= live, f"{sorted(tracked - live)} draw no flow: {REDRAW}"

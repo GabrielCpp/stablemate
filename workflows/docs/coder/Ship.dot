@@ -1,0 +1,74 @@
+digraph Ship {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_ship_f0__ {
+    label="ship";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__fix {
+      label="fix"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__fix__0 [label="push_ci_fix\nPush the CI fix, so the next poll\nhas a new head to judge. A rebased\nbranch leases on the fetched remote\ntip.", shape=box, fillcolor=white];
+      f0__fix__1 [label="ship.md\nOwn The Run Branch's CI To Green", shape=note, fillcolor=lightyellow];
+      f0__fix__0 -> f0__fix__1 [style=invis];
+    }
+    subgraph cluster_f0__operator {
+      label="operator"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__poll {
+      label="poll"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__poll__0 [label="poll_pr_checks\nBlock until the PR's Actions runs\nsettle, then report what they said.", shape=box, fillcolor=white];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="open_run_prs\nPush the run's branch and open or\nupdate its one PR in the docs repo\nand in every code repo it changed.", shape=box, fillcolor=white];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__fix__1 -> f0__poll__0 [ltail=cluster_f0__fix, lhead=cluster_f0__poll];
+    f0__fix__1 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__fix, lhead=cluster_f0__operator];
+    f0__operator__0 -> f0__fix__0 [tooltip="red", ltail=cluster_f0__operator, lhead=cluster_f0__fix];
+    f0__operator__0 -> f0__poll__0 [ltail=cluster_f0__operator, lhead=cluster_f0__poll];
+    f0__poll__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__poll];
+    f0__poll__0 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__poll, lhead=cluster_f0__operator];
+    f0__poll__0 -> f0__fix__0 [tooltip="red", ltail=cluster_f0__poll, lhead=cluster_f0__fix];
+    f0__start__0 -> f0__poll__0 [ltail=cluster_f0__start, lhead=cluster_f0__poll];
+    f0__start__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__start];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

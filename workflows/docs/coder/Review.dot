@@ -1,0 +1,87 @@
+digraph Review {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_review_f0__ {
+    label="review";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__read {
+      label="read"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__read__0 [label="review-read.md\nread the change and report its\ncandidate defects", shape=note, fillcolor=lightyellow];
+      f0__read__1 [label="write_review_report\nWrite `review.md` and `review.json`\nunder the run directory.", shape=box, fillcolor=white];
+      f0__read__2 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
+      f0__read__3 [label="record_review\nSave a story's latest review report\nas `review.json`, with the head each\nrepo was read to over the heads an\nearlier reading recorded.", shape=box, fillcolor=white];
+      f0__read__4 [label="checkout_state\nA digest of each repository's head,\nbranch and working tree, read and\nnever changed.", shape=box, fillcolor=white];
+      f0__read__0 -> f0__read__1 [style=invis];
+      f0__read__1 -> f0__read__2 [style=invis];
+      f0__read__2 -> f0__read__3 [style=invis];
+      f0__read__3 -> f0__read__4 [style=invis];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
+      f0__start__1 [label="resolve_review_target\nResolve each workspace repo's base\nand head, keeping the repos that\nhold a change to read and naming\neach one left out.", shape=box, fillcolor=white];
+      f0__start__2 [label="checkout_state\nA digest of each repository's head,\nbranch and working tree, read and\nnever changed.", shape=box, fillcolor=white];
+      f0__start__3 [label="write_review_report\nWrite `review.md` and `review.json`\nunder the run directory.", shape=box, fillcolor=white];
+      f0__start__4 [label="record_review\nSave a story's latest review report\nas `review.json`, with the head each\nrepo was read to over the heads an\nearlier reading recorded.", shape=box, fillcolor=white];
+      f0__start__0 -> f0__start__1 [style=invis];
+      f0__start__1 -> f0__start__2 [style=invis];
+      f0__start__2 -> f0__start__3 [style=invis];
+      f0__start__3 -> f0__start__4 [style=invis];
+    }
+    subgraph cluster_f0__verify {
+      label="verify"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__verify__0 [label="write_review_report\nWrite `review.md` and `review.json`\nunder the run directory.", shape=box, fillcolor=white];
+      f0__verify__1 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
+      f0__verify__2 [label="record_review\nSave a story's latest review report\nas `review.json`, with the head each\nrepo was read to over the heads an\nearlier reading recorded.", shape=box, fillcolor=white];
+      f0__verify__3 [label="checkout_state\nA digest of each repository's head,\nbranch and working tree, read and\nnever changed.", shape=box, fillcolor=white];
+      f0__verify__4 [label="review-verify.md\nverify each candidate defect against\nthe code", shape=note, fillcolor=lightyellow];
+      f0__verify__0 -> f0__verify__1 [style=invis];
+      f0__verify__1 -> f0__verify__2 [style=invis];
+      f0__verify__2 -> f0__verify__3 [style=invis];
+      f0__verify__3 -> f0__verify__4 [style=invis];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__read__4 -> f0__verify__0 [label="candidates raised: verify them", tooltip="ranges, candidates", ltail=cluster_f0__read, lhead=cluster_f0__verify];
+    f0__read__4 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__read];
+    f0__start__4 -> f0__read__0 [label="target fixed: first reading", tooltip="ranges", ltail=cluster_f0__start, lhead=cluster_f0__read];
+    f0__start__4 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__start];
+    f0__verify__4 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__verify];
+    f0__verify__4 -> f0__verify__0 [label="verification failed once: try again", tooltip="ranges, candidates, attempt"];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

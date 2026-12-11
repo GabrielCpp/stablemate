@@ -1,0 +1,75 @@
+digraph StoryAuthor {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_story_author_f0__ {
+    label="story-author";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__design_mockup {
+      label="design_mockup"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__design_mockup__0 [label="design-mockup.md\nDesign a mockup for a new screen:\n`{{ workhorse_var('story_slug') }}`", shape=note, fillcolor=lightyellow];
+    }
+    subgraph cluster_f0__draft {
+      label="draft"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__draft__0 [label="handoff → DraftLoop", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="prepare_story\nResolve exactly ``epic/story`` and\ngive its document every required\nsection it lacks.", shape=box, fillcolor=white];
+      f0__start__1 [label="check_mockup_needed\nA story needs a mockup exactly when\none of its services is a UI book.", shape=box, fillcolor=white];
+      f0__start__0 -> f0__start__1 [style=invis];
+    }
+    subgraph cluster_f0__story_feedback {
+      label="story_feedback"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__story_feedback__0 [label="check_story_feedback\nPoll the operator's run-scoped inbox\nfor un-consumed feedback.", shape=box, fillcolor=white];
+      f0__story_feedback__1 [label="rework-story.md\nRework the story: `{{\nworkhorse_var('story_slug') }}`", shape=note, fillcolor=lightyellow];
+      f0__story_feedback__0 -> f0__story_feedback__1 [style=invis];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__design_mockup__0 -> f0__draft__0 [label="mockup drawn", tooltip="target, mockup", ltail=cluster_f0__design_mockup, lhead=cluster_f0__draft];
+    f0__design_mockup__0 -> f0____end [label="no mockup", color=darkgoldenrod, ltail=cluster_f0__design_mockup];
+    f0__draft__0 -> f0__story_feedback__0 [label="the PM passed it", tooltip="target, mockup, spent", ltail=cluster_f0__draft, lhead=cluster_f0__story_feedback];
+    f0__draft__0 -> f0____end [label="the story stayed blocked", color=darkgoldenrod, ltail=cluster_f0__draft];
+    f0__start__1 -> f0__draft__0 [label="no mockup needed", tooltip="target", ltail=cluster_f0__start, lhead=cluster_f0__draft];
+    f0__start__1 -> f0__design_mockup__0 [label="the story changes a UI service", tooltip="target", ltail=cluster_f0__start, lhead=cluster_f0__design_mockup];
+    f0__story_feedback__1 -> f0__draft__0 [label="operator feedback applied", tooltip="target, mockup, written", ltail=cluster_f0__story_feedback, lhead=cluster_f0__draft];
+    f0__story_feedback__1 -> f0____end [label="no operator feedback", color=darkgoldenrod, ltail=cluster_f0__story_feedback];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}
