@@ -19,6 +19,9 @@ This skill decides what the component does. {{ skill_link("testing-component") }
 proves it: each guard here is a cell of that skill's state matrix, and a held answer is how the test
 reaches the cell. A framework skill supplies the primitives.
 
+Off the screen, {{ skill_link("concurrency-ownership") }} holds the same contract for tasks, locks
+and shared state in any language.
+
 ## Definitions
 
 - **Context**: whatever the screen is scoped to, such as the selected account, record, filter, tab or
