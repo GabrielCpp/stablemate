@@ -297,3 +297,6 @@ reasons = [
 "workhorse/workhorse/runner" = "workhorse"
 "workflows/src/workhorse_workflows/coder" = "coder"
 unmapped = [".agents", "base-library", "core", "farrier", "groom", "ostler", "paddock", "saddlebag", "scripts", "workflows"]
+
+[check-production-callers]
+hooks = ["do_*", "log_message", "action_*", "on_*", "watch_*", "compose"]

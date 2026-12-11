@@ -129,6 +129,8 @@ localInstructions:
       - service-book
       - private-names
       - system-design
+      - file-length
+      - production-callers
       - python-lint
     paths:
       - "."
