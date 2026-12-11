@@ -12,7 +12,7 @@ from _workspace import Workspace
 from workhorse._vendor.stablemate_core import config as core_config
 
 from workhorse_workflows.coder.settle.sweep import sweep
-from workhorse_workflows.coder.shared import branches, delivery
+from workhorse_workflows.coder.shared import branches
 from workhorse_workflows.coder.shared.branches import book_worktree
 from workhorse_workflows.coder.shared.schemas.settle import SweepResult
 from workhorse_workflows.kit.worktrees import worktree_path
@@ -72,15 +72,13 @@ class World:
         for repo in self.repos.values():
             self.github.merge(repo, branch)
 
-    def sweep(self, launch: bool = False, own: tuple[str, ...] = (), raw: bool = False) -> SweepResult:
-        found = sweep(self.logger, str(self.stack.api), "acme", launch, list(own), [])
+    def sweep(
+        self, launch: bool = False, own: tuple[str, ...] = (), raw: bool = False, answers: dict[str, str] | None = None
+    ) -> SweepResult:
+        found = sweep(self.logger, str(self.stack.api), "acme", launch, list(own), [], dict(answers or {}))
         if not raw:
             found.lines = {key: line.partition(", book older than code")[0] for key, line in found.lines.items()}
         return found
-
-    def ci_came_back(self, found: SweepResult) -> None:
-        for target in found.pushed:
-            delivery.set_flag(self.repos[target.repo], target.branch, delivery.CI, "")
 
     @property
     def top(self) -> Path:

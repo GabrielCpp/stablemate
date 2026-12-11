@@ -86,7 +86,7 @@ class Coder(Workflow):
             run_dir=str(self.run_dir),
             repo_dir=self.repo_dir or "",
         )
-        settled = self.handoff(Settle, launch=True, own_runs=checked.continuing, turn_minutes=self.turn_minutes)
+        settled = self.handoff(Settle, launch=True)
         held = self._held_line(settled, [checked.branch, checked.parent])
         if held:
             return Await(self.run_dir / "settle-held.md", held, self.start).because("settle holds the branch")

@@ -48,14 +48,13 @@ def test_a_second_settle_changes_nothing(world, github: Github, git: Git) -> Non
     world.ship(B, base=A)
     world.trunk_moves("squashed.py")
     world.merged(A)
-    world.ci_came_back(world.sweep())
+    world.sweep()
     refs = git(world.stack.api, "for-each-ref", "refs/heads").stdout
     pushes, edits = list(github.pushes), list(github.edits)
 
     again = world.sweep()
 
     assert again.lines == {B: "open"}
-    assert again.pushed == [] or all(item.branch == B for item in again.pushed)
     assert git(world.stack.api, "for-each-ref", "refs/heads").stdout == refs
     assert github.pushes == pushes
     assert github.edits == edits
@@ -85,7 +84,6 @@ def test_a_parent_fix_reaches_the_child_with_only_the_childs_commits_past_the_pa
     assert github.origin_tip(world.stack.api, B) == world.tip("api", B)
     assert (world.stack.api.name, B, github.prs[(world.stack.api.name, B)].head.sha) not in github.pushes
     assert (world.stack.api.name, B, before) in github.pushes
-    assert [(item.branch, item.repo) for item in found.pushed] == [(B, "api")]
     assert github.pushes and all(name != "web" for name, _, _ in github.pushes)
 
 
@@ -229,8 +227,6 @@ def test_a_delivery_closed_everywhere_loses_its_worktrees_and_keeps_its_branches
 
 
 def test_a_child_of_a_closed_parent_asks_and_pointing_it_at_main_replays_it(world, github: Github, git: Git) -> None:
-    from workhorse_workflows.coder.settle import questions
-
     world.ship(A)
     world.ship(B, base=A)
     for repo in world.repos.values():
@@ -239,24 +235,18 @@ def test_a_child_of_a_closed_parent_asks_and_pointing_it_at_main_replays_it(worl
     asked = world.sweep()
 
     assert asked.lines[B] == "asked: point at main or close?"
-    (gate,) = asked.gates
-    from workhorse.gates import apply_answer
-
-    Path(gate).write_text(apply_answer(Path(gate).read_text(encoding="utf-8"), "point it at main"), encoding="utf-8")
+    (key,) = asked.gates
     world.trunk_moves("later.py")
 
-    done = world.sweep()
+    done = world.sweep(answers={key: "point it at main"})
 
     assert done.lines[B] == "caught up on main"
     assert git(world.stack.api, "rev-list", "--count", f"main..{B}").stdout.strip() == "2"
-    assert questions.open_gates("acme") == []
 
 
 def test_a_delivery_merged_in_one_repository_and_closed_in_another_asks_whether_to_land_its_book(
     world, github: Github
 ) -> None:
-    from workhorse.gates import apply_answer
-
     world.ship(A)
     world.trunk_moves("squashed.py")
     github.merge(world.stack.api, A)
@@ -265,10 +255,9 @@ def test_a_delivery_merged_in_one_repository_and_closed_in_another_asks_whether_
     asked = world.sweep()
 
     assert asked.lines[A] == "asked: land its book?"
-    (gate,) = asked.gates
-    Path(gate).write_text(apply_answer(Path(gate).read_text(encoding="utf-8"), "no, skip it"), encoding="utf-8")
+    (key,) = asked.gates
 
-    done = world.sweep()
+    done = world.sweep(answers={key: "no, skip it"})
 
     assert done.lines[A] == "retired"
     assert not has_branch(world.stack.api, A)

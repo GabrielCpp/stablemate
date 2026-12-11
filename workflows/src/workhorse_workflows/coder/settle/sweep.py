@@ -7,12 +7,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from workhorse._vendor.stablemate_core import config as core_config, worktree
-from workhorse_workflows.coder.settle import catching, holds, questions, remote, retiring
+from workhorse_workflows.coder.settle import catching, holds, remote, retiring
 from workhorse_workflows.coder.settle.deliveries import Delivery, Leg, collect
 from workhorse_workflows.coder.shared import stacking
 from workhorse_workflows.coder.shared.branches import book_worktree, resolve_trunk
 from workhorse_workflows.coder.shared.delivery import read_record, update_record
-from workhorse_workflows.coder.shared.schemas.settle import CiTarget, Conflict, SweepResult
+from workhorse_workflows.coder.shared.schemas.settle import Conflict, SweepResult
 
 DECLINED = re.compile(r"\b(no|not|don'?t|dont|skip)\b", re.IGNORECASE)
 
@@ -20,6 +20,11 @@ DECLINED = re.compile(r"\b(no|not|don'?t|dont|skip)\b", re.IGNORECASE)
 def key_of(branch: str, repo: str) -> str:
     """The name a conflict of *branch* in *repo* goes by."""
     return f"{branch}|{repo}"
+
+
+def question_key(kind: str, branch: str) -> str:
+    """The name the *kind* question about *branch* goes by."""
+    return f"{kind}|{branch}"
 
 
 def _commit_time(folder: Path, ref: str) -> int:
@@ -39,12 +44,12 @@ class Sweep:
     launch: bool
     own_runs: set[str]
     blocked: set[str]
+    answers: dict[str, str]
     items: dict[str, Delivery] = field(default_factory=dict)
     lines: dict[str, str] = field(default_factory=dict)
     waiting: set[str] = field(default_factory=set)
     conflicts: list[Conflict] = field(default_factory=list)
-    pushed: list[CiTarget] = field(default_factory=list)
-    gates: list[str] = field(default_factory=list)
+    gates: dict[str, str] = field(default_factory=dict)
 
     def say(self, item: Delivery, line: str) -> None:
         """Set *item*'s line, and mark it waiting when the line says it is."""
@@ -52,27 +57,19 @@ class Sweep:
         if line.startswith(("waiting", "asked", "unread")):
             self.waiting.add(item.branch)
 
-    def question(self, kind: str, item: Delivery, line: str, repo: str = "") -> tuple[str, str]:
-        """The state of the *kind* question on *item*, asked first when it is new: `(status, answer)`."""
-        path = questions.gate_path(self.workspace, kind, item.branch, repo)
-        status, _, answer = questions.state(path)
-        if not status:
-            questions.ask(path, line)
-            status = questions.ASKING
-        if status == questions.ASKING:
-            self.gates.append(str(path))
-        return status, answer
+    def question(self, kind: str, item: Delivery, line: str) -> str | None:
+        """The answer to the *kind* question on *item*, or none when nobody has answered it: it then joins the open ones."""
+        key = question_key(kind, item.branch)
+        if key in self.answers:
+            return self.answers[key]
+        self.gates[key] = f"{item.branch} asked: {line}"
+        return None
 
     def conflict(self, item: Delivery, leg: Leg, caught: catching.Caught) -> str:
-        """Record a replay that stopped; the `asked` line when it waits on the operator, else empty and the conflict is for an agent."""
-        files = ", ".join(caught.files)
-        line = f"asked: {leg.name} conflict in {files}"
-        path = questions.gate_path(self.workspace, "conflict", item.branch, leg.name)
-        status, _, answer = questions.state(path)
-        if status == questions.ASKING or key_of(item.branch, leg.name) in self.blocked:
-            if status == questions.ASKING:
-                self.gates.append(str(path))
-            return line
+        """Record a replay that stopped; the `asked` line when it is left to the operator, else empty and the conflict is for an agent."""
+        key = key_of(item.branch, leg.name)
+        if key in self.blocked:
+            return f"asked: {leg.name} conflict in {', '.join(caught.files)}"
         self.conflicts.append(
             Conflict(
                 branch=item.branch,
@@ -80,15 +77,10 @@ class Sweep:
                 tree=str(caught.tree),
                 files=caught.files,
                 onto=caught.onto,
-                answer=answer,
-                gate=str(path) if status else "",
+                answer=self.answers.get(key, ""),
             )
         )
         return ""
-
-    def settled(self, item: Delivery, repo: str) -> None:
-        """Drop the conflict question of *item* in *repo*, now the catch-up went through."""
-        questions.consume(questions.gate_path(self.workspace, "conflict", item.branch, repo))
 
     def hold(self, item: Delivery) -> str:
         """The line that says why *item* is left alone, in the order the manual states, or nothing."""
@@ -124,13 +116,10 @@ class Sweep:
                 self.say(item, f"waiting: {exc}")
                 return
             outcomes.append((leg, caught))
-            if caught.kind != "conflict":
-                self.settled(item, leg.name)
         asked = ""
         for leg, caught in outcomes:
             if caught.kind == "conflict":
                 asked = asked or self.conflict(item, leg, caught)
-        self.pushed.extend(CiTarget(branch=item.branch, repo=leg.name) for leg, caught in outcomes if caught.follow_ci)
         kinds = {caught.kind for _, caught in outcomes}
         note = self.book_note(item)
         if asked:
@@ -155,11 +144,10 @@ class Sweep:
         parent = self.items.get(item.parent)
         if parent is None or set(parent.states()) != {"closed"}:
             return False
-        status, answer = self.question("point", item, "point at main or close?")
-        if status == questions.ASKING:
+        answer = self.question("point", item, "point at main or close?")
+        if answer is None:
             self.say(item, "asked: point at main or close?")
             return True
-        questions.consume(questions.gate_path(self.workspace, "point", item.branch))
         if "close" in answer.lower():
             for leg in item.legs:
                 remote.edit_pr(leg.folder, item.branch, close=True)
@@ -183,11 +171,10 @@ class Sweep:
             return
         land = True
         if states != {"merged"}:
-            status, answer = self.question("land", item, "land its book?")
-            if status == questions.ASKING:
+            answer = self.question("land", item, "land its book?")
+            if answer is None:
                 self.say(item, "asked: land its book?")
                 return
-            questions.consume(questions.gate_path(self.workspace, "land", item.branch))
             land = not DECLINED.search(answer)
         held = retiring.checked_out(item)
         if held:
@@ -227,14 +214,11 @@ class Sweep:
 
     def book_conflict(self, item: Delivery, found: Conflict) -> None:
         """Handle a conflict replaying the book as one in a code repository."""
-        path = questions.gate_path(self.workspace, "conflict", item.branch, found.repo)
-        status, _, answer = questions.state(path)
-        line = f"asked: {found.repo} conflict in {', '.join(found.files)}"
-        if status == questions.ASKING or key_of(item.branch, found.repo) in self.blocked:
-            self.say(item, line)
+        key = key_of(item.branch, found.repo)
+        if key in self.blocked:
+            self.say(item, f"asked: {found.repo} conflict in {', '.join(found.files)}")
             return
-        found.answer = answer
-        found.gate = str(path) if status else ""
+        found.answer = self.answers.get(key, "")
         self.conflicts.append(found)
         self.lines[item.branch] = "waiting: the book replay is being resolved"
 
@@ -263,8 +247,7 @@ class Sweep:
             lines=self.lines,
             order=[item.branch for item in found],
             conflicts=self.conflicts,
-            pushed=self.pushed,
-            gates=list(dict.fromkeys(self.gates)),
+            gates=self.gates,
         )
 
 
@@ -275,10 +258,11 @@ def sweep(
     launch: bool,
     own_runs: list[str],
     blocked: list[str],
+    answers: dict[str, str],
 ) -> SweepResult:
     """One pass over every delivery of *workspace*."""
-    made = Sweep(logger, workspace, launch, set(own_runs), set(blocked))
+    made = Sweep(logger, workspace, launch, set(own_runs), set(blocked), answers)
     return made.run(collect(repo_dir, workspace))
 
 
-__all__ = ["Sweep", "key_of", "sweep"]
+__all__ = ["Sweep", "key_of", "question_key", "sweep"]

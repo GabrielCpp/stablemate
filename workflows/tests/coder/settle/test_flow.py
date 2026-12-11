@@ -6,19 +6,23 @@ import os
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import patch
 
+from _answering import Operator
 from _settled import Github
-from _stacked import Git, _commit
+from _stacked import Git, _beat, _commit
 from workhorse.gates import apply_answer, status_of
-from workhorse.pyflow import park as pyflow_park
+from workhorse.pyflow import Done, Workflow, park as pyflow_park
 from workhorse.pyflow.engine import RunEnv
 from workhorse_workflows.coder.story_line import Coder
 
 from workhorse_workflows.coder.settle import lock, nodes
 from workhorse_workflows.coder.settle.flow import Settle
-from workhorse_workflows.coder.shared import delivery, stacking
+from workhorse_workflows.coder.shared import delivery, paths, stacking
+from workhorse_workflows.coder.shared.launch import check_launch
+from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
+from workhorse_workflows.coder.shared.story import resolve_workspace_dirs
 from workhorse_workflows.coder.shared.branches import book_worktree
 from workhorse_workflows.kit.worktrees import has_branch
 
@@ -50,7 +54,7 @@ def _clash(world, github: Github, git: Git) -> dict[str, Path]:
     return trees
 
 
-def test_a_blocked_conflict_turn_leaves_the_rebase_open_and_the_next_settle_keeps_the_operators_edit(
+def test_a_conflict_the_turns_leave_open_asks_through_resolve_and_the_answer_reaches_the_next_turn(
     world, github: Github, git: Git, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
     trees = _clash(world, github, git)
@@ -59,31 +63,40 @@ def test_a_blocked_conflict_turn_leaves_the_rebase_open_and_the_next_settle_keep
 
     def operator(path: Path, **_kwargs: Any) -> None:
         seen["gate"] = path.read_text(encoding="utf-8")
+        seen["turns"] = len(turn.calls)
         seen["open"] = stacking.rebase_open(trees["api"])
         seen["lock"] = (lock.settle_dir("acme") / lock.LOCK).exists()
-        (trees["api"] / "clash.txt").write_text("both\n", encoding="utf-8")
+        turn.status = "fixed"
         path.write_text(apply_answer(path.read_text(encoding="utf-8"), "keep both"), encoding="utf-8")
+
+    def agent(node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
+        if turn.status == "fixed":
+            (trees["api"] / "clash.txt").write_text("both\n", encoding="utf-8")
+            git(trees["api"], "add", "clash.txt")
+        return turn(node, ctx, *args, **kwargs)
 
     run_env = env(name="settle")
     with patch.object(pyflow_park, "wait_for_answer", operator):
-        result = drive_flow(Settle(), run_env, turn)
+        drive_flow(Settle(operator_mode="operator"), run_env, agent)
 
     assert status_of(seen["gate"]) == "AWAITING_OPERATOR"
-    assert "asked: api conflict in clash.txt" in seen["gate"]
+    assert f"resolve was entered 3 times for {B}|api and still came back" in seen["gate"]
+    assert seen["turns"] == 3
     assert seen["open"] is True
     assert seen["lock"] is False
-    assert [call["cwd"] for call in turn.calls] == [str(trees["api"])]
+    assert [call["answer"] for call in turn.calls[:3]] == ["", "", ""]
+    assert "keep both" in turn.calls[3]["answer"]
+    assert len(turn.calls) == 4
+    assert [call["cwd"] for call in turn.calls] == [str(trees["api"])] * 4
     assert turn.calls[0]["prompt"].endswith("resolve-replay.md")
     assert not stacking.rebase_open(trees["api"])
-    assert (trees["api"] / "clash.txt").read_text(encoding="utf-8") == "both\n"
     assert github.origin_tip(world.stack.api, B) == world.tip("api", B)
     report = (run_env.writer.run_dir / "settle-report.md").read_text(encoding="utf-8")
     assert f"{B} caught up on main" in report
-    assert result is not None
     assert not (lock.settle_dir("acme") / lock.LOCK).exists()
 
 
-def test_a_resolved_conflict_turn_continues_the_rebase_pushes_and_a_launch_does_not_wait_for_ci(
+def test_a_resolved_conflict_turn_continues_the_rebase_and_pushes(
     world, github: Github, git: Git, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
     trees = _clash(world, github, git)
@@ -98,25 +111,62 @@ def test_a_resolved_conflict_turn_continues_the_rebase_pushes_and_a_launch_does_
     drive_flow(Settle(launch=True), run_env, agent)
 
     report = (run_env.writer.run_dir / "settle-report.md").read_text(encoding="utf-8")
-    assert f"{B} CI running" in report
+    assert f"{B} caught up on main" in report
     assert not stacking.rebase_open(trees["api"])
     assert (trees["api"] / "clash.txt").read_text(encoding="utf-8") == "merged\n"
     assert github.origin_tip(world.stack.api, B) == world.tip("api", B)
 
 
-def test_a_launch_only_writes_a_blocked_question_to_the_report(
+def test_a_launch_reads_a_conflict_the_turns_cannot_settle_as_asked_and_parks_nothing(
     world, github: Github, git: Git, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
     trees = _clash(world, github, git)
     run_env = env(name="settle")
+    turn = Turn()
 
-    drive_flow(Settle(launch=True), run_env, Turn())
+    with patch.object(pyflow_park, "wait_for_answer", _never):
+        found = drive_flow(Settle(launch=True), run_env, turn)
 
     report = (run_env.writer.run_dir / "settle-report.md").read_text(encoding="utf-8")
     assert f"{B} asked: api conflict in clash.txt" in report
+    assert found.lines[B] == "asked: api conflict in clash.txt"
+    assert len(turn.calls) == 3
     assert stacking.rebase_open(trees["api"])
-    questions = lock.settle_dir("acme") / "questions"
-    assert not questions.exists() or list(questions.glob("*.md")) == []
+    assert not (lock.settle_dir("acme") / lock.LOCK).exists()
+
+
+def test_a_point_question_answered_close_through_resolve_closes_the_child(
+    world, github: Github, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    world.ship(A)
+    world.ship(B, base=A)
+    for repo in world.repos.values():
+        github.close(repo, A)
+    asked = Operator("close it")
+
+    with patch.object(pyflow_park, "wait_for_answer", asked):
+        found = drive_flow(Settle(operator_mode="operator"), env(name="settle"), Turn())
+
+    assert len(asked.gates) == 1
+    assert f"{B} asked: point at main or close?" in asked.gates[0]
+    assert found.lines[B] == "closed"
+    assert all(github.prs[(repo.name, B)].state == "closed" for repo in world.repos.values())
+
+
+def test_settle_returns_one_line_per_branch(
+    world, github: Github, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    world.ship(A)
+    world.ship(B, base=A)
+
+    found = drive_flow(Settle(launch=True), env(name="settle"), Turn())
+
+    assert found.lines == {A: "open", B: "open"}
+    assert found.order == [A, B]
+
+
+def _never(path: Path, **_kwargs: Any) -> None:
+    raise AssertionError(f"a launch parked on {path}")
 
 
 def test_a_dead_lock_holder_is_taken_over(world) -> None:
@@ -220,3 +270,36 @@ def test_a_launch_continuing_its_own_run_logs_the_run_and_stage_it_continues(
 
     assert found.continuing == [str(run)]
     assert any(message.startswith("continuing run coder-earlier at ") for message in caplog.messages)
+
+
+class Launcher(Workflow):
+    """The start of a coder launch: the launch check, then the settle handoff."""
+
+    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+
+    def setup(self) -> WorkspaceDirs:
+        return self.call(resolve_workspace_dirs)
+
+    def start(self) -> Done:
+        self.call(
+            check_launch, mode="all", run_id=self.run_id, run_dir=str(self.run_dir), repo_dir=self.repo_dir or ""
+        )
+        return Done(self.handoff(Settle, launch=True))
+
+
+def test_a_relaunch_of_a_stopped_run_that_left_files_is_not_held_on_its_own_branch(
+    world, env: Callable[..., RunEnv], drive_flow: Callable[..., Any], tmp_path: Path
+) -> None:
+    earlier = tmp_path / "runs" / "coder-earlier"
+    trees = world.ship("run/t", run=str(earlier))
+    _beat(earlier, pid=2**22, age=9999)
+    (trees["api"] / "left.py").write_text("x\n", encoding="utf-8")
+    stranger = tmp_path / "runs" / "coder-stranger"
+    other = world.ship(B, run=str(stranger))
+    _beat(stranger, pid=2**22, age=9999)
+    (other["api"] / "left.py").write_text("x\n", encoding="utf-8")
+
+    found = drive_flow(Launcher(), env(), None)
+
+    assert found.lines["run/t"] == "open"
+    assert found.lines[B] == "waiting: run coder-stranger left uncommitted files"

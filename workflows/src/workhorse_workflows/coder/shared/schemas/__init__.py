@@ -48,9 +48,6 @@ from workhorse_workflows.coder.shared.schemas.qa import (
     StackStatus,
 )
 from workhorse_workflows.coder.shared.schemas.settle import (
-    Asked,
-    CiSettled,
-    CiTarget,
     Conflict,
     LockResult,
     SettleLoop,
@@ -84,9 +81,6 @@ from workhorse_workflows.coder.shared.schemas.review import (
 from workhorse_workflows.coder.shared.schemas.story import SpecsStamped, StoryPaths, WorkspaceDirs
 
 __all__ = [
-    "Asked",
-    "CiSettled",
-    "CiTarget",
     "Conflict",
     "LockResult",
     "SettleLoop",

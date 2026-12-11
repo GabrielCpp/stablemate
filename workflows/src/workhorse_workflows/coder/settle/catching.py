@@ -10,7 +10,7 @@ from workhorse_workflows.coder.settle import remote
 from workhorse_workflows.coder.settle.deliveries import Delivery, Leg
 from workhorse_workflows.coder.shared import stacking
 from workhorse_workflows.coder.shared.branches import resolve_trunk
-from workhorse_workflows.coder.shared.delivery import CI, REPLAYED_PREFIX, SETTLE, flag, set_flag, update_record
+from workhorse_workflows.coder.shared.delivery import REPLAYED_PREFIX, SETTLE, flag, set_flag, update_record
 from workhorse_workflows.kit.worktrees import BranchHeld, checkout_of, ensure_worktree
 
 MARKERS = ("<<<<<<< ", ">>>>>>> ")
@@ -26,7 +26,6 @@ class Caught:
     files: list[str] = field(default_factory=list)
     tree: Path | None = None
     onto: str = ""
-    follow_ci: bool = False
 
 
 def stage_resolved(tree: Path) -> None:
@@ -99,10 +98,7 @@ def _push(item: Delivery, leg: Leg, base: str) -> Caught:
         if not remote.push(folder, branch, held.partition(":")[2]):
             return Caught("moved")
         set_flag(folder, branch, SETTLE, "")
-        set_flag(folder, branch, CI, "pending")
-        return Caught("caught", label=label, follow_ci=True)
-    if flag(folder, branch, CI) == "pending":
-        return Caught("caught", label=label, follow_ci=True)
+        return Caught("caught", label=label)
     return Caught("still")
 
 

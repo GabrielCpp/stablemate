@@ -15,24 +15,15 @@ class Conflict(BaseModel):
     files: list[str]
     onto: str
     answer: str = ""
-    gate: str = ""
-
-
-class CiTarget(BaseModel):
-    """One pushed branch in one repository, whose CI is still to be seen."""
-
-    branch: str
-    repo: str
 
 
 class SweepResult(CoderResult):
-    """`sweep_deliveries` — one line per delivery, the conflicts left to an agent and the branches pushed."""
+    """`sweep_deliveries` — one line per delivery, the conflicts left to an agent and the questions nobody answered, by key."""
 
     lines: dict[str, str] = {}
     order: list[str] = []
     conflicts: list[Conflict] = []
-    pushed: list[CiTarget] = []
-    gates: list[str] = []
+    gates: dict[str, str] = {}
 
 
 class LockResult(CoderResult):
@@ -43,36 +34,21 @@ class LockResult(CoderResult):
 
 
 class SettleReport(CoderResult):
-    """`write_report` — the report as written, and the questions still open."""
+    """`write_report` — the report as written."""
 
     lines: dict[str, str] = {}
     order: list[str] = []
-    gates: list[str] = []
     path: str = ""
 
 
 class SettleLoop(BaseModel):
-    """What one round of settle carries to the next: the lines so far, the conflicts to resolve and the branches left to an answer."""
+    """What one pass of settle carries to the next: the lines so far, the conflicts to resolve, the branches left asked and the answers given."""
 
-    round: int = 0
     lines: dict[str, str] = {}
     order: list[str] = []
-    gates: list[str] = []
     blocked: list[str] = []
-    pushed: list[CiTarget] = []
     conflicts: list[Conflict] = []
+    answers: dict[str, str] = {}
 
 
-class Asked(CoderResult):
-    """`ask_conflict` — the gate that now holds the question, empty when none was written."""
-
-    gate: str = ""
-
-
-class CiSettled(CoderResult):
-    """`clear_ci` — the branches whose CI flag was cleared."""
-
-    cleared: list[str] = []
-
-
-__all__ = ["Asked", "CiSettled", "CiTarget", "Conflict", "LockResult", "SettleLoop", "SettleReport", "SweepResult"]
+__all__ = ["Conflict", "LockResult", "SettleLoop", "SettleReport", "SweepResult"]
