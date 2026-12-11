@@ -16,7 +16,8 @@ with the dimensions in hand.
 
 The loop works in a directory per goal, the folder `ostler path notes <slug>` prints,
 outside any tracked tree: `GOAL.md` holds steps 1 and 2 and
-every reading of step 7, `PROFILE.md` holds step 3, `TRACKS.md` holds steps 5 and 6, and
+every reading of step 7, `PROFILE.md` holds step 3, `TRACKS.md` holds the bet and the tracks
+of steps 5 and 6, and
 `TRIED.md` holds one plain-words line per track or fix that ended, with its result, why, and
 what read the result: the measure and the cases it was read on.
 A resumed goal starts by reading all four. Nothing paid runs before step 6: every reading
@@ -25,13 +26,16 @@ up to there comes from the record.
 ## Steering
 
 The `goal-steer` stop hook reads this folder in every session that loaded this skill, and the
-clock hook names `GOAL.md` as the purpose self-reflect tests. They read four headings, so keep
+clock hook names `GOAL.md` as the purpose self-reflect tests. They read five headings, so keep
 them exact:
 
+- `## Bet` in `TRACKS.md`: the one approach in hand, as step 5 writes it, with a line
+  `Tracks: <ended> of <allowed>`. The hook names no track while the bet is missing or its
+  count is used up. It asks for the bet first.
 - `## Open tracks` in `TRACKS.md`: one bullet per track not yet worked, the next one first.
   The hook holds the turn open on the top bullet. A track that ends leaves this list for
   `TRIED.md`.
-- `## Spent routes` in `TRACKS.md`: each route step 8 spent, with the reading that spent it.
+- `## Spent bets` in `TRACKS.md`: each bet step 8 ended, with the reading that ended it.
 - `## Open question` in `GOAL.md`: a choice only the operator can make, with its shapes, their
   cost and the recommendation. The hook lets the turn end while it has a body. When the
   operator answers, move the answer under step 1 and empty the section.
@@ -116,31 +120,58 @@ answer stands as the split until that track runs.
 Done when `PROFILE.md` holds the question and its answer, each hypothesis with the cases
 for and against it from the record.
 
-## 5. Tracks
+## 5. The bet, then its tracks
 
-Hand the question, the profile and the dimension list to brainstorm, and ask for the tracks
-that would answer it. Each track gets the cheapest check that confirms or kills it, from the
-record where the record can. A check that splits a cause between producers goes ahead of any
-fix, because it decides which fixes are worth running. A reading the operator alone can
-supply, such as what their own way of working costs, goes to the operator and not into a
-track.
+Every track repairs or extends some approach. That approach is the **bet**: what the loop
+counts on to reach the use cases. A track that fails says little about the approach under it,
+and a failure charged to the track alone leaves the approach standing for ever. So the bet is
+written first, under `## Bet` in `TRACKS.md`, and every result is charged to it:
 
-Each track names its **route**: the mechanism that would produce the result. A track whose
-route reaches the use cases by another means than step 1 names, or swaps the thing being
+- **What it is.** List the tracks you would open. Then write what every one of them leaves as
+  it stands: the mechanism, its form, what it reads. That is the bet. Its size is read off
+  the tracks and is never chosen.
+- **Its reach.** The case, on paper, that this approach meets the first use case when every
+  track under it succeeds in full. An approach whose best case leaves the use case unmet is
+  no bet, however cheap its tracks are.
+- **Its figures.** The readings that move between today and the bar, in the order this
+  approach would move them, each with today's value and the value that says it moved. A
+  benchmark stuck at its floor ranks nothing, so the first figure is one that moves today.
+- **Its end.** The reading that ends the bet, as a figure. A tripwire the operator gave is
+  copied here in their words.
+- `Tracks: 0 of <allowed>`. Set the allowed count now, before the first result.
+
+Where the bet comes from depends on reach. When the approach in place has a reach case that
+holds on paper and a benchmark off its floor, it is the bet. In every other case the bet
+comes from explore-then-improve, which holds the approach in place in its field as a control
+beside candidates that differ in mechanism: a goal with nothing built, a benchmark at its
+floor, a resumed folder whose `TRACKS.md` has no `## Bet`, and every bet after one ended. A
+candidate that keeps what an ended bet kept is that ended bet, and it stays out of the field.
+
+A bet that reaches the use cases by another means than step 1 names, or swaps the thing being
 built for something borrowed, is a **fork**. A fork is never worked on the agent's own
 decision, whatever standing rule says the agent decides alone, because it changes what the
 product is. Write it under `## Open question` in `GOAL.md` with both shapes, their cost and a
-recommendation, and work the best track that is not a fork.
+recommendation, and take the best bet that is not a fork.
 
-Done when `TRACKS.md` holds the ranked tracks under `## Open tracks`, each with its route, its
-check and the dimension it protects.
+Then hand the bet, the question, the profile and the dimension list to brainstorm, and ask
+for the tracks under the bet. Each track names the figure of the bet it moves, and its check
+reads that figure, from the record where the record can. A track that needs a mark of its
+own moves nothing the bet counts, so it leaves the list. A check that splits a cause between
+producers goes ahead of any fix, because it decides which fixes are worth running. A reading
+the operator alone can supply, such as what their own way of working costs, goes to the
+operator and not into a track.
+
+Done when `TRACKS.md` holds the bet under `## Bet` with its reach, figures, end and count, and
+the ranked tracks under `## Open tracks`, each with the figure it moves, its check and the
+dimension it protects.
 
 ## 6. Work one track
 
 Take the top track. Run its check. A track that dies gets its `TRIED.md` line and the next
-track starts. A track that lives is worked by the skill that does its kind of work: a
-mechanism that does not exist yet is explore-then-improve, waste in a mechanism that exists
-is self-improve, and a fix is judged by root-cause before it lands. Each of them takes the
+track starts. A track that lives is worked by the skill that does its kind of work: a new
+bet's first track is its thinnest whole, built as explore-then-improve hands it over, waste
+in a mechanism that exists is self-improve, and a fix is judged by root-cause before it
+lands. Each of them takes the
 dimension list in place of a bar. Spend sits under the ceiling, and a spend above the
 operator's standing authorization goes to the operator with the figure and a recommendation,
 with the work that does not depend on the answer done.
@@ -148,8 +179,10 @@ with the work that does not depend on the answer done.
 One track is in hand at a time. A second one started before the first was read answers for
 neither.
 
-Done when the track's `TRIED.md` line is written, with the result, why, and the measure and
-cases that read it.
+Every track that ends, dead or worked, raises the count on the bet's `Tracks:` line by one.
+
+Done when the track's `TRIED.md` line is written, with the result, why, the figure of the bet
+it read and the cases it was read on, and the bet's count is raised.
 
 ## 7. Measure again
 
@@ -158,7 +191,8 @@ with no task that reads the goal gets that task as the next track before any oth
 the goal across every dimension with the evidence cited: the diff and the report for what
 was shipped, the lap count and the wall for how late, the transcripts for where the process
 was misled, the bill for the ceiling. A count appears only where a dimension counts. A track
-that cleared its own check has moved nothing until this reading says so.
+that cleared its own check has moved nothing until this reading says so. Read the bet's
+figures in their order, each beside the value it was written with.
 
 Then reread the use cases of step 1 and write one line per use case: works, works in part,
 or not yet, each with the evidence that shows it and, for one not yet met, what stands in its
@@ -171,12 +205,13 @@ with its evidence, and one line saying where the goal stands.
 
 ## 8. Again
 
-Rewrite the dimensions and the profile with what the reading taught. Then group `TRIED.md`
-by route. A route whose last three tracks read inside the noise is **spent**: write it under
-`## Spent routes` with the reading that spent it. No track runs on a spent route, however
-cheap it is to start. When every route is spent, the next step is brainstorm on a new route
-that keeps the means, or an open question when only the operator can choose. Then reread
-`TRIED.md`.
+Rewrite the dimensions and the profile with what the reading taught. Then judge the bet. It
+**ends** on the first of three: its end reading shows, its track count is used up, or a
+step-back finding that names the approach itself stands across two reviews. Move an ended
+bet under `## Spent bets` with the reading that ended it, and empty `## Open tracks`: a track
+written under an ended bet does not pass to the next one. The next bet comes from step 5, or
+an open question when only the operator can choose. A bet that stands keeps its count and its
+end as written. Raising either is a new bet and goes through step 5. Then reread `TRIED.md`.
 A line is as dead as the measure that killed it. When the cause answer or the measure has
 changed since a line was written, a line whose verdict rested on the old one returns to
 `TRACKS.md` with a check on the new one. Return to step 4.
@@ -188,16 +223,20 @@ starts from the reading and not from the last track.
 
 Each line checkable from the directory alone:
 
-- `GOAL.md` names the means beside the use cases, and every fork sits under `## Open question`
+- `GOAL.md` names the means beside the use cases, and every forked bet sits under `## Open question`
   or under step 1 as the operator's answer.
 - `GOAL.md` quotes the operator's problem and their numbered use cases, holds the ordered
   dimensions with who feels each, and holds a reading per loop with one line per use case and
   one per dimension.
 - `PROFILE.md` cites the record for every dimension and holds the cause question with its
   answer.
+- `TRACKS.md` holds one bet under `## Bet` with its reach, figures, end and count, and lists
+  every ended bet under `## Spent bets` with the reading that ended it.
 - `TRACKS.md` ranks every open track under `## Open tracks` by the dimension it protects, each
-  with its route and its check, and lists every spent route under `## Spent routes`.
+  with the figure of the bet it moves and its check.
+- The count on the bet equals the `TRIED.md` lines written under it, and no track ran after
+  the count was used up.
 - `TRIED.md` has a line for every track or fix that ended, in words a reader outside the
-  project follows, each naming the measure and the cases that read its result.
+  project follows, each naming the figure and the cases that read its result.
 - No spend went above the ceiling, and every spend above the standing authorization carries
   the operator's answer.
