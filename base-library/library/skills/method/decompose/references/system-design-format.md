@@ -164,6 +164,9 @@ What its workflow is for.
   span, and two pages may each hold an item of the same name.
 - **Feature**: what the concept keeps, in what form and where, with its shape in a code
   block. A concept page carries `Contract`, `Feature` or both.
+  A workflow's page lists its states here, in a table whose first column is headed `State`
+  or in list lines that open `The start state`. A page that lists one state lists every
+  state, because the guard holds the list to the public methods of the workflow's class.
 - **Lifecycle**: how it changes, with a mermaid diagram.
 - **Never knows**: required. What stays out of it.
 - **Lexicon**: `- **Name**: what it means`, one name per line, the concept's kinds among
