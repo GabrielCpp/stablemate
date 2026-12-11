@@ -36,7 +36,6 @@ from workhorse_workflows.coder.shared.schemas.pr import (
     RunPrs,
 )
 from workhorse_workflows.coder.shared.schemas.qa import (
-    BacklogDrain,
     QaCleared,
     QaFlowResult,
     QaPlanRun,
@@ -94,7 +93,6 @@ __all__ = [
     "SettleLoop",
     "SettleReport",
     "SweepResult",
-    "BacklogDrain",
     "BranchOutcome",
     "CiChecks",
     "ChangedFiles",

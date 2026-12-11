@@ -188,21 +188,6 @@ def findings_of(work: wl.WorkList, work_id: str) -> list[wl.WorkItem]:
     return [it for it in work.items(FINDING) if it.payload.get("work_id") == work_id]
 
 
-def next_round(work: wl.WorkList, work_id: str, source: str) -> int:
-    """One past the highest round `source` has filed against `work_id`."""
-    rounds = [int(it.payload.get("round") or 0) for it in findings_of(work, work_id)
-              if it.payload.get("source") == source]
-    return max(rounds, default=0) + 1
-
-
-def round_filed(work: wl.WorkList, work_id: str, source: str, number: int) -> bool:
-    """Whether `source` already filed round `number` against `work_id`."""
-    return any(
-        it.payload.get("source") == source and int(it.payload.get("round") or 0) == number
-        for it in findings_of(work, work_id)
-    )
-
-
 def finding_id(work_id: str, source: str, number: int, index: int) -> str:
     """The id of the `index`th finding (from 0) of one round of one source."""
     return f"{work_id}/{source}-{number}.{index + 1}"
@@ -352,12 +337,10 @@ __all__ = [
     "follow_up_items",
     "log_answer",
     "move",
-    "next_round",
     "open_findings",
     "progress",
     "replace",
     "resume_note",
-    "round_filed",
     "same_of",
     "story_items",
     "story_of",

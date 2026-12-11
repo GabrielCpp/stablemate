@@ -64,6 +64,7 @@ _NAMES: dict[str, str] = {
 } | {
     name: "workhorse_workflows.kit.paths"
     for name in (
+        "book_args",
         "find_book_package",
         "find_book_root",
         "find_docs_root",
@@ -148,6 +149,7 @@ if TYPE_CHECKING:
         load_jsonc,
     )
     from workhorse_workflows.kit.paths import (  # noqa: F401
+        book_args,
         find_book_package,
         find_book_root,
         find_docs_root,

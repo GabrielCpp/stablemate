@@ -38,19 +38,16 @@ earlier turn.
 {% if standing_plan %}- A `qa_plan.py` already stands in the spec dir, and it lints. Change only the scenarios a
   claim or a check calls for.
 {% else %}- No plan that lints stands in the spec dir yet. Write `qa_plan.py` by hand.
-{% endif %}{% if book_services %}- The executable books of {% for name in book_services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %} already
-  judged this story. Your scope is only what they left: the claims the books could not state,
-  and the acceptance criteria no book play observed. Each one is a criterion of the plan:
-{% for claim in book_unreached %}  - `claim:{{ loop.index }}`: {{ claim }}
-{% endfor %}{% else %}- No service book judged this story. The plan covers every Acceptance Criterion.
-{% endif %}{% if verification_setup and verification_setup.profile %}- The stack profile the surface needs: `{{ verification_setup.profile }}`.
+{% endif %}- The criteria below are your whole scope. Prove each as `ac:<n>`. A follow-up has one, the repair it names:
+{% for c in criteria %}  - `ac:{{ loop.index }}`: {{ c }}
+{% endfor %}{% if verification_setup and verification_setup.profile %}- The stack profile the surface needs: `{{ verification_setup.profile }}`.
 {% endif %}{% if verification_setup and verification_setup.capable_of_rendering %}- What the stack can render: {{ verification_setup.capable_of_rendering }}
 {% endif %}{% if fixtures %}- The fixtures this story declared. They are the only arrangements a scenario may stand up,
   and `qa.fixture("name")` takes the name exactly as written here:
 {% for f in fixtures %}  - `{{ f.name }}`{% if f.provides %}: {{ f.provides }}{% endif %}
 {% endfor %}{% endif %}{% if shared_packages %}- Shared files the story's services both read:
 {% for p in shared_packages %}  - `{{ p }}`
-{% endfor %}{% endif %}{% if qa_only_scenarios and not book_services %}- Scenarios the implementation plan marked QA-only. No automated test covers them, so
+{% endfor %}{% endif %}{% if qa_only_scenarios %}- Scenarios the implementation plan marked QA-only. No automated test covers them, so
   each one is an obligation of this plan with its own `verify:` check:
 {% for s in qa_only_scenarios %}  - {{ s.title }}: AC {{ s.ac or 'none stated' }} ({{ s.level }})
 {% endfor %}{% endif %}{% if plan_services %}
@@ -93,10 +90,8 @@ earlier assumption in the story, the plan or a finding. Do not raise the same bl
 ## How to work
 
 1. **Select.** Read the story and its Acceptance Criteria, the repo's `AGENTS.md` and
-   `docs/qa/lessons.md` under the docs root when it exists. {% if book_services %}The claims above are your whole
-   scope. For each one, find the Acceptance Criterion whose words it comes from and decide what
-   observation of the running product shows it.{% else %}The Acceptance Criteria are your whole scope. For each one, decide what observation of the
-   running product shows it.{% endif %} Each one takes the first proof that fits:
+   `docs/qa/lessons.md` under the docs root when it exists. The criteria above are your whole scope. For each one, decide what observation of the
+   running product shows it. Each one takes the first proof that fits:
    - **scenario**: a call, a screen, a command or a stored record on the local stack shows it.
    - **integration test**: only a test can show it, because it needs concurrent writers, a
      restart, an injected failure, sustained load held to a threshold, or a dependency the
@@ -123,15 +118,14 @@ earlier assumption in the story, the plan or a finding. Do not raise the same bl
 
      No scenario covers a live claim. List each one in `live` as `ac:<n>: <what it proves>`.
      The checks refuse a runbook off this form. When every Acceptance Criterion you owe is a
-     live check, write no `qa_plan.py` and skip steps 2 and 3. A claim the books could not
-     state still needs a scenario.
+     live check, write no `qa_plan.py` and skip steps 2 and 3.
 
    **The values the change reads.** Before you write a scenario, list each value the story's changed code reads to decide, such as a position, a count, a flag or a size, and the comparison it makes. The arrangement of the plan holds a unit on each side of every such comparison, such as a start at zero and a start past zero. When no existing seed or helper places a unit on one side, you write the arrangement in the repo's own generator. A missing arrangement is setup, never a reason to leave a side out.
 
    A claim the local stack could show is never a live check, and a claim a scenario could
    show is never an integration test. Write `qa_plan.py` by hand: one scenario per
-   {% if book_services %}claim{% else %}criterion{% endif %}, or one for several that a single observation proves, each with
-   `covers=["{% if book_services %}claim:<n>{% else %}ac:<n>{% endif %}"]` and a `qa.check(..., covers=["{% if book_services %}claim:<n>{% else %}ac:<n>{% endif %}"])` in its body. {% if book_services %}A claim{% else %}A criterion{% endif %} that no
+   criterion, or one for several that a single observation proves, each with
+   `covers=["ac:<n>"]` and a `qa.check(..., covers=["ac:<n>"])` in its body. A criterion that no
    scenario, no test and no live check can show is reported in `notes` with the reason, and
    you return `blocked` with that reason. Nobody reviews the scenarios you write. Run `ostler qa lint` on the plan.
 2. **Run.** Stand the stack up with the setup brief below when the report names a stack
@@ -164,18 +158,8 @@ earlier assumption in the story, the plan or a finding. Do not raise the same bl
    finding per defect, and `blocked` only as described below.
 
 The story starts from a working main, so every failure you meet is this story's. A
-failure in the repo's code is a finding wherever that code sits, and never a backlog item.
-`{{ workhorse_var('spec_dir') }}/backlog-items.json` holds only product work the working
-slice does not need and nobody has done yet, as a JSON array of `{"id", "description",
-"repo", "area", "pattern", "symbols"}` objects. Give each item a `description` a person
-can act on, the `repo` of the workspace it sits in by the name the workspace gives it, the
-`area` as one lowercase kebab word for the module or service it belongs to, the `pattern`
-as a short lowercase kebab phrase for the kind of fix, such as `extract-module` or
-`widen-api`, and the `symbols`, the files or symbols it touches. Leave `repo` empty only
-when the run has one repository. The workflow files each one as a record on the debt
-register. A finding resolved during this run is never an item. A remark about the
-toolchain, such as commit trailers, ostler attribution, is never an item
-either. Both are run findings for the operator, and they go in `notes`.
+failure in the repo's code is a finding wherever that code sits. A remark about the
+toolchain, such as commit trailers or ostler attribution, goes in `notes`.
 
 {% include "shared/prompts/_step-cost.md" %}
 

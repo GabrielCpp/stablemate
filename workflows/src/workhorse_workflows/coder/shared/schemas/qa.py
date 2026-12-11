@@ -78,14 +78,6 @@ class StackBuilds(CoderResult):
     problems: list[str] = Field(default_factory=list)
 
 
-class BacklogDrain(CoderResult):
-    """`append-backlog-item.py` — the coder→author edge, drained onto the register."""
-
-    appended: int = 0
-    skipped: int = 0
-    notes: str = ""
-
-
 class ScreenshotFlush(CoderResult):
     """`flush-root-screenshots.py` — stray root images relocated into `<spec_dir>/qa/`."""
 
@@ -180,7 +172,6 @@ class QaFlowResult(CoderResult):
 
 
 __all__ = [
-    "BacklogDrain",
     "FailedScenarios",
     "QaCleared",
     "QaFinding",

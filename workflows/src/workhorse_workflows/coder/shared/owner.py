@@ -1,6 +1,8 @@
 """The budgets and bounds every lane's owner turn runs under."""
 from __future__ import annotations
 
+from typing import Any
+
 from workhorse.pyflow import AgentTimeout
 from workhorse.runner.backends import AgentProfile
 
@@ -46,6 +48,19 @@ def cut_notes(turn: str, exc: AgentTimeout) -> str:
         f"{turn} went quiet, was cut, and its retries are spent: {exc}\n\n"
         "Answer here and the turn starts again, with your answer in hand."
     )
+
+
+def owner_options(session: str, turn_s: float, dirs: list[str]) -> dict[str, Any]:
+    """What every owner turn is given besides its prompt, contract and arguments."""
+    return {
+        "power": "high",
+        "timeout": turn_s,
+        "deadline": turn_s,
+        "silence": SILENCE_S,
+        "profile": owner_profile("qa"),
+        "session": session,
+        "add_dirs": dirs,
+    }
 
 
 def owner_profile(lane: str) -> AgentProfile:

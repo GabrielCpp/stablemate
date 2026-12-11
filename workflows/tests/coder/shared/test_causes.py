@@ -156,27 +156,6 @@ def test_a_cause_asked_with_no_known_cause_asks_no_judge() -> None:
     assert judge.asked == []
 
 
-def test_four_rounds_of_one_finding_leave_one_open_and_three_merged(w: wl.WorkList) -> None:
-    _stories(w, "story-a")
-    judge = Tiered(RuleJudge({"cause": causes.cause_rule}), _Judge())
-    for number in (1, 2, 3, 4):
-        causes.file_findings(
-            judge, w, "story-a", "qa", number, [{"issue": EMPTY, "target": "t"}], by="qa"
-        )
-
-    opened = work.open_findings(w, "story-a")
-    merged = [it for it in w.items(work.FINDING) if it.status == work.MERGED]
-
-    assert [it.id for it in opened] == ["story-a/qa-4.1"]
-    assert sorted(it.id for it in merged) == ["story-a/qa-1.1", "story-a/qa-2.1", "story-a/qa-3.1"]
-    assert [(it.id, it.payload["same_as"]) for it in sorted(merged, key=lambda x: x.id)] == [
-        ("story-a/qa-1.1", "story-a/qa-2.1"),
-        ("story-a/qa-2.1", "story-a/qa-3.1"),
-        ("story-a/qa-3.1", "story-a/qa-4.1"),
-    ]
-    assert work.next_round(w, "story-a", "qa") == 5
-
-
 def test_consolidation_keeps_one_follow_up_per_cause_and_the_active_one(w: wl.WorkList) -> None:
     _stories(w, "story-a")
     for title in (HIDE, HIDE_AND, HIDE, HIDE_AND):

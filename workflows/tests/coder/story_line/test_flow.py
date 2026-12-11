@@ -41,7 +41,7 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "ScenarioQa"], sub.calls
     assert _output(run_env, check_repos_clean)["clean"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
@@ -70,26 +70,23 @@ def test_a_coder_run_never_brings_down_the_shared_copy(
     assert released == [qa_runner.copy_lease(run_env.writer.run_id)], released
 
 
-@pytest.mark.parametrize("booked", [False, True])
-def test_every_coder_lane_plays_on_the_run_copy(
+def test_the_books_lane_plays_on_the_run_copy(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     write: Callable[[Path, str], Path],
     git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
-    booked: bool,
 ) -> None:
-    repo = _booked_epic(epic, write, git) if booked else epic()
+    repo = _booked_epic(epic, write, git)
     sub = _Sub(repo).install(monkeypatch)
     run_env = env()
 
     drive_flow(Coder(), run_env, _Agent())
 
     lease = qa_runner.copy_lease(run_env.writer.run_id)
-    judged = sub.book_seen if booked else sub.calls_to("Qa")
-    assert len(judged) == 1, judged
-    assert {lane.lease for lane in judged} == {lease}, [lane.lease for lane in judged]
+    assert len(sub.book_seen) == 1, sub.book_seen
+    assert {lane.lease for lane in sub.book_seen} == {lease}, [lane.lease for lane in sub.book_seen]
 
 
 def test_a_story_a_book_judges_never_enters_scenario_qa(
@@ -177,7 +174,7 @@ def test_a_story_naming_no_service_reaches_dev_and_scenario_qa_with_no_spec_comm
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "ScenarioQa"], sub.calls
     assert sub.book_calls == [], sub.book_calls
     assert not any("in the book" in subject for subject in _subjects(repo)), _subjects(repo)
 
@@ -269,3 +266,19 @@ def test_the_story_is_stamped_and_the_next_selection_reads_it_as_done(
     )
     assert "status: QA passed" in story, story
     assert "- **Status**: QA passed" in story, story
+
+
+def test_scenario_qa_is_handed_only_the_work(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    sub = _Sub(repo).install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    (seen,) = sub.calls_to("ScenarioQa")
+    assert seen.work.item.id == "STORY-1", seen.work
+    assert (seen.story, seen.epic, seen.lease, seen.preexisting) == ("", "", "", ()), seen

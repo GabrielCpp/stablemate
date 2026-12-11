@@ -86,7 +86,7 @@ def test_the_book_seat_keeps_source_pointers_and_the_index_current(tmp_path: Pat
 
 
 QA_PROMPTS = ("qa/prompts/qa-story.md",)
-UNREACHED = ["the export lands in the mailbox", "the audit line names the actor"]
+CRITERIA = ["the export lands in the mailbox", "the audit line names the actor"]
 QA_ARGS = {
     "story_path": "stories/STORY-1.md",
     "story_slug": "story-1",
@@ -104,8 +104,7 @@ QA_ARGS = {
     "plan_services": "",
     "qa_only_scenarios": [],
     "standing_plan": False,
-    "book_services": ["api"],
-    "book_unreached": UNREACHED,
+    "criteria": CRITERIA,
     "lease": "story-1-run",
     "result_schema": "{}",
     "failed_scenarios": [],
@@ -127,15 +126,13 @@ def test_the_scenario_prompt_of_an_all_covered_story_names_no_markdown_page(
         assert needle not in text, needle
 
 
-def test_the_scenario_prompt_of_an_all_covered_story_states_its_scope_as_numbered_claims(
-    tmp_path: Path,
-) -> None:
+def test_the_scenario_prompt_states_its_scope_as_numbered_criteria(tmp_path: Path) -> None:
     text = _qa_rendered(tmp_path, True)
 
-    assert "`claim:1`: the export lands in the mailbox" in text
-    assert "`claim:2`: the audit line names the actor" in text
-    assert 'covers=["claim:<n>"]' in text
-    assert "are your whole\n   scope" in text
+    assert "`ac:1`: the export lands in the mailbox" in text
+    assert "`ac:2`: the audit line names the actor" in text
+    assert 'covers=["ac:<n>"]' in text
+    assert "`claim:1`" not in text
 
 
 def test_the_scenario_prompt_of_an_all_covered_story_brings_the_stack_up_from_the_environment(
@@ -145,14 +142,3 @@ def test_the_scenario_prompt_of_an_all_covered_story_brings_the_stack_up_from_th
 
     assert "ostler env up --copy story-1-run" in text
     assert "ostler env address <service> --copy story-1-run" in text
-
-
-def test_the_scenario_prompt_of_a_story_with_no_service_book_covers_every_acceptance_criterion(
-    tmp_path: Path,
-) -> None:
-    text = _qa_rendered(tmp_path, True, book_services=[], book_unreached=[])
-
-    assert "No service book judged this story. The plan covers every Acceptance Criterion." in text
-    assert 'covers=["ac:<n>"]' in text
-    assert "criterion named `ac:<n>`" in text
-    assert "`claim:1`" not in text

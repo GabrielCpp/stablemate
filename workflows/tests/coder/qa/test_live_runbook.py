@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 from workhorse.pyflow.engine import RunEnv
-from workhorse_workflows.coder.qa.flow import Qa
+from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.qa.nodes.live import LIVE_RUNBOOK_FILE, runbook_problems
 
-from coder.qa.test_flow import STORY, _Agent, _Ostler, spec_dir
+from coder.qa.test_flow import _Agent, _Ostler, _work, spec_dir
 
 LIVE = ["ac:2: the nightly export job writes the bucket"]
 
@@ -106,7 +106,7 @@ def qa_with_live(
     def run(runbooks: list[str]) -> tuple[_LiveAgent, Any]:
         ostler()
         agent = _LiveAgent(docs, runbooks)
-        return agent, drive_flow(Qa(story=STORY), env(), agent)
+        return agent, drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     return run
 
@@ -163,7 +163,7 @@ def qa_live_only(
     def run(lives: list[list[str]]) -> tuple[_LiveOnlyAgent, Any, Any]:
         okf = ostler()
         agent = _LiveOnlyAgent(docs, lives)
-        return agent, drive_flow(Qa(story=STORY), env(), agent), okf
+        return agent, drive_flow(ScenarioQa(work=_work()), env(), agent), okf
 
     return run
 

@@ -16,38 +16,30 @@ from workhorse.records import parse_checkpoint
 from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.coder.shared import work
 from workhorse_workflows.coder.shared.schemas.qa import (
-    QaFinding,
-    QaFlowResult,
     QaFlowStatus,
-    QaResult,
 )
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse.worklist import WorkItem
-from workhorse_workflows.coder.work_item import DEFECT, Outcome, story_of
+from workhorse_workflows.coder.work_item import DEFECT, Outcome, defect, story_of
 from workhorse_workflows.coder.story_line import Coder
 from coder.story_line.stubs import BLOCK_REASON, EPIC, _Agent, _StubFlow, _Sub, _booked_epic, _subjects
 
 
-def test_a_refix_files_qas_findings_and_sends_the_story_back_to_its_dev_owner(
+def test_a_refix_files_each_defect_against_the_item_and_sends_the_story_back_to_its_dev_owner(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """QA's product findings land on the worklist by `qa`, and the dev owner answers them."""
+    """QA's defects land on the worklist as defect items of the story, and the dev owner answers them."""
     repo = epic()
 
     class _Refixing(_Sub):
-        def _qa(self, child: _StubFlow) -> QaFlowResult:
-            nth = self.calls.count("Qa")
-            finding = QaFinding(
-                id="qa-1", target="acme/src/links.py:12", issue="relative url accepted"
-            )
-            return QaFlowResult(
-                status="refix" if nth == 1 else "passed",
-                qa=QaResult(status="failed" if nth == 1 else "passed"),
-                findings=[finding] if nth == 1 else [],
-            )
+        def _qa(self, child: _StubFlow) -> Outcome:
+            if self.calls.count("ScenarioQa") != 1:
+                return Outcome(status="passed")
+            found = defect(child.work, "acme/src/links.py:12", "relative url accepted", "reject it")
+            return Outcome(status="refix", defects=[found])
 
     sub = _Refixing(repo).install(monkeypatch)
     run_env = env()
@@ -55,15 +47,10 @@ def test_a_refix_files_qas_findings_and_sends_the_story_back_to_its_dev_owner(
     drive_flow(Coder(), run_env, _Agent())
 
     assert sub.calls.count("Dev") == 2, sub.calls
-    assert sub.calls.count("Qa") == 2, sub.calls
-    filed = [
-        it.payload
-        for it in work.worklist(run_env.writer.run_dir).items(work.FINDING)
-        if it.payload.get("source") == "qa"
-    ]
-    assert [(f["round"], f["target"]) for f in filed] == [(1, "acme/src/links.py:12")], filed
-    second = sub.calls_to("Dev")[1]
-    assert any("relative url accepted" in line for line in second.work.problems), second.work
+    assert sub.calls.count("ScenarioQa") == 2, sub.calls
+    filed = work.worklist(run_env.writer.run_dir).items(DEFECT)
+    assert [d.payload["summary"] for d in filed] == ["acme/src/links.py:12: relative url accepted"], filed
+    assert all(d.id.startswith(f"{story_of(sub.calls_to('ScenarioQa')[0].work.item)}") for d in filed)
 
 
 def test_a_book_refix_reaches_the_dev_owner_and_the_books_judge_again(
@@ -83,13 +70,9 @@ def test_a_book_refix_reaches_the_dev_owner_and_the_books_judge_again(
 
     assert sub.book_calls == ["BookQa", "BookQa"], sub.book_calls
     assert sub.calls.count("Dev") == 2, sub.calls
-    assert "Qa" not in sub.calls, sub.calls
-    filed = [
-        it.payload
-        for it in work.worklist(run_env.writer.run_dir).items(work.FINDING)
-        if it.payload.get("source") == "qa"
-    ]
-    assert [f["target"] for f in filed] == ["acme/services/api"], filed
+    assert "ScenarioQa" not in sub.calls, sub.calls
+    filed = work.worklist(run_env.writer.run_dir).items(DEFECT)
+    assert [d.payload["summary"] for d in filed] == ["acme/services/api: the claim fails"], filed
 
 
 def test_a_finding_still_open_at_commit_is_owned_by_a_follow_up_filed_for_its_cause(
@@ -181,7 +164,7 @@ def test_spec_replan_sends_the_story_to_replan(
     assert sub.calls.count("Replan") == 1, sub.calls
     specified = [story_of(c.work.item) for c in sub.calls_to("Spec")]
     assert specified.count("STORY-1") == 2, specified
-    assert sub.calls.count("Qa") == 2, sub.calls
+    assert sub.calls.count("ScenarioQa") == 2, sub.calls
     assert "feat(acme): story STORY-1" in _subjects(repo), _subjects(repo)
 
 
@@ -193,11 +176,11 @@ def test_a_run_killed_in_qa_resumes_on_the_scenario_qa_without_replaying_the_boo
 ) -> None:
     """A resume hands its parked scope to the first handoff its state makes, so the state that kills in scenario QA makes no book handoff before it."""
     repo = epic()
-    _Sub(repo, explode={"Qa"}).install(monkeypatch)
+    _Sub(repo, explode={"ScenarioQa"}).install(monkeypatch)
     run_env = env()
     run_dir = run_env.writer.run_dir
 
-    with pytest.raises(RuntimeError, match="killed during Qa"):
+    with pytest.raises(RuntimeError, match="killed during ScenarioQa"):
         drive_flow(Coder(), run_env, _Agent())
 
     checkpoint = parse_checkpoint((run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text())
@@ -210,9 +193,9 @@ def test_a_run_killed_in_qa_resumes_on_the_scenario_qa_without_replaying_the_boo
 
     assert result.status == "skipped", result
     assert "Dev" not in sub.calls, sub.calls
-    assert sub.calls == ["Qa"], sub.calls
+    assert sub.calls == ["ScenarioQa"], sub.calls
     assert sub.book_calls == [], sub.book_calls
-    assert [c.epic for c in sub.calls_to("Qa")] == [EPIC], "the epic is read back, not carried"
+    assert [c.work.item.payload["epic"] for c in sub.calls_to("ScenarioQa")] == [EPIC], "the epic is read back, not carried"
 
 
 def test_a_follow_up_on_the_worklist_is_picked_before_the_next_story_and_skips_specify(
@@ -247,7 +230,7 @@ def test_a_follow_up_on_the_worklist_is_picked_before_the_next_story_and_skips_s
     assert [w.split("/")[0] for w in built] == ["STORY-1", "STORY-1", "STORY-2"], built
     assert "follow-up" in built[1], built
     assert [story_of(c.work.item) for c in sub.calls_to("Spec")] == ["STORY-1", "STORY-2"], sub.calls
-    assert sub.calls[:5] == ["Spec", "Dev", "Review", "Qa", "Dev"], sub.calls
+    assert sub.calls[:5] == ["Spec", "Dev", "Review", "ScenarioQa", "Dev"], sub.calls
 
 
 def test_dev_churn_asks_resolve_and_reenters_dev_with_answer(
@@ -284,7 +267,7 @@ def test_a_story_none_of_whose_services_has_a_book_goes_to_scenario_qa(
 
     drive_flow(Coder(), env(), _Agent())
 
-    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "ScenarioQa"], sub.calls
     assert sub.book_calls == [], sub.book_calls
 
 
@@ -331,7 +314,7 @@ def test_review_defect_sends_back_to_dev(
 
     drive_flow(Coder(), run_env, _Agent())
 
-    assert sub.calls == ["Spec", "Dev", "Review", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Dev", "Review", "ScenarioQa"], sub.calls
     second = sub.calls_to("Dev")[1]
     assert any("relative url accepted" in line for line in second.work.problems), second.work
     assert work.worklist(run_env.writer.run_dir).items(DEFECT)[0].status == "active"
@@ -353,7 +336,7 @@ def test_review_closed_prunes_defect(
 
     drive_flow(Coder(), run_env, _Agent())
 
-    assert sub.calls == ["Spec", "Dev", "Review", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Dev", "Review", "ScenarioQa"], sub.calls
     assert work.worklist(run_env.writer.run_dir).items(DEFECT) == []
 
 
@@ -369,7 +352,7 @@ def test_unread_asks_resolve_then_rereads(
 
     drive_flow(Coder(), env(), _Agent())
 
-    assert sub.calls == ["Spec", "Dev", "Review", "Resolve", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Resolve", "Review", "ScenarioQa"], sub.calls
     assert sub.calls_to("Resolve")[0].ask.note == "no reader"
 
 

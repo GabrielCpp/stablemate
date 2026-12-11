@@ -5,9 +5,8 @@ argument-hint: "<story-id>"
 
 # Scenario QA for story $ARGUMENTS
 
-This command does by hand what the coder `qa` subflow does in its owner turn
-(`workhorse-coder run qa`). It covers what the books left: the criteria no book can state and the criteria no book
-play observed. coder-book-qa sends a story here when no book covers it. You select the scenarios, run them, debug each failure
+This command does by hand what the coder `qa` subflow does in its owner turn.
+coder-book-qa sends a story here when no book covers it. You select the scenarios, run them, debug each failure
 and record the result. QA never fixes the product. A defect in the story's code is a
 finding you report.
 

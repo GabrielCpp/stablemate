@@ -1,14 +1,10 @@
 """The rework budgets, as span dimensions."""
 from __future__ import annotations
 
-from typing import ClassVar
 
-from workhorse import otel
-from workhorse.pyflow import Continue, Done, Workflow
-from workhorse.pyflow.driver import drive
-from workhorse_workflows.coder.qa.flow import Qa
+from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
+from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.author.epic_edit.flow import EpicEdit
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 from workhorse_workflows.kit.telemetry import (
     counter_labels,
     progress_verdict,
@@ -76,56 +72,6 @@ def test_an_empty_baseline_is_a_first_pass_not_a_reduction():
     assert progress_verdict([], ["G:a.py::b"]) == "first_pass"
 
 
-def _sealed(cls: type[Workflow], slug: str = "04-tabs") -> Workflow:
-    """A flow with `ctx` in place, as the driver leaves it after `setup()`."""
-    flow = cls()
-    flow._seal(StoryPaths(story_slug=slug))
-    return flow
-
-
-def test_qa_reports_its_repair_laps_and_its_blocks():
-    """The owner's budgets are state parameters, so they land on the span as counters."""
-    labels = _sealed(Qa).state_labels({"laps": 2, "blocks": 1, "report": "a note"})
-    assert labels == {"work_id": "04-tabs", "qa.laps": "2", "qa.blocks": "1"}
-
-
-def test_a_state_with_no_loop_yet_reports_only_the_base_labels():
-    """`start` runs before any lap, and must not invent counters for it."""
-    assert _sealed(Qa).state_labels({}) == {"work_id": "04-tabs"}
-
-
-class _Recording(otel._NullTelemetry):
-    """Records what the driver published, inert for every other signal."""
-
-    def __init__(self) -> None:
-        self.labels: list[dict[str, str]] = []
-
-    def set_labels(self, labels: dict[str, str]) -> None:
-        self.labels.append(dict(labels))
-
-
-def test_labels_reach_telemetry_across_a_rework_loop(env):
-    """The counter must climb on the spans, not just in the checkpoint."""
-
-    class Loops(Workflow):
-        BUDGET: ClassVar[tuple[str, ...]] = ("rework",)
-
-        def state_labels(self, params: dict) -> dict[str, str]:
-            return counter_labels(params, "loop", self.BUDGET)
-
-        def start(self) -> Continue:
-            return Continue(None, self.work, rework=0)
-
-        def work(self, rework: int = 0) -> Continue | Done:
-            if rework < 2:
-                return Continue(None, self.work, rework=rework + 1)
-            return Done("done")
-
-    recorder = _Recording()
-    previous = otel.install(otel.TelemetryHost(active=recorder))
-    try:
-        assert drive(Loops(), env()) == "done"
-    finally:
-        otel.install(previous)
-
-    assert [labels.get("loop.rework") for labels in recorder.labels] == [None, "0", "1", "2"]
+def test_scenario_qa_labels_its_run_with_the_work_item():
+    flow = ScenarioQa(work=Work(item=Item(id="04-tabs", kind="story")))
+    assert flow.labels() == {"work_id": "04-tabs"}

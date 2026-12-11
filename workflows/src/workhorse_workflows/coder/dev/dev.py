@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Any, ClassVar, Literal, TypeVar
 
 from pydantic import BaseModel, PositiveInt
-from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, dry_run
 
 from workhorse_workflows.coder.book_qa.nodes import covered_services
@@ -56,9 +55,7 @@ from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, story_of
 from workhorse_workflows.kit import (
     current_branch,
-    find_book_package,
-    find_book_root,
-    find_docs_root,
+    book_args,
     find_repo_root,
 )
 
@@ -126,10 +123,7 @@ class Dev(Workflow):
             "follow_up_title": str(payload.get("title") or ""),
             "follow_up_reason": str(payload.get("reason") or ""),
             "product_dir": str(product_dir(self.repo_dir)),
-            "docs_root": str(find_docs_root(self.repo_dir)),
-            "book_root": str(find_book_root(self.repo_dir)),
-            "service_package": find_book_package(self.repo_dir),
-            "service_books": str(find_book_root(self.repo_dir) / books.package_folder(find_book_package(self.repo_dir))),
+            **book_args(self.repo_dir),
         }
 
     def start(self) -> Continue:

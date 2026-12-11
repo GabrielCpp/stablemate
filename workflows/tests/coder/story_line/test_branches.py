@@ -74,7 +74,7 @@ def test_a_run_cuts_one_branch_named_for_its_mode(
 
     assert _head(repo) == "main"
     assert _run_branches(repo) == [branch]
-    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "ScenarioQa"], sub.calls
 
 
 def test_the_cut_leaves_its_record_in_the_repository(
@@ -202,7 +202,7 @@ def test_the_epic_reaches_the_sub_flows_and_story_mode_passes_its_own(
     drive_flow(Coder(mode="story", story="STORY-1"), env(), _Agent())
 
     assert [c.work.item.payload["epic"] for c in sub.calls_to("Dev")] == [EPIC]
-    assert [c.epic for c in sub.calls_to("Qa")] == [EPIC]
+    assert [c.work.item.payload["epic"] for c in sub.calls_to("ScenarioQa")] == [EPIC]
 
 
 def test_turn_minutes_reaches_every_lane(
@@ -216,7 +216,7 @@ def test_turn_minutes_reaches_every_lane(
 
     drive_flow(Coder(turn_minutes=7), env(), _Agent())
 
-    assert {"Spec", "Dev", "Qa"} <= set(sub.calls), sub.calls
+    assert {"Spec", "Dev", "ScenarioQa"} <= set(sub.calls), sub.calls
     assert {c.turn_minutes for c in sub.seen} == {7}, sub.seen
 
 
@@ -236,7 +236,7 @@ def test_the_operators_uncommitted_files_never_reach_a_story_worktree(
 
     drive_flow(Coder(mode="story", story="STORY-1"), env(), _Agent())
 
-    lanes = [*sub.calls_to("Spec"), *sub.calls_to("Dev"), *sub.calls_to("Qa")]
+    lanes = [*sub.calls_to("Spec"), *sub.calls_to("Dev"), *sub.calls_to("ScenarioQa")]
     assert lanes, sub.calls
     assert all(lane.preexisting == () for lane in lanes), [lane.preexisting for lane in lanes]
     assert not (_on(repo, "story/STORY-1") / "src" / "abandoned.py").exists()
@@ -336,7 +336,7 @@ def test_the_storys_operator_context_stays_out_of_the_repository(
     result = drive_flow(Coder(), env(), _Agent())
 
     assert result.status == "skipped", result
-    assert len(sub.calls_to("Qa")) == 2, sub.calls
+    assert len(sub.calls_to("ScenarioQa")) == 2, sub.calls
     assert _dirty(repo) == "", _dirty(repo)
     assert Path(context.format(story="STORY-1")).is_file()
 
@@ -355,8 +355,8 @@ def test_a_leftover_qa_already_passed_over_commits_at_close(
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert len(sub.calls_to("Qa")) == 1, sub.calls
-    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
+    assert len(sub.calls_to("ScenarioQa")) == 1, sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "ScenarioQa"], sub.calls
     assert _output(run_env, commit_leftovers)["committed"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
@@ -378,6 +378,6 @@ def test_a_leftover_that_is_only_the_storys_markdown_commits_at_close(
 
     assert result.status == "skipped", result
     assert len(sub.calls_to("Dev")) == 1, sub.calls
-    assert len(sub.calls_to("Qa")) == 1, sub.calls
+    assert len(sub.calls_to("ScenarioQa")) == 1, sub.calls
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)

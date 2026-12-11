@@ -154,7 +154,7 @@ class _Sub:
             ("Review", self._review),
             ("Spec", self._spec),
             ("Replan", self._replan),
-            ("Qa", self._qa),
+            ("ScenarioQa", self._qa),
             ("FixCi", self._fix_ci),
             ("Resolve", lambda _child: self.resolve_text),
         ):
@@ -216,10 +216,10 @@ class _Sub:
         return Outcome(status=self.dev_status, notes="rescope to the epic")
 
     def _leave_behind(self, tree: Path, story: str) -> None:
-        if self.leave_dirty and self.calls.count("Qa") == 1:
+        if self.leave_dirty and self.calls.count("ScenarioQa") == 1:
             extra = tree / "src" / f"{story}-extra.py"
             extra.write_text("# left behind\n", encoding="utf-8")
-        if self.leftover and self.calls.count("Qa") == 1:
+        if self.leftover and self.calls.count("ScenarioQa") == 1:
             extra = tree / self.leftover.format(story=story)
             extra.parent.mkdir(parents=True, exist_ok=True)
             extra.write_text("# left behind\n", encoding="utf-8")
@@ -227,16 +227,12 @@ class _Sub:
     def _spec(self, child: _StubFlow) -> Outcome:
         return Outcome(status=self.spec_status, notes=self.spec_notes)
 
-    def _qa(self, child: _StubFlow) -> QaFlowResult:
+    def _qa(self, child: _StubFlow) -> Outcome:
         tree = self._tree(child)
         self.dirty_at_qa = _dirty(tree).splitlines()
         status = self.qa_statuses.pop(0) if self.qa_statuses else self.qa_status
-        self._leave_behind(tree, child.story)
-        return QaFlowResult(
-            status=status,
-            qa=QaResult(status="passed" if status == "passed" else "failed"),
-            operator_notes="",
-        )
+        self._leave_behind(tree, story_of(child.work.item))
+        return Outcome(status=status)
 
     def _book(self, child: _StubFlow) -> QaFlowResult:
         status = self.book_statuses.pop(0) if self.book_statuses else "passed"

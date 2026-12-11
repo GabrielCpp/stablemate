@@ -40,6 +40,18 @@ def find_book_root(repo_dir: str | Path = "") -> Path:
     return books.book_home(find_repo_root(repo_dir))
 
 
+def book_args(repo_dir: str | Path = "") -> dict[str, str]:
+    """The paths a prompt reads about the repo's docs and service books."""
+    root = find_book_root(repo_dir)
+    package = find_book_package(repo_dir)
+    return {
+        "docs_root": str(find_docs_root(repo_dir)),
+        "book_root": str(root),
+        "service_package": package,
+        "service_books": str(root / books.package_folder(package)),
+    }
+
+
 def find_book_package(repo_dir: str | Path = "") -> str:
     return books.service_package(find_repo_root(repo_dir))
 

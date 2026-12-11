@@ -4,7 +4,6 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Collection, Mapping, Sequence
-from typing import Any
 
 from workhorse import worklist as wl
 from workhorse.pyflow import Workflow
@@ -117,45 +116,6 @@ def not_product(judge: Judge, reports: Mapping[str, str]) -> dict[str, str]:
     ruling = judge.rule(question)
     found = {rid: answer_of(question, ruling, rid) for rid in reports}
     return {rid: kind for rid, kind in found.items() if kind != PRODUCT}
-
-
-def file_findings(
-    judge: Judge,
-    w: wl.WorkList,
-    work_id: str,
-    source: str,
-    number: int,
-    findings: Sequence[dict[str, Any]],
-    *,
-    by: str,
-) -> list[wl.WorkItem]:
-    """File one round of findings open, merging the older open finding of the same cause into the newest."""
-    reports = {
-        work.finding_id(work_id, source, number, i): str(entry.get("issue") or "")
-        for i, entry in enumerate(findings)
-    }
-    known = {it.id: str(it.payload.get("issue") or "") for it in work.open_findings(w, work_id)}
-    same = same_causes(judge, reports, known)
-    taken: dict[str, str] = {}
-    into: list[str] = []
-    for rid in reports:
-        old = same[rid]
-        if old == NEW:
-            into.append("")
-        elif old in taken:
-            into.append(taken[old])
-        else:
-            taken[old] = rid
-            into.append("")
-    filed = work.file(w, work.finding_items(work_id, source, number, findings, into), by=by)
-    for old, rid in taken.items():
-        stale = work.find(w, old)
-        if stale is not None:
-            work.replace(w, stale.model_copy(update={
-                "payload": stale.payload | {"same_as": rid},
-                "status": work.MERGED,
-            }))
-    return filed
 
 
 def consolidate(w: wl.WorkList, logger: logging.Logger) -> list[str]:
@@ -296,7 +256,6 @@ __all__ = [
     "cause_question",
     "cause_rule",
     "consolidate",
-    "file_findings",
     "first_sentence",
     "not_product",
     "own",

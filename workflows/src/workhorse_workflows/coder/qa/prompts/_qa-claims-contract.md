@@ -5,18 +5,14 @@ enforce it.
 
 ### What you owe
 
-{% if book_services %}Every service of this story has an executable book, and the book's own play judged the
-story. The claims listed above are what the books left: the claims no call of a book can
-show and the criteria no play observed. They are the whole scope of this plan. Each claim is a criterion named `claim:<n>`, and the plan covers
-each one with an executable assertion.{% else %}No service book judged this story, so the story's Acceptance Criteria are the whole
-scope of this plan. Each Acceptance Criterion is a criterion named `ac:<n>`, numbered from 1 in
-the order the story lists them, and the plan covers each one with an executable assertion.{% endif %} A {% if book_services %}claim{% else %}criterion{% endif %} the story's own words make universal (`every`,
+The criteria listed above are the whole scope of this plan. Each is named `ac:<n>`, numbered from 1 in
+the order listed, and the plan covers each one with an executable assertion. A criterion the story's own words make universal (`every`,
 `all`, `each`, `throughout`, a parenthesized category list) needs a coverage inventory first:
 list each named category in `qa-plan.md` and map each to an assertion. A representative
 sample proves only the category it exercises.
 
-Read the story for the wording of each {% if book_services %}claim{% else %}criterion{% endif %}. Write no scenario against anything the {% if book_services %}claims{% else %}criteria{% endif %}
-do not name, and leave no {% if book_services %}claim{% else %}criterion{% endif %} uncovered. A live check is the one exception: its runbook
+Read the story for the wording of each criterion. Write no scenario against anything the criteria
+do not name, and leave no criterion uncovered. A live check is the one exception: its runbook
 covers it, and no scenario does.
 
 ### The two files
@@ -69,7 +65,7 @@ def publish_records_the_real_author(qa: Qa) -> None:
 
 Declare only the targets the story needs. Every scenario has a target, a mechanism, an
 objective (its docstring), preconditions, checkpoints, `covers`, and at least one `qa.check`
-that names the same ids in its own `covers=`. `covers=` holds only {% if book_services %}`claim:<n>`{% else %}`ac:<n>`{% endif %} ids.
+that names the same ids in its own `covers=`. `covers=` holds only `ac:<n>` ids.
 
 A target's `base_url` names the service as `{name}`, such as `{gateway}`, the name
 `ostler env address` takes. The run resolves it from its copy's address book as the plan
@@ -168,7 +164,7 @@ Write one section per scenario, in the order the scenarios run:
 ```markdown
 ## A clerk saves a contact (`the-clerk-saves-a-contact`)
 
-Proves {% if book_services %}claim 2{% else %}criterion 2{% endif %}: a saved contact shows in the list.
+Proves criterion 2: a saved contact shows in the list.
 Starts from: a signed-in clerk and an empty contact list.
 
 ### 1) open the contact form

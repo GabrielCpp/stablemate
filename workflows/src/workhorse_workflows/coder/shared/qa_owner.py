@@ -10,9 +10,8 @@ from workhorse_workflows.coder.shared.branches import resolve_story_worktree
 from workhorse_workflows.coder.shared.dev import read_operator_context
 from workhorse_workflows.coder.shared.gated import Gated
 from workhorse_workflows.coder.shared.owner import (
+    owner_options,
     MAX_LAPS,
-    SILENCE_S,
-    owner_profile,
 )
 from workhorse_workflows.coder.shared.plan import resolve_impl_context
 from workhorse_workflows.coder.shared.schemas.dev import OperatorAnswer
@@ -101,16 +100,7 @@ class QaOwner(Gated):
             self.reset_session(self._session)
 
     def _owner_options(self, session: str = "") -> dict[str, Any]:
-        """What every owner turn is given besides its prompt, contract and arguments."""
-        return {
-            "power": "high",
-            "timeout": self._turn_s,
-            "deadline": self._turn_s,
-            "silence": SILENCE_S,
-            "profile": owner_profile("qa"),
-            "session": session or self._session,
-            "add_dirs": self._dirs(),
-        }
+        return owner_options(session or self._session, self._turn_s, self._dirs())
 
     def _lap(
         self, result: object, failures: list[str], laps: int, blocks: int, **work_args: Any

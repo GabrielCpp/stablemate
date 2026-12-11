@@ -1,21 +1,20 @@
-"""End-to-end tests for the `qa` flow: the owner turn, the check that reruns it, and the operator."""
+"""End-to-end tests for the scenario QA subflow: the owner turn, the run that checks it, and Resolve."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import subprocess
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
-from unittest.mock import patch
+from typing import Any
 
 import pytest
 from workhorse import inbox
 from workhorse.artifacts import ArtifactWriter
 from workhorse.cli.inbox import INBOX_FILE
-from workhorse.pyflow import WorkflowFailed
-from workhorse.pyflow import park as pyflow_park
+from workhorse.pyflow import Done, Workflow, WorkflowFailed
 from workhorse.pyflow.driver import read_resume
 from workhorse.pyflow.engine import RunEnv
 from workhorse.records import parse_checkpoint
@@ -25,18 +24,16 @@ from ostler import Ostler
 from ostler.qa import QaOutcome
 
 from workhorse_workflows.coder.shared.plan import resolve_impl_context
-from workhorse_workflows.coder.shared import qa_owner
-from workhorse_workflows.coder.qa.flow import Qa
+from workhorse_workflows.coder.qa import qa_workflow as qa_workflow_module
+from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.qa.nodes import qa as qa_nodes
 from workhorse_workflows.coder.qa.nodes import regression as regression_nodes
+from workhorse_workflows.coder.work_item import FOLLOW_UP, Item, Work
 from workhorse_workflows.coder.qa.nodes.qa import QA_SCRATCH_DIRNAME
 from workhorse_workflows.kit.qa import evidence as qa_evidence_mod
 from workhorse_workflows.kit.qa import runner as qa_runner_mod
 from _epics import epics_root
 import _epics
-
-if TYPE_CHECKING:
-    from coder.qa.conftest import BooksLeft
 
 STORY = "STORY-1"
 EPIC = "EPIC-1"
@@ -48,17 +45,6 @@ def spec_dir() -> Path:
 
 STORY_REL = f"{EPIC}/stories/{STORY}"
 CONTEXT_REL = f"{STORY_REL}/context.md"
-
-ESCALATION_NOTE = (
-    "STATUS: AWAITING_OPERATOR\n\n"
-    "Re-ran the stack twice; the emulator comes up but the suite still cannot reach it.\n"
-    "Please confirm which host the suite should dial.\n"
-)
-
-RESOLVER_TRIED = (
-    "ran `ostler qa run --scenario SC-1` twice — identical connection refused",
-    "checked the emulator port in the runbook against the container — they match",
-)
 
 EPIC_MD = """---
 title: Epic One
@@ -376,25 +362,17 @@ class _Agent:
         statuses: tuple[str, ...] = ("passed",),
         findings: list[dict[str, str]] | None = None,
         claims: tuple[str, ...] = (),
-        escalate: bool = False,
-        scope: str = "story",
         explode_at: int = 0,
         touch: Path | None = None,
-        items: tuple[dict[str, Any], ...] = (),
-        same: dict[str, str] | None = None,
         cut: tuple[str, ...] = (),
     ) -> None:
         self.cut = set(cut)
         self.nodes: list[Any] = []
         self.kwargs: list[dict[str, Any]] = []
         self.docs = docs
-        self.items = items
-        self.same = same or {}
         self.statuses = statuses
         self.findings = findings or []
         self.claims = claims
-        self.escalate = escalate
-        self.scope = scope
         self.explode_at = explode_at
         self.touch = touch
         self.calls: list[str] = []
@@ -440,48 +418,12 @@ class _Agent:
             self.touch.write_text("fixed\n", encoding="utf-8")
         if not data["standing_plan"]:
             (Path(data["spec_dir"]) / "qa_plan.py").write_text(QA_PLAN, encoding="utf-8")
-        if self.items:
-            (Path(data["spec_dir"]) / "backlog-items.json").write_text(
-                json.dumps(list(self.items)), encoding="utf-8"
-            )
         return {
             "status": status,
             "notes": f"owner turn {nth}",
             "findings": self.findings if status == "findings" else [],
             "proved_scenarios": list(self.claims),
         }
-
-    def _judge(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
-        """The judge's ruling: each subject `same` names to its bullet, the rest left new."""
-        subjects = json.loads(str(data["subjects"]))
-        return {"answers": {k: v for k, v in self.same.items() if k in subjects}}
-
-    def _resolve_operator(self, data: dict[str, Any], nth: int) -> dict[str, Any]:
-        if self.escalate:
-            self._escalate()
-            return {
-                "decision": "escalated",
-                "summary": "only a person can decide this",
-                "tried": list(RESOLVER_TRIED),
-            }
-        self._answer()
-        return {
-            "decision": "answered",
-            "summary": "use the staging bucket",
-            "grounded": ["product/which-bucket.md:5: 'QA writes go to the staging bucket'"],
-            "record": "which-bucket",
-        }
-
-    def _answer(self) -> None:
-        """Write the answer where `read_operator_context` reads it back out of."""
-        (epics_root() / CONTEXT_REL).write_text(
-            f"STATUS: ANSWERED\nSCOPE: {self.scope}\n\nUse the staging bucket.\n",
-            encoding="utf-8",
-        )
-
-    def _escalate(self) -> None:
-        """An escalating resolver writes its note into the same file, it does not write nothing."""
-        (epics_root() / CONTEXT_REL).write_text(ESCALATION_NOTE, encoding="utf-8")
 
 
 PRODUCT_FINDING: dict[str, str] = {
@@ -494,30 +436,42 @@ PRODUCT_FINDING: dict[str, str] = {
 _STUCK = {"copy-link": {"status": "failed", "assertions": 9, "failures": 1}}
 
 
-def _answers(seen: list[str], *, scope: str = "story") -> Callable[..., None]:
-    """A stand-in for the human an `Await` is waiting on, patched over `wait_for_answer`."""
-
-    def answered(path: Path, **kwargs: Any) -> None:
-        seen.append(path.read_text(encoding="utf-8"))
-        path.write_text(
-            f"STATUS: ANSWERED\nSCOPE: {scope}\n\nUse the staging bucket.\n", encoding="utf-8"
-        )
-
-    return answered
-
-
 class _Parked(Exception):
-    """Raised by the patched `wait_for_answer` to stop a run right at its `Await`."""
+    """Raised by the Resolve stand-in to stop a run right at its question."""
 
 
-def _parked_at(seen: list[str]) -> Callable[..., None]:
-    """Capture the escalation body the `Await` wrote, then stop the run there."""
+class _Resolve:
+    """A `Resolve` that records each question it is asked and answers one canned text, or stops the run."""
 
-    def stop(path: Path, **kwargs: Any) -> None:
-        seen.append(path.read_text(encoding="utf-8"))
-        raise _Parked
+    def __init__(self) -> None:
+        self.answer = "Use the staging bucket."
+        self.park = False
+        self.asked: list[Work] = []
+        outer = self
 
-    return stop
+        class Resolve(Workflow):
+            ask: Any = None
+            operator_mode: str = ""
+
+            def start(self) -> Done:
+                outer.asked.append(self.ask)
+                if outer.park:
+                    raise _Parked
+                return Done(outer.answer)
+
+        self.flow = Resolve
+
+
+@pytest.fixture
+def resolve(monkeypatch: pytest.MonkeyPatch) -> _Resolve:
+    stand_in = _Resolve()
+    monkeypatch.setattr(qa_workflow_module, "Resolve", stand_in.flow)
+    return stand_in
+
+
+def _work(item: str = STORY, kind: str = "story", **payload: Any) -> Work:
+    """The work item the subflow is handed."""
+    return Work(item=Item(id=item, kind=kind, payload=payload))
 
 
 def _output(run_env: RunEnv, node: Any) -> dict[str, Any]:
@@ -536,62 +490,16 @@ def test_one_clean_pass_spends_one_owner_turn(
     okf = ostler()
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
-    assert result.findings == []
+    assert result.defects == []
     assert agent.calls == ["qa-story"], agent.calls
     assert agent.args[0]["standing_plan"] is False
     assert agent.args[0]["report"] == ""
     assert (okf.runs, okf.vets) == (1, 1)
     assert (docs / spec_dir() / "qa-evidence.json").is_file()
     assert (docs / spec_dir() / "qa" / "qa-run.ndjson").is_file()
-
-
-def test_a_backlog_item_an_open_qa_record_holds_is_dropped_and_a_new_one_is_filed(
-    docs: Path,
-    web: Path,
-    ostler: Callable[..., _Ostler],
-    monkeypatch: pytest.MonkeyPatch,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """The judge reads one item as the open `qa` record and the other as new, so only the new one lands, shelved under the workspace repo the item names."""
-    monkeypatch.setattr(regression_nodes, "_run", _Suite())
-    ostler()
-    held = Ostler(docs).file_record(
-        repo="web", area="reports", pattern="clear-state", filed_by="qa",
-        summary="Sign-out leaves the saved report snapshots in the browser.",
-    )
-    assert held.record is not None, held.message
-    agent = _Agent(
-        docs,
-        items=(
-            {"id": "drop-snapshots-on-logout", "description": "Logging out keeps cached report snapshots."},
-            {
-                "id": "paginate-audit-log",
-                "description": "The audit log loads every row at once.",
-                "repo": "web",
-                "area": "audit",
-                "pattern": "paginate",
-            },
-        ),
-        same={"drop-snapshots-on-logout": held.record.id},
-    )
-
-    result = drive_flow(Qa(story=STORY), env(), agent)
-
-    assert result.status == "passed", result
-    filed = {r.summary: r for r in Ostler(docs).records().records}
-    assert sorted(filed) == [
-        "Sign-out leaves the saved report snapshots in the browser.",
-        "The audit log loads every row at once.",
-    ], sorted(filed)
-    new = filed["The audit log loads every row at once."]
-    assert (new.repo, new.area, new.pattern, new.filed_by, new.source_story) == (
-        "web", "audit", "paginate", "qa", STORY)
-    assert agent.powers[agent.calls.index("judge")] == "low", agent.powers
-    assert not (docs / spec_dir() / "backlog-items.json").exists()
 
 
 def test_a_story_that_cannot_be_resolved_fails_the_run_without_spending_a_turn(
@@ -605,7 +513,7 @@ def test_a_story_that_cannot_be_resolved_fails_the_run_without_spending_a_turn(
     agent = _Agent(docs)
 
     with pytest.raises(WorkflowFailed, match="no story path"):
-        drive_flow(Qa(story=""), env(), agent)
+        drive_flow(ScenarioQa(work=_work("")), env(), agent)
 
     assert agent.calls == []
     assert okf.runs == 0
@@ -622,7 +530,7 @@ def test_the_owner_turn_is_granted_only_the_repos_the_plan_touches(
     agent = _Agent(docs)
     run_env = env()
 
-    drive_flow(Qa(story=STORY), run_env, agent)
+    drive_flow(ScenarioQa(work=_work()), run_env, agent)
 
     expected = _output(run_env, resolve_impl_context)["affected_repo_paths"]
     assert expected == [str(docs)], expected
@@ -643,7 +551,7 @@ def test_the_owner_is_told_the_plan_s_shared_packages_then_the_check_set_s_witho
     agent = _Agent(docs)
     check_set.shared = ["acme::packages/shared/auth", "acme::packages/shared/auth", "acme::lib"]
 
-    drive_flow(Qa(story=STORY), run_env, agent)
+    drive_flow(ScenarioQa(work=_work()), run_env, agent)
 
     (call,) = check_set.calls
     assert call["story_id"] == STORY, call
@@ -655,66 +563,48 @@ def test_the_owner_is_told_the_plan_s_shared_packages_then_the_check_set_s_witho
     assert turn["shared_packages"][-2:] == ["acme::packages/shared/auth", "acme::lib"]
 
 
-def test_a_blocked_owner_is_answered_and_resumes_with_the_answer(
+def test_a_blocked_owner_asks_resolve_and_resumes_with_the_answer(
     docs: Path,
     ostler: Callable[..., _Ostler],
+    resolve: _Resolve,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """A grounded answer goes back into the owner's session as its operator context."""
+    """The answer Resolve gives goes back into the owner's session as its operator context."""
     ostler()
     agent = _Agent(docs, statuses=("blocked", "passed"))
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.calls == ["qa-story", "resolve-operator", "qa-story"], agent.calls
-    assert "needs a credential" in agent.args_for("resolve-operator")[0]["block_notes"]
-    assert "staging bucket" in agent.args_for("qa-story")[1]["operator_context"]
-
-
-def test_a_qa_turn_cut_at_its_deadline_parks_and_resumes_on_the_same_session(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    ostler()
-    seen: list[str] = []
-    agent = _Agent(docs, cut=("qa-story",))
-
-    with patch.object(pyflow_park, "wait_for_answer", _answers(seen)):
-        result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     assert agent.calls == ["qa-story", "qa-story"], agent.calls
-    (gate,) = seen
-    assert "ran out of its 3 h" in gate, gate
-    assert "Its session is kept" in gate, gate
-    first, second = agent.kwargs
-    assert first["session_chain"] == second["session_chain"] != ""
-    assert second["resume_session"] is True
-    assert "staging bucket" in agent.args_for("qa-story")[1]["operator_context"]
-    assert agent.nodes[0].deadline == agent.nodes[0].timeout == 10800.0
+    (asked,) = resolve.asked
+    assert "needs a credential" in asked.note, asked
+    assert agent.args_for("qa-story")[1]["operator_context"] == "Use the staging bucket."
 
 
-def test_a_cut_resolver_turn_lands_on_the_gate(
+def test_a_qa_turn_cut_at_its_deadline_asks_resolve_and_resumes_on_the_same_session(
     docs: Path,
     ostler: Callable[..., _Ostler],
+    resolve: _Resolve,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
     ostler()
-    seen: list[str] = []
-    agent = _Agent(docs, statuses=("blocked", "passed"), cut=("resolve-operator",))
+    agent = _Agent(docs, cut=("qa-story",))
 
-    with patch.object(pyflow_park, "wait_for_answer", _answers(seen)):
-        result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
-    (gate,) = seen
-    assert "needs a credential" in gate, gate
-    assert "The resolver turn ran out of its 3 h" in gate, gate
+    assert agent.calls == ["qa-story", "qa-story"], agent.calls
+    (asked,) = resolve.asked
+    assert "ran out of its 3 h" in asked.note, asked
+    assert "Its session is kept" in asked.note, asked
+    first, second = agent.kwargs
+    assert first["session_chain"] == second["session_chain"] != ""
+    assert second["resume_session"] is True
+    assert agent.args_for("qa-story")[1]["operator_context"] == "Use the staging bucket."
+    assert agent.nodes[0].deadline == agent.nodes[0].timeout == 10800.0
 
 
 def test_turn_minutes_sets_the_owner_deadline(
@@ -726,49 +616,9 @@ def test_turn_minutes_sets_the_owner_deadline(
     ostler()
     agent = _Agent(docs)
 
-    drive_flow(Qa(story=STORY, turn_minutes=7), env(), agent)
+    drive_flow(ScenarioQa(work=_work(), turn_minutes=7), env(), agent)
 
     assert agent.nodes[0].deadline == agent.nodes[0].timeout == 420.0
-
-
-@pytest.mark.parametrize("operator_mode", ["human", "operator"])
-def test_human_operator_modes_wait_on_the_story_context_file(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    operator_mode: Literal["auto", "human", "operator"],
-) -> None:
-    """Canonical `human` and legacy `operator` block on `<story>/context.md`."""
-    ostler()
-    seen: list[str] = []
-    agent = _Agent(docs, statuses=("blocked", "passed"))
-
-    with patch.object(pyflow_park, "wait_for_answer", _answers(seen)):
-        result = drive_flow(Qa(story=STORY, operator_mode=operator_mode), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.counts()["resolve-operator"] == 0, agent.counts()
-    assert len(seen) == 1 and "needs a credential" in seen[0], seen
-
-
-def test_an_epic_scoped_answer_hands_the_story_back_to_replan(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """No amount of QA reaches a wrong premise, so the parent re-derives the epic."""
-    ostler()
-    agent = _Agent(docs, statuses=("blocked",), escalate=True)
-    seen: list[str] = []
-
-    with patch.object(pyflow_park, "wait_for_answer", _answers(seen, scope="epic")):
-        result = drive_flow(Qa(story=STORY), env(), agent)
-
-    assert result.status == "replan", result
-    assert "staging bucket" in result.operator_notes
-    assert agent.counts()["qa-story"] == 1, agent.counts()
 
 
 def test_an_invalid_plan_goes_back_to_the_owner_before_anything_runs(
@@ -781,7 +631,7 @@ def test_an_invalid_plan_goes_back_to_the_owner_before_anything_runs(
     okf = ostler(plan_invalid=1)
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     assert agent.counts()["qa-story"] == 2, agent.counts()
@@ -800,7 +650,7 @@ def test_a_passing_scored_run_passes_with_no_dry_run_ledger_on_disk(
     okf = ostler()
     agent = _Agent(docs, claims=(DRAFT_SCENARIO,))
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     assert agent.counts()["qa-story"] == 1, agent.counts()
@@ -818,11 +668,13 @@ def test_a_failed_run_with_findings_sends_them_back_as_a_refix(
     okf = ostler(fail_runs=99)
     agent = _Agent(docs, statuses=("findings",), findings=[PRODUCT_FINDING])
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "refix", result
-    assert result.qa.status == "failed", result
-    assert [f.model_dump() for f in result.findings] == [PRODUCT_FINDING], result.findings
+    assert [d.payload["summary"] for d in result.defects] == [
+        f"{PRODUCT_FINDING['target']}: {PRODUCT_FINDING['issue']}"
+    ], result.defects
+    assert [d.payload["cause"] for d in result.defects] == [PRODUCT_FINDING["repair"]]
     assert agent.calls == ["qa-story"], agent.calls
     assert okf.runs == 1, okf.runs
 
@@ -837,7 +689,7 @@ def test_a_failed_run_with_no_finding_goes_back_with_its_failing_scenarios(
     okf = ostler(fail_runs=1, scenarios=(_STUCK, {}))
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     assert agent.args[0]["failed_scenarios"] == []
@@ -858,10 +710,10 @@ def test_findings_beside_a_passing_run_go_back_as_unproved(
     okf = ostler()
     agent = _Agent(docs, statuses=("findings", "passed"), findings=[PRODUCT_FINDING])
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
-    assert result.findings == []
+    assert result.defects == []
     assert "unproved findings" in agent.args[1]["report"]
     assert okf.runs == 2, okf.runs
 
@@ -891,53 +743,65 @@ def test_the_run_releases_the_copy_it_named_when_it_finishes(
     ostler()
     run_env = env()
 
-    drive_flow(Qa(story=STORY), run_env, _Agent(docs))
+    drive_flow(ScenarioQa(work=_work()), run_env, _Agent(docs))
 
+    digest = hashlib.sha256(str(run_env.writer.run_dir).encode()).hexdigest()[:12]
     lease = _output(run_env, qa_nodes.stack_target)["lease"]
-    assert lease == qa_runner_mod.copy_lease(run_env.writer.run_id), lease
+    assert lease == qa_runner_mod.copy_lease("qa", digest), lease
     assert _output(run_env, qa_nodes.release_copy)["torn_down"] == "skipped"
     assert (run_env.writer.run_dir / qa_nodes.hold_copy.__name__).is_dir()
 
 
-def test_evidence_the_vetter_keeps_refusing_blocks_after_the_lap_budget(
+def test_two_runs_of_one_story_hold_different_copies(
     docs: Path,
     ostler: Callable[..., _Ostler],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """A pass the evidence gate cannot verify is never believed, however many laps it takes."""
+    ostler()
+    first, second = env(name="first"), env(name="second")
+
+    drive_flow(ScenarioQa(work=_work()), first, _Agent(docs))
+    drive_flow(ScenarioQa(work=_work()), second, _Agent(docs))
+
+    leases = [_output(run_env, qa_nodes.stack_target)["lease"] for run_env in (first, second)]
+    assert leases[0] != leases[1], leases
+
+
+def test_evidence_the_vetter_keeps_refusing_asks_resolve_on_the_fourth_write(
+    docs: Path,
+    ostler: Callable[..., _Ostler],
+    resolve: _Resolve,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    """A pass the evidence gate cannot verify is never believed, however many turns it takes."""
     ostler(vet_problems=["the report cites no evidence"])
-    agent = _Agent(docs, escalate=True)
-    seen: list[str] = []
+    agent = _Agent(docs)
+    resolve.park = True
 
-    with (
-        patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)),
-        pytest.raises(_Parked),
-    ):
-        drive_flow(Qa(story=STORY), env(), agent)
+    with pytest.raises(_Parked):
+        drive_flow(ScenarioQa(work=_work()), env(), agent)
 
-    assert agent.counts() == {
-        "qa-story": qa_owner.MAX_LAPS + 1,
-        "resolve-operator": 1,
-    }, agent.counts()
-    assert len(seen) == 1 and "repair turn(s)" in seen[0], seen
+    assert agent.counts() == {"qa-story": 3}, agent.counts()
+    (asked,) = resolve.asked
+    assert "write was entered 3 times" in asked.note, asked
 
 
-def test_a_dev_target_reports_findings_instead_of_refixing(
+def test_a_dev_target_reports_findings_and_passes_with_no_defects(
     docs: Path,
     ostler: Callable[..., _Ostler],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """In dev the product is someone else's, so the story passes carrying what QA found."""
+    """In dev the product is someone else's, so the story passes and the owner files nothing."""
     ostler(fail_runs=99)
     agent = _Agent(docs, statuses=("findings",), findings=[PRODUCT_FINDING])
 
-    result = drive_flow(Qa(story=STORY, target_env="dev"), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work(), target_env="dev"), env(), agent)
 
     assert result.status == "passed", result
-    assert result.qa.status == "failed", result
-    assert [f.id for f in result.findings] == ["copy-link"], result.findings
+    assert result.defects == [], result.defects
     assert agent.calls == ["qa-story"], agent.calls
 
 
@@ -951,10 +815,10 @@ def test_a_dev_target_still_passes_a_green_story(
     ostler()
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY, target_env="dev"), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work(), target_env="dev"), env(), agent)
 
     assert result.status == "passed", result
-    assert result.findings == []
+    assert result.defects == []
     assert agent.args[0]["target_env"] == "dev"
 
 
@@ -975,7 +839,7 @@ def test_a_dropped_operator_note_buys_exactly_one_re_qa(
     )
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), run_env, agent)
+    result = drive_flow(ScenarioQa(work=_work()), run_env, agent)
 
     assert result.status == "passed", result
     assert agent.counts()["qa-story"] == 2, agent.counts()
@@ -1001,7 +865,7 @@ def test_a_failing_journey_suite_goes_back_to_the_owner_and_the_story_is_re_qad(
     agent = _Agent(docs)
     run_env = env()
 
-    result = drive_flow(Qa(story=STORY), run_env, agent)
+    result = drive_flow(ScenarioQa(work=_work()), run_env, agent)
 
     assert result.status == "passed", result
     assert agent.counts()["qa-story"] == 2, agent.counts()
@@ -1027,7 +891,7 @@ def test_a_stack_that_will_not_come_up_is_the_owners_to_repair(
     monkeypatch.setattr(qa_runner_mod.leases, "up", lambda *a, **k: results.pop(0))
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     assert agent.calls == ["qa-story"], agent.calls
@@ -1046,7 +910,7 @@ def test_no_stack_file_is_unneeded_not_a_runbook_refusal(
     ostler()
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     assert agent.calls == ["qa-story"], agent.calls
@@ -1065,79 +929,10 @@ def test_a_standing_valid_plan_is_handed_to_the_owner_to_adopt(
     write(docs / spec_dir() / "qa_plan.py", QA_PLAN)
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     assert agent.args[0]["standing_plan"] is True
-
-
-BOOK_CALLS = [{"service": "api", "calls": ["ListX"]}]
-
-def test_the_owner_is_told_which_books_judged_and_which_claims_they_left(
-    qa_after_books: Callable[[dict[str, Any]], BooksLeft],
-) -> None:
-    """The seat covers each unreached claim by a scenario or reports it out of reach."""
-    unreached = ["no request reaches the report service"]
-    agent = qa_after_books({"unreached": unreached}).agent
-
-    assert agent.args[0]["book_services"] == ["api"]
-    assert agent.args[0]["book_unreached"] == unreached
-
-
-JUDGED_NOTE = "every obligation of this story was judged by a service book"
-
-
-def test_a_story_every_obligation_of_which_a_book_judged_passes_with_no_seat_turn(
-    docs: Path,
-    qa_after_books: Callable[[dict[str, Any]], BooksLeft],
-) -> None:
-    """With nothing left for a scenario to prove, a seat turn buys nothing."""
-    agent, _, result, okf = qa_after_books({})
-
-    assert result.status == "passed", result
-    assert result.qa.notes == JUDGED_NOTE, result.qa
-    assert agent.calls == [], agent.calls
-    assert okf.runs == 0
-    assert not (docs / spec_dir() / "qa_plan.py").exists()
-
-
-def test_a_reprove_of_a_fully_book_judged_story_passes_with_no_plan_and_no_lint(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    write_json: Callable[[Path, Any], Path],
-    monkeypatch: pytest.MonkeyPatch,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """The rerun that follows leftovers must not need a plan file the first visit never wrote."""
-    okf = ostler()
-    write_json(docs / spec_dir() / "book-qa.json", {"services": BOOK_CALLS})
-    linted: list[str] = []
-    original = _Session.qa_lint if hasattr(_Session, "qa_lint") else Ostler.qa_lint
-
-    def lint(self: Any, plan_file: Any) -> Any:
-        linted.append(str(plan_file))
-        return original(self, plan_file)
-
-    monkeypatch.setattr(_Session, "qa_lint", lint, raising=False)
-    agent = _Agent(docs)
-
-    result = drive_flow(Qa(story=STORY, rerun=True), env(), agent)
-
-    assert result.status == "passed", result
-    assert result.qa.notes == JUDGED_NOTE, result.qa
-    assert agent.calls == [] and linted == [], (agent.calls, linted)
-    assert okf.runs == 0
-
-
-def test_one_unreached_claim_keeps_the_seat_turn(
-    qa_after_books: Callable[[dict[str, Any]], BooksLeft],
-) -> None:
-    """A claim the book could not state is the scenario lane's even when every obligation is deferred."""
-    agent, _, result, _ = qa_after_books({"unreached": ["no request reaches the report service"]})
-
-    assert result.status == "passed", result
-    assert agent.calls == ["qa-story"], agent.calls
 
 
 def test_the_lane_runs_standalone_with_no_plan_context(
@@ -1152,7 +947,7 @@ def test_the_lane_runs_standalone_with_no_plan_context(
     ostler()
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     assert agent.calls == ["qa-story"], agent.calls
@@ -1170,114 +965,19 @@ def test_a_run_killed_mid_repair_resumes_on_the_owner_turn_with_its_report(
     run_dir = run_env.writer.run_dir
 
     with pytest.raises(RuntimeError, match="killed during qa-story turn 2"):
-        drive_flow(Qa(story=STORY), run_env, _Agent(docs, explode_at=2))
+        drive_flow(ScenarioQa(work=_work()), run_env, _Agent(docs, explode_at=2))
 
     checkpoint = parse_checkpoint((run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text())
     resume = read_resume(checkpoint)
-    assert resume.state == "work", resume
-    assert resume.params["laps"] == 1, resume.params
-    assert "returned no finding" in resume.params["report"], resume.params
+    assert resume.state == "write", resume
+    assert "returned no finding" in resume.params["work"]["problems"][0], resume.params
 
     agent = _Agent(docs)
-    result = drive_flow(Qa(**resume.inputs), env(run_dir=run_dir), agent, resume)
+    result = drive_flow(ScenarioQa(**resume.inputs), env(run_dir=run_dir), agent, resume)
 
     assert result.status == "passed", result
     assert agent.calls == ["qa-story"], agent.calls
     assert okf.runs == 2, okf.runs
-
-
-def test_stop_at_first_verdict_finishes_a_green_run_in_one_turn(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A pass is still gated deterministically, and only deterministically."""
-    okf = ostler()
-    agent = _Agent(docs)
-
-    result = drive_flow(Qa(story=STORY, stop_at_first_verdict=True), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.calls == ["qa-story"], agent.calls
-    assert (okf.runs, okf.vets) == (1, 1)
-
-
-def test_stop_at_first_verdict_reports_the_first_red_without_a_repair_turn(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """The first red is the verdict, carried as a refix even when the owner named no finding."""
-    okf = ostler(fail_runs=99)
-    agent = _Agent(docs)
-
-    result = drive_flow(Qa(story=STORY, stop_at_first_verdict=True), env(), agent)
-
-    assert result.status == "refix", result
-    assert result.qa.status == "failed", result
-    assert [f.id for f in result.findings] == ["qa-run"], result.findings
-    assert agent.calls == ["qa-story"], agent.calls
-    assert okf.runs == 1, "the red run was retried, and stop_at_first_verdict must not repair"
-
-
-def test_stop_at_first_verdict_still_repairs_the_environment(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    monkeypatch: pytest.MonkeyPatch,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A blocked run is a verdict about the harness, never about the product."""
-    okf = ostler(block_runs=1)
-    agent = _Agent(docs)
-
-    result = drive_flow(Qa(story=STORY, stop_at_first_verdict=True), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.counts()["qa-story"] == 2, agent.counts()
-    assert "Playwright" in agent.args[1]["report"]
-    assert okf.runs == 2, "the repaired run was never retried"
-
-
-def test_a_rerun_of_the_whole_plan_spends_no_owner_turn(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """The standing plan is rerun and gated, and no model is asked anything."""
-    okf = ostler()
-    agent = _Agent(docs)
-    (docs / spec_dir() / "qa_plan.py").write_text(QA_PLAN, encoding="utf-8")
-
-    result = drive_flow(Qa(story=STORY, rerun=True), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.calls == [], agent.calls
-    assert okf.only == [None], okf.only
-    assert (okf.runs, okf.vets) == (1, 1)
-    assert (docs / spec_dir() / "qa-evidence.json").is_file()
-
-
-def test_a_red_rerun_goes_back_as_a_refix_without_an_owner_turn(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A rerun that fails is judged like a red QA: the dev owner gets it."""
-    okf = ostler(fail_runs=99)
-    agent = _Agent(docs)
-    (docs / spec_dir() / "qa_plan.py").write_text(QA_PLAN, encoding="utf-8")
-
-    result = drive_flow(Qa(story=STORY, rerun=True), env(), agent)
-
-    assert result.status == "refix", result
-    assert result.qa.status == "failed", result
-    assert agent.calls == [], agent.calls
-    assert okf.runs == 1, okf.runs
 
 
 FIXTURE_PAGE = "docs/services/web-app/fixtures/well-stocked.md"
@@ -1298,44 +998,48 @@ def _red(sid: str, *causes: str) -> dict[str, Any]:
     return {sid: {"status": "failed", "assertions": 9, "failures": 1, "failed_checks": checks}}
 
 
-def test_a_scenario_past_its_wall_clock_ceiling_parks_at_the_operator(
+def test_a_scenario_past_its_wall_clock_ceiling_asks_resolve(
     docs: Path,
     ostler: Callable[..., _Ostler],
+    resolve: _Resolve,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
     overran = {"copy-link": {"status": "failed", "assertions": 9, "failures": 1, "overran": True}}
     okf = ostler(fail_runs=1, scenarios=(overran, {}))
     agent = _Agent(docs)
-    seen: list[str] = []
+    resolve.park = True
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
-        drive_flow(Qa(story=STORY), env(), agent)
+    with pytest.raises(_Parked):
+        drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert agent.calls == ["qa-story"], agent.calls
-    assert len(seen) == 1 and "copy-link" in seen[0], seen
-    assert "wall-clock ceiling" in seen[0] and "60 minutes" in seen[0], seen
-    assert "too long" in seen[0] and "hangs" in seen[0], seen
+    (asked,) = resolve.asked
+    assert "copy-link" in asked.note, asked
+    assert "wall-clock ceiling" in asked.note and "60 minutes" in asked.note, asked
+    assert "too long" in asked.note and "hangs" in asked.note, asked
     assert okf.runs == 1, okf.runs
 
 
-def test_an_environment_red_stops_at_the_operator_gate_without_a_refix(
+def test_an_environment_red_asks_resolve_without_a_refix(
     docs: Path,
     ostler: Callable[..., _Ostler],
+    resolve: _Resolve,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
     """A fixture that cannot start says nothing about the product or the book."""
     okf = ostler(fail_runs=1, scenarios=(_red("copy-link", "environment", "app"),))
     agent = _Agent(docs)
-    seen: list[str] = []
+    resolve.park = True
 
-    with patch.object(pyflow_park, "wait_for_answer", _parked_at(seen)), pytest.raises(_Parked):
-        drive_flow(Qa(story=STORY), env(), agent)
+    with pytest.raises(_Parked):
+        drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert agent.calls == ["qa-story"], agent.calls
-    assert len(seen) == 1 and "the QA environment" in seen[0], seen
-    assert "copy-link check 1" in seen[0] and FIXTURE_PAGE in seen[0], seen
+    (asked,) = resolve.asked
+    assert "the QA environment" in asked.note, asked
+    assert "copy-link check 1" in asked.note and FIXTURE_PAGE in asked.note, asked
     assert okf.runs == 1, okf.runs
 
 
@@ -1351,7 +1055,7 @@ def test_a_book_side_red_goes_back_to_the_owner_to_repair_the_book(
     okf = ostler(fail_runs=1, scenarios=(_red("copy-link", cause), {}))
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     report = agent.args[1]["report"]
@@ -1373,11 +1077,11 @@ def test_a_product_red_goes_to_dev_as_a_finding_named_for_its_scenario(
     okf = ostler(fail_runs=99, scenarios=(_red("copy-link", "app"),))
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "refix", result
-    assert [f.id for f in result.findings] == ["copy-link"], result.findings
-    assert "copy-link check 1" in result.findings[0].issue, result.findings
+    (found,) = result.defects
+    assert "copy-link check 1" in found.payload["summary"], found
     assert agent.calls == ["qa-story"], agent.calls
     assert okf.runs == 1, okf.runs
 
@@ -1393,10 +1097,10 @@ def test_a_product_red_beside_a_book_red_goes_to_dev_first(
     ostler(fail_runs=99, scenarios=(scenarios,))
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "refix", result
-    assert [f.id for f in result.findings] == ["copy-link"], result.findings
+    assert len(result.defects) == 1 and "copy-link" in result.defects[0].payload["summary"], result.defects
     assert agent.calls == ["qa-story"], agent.calls
 
 
@@ -1410,89 +1114,12 @@ def test_an_unattributed_red_is_still_the_owner_s_to_classify(
     ostler(fail_runs=1, scenarios=(_red("copy-link", "unattributed"), {}))
     agent = _Agent(docs)
 
-    result = drive_flow(Qa(story=STORY), env(), agent)
+    result = drive_flow(ScenarioQa(work=_work()), env(), agent)
 
     assert result.status == "passed", result
     report = agent.args[1]["report"]
     assert "returned no finding" in report and "copy-link" in report, report
     assert "Check: the book" not in report, report
-
-
-def test_stop_at_first_verdict_repairs_a_book_side_red(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A red that never tested the product is not a verdict on it."""
-    okf = ostler(fail_runs=1, scenarios=(_red("copy-link", "arrangement"), {}))
-    agent = _Agent(docs)
-
-    result = drive_flow(Qa(story=STORY, stop_at_first_verdict=True), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.counts()["qa-story"] == 2, agent.counts()
-    assert "Check: the book" in agent.args[1]["report"]
-    assert okf.runs == 2, okf.runs
-
-
-def test_a_red_rerun_on_the_book_side_takes_an_owner_turn(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A rerun hands the developer only what the product failed."""
-    okf = ostler(fail_runs=1, scenarios=(_red("copy-link", "book"), {}))
-    agent = _Agent(docs)
-    (docs / spec_dir() / "qa_plan.py").write_text(QA_PLAN, encoding="utf-8")
-
-    result = drive_flow(Qa(story=STORY, rerun=True), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.calls == ["qa-story"], agent.calls
-    assert "Check: the book" in agent.args[0]["report"]
-    assert okf.runs == 2, okf.runs
-
-
-UNREACHED_CLAIMS = ["no request reaches the report service", "the audit line names the actor"]
-
-
-def test_a_story_whose_services_all_have_a_book_owes_the_scenario_seat_only_the_unreached_claims(
-    qa_after_books: Callable[[dict[str, Any]], BooksLeft],
-) -> None:
-    agent, owed, _, _ = qa_after_books({"unreached": UNREACHED_CLAIMS})
-
-    assert owed == UNREACHED_CLAIMS
-    assert agent.args[0]["lease"]
-    assert agent.args[0]["book_unreached"] == UNREACHED_CLAIMS
-
-
-def test_the_claims_file_of_a_book_judged_story_with_a_defect_holds_no_claim(
-    qa_after_books: Callable[[dict[str, Any]], BooksLeft],
-) -> None:
-    finding = {"id": "f", "target": "acme/x:1", "issue": "the list drops the token", "repair": "keep it"}
-
-    assert qa_after_books({"findings": [finding], "unreached": UNREACHED_CLAIMS}).owed == []
-
-
-def test_a_story_naming_no_service_gets_a_seat_turn_and_an_empty_claims_file(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    write: Callable[[Path, str], Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    ostler()
-    write(epics_root() / STORY_REL / "story.md", STORY_MD.replace("services: [app]\n", ""))
-    agent = _Agent(docs)
-
-    result = drive_flow(Qa(story=STORY), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.calls == ["qa-story"], agent.calls
-    assert agent.args[0]["book_services"] == []
-    assert json.loads((docs / spec_dir() / "qa-unreached.json").read_text(encoding="utf-8")) == []
 
 
 def test_a_qa_run_never_creates_docs_services(
@@ -1503,8 +1130,44 @@ def test_a_qa_run_never_creates_docs_services(
 ) -> None:
     ostler()
 
-    result = drive_flow(Qa(story=STORY), env(), _Agent(docs))
+    result = drive_flow(ScenarioQa(work=_work()), env(), _Agent(docs))
 
     assert result.status == "passed", result
     assert not (docs / "docs" / "services").exists()
     assert not (docs / spec_dir() / "qa-okf-context.json").exists()
+
+
+def test_a_passed_scenario_qa_commits_what_it_left_before_it_returns(
+    docs: Path,
+    ostler: Callable[..., _Ostler],
+    git: Callable[..., subprocess.CompletedProcess],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    """The subflow commits what its owner wrote before it returns, so the story owner finds a clean tree."""
+    ostler()
+    git(docs, "add", "-A")
+    git(docs, "commit", "-qm", "chore(acme): the story and its plan")
+    left = docs / "qa-left.txt"
+
+    result = drive_flow(ScenarioQa(work=_work()), env(), _Agent(docs, touch=left))
+
+    assert result.status == "passed", result
+    assert git(docs, "status", "--porcelain").stdout == ""
+    assert git(docs, "ls-files", "--error-unmatch", left.name).returncode == 0
+
+
+def test_a_follow_up_is_proven_on_the_repair_it_names(
+    docs: Path,
+    ostler: Callable[..., _Ostler],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    ostler()
+    agent = _Agent(docs)
+    work = _work(f"{STORY}/follow-up-1", FOLLOW_UP, story=STORY, title="the copied link keeps its token")
+
+    result = drive_flow(ScenarioQa(work=work), env(), agent)
+
+    assert result.status == "passed", result
+    assert agent.args[0]["criteria"] == ["the copied link keeps its token"], agent.args[0]["criteria"]

@@ -12,7 +12,6 @@ import pytest
 from workhorse.catalog import entry_for
 
 from workhorse_workflows.coder import workflow as coder_workflow
-from workhorse_workflows.coder.qa.flow import Qa
 from workhorse_workflows.coder.shared import (
     branches,
     delivery,
@@ -20,7 +19,6 @@ from workhorse_workflows.coder.shared import (
     story_commit,
     worktree,
 )
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 from workhorse_workflows.kit.worktrees import ensure_branch, ensure_worktree
 
 Git = Callable[..., subprocess.CompletedProcess]
@@ -335,20 +333,6 @@ def test_resolve_story_worktree_uses_current_checkouts_when_no_story_worktree_ex
 
     assert bound.worktree == ""
     assert bound.branch == "main"
-
-
-def test_qa_owner_active_repo_dir_reads_bound_worktree_from_ctx_across_resume(
-    planned: Path,
-) -> None:
-    flow = Qa(story=STORY, repo_dir=str(planned))
-    assert flow.active_repo_dir() == str(planned)
-
-    flow._seal(StoryPaths(story_id=STORY, worktree="/tmp/story-worktree"))
-    assert flow.active_repo_dir() == "/tmp/story-worktree"
-
-    flow_unbound = Qa(story=STORY, repo_dir=str(planned))
-    flow_unbound._seal(StoryPaths(story_id=STORY, worktree=""))
-    assert flow_unbound.active_repo_dir() == str(planned)
 
 
 def test_coder_catalog_omits_worktree_and_every_registered_flow_opts_out() -> None:

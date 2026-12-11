@@ -9,7 +9,8 @@ import workhorse_workflows
 from loaded_code import stored_attributes, strings
 from ostler.qa.harness import ostler_qa as harness
 from ostler.qa.session import QA_DIRNAME
-from workhorse_workflows.coder.qa.flow import Qa
+from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
+from workhorse_workflows.kit import book_args
 from workhorse_workflows.coder.qa.nodes.qa import QA_SCRATCH_DIRNAME
 
 PROMPT = (
@@ -102,7 +103,7 @@ _STRUCTURED_ARG = re.compile(r"{%-?\s*(?:if|for\s+\w+\s+in)\s+([a-z_]+)(?![a-z_(
 
 def _owner_arg_keys() -> set[str]:
     """The keys `_owner_args` and `work` hand the owner turn, read from the string constants of the loaded functions."""
-    return strings(Qa._owner_args) | strings(Qa.work) | {"result_schema"}
+    return strings(ScenarioQa._owner_args) | strings(ScenarioQa.write) | strings(book_args) | {"result_schema"}
 
 
 def test_the_qa_prompts_only_interpolate_arguments_the_flow_passes():
