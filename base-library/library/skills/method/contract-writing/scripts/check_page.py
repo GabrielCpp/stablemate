@@ -9,61 +9,43 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-MAX_WORDS = 900
-MAX_PARTS = 7
-MAX_POINTS = 7
-MAX_POINT_WORDS = 30
-MAX_POINTER_WORDS = 25
-MIN_INTRO_WORDS = 10
-MIN_TITLE_WORDS = 2
-POINTERS = "pointers"
-NEW_DECISIONS = "new decisions"
-FENCED = "a fenced block is code. Move it to the skill or the code it shows."
-MISPLACED = "Pointers is the last section of the page and holds no section of its own."
-ONE_TITLE = "the page starts with one title line, a single top heading."
-
-HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
-ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
-ROW = re.compile(r"^\s*\|.*\|\s*$")
-RULE_ROW = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
-FENCE = re.compile(r"^\s*(```|~~~)")
-LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
-ADDRESS = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
-OUTSIDE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
-SENTENCE_END = re.compile(r"[.!?](?:\s|$)")
-
-MECHANICS = (
-    ("a code span", re.compile(r"`[^`]+`")),
-    (
-        "a file name",
-        re.compile(
-            r"\b[\w-]+\.(?:py|ts|tsx|js|jsx|md|json|ya?ml|toml|sql|sh|go|rs|kt|swift|html|css)\b"
-        ),
-    ),
-    (
-        "a code identifier",
-        re.compile(
-            r"\b[a-z0-9]+_[a-z0-9_]+\b|\b[A-Z0-9]+_[A-Z0-9_]+\b|\b[a-z]+[A-Z][A-Za-z]*\b|\w::\w|\w\(\)"
-        ),
-    ),
-    (
-        "a protocol or format name",
-        re.compile(
-            r"\b(?:https?|grpc|json|xml|yaml|sql|graphql|websockets?|tcp|udp|oauth|jwt|cors|csrf|"
-            r"endpoints?|payloads?|status codes?|stack traces?|middleware|webhooks?)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "a protocol status number",
-        re.compile(
-            r"\b(?:status|code|error|returns?|answers?|responds?(?: with)?)\s+(?:a\s+|an\s+)?[1-5]\d\d\b"
-            r"|\b[1-5]\d\d\s+(?:status|response|error)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    ("a protocol or format name", re.compile(r"\bREST\b")),
-    ("a machine timing", re.compile(r"\b\d+\s?ms\b|\bmilliseconds?\b", re.IGNORECASE)),
+from page_rules import (
+    ADDRESS,
+    CONTEXT,
+    CRITERIA,
+    DEAD_FILE,
+    DEAD_HEADING,
+    FENCE,
+    FENCED,
+    HEADING,
+    ITEM,
+    LINK,
+    LONG_POINT,
+    LONG_POINTER,
+    LOOSE_POINTER,
+    MACHINE,
+    MAX_PARTS,
+    MAX_POINTER_WORDS,
+    MAX_POINTS,
+    MAX_POINT_WORDS,
+    MAX_STORY_WORDS,
+    MAX_WORDS,
+    MECHANIC,
+    MECHANICS,
+    MECHANIC_TITLE,
+    MIN_INTRO_WORDS,
+    MIN_TITLE_WORDS,
+    MISPLACED,
+    NEW_DECISIONS,
+    ONE_TITLE,
+    OUTSIDE,
+    POINTERS,
+    ROW,
+    RULE_ROW,
+    SENTENCE_END,
+    STORY,
+    STORY_PARTS,
+    TOO_LONG,
 )
 
 
@@ -179,11 +161,11 @@ def _dead(target: str, page: Path) -> str | None:
     path_part, _, anchor = target.partition("#")
     file = (page.parent / path_part).resolve() if path_part else page
     if not file.exists():
-        return f"the link to {target} leads to no file."
+        return DEAD_FILE.format(target=target)
     if anchor and file.suffix == ".md" and file.is_file():
         sections, _ = parse(file.read_text(encoding="utf-8"))
         if anchor.lower() not in {_anchor(section.title) for section in sections}:
-            return f"the link to {target} names a heading its file does not hold."
+            return DEAD_HEADING.format(target=target)
     return None
 
 
@@ -194,21 +176,11 @@ def _mechanics(section: Section) -> list[Finding]:
         for name, pattern in MECHANICS:
             match = pattern.search(bare)
             if match:
-                found.append(
-                    Finding(
-                        number,
-                        "mechanic",
-                        f"{name} ({match.group(0).strip()!r}) sits in the contract. Say what the person "
-                        "observes, and send the mechanic to its shared skill or to Pointers.",
-                    )
-                )
+                message = MECHANIC.format(name=name, text=match.group(0).strip())
+                found.append(Finding(number, "mechanic", message))
     title = ADDRESS.sub("", LINK.sub(r"\1", section.title))
     found.extend(
-        Finding(
-            section.line,
-            "mechanic",
-            f"the title holds {name}. Name the subject in the reader's words.",
-        )
+        Finding(section.line, "mechanic", MECHANIC_TITLE.format(name=name))
         for name, pattern in MECHANICS
         if pattern.search(title)
     )
@@ -224,21 +196,58 @@ def _check_pointers(section: Section, *, is_last: bool) -> list[Finding]:
             continue
         item = ITEM.match(line)
         if not item:
-            found.append(
-                Finding(
-                    number,
-                    "pointers",
-                    "Pointers holds list lines only. A sentence of contract goes in a part above.",
-                )
-            )
+            found.append(Finding(number, "pointers", LOOSE_POINTER))
         elif _words(item.group(1)) > MAX_POINTER_WORDS:
-            found.append(
-                Finding(
-                    number,
-                    "pointers",
-                    f"a pointer is a place and a few words, at most {MAX_POINTER_WORDS}. A rule goes in a part above.",
-                )
-            )
+            message = LONG_POINTER.format(limit=MAX_POINTER_WORDS)
+            found.append(Finding(number, "pointers", message))
+    return found
+
+
+def _long_points(points: list[tuple[int, str]]) -> list[Finding]:
+    return [
+        Finding(
+            number,
+            "point",
+            LONG_POINT.format(count=_words(text), limit=MAX_POINT_WORDS),
+        )
+        for number, text in points
+        if not ROW.match(text) and _words(text) > MAX_POINT_WORDS
+    ]
+
+
+def _dead_links(section: Section, page: Path) -> list[Finding]:
+    messages = [_dead(target, page) for _, target in LINK.findall(_prose(section))]
+    return [
+        Finding(section.line, "dead-link", message) for message in messages if message
+    ]
+
+
+def _check_story(top: Section, page: Path) -> list[Finding]:
+    found = _mechanics(top)
+    parts = [part for part in top.children if part.title.strip().lower() not in MACHINE]
+    names = tuple(part.title.strip().lower() for part in parts)
+    if names != STORY or any(part.children for part in parts):
+        return [*found, Finding(top.line, "story", STORY_PARTS)]
+    context, criteria, notes = parts
+    sentences = len(SENTENCE_END.findall(_intro(context)))
+    if _points(context) or sentences < 2 or not LINK.search(_prose(context)):
+        found.append(Finding(context.line, "context", CONTEXT))
+    points = _points(criteria)
+    if not 1 <= len(points) <= MAX_POINTS:
+        message = CRITERIA.format(count=len(points), limit=MAX_POINTS)
+        found.append(Finding(criteria.line, "criteria", message))
+    found.extend(_long_points(points))
+    for part in (context, criteria):
+        found.extend(_dead_links(part, page))
+        found.extend(_mechanics(part))
+    found.extend(_check_pointers(notes, is_last=True))
+    words = _words(top.title) + sum(
+        _words(_prose(part)) for part in (context, criteria)
+    )
+    if words > MAX_STORY_WORDS:
+        move = "Move behaviour to the design page or the book, or split the story."
+        message = TOO_LONG.format(count=words, limit=MAX_STORY_WORDS, move=move)
+        found.append(Finding(top.line, "size", message))
     return found
 
 
@@ -272,15 +281,7 @@ def _check_part(section: Section, *, closing: bool, page: Path) -> list[Finding]
                 "Split the part, or move a group to a child page and link it.",
             )
         )
-    found.extend(
-        Finding(
-            number,
-            "point",
-            f"a point of {_words(text)} words holds more than one claim. One sentence, at most {MAX_POINT_WORDS} words.",
-        )
-        for number, text in points
-        if not ROW.match(text) and _words(text) > MAX_POINT_WORDS
-    )
+    found.extend(_long_points(points))
     if len(section.children) > MAX_PARTS:
         found.append(
             Finding(
@@ -313,10 +314,7 @@ def _check_part(section: Section, *, closing: bool, page: Path) -> list[Finding]
                 "or the child page that details it.",
             )
         )
-    for _, target in links:
-        message = _dead(target, page)
-        if message:
-            found.append(Finding(section.line, "dead-link", message))
+    found.extend(_dead_links(section, page))
     found.extend(_mechanics(section))
     return found
 
@@ -328,6 +326,9 @@ def check(page: Path) -> list[Finding]:
     if len(tops) != 1 or sections[0].level != 1:
         return [Finding(1, "title", ONE_TITLE)]
     top = tops[0]
+    if any(part.title.strip().lower() in STORY for part in top.children):
+        found.extend(_check_story(top, page))
+        return sorted(found, key=lambda finding: finding.line)
     if _words(top.title) < MIN_TITLE_WORDS:
         found.append(
             Finding(
@@ -367,13 +368,9 @@ def check(page: Path) -> list[Finding]:
         _words(section.title) + _words(_prose(section)) for section in [top, *contract]
     )
     if words > MAX_WORDS:
-        found.append(
-            Finding(
-                top.line,
-                "size",
-                f"the page holds {words} words above Pointers, over {MAX_WORDS}. Move a part to a child page and link it.",
-            )
-        )
+        move = "Move a part to a child page and link it."
+        message = TOO_LONG.format(count=words, limit=MAX_WORDS, move=move)
+        found.append(Finding(top.line, "size", message))
     return sorted(found, key=lambda finding: finding.line)
 
 

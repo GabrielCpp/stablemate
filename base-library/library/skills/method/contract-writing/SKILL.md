@@ -25,12 +25,19 @@ layer decides where the claim lives.
 | Layer | What it holds | Where it lives |
 |---|---|---|
 | Problem | who is in what situation today, and what it costs them | this page, in the opening |
-| Contract | what a person observes once the work is done | this page, as a point |
+| Contract | what changes for a person once the work is done | this page, as a point |
+| Behaviour | how the product behaves, case by case, whatever work is under way | the design page or the book of the service. This page links it. |
 | Decision | a choice between alternatives, with its reason | the design page that owns the subject. This page links it. |
 | Mechanic | how a tool, a protocol, a format or a library carries the contract | the shared skill for that tool or protocol |
 | Standing rule | what any careful build of any feature does | the shared skill for that kind of work |
 | Proof | a test, a measurement or a capture that shows the work is done | with the work, beside its tests |
 | Pointer | where in the code the work starts | the Pointers section, last on the page |
+
+**The delta test tells a story from the design.** A story says what changes. The design
+and the book say what is. A sentence that stays true a year after the work ships
+describes the product, so it lives in the design or the book. The cases of a screen are
+behaviour: who is left out, what a wait shows, what a failure shows. The story states
+the change in one line and links them.
 
 **The swap test tells a contract from a mechanic.** Replace the mechanism with another
 one that gives the person the same result. A claim that stays true is contract. A claim
@@ -53,8 +60,13 @@ wants, is never a point.
 already decided, in the words of this page's situation. A point that no page backs is a
 new decision, and the reader must know that they are the first to judge it.
 
-Four cases need a move before you write:
+Five cases need a move before you write:
 
+- **Behaviour the design and the book do not hold.** Write it there first, then link
+  it. When that page is not yours to edit, report the gap as a list beside the story.
+  The story never carries it. A story has no `New decisions` part. Its Context names
+  each choice no page holds yet, one sentence each, so the reader knows they judge it
+  first.
 - **A decision no design page holds.** Write it on the design page first, then link
   it. When the design page is not yours to edit, put the decision in a part titled
   `New decisions`, as one point with its reason. That part is what the reader
@@ -66,16 +78,36 @@ Four cases need a move before you write:
   same answer.
 - **A page whose subject is a mechanism.** State what a person gains and what stays
   the same for them. The mechanism takes one line in Pointers. When no person
-  observes any change, the page is an engineering task and holds no contract. Say so
-  in the opening and keep the page to the opening, `New decisions` when it has any,
-  the closing and Pointers. Never build a contract out of what a test can count.
+  observes any change, the page is an engineering task. Say so in its first
+  paragraph, and state as contract only what the person who asked for it can watch.
+  Never build a contract out of what a test can count.
 
-Done when every claim has a layer, and every decision and mechanic has a named home.
+Done when every claim has a layer, and every behaviour, decision and mechanic has a
+named home.
 
 ## 3. Shape the page
 
-The page discloses in layers. Each layer lets the reader stop and still hold a true,
-smaller account.
+The kind of page decides its shape. A story has three parts. Every other page
+discloses in layers.
+
+### A story
+
+A story holds exactly three parts, in this order, with no part inside them. Parts a
+tool writes and reads, such as dependencies, do not count.
+
+- **Context.** Prose with no list. It says who meets what today, what it costs them
+  and what they get. It links the design page or the book the story changes.
+- **Acceptance criteria.** One to seven lines. Each is one sentence of at most thirty
+  words: one thing a person does and sees once the story ships. A line may link the
+  page that holds its cases. A story that needs an eighth line is two stories.
+- **Technical notes.** List lines only. Each is a place in the code and what starts
+  there. No rule lives there.
+
+The title follows the rule below. The story stays under 350 words above its notes.
+
+### Every other page
+
+Each layer lets the reader stop and still hold a true, smaller account.
 
 - **Title.** Name the subject and what happens to it, in two words or more. A reader
   who sees the title alone can say what it is about and whose it is. A lone category
@@ -125,7 +157,10 @@ with no opening paragraph, more than seven parts or points, a point over thirty 
 a part that links no page, a link that leads nowhere, a page over 900 words of prose
 above Pointers, and any
 mechanic above Pointers: a code span, a file name, an identifier, a protocol name, a
-status number, a machine timing. The `New decisions` part needs no link.
+status number, a machine timing. The `New decisions` part needs no link. It reads a
+page with a `Context` or an `Acceptance criteria` part as a story, and refuses any
+other part, a list in Context, a Context with no link, and more than seven criteria.
+Its limits and refusals sit in [scripts/page_rules.py](scripts/page_rules.py).
 
 Fix the page, never the check. A finding names where the content goes.
 
