@@ -9,7 +9,7 @@ install dependencies, run repository-wide checks, stage, commit, push, or alter 
 Author commits the split once its turns finish.
 
 Read `{{ milestone }}`, the grill records in the `grills/` folder beside it, the mockups in its
-`mockups/` folder, and every design note it links. Set the milestone's epics, in coding order, with
+`mockups/` folder, and every system design page it links. Set the milestone's epics, in coding order, with
 `ostler milestone epics <milestone> <epic>...`. Ostler stores each epic by its id and writes the
 `## Epics` section a reader sees, so never edit the `epics:` value or that section by hand. Each
 epic must group coherent user journeys and deliver or materially advance an observable milestone

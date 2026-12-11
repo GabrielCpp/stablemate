@@ -9,7 +9,7 @@ install dependencies, run repository-wide checks, stage, commit, push, or alter 
 Author commits the split once its turns finish.
 
 Read `{{ milestone }}`, the grill records in the `grills/` folder beside it, the mockups in its
-`mockups/` folder, and every design note it links.
+`mockups/` folder, and every system design page it links.
 
 Apply every finding below to the ordered epic list and its bare skeletons, then return control to the
 product manager for another review. Each finding comes from the deterministic gate or from the
