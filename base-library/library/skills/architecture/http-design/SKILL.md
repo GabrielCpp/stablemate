@@ -17,6 +17,26 @@ The point is that the surface is **predictable**: a consumer who has seen three 
 endpoints can guess the fourth. Every rule below trades a moment of design-time convenience for
 that predictability, and every violation is a special case a client must be told about.
 
+## Trigger table
+
+Scan this table against the code or the diff before reading further. Each row is a shape you
+can find by reading or grepping. When a row fires, read its section for the contract.
+
+| # | Trigger | Rule |
+| --- | --- | --- |
+| 1 | A verb in a path segment, or a body field that picks the action | Resources, not verbs (§1) |
+| 2 | A non-CRUD action exposed as a bare verb path | A state transition or an occurrence sub-resource (§2) |
+| 3 | A request body read on a GET or a DELETE, or a GET handler that writes | The method carries the semantics (§3) |
+| 4 | A client loop over a single-item call, or a batch that answers one status for all items | An explicit batch with per-item outcomes (§4) |
+| 5.1 | A handler that returns a whole collection with no limit and no cursor | Every collection paginates (§5) |
+| 5.2 | A collection query with no stated order | A declared default order (§5) |
+| 5.3 | A second spelling of the sort, page, limit or filter parameter in one API | One grammar for every collection (§5) |
+| 5.4 | A list filtered, sorted or sliced in the handler after loading every row | The query does the filtering and the paging (§5) |
+| 5.5 | Search criteria sent as a body on a GET | A search sub-resource (§5) |
+| 6.1 | A success status with an error in the body | The status says what happened (§6) |
+| 6.2 | An error body whose shape differs from the API's other errors | One error shape (§6) |
+| 7 | A route, parameter or response shape changed with the spec file untouched | The spec changes first (§7) |
+
 ## 1. Operate on resources, not verbs
 
 The URL names a **thing**; the method supplies the verb. Nouns, plural, hierarchical:
@@ -114,6 +134,9 @@ way across the whole API:
 Sub-collections inherit all of this: `GET /projects/{id}/members?sort=-joined_at&limit=50` must
 work the way `/projects` does. A consumer should never have to learn per-endpoint dialects.
 
+The store does the filtering, the ordering and the slicing. A handler that loads every row and
+trims the list in memory pays the full read on every page, and its pages shift when rows change.
+
 ## 6. Status codes say what happened; the error body says why
 
 - `200` result in body · `201` created (echo the resource, include its URL) · `202` accepted,
@@ -149,15 +172,3 @@ Before approving an endpoint — yours or someone else's:
 - [ ] The collection answers `sort` / pagination / filtering in the API's one shared grammar.
 - [ ] Failures use the status code, and the error body is the API's uniform shape.
 - [ ] The spec file (where one exists) changed in the same diff as the handler.
-
-## Smells
-
-| Symptom | What it usually means |
-| --- | --- |
-| A verb in the path (`/getUsers`, `/project/delete`) | RPC-over-HTTP; resource modelling skipped (§1) |
-| `{"action": "..."}` dispatch in a request body | One endpoint hiding an API (§1, §2) |
-| A request body documented on a GET | Search outgrew the URL and took the wrong escape (§3, §5) |
-| Clients loop over single-item calls | The batch operation was never designed (§4) |
-| Each list endpoint paginates differently | No collection grammar; consumers learn N dialects (§5) |
-| Monitors green while users see failures | `200` with an error body (§6) |
-| Spec file untouched while routes changed | Handler-first drift; the contract is fiction (§7) |
