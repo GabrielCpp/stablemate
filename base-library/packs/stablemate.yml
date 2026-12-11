@@ -6,11 +6,7 @@ description: >
   a document an agent reads. For ostler: the planning-graph CLI and Python API, the executable service book for HTTP and gRPC services,
   the views drawn across service books, and how to write a repo's README and CLAUDE.md. For groom:
   the operator-gate dashboard and the telemetry store behind it. For saddlebag:
-  signing in and running commands with secrets the agent never sees. The coder-* commands run
-  story development and QA by hand: coder-docs, coder-dev, coder-review, coder-qa,
-  coder-book-qa and coder-fix-ci. coder-human-docs writes the README
-  overview, the commands that manage the product and the guide page of each task. book-write
-  and book-catch-up run the okf-book flows.
+  signing in and running commands with secrets the agent never sees.
 # The `stablemate/` segment is the library namespace and is stripped from the
 # installed name; the skill names themselves no longer repeat it. Each one says
 # which tool it is about — `ostler`, `groom`, `farrier-setup`,
@@ -29,6 +25,3 @@ skills:
   - docs/ostler-system-views
   - docs/revise-docs
   - docs/workhorse-workflows-milestone
-prompts:
-  - coder/*
-  - book/*
