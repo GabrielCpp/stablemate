@@ -112,9 +112,9 @@ Each layer lets the reader stop and still hold a true, smaller account.
 - **Title.** Name the subject and what happens to it, in two words or more. A reader
   who sees the title alone can say what it is about and whose it is. A lone category
   word fails: `Access` says nothing, `Who can open a project` says the subject.
-  Write it as a sentence a stranger can parse: a person or a named kind of thing,
-  then what they do or get. A label from a screen is no subject alone. Say what
-  kind of thing carries it, or make the person the subject.
+  Write it as a sentence a stranger can parse. A label from a screen goes in double
+  quotes, or the sentence does without it: `"Add existing" finds an issue past the
+  first 1,000`, or `An issue can be found past the first 1,000`.
 - **Opening.** One paragraph under the title, one claim per sentence. It says who
   meets what today and what they get. Its last sentence names the subjects the page
   covers, in the words of the part titles. It leaves the closing unnamed.
@@ -125,6 +125,7 @@ Each layer lets the reader stop and still hold a true, smaller account.
   words. It states one thing a person watching the product can call true or false.
 - **Terms.** Say a product term in plain words where it first appears, or link the
   page that defines it. A term used once gives way to its description.
+  A label a person reads on a screen goes in double quotes each time.
 - **Closing.** The last part is a paragraph with no list. It restates the main point
   and names what the page leaves out.
 - **Pointers.** A last section titled `Pointers`, when the reader of the code needs a
