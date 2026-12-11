@@ -14,7 +14,8 @@ farrier install                                   # renders it into a repo
 | Path | Contents |
 |---|---|
 | `library/skills/{farrier,groom,ostler,saddlebag,workhorse}/` | the skills documenting the toolchain |
-| `library/skills/method/` | ways of working that hold in any repo: decompose, grill, review, diagnose |
+| `library/skills/method/` | ways of working that hold in any repo: grill, review, diagnose |
+| `library/skills/docs/` | how each kind of page is written and kept: a design, a story, a milestone, a README, a view. A pack names each one, because some hold in any repo and some belong to a tool |
 | `library/skills/{architecture,testing,ui}/` | the cross-language contracts |
 | `library/prompts/coder/` | one command per coder subflow, to run and debug that subflow by hand |
 | `library/prompts/book/` | commands that write or catch up a book by hand |

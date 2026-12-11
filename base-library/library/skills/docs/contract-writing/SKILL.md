@@ -93,24 +93,8 @@ discloses in layers.
 
 ### A story
 
-A story holds exactly three parts, in this order, with no part inside them. Parts a
-tool writes and reads, such as dependencies, do not count.
-
-- **Context.** Prose with no list. It opens on the whole problem, as the parent of
-  the story states it, and links that parent. Then it says which part of that
-  problem this story takes, and that other stories take the rest. It says who meets
-  that part today, what it costs them and what they get. It links the design page or
-  the book the story changes. A story that reads as the whole problem hides how far
-  the problem reaches.
-- **Acceptance criteria.** One to seven lines. Each is one sentence of at most thirty
-  words: one thing a person does and sees once the story ships. A line may link the
-  page that holds its cases. A story that needs an eighth line is two stories.
-  Each line states a change: what is new, or what must be done. A line that says
-  what stays the same is no criterion, so leave it out.
-- **Technical notes.** List lines only. Each is a place in the code and what starts
-  there. No rule lives there.
-
-The title follows the rule below. The story stays under 350 words above its notes.
+A story holds exactly three parts: Context, Acceptance criteria and Technical notes.
+[[story-writing]] holds what each part may say. Its title follows the rule below.
 
 ### Every other page
 

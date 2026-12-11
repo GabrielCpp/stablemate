@@ -25,7 +25,10 @@ skills:
   - saddlebag/*
   - workhorse/*
   - method/change-review
-  - method/revise-docs
+  - docs/ostler-repo-docs
+  - docs/ostler-system-views
+  - docs/revise-docs
+  - docs/workhorse-workflows-milestone
 prompts:
   - coder/*
   - book/*
