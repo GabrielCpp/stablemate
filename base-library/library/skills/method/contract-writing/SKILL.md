@@ -79,8 +79,9 @@ Five cases need a move before you write:
 - **A page whose subject is a mechanism.** State what a person gains and what stays
   the same for them. The mechanism takes one line in Pointers. When no person
   observes any change, the page is an engineering task. Say so in its first
-  paragraph, and state as contract only what the person who asked for it can watch.
-  Never build a contract out of what a test can count.
+  paragraph. Its criteria state what must be done, in plain words, and what the
+  person who asked for it can then watch. Never build a criterion out of what a test
+  can count.
 
 Done when every claim has a layer, and every behaviour, decision and mechanic has a
 named home.
@@ -104,6 +105,8 @@ tool writes and reads, such as dependencies, do not count.
 - **Acceptance criteria.** One to seven lines. Each is one sentence of at most thirty
   words: one thing a person does and sees once the story ships. A line may link the
   page that holds its cases. A story that needs an eighth line is two stories.
+  Each line states a change: what is new, or what must be done. A line that says
+  what stays the same is no criterion, so leave it out.
 - **Technical notes.** List lines only. Each is a place in the code and what starts
   there. No rule lives there.
 
@@ -167,7 +170,8 @@ above Pointers, and any
 mechanic above Pointers: a code span, a file name, an identifier, a protocol name, a
 status number, a machine timing. The `New decisions` part needs no link. It reads a
 page with a `Context` or an `Acceptance criteria` part as a story, and refuses any
-other part, a list in Context, a Context with no link, and more than seven criteria.
+other part, a list in Context, a Context with no link, more than seven criteria, and
+a criterion that says what stays the same.
 Its limits and refusals sit in [scripts/page_rules.py](scripts/page_rules.py).
 
 Fix the page, never the check. A finding names where the content goes.

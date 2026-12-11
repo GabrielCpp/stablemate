@@ -84,3 +84,12 @@ MECHANICS = (
     ),
     ("a machine timing", re.compile(r"\b\d+\s?ms\b|\bmilliseconds?\b", re.IGNORECASE)),
 )
+UNCHANGED = re.compile(
+    r"\b(?:as (?:it does |they do )?(?:today|before|now)|stays? the same|unchanged|untouched|"
+    r"the same as before|exactly what (?:it|they) held)\b",
+    re.IGNORECASE,
+)
+NO_CHANGE = (
+    "a criterion states a change: what is new or what must be done. This line says what stays "
+    "the same ({text!r}). Leave it out."
+)

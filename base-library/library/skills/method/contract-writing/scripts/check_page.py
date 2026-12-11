@@ -45,7 +45,9 @@ from page_rules import (
     SENTENCE_END,
     STORY,
     STORY_PARTS,
+    NO_CHANGE,
     TOO_LONG,
+    UNCHANGED,
 )
 
 
@@ -70,14 +72,9 @@ class Finding:
 
 
 def _body(text: str) -> list[tuple[int, str]]:
-    lines = text.splitlines()
-    start = 0
-    if lines and lines[0].strip() == "---":
-        for index in range(1, len(lines)):
-            if lines[index].strip() == "---":
-                start = index + 1
-                break
-    return [(number + 1, line) for number, line in enumerate(lines) if number >= start]
+    lines = [line.rstrip() for line in text.splitlines()]
+    fenced = lines[:1] == ["---"] and "---" in lines[1:]
+    return list(enumerate(lines, 1))[lines.index("---", 1) + 1 if fenced else 0 :]
 
 
 def parse(text: str) -> tuple[list[Section], list[Finding]]:
@@ -237,6 +234,12 @@ def _check_story(top: Section, page: Path) -> list[Finding]:
         message = CRITERIA.format(count=len(points), limit=MAX_POINTS)
         found.append(Finding(criteria.line, "criteria", message))
     found.extend(_long_points(points))
+    for number, text in points:
+        same = UNCHANGED.search(text)
+        if same:
+            found.append(
+                Finding(number, "criteria", NO_CHANGE.format(text=same.group(0)))
+            )
     for part in (context, criteria):
         found.extend(_dead_links(part, page))
         found.extend(_mechanics(part))
