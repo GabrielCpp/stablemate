@@ -376,9 +376,8 @@ The check reads every page of the system that holds a `Contract` section, and ta
 its contract places. A page with no contract has no code. `modules` holds one row per placed
 module, with its page and whether a mapped folder holds it, as a file or as a package of that
 name. `findings` names each contract finding with its page, each placed module no mapped folder
-holds, each source file or package that sits beside the placed modules, and each import from
-outside a page's package that reaches a module inside it. Test files and folders with no source
-are not judged.
+holds, and each source file or package that sits beside the placed modules. Test files and
+folders with no source are not judged.
 
 ## Service books
 

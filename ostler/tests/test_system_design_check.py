@@ -87,18 +87,6 @@ def test_code_beside_the_placed_modules_is_a_finding_and_a_test_or_a_prompt_fold
     ]
 
 
-def test_an_outsider_that_imports_past_the_root_of_a_package_is_a_finding(capsys, shop):
-    (shop / "src" / "shop" / "pricer.py").write_text(
-        "from shop.checkout import pay\nfrom shop.checkout.till import pay as inner\nfrom shop.checkout import till\n", encoding="utf-8")
-
-    code, found = _check(capsys, shop)
-
-    assert code == 1
-    assert found["findings"] == [
-        "`pricer.py` imports `till` from inside `checkout`, the package of shop/orders/checkout.md. An outsider imports its root alone."
-    ]
-
-
 def test_a_finding_of_a_page_contract_is_named_with_its_page(capsys, shop):
     (shop / "system-design" / "shop.md").write_text("# Shop\n", encoding="utf-8")
 

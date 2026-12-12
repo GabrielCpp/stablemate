@@ -1,8 +1,7 @@
-"""Hold the code tree of one system to its design pages: every placed module exists, nothing sits beside them, and no outsider imports past a page's root."""
+"""Hold the code tree of one system to its design pages: every placed module exists, and nothing sits beside them."""
 
 from __future__ import annotations
 
-import ast
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,52 +58,6 @@ def _beside(root: Path, level: str, allowed: set[str], other_roots: list[Path]) 
     return loose
 
 
-def _dotted(folder: Path) -> str:
-    parts: list[str] = []
-    while (folder / f"__init__{SOURCE_SUFFIX}").is_file():
-        parts.append(folder.name)
-        folder = folder.parent
-    return ".".join(reversed(parts))
-
-
-def _imported(file: Path, own: str) -> set[str]:
-    names: set[str] = set()
-    for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            names |= {alias.name for alias in node.names}
-        elif isinstance(node, ast.ImportFrom):
-            base = ".".join(own.split(".")[: len(own.split(".")) - node.level + 1]) if node.level else ""
-            module = ".".join(part for part in (base, node.module or "") if part)
-            names |= {module} | {f"{module}.{alias.name}" for alias in node.names}
-    return names
-
-
-def _inside(root: Path, packages: dict[str, Placed]) -> list[str]:
-    prefix = _dotted(root)
-    if not prefix:
-        return []
-    modules = {
-        ".".join((prefix, *file.relative_to(root).with_suffix("").parts)).removesuffix(".__init__")
-        for file in root.rglob(f"*{SOURCE_SUFFIX}")
-    }
-    findings: list[str] = []
-    for file in sorted(root.rglob(f"*{SOURCE_SUFFIX}")):
-        rel = file.relative_to(root)
-        if _is_test(rel):
-            continue
-        own = ".".join((prefix, *rel.with_suffix("").parts))
-        reached = _imported(file, own) & modules
-        for module, placed in packages.items():
-            home = f"{prefix}.{module.replace('/', '.')}"
-            if own == home or own.startswith(f"{home}."):
-                continue
-            past = sorted(name.removeprefix(f"{home}.") for name in reached if name.startswith(f"{home}."))
-            if past:
-                listed = ", ".join(f"`{name}`" for name in past)
-                findings.append(f"`{rel.as_posix()}` imports {listed} from inside `{module}`, the package of {placed.page}. An outsider imports its root alone.")
-    return findings
-
-
 def build(system_page: Path, skill_roots: list[Path], repo: Path | None) -> dict:
     """Every place where the code of the system at *system_page* and its pages disagree on what module holds what."""
     findings: list[str] = []
@@ -140,8 +93,6 @@ def build(system_page: Path, skill_roots: list[Path], repo: Path | None) -> dict
             for name in _beside(root, level, allowed, others):
                 where = "/".join(part for part in (root.relative_to(repo).as_posix(), level, name) if part)
                 findings.append(f"`{where}` holds code, and no page places it")
-        packages = {module: one for module, one in by_module.items() if (root / module).is_dir()}
-        findings += _inside(root, packages)
     return {
         "system": system_page.stem,
         "roots": roots,
