@@ -14,13 +14,13 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     ops = design.add_subparsers(dest="design_op", required=True)
     asked = ops.add_parser(
         "contract", help="where a page's code goes and each skill section that binds it, as JSON")
-    asked.add_argument("document", help="the design page, such as system-design/<system>/<feature>/<page>.md")
+    asked.add_argument("document", help="the design page, such as systems/<system>/<feature>/<page>.md")
     asked.add_argument(
         "--skills", action="append", metavar="DIR",
         help="read skills from this folder in place of the repository's and the home's; repeat for more")
     held = ops.add_parser(
         "check", help="each place where a system's code tree and its pages disagree on what module holds what, as JSON")
-    held.add_argument("document", help="the system page, such as system-design/<system>.md")
+    held.add_argument("document", help="the system page, such as systems/<system>.md")
     held.add_argument(
         "--skills", action="append", metavar="DIR",
         help="read skills from this folder in place of the repository's and the home's; repeat for more")

@@ -376,6 +376,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pa_milestone.add_argument("slug")
     pa_manual = pas.add_parser("manual", help="manual file of this product for a slug, created by nothing")
     pa_manual.add_argument("slug")
+    pas.add_parser("systems", help="folder of this repository's system design pages, beside its service books, created by nothing")
     pa_branch = pas.add_parser("branch", help="git branch name for a story id or an epic id")
     pa_branch.add_argument("ref", help="the story id or the epic id")
     pa_branch.add_argument(
@@ -1212,10 +1213,8 @@ def _cmd_path_kept(cwd: Path, args) -> int:
     """Print where the notes or the manual *slug* of the repository at *cwd* live in the artifacts folder; nothing is created."""
     if args.what == "notes":
         story = _story_folder(cwd, args.slug)
-        if story is not None:
-            _out(str(story / "notes.md"))
-            return 0
-        _out(str(core_config.resolve_artifacts_dir() / "notes" / core_config.repository_name(cwd) / args.slug))
+        kept = core_config.resolve_artifacts_dir() / "notes" / core_config.repository_name(cwd) / args.slug
+        _out(str(kept if story is None else story / "notes.md"))
         return 0
     problem = ids_mod.slug_problem(args.slug)
     if problem:
@@ -1247,6 +1246,9 @@ def _main(argv: list[str] | None) -> int:
         return design_cli.run(args, cwd if cwd is not None else Path.cwd())
     if args.command == "layout":
         return _cmd_layout()
+    if args.command == "path" and args.what == "systems":
+        _out(str(books.systems_home(cwd if cwd is not None else Path.cwd())))
+        return 0
     if args.command == "path" and args.what in ("notes", "manual"):
         return _cmd_path_kept(cwd if cwd is not None else Path.cwd(), args)
     if args.command == "doctor" and args.verify_index:

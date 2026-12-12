@@ -129,6 +129,11 @@ def service_folder(start: Path, name: str) -> str:
     return f"{package_folder(service_package(start))}/{name}"
 
 
+def systems_home(start: Path) -> Path:
+    """Where the system design pages of the code at ``start`` live: the ``systems`` folder beside its service books."""
+    return book_home(start) / package_folder(service_package(start)) / "systems"
+
+
 def book_product(start: Path) -> str | None:
     """The product whose pages the code at ``start`` reads, None when ``start`` is in the artifacts folder."""
     if _under(start, config.resolve_artifacts_dir()):

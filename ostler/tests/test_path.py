@@ -173,6 +173,17 @@ def test_path_manual_names_the_file_in_the_product_and_creates_nothing(tmp_path,
     assert not expected.parent.exists()
 
 
+def test_path_systems_names_the_folder_beside_the_service_books_and_creates_nothing(tmp_path, capsys):
+    code = main(["-C", str(tmp_path), "path", "systems"])
+
+    expected = books.systems_home(tmp_path)
+    assert code == 0
+    assert capsys.readouterr().out.strip() == str(expected)
+    assert expected.name == "systems"
+    assert expected.parent == books.book_home(tmp_path) / books.service_folder(tmp_path, "systems").rsplit("/", 1)[0]
+    assert not expected.exists()
+
+
 def test_path_manual_refuses_a_slug_that_is_not_kebab_case(tmp_path, capsys):
     code = main(["-C", str(tmp_path), "path", "manual", "../Escape"])
 
