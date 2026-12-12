@@ -17,7 +17,7 @@ def _entry(module: str):
 
 
 def test_coder_lists_typed_mode_enums_and_ints_and_no_engine_worktree():
-    entry = _entry("workhorse_workflows.coder.workflow")
+    entry = _entry("workhorse_workflows.coder.launch.command")
     assert entry.workflow == "coder"
     by_name = {param.name: param for param in entry.params}
     assert by_name["mode"].type == "select"

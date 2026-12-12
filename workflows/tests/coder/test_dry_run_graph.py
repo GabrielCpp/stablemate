@@ -7,7 +7,7 @@ from workhorse.pyflow.graph import registry_graphs
 from workhorse.pyflow.preflight import preflight
 
 from workhorse_workflows.coder.dev.dev import REVIEW_REFERENCES
-from workhorse_workflows.coder.workflow import workflow
+from workhorse_workflows.coder.launch.command import workflow
 
 
 def test_the_static_read_names_every_prompt_the_coder_renders() -> None:

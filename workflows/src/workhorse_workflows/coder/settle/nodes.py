@@ -8,15 +8,20 @@ from workhorse import control
 from workhorse._vendor.stablemate_core.clock import SYSTEM_CLOCK
 from workhorse_workflows.coder.settle import lock
 from workhorse_workflows.coder.settle.sweep import sweep
-from workhorse_workflows.coder.shared import stubs
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.settle import LockResult, SettleReport, SweepResult
+
 
 POLL_S = 5.0
 WAIT_S = 60.0
 
 
-@blueprint.node(stub=stubs.lock_held)
+def lock_held(*_args: object, **_kwargs: object) -> LockResult:
+    """`take_lock` — the lock is free and this run holds it."""
+    return LockResult(held=True)
+
+
+@blueprint.node(stub=lock_held)
 def take_lock(logger: logging.Logger, workspace: str, run: str) -> LockResult:
     """Take the workspace's settle lock, waiting a minute for the run that holds it."""
     holder = lock.take(workspace, run)
@@ -72,4 +77,4 @@ def release_lock(logger: logging.Logger, workspace: str, run: str) -> LockResult
     return LockResult()
 
 
-__all__ = ["release_lock", "sweep_deliveries", "take_lock", "write_report"]
+__all__ = ["release_lock", "sweep_deliveries", "take_lock", "write_report", "lock_held"]

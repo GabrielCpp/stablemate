@@ -16,7 +16,7 @@ from workhorse_workflows.coder.replan import Replan
 from workhorse_workflows.coder import blueprint
 
 workflow = (
-    Registry("coder", package=__package__)
+    Registry("coder", package="workhorse_workflows.coder")
     .add_blueprints(blueprint)
     .add_flows(
         dev=Dev,

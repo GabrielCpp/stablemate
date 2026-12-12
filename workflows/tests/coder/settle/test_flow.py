@@ -21,7 +21,7 @@ from workhorse_workflows.coder.settle import lock, nodes
 from workhorse_workflows.coder.settle.flow import Settle
 from workhorse_workflows.coder.run_branch import record, base_branch
 from workhorse_workflows.coder.work_item import story_folder
-from workhorse_workflows.coder.shared.launch import check_launch
+from workhorse_workflows.coder.launch.rule import check_launch
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import resolve_workspace_dirs
 from workhorse_workflows.coder.run_branch.branch import book_worktree

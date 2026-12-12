@@ -10,7 +10,7 @@ from workhorse.pyflow import WorkflowFailed
 from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows.coder.story_line import Coder
-from workhorse_workflows.coder.shared.launch import check_launch
+from workhorse_workflows.coder.launch.rule import check_launch
 
 CONTRADICTIONS = [
     ({"story": "STORY-1", "epic": "EPIC-1", "mode": ""}, "names both story="),

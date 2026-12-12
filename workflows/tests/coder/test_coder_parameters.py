@@ -14,7 +14,7 @@ from workhorse.pyflow.run import _instantiate
 
 from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.story_line import story_line as coder_main
-from workhorse_workflows.coder.shared.queue import refuse_contradiction
+from workhorse_workflows.coder.launch.story import refuse_contradiction
 
 
 def test_coder_has_no_commit_delivery() -> None:
@@ -57,7 +57,7 @@ def test_a_launch_that_still_sets_review_minutes_is_refused() -> None:
 def _groom_launch(given: dict[str, Any]) -> Coder:
     from workhorse.catalog import entry_for, validate_params
 
-    from workhorse_workflows.coder.workflow import workflow
+    from workhorse_workflows.coder.launch.command import workflow
 
     entry = entry_for(workflow, "workhorse-coder")
     params = validate_params(entry.params, given, apply_defaults=True)

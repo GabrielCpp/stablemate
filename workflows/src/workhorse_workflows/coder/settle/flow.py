@@ -17,7 +17,7 @@ from workhorse_workflows.coder.role.turn_limit import (
     turn_seconds,
 )
 from workhorse_workflows.coder.shared.schemas.pr import MergeFixResult
-from workhorse_workflows.coder.shared.schemas.queue import LaunchChecked
+from workhorse_workflows.coder.launch.value import LaunchChecked
 from workhorse_workflows.coder.shared.schemas.settle import SettleLoop
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import resolve_workspace_dirs

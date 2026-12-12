@@ -30,7 +30,7 @@ def test_a_dry_run_naming_a_story_or_epic_passes_and_cuts_nothing(
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    module = "workhorse_workflows.coder.workflow"
+    module = "workhorse_workflows.coder.launch.command"
     _install_skills_prompts_name(module, home, repo)
     env = {key: value for key, value in os.environ.items() if not key.startswith(("AGENT_", "WORKHORSE_"))}
     before = _tree(repo)

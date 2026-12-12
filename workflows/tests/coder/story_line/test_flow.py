@@ -14,7 +14,7 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.coder.run_branch.branch import open_story
 from workhorse_workflows.coder.work_item import work
-from workhorse_workflows.coder.shared.queue import begin_run, resolve_launch
+from workhorse_workflows.coder.launch.story import begin_run, resolve_launch
 from workhorse_workflows.coder.run_branch.story_commit import check_repos_clean, stamp_story_passed
 from workhorse_workflows.coder.story_line import Coder
 from _epics import epics_root

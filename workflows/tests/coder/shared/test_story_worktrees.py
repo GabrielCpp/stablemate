@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 from workhorse.catalog import entry_for
 
-from workhorse_workflows.coder import workflow as coder_workflow
+from workhorse_workflows.coder.launch import command as coder_workflow
 from workhorse_workflows.coder.run_branch import (
     branch as branches,
     record as delivery,

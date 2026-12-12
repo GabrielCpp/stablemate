@@ -28,13 +28,13 @@ from workhorse_workflows.coder.run_branch.branch import (
     open_story,
     run_branch,
 )
-from workhorse_workflows.coder.shared.launch import check_launch
-from workhorse_workflows.coder.shared.merges import check_dependencies
+from workhorse_workflows.coder.launch.rule import check_launch
+from workhorse_workflows.coder.launch.dependency import check_dependencies
 from workhorse_workflows.coder.run_branch.fold import record_tips, squash_story
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.ship import Ship
-from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
+from workhorse_workflows.coder.launch.story import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
 from workhorse_workflows.coder.run_branch.story_commit import (
     check_repos_clean,
     commit_leftovers,
@@ -42,7 +42,7 @@ from workhorse_workflows.coder.run_branch.story_commit import (
 )
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.settle import SettleReport
-from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry
+from workhorse_workflows.coder.launch.value import LaunchEntry
 from workhorse_workflows.coder.run_branch.value import StoryCheckout
 from workhorse_workflows.coder.work_item.value import StoryPaths, WorkspaceDirs
 

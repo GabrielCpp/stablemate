@@ -8,12 +8,11 @@ from pathlib import Path
 from workhorse.pyflow import WorkflowFailed
 from workhorse.records import parse_checkpoint
 from workhorse_workflows.coder.run_branch import base_branch as stacking
-from workhorse_workflows.coder.shared import stubs
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.branch import is_artifacts_repo, repo_folders, run_branch
 from workhorse_workflows.coder.run_branch.record import read_record
-from workhorse_workflows.coder.shared.queue import refuse_contradiction
-from workhorse_workflows.coder.shared.schemas.queue import LaunchChecked
+from workhorse_workflows.coder.launch.story import refuse_contradiction
+from workhorse_workflows.coder.launch.value import LaunchChecked
 from workhorse_workflows.kit.worktrees import has_branch
 
 
@@ -35,7 +34,12 @@ def _stage_of(run: Path) -> str:
     return getattr(found, "state", "") or getattr(found, "current_id", "") or "its start"
 
 
-@blueprint.node(stub=stubs.launch_checked)
+def launch_checked(*_args: object, **_kwargs: object) -> LaunchChecked:
+    """`check_launch` — a run branch no book has to name."""
+    return LaunchChecked(branch="run/dry-run")
+
+
+@blueprint.node(stub=launch_checked)
 def check_launch(
     logger: logging.Logger,
     mode: str = "",
@@ -83,4 +87,4 @@ def check_launch(
     return LaunchChecked(parent=requested, branch=branch)
 
 
-__all__ = ["check_launch"]
+__all__ = ["check_launch", "launch_checked"]

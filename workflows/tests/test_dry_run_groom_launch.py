@@ -33,7 +33,7 @@ def _launches() -> list[tuple[str, dict[str, Any]]]:
     found: list[tuple[str, dict[str, Any]]] = []
     for module, _flows in _modules():
         found.append((module, {}))
-        if module == "workhorse_workflows.coder.workflow":
+        if module == "workhorse_workflows.coder.launch.command":
             found.append((module, {"mode": "story", "story": "ACME-1"}))
     return found
 
@@ -75,7 +75,7 @@ def test_a_groom_launch_dry_runs_green(
 
 def test_a_dry_run_refuses_a_launch_naming_a_story_and_an_epic(tmp_path: Path) -> None:
     done = subprocess.run(
-        [sys.executable, "-c", _DRIVER, "workhorse_workflows.coder.workflow", str(tmp_path / "runs"),
+        [sys.executable, "-c", _DRIVER, "workhorse_workflows.coder.launch.command", str(tmp_path / "runs"),
          "--story", "ACME-1", "--epic", "acme-epic"],
         cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False,
     )

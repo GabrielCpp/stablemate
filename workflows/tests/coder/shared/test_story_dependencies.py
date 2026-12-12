@@ -10,7 +10,7 @@ import pytest
 from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder.run_branch import branch
-from workhorse_workflows.coder.shared import merges
+from workhorse_workflows.coder.launch import dependency
 
 Git = Callable[..., subprocess.CompletedProcess]
 
@@ -31,7 +31,7 @@ def test_a_story_naming_an_unlanded_dependency_is_refused_before_any_cut(
     _work(git, Path(first.worktree), "one.py")
 
     with pytest.raises(WorkflowFailed, match=f"story {SECOND} waits on {STORY}"):
-        merges.check_dependencies(logger, SECOND, repo_dir=str(planned))
+        dependency.check_dependencies(logger, SECOND, repo_dir=str(planned))
 
     assert git(planned, "branch", "--list", f"story/{SECOND}").stdout == ""
 
@@ -41,14 +41,14 @@ def test_a_dependency_whose_branch_is_in_trunk_passes(planned: Path, logger: log
     _work(git, Path(first.worktree), "one.py")
     git(planned, "merge", "-q", "--ff-only", first.story_branch)
 
-    merges.check_dependencies(logger, SECOND, repo_dir=str(planned))
+    dependency.check_dependencies(logger, SECOND, repo_dir=str(planned))
 
 
 def test_a_dependency_in_the_base_branch_passes(planned: Path, logger: logging.Logger, git: Git) -> None:
     first = branch.open_story(logger, STORY, repo_dir=str(planned))
     _work(git, Path(first.worktree), "one.py")
 
-    merges.check_dependencies(logger, SECOND, repo_dir=str(planned), base_branch=first.story_branch)
+    dependency.check_dependencies(logger, SECOND, repo_dir=str(planned), base_branch=first.story_branch)
 
 
 def test_a_base_branch_without_the_dependency_still_refuses(
@@ -59,13 +59,13 @@ def test_a_base_branch_without_the_dependency_still_refuses(
     git(planned, "branch", "feat/other", "main")
 
     with pytest.raises(WorkflowFailed, match=f"waits on {STORY}"):
-        merges.check_dependencies(logger, SECOND, repo_dir=str(planned), base_branch="feat/other")
+        dependency.check_dependencies(logger, SECOND, repo_dir=str(planned), base_branch="feat/other")
 
 
 def test_a_dependency_earlier_in_the_run_passes(planned: Path, logger: logging.Logger) -> None:
-    merges.check_dependencies(logger, SECOND, repo_dir=str(planned), earlier=[STORY])
+    dependency.check_dependencies(logger, SECOND, repo_dir=str(planned), earlier=[STORY])
 
 
 def test_a_dependency_missing_from_the_run_names_it(planned: Path, logger: logging.Logger) -> None:
     with pytest.raises(WorkflowFailed, match=f"waits on {STORY}"):
-        merges.check_dependencies(logger, SECOND, repo_dir=str(planned), earlier=[])
+        dependency.check_dependencies(logger, SECOND, repo_dir=str(planned), earlier=[])

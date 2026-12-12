@@ -285,7 +285,7 @@ def test_the_real_coder_form_enqueues_a_story_the_run_works_as_a_story():
 
     from groom import dispatch_ledger
     from workhorse_workflows.coder.story_line import Coder
-    from workhorse_workflows.coder.workflow import workflow
+    from workhorse_workflows.coder.launch.command import workflow
 
     live = _live()
     assert live is not None, _UNAVAILABLE

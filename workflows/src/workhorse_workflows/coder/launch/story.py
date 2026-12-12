@@ -8,14 +8,11 @@ from ostler import Ostler
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.kit import find_docs_root
-from workhorse_workflows.coder.shared import stubs
 from workhorse_workflows.coder.work_item import work
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.queue import (
-    LaunchEntry,
-    LaunchSet,
-    RunScope,
-)
+from workhorse_workflows.coder.work_item.story import DRY_RUN_EPIC, DRY_RUN_SLUG
+from workhorse_workflows.coder.launch.value import LaunchEntry, LaunchSet, RunScope
+
 
 ALL_EPICS = "all"
 
@@ -81,7 +78,12 @@ def refuse_contradiction(epic: str, story: str, mode: str) -> None:
             )
 
 
-@blueprint.node(stub=stubs.launch_set)
+def launch_set(*_args: object, **_kwargs: object) -> LaunchSet:
+    """`resolve_launch` — one story to work, so the dry run walks the whole item path."""
+    return LaunchSet(mode="epic", entries=[LaunchEntry(slug=DRY_RUN_SLUG, id=DRY_RUN_SLUG, epic=DRY_RUN_EPIC)])
+
+
+@blueprint.node(stub=launch_set)
 def resolve_launch(
     logger: logging.Logger,
     epic: str = ALL_EPICS,
@@ -131,9 +133,4 @@ def resolve_launch(
     )
 
 
-__all__ = [
-    "ALL_EPICS",
-    "begin_run",
-    "refuse_contradiction",
-    "resolve_launch",
-]
+__all__ = ["ALL_EPICS", "begin_run", "refuse_contradiction", "resolve_launch", "launch_set"]
