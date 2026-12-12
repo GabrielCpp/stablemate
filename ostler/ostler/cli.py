@@ -26,6 +26,7 @@ from ostler.hybrid import commands as index_commands
 from ostler import textrows
 from ostler._vendor.stablemate_core import books, config as core_config
 from ostler.environments import cli as env_cli
+from ostler.system_design import cli as design_cli
 from ostler.book import cli as book_cli, handtools
 from ostler.book.errors import BookError, Unhealthy
 from ostler._vendor.stablemate_core.config import ConfigError
@@ -81,6 +82,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="print ids in full (default for --json)")
     sub = p.add_subparsers(dest="command", required=True)
     env_cli.add_parser(sub)
+    design_cli.add_parser(sub)
     lay = sub.add_parser("layout", help="bring the epics shelf to the current layout")
     lay.add_argument("op", choices=["apply"],
                      help="apply: rename every epic and story folder to its id, record each "
@@ -1241,6 +1243,8 @@ def _main(argv: list[str] | None) -> int:
         return _cmd_book(cwd, book_args, handtools.main if args.command == "dep" else book_cli.main)
     if args.command == "env":
         return env_cli.run(args, _env_root(cwd if cwd is not None else Path.cwd()))
+    if args.command == "system-design":
+        return design_cli.run(args, cwd if cwd is not None else Path.cwd())
     if args.command == "layout":
         return _cmd_layout()
     if args.command == "path" and args.what in ("notes", "manual"):

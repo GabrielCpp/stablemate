@@ -345,6 +345,30 @@ other copy on the machine whose holder no longer runs, and names each one it rec
 `shared` copy is never reclaimed. `down NAME` removes the copy a run leased by its run id, for a
 run that was killed.
 
+## System design
+
+```bash
+ostler system-design contract <page> [--skills <dir>]...
+#   print what one system design page demands of its code, as JSON; exit 1 when a finding is left.
+```
+
+The contract reads the `Shape` section of the page, of the system page above it and of each
+`index.md` between them. Each claim cites a skill and a section, as `` `skill` "section" ``.
+`sections` holds one row per cited section, however many claims cite it: the skill, the heading
+found, and the file and the line that hold it. Its `claims` list each claim that cites it, with
+the roles the claim fills and the page that states it. A claim that only links another page, such
+as `client of the factory [Pricer](pricer.md)`, takes the sections of the claim on that page whose
+role names this page, and the claim carries the role.
+
+`code.paths` holds where the page's code goes. No page states it. One cited skill ships
+`scripts/design_placement.py`. The command sends the page's claims to that
+script as JSON and prints the paths it answers. `code.roots` holds the folders that
+`[design-guard]` in `.agent-checks.toml` maps to the system, and each path is read under one.
+
+Skills are read from `.claude/skills` and `.agents/skills` of the repository, then of the home
+directory. `--skills` replaces them. `findings` names each skill that is not installed, each
+section no heading opens with, each role a linked page does not give, and a page no skill places.
+
 ## Service books
 
 `ostler book` verifies, explores, plays and links service books under `services/<repo>/<name>/`
