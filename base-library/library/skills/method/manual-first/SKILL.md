@@ -31,11 +31,12 @@ correction pass. Each one is a rule of the system whether or not anyone writes i
 ## 1. Find the manual that exists
 
 A manual operates one system, so it lives in that system's folder of the system design,
-`system-design/<system>/manuals/<slug>.md`, beside the pages its routes link. A manual whose
-system has no design yet waits in the product's `manuals/`. Run `ostler path manual <slug>`
-from the code repository: it prints a file in the product's `manuals/`, and its sibling
-`system-design/` holds the systems. List both and read each manual whose subject the change
-touches, before you write a line.
+`systems/<system>/manuals/<slug>.md`, beside the pages its routes link. A manual whose
+system has no design yet waits in the product's `manuals/`. Run both commands from the code
+repository. `ostler path systems` prints the folder that holds the systems, beside the
+repository's service books. `ostler path manual <slug>` prints a file in the product's
+`manuals/`. List both folders and read each manual whose subject the change touches, before
+you write a line.
 
 One manual covers one thing the person uses: a command, a screen, a feature, a generated
 artifact. Its slug names that thing, such as `map-pack`. When a manual covers the thing you
@@ -61,7 +62,7 @@ The manual reads top down in this order, so the reader meets flows before rules:
 - **Each use case.** Its own `## U1.` section: the start in one line, then its flow. Step 3
   writes them.
 The manual holds no rule. A rule is part of a contract item or of nothing: it sits in the
-product's `system-design/`, inside the `## Contract` item that does what the rule says, on the
+repository's `systems/`, inside the `## Contract` item that does what the rule says, on the
 page of the concept that offers the item. It is written as what the item does, what it returns
 or one of its failure modes, in the person's words: "When <a situation the person can see>,
 <what they observe>." A rule no item can hold is behaviour the system does not offer. Cut it,
@@ -99,7 +100,7 @@ the goal is met, and how they know it is met. A step no rule supports is a rule 
 the system. Add it, and step 4 prices it.
 
 Done when: every person, input and choice starts at least one use case, and
-`design_tree.py check` on the product's `system-design/` passes. It refuses a route that links
+`design_tree.py check` on the repository's `systems/` passes. It refuses a route that links
 a contract item no page states.
 
 ## 4. Pay for every rule

@@ -34,8 +34,8 @@ session back.
 
 ## 0. Find the book
 
-Run `ostler path manual <slug>` from the code repository. Its product folder holds
-`manuals/` and `system-design/`. The `[design-guard]` table of the repository's
+Run `ostler path systems` from the code repository. It prints the folder `systems/` that
+sits beside the repository's service books. The `[design-guard]` table of the repository's
 `.agent-checks.toml` maps the folders this change touches to their systems. Read the
 system page, follow its links to the concepts the change touches, and read the manuals in
 the system's `manuals/` folder.
@@ -43,7 +43,7 @@ the system's `manuals/` folder.
 - **No system page.** A system is one entry point: a process a person or a caller starts,
   with its own wiring. A command under it is a feature. Write its page, top-down, from
   sections 1 to 4 below. Move the system's
-  manuals from the product's `manuals/` into `system-design/<system>/manuals/`, and turn
+  manuals from the product's `manuals/` into `systems/<system>/manuals/`, and turn
   their links to the pages that state each rule.
 - **A system page exists.** The request is a change to it. Section 2 starts from its
   concepts.

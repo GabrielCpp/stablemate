@@ -4,10 +4,8 @@ A system design book states how one system works, for a person who has to approv
 for a builder who has to hold code to it. It is the only place a design is written. No note
 is kept beside it for one change.
 
-The book is a tree of pages in the folder `system-design/` of the product's folder, in the
-artifacts folder.
-`ostler path manual <slug>` prints a file in the product's `manuals/`, so its parent's sibling
-is the tree. `design_tree.py`, in the agent library's `design-guard` hook, parses it, and the
+The book is a tree of pages in the folder `systems/`, beside the service books of the
+repository whose code it binds. `ostler path systems` prints the folder. `design_tree.py`, in the agent library's `design-guard` hook, parses it, and the
 format below is the one it accepts.
 
 ## Pages
@@ -15,7 +13,7 @@ format below is the one it accepts.
 The tree holds one page per system and one page per concept:
 
 ```text
-system-design/
+systems/
   index.md              words every system shares, such as Story
   workhorse.md          the system Workhorse: its parts and how it works
   workhorse/running/run.md   the concept Run, in the group Running

@@ -235,7 +235,7 @@ The human may edit it, and an edit overrules the PM's answer. Do not file a gril
 
 ## Design links
 
-The design of a system lives in its system design book, the `system-design/` folder beside `manuals/` in the product's folder. `milestone.md` links the pages its journeys rest on, as `../../system-design/<system>.md` or a page under that system's folder. Doctor checks that every relative link in `milestone.md` resolves to a file, and the epic split reads the pages it links.
+The design of a system lives in its system design book, the `systems/` folder beside the repository's service books, which `ostler path systems` prints. `milestone.md` links the pages its journeys rest on, as a relative path to `<system>.md` in that folder or to a page under that system's folder. Doctor checks that every relative link in `milestone.md` resolves to a file, and the epic split reads the pages it links.
 
 ## A milestone authored before its design
 
