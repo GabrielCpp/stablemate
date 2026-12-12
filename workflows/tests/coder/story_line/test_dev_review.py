@@ -18,6 +18,7 @@ from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse.worklist import WorkItem
 from workhorse_workflows.coder.work_item import DEFECT, Outcome, defect, story_of
 from workhorse_workflows.coder.story_line import Coder
+from coder.follow_ups import follow_up_item
 from coder.story_line.stubs import BLOCK_REASON, EPIC, OutcomeStatus, _Agent, _StubFlow, _Sub, _booked_epic, _subjects
 
 
@@ -193,13 +194,8 @@ def test_a_follow_up_on_the_worklist_is_picked_before_the_next_story_and_skips_s
             outcome = super()._dev(child)
             if child.work.item.id == "STORY-1" and self.calls.count("Dev") == 1:
                 held = work.worklist(self.run_dir)
-                parent = work.find(held, "STORY-1")
-                assert parent is not None
-                work.file(
-                    held,
-                    work.follow_up_items(held, parent, [{"title": "Repair links", "reason": "bad url"}]),
-                    by="dev",
-                )
+                parent = next(it for it in held.items() if it.id == "STORY-1")
+                work.file(held, [follow_up_item(parent, "Repair links", "bad url")], by="dev")
             return outcome
 
     sub = _Filing(repo).install(monkeypatch)

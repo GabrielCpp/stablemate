@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Any
 
 from workhorse.pyflow import Workflow
@@ -148,9 +147,4 @@ def escalation(
     )
 
 
-def context_path(flow: Workflow, story_path: str = "") -> Path:
-    """The file an `Await` writes its questions into: `<story-folder>/context.md`."""
-    return paths.story_context_path(story_path or flow.ctx.story_path)
-
-
-__all__ = ["compose_escalation", "context_path", "escalation"]
+__all__ = ["compose_escalation", "escalation"]

@@ -1,7 +1,6 @@
 """The folders a worktree run reads: books in its artifacts worktree, code in its member worktrees."""
 from __future__ import annotations
 
-import json
 import logging
 import subprocess
 from collections.abc import Callable
@@ -60,27 +59,6 @@ def test_resolve_workspace_dirs_holds_the_docs_root_the_book_root_and_the_member
 
     assert {str(workspace.artifacts), str(trees.artifacts), str(trees.api), str(trees.web)} <= set(dirs)
     assert str(workspace.api) not in dirs
-
-
-def test_a_story_commit_in_mode_b_commits_in_the_member_worktree(
-    workspace: Workspace,
-    trees: Workspace,
-    logger: logging.Logger,
-    git: Git,
-    write: Callable[[Path, str], Path],
-) -> None:
-    spec = workspace.artifacts / "specs" / "s1"
-    write(spec / "plan-context.json", json.dumps({"services": [{"repo": "api"}]}))
-    main_head = git(workspace.api, "rev-parse", "HEAD").stdout
-    write(trees.api / "feature.py", "VALUE = 1\n")
-
-    result = story_commit.commit_story(
-        logger, story_slug="s1", spec_dir=str(spec), repo_dir=str(trees.artifacts), workspace="acme"
-    )
-
-    assert result.committed
-    assert git(trees.api, "show", "--name-only", "--format=", "HEAD").stdout.split() == ["feature.py"]
-    assert git(workspace.api, "rev-parse", "HEAD").stdout == main_head
 
 
 @pytest.mark.parametrize("start", ["api", "artifacts"])

@@ -168,35 +168,6 @@ def gate_command(
 
 
 @blueprint.node
-def declared_gates(
-    logger: logging.Logger,
-    cwd: str = "",
-    service: str = "",
-    service_type: str = "",
-    repo_dir: str = "",
-) -> GateList:
-    """Which gates will run after the turn about to be taken — for the turn to be told."""
-    if not cwd or not Path(cwd).expanduser().is_dir():
-        return GateList()
-    where = service_dir(cwd, service)
-    commands = {
-        gate: gate_command(gate, service, service_type, where, repo_dir, cwd)
-        for gate in GATE_ORDER
-    }
-    declared = {gate: cmd for gate, cmd in commands.items() if cmd}
-    if not declared:
-        logger.info("%s declares no gate command — nothing will be run after the turn", service)
-        return GateList(text="(nothing declared)")
-    root = Path(cwd).expanduser()
-    at = "" if where == root else f" (run in `{where.relative_to(root)}/`)"
-    return GateList(
-        gates=list(declared),
-        commands=list(declared.values()),
-        text=", ".join(f"{gate}: `{cmd}`" for gate, cmd in declared.items()) + at,
-    )
-
-
-@blueprint.node
 def declared_services(
     logger: logging.Logger, repo_dir: str = "", workspace: str = ""
 ) -> GateList:
@@ -292,7 +263,6 @@ def run_gate(
 
 
 __all__ = [
-    "declared_gates",
     "declared_services",
     "gate_command",
     "run_gate",

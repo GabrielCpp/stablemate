@@ -5,7 +5,6 @@ import json
 import shutil
 from pathlib import Path
 
-from workhorse.pyflow import Workflow
 
 
 def story_chain(slug: str) -> str:
@@ -54,13 +53,7 @@ def opening_phase(ledger: dict[str, str], session: str) -> str:
     return next((phase for phase, on in ledger.items() if on == session), "")
 
 
-def backbone(flow: Workflow) -> str:
-    """The chain the story on this flow's `ctx` runs its primary turns on."""
-    return story_chain(flow.ctx.story_slug)
-
-
 __all__ = [
-    "backbone",
     "brief_dir",
     "brief_ledger",
     "needs_brief",

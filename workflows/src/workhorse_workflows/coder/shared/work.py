@@ -1,7 +1,6 @@
 """The run's worklist: the stories and follow-ups it works, and who may move each."""
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
@@ -9,11 +8,12 @@ from typing import Any
 from workhorse import worklist as wl
 from workhorse.pyflow import WorkflowFailed
 
+from workhorse_workflows.coder.work_item import FOLLOW_UP
+
 WORKLIST_FILE = "worklist.json"
 ANSWER_LOG = "answers.md"
 
 STORY = "story"
-FOLLOW_UP = "follow-up"
 PROGRESS_KINDS = frozenset({STORY, FOLLOW_UP})
 
 PENDING = "pending"
@@ -40,11 +40,6 @@ MOVERS: dict[str, frozenset[str]] = {
 def worklist_path(run_dir: str | Path) -> Path:
     """Where the run keeps its worklist."""
     return Path(run_dir) / WORKLIST_FILE
-
-
-def answer_log_path(run_dir: str | Path) -> Path:
-    """Where the run keeps every operator question and its answer."""
-    return Path(run_dir) / ANSWER_LOG
 
 
 def worklist(run_dir: str | Path) -> wl.WorkList:
@@ -83,11 +78,6 @@ def move(
     """Set the status of the named items of one kind, on behalf of an allowed mover."""
     _check(MOVERS, kind, by, "move")
     return work.settle(ids, status, kind)
-
-
-def find(work: wl.WorkList, item_id: str) -> wl.WorkItem | None:
-    """One item by id, of any kind."""
-    return next((it for it in work.items() if it.id == item_id), None)
 
 
 def story_items(entries: Sequence[dict[str, Any]], start: float = 0.0, stop: float | None = None) -> list[wl.WorkItem]:
@@ -130,39 +120,6 @@ def amend(work: wl.WorkList, epic: str, entries: Sequence[dict[str, Any]]) -> li
     return file(work, story_items(wanted, start, stop), by="amendment")
 
 
-def follow_up_items(
-    work: wl.WorkList, parent: wl.WorkItem, follow_ups: Sequence[dict[str, str]]
-) -> list[wl.WorkItem]:
-    """Follow-up items for `parent`, ordered after it and its earlier follow-ups."""
-    progress = work.items(PROGRESS_KINDS)
-    family = [it.order or 0 for it in progress
-              if it.id == parent.id or it.payload.get("parent") == parent.id]
-    start = max(family, default=parent.order or 0)
-    later = [it.order or 0 for it in progress if (it.order or 0) > start]
-    stop = min(later, default=start + len(follow_ups) + 1)
-    step = (stop - start) / (len(follow_ups) + 1)
-    items: list[wl.WorkItem] = []
-    for i, entry in enumerate(follow_ups):
-        title = entry.get("title", "").strip()
-        reason = entry.get("reason", "").strip()
-        key = hashlib.sha256(f"{title}\n{reason}".encode()).hexdigest()[:8]
-        items.append(wl.WorkItem(
-            id=f"{parent.id}/follow-up-{key}",
-            kind=FOLLOW_UP,
-            status=PENDING,
-            order=start + step * (i + 1),
-            payload={
-                "parent": parent.id,
-                "story": story_of(parent),
-                "epic": str(parent.payload.get("epic") or ""),
-                "story_id": str(parent.payload.get("story_id") or ""),
-                "title": title,
-                "reason": reason,
-            },
-        ))
-    return items
-
-
 def story_of(item: wl.WorkItem) -> str:
     """The story slug an item's work belongs to: its own id, or its parent's."""
     return str(item.payload.get("parent") or item.id)
@@ -171,50 +128,6 @@ def story_of(item: wl.WorkItem) -> str:
 def progress(work: wl.WorkList, current: str | None = None) -> wl.WorkSnapshot:
     """How far the run is through its stories and follow-ups."""
     return work.snapshot(current, PROGRESS_KINDS)
-
-
-def log_answer(run_dir: str | Path, heading: str, text: str) -> None:
-    """Append one operator answer to the run's answer log."""
-    path = answer_log_path(run_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(f"## {heading}\n\n{text.strip()}\n\n")
-
-
-def resume_note(run_dir: str | Path, work_id: str, story_path: str, spec_dir: str) -> str:
-    """Where this work stands, rendered so a fresh session can pick it up with nothing else."""
-    work = worklist(run_dir)
-    snap = progress(work, work_id)
-    item = find(work, work_id)
-    lines = [
-        "## Resume note",
-        "",
-        f"You are the dev owner for `{work_id}`. This note is the run's state, read from disk.",
-        f"- worklist: `{worklist_path(run_dir)}` (read it again whenever you lose track)",
-        f"- answer log: `{answer_log_path(run_dir)}`",
-        f"- story: `{story_path}`",
-        f"- spec dir: `{spec_dir}`",
-        f"- progress: {snap.progress} items done",
-        "",
-    ]
-    if item is not None and item.kind == FOLLOW_UP:
-        lines += [
-            "### This follow-up",
-            "",
-            f"{item.payload.get('title') or ''}",
-            "",
-            f"{item.payload.get('reason') or ''}",
-            "",
-        ]
-    filed = [it for it in work.items(FOLLOW_UP) if it.payload.get("parent") == work_id]
-    if filed:
-        lines += ["### Follow-ups already filed", ""]
-        lines += [f"- `{it.id}` ({it.status}): {it.payload.get('title') or ''}" for it in filed]
-        lines.append("")
-    log = answer_log_path(run_dir)
-    if log.is_file():
-        lines += ["### Operator answers so far", "", log.read_text(encoding="utf-8").strip(), ""]
-    return "\n".join(lines).rstrip() + "\n"
 
 
 __all__ = [
@@ -230,14 +143,9 @@ __all__ = [
     "STORY",
     "WORKLIST_FILE",
     "amend",
-    "answer_log_path",
     "file",
-    "find",
-    "follow_up_items",
-    "log_answer",
     "move",
     "progress",
-    "resume_note",
     "story_items",
     "story_of",
     "worklist",

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from workhorse import worklist as wl
 
+from coder.follow_ups import follow_up_item
 from workhorse_workflows.coder.shared import causes, work
 
 HIDE = "Hide tabs/download when calculation yields zero stages"
@@ -31,9 +32,8 @@ def _stories(w: wl.WorkList, *slugs: str, done: tuple[str, ...] = ()) -> None:
 
 
 def _follow_up(w: wl.WorkList, parent: str, title: str, reason: str = "r") -> wl.WorkItem:
-    item = work.find(w, parent)
-    assert item is not None
-    (made,) = work.follow_up_items(w, item, [{"title": title, "reason": reason}])
+    item = next(it for it in w.items() if it.id == parent)
+    made = follow_up_item(item, title, reason, order=len(w.items()) + 1)
     work.file(w, [made], by="dev")
     return made
 

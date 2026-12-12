@@ -2,22 +2,16 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 from ostler import Ostler
 from ostler.select import is_done
-from workhorse._vendor.stablemate_core import worktree
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.branches import repo_folders, resolve_trunk, stack_start_ref
+from workhorse_workflows.coder.shared.stacking import ancestor
 from workhorse_workflows.coder.shared.story import resolve_story
 from workhorse_workflows.kit import find_docs_root
 from workhorse_workflows.kit.worktrees import has_branch
-
-
-def _is_ancestor(folder: Path, branch: str, into: str) -> bool:
-    done = worktree.git(folder, "merge-base", "--is-ancestor", branch, into)
-    return done is not None and done.returncode == 0
 
 
 @blueprint.node
@@ -45,11 +39,11 @@ def check_dependencies(
         needed_branch = facade.branch(needed.eid) if needed.eid else ""
         holders = [folder for folder in folders if needed_branch and has_branch(folder, needed_branch)]
         landed = bool(holders) and all(
-            _is_ancestor(folder, needed_branch, resolve_trunk(folder))
+            ancestor(folder, needed_branch, resolve_trunk(folder))
             or (
                 bool(requested)
                 and (ref := stack_start_ref(folder, requested)) is not None
-                and _is_ancestor(folder, needed_branch, ref)
+                and ancestor(folder, needed_branch, ref)
             )
             for folder in holders
         )

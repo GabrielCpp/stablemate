@@ -28,7 +28,8 @@ from workhorse_workflows.coder.qa import qa_workflow as qa_workflow_module
 from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.qa.nodes import qa as qa_nodes
 from workhorse_workflows.coder.qa.nodes import regression as regression_nodes
-from workhorse_workflows.coder.work_item import FOLLOW_UP, Item, Work
+from workhorse_workflows.coder.shared import work as listing
+from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.coder.qa.nodes.qa import QA_SCRATCH_DIRNAME
 from workhorse_workflows.kit.qa import evidence as qa_evidence_mod
 from workhorse_workflows.kit.qa import runner as qa_runner_mod
@@ -1164,9 +1165,7 @@ def test_a_follow_up_is_proven_on_the_repair_it_names(
     drive_flow: Callable[..., Any],
 ) -> None:
     ostler()
-    agent = _Agent(docs)
-    work = _work(f"{STORY}/follow-up-1", FOLLOW_UP, story=STORY, title="the copied link keeps its token")
-
+    agent, work = _Agent(docs), _work(f"{STORY}/follow-up-1", listing.FOLLOW_UP, story=STORY, title="the copied link keeps its token")
     result = drive_flow(ScenarioQa(work=work), env(), agent)
 
     assert result.status == "passed", result

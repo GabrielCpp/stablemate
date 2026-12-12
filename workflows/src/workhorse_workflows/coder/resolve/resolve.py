@@ -10,7 +10,7 @@ from pydantic import PositiveInt
 from workhorse.pyflow import Await, Continue, Done
 from workhorse_workflows.coder.shared import paths
 from workhorse_workflows.coder.shared.dev import read_gate
-from workhorse_workflows.coder.shared.escalation import context_path, escalation
+from workhorse_workflows.coder.shared.escalation import escalation
 from workhorse_workflows.coder.shared.owner import HUMAN_MODES, TURN_MINUTES, turn_seconds
 from workhorse_workflows.coder.shared.resolution import ResolverCut, Resolving, answered
 from workhorse_workflows.coder.shared.schemas.dev import OperatorResolution
@@ -85,7 +85,7 @@ class Resolve(Resolving):
         if isinstance(result, ResolverCut):
             return Continue(result, self.park, cut=result.notes)
         if answered(self, result, BLOCK_KIND):
-            return Done(_decision_text(context_path(self, self.ctx.story_path), result.summary))
+            return Done(_decision_text(paths.story_context_path(self.ctx.story_path), result.summary))
         return Continue(result, self.park, resolution=result)
 
     def park(self, resolution: OperatorResolution | None = None, cut: str = "") -> Await:
@@ -98,11 +98,11 @@ class Resolve(Resolving):
             result=resolution,
             story=self.ctx,
         )
-        return Await(context_path(self, self.ctx.story_path), gate.body, self.answer)
+        return Await(paths.story_context_path(self.ctx.story_path), gate.body, self.answer)
 
     def answer(self) -> Done:
         """Keep the operator's answer as a decision of the story, and give it back."""
-        said = read_gate(self.logger, context_path(self, self.ctx.story_path))
+        said = read_gate(self.logger, paths.story_context_path(self.ctx.story_path))
         record = self._decisions
         head = self._question.strip().splitlines()[0] if self._question.strip() else ""
         entry = f"## {date.today().isoformat()}: {head}\n\n{self._question.strip()}\n\n{said.content.strip()}\n"

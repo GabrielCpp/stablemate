@@ -12,15 +12,11 @@ from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.branches import is_artifacts_repo, repo_folders
 from workhorse_workflows.coder.shared.delivery import read_record
 from workhorse_workflows.coder.shared.schemas.queue import StorySquashed, StoryTips
+from workhorse_workflows.coder.shared.stacking import rev
 from workhorse_workflows.kit import find_docs_root
 from workhorse_workflows.kit.worktrees import has_branch, holder
 
 TIPS_FILE = "story-tips.json"
-
-
-def _rev(folder: Path, ref: str) -> str:
-    done = worktree.git(folder, "rev-parse", "--verify", f"{ref}^{{commit}}")
-    return done.stdout.strip() if done is not None and done.returncode == 0 else ""
 
 
 def _read(path: Path) -> dict[str, object]:
@@ -47,7 +43,7 @@ def record_tips(
     if held.get("story") == story_id and isinstance(kept, dict):
         return StoryTips(tips={str(k): str(v) for k, v in kept.items()})
     tips = {
-        str(folder): _rev(folder, branch)
+        str(folder): rev(folder, branch)
         for folder in repo_folders(repo_dir, workspace)
         if has_branch(folder, branch)
     }
@@ -57,7 +53,7 @@ def record_tips(
 
 
 def _squash(logger: logging.Logger, folder: Path, branch: str, base: str, message: str) -> bool:
-    head = _rev(folder, branch)
+    head = rev(folder, branch)
     if not head or head == base:
         return False
     tree = holder(folder, branch)

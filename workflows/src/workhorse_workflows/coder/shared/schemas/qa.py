@@ -10,31 +10,6 @@ from workhorse_workflows.coder.shared.schemas._base import CoderResult, Finding
 from workhorse_workflows.kit.qa.schemas import QaPlanRun, QaResult, QaStatus, StackStatus
 
 
-
-@dry_run(status="passed")
-class QaRunResult(CoderResult):
-    """One QA verdict an agent turn was asked for."""
-
-    status: Literal["passed", "failed", "blocked"] = Field(
-        description="`passed` when every acceptance criterion is verified by something you "
-        "actually ran — a criterion you could not exercise is never a pass. `failed` when "
-        "the defect is real, in scope and you did not finish it, including when it is hard, "
-        "when you ran out of ideas, or when your fix did not verify; that sends the item "
-        "round again. `blocked` only when no further attempt in this repository could "
-        "succeed because what is missing is external to it: a credential or deployment you "
-        "cannot perform, a product decision present in neither the story nor the plan, or "
-        "work that lives in a repo you were not given. Reaching for `blocked` to get out of "
-        "difficult work is the exact failure this stage exists to stop.",
-    )
-    notes: str = Field(
-        default="",
-        description="What you ran, what you observed and what remains: the files changed, "
-        "the commands that exercised them, and for a non-pass the specific defect or the "
-        "missing dependency. This text is handed on to the turn that follows, so it has to "
-        "be enough to act on — \"blocked, cannot fix\" comes straight back to you.",
-    )
-
-
 @dry_run(status="passed")
 class QaPlanValidation(CoderResult):
     """`ostler qa validate` — is the authored `qa_plan.py` a plan the runner can execute?"""
@@ -55,12 +30,6 @@ class StackTornDown(CoderResult):
 
     torn_down: Literal["yes", "no", "skipped"] = "no"
     notes: str = ""
-
-
-class FailedScenarios(CoderResult):
-    """`last_failed_scenarios`: the scenarios the last scored run did not pass."""
-
-    ids: list[str] = Field(default_factory=list)
 
 
 class StackTarget(CoderResult):
@@ -162,14 +131,12 @@ class QaOwnerResult(CoderResult):
 
 
 __all__ = [
-    "FailedScenarios",
     "QaCleared",
     "QaFinding",
     "QaOwnerResult",
     "QaPlanRun",
     "QaPlanValidation",
     "QaResult",
-    "QaRunResult",
     "QaStatus",
     "RegressionRun",
     "RegressionSuite",

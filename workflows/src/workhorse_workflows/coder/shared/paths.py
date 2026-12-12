@@ -5,10 +5,8 @@ import json
 from pathlib import Path
 
 from ostler import path as okf_path
-from workhorse_workflows.kit.paths import agents_repo_root as epics_repo_root
 from workhorse_workflows.kit.paths import docs_home_or
 
-OPERATOR_DIR = ".agents/operator"
 
 AMBIENT = ("repo_dir", "workspace", "library_dirs")
 
@@ -59,16 +57,6 @@ def launch_repo_root(repo_dir: str | Path = "") -> Path:
     return docs_home_or(cwd)
 
 
-def operator_context_path(root: Path, gate: str, epic: str = "") -> Path:
-    """The absolute file an `Await` writes its questions into, for `gate` on `epic`."""
-    if epic:
-        epic_dir = okf_path.epic_dir_in(root, epic)
-        if epic_dir.is_dir():
-            return epic_dir / f"{gate}-context.md"
-        return root / OPERATOR_DIR / f"{gate}-context.{epic}.md"
-    return root / OPERATOR_DIR / f"{gate}-context.md"
-
-
 def _rel(root: Path, target: Path) -> str:
     """*target* as a repo-relative posix string, or absolute if it is outside the repo."""
     try:
@@ -85,17 +73,6 @@ def epics_dir(root: Path, configured: str = "") -> str:
 def epic_dir_rel(root: Path, epic: str, configured: str = "") -> str:
     """:func:`epic_dir` as a repo-relative string, honouring an operator's epics root."""
     return _rel(root, okf_path.epic_dir_under(root / epics_dir(root, configured), epic))
-
-
-
-def epic_dir(root: Path, epic: str) -> Path:
-    """The absolute folder of *epic*, by number or by bare slug."""
-    return okf_path.epic_dir_in(root, epic)
-
-
-def story_md(root: Path, epic: str, slug: str) -> Path:
-    """The absolute `story.md` of *slug* in *epic*, when nothing else has resolved it."""
-    return okf_path.story_dir_in(root, epic, slug) / "story.md"
 
 
 def story_context_path(story_path: str, repo_dir: str | Path = "") -> Path:
@@ -129,19 +106,14 @@ def is_tool_output(path: str | Path) -> bool:
 
 __all__ = [
     "AMBIENT",
-    "OPERATOR_DIR",
     "SPEC_BOOK_PATHS_FILE",
     "TOOL_OUTPUT_DIRS",
-    "epic_dir",
     "epic_dir_rel",
     "epics_dir",
-    "epics_repo_root",
     "is_gate_context",
     "is_tool_output",
     "launch_repo_root",
-    "operator_context_path",
     "record_spec_book_paths",
     "spec_book_paths",
     "story_context_path",
-    "story_md",
 ]

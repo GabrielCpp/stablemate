@@ -2107,7 +2107,7 @@ def test_a_follow_up_is_judged_on_the_repair_it_names(
     drive_flow: Callable[..., Any],
 ) -> None:
     book()
-    follow_up = _work("FOLLOW-1", "follow_up", story=STORY, epic=EPIC, title="the list keeps the token")
+    follow_up = _work("FOLLOW-1", "follow-up", story=STORY, epic=EPIC, title="the list keeps the token")
     agent = _Agent(lane, reviews=({"verdicts": [REVIEWED["verdicts"][0]]},))
 
     result = drive_flow(_flow(follow_up), env(), agent)

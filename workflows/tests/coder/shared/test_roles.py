@@ -31,7 +31,7 @@ def _stems(directory: Path) -> set[str]:
 
 
 def _flow(name: str, repo_dir: Path, library_dirs: tuple[str, ...] = ()) -> object:
-    """A stand-in for a flow, defined where a real one lives so `flow_dir` reads `name`."""
+    """A stand-in for a flow, defined where a real one lives so its flow directory reads `name`."""
     fake = type("Flow", (), {"repo_dir": repo_dir, "library_dirs": library_dirs})
     fake.__module__ = f"{roles.PACKAGE}.{name}.flow"
     return fake()

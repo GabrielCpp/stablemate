@@ -17,13 +17,6 @@ class StoryPaths(CoderResult):
     worktree: str = ""
 
 
-class ActiveWorktree(CoderResult):
-    """The active linked worktree QA bound to, or empty when QA stays on the launch folders."""
-
-    worktree: str = ""
-    branch: str = ""
-
-
 class WorkspaceDirs(CoderResult):
     """`resolve-workspace-dirs.py` — every directory an agent turn in this run may read."""
 
@@ -42,4 +35,4 @@ class FixturesSynced(CoderResult):
     changed: bool = False
 
 
-__all__ = ["ActiveWorktree", "FixturesSynced", "SpecsStamped", "StoryPaths", "WorkspaceDirs"]
+__all__ = ["FixturesSynced", "SpecsStamped", "StoryPaths", "WorkspaceDirs"]

@@ -65,11 +65,6 @@ def turn(flow: Any, role: str, *, returns: type[T]) -> Turn[T]:
     return Turn(prompt, args, returns)
 
 
-def flow_dir(flow: Any) -> str:
-    """The flow package's own directory name, as a prompt path is prefixed with it."""
-    return _flow_dir_of(type(flow))
-
-
 def _flow_dir_of(cls: type) -> str:
     module = cls.__module__
     prefix = f"{PACKAGE}."
@@ -112,4 +107,4 @@ def _repo_prompts(repo_dir: str | Path) -> dict[str, str]:
     return dict(manifest.workflow.prompts) if manifest is not None else {}
 
 
-__all__ = ["LIBRARY_SUBDIR", "PACKAGE", "ROLES", "Turn", "flow_dir", "turn"]
+__all__ = ["LIBRARY_SUBDIR", "PACKAGE", "ROLES", "Turn", "turn"]

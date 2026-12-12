@@ -10,7 +10,7 @@ import pytest
 
 from workhorse.pyflow import NodeNotRunError
 
-from workhorse_workflows.coder.shared.conversation import backbone, opening_phase
+from workhorse_workflows.coder.shared.conversation import opening_phase, story_chain
 from workhorse_workflows.coder.spec import Spec
 from workhorse_workflows.coder.dev import Dev
 from workhorse_workflows.coder.qa import qa_workflow as qa_workflow_module
@@ -127,7 +127,7 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
 
     flow = _qa()
     flow.setup()
-    assert backbone(flow) == f"story:{STORY}"
+    assert story_chain(flow.ctx.story_slug) == f"story:{STORY}"
 
     assert seeded == []
 

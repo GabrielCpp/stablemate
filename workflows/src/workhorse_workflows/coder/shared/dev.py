@@ -6,7 +6,6 @@ from pathlib import Path
 
 from workhorse import gates
 from workhorse_workflows.kit import find_docs_root
-from workhorse_workflows.coder.shared import paths
 from workhorse_workflows.coder.shared import story_status
 from workhorse_workflows.coder.shared.blueprint import blueprint
 from workhorse_workflows.coder.shared.schemas.dev import (
@@ -53,14 +52,7 @@ def read_gate(logger: logging.Logger, gate: Path) -> OperatorAnswer:
     return OperatorAnswer(answered=True, scope=scope, content=content)
 
 
-@blueprint.node
-def read_operator_context(logger: logging.Logger, story_path: str = "") -> OperatorAnswer:
-    """Take the operator's answer off `<story-folder>/context.md` and consume it."""
-    return read_gate(logger, paths.story_context_path(story_path))
-
-
 __all__ = [
     "check_story_status",
     "read_gate",
-    "read_operator_context",
 ]

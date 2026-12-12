@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from workhorse.worklist import WorkItem
 
 STORY = "story"
-FOLLOW_UP = "follow_up"
+FOLLOW_UP = "follow-up"
 DEFECT = "defect"
 
 Item = WorkItem

@@ -28,15 +28,6 @@ def from_gate(outcome: GateOutcome, cwd: str, lap: int) -> FailureReport:
     )
 
 
-def from_command(
-    source: str, command: str, cwd: str, output: str, lap: int
-) -> FailureReport:
-    """Any gate that is a command and an exit code — verification, regression, a repo's own."""
-    return FailureReport(
-        source=source, command=command, cwd=cwd, output=_clip(output), lap=lap
-    )
-
-
 def from_findings(
     source: str, findings: Sequence[Finding], cwd: str, lap: int, output: str = ""
 ) -> FailureReport:
@@ -50,4 +41,4 @@ def from_findings(
     )
 
 
-__all__ = ["MAX_OUTPUT", "from_command", "from_findings", "from_gate"]
+__all__ = ["MAX_OUTPUT", "from_findings", "from_gate"]

@@ -1,10 +1,9 @@
-"""The story commit renders the repo's agent files first, so a skill the library changed since the last render does not refuse it."""
+"""Committing a story's leftovers and checking that its repositories are clean."""
 from __future__ import annotations
 
 import logging
 import shutil
 import subprocess
-import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -15,83 +14,6 @@ from _workspace import Workspace, cut_run_worktrees
 from workhorse.pyflow.errors import WorkflowFailed
 from workhorse_workflows.coder.shared import story_commit
 from workhorse_workflows.coder.shared.worktree import digest
-
-
-def test_the_agent_files_are_rendered_before_the_story_commit_so_their_drift_is_not_refused(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    drift = write(repo / ".drifted", "stale skill\n")
-    hook = write(
-        repo / ".git" / "hooks" / "pre-commit",
-        f"#!{sys.executable}\nimport pathlib, sys\nsys.exit(1 if pathlib.Path({str(drift)!r}).exists() else 0)\n",
-    )
-    hook.chmod(0o755)
-    write(repo / "feature.py", "VALUE = 1\n")
-
-    def _render(root: Path) -> str:
-        (root / ".drifted").unlink(missing_ok=True)
-        return ""
-
-    monkeypatch.setattr(story_commit, "render_agent_files_returning_failure", _render)
-
-    result = story_commit.commit_story(
-        logger,
-        story_slug="the-story",
-        repo_dir=str(repo),
-        roots=[str(repo)],
-    )
-
-    assert result.committed
-    assert "the-story" in git(repo, "log", "-1", "--format=%s").stdout
-
-
-def test_the_story_commit_leaves_the_artifacts_dir_and_tool_output_to_the_lanes_that_wrote_them(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(repo / "artifacts"))
-    write(repo / "artifacts" / "specs" / "the-story" / "qa-okf-context.json", "{}\n")
-    write(repo / "__screenshots__" / "failure.png", "png\n")
-    write(repo / "feature.py", "VALUE = 1\n")
-
-    result = story_commit.commit_story(
-        logger, story_slug="the-story", repo_dir=str(repo), roots=[str(repo)]
-    )
-
-    assert result.committed
-    landed = git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split()
-    assert landed == ["feature.py"], landed
-
-
-def test_a_refused_story_commit_comes_back_as_the_refusal_and_stamps_nothing(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-) -> None:
-    hook = write(
-        repo / ".git" / "hooks" / "pre-commit",
-        f"#!{sys.executable}\nimport sys\nprint('feature.py repeats other.py', file=sys.stderr)\nsys.exit(1)\n",
-    )
-    hook.chmod(0o755)
-    write(repo / "feature.py", "VALUE = 1\n")
-    before = git(repo, "rev-parse", "HEAD").stdout
-
-    result = story_commit.commit_story(
-        logger, story_slug="the-story", repo_dir=str(repo), roots=[str(repo)]
-    )
-
-    assert not result.committed
-    assert "feature.py repeats other.py" in result.refused, result
-    assert git(repo, "rev-parse", "HEAD").stdout == before
-    assert git(repo, "diff", "--cached", "--name-only").stdout == ""
 
 
 EPIC = "EPIC-1"

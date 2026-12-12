@@ -46,7 +46,7 @@ from workhorse_workflows.coder.shared import roles
 from workhorse_workflows.coder.shared.owner import cut_notes
 from workhorse_workflows.coder.shared.plan import plan_summary, resolve_impl_context
 from workhorse_workflows.coder.qa.qa_workflow import QaWorkflow
-from workhorse_workflows.coder.shared.qa_support import QA_PLAN_FILE
+from workhorse_workflows.kit.qa.support import QA_PLAN_FILE
 from workhorse_workflows.coder.shared.reach import resolve_check_set
 from workhorse_workflows.coder.shared.review import check_feedback
 from workhorse_workflows.coder.shared.schemas.qa import QaFinding, QaOwnerResult, QaPlanRun

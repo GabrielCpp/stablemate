@@ -19,7 +19,6 @@ from workhorse_workflows.coder.shared import (
     story_commit,
     worktree,
 )
-from workhorse_workflows.kit.worktrees import ensure_branch, ensure_worktree
 
 Git = Callable[..., subprocess.CompletedProcess]
 
@@ -256,83 +255,6 @@ def test_open_story_from_artifacts_dir_reports_held_when_artifacts_checkout_hold
 
     assert opened.held == str(artifacts)
     assert opened.worktree == ""
-
-
-def test_resolve_story_worktree_from_artifacts_dir_binds_active_story_worktree(
-    planned: Path,
-    logger: logging.Logger,
-    git: Git,
-    name_workspace: Callable[[dict[str, Path]], None],
-) -> None:
-    artifacts = _init_artifacts_repo(git)
-    name_workspace({"acme": planned})
-    opened = branches.open_story(logger, STORY, repo_dir=str(artifacts), workspace="acme")
-    ensure_branch(planned, f"story/{STORY}", "HEAD")
-    ensure_worktree(planned, f"story/{STORY}")
-
-    bound = branches.resolve_story_worktree(
-        logger, story_id=STORY, repo_dir=str(artifacts), workspace="acme"
-    )
-
-    assert bound.worktree == opened.worktree
-    assert bound.branch == f"story/{STORY}"
-
-
-def test_resolve_story_worktree_from_artifacts_dir_falls_back_to_member_story_worktree(
-    planned: Path,
-    logger: logging.Logger,
-    git: Git,
-    name_workspace: Callable[[dict[str, Path]], None],
-) -> None:
-    artifacts = _init_artifacts_repo(git)
-    name_workspace({"acme": planned})
-    ensure_branch(planned, f"story/{STORY}", "HEAD")
-    member_tree = ensure_worktree(planned, f"story/{STORY}")
-
-    bound = branches.resolve_story_worktree(
-        logger, story_id=STORY, repo_dir=str(artifacts), workspace="acme"
-    )
-
-    assert Path(bound.worktree) == member_tree
-    assert bound.branch == f"story/{STORY}"
-
-
-def test_resolve_story_worktree_stays_in_custom_branch_linked_worktree(
-    planned: Path,
-    logger: logging.Logger,
-    git: Git,
-    name_workspace: Callable[[dict[str, Path]], None],
-) -> None:
-    _init_artifacts_repo(git)
-    name_workspace({"acme": planned})
-    ensure_branch(planned, f"story/{STORY}", "HEAD")
-    ensure_worktree(planned, f"story/{STORY}")
-    ensure_branch(planned, "feat/custom", "HEAD")
-    custom_tree = ensure_worktree(planned, "feat/custom")
-
-    bound = branches.resolve_story_worktree(
-        logger, story_id=STORY, repo_dir=str(custom_tree), workspace="acme"
-    )
-
-    assert bound.worktree == ""
-    assert bound.branch == "feat/custom"
-
-
-def test_resolve_story_worktree_uses_current_checkouts_when_no_story_worktree_exists(
-    planned: Path,
-    logger: logging.Logger,
-    git: Git,
-    name_workspace: Callable[[dict[str, Path]], None],
-) -> None:
-    artifacts = _init_artifacts_repo(git)
-    name_workspace({"acme": planned})
-
-    bound = branches.resolve_story_worktree(
-        logger, story_id=STORY, repo_dir=str(artifacts), workspace="acme"
-    )
-
-    assert bound.worktree == ""
-    assert bound.branch == "main"
 
 
 def test_coder_catalog_omits_worktree_and_every_registered_flow_opts_out() -> None:

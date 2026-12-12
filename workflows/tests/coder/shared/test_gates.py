@@ -10,8 +10,6 @@ import pytest
 from workhorse_workflows.coder.shared import service_gates
 from workhorse_workflows.coder.shared.provenance import changed_files
 from workhorse_workflows.coder.shared.service_gates import (
-    GATE_ORDER,
-    declared_gates,
     declared_services,
     gate_command,
     run_gate,
@@ -38,8 +36,6 @@ def _agents(repo: Path, body: str) -> None:
 def _call(node, **kwargs):
     """Run a node body directly — `@blueprint.node` registers it and returns it unchanged."""
     return node(LOG, **kwargs)
-
-
 
 
 def test_the_services_block_names_the_command_for_each_gate(repo: Path) -> None:
@@ -114,8 +110,6 @@ def test_a_makefile_target_is_the_last_resort(repo: Path) -> None:
     assert gate_command("test", "api", "go", cwd, str(repo)) == ""
 
 
-
-
 def test_a_passing_command_is_clean(repo: Path) -> None:
     _agents(repo, "services:\n  api: {lint: 'true'}\n")
 
@@ -185,20 +179,6 @@ def test_a_missing_cwd_is_skipped(repo: Path) -> None:
     assert outcome.status == "skipped"
 
 
-
-
-def test_declared_gates_renders_the_commands_that_will_run(repo: Path) -> None:
-    """The implement turn is told what the machine will check, which is the fact the 'run the tests — MANDATORY' prose was standing in for."""
-    _agents(repo, "services:\n  api: {lint: 'golangci-lint run', test: 'go test ./...'}\n")
-
-    gates = _call(declared_gates, cwd=str(repo / "api-service"), service="api",
-                  repo_dir=str(repo))
-
-    assert gates.gates == list(GATE_ORDER)
-    assert "lint: `golangci-lint run`" in gates.text
-    assert "test: `go test ./...`" in gates.text
-
-
 def test_the_planner_is_told_the_services_this_workspace_declares(repo: Path) -> None:
     """Which directories are services is the repo's answer, written once under `services:`."""
     _agents(
@@ -244,19 +224,6 @@ def test_a_planned_service_is_matched_by_the_path_it_is_declared_at(repo: Path) 
     }
 
 
-def test_declared_gates_says_so_when_the_service_declares_none(repo: Path) -> None:
-    """An honest 'nothing' beats an instruction to run a command that does not exist."""
-    _agents(repo, "services: {}\n")
-
-    gates = _call(declared_gates, cwd=str(repo / "api-service"), service="api",
-                  repo_dir=str(repo))
-
-    assert gates.gates == []
-    assert gates.text == "(nothing declared)"
-
-
-
-
 def test_the_report_names_the_gate_that_went_red(repo: Path) -> None:
     """`FailureReport.source` is the gate's own name, so the fix-success rate is trackable per gate and a repair turn can say which one failed — including one this package has never heard of."""
     _agents(repo, "services:\n  api: {test: 'exit 1'}\n")
@@ -268,8 +235,6 @@ def test_the_report_names_the_gate_that_went_red(repo: Path) -> None:
     assert report.source == "test"
     assert report.command == "exit 1"
     assert report.lap == 1
-
-
 
 
 def test_a_services_gate_runs_in_the_service_directory_not_the_repo_root(
@@ -302,20 +267,6 @@ def test_a_repo_that_is_one_service_still_runs_its_gates_at_the_root(repo: Path)
         assert outcome.status == "clean", service
 
 
-def test_the_turn_is_told_which_directory_its_gates_run_in(repo: Path) -> None:
-    """A turn told only the command runs it where it is standing, and watches it fail."""
-    _agents(repo, "services:\n  api-service: {test: 'go test ./...'}\n")
-
-    gates = _call(
-        declared_gates,
-        cwd=str(repo),
-        service=f"{repo.name}::api-service",
-        repo_dir=str(repo),
-    )
-
-    assert gates.text == "test: `go test ./...` (run in `api-service/`)"
-
-
 def test_the_convention_looks_for_the_makefile_in_the_service_directory(
     repo: Path,
 ) -> None:
@@ -323,16 +274,15 @@ def test_the_convention_looks_for_the_makefile_in_the_service_directory(
     _agents(repo, "services: {}\n")
     (repo / "api-service" / "Makefile").write_text("test:\n\t@true\n", encoding="utf-8")
 
-    gates = _call(
-        declared_gates,
+    outcome = _call(
+        run_gate,
         cwd=str(repo),
         service=f"{repo.name}::api-service",
+        gate="test",
         repo_dir=str(repo),
     )
 
-    assert gates.commands == ["make test"]
-
-
+    assert outcome.status == "clean"
 
 
 def test_a_new_file_is_in_the_diff_the_gates_read(tmp_path: Path) -> None:
@@ -377,11 +327,9 @@ def test_a_service_of_a_member_repo_runs_the_gate_its_own_repo_declares(tmp_path
     _agents(artifacts, "repo: {name: artifacts}\n")
     _agents(member, "services:\n  api: {path: ., lint: 'true', test: 'exit 3'}\n")
 
-    told = _call(declared_gates, cwd=str(member), service="api::.", repo_dir=str(artifacts))
     lint = _call(run_gate, cwd=str(member), service="api::.", gate="lint", repo_dir=str(artifacts))
     test = _call(run_gate, cwd=str(member), service="api::.", gate="test", repo_dir=str(artifacts))
 
-    assert told.gates == ["lint", "test"], told
     assert lint.status == "clean", lint
     assert test.status == "dirty", test
 

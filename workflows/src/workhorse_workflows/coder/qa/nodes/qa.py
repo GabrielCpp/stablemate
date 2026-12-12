@@ -15,7 +15,7 @@ from workhorse_workflows.coder.shared.stack import (
     run_qa_plan,
     stack_target,
 )
-from workhorse_workflows.coder.shared.qa_support import QA_PLAN_FILE, notes_for
+from workhorse_workflows.kit.qa.support import QA_PLAN_FILE, notes_for
 from workhorse_workflows.coder.shared.schemas.qa import (
     QaCleared,
     QaPlanValidation,

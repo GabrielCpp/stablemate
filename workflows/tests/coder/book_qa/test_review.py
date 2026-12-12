@@ -7,7 +7,7 @@ from pathlib import Path
 from workhorse_workflows.coder.book_qa import base as book_base
 from workhorse_workflows.coder.book_qa.review import missing_criteria, missing_reds, regression_findings, unmet_findings
 from workhorse_workflows.coder.shared.schemas.book_qa import BaseRed, BaseVerdict, ReviewVerdict
-from workhorse_workflows.coder.shared.walk import criteria_count, criteria_texts, story_criteria
+from workhorse_workflows.coder.shared.walk import criteria_texts, story_criteria
 
 STORY = """# Story
 
@@ -37,10 +37,6 @@ def test_the_criteria_are_the_functional_items_then_the_non_functional_ones_in_o
 def test_a_bullet_that_wraps_reads_as_one_line() -> None:
     text = "## Acceptance Criteria\n\n- the first\n  part of one thing\n- second\n"
     assert criteria_texts(text) == ["the first part of one thing", "second"]
-
-
-def test_criteria_count_still_counts_only_the_functional_criteria() -> None:
-    assert criteria_count(STORY) == 2
 
 
 def test_story_criteria_reads_the_story_file(tmp_path: Path) -> None:
