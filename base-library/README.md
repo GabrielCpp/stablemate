@@ -61,7 +61,7 @@ reads them, because no role is named `coder-*`. A coder turn renders a body that
 is done in your repo: its stack, its test runner, its house style. Drop
 `library/prompts/coder/<role>.md` into an overlay and that role's body becomes yours.
 The roles are listed in
-[`roles.py`](../workflows/src/workhorse_workflows/coder/shared/roles.py).
+[`roles.py`](../workflows/src/workhorse_workflows/coder/role/role.py).
 
 Resolution order, highest first: the repo's `agents.yml`
 (`prompts: {dev-fix: prompts/fix-go-tests.md}`), then each library layer above, then the

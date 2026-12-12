@@ -52,7 +52,7 @@ package=__package__)` makes the package directory the template root:
 ```python
 self.agent("main/prompts/settle-worktree.md", …)      # from a main/ state
 self.agent("dev/prompts/implement-plan.md", …)        # from the dev sub-flow
-self.agent("shared/prompts/resolve-operator.md", …)   # a turn both machines render
+self.agent("resolve/prompts/resolve-operator.md", …)  # from the resolve sub-flow
 ```
 
 `handoff` subscopes the run *writer*, not the template root, so a sub-flow's prompt still
