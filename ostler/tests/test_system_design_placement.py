@@ -16,6 +16,8 @@ INTERNAL = '- **Structure**: internal, per `code-organization` "Internal".\n'
 
 
 def _paths(capsys, tmp_path: Path, language: str, own: str = "") -> list[str] | str:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".agent-checks.toml").write_text('[design-guard]\n"src/shop" = "shop"\n', encoding="utf-8")
     home = tmp_path / "system-design"
     (home / "shop" / "order-lines").mkdir(parents=True)
     by_feature = '- **Structure**: by feature, per `code-organization` "By feature".\n'

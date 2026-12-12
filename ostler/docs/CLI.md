@@ -367,7 +367,8 @@ script as JSON and prints the paths it answers. `code.roots` holds the folders t
 
 Skills are read from `.claude/skills` and `.agents/skills` of the repository, then of the home
 directory. `--skills` replaces them. `findings` names each skill that is not installed, each
-section no heading opens with, each role a linked page does not give, and a page no skill places.
+section no heading opens with, each role a linked page does not give, a page no skill places,
+and a system no folder maps to.
 
 ## Service books
 

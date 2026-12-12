@@ -30,6 +30,8 @@ def _skill(root: Path, name: str, body: str, placement: str = "") -> Path:
 
 @pytest.fixture
 def design(tmp_path: Path) -> Path:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".agent-checks.toml").write_text('[design-guard]\n"src/shop" = "shop"\n"src/other" = "other"\n', encoding="utf-8")
     home = tmp_path / "system-design"
     (home / "shop" / "orders").mkdir(parents=True)
     (home / "shop.md").write_text(
@@ -117,12 +119,20 @@ def test_a_placement_script_that_refuses_is_a_finding_with_its_reason(capsys, tm
 
 
 def test_the_mapped_folder_of_the_system_is_the_root(capsys, tmp_path, design, skills):
-    (tmp_path / ".git").mkdir()
-    (tmp_path / ".agent-checks.toml").write_text('[design-guard]\n"src/shop" = "shop"\n"src/other" = "other"\n', encoding="utf-8")
-
     _, found = _contract(capsys, tmp_path, design / "shop" / "orders" / "pricer.md", skills)
 
     assert found["code"]["roots"] == ["src/shop"]
+
+
+def test_a_system_no_folder_maps_to_is_a_finding(capsys, tmp_path, design, skills):
+    (tmp_path / ".agent-checks.toml").write_text('[design-guard]\n"src/other" = "other"\n', encoding="utf-8")
+
+    code, found = _contract(capsys, tmp_path, design / "shop" / "orders" / "pricer.md", skills)
+
+    assert code == 1
+    assert found["code"]["paths"] == ["orders/pricer.py"]
+    assert found["findings"] == [
+        "no folder maps to the system `shop` under `[design-guard]` in `.agent-checks.toml`, so no check reads its pages"]
 
 
 def test_a_page_under_no_system_page_is_refused(capsys, tmp_path, skills):

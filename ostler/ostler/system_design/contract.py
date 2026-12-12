@@ -147,12 +147,16 @@ def build(document: Path, skill_roots: list[Path], repo: Path | None) -> dict:
     bound = _bound(own, system, findings)
     rows, cited = _sections(bound, system.parent, skill_roots, findings)
     feature = list(document.parent.relative_to(system).parts)
+    roots = _roots(repo, system.name)
+    if not roots:
+        findings.append(
+            f"no folder maps to the system `{system.name}` under `[design-guard]` in `{CHECKS_FILE}`, so no check reads its pages")
     return {
         "document": str(document),
         "system": system.name,
         "feature": feature,
         "title": own.title,
-        "code": _code(own, feature, bound, cited, _roots(repo, system.name), findings),
+        "code": _code(own, feature, bound, cited, roots, findings),
         "sections": rows,
         "findings": list(dict.fromkeys(findings)),
     }
