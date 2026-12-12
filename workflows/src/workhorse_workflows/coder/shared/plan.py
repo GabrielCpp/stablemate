@@ -13,7 +13,7 @@ from workhorse_workflows.coder.shared.contract import (
     normalize_service_path,
     service_problems,
 )
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.dev import (
     DispatchEntry,
     ImplContext,

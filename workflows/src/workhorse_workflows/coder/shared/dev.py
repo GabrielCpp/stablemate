@@ -7,7 +7,7 @@ from pathlib import Path
 from workhorse import gates
 from workhorse_workflows.kit import find_docs_root
 from workhorse_workflows.coder.shared import story_status
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.dev import (
     OperatorAnswer,
     StoryStatusCheck,

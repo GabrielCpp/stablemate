@@ -12,7 +12,7 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse.templates import render
 
 from coder.book_qa.test_flow import API_CHANGED, REVIEWED, _Agent, _Book, _flow, _spec_dir, _Stack, book, lane, stack
-from workhorse_workflows.coder.shared import roles
+from workhorse_workflows.coder.role import role as roles
 
 __all__ = ["book", "lane", "stack"]
 

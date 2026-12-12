@@ -128,7 +128,7 @@ operator to read. Never pick `unobserved` to skip a check you could run within t
 - Run each command under a limit of 5 minutes, for example with `timeout 300`.
 - Change no data you did not create in this turn. Edit no tracked file. Leave no file behind.
 
-{% include "shared/prompts/_time-allowance.md" %}
+{% include "role/prompts/_time-allowance.md" %}
 
 ## Machine-Readable Result (required)
 

@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import Field
 from workhorse.pyflow import dry_run
 
-from workhorse_workflows.coder.shared.schemas._base import CoderResult
+from workhorse_workflows.coder.role.result import CoderResult
 from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
 
 

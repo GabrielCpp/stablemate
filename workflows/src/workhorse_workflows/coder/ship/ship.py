@@ -8,9 +8,10 @@ from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, dry_run
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.shared import paths, roles
+from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.role import role as roles
 from workhorse_workflows.coder.shared.ci import poll_pr_checks, push_ci_fix
-from workhorse_workflows.coder.shared.owner import (
+from workhorse_workflows.coder.role.turn_limit import (
     SILENCE_S,
     TURN_MINUTES,
     cut_notes,

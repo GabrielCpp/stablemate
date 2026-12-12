@@ -9,7 +9,7 @@ from ostler.model import Epic, Story
 from workhorse.pyflow import Workflow, WorkflowFailed
 from workhorse_workflows.kit import commit_paths, find_book_root, find_docs_root
 from workhorse_workflows.coder.shared import commits, stubs
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.story import (
     FixturesSynced,
     SpecsStamped,

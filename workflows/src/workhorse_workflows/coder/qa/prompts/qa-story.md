@@ -161,9 +161,9 @@ The story starts from a working main, so every failure you meet is this story's.
 failure in the repo's code is a finding wherever that code sits. A remark about the
 toolchain, such as commit trailers or ostler attribution, goes in `notes`.
 
-{% include "shared/prompts/_step-cost.md" %}
+{% include "role/prompts/_step-cost.md" %}
 
-{% include "shared/prompts/_time-allowance.md" %}
+{% include "role/prompts/_time-allowance.md" %}
 
 ## Assessing the run
 

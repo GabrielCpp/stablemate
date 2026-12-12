@@ -8,12 +8,18 @@ import pytest
 import yaml
 from workhorse.pyflow import WorkflowFailed
 from workhorse.templates import render
-from workhorse_workflows.coder.shared import roles
+from workhorse_workflows.coder.role import role as roles
 from workhorse_workflows.coder.shared.schemas.dev_story import DevResult
 
 CODER = Path(roles.__file__).resolve().parent.parent
 
-PROMPT_DIRS = sorted(CODER.glob("*/prompts"))
+
+def _stems(directory: Path) -> set[str]:
+    """The envelopes in a prompt directory — the `_`-prefixed partials are not envelopes."""
+    return {p.stem for p in directory.glob("*.md") if not p.stem.startswith("_")}
+
+
+PROMPT_DIRS = [d for d in sorted(CODER.glob("*/prompts")) if _stems(d)]
 
 MECHANICS = {
     "dev-answer-file",
@@ -23,11 +29,6 @@ MECHANICS = {
     "review-read",
     "review-verify",
 }
-
-
-def _stems(directory: Path) -> set[str]:
-    """The envelopes in a prompt directory — the `_`-prefixed partials are not envelopes."""
-    return {p.stem for p in directory.glob("*.md") if not p.stem.startswith("_")}
 
 
 def _flow(name: str, repo_dir: Path, library_dirs: tuple[str, ...] = ()) -> object:

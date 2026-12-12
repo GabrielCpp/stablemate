@@ -9,7 +9,7 @@ from typing import Literal
 
 from github import GithubException
 from workhorse_workflows.kit import find_repo_root
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.ci import CiChecks, PushOutcome
 from workhorse_workflows.kit import (
     branch_exists,

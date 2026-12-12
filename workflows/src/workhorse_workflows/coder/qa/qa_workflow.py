@@ -9,7 +9,7 @@ from workhorse.pyflow import Continue, Workflow, WorkflowFailed
 
 from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.shared import paths
-from workhorse_workflows.coder.shared.owner import TURN_MINUTES, owner_options, turn_seconds
+from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, owner_options, turn_seconds
 from workhorse_workflows.coder.shared.plan import resolve_impl_context
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 from workhorse_workflows.coder.shared.stack import ensure_stack, hold_copy, release_copy, stack_target

@@ -10,7 +10,7 @@ from ostler import Ostler
 from workhorse.pyflow import WorkflowFailed
 from ostler.edit import SETTLEMENT_FILE
 from workhorse_workflows.coder.shared import commits
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.branches import book_worktree
 from workhorse_workflows.coder.shared.provenance import changed_files
 from workhorse_workflows.coder.shared.schemas.dev_story import Settlement

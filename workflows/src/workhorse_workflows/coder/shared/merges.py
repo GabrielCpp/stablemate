@@ -6,7 +6,7 @@ import logging
 from ostler import Ostler
 from ostler.select import is_done
 from workhorse.pyflow import WorkflowFailed
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.branches import repo_folders, resolve_trunk, stack_start_ref
 from workhorse_workflows.coder.shared.stacking import ancestor
 from workhorse_workflows.coder.shared.story import resolve_story

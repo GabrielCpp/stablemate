@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from workhorse_workflows.coder.shared.schemas._base import Finding
+from workhorse_workflows.coder.role.result import Finding
 from workhorse_workflows.coder.shared.schemas.dev import FailureReport, GateOutcome
 
 MAX_OUTPUT = 12_000

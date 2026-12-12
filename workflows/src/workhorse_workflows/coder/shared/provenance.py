@@ -9,7 +9,7 @@ from pathlib import Path
 from git.exc import GitError
 from ostler.book.sources import story_commits
 
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.dev import (
     ChangedFiles,
 )

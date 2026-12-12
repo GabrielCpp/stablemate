@@ -1,7 +1,7 @@
 """Agent reply models and node return models for the coder workflow."""
 from __future__ import annotations
 
-from workhorse_workflows.coder.shared.schemas._base import CoderResult
+from workhorse_workflows.coder.role.result import CoderResult
 from workhorse_workflows.coder.shared.schemas.ci import (
     CiChecks,
     ShipOutcome,

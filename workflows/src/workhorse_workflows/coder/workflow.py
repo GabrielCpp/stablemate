@@ -13,7 +13,7 @@ from workhorse_workflows.coder.settle import Settle
 from workhorse_workflows.coder.ship import Ship
 from workhorse_workflows.coder.spec import Spec
 from workhorse_workflows.coder.replan import Replan
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 
 workflow = (
     Registry("coder", package=__package__)

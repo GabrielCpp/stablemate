@@ -29,7 +29,7 @@ from workhorse_workflows.coder.review.nodes import (
 from workhorse_workflows.coder.review.report import top_line
 from workhorse_workflows.coder.review.turns import options, reason
 from workhorse_workflows.coder.shared import paths
-from workhorse_workflows.coder.shared.owner import TURN_MINUTES
+from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
 from workhorse_workflows.coder.shared.provenance import story_base
 from workhorse_workflows.coder.shared.review import ANSWERS_FILE, answer_sections
 from workhorse_workflows.coder.shared.schemas.review import (

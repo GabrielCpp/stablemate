@@ -17,7 +17,7 @@ from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
 from coder.dev.story import STORY, make_dev
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.shared import paths
-from workhorse_workflows.coder.shared.owner import CUT_CONTINUE_NOTE
+from workhorse_workflows.coder.role.turn_limit import CUT_CONTINUE_NOTE
 from workhorse_workflows.coder.work_item import Outcome
 
 DEFECT = f"{STORY}/defect-1"

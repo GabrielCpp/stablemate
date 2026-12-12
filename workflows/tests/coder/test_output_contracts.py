@@ -19,7 +19,7 @@ def _rendered_model_names() -> set[str]:
     """The class names named at a `returns=` of `roles.turn` or an argument of `schema_block`."""
     names: set[str] = set()
     for path in sorted(CODER.rglob("*.py")):
-        if path == CODER / "shared" / "roles.py":
+        if path == CODER / "role" / "role.py":
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -41,10 +41,11 @@ def _model(name: str) -> type[BaseModel]:
     """The schema class that name refers to, from the one package the lanes import it from."""
     import importlib
 
-    for module in sorted(p.stem for p in (CODER / "shared" / "schemas").glob("*.py")):
-        loaded = importlib.import_module(
-            f"workhorse_workflows.coder.shared.schemas.{module}"
-        )
+    for path in sorted(CODER.rglob("*.py")):
+        if path.stem not in {"value", "result"} and path.parent.name != "schemas":
+            continue
+        module = ".".join(["workhorse_workflows", "coder", *path.relative_to(CODER).with_suffix("").parts])
+        loaded = importlib.import_module(module)
         found = getattr(loaded, name, None)
         if isinstance(found, type) and issubclass(found, BaseModel):
             return found

@@ -27,7 +27,7 @@ Name every path a commit takes on the command itself: `git commit --only -m <mes
 `git commit -a` and never `git add -A` or `git add .`. The checkout's index can hold changes
 somebody else staged, and a commit with no paths takes them under this story's name.
 
-{% include "shared/prompts/_step-cost.md" %}
+{% include "role/prompts/_step-cost.md" %}
 
-{% include "shared/prompts/_time-allowance.md" %}
+{% include "role/prompts/_time-allowance.md" %}
 {% endif %}

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ostler import markdown
 
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.book_qa import StoryCriteria
 from workhorse_workflows.kit import find_docs_root
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from ostler import Ostler
 from ostler.qa.session import clear_ledger
 from workhorse_workflows.kit import find_docs_root
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.stack import (
     ensure_stack,
     hold_copy,

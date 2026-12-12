@@ -12,9 +12,9 @@ from git.exc import GitError
 from workhorse._vendor.stablemate_core.base_cache import cache_root
 from workhorse.pyflow import WorkflowFailed
 
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.provenance import story_change
-from workhorse_workflows.coder.shared.schemas._base import Finding
+from workhorse_workflows.coder.role.result import Finding
 from workhorse_workflows.coder.shared.schemas.dev import CopyCheck
 
 SCRIPT_GLOB = "library/skills/**/code-structure/scripts/check_clones.py"

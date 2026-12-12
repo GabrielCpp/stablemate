@@ -112,9 +112,9 @@ Run `ostler book check {{ workhorse_var('service_package') }}.<name>` for each s
 everything the book declares with no stack, so a claim the format cannot read fails there. The
 workflow reads the changed book paths from the tree.
 
-{% include "shared/prompts/_step-cost.md" %}
+{% include "role/prompts/_step-cost.md" %}
 
-{% include "shared/prompts/_time-allowance.md" %}
+{% include "role/prompts/_time-allowance.md" %}
 
 ## Seats
 

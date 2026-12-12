@@ -11,7 +11,7 @@ from workhorse.pyflow import Await, Continue, Done
 from workhorse_workflows.coder.shared import paths
 from workhorse_workflows.coder.shared.dev import read_gate
 from workhorse_workflows.coder.shared.escalation import escalation
-from workhorse_workflows.coder.shared.owner import HUMAN_MODES, TURN_MINUTES, turn_seconds
+from workhorse_workflows.coder.role.turn_limit import HUMAN_MODES, TURN_MINUTES, turn_seconds
 from workhorse_workflows.coder.shared.resolution import ResolverCut, Resolving, answered
 from workhorse_workflows.coder.shared.schemas.dev import OperatorResolution
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths

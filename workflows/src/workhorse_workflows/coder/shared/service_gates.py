@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import IO
 
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.contract import normalize_service_path
 from workhorse_workflows.coder.shared.schemas.dev import GateList, GateOutcome
 from workhorse_workflows.kit import find_repo_root, resolve_workspace

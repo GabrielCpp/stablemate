@@ -7,7 +7,7 @@ from pydantic import Field, field_validator, model_validator
 from workhorse.pyflow import dry_run
 from workhorse.worklist import WorkItem as Item
 
-from workhorse_workflows.coder.shared.schemas._base import CoderResult, Finding
+from workhorse_workflows.coder.role.result import CoderResult, Finding
 from workhorse_workflows.kit.result import Result
 
 ReviewCategory = Literal["Bug", "Standard", "Reuse"]

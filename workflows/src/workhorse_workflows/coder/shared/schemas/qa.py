@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import Field
 from workhorse.pyflow import dry_run
 
-from workhorse_workflows.coder.shared.schemas._base import CoderResult, Finding
+from workhorse_workflows.coder.role.result import CoderResult, Finding
 from workhorse_workflows.kit.qa.schemas import QaPlanRun, QaResult, QaStatus, StackStatus
 
 

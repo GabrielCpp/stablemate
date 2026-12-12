@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from workhorse.pyflow import dry_run
 
-from workhorse_workflows.coder.shared.schemas._base import CoderResult, Finding
+from workhorse_workflows.coder.role.result import CoderResult, Finding
 
 
 class PlanService(CoderResult):

@@ -27,7 +27,7 @@ from workhorse_workflows.coder.book_qa import book_qa as book_flow
 from workhorse_workflows.coder.book_qa import nodes as book_nodes
 from workhorse_workflows.coder.book_qa.book_qa import BookQa
 from workhorse_workflows.coder.qa import qa_workflow
-from workhorse_workflows.coder.shared import roles
+from workhorse_workflows.coder.role import role as roles
 from workhorse_workflows.coder.shared.schemas.qa import StackStatus, StackTarget, StackTornDown
 from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay
 from workhorse_workflows.coder.shared.worktree import digest

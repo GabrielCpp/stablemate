@@ -9,7 +9,7 @@ from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.kit.worktrees import main_folder
 from workhorse_workflows.coder.shared import commits, paths, story_status
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.plan import get_affected_repos, load_plan_context
 from workhorse_workflows.coder.shared.schemas.queue import (
     StoryCommitted,

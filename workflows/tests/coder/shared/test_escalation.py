@@ -10,7 +10,7 @@ from workhorse_workflows.coder.shared.escalation import (
     HISTORY_TAIL,
     compose_escalation,
 )
-from workhorse_workflows.coder.shared.schemas._base import Finding
+from workhorse_workflows.coder.role.result import Finding
 from workhorse_workflows.coder.shared.schemas.dev import OperatorResolution
 from _epics import epics_root
 

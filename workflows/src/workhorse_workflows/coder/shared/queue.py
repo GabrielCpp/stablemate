@@ -9,7 +9,7 @@ from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.kit import find_docs_root
 from workhorse_workflows.coder.shared import stubs, work
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.queue import (
     LaunchEntry,
     LaunchSet,

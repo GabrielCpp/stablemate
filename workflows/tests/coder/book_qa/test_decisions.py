@@ -16,7 +16,7 @@ from coder.book_qa.test_flow import REVIEWED, _Agent, _Book, _flow, _spec_dir, _
 from workhorse_workflows.coder.book_qa import nodes as book_nodes
 from workhorse_workflows.coder.book_qa.decisions import book_decisions, parse_cells, parse_flag_differences, parse_gaps, read_flag_differences
 from workhorse_workflows.coder.book_qa.review import flag_findings, missing_flags, review_gaps
-from workhorse_workflows.coder.shared import roles
+from workhorse_workflows.coder.role import role as roles
 from workhorse_workflows.coder.shared.schemas.book_qa import FlagDifference, FlagVerdict, QaReviewResult
 
 __all__ = ["book", "lane", "stack"]

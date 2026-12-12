@@ -10,7 +10,12 @@ from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.settle.nodes import release_lock, sweep_deliveries, take_lock, write_report
 from workhorse_workflows.coder.settle.sweep import key_of
 from workhorse_workflows.coder.shared import paths
-from workhorse_workflows.coder.shared.owner import SILENCE_S, TURN_MINUTES, owner_profile, turn_seconds
+from workhorse_workflows.coder.role.turn_limit import (
+    SILENCE_S,
+    TURN_MINUTES,
+    owner_profile,
+    turn_seconds,
+)
 from workhorse_workflows.coder.shared.schemas.pr import MergeFixResult
 from workhorse_workflows.coder.shared.schemas.queue import LaunchChecked
 from workhorse_workflows.coder.shared.schemas.settle import SettleLoop

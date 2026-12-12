@@ -62,7 +62,7 @@ structural debt in files this story already reshapes when doing so keeps the mod
 instead of adding a symptom branch or deferring a tiny cleanup. Decline any finding that
 punishes a cohesive refactor, asks to split coherent cleanup into a separate story, or
 proposes a workaround that harms long-run structure.
-{% include "shared/prompts/_fix-at-the-cause.md" %}
+{% include "role/prompts/_fix-at-the-cause.md" %}
 An out-of-scope improvement outside what this slice reshapes is a decline with that reason,
 and a follow-up.
 ## The answer file

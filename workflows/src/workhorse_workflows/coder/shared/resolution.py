@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 from workhorse.pyflow import AgentTimeout, Workflow
 from workhorse._vendor.stablemate_core import books
 
-from workhorse_workflows.coder.shared.owner import cut_notes
+from workhorse_workflows.coder.role.turn_limit import cut_notes
 from workhorse_workflows.coder.shared.schemas.dev import OperatorResolution
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths

@@ -8,7 +8,7 @@ from pathlib import Path
 from workhorse._vendor.stablemate_core import worktree
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.shared import commits
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.branches import is_artifacts_repo, repo_folders
 from workhorse_workflows.coder.shared.delivery import read_record
 from workhorse_workflows.coder.shared.schemas.queue import StorySquashed, StoryTips

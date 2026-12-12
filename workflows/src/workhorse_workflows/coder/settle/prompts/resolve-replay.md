@@ -26,7 +26,7 @@ The same conflict was put to the operator, and it has been answered. Treat the a
 
 If resolving a file needs a product choice that neither side makes, leave that file as it is, stage nothing for it and report `blocked`. State the choice as a question in `notes`, naming the file.
 
-{% include "shared/prompts/_time-allowance.md" %}
+{% include "role/prompts/_time-allowance.md" %}
 
 ## Output
 

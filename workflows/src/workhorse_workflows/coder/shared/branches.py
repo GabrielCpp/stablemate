@@ -8,7 +8,7 @@ from ostler import Ostler
 from workhorse._vendor.stablemate_core import book_branch, config as core_config, worktree
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.shared import relaunching, stacking
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.dev import BranchOutcome
 from workhorse_workflows.coder.shared.delivery import record_cut
 from workhorse_workflows.coder.shared.schemas.queue import StoryCheckout

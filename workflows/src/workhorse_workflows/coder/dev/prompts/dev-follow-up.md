@@ -32,7 +32,7 @@ These defects are open, and each one needs a section in the answer file:
 {{ workhorse_var('note') }}
 {% endif %}
 
-{% include "shared/prompts/_time-allowance.md" %}
+{% include "role/prompts/_time-allowance.md" %}
 
 ## Result
 

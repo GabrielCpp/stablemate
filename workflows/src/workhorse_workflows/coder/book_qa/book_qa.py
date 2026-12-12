@@ -35,8 +35,8 @@ from workhorse_workflows.coder.book_qa.review import (
 )
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.qa.qa_workflow import QaWorkflow
-from workhorse_workflows.coder.shared import roles
-from workhorse_workflows.coder.shared.owner import cut_notes
+from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.role.turn_limit import cut_notes
 from workhorse_workflows.coder.shared.plan import resolve_impl_context
 from workhorse_workflows.coder.shared.schemas.book_qa import (
     BaseRed,

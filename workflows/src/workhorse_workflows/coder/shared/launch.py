@@ -8,7 +8,7 @@ from pathlib import Path
 from workhorse.pyflow import WorkflowFailed
 from workhorse.records import parse_checkpoint
 from workhorse_workflows.coder.shared import stacking, stubs
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.branches import (
     is_artifacts_repo,
     repo_folders,

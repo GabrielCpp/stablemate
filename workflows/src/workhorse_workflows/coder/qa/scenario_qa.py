@@ -42,8 +42,8 @@ from workhorse_workflows.coder.qa.report import (
     unproved_findings,
 )
 from workhorse_workflows.coder.qa.sides import run_sides
-from workhorse_workflows.coder.shared import roles
-from workhorse_workflows.coder.shared.owner import cut_notes
+from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.role.turn_limit import cut_notes
 from workhorse_workflows.coder.shared.plan import plan_summary, resolve_impl_context
 from workhorse_workflows.coder.qa.qa_workflow import QaWorkflow
 from workhorse_workflows.kit.qa.support import QA_PLAN_FILE

@@ -17,7 +17,7 @@ from workhorse_workflows.coder.qa import qa_workflow as qa_workflow_module
 from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.coder.qa.nodes import stack_target
-from workhorse_workflows.coder.shared.owner import owner_profile
+from workhorse_workflows.coder.role.turn_limit import owner_profile
 from workhorse_workflows.coder.book_qa.nodes import covered_services
 from workhorse_workflows.coder.shared.schemas.book_qa import CoveredServices
 from workhorse_workflows.coder.shared.schemas.qa import StackTarget, StackTornDown

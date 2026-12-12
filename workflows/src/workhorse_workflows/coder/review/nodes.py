@@ -11,7 +11,7 @@ from ostler.book.sources import story_commits
 from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder.review.report import render
-from workhorse_workflows.coder.shared.blueprint import blueprint
+from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.branches import stack_start_ref
 from workhorse_workflows.coder.shared.provenance import story_base
 from workhorse_workflows.coder.shared.schemas.review import (

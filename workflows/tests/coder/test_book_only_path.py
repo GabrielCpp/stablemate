@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from workhorse.templates import render
 
-from workhorse_workflows.coder.shared import roles
+from workhorse_workflows.coder.role import role as roles
 
 CODER = Path(roles.__file__).resolve().parent.parent
 PROMPTS = (

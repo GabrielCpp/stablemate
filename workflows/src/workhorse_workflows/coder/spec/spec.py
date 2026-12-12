@@ -10,8 +10,9 @@ from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFai
 from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services, verify_book_spec
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.shared import paths, roles
-from workhorse_workflows.coder.shared.owner import (
+from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.role.turn_limit import (
     SILENCE_S,
     TURN_MINUTES,
     cut_notes,

@@ -13,7 +13,8 @@ from workhorse_workflows.coder.dev.gates import first_failure
 from workhorse_workflows.coder.dev.report import findings_text, plan_arg, report_text
 from workhorse_workflows.coder.dev.settling import settle_failures
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.shared import paths, roles
+from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.role import role as roles
 from workhorse_workflows.coder.shared.branches import resolve_trunk
 from workhorse_workflows.coder.shared.conversation import (
     brief_dir,
@@ -24,7 +25,7 @@ from workhorse_workflows.coder.shared.conversation import (
     reset_briefs,
     story_chain,
 )
-from workhorse_workflows.coder.shared.owner import (
+from workhorse_workflows.coder.role.turn_limit import (
     CUT_CONTINUE_NOTE,
     SILENCE_S,
     TURN_MINUTES,

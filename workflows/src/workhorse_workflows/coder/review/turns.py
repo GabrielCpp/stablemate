@@ -5,7 +5,7 @@ from typing import Any
 
 from workhorse.pyflow import Workflow
 
-from workhorse_workflows.coder.shared.owner import SILENCE_S, owner_profile, turn_seconds
+from workhorse_workflows.coder.role.turn_limit import SILENCE_S, owner_profile, turn_seconds
 
 REASON_CHARS = 200
 

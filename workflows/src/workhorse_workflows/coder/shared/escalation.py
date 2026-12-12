@@ -8,8 +8,8 @@ from typing import Any
 from workhorse.pyflow import Workflow
 
 from workhorse_workflows.coder.shared import paths
-from workhorse_workflows.coder.shared.blueprint import blueprint
-from workhorse_workflows.coder.shared.schemas._base import Finding
+from workhorse_workflows.coder import blueprint
+from workhorse_workflows.coder.role.result import Finding
 from workhorse_workflows.coder.shared.schemas.dev import OperatorGate, OperatorResolution
 from workhorse_workflows.coder.shared.schemas.story import StoryPaths
 
