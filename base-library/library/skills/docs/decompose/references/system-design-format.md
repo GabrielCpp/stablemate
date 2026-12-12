@@ -288,8 +288,8 @@ the home folder.
 
 `ostler system-design check <system page>` holds the code tree to those paths. A page with a
 `Contract` section has a module, and a page with none has no code. The command prints each
-module a page places and the tree lacks, each module no page places, and each import that
-reaches inside another page's package. A system is tied when it prints no finding.
+module a page places and the tree lacks, and each module no page places. A system is tied
+when it prints no finding.
 
 ## Precise enough to build from
 

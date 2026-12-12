@@ -16,8 +16,8 @@ the paths. The script is the rule. The sections below and the references say wha
 why.
 
 `ostler system-design check <system page>` holds the whole code tree of a system to those
-paths. It prints one finding per module a page places and the tree lacks, per module no page
-places, and per import that reaches inside another page's package.
+paths. It prints one finding per module a page places and the tree lacks, and per module no
+page places.
 
 ## The design states the organization
 
@@ -82,13 +82,11 @@ a wall the code cannot share a folder across, so a concept a person sees and the
 it are two modules of one page and never two pages.
 
 A module is one file, or one package of the same name once the code outgrows a file. What
-the package holds is the page's own code. The design names no file of it, and every name in it uses the words of the system. The root of the
-package offers what the page's contract states. An outsider imports the root and nothing
-inside it.
+the package holds is the page's own code. The design names no file of it, and every name in
+it uses the words of the system.
 
 **Check.** Mechanical, over the tree, by `ostler system-design check <system page>`: every
-path the contract gives exists as a file or a package, no other module sits beside them, and
-no module outside a package imports past its root.
+path the contract gives exists as a file or a package, and no other module sits beside them.
 
 ## A role with variants is a package
 
