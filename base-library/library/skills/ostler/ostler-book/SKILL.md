@@ -1,6 +1,7 @@
 ---
 name: ostler-book
 description: "Writing a service's book, the Python model ostler replays against the app: endpoints, screens, states, journeys, fixtures. Load when editing anything under a book's services/<name>/, fixing a check or run finding, backfilling routes, or filing a decision or a product page."
+commit_lint: rules/lint.yml
 applyTo: "**/services/*/model/**/*.py, **/services/*/endpoints/**/*.py, **/services/*/fixtures/**/*.py, **/services/*/journeys/**/*.py, **/services/*/service.py, **/services/*/*/service.py, **/services/*/screens/**/*.py, **/services/*/interactions.py, **/services/*/surface.py, **/services/*/*/model/**/*.py, **/services/*/*/endpoints/**/*.py, **/services/*/*/fixtures/**/*.py, **/services/*/*/journeys/**/*.py, **/services/*/*/*/service.py, **/services/*/*/screens/**/*.py, **/services/*/*/interactions.py, **/services/*/*/surface.py"
 tags: [standards, docs]
 ---

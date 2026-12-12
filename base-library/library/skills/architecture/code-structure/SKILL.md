@@ -1,6 +1,7 @@
 ---
 name: code-structure
 description: "Where code lives inside one layer. Load when choosing a function or a class, adding a second way to do something, growing a parameter list or module, adding a setting or file path, sharing code between services, or reviewing structure."
+commit_lint: rules/lint.yml
 applyTo: "**/*.go,**/*.dart,**/*.kt,**/*.ts,**/*.tsx,**/*.py"
 tags: [standards]
 commit_checks:

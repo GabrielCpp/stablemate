@@ -1,0 +1,225 @@
+id: http-design-verb-in-path-python
+language: python
+message: this route puts a verb in the path. Name the resource and let the method carry the verb, or model the action as a sub-resource
+note: per `http-design` "Operate on resources, not verbs"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: decorator
+  regex: '^@[\w.]+\.(get|post|put|patch|delete|route)\(\s*[rf]?["'']([^"'']*/)?(create|get|list|update|delete|remove|add|set|fetch|find)([A-Z_-][^"''/]*)?(/[^"'']*)?["'']'
+metadata:
+  bad:
+    - |
+      @router.post("/createProject")
+      def create_project(): ...
+    - |
+      @app.get("/projects/get_users")
+      def users(): ...
+  good:
+    - |
+      @router.post("/projects")
+      def create_project(): ...
+    - |
+      @router.post("/caches/{cache_id}/refreshes")
+      def refresh_cache(cache_id: str): ...
+    - |
+      @router.get("/settings")
+      def settings(): ...
+---
+id: http-design-verb-in-path-typescript
+language: typescript
+message: this route puts a verb in the path. Name the resource and let the method carry the verb, or model the action as a sub-resource
+note: per `http-design` "Operate on resources, not verbs"
+ignores: ['**/tests/**', '**/*.test.*', '**/*.spec.*', '**/__tests__/**']
+rule:
+  kind: call_expression
+  regex: '^(app|router|server|api|fastify|\w*Router)\.(get|post|put|patch|delete)\(\s*[''"`]([^''"`]*/)?(create|get|list|update|delete|remove|add|set|fetch|find)([A-Z_-][^''"`/]*)?(/[^''"`]*)?[''"`]'
+metadata:
+  bad:
+    - |
+      router.post("/createProject", handler);
+    - |
+      app.get("/projects/get-users", handler);
+  good:
+    - |
+      router.post("/projects", handler);
+    - |
+      router.post("/caches/:id/refreshes", handler);
+    - |
+      const token = cache.get("getting-started");
+---
+id: http-design-verb-in-path-go
+language: go
+message: this route puts a verb in the path. Name the resource and let the method carry the verb, or model the action as a sub-resource
+note: per `http-design` "Operate on resources, not verbs"
+ignores: ['**/*_test.go']
+rule:
+  kind: call_expression
+  regex: '^\w+(\.\w+)*\.(GET|POST|PUT|PATCH|DELETE|Handle|HandleFunc)\(\s*"([A-Z]+ )?([^"]*/)?(create|get|list|update|delete|remove|add|set|fetch|find)([A-Z_-][^"/]*)?(/[^"]*)?"'
+metadata:
+  bad:
+    - |
+      package orders
+      func routes(r *gin.Engine) {
+          r.POST("/createProject", createProject)
+      }
+    - |
+      package orders
+      func routes(mux *http.ServeMux) {
+          mux.HandleFunc("GET /projects/getUsers", users)
+      }
+  good:
+    - |
+      package orders
+      func routes(r *gin.Engine) {
+          r.POST("/projects", createProject)
+      }
+    - |
+      package orders
+      func routes(mux *http.ServeMux) {
+          mux.HandleFunc("GET /settings", settings)
+      }
+---
+id: http-design-body-on-get-python
+language: python
+message: this GET or DELETE handler reads a request body, which intermediaries may drop. Put the input in the path or the query string, or use a POST sub-resource for a search
+note: per `http-design` "The method carries the semantics"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: decorated_definition
+  all:
+    - has:
+        kind: decorator
+        regex: '^@[\w.]+\.(get|delete)\('
+    - has:
+        field: definition
+        kind: function_definition
+        has:
+          stopBy: end
+          kind: attribute
+          regex: '^request\.(json|data|get_json|body)$'
+metadata:
+  bad:
+    - |
+      @app.get("/projects")
+      def projects():
+          return search(request.json)
+  good:
+    - |
+      @app.get("/projects")
+      def projects():
+          return search(request.args)
+    - |
+      @app.post("/projects/searches")
+      def searches():
+          return search(request.json)
+---
+id: http-design-body-on-get-typescript
+language: typescript
+message: this GET or DELETE handler reads a request body, which intermediaries may drop. Put the input in the path or the query string, or use a POST sub-resource for a search
+note: per `http-design` "The method carries the semantics"
+ignores: ['**/tests/**', '**/*.test.*', '**/*.spec.*', '**/__tests__/**']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        regex: '^(app|router|server|api|\w*Router)\.(get|delete)$'
+    - has:
+        stopBy: end
+        kind: member_expression
+        regex: '^(req|request)\.body$'
+metadata:
+  bad:
+    - |
+      router.get("/projects", (req, res) => {
+        res.json(search(req.body));
+      });
+  good:
+    - |
+      router.get("/projects", (req, res) => {
+        res.json(search(req.query));
+      });
+    - |
+      router.post("/projects/searches", (req, res) => {
+        res.json(search(req.body));
+      });
+---
+id: http-design-error-in-ok-response-python
+language: python
+message: this handler answers an error with the default success status. Raise an HTTP error, or return the error with its status code
+note: per `http-design` "Status codes say what happened; the error body says why"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: return_statement
+  has:
+    any:
+      - kind: dictionary
+        regex: '^\{\s*["'']errors?["'']\s*:'
+      - kind: call
+        regex: '^(jsonify|JSONResponse)\(\s*(\{\s*)?(["'']errors?["'']|errors?\s*=)'
+        not:
+          regex: 'status'
+  inside:
+    kind: decorated_definition
+    has:
+      kind: decorator
+      regex: '^@[\w.]+\.(get|post|put|patch|delete|route)\('
+    stopBy: end
+metadata:
+  bad:
+    - |
+      @app.post("/orders")
+      def create_order():
+          return {"error": "out of stock"}
+    - |
+      @app.post("/orders")
+      def create_order():
+          return jsonify({"error": "out of stock"})
+  good:
+    - |
+      @app.post("/orders")
+      def create_order():
+          return {"error": "out of stock"}, 409
+    - |
+      @app.post("/orders")
+      def create_order():
+          raise HTTPException(status_code=409, detail="out of stock")
+---
+id: http-design-error-in-ok-response-typescript
+language: typescript
+message: this handler answers an error with the default success status. Set the status code before sending the error body
+note: per `http-design` "Status codes say what happened; the error body says why"
+ignores: ['**/tests/**', '**/*.test.*', '**/*.spec.*', '**/__tests__/**']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        regex: '^(res|response|reply)\.(status\(200\)\.)?(json|send)$'
+    - has:
+        field: arguments
+        kind: arguments
+        has:
+          kind: object
+          has:
+            kind: pair
+            has:
+              field: key
+              regex: '^(error|errors)$'
+metadata:
+  bad:
+    - |
+      app.post("/orders", (req, res) => {
+        res.json({ error: "out of stock" });
+      });
+  good:
+    - |
+      app.post("/orders", (req, res) => {
+        res.status(409).json({ error: "out of stock" });
+      });
+    - |
+      app.post("/orders", (req, res) => {
+        res.json({ id: 1 });
+      });

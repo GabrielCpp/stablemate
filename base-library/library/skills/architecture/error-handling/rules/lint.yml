@@ -1,0 +1,534 @@
+id: error-handling-swallowed-catch-python
+language: python
+message: this catch of every error does nothing, so a defect becomes a silent wrong answer. Name the failure it handles, or remove the catch
+note: per `error-handling` "A catch decides, or it goes"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: except_clause
+  has:
+    kind: block
+    regex: '^pass$'
+  any:
+    - not:
+        has:
+          field: value
+          regex: '.'
+    - has:
+        field: value
+        regex: '^(builtins\.)?(Exception|BaseException)( as \w+)?$'
+  not:
+    inside:
+      any:
+        - kind: except_clause
+        - kind: finally_clause
+      stopBy: end
+metadata:
+  bad:
+    - |
+      try:
+          run()
+      except Exception:
+          pass
+    - |
+      try:
+          run()
+      except:
+          pass
+  good:
+    - |
+      try:
+          run()
+      except Exception as exc:
+          raise JobFailed("run") from exc
+    - |
+      try:
+          run()
+      except ValueError as exc:
+          try:
+              cleanup()
+          except Exception:
+              pass
+          raise JobFailed("run") from exc
+---
+id: error-handling-raise-without-cause-python
+language: python
+message: this catch raises a new error without chaining the original. Add from and the caught error
+note: per `error-handling` "Wrap adds, never erases"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: raise_statement
+  has:
+    kind: call
+    not:
+      has:
+        field: function
+        regex: '(SystemExit|Exit|UsageError|BadParameter|ClickException|HTTPException|Abort)$'
+  not:
+    has:
+      field: cause
+      regex: '.'
+  inside:
+    kind: except_clause
+    stopBy:
+      kind: function_definition
+metadata:
+  bad:
+    - |
+      try:
+          run()
+      except KeyError:
+          raise JobFailed("run")
+  good:
+    - |
+      try:
+          run()
+      except KeyError as exc:
+          raise JobFailed("run") from exc
+    - |
+      try:
+          run()
+      except KeyError:
+          raise SystemExit(1)
+---
+id: error-handling-log-and-reraise-python
+language: python
+message: this catch logs the error and raises it again, so one failure reads as two. Log it where it is handled, or re-raise without logging
+note: per `error-handling` "One failure, one log"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: except_clause
+  has:
+    kind: block
+    all:
+      - has:
+          kind: expression_statement
+          has:
+            kind: call
+            has:
+              field: function
+              kind: attribute
+              regex: '(^|\.)(log|logger|_log|_logger|LOG|LOGGER|logging)\.(error|exception|warning|critical)$'
+      - has:
+          kind: raise_statement
+          regex: '^raise$'
+metadata:
+  bad:
+    - |
+      try:
+          run()
+      except ValueError:
+          logger.exception("run failed")
+          raise
+  good:
+    - |
+      try:
+          run()
+      except ValueError as exc:
+          raise JobFailed("run") from exc
+    - |
+      try:
+          run()
+      except ValueError:
+          logger.exception("run failed")
+          return fallback()
+---
+id: error-handling-request-without-timeout-python
+language: python
+message: this HTTP call has no timeout, so a silent server holds the worker forever. Pass timeout from settings
+note: per `error-handling` "Every wait on the outside has a deadline"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: call
+  has:
+    field: function
+    kind: attribute
+    regex: '^requests\.(get|post|put|patch|delete|head|request)$'
+  not:
+    has:
+      field: arguments
+      kind: argument_list
+      any:
+        - has:
+            kind: keyword_argument
+            has:
+              field: name
+              regex: '^timeout$'
+        - has:
+            kind: dictionary_splat
+metadata:
+  bad:
+    - |
+      import requests
+      requests.get(url)
+  good:
+    - |
+      import requests
+      requests.get(url, timeout=settings.http_timeout)
+    - |
+      import requests
+      requests.get(url, **options)
+---
+id: error-handling-raise-without-cause
+language: [typescript, tsx]
+message: this catch throws a new error without the original as its cause. Pass the original in the cause option
+note: per `error-handling` "Wrap adds, never erases"
+ignores: ['**/tests/**', '**/*.test.*', '**/*.spec.*', '**/__tests__/**']
+rule:
+  kind: throw_statement
+  has:
+    kind: new_expression
+    has:
+      field: arguments
+      kind: arguments
+      not:
+        regex: '\bcause\b'
+  inside:
+    kind: catch_clause
+    stopBy:
+      any:
+        - kind: function_declaration
+        - kind: arrow_function
+        - kind: function_expression
+        - kind: method_definition
+metadata:
+  bad:
+    - |
+      try {
+        run();
+      } catch (e) {
+        throw new JobFailed("run");
+      }
+  good:
+    - |
+      try {
+        run();
+      } catch (e) {
+        throw new JobFailed("run", { cause: e });
+      }
+    - |
+      try {
+        run();
+      } catch (e) {
+        const fail = () => {
+          throw new Error("later");
+        };
+        fail();
+      }
+---
+id: error-handling-log-and-rethrow
+language: [typescript, tsx]
+message: this catch logs the error and throws it again, so one failure reads as two. Log it where it is handled, or throw it without logging
+note: per `error-handling` "One failure, one log"
+ignores: ['**/tests/**', '**/*.test.*', '**/*.spec.*', '**/__tests__/**']
+rule:
+  kind: catch_clause
+  has:
+    field: body
+    kind: statement_block
+    all:
+      - has:
+          kind: expression_statement
+          has:
+            kind: call_expression
+            has:
+              field: function
+              kind: member_expression
+              regex: '^(this\.)?(log|logger|_logger|console)\.(error|warn)$'
+      - has:
+          kind: throw_statement
+          has:
+            kind: identifier
+            regex: '^(e|err|error|ex|exc|exception)$'
+metadata:
+  bad:
+    - |
+      try {
+        run();
+      } catch (err) {
+        logger.error("run failed", err);
+        throw err;
+      }
+  good:
+    - |
+      try {
+        run();
+      } catch (err) {
+        throw new JobFailed("run", { cause: err });
+      }
+    - |
+      try {
+        run();
+      } catch (err) {
+        logger.error("run failed", err);
+        return fallback();
+      }
+---
+id: error-handling-fetch-without-deadline
+language: [typescript, tsx]
+message: this fetch has no deadline, so a silent server holds the caller forever. Pass signal with AbortSignal.timeout
+note: per `error-handling` "Every wait on the outside has a deadline"
+ignores: ['**/tests/**', '**/*.test.*', '**/*.spec.*', '**/__tests__/**']
+rule:
+  any:
+    - pattern: fetch($URL)
+    - pattern: fetch($URL, $OPTS)
+constraints:
+  OPTS:
+    kind: object
+    not:
+      any:
+        - regex: '\bsignal\b'
+        - has:
+            kind: spread_element
+metadata:
+  bad:
+    - |
+      const res = await fetch(url);
+    - |
+      const res = await fetch(url, { method: "POST", body });
+  good:
+    - |
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    - |
+      const res = await fetch(url, init);
+---
+id: error-handling-error-flattened-to-text-go
+language: go
+message: this error is formatted into text, so the cause is lost. Wrap it with %w
+note: per `error-handling` "Wrap adds, never erases"
+ignores: ['**/*_test.go']
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: selector_expression
+    regex: '^(fmt\.Errorf|errors\.New)$'
+  any:
+    - has:
+        field: arguments
+        kind: argument_list
+        all:
+          - has:
+              kind: interpreted_string_literal
+              regex: '%[vsq]'
+              not:
+                regex: '%w'
+          - has:
+              kind: identifier
+              regex: '^(err|\w*Err)$'
+    - has:
+        field: arguments
+        kind: argument_list
+        has:
+          kind: call_expression
+          regex: '^(err|\w*Err)\.Error\(\)$'
+metadata:
+  bad:
+    - |
+      package orders
+      func load(id string) error {
+          err := run(id)
+          return fmt.Errorf("load %s: %v", id, err)
+      }
+    - |
+      package orders
+      func load(id string) error {
+          err := run(id)
+          return errors.New(err.Error())
+      }
+  good:
+    - |
+      package orders
+      func load(id string) error {
+          err := run(id)
+          return fmt.Errorf("load %s: %w", id, err)
+      }
+    - |
+      package orders
+      func label(id string) error {
+          return fmt.Errorf("bad id %s", id)
+      }
+---
+id: error-handling-log-and-return-go
+language: go
+message: this branch logs the error and returns it, so one failure reads as two. Log it where it is handled, or return it without logging
+note: per `error-handling` "One failure, one log"
+ignores: ['**/*_test.go']
+rule:
+  kind: if_statement
+  has:
+    field: consequence
+    kind: block
+    all:
+      - has:
+          kind: statement_list
+          has:
+            kind: expression_statement
+            has:
+              kind: call_expression
+              has:
+                field: function
+                kind: selector_expression
+                regex: '^(log|slog|logger|\w+\.log|\w+\.logger|\w+\.Logger)\.(Print|Printf|Println|Error|Errorf|Warn|Warnf|ErrorContext|WarnContext)$'
+      - has:
+          kind: statement_list
+          has:
+            kind: return_statement
+            regex: '^return (err|e|.*Err)$'
+metadata:
+  bad:
+    - |
+      package orders
+      func load() error {
+          if err := run(); err != nil {
+              log.Printf("run: %v", err)
+              return err
+          }
+          return nil
+      }
+  good:
+    - |
+      package orders
+      func load() error {
+          if err := run(); err != nil {
+              return fmt.Errorf("run: %w", err)
+          }
+          return nil
+      }
+    - |
+      package orders
+      func load() error {
+          if err := run(); err != nil {
+              log.Printf("run: %v", err)
+              return nil
+          }
+          return nil
+      }
+---
+id: error-handling-http-without-deadline-go
+language: go
+message: this package-level HTTP call has no deadline, so a silent server holds the goroutine forever. Use a client with a Timeout, or a request with a context deadline
+note: per `error-handling` "Every wait on the outside has a deadline"
+ignores: ['**/*_test.go']
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: selector_expression
+        regex: '^http\.(Get|Post|PostForm|Head)$'
+metadata:
+  bad:
+    - |
+      package orders
+      func load(u string) {
+          resp, _ := http.Get(u)
+          _ = resp
+      }
+    - |
+      package orders
+      func send(u string, body io.Reader) {
+          _, _ = http.Post(u, "application/json", body)
+      }
+  good:
+    - |
+      package orders
+      var client = &http.Client{Timeout: 5 * time.Second}
+    - |
+      package orders
+      func load(ctx context.Context, c *http.Client, u string) {
+          req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+          _, _ = c.Do(req)
+      }
+---
+id: error-handling-swallowed-catch-kotlin
+language: kotlin
+message: this catch of every error does nothing, so a defect becomes a silent wrong answer. Name the failure it handles, or remove the catch
+note: per `error-handling` "A catch decides, or it goes"
+ignores: ['**/test/**', '**/*Test.kt']
+rule:
+  kind: catch_block
+  has:
+    kind: user_type
+    regex: '^(Exception|Throwable|java\.lang\.Exception|java\.lang\.Throwable)$'
+  not:
+    any:
+      - has:
+          kind: statements
+      - inside:
+          any:
+            - kind: catch_block
+            - kind: finally_block
+          stopBy: end
+metadata:
+  bad:
+    - |
+      fun load() {
+          try {
+              run()
+          } catch (e: Exception) {
+          }
+      }
+  good:
+    - |
+      fun load() {
+          try {
+              run()
+          } catch (e: Exception) {
+              throw JobFailed("run", e)
+          }
+      }
+    - |
+      fun load() {
+          try {
+              run()
+          } catch (e: java.io.IOException) {
+          }
+      }
+---
+id: error-handling-log-and-rethrow-kotlin
+language: kotlin
+message: this catch logs the error and throws it again, so one failure reads as two. Log it where it is handled, or throw it without logging
+note: per `error-handling` "One failure, one log"
+ignores: ['**/test/**', '**/*Test.kt']
+rule:
+  kind: catch_block
+  has:
+    kind: statements
+    all:
+      - has:
+          kind: call_expression
+          regex: '^(log|logger|LOG|Log|Timber)\.(e|w|error|warn)\('
+      - has:
+          kind: jump_expression
+          regex: '^throw (e|ex|exc|err|t|exception)$'
+metadata:
+  bad:
+    - |
+      fun load() {
+          try {
+              run()
+          } catch (e: Exception) {
+              logger.error("run failed", e)
+              throw e
+          }
+      }
+  good:
+    - |
+      fun load() {
+          try {
+              run()
+          } catch (e: Exception) {
+              throw JobFailed("run", e)
+          }
+      }
+    - |
+      fun load(): Int {
+          try {
+              run()
+          } catch (e: Exception) {
+              logger.error("run failed", e)
+              return 0
+          }
+          return 1
+      }

@@ -1,0 +1,98 @@
+id: ui-design-system-inline-colour-tsx
+language: tsx
+message: this component styles itself with a hex colour. Read the colour from the theme token instead
+note: 'per `ui-design-system` "The principle: every value is a named, traceable token"'
+files: ['**/*.tsx']
+ignores: ['**/*.test.tsx', '**/*.spec.tsx', '**/*.stories.tsx', '**/__tests__/**', '**/*theme*', '**/theme/**', '**/designsystem/**', '**/design-system/**', '**/tokens/**']
+rule:
+  any:
+    - kind: string_fragment
+    - kind: string
+  regex: '#[0-9a-fA-F]{3,8}\b'
+  inside:
+    kind: jsx_attribute
+    stopBy: end
+    has:
+      kind: property_identifier
+      regex: '^(style|sx)$'
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <div style={{ color: "#f8f8f8" }}>Open</div>;
+    - |
+      export const Row = () => <Box sx={{ border: "1px solid #e7e7e7" }} />;
+  good:
+    - |
+      export const Row = () => <Box sx={{ color: "text.secondary", border: 1, borderColor: "divider" }} />;
+    - |
+      export const Row = () => <a href="/orders#details" style={{ color: "inherit" }}>Open</a>;
+---
+id: ui-design-system-inline-colour-dart
+language: dart
+message: this widget builds a colour from a literal. Read it from the theme's colour tokens
+note: 'per `ui-design-system` "The principle: every value is a named, traceable token"'
+files: ['**/*.dart']
+ignores: ['**/test/**', '**/*_test.dart', '**/theme/**', '**/*theme*', '**/*colors*', '**/design_system*', '**/designsystem/**', '**/tokens/**']
+rule:
+  kind: hex_integer_literal
+  regex: '^0[xX][0-9A-Fa-f]{8}$'
+  inside:
+    kind: arguments
+    inside:
+      regex: '^(const )?Color\(0[xX]'
+      stopBy: end
+metadata:
+  path: lib/widgets/badge.dart
+  bad:
+    - |
+      class Badge {
+        final background = const Color(0xFFE94057);
+      }
+    - |
+      Widget build() => Container(color: Color(0xFFE94057));
+  good:
+    - |
+      Widget build(BuildContext context) => Container(color: Theme.of(context).colorScheme.primary);
+    - |
+      Widget build() => Container(color: AppColors.primary);
+---
+id: ui-design-system-inline-colour-kotlin
+language: kotlin
+message: this composable builds a colour from a literal. Read it from the theme's colour tokens
+note: 'per `ui-design-system` "The principle: every value is a named, traceable token"'
+files: ['**/*.kt']
+ignores: ['**/*Test.kt', '**/commonTest/**', '**/androidTest/**', '**/test/**', '**/theme/**', '**/designsystem/**', '**/*Theme*.kt', '**/*Palette*.kt', '**/*Color*.kt', '**/tokens/**']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^Color$'
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            has:
+              kind: hex_literal
+metadata:
+  path: app/ui/Badge.kt
+  bad:
+    - |
+      @Composable
+      fun Badge() {
+          Box(Modifier.background(Color(0xFFE94057)))
+      }
+  good:
+    - |
+      @Composable
+      fun Badge() {
+          Box(Modifier.background(MaterialTheme.colorScheme.primary))
+      }
+    - |
+      @Composable
+      fun Badge() {
+          Box(Modifier.background(Color.Transparent))
+      }

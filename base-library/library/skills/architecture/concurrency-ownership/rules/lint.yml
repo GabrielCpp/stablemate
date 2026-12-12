@@ -1,0 +1,426 @@
+id: concurrency-ownership-dropped-task-python
+language: python
+message: this task is started and its handle dropped, so nobody reads its failure or waits for it. Keep the handle and await it, or start it in a TaskGroup
+note: per `concurrency-ownership` "Every task has a scope"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: expression_statement
+  regex: '^(asyncio\.(create_task|ensure_future)|(self\.)?_?loop\.create_task)\('
+  has:
+    kind: call
+metadata:
+  bad:
+    - |
+      import asyncio
+      async def main():
+          asyncio.create_task(sync_orders())
+    - |
+      import asyncio
+      async def main(loop):
+          loop.create_task(sync_orders())
+  good:
+    - |
+      import asyncio
+      async def main():
+          async with asyncio.TaskGroup() as group:
+              group.create_task(sync_orders())
+    - |
+      import asyncio
+      async def main():
+          task = asyncio.create_task(sync_orders())
+          await task
+---
+id: concurrency-ownership-unread-gather-python
+language: python
+message: this gather turns every failure into a value and drops the results, so no failure reaches the scope. Inspect each result, or let the first failure raise
+note: per `concurrency-ownership` "A task's failure reaches its scope"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: expression_statement
+  has:
+    kind: await
+    has:
+      kind: call
+      all:
+        - has:
+            field: function
+            regex: '^asyncio\.gather$'
+        - has:
+            kind: argument_list
+            has:
+              kind: keyword_argument
+              regex: '^return_exceptions\s*=\s*True$'
+metadata:
+  bad:
+    - |
+      import asyncio
+      async def main(jobs):
+          await asyncio.gather(*jobs, return_exceptions=True)
+  good:
+    - |
+      import asyncio
+      async def main(jobs):
+          results = await asyncio.gather(*jobs, return_exceptions=True)
+          for result in results:
+              if isinstance(result, Exception):
+                  raise result
+    - |
+      import asyncio
+      async def main(jobs):
+          await asyncio.gather(*jobs)
+---
+id: concurrency-ownership-unbounded-queue-python
+language: python
+message: this queue has no capacity, so a fast producer grows memory without limit. Pass maxsize
+note: per `concurrency-ownership` "A queue has a bound and an end"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        regex: '^(asyncio|queue)\.(Queue|LifoQueue|PriorityQueue|SimpleQueue)$'
+    - has:
+        field: arguments
+        kind: argument_list
+        regex: '^\(\s*((maxsize\s*=\s*)?0)?\s*\)$'
+metadata:
+  bad:
+    - |
+      import asyncio
+      jobs = asyncio.Queue()
+    - |
+      import queue
+      jobs = queue.Queue(maxsize=0)
+  good:
+    - |
+      import asyncio
+      jobs = asyncio.Queue(maxsize=100)
+    - |
+      from collections import deque
+      jobs = deque()
+---
+id: concurrency-ownership-lock-across-await-python
+language: python
+message: this plain lock is held across an await, so every task that needs it queues behind the wait. Copy what you need under the lock, release it, then await
+note: per `concurrency-ownership` "Hold no lock across a wait"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: with_statement
+  regex: '^with\b'
+  all:
+    - has:
+        kind: with_clause
+        regex: '(?i)lock|mutex'
+    - has:
+        field: body
+        kind: block
+        has:
+          kind: await
+          stopBy:
+            kind: function_definition
+metadata:
+  bad:
+    - |
+      async def refresh(self):
+          with self._lock:
+              self.value = await fetch()
+  good:
+    - |
+      async def refresh(self):
+          value = await fetch()
+          with self._lock:
+              self.value = value
+    - |
+      async def refresh(self):
+          async with self._lock:
+              self.value = await fetch()
+---
+id: concurrency-ownership-blocking-call-in-async-python
+language: python
+message: this blocking call runs on the event loop and stops every other task. Use the async form, or send it to a thread with asyncio.to_thread
+note: per `concurrency-ownership` "Nothing blocks the loop"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: call
+  has:
+    field: function
+    kind: attribute
+    regex: '^(time\.sleep|requests\.(get|post|put|patch|delete|head|request)|subprocess\.(run|call|check_call|check_output)|urllib\.request\.urlopen)$'
+  inside:
+    kind: function_definition
+    regex: '^async\b'
+    stopBy:
+      any:
+        - kind: function_definition
+        - kind: lambda
+metadata:
+  bad:
+    - |
+      import time
+      async def poll():
+          time.sleep(1)
+  good:
+    - |
+      import asyncio
+      async def poll():
+          await asyncio.sleep(1)
+    - |
+      import asyncio
+      import time
+      async def poll():
+          await asyncio.to_thread(time.sleep, 1)
+          loop = asyncio.get_running_loop()
+          await loop.run_in_executor(None, lambda: time.sleep(1))
+---
+id: concurrency-ownership-sleep-until-ready-python
+language: python
+message: this loop sleeps until a flag changes, with no deadline and no signal. Wait on an event or the task itself, or poll with a deadline
+note: per `concurrency-ownership` "Wait on the event, not the clock"
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: while_statement
+  all:
+    - has:
+        field: body
+        kind: block
+        regex: '^(await\s+)?(time|asyncio)\.sleep\([^()]*\)$'
+    - has:
+        field: condition
+        not:
+          regex: '(?i)^(true|1)$|<|>|deadline|timeout|monotonic|time|attempt|retr|elapsed|remaining'
+metadata:
+  bad:
+    - |
+      import time
+      def wait(job):
+          while not job.done:
+              time.sleep(1)
+  good:
+    - |
+      import time
+      def wait(job, deadline):
+          while not job.done and time.monotonic() < deadline:
+              time.sleep(1)
+    - |
+      import time
+      def serve():
+          while True:
+              time.sleep(60)
+---
+id: concurrency-ownership-sleep-until-ready-typescript
+language: typescript
+message: this loop sleeps until a flag changes, with no deadline and no signal. Await the work itself or an event, or poll with a deadline
+note: per `concurrency-ownership` "Wait on the event, not the clock"
+ignores: ['**/tests/**', '**/*.test.*', '**/*.spec.*', '**/__tests__/**']
+rule:
+  kind: while_statement
+  all:
+    - has:
+        field: body
+        regex: '^\{?\s*await\s+(sleep|delay|wait|timeout|new Promise)\b[^;{}]*;?\s*\}?$'
+    - has:
+        field: condition
+        kind: parenthesized_expression
+        not:
+          regex: '(?i)^\((true|1)\)$|<|>|deadline|timeout|Date|performance|attempt|retr|elapsed|remaining'
+metadata:
+  bad:
+    - |
+      async function wait(job: Job) {
+        while (!job.done) {
+          await sleep(100);
+        }
+      }
+  good:
+    - |
+      async function wait(job: Job, deadline: number) {
+        while (!job.done && Date.now() < deadline) {
+          await sleep(100);
+        }
+      }
+    - |
+      async function serve() {
+        while (true) {
+          await sleep(60000);
+        }
+      }
+---
+id: concurrency-ownership-sleep-until-ready-go
+language: go
+message: this loop sleeps until a condition changes, with no deadline and no signal. Wait on a channel, a WaitGroup or a context, or poll with a deadline
+note: per `concurrency-ownership` "Wait on the event, not the clock"
+ignores: ['**/*_test.go']
+rule:
+  kind: for_statement
+  all:
+    - has:
+        field: body
+        kind: block
+        regex: '^\{\s*time\.Sleep\([^\n]*\)\s*\}$'
+    - has:
+        any:
+          - kind: unary_expression
+          - kind: call_expression
+          - kind: selector_expression
+          - kind: identifier
+        not:
+          regex: '(?i)deadline|timeout|time\.|attempt|retr|ctx|elapsed|remaining'
+metadata:
+  bad:
+    - |
+      package orders
+      func wait(job *Job) {
+          for !job.Done() {
+              time.Sleep(time.Second)
+          }
+      }
+  good:
+    - |
+      package orders
+      func wait(job *Job, deadline time.Time) {
+          for !job.Done() && time.Now().Before(deadline) {
+              time.Sleep(time.Second)
+          }
+      }
+    - |
+      package orders
+      func serve() {
+          for {
+              time.Sleep(time.Minute)
+          }
+      }
+---
+id: concurrency-ownership-shared-append-in-goroutine-go
+language: go
+message: this goroutine appends to a slice it does not own, so concurrent writers race. Send results on a channel, or write each result to its own index
+note: per `concurrency-ownership` "One writer per mutable"
+ignores: ['**/*_test.go']
+rule:
+  kind: go_statement
+  all:
+    - has:
+        stopBy: end
+        pattern: $X = append($X, $$$ARGS)
+    - not:
+        has:
+          stopBy: end
+          pattern: $X := $$$INIT
+    - not:
+        has:
+          stopBy: end
+          kind: selector_expression
+          regex: '\.(Lock|RLock)$'
+metadata:
+  bad:
+    - |
+      package orders
+      func load(ids []string) {
+          var results []string
+          for _, id := range ids {
+              go func() {
+                  results = append(results, id)
+              }()
+          }
+      }
+  good:
+    - |
+      package orders
+      func load(ids []string, out chan<- string) {
+          for _, id := range ids {
+              go func() {
+                  out <- id
+              }()
+          }
+      }
+    - |
+      package orders
+      func load(ids []string, mu *sync.Mutex) {
+          var results []string
+          for _, id := range ids {
+              go func() {
+                  mu.Lock()
+                  results = append(results, id)
+                  mu.Unlock()
+              }()
+          }
+      }
+---
+id: concurrency-ownership-global-scope-kotlin
+language: kotlin
+message: this coroutine starts in GlobalScope, so no scope waits for it or hears its failure. Start it from a CoroutineScope the caller owns
+note: per `concurrency-ownership` "Every task has a scope"
+ignores: ['**/test/**', '**/*Test.kt']
+rule:
+  kind: call_expression
+  regex: '^GlobalScope\.(launch|async)\b'
+metadata:
+  bad:
+    - |
+      fun sync() {
+          GlobalScope.launch { syncOrders() }
+      }
+  good:
+    - |
+      fun sync(scope: CoroutineScope) {
+          scope.launch { syncOrders() }
+      }
+    - |
+      suspend fun sync() = coroutineScope {
+          launch { syncOrders() }
+      }
+---
+id: concurrency-ownership-unbounded-channel-kotlin
+language: kotlin
+message: this channel has no capacity, so a fast producer grows memory without limit. Give it a capacity
+note: per `concurrency-ownership` "A queue has a bound and an end"
+ignores: ['**/test/**', '**/*Test.kt']
+rule:
+  kind: navigation_expression
+  regex: '^(Channel\.)?UNLIMITED$'
+  any:
+    - has: { kind: simple_identifier, regex: '^Channel$' }
+metadata:
+  bad:
+    - |
+      val jobs = Channel<Job>(Channel.UNLIMITED)
+  good:
+    - |
+      val jobs = Channel<Job>(capacity = 64)
+    - |
+      val jobs = Channel<Job>()
+---
+id: concurrency-ownership-blocking-call-in-suspend-kotlin
+language: kotlin
+message: this blocking call runs on the coroutine's thread and stalls its siblings. Use delay, or wrap the call in withContext(Dispatchers.IO)
+note: per `concurrency-ownership` "Nothing blocks the loop"
+ignores: ['**/test/**', '**/*Test.kt']
+rule:
+  kind: call_expression
+  regex: '^Thread\.sleep\('
+  inside:
+    kind: function_declaration
+    has:
+      kind: modifiers
+      regex: 'suspend'
+    stopBy:
+      any:
+        - kind: function_declaration
+        - kind: lambda_literal
+metadata:
+  bad:
+    - |
+      suspend fun poll() {
+          Thread.sleep(1000)
+      }
+  good:
+    - |
+      suspend fun poll() {
+          delay(1000)
+      }
+    - |
+      suspend fun poll() {
+          withContext(Dispatchers.IO) {
+              Thread.sleep(1000)
+          }
+      }

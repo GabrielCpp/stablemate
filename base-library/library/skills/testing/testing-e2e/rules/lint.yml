@@ -1,0 +1,26 @@
+id: testing-e2e-fixed-pause-typescript
+language: typescript
+message: this spec pauses for a set time. Wait on a retrying assertion for the element, response or state that marks the page settled
+note: per `testing-e2e` "Wait by retrying assertion, never by sleep"
+files: ['**/e2e/**/*.ts', '**/*.journey.spec.ts', '**/*-qa.spec.ts']
+rule:
+  pattern: $P.waitForTimeout($$$)
+metadata:
+  path: web/e2e/orders.spec.ts
+  bad:
+    - |
+      test("orders", async ({ page }) => {
+        await page.goto("/orders");
+        await page.waitForTimeout(1000);
+      });
+  good:
+    - |
+      test("orders", async ({ page }) => {
+        await page.goto("/orders");
+        await expect(page.getByRole("row", { name: /acme/ })).toBeVisible();
+      });
+    - |
+      test("orders", async ({ page }) => {
+        await page.goto("/orders");
+        await page.waitForLoadState("networkidle");
+      });

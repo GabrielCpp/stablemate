@@ -1,6 +1,7 @@
 ---
 name: http-design
 description: "HTTP API contract: resources not verbs, non-CRUD actions as sub-resources, batch, pagination and search as query contracts, honest status codes, OpenAPI first. Load when adding or changing any HTTP endpoint."
+commit_lint: rules/lint.yml
 applyTo: "**/*.go,**/*.py,**/*.ts,**/*.php,**/openapi*.yml,**/openapi*.yaml,**/openapi*.json"
 tags: [standards]
 ---

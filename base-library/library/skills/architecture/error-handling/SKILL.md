@@ -1,6 +1,7 @@
 ---
 name: error-handling
 description: "Failure contract for any language: raise or return, where a catch may sit, which failures are transient and who retries them, one log per failure, what a function returns when it has nothing. Load when writing a try, catch or except, a retry, timeout or fallback, an error return, a log line for a failure, or a function that can find nothing."
+commit_lint: rules/lint.yml
 applyTo: "**/*.go,**/*.dart,**/*.kt,**/*.ts,**/*.tsx,**/*.py,**/*.rs,**/*.php"
 tags: [standards]
 ---

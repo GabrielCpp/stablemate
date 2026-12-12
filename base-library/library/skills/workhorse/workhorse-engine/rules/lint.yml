@@ -1,0 +1,83 @@
+id: workhorse-engine-import-inside-function
+language: python
+message: this imports inside a function body. A declared dependency is importable when the workflow resolves, so move the import to module scope
+note: per `workhorse-engine` "Dependencies — declare them in the distribution, import at the top, never degrade"
+files: ['**/workhorse_workflows/**/*.py']
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  any:
+    - kind: import_statement
+    - kind: import_from_statement
+  inside:
+    kind: function_definition
+    stopBy: end
+  not:
+    inside:
+      kind: function_definition
+      stopBy: end
+      has:
+        field: name
+        regex: ^__getattr__$
+metadata:
+  path: acme/workhorse_workflows/nodes.py
+  bad:
+    - |
+      def run() -> None:
+          import json
+          json.dumps({})
+    - |
+      class Widget:
+          def build(self) -> None:
+              from acme.parts import Part
+              Part()
+  good:
+    - |
+      import json
+
+      def run() -> None:
+          json.dumps({})
+    - |
+      def __getattr__(name: str):
+          if name == "Widget":
+              from acme.widget import Widget
+
+              return Widget
+          raise AttributeError(name)
+---
+id: workhorse-engine-ostler-subprocess
+language: python
+message: this shells out to the `ostler` CLI. `ostler` is a dependency of the distribution, so command the planning graph through the `Ostler` facade in process
+note: per `workhorse-engine` "Planning graph (ostler) — the in-process `ostler` API, never subprocess"
+files: ['**/workhorse_workflows/**/*.py']
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  kind: list
+  nthChild: 1
+  regex: ^\[\s*["']ostler["']
+  inside:
+    kind: argument_list
+    inside:
+      kind: call
+      has:
+        field: function
+        regex: (^|\.)(run|Popen|call|check_call|check_output|run_tool)$
+metadata:
+  path: acme/workhorse_workflows/nodes.py
+  bad:
+    - |
+      import subprocess
+
+      subprocess.run(["ostler", "stories", "--json"], capture_output=True, check=False)
+    - |
+      def go(kit):
+          return kit.run_tool(["ostler", "epics"])
+  good:
+    - |
+      from ostler import Ostler
+
+      def go(root):
+          return Ostler(root).stories()
+    - |
+      import subprocess
+
+      subprocess.run(["git", "status"], capture_output=True, check=False)

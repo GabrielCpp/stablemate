@@ -1,0 +1,203 @@
+id: ui-accessibility-clickable-without-role-tsx
+language: tsx
+message: this div or span has a click handler and no role. Use a real button or link, or give it a role, tabIndex and a key handler
+note: 'per `ui-accessibility` "Role: every meaningful element announces what it is"'
+files: ['**/*.tsx']
+rule:
+  all:
+    - any:
+        - kind: jsx_opening_element
+        - kind: jsx_self_closing_element
+    - has:
+        field: name
+        regex: '^(div|span)$'
+    - has:
+        kind: jsx_attribute
+        regex: '^onClick\b'
+    - not:
+        has:
+          kind: jsx_attribute
+          regex: '^role\b'
+    - not:
+        has:
+          kind: jsx_attribute
+          regex: 'stopPropagation'
+    - not:
+        has:
+          kind: jsx_expression
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <div className="row" onClick={open}>Open</div>;
+    - |
+      export const Row = () => <span onClick={open} />;
+  good:
+    - |
+      export const Row = () => <button type="button" onClick={open}>Open</button>;
+    - |
+      export const Row = () => (
+        <div role="button" tabIndex={0} onClick={open} onKeyDown={onKey}>Open</div>
+      );
+    - |
+      export const Dialog = () => <div onClick={(e) => e.stopPropagation()}>Body</div>;
+---
+id: ui-accessibility-role-button-without-keyboard-tsx
+language: tsx
+message: this div or span acts as a button for the mouse only. Add tabIndex and Enter and Space handling, or use a real button
+note: 'per `ui-accessibility` "Keyboard: everything mouse-operable is keyboard-operable"'
+files: ['**/*.tsx']
+rule:
+  all:
+    - any:
+        - kind: jsx_opening_element
+        - kind: jsx_self_closing_element
+    - has:
+        field: name
+        regex: '^(div|span)$'
+    - has:
+        kind: jsx_attribute
+        regex: '^onClick\b'
+    - has:
+        kind: jsx_attribute
+        regex: '^role=.button'
+    - not:
+        has:
+          kind: jsx_attribute
+          regex: '^onKey(Down|Up|Press)\b'
+    - not:
+        has:
+          kind: jsx_expression
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <div role="button" tabIndex={0} onClick={open}>Open</div>;
+  good:
+    - |
+      export const Row = () => (
+        <div role="button" tabIndex={0} onClick={open} onKeyDown={onKey}>Open</div>
+      );
+    - |
+      export const Row = () => <button type="button" onClick={open}>Open</button>;
+---
+id: ui-accessibility-placeholder-as-label-tsx
+language: tsx
+message: this input has a placeholder and no label. Add a label element for it, or an aria-label
+note: 'per `ui-accessibility` "Name: every interactive element has an accessible name"'
+files: ['**/*.tsx']
+rule:
+  all:
+    - any:
+        - kind: jsx_opening_element
+        - kind: jsx_self_closing_element
+    - has:
+        field: name
+        regex: '^input$'
+    - has:
+        kind: jsx_attribute
+        regex: '^placeholder\b'
+    - not:
+        has:
+          kind: jsx_attribute
+          regex: '^(id|aria-label|aria-labelledby|title)\b'
+    - not:
+        has:
+          kind: jsx_expression
+    - not:
+        inside:
+          kind: jsx_element
+          stopBy: end
+          has:
+            field: open_tag
+            has:
+              field: name
+              regex: '^label$'
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Search = () => <input type="search" placeholder="Search orders" />;
+  good:
+    - |
+      export const Search = () => (
+        <input type="search" placeholder="Search orders" aria-label="Search orders" />
+      );
+    - |
+      export const Search = () => (
+        <label>
+          Search
+          <input type="search" placeholder="Search orders" />
+        </label>
+      );
+---
+id: ui-accessibility-clickable-without-role-html
+language: html
+message: this div or span has a click handler and no role. Use a real button or link, or give it a role, tabindex and a key handler
+note: 'per `ui-accessibility` "Role: every meaningful element announces what it is"'
+files: ['**/*.html']
+rule:
+  kind: start_tag
+  all:
+    - has:
+        kind: tag_name
+        regex: '^(div|span)$'
+    - has:
+        kind: attribute
+        regex: '^onclick\b'
+    - not:
+        has:
+          kind: attribute
+          regex: '^role\b'
+    - not:
+        has:
+          kind: attribute
+          regex: 'stopPropagation'
+metadata:
+  path: templates/orders.html
+  bad:
+    - |
+      <div class="row" onclick="open()">Open</div>
+  good:
+    - |
+      <button type="button" onclick="open()">Open</button>
+    - |
+      <div role="button" tabindex="0" onclick="open()">Open</div>
+---
+id: ui-accessibility-placeholder-as-label-html
+language: html
+message: this input has a placeholder and no label. Add a label element for it, or an aria-label
+note: 'per `ui-accessibility` "Name: every interactive element has an accessible name"'
+files: ['**/*.html']
+rule:
+  kind: start_tag
+  all:
+    - has:
+        kind: tag_name
+        regex: '^input$'
+    - has:
+        kind: attribute
+        regex: '^placeholder\b'
+    - not:
+        has:
+          kind: attribute
+          regex: '^(id|aria-label|aria-labelledby|title)\b'
+    - not:
+        inside:
+          kind: element
+          stopBy: end
+          has:
+            kind: start_tag
+            has:
+              kind: tag_name
+              regex: '^label$'
+metadata:
+  path: templates/orders.html
+  bad:
+    - |
+      <input type="search" placeholder="Search orders">
+  good:
+    - |
+      <input type="search" placeholder="Search orders" aria-label="Search orders">
+    - |
+      <label>Search <input type="search" placeholder="Search orders"></label>

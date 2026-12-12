@@ -1,6 +1,7 @@
 ---
 name: testing-design
 description: "Contract for a test that can fail: named defect, seen red, producer-derived fixtures, evidence over status, no outside state. Load when writing or reviewing tests, when a test is flaky or order-dependent, or on a clone refusal."
+commit_lint: rules/lint.yml
 applyTo: "**/*_test.go,**/test_*.py,**/*_test.py,**/*_test.dart,**/*Test.kt,**/*.test.ts,**/*.test.tsx,**/*.spec.ts,**/*.spec.tsx,tests/**,**/__tests__/**"
 tags: [standards, tests]
 ---

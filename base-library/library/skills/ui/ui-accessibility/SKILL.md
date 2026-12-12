@@ -1,6 +1,7 @@
 ---
 name: ui-accessibility
 description: "Accessibility contract for any UI: role, accessible name and keyboard use on every control, deliberate focus, state perceivable without sight, WCAG AA contrast. Load for any screen or GUI work."
+commit_lint: rules/lint.yml
 applyTo: "**/*.tsx,**/*.jsx,**/*.dart,**/*.kt,**/*.html,**/templates/**,**/assets/**/*.js"
 tags: [standards]
 ---

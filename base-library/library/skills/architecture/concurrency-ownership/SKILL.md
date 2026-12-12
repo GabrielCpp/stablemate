@@ -1,6 +1,7 @@
 ---
 name: concurrency-ownership
 description: "Ownership contract for concurrent and parallel code in any language: a task nobody awaits, state with two writers, a check and an act split by an await, a blocking call on an event loop, fan-out with no limit, a sleep used as a signal. Load when writing async or await, starting a thread, task, goroutine or process pool, adding a lock, queue or channel, or running work in parallel."
+commit_lint: rules/lint.yml
 applyTo: "**/*.go,**/*.dart,**/*.kt,**/*.ts,**/*.tsx,**/*.py,**/*.rs"
 tags: [standards]
 ---

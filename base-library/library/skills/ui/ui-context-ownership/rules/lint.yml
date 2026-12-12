@@ -1,0 +1,31 @@
+id: ui-context-ownership-moved-ref-node
+language: [typescript, tsx]
+message: this component moves a node it renders with a DOM call. Use the framework's portal, or leave a placeholder where the node was
+note: 'per `ui-context-ownership` "Portals leave a placeholder"'
+files: ['**/*.ts', '**/*.tsx']
+rule:
+  any:
+    - pattern: $T.appendChild($R.current)
+    - pattern: $T.append($R.current)
+    - pattern: $T.insertBefore($R.current, $$$)
+    - pattern: $R.current.replaceWith($$$)
+metadata:
+  path: web/modal.ts
+  bad:
+    - |
+      useEffect(() => {
+        document.body.appendChild(panelRef.current);
+      }, []);
+    - |
+      useEffect(() => {
+        panelRef.current.replaceWith(placeholder);
+      }, []);
+  good:
+    - |
+      return createPortal(<div ref={panelRef}>Body</div>, document.body);
+    - |
+      useEffect(() => {
+        const toast = document.createElement("div");
+        document.body.appendChild(toast);
+        return () => toast.remove();
+      }, []);

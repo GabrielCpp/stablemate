@@ -1,0 +1,438 @@
+id: testing-design-clock-wait-python
+language: python
+message: this test waits on the clock. Wait on the event the work produces, or advance an injected clock
+note: per `testing-design` "The verdict depends on the code under test and nothing else"
+files: ['**/test_*.py', '**/*_test.py', '**/conftest.py']
+rule:
+  kind: call
+  any:
+    - pattern: time.sleep($$$)
+    - pattern: asyncio.sleep($T)
+      not:
+        has:
+          field: arguments
+          has:
+            regex: '^0(\.0*)?$'
+  not:
+    inside:
+      any:
+        - kind: while_statement
+        - kind: for_statement
+      stopBy:
+        kind: function_definition
+metadata:
+  path: tests/test_orders.py
+  bad:
+    - |
+      def test_orders():
+          start()
+          time.sleep(1)
+          assert done()
+    - |
+      async def test_orders():
+          start()
+          await asyncio.sleep(0.5)
+          assert done()
+  good:
+    - |
+      def test_orders(clock):
+          start()
+          clock.advance(1)
+          assert done()
+    - |
+      async def test_orders():
+          start()
+          await asyncio.sleep(0)
+          assert done()
+    - |
+      def test_orders():
+          start()
+          while not done():
+              time.sleep(0.05)
+---
+id: testing-design-clock-wait-web
+language: [typescript, tsx]
+message: this test waits on the clock. Wait on the event the work produces, or advance the runner's fake timers
+note: per `testing-design` "The verdict depends on the code under test and nothing else"
+files: ['**/*.test.ts', '**/*.spec.ts', '**/*.test.tsx', '**/*.spec.tsx']
+rule:
+  any:
+    - pattern: $P.waitForTimeout($$$)
+    - pattern: setTimeout($R, $T)
+      inside:
+        pattern: new Promise($$$)
+        stopBy: end
+  not:
+    inside:
+      any:
+        - kind: while_statement
+        - kind: do_statement
+        - kind: for_statement
+      stopBy: end
+constraints:
+  T:
+    not:
+      regex: '^0$'
+  R:
+    kind: identifier
+metadata:
+  path: web/orders.spec.ts
+  bad:
+    - |
+      test("orders", async ({ page }) => {
+        await page.waitForTimeout(500);
+      });
+    - |
+      test("orders", async () => {
+        start();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+  good:
+    - |
+      test("orders", async ({ page }) => {
+        await expect(page.getByRole("row")).toHaveCount(2);
+      });
+    - |
+      test("orders", async () => {
+        vi.useFakeTimers();
+        start();
+        vi.advanceTimersByTime(100);
+      });
+    - |
+      test("orders", async () => {
+        while (!isDone()) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      });
+---
+id: testing-design-clock-wait-go
+language: go
+message: this test waits on the clock. Wait on the event the work produces, or advance an injected clock
+note: per `testing-design` "The verdict depends on the code under test and nothing else"
+files: ['**/*_test.go']
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '^time\.Sleep$'
+  not:
+    inside:
+      kind: for_statement
+      stopBy:
+        any:
+          - kind: func_literal
+          - kind: function_declaration
+          - kind: method_declaration
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders
+
+      func TestOrders(t *testing.T) {
+      	start()
+      	time.Sleep(10 * time.Millisecond)
+      }
+  good:
+    - |
+      package orders
+
+      func TestOrders(t *testing.T) {
+      	start()
+      	<-done
+      }
+    - |
+      package orders
+
+      func TestOrders(t *testing.T) {
+      	clock.Advance(10 * time.Millisecond)
+      }
+    - |
+      package orders
+
+      func TestOrders(t *testing.T) {
+      	for !done() {
+      		time.Sleep(10 * time.Millisecond)
+      	}
+      }
+---
+id: testing-design-clock-wait-kotlin
+language: kotlin
+message: this test waits on the clock. Wait on the event the work produces, or advance the test scheduler
+note: per `testing-design` "The verdict depends on the code under test and nothing else"
+files: ['**/*Test.kt']
+rule:
+  pattern: Thread.sleep($$$)
+  not:
+    inside:
+      any:
+        - kind: while_statement
+        - kind: for_statement
+        - kind: do_while_statement
+      stopBy:
+        kind: lambda_literal
+metadata:
+  path: orders/OrdersTest.kt
+  bad:
+    - |
+      class OrdersTest {
+          @Test
+          fun orders() {
+              start()
+              Thread.sleep(100)
+          }
+      }
+  good:
+    - |
+      class OrdersTest {
+          @Test
+          fun orders() = runTest {
+              start()
+              advanceUntilIdle()
+          }
+      }
+    - |
+      class OrdersTest {
+          @Test
+          fun orders() = runTest {
+              start()
+              delay(100)
+          }
+      }
+    - |
+      class OrdersTest {
+          @Test
+          fun orders() {
+              while (!done()) {
+                  Thread.sleep(50)
+              }
+          }
+      }
+---
+id: testing-design-direct-environment-python
+language: python
+message: this test assigns to the process environment directly. Change it through monkeypatch, which reverts at teardown
+note: per `testing-design` "The code reaches the user's machine and the test did not redirect it"
+files: ['**/test_*.py', '**/*_test.py']
+rule:
+  any:
+    - pattern: os.environ[$K] = $V
+    - pattern: os.putenv($$$)
+    - pattern: os.environ.update($$$)
+    - pattern: os.environ.setdefault($$$)
+  inside:
+    kind: function_definition
+    regex: '^(async )?def test_'
+    stopBy: end
+metadata:
+  path: tests/test_orders.py
+  bad:
+    - |
+      def test_orders():
+          os.environ["ORDERS_HOME"] = "x"
+          assert run()
+  good:
+    - |
+      def test_orders(monkeypatch):
+          monkeypatch.setenv("ORDERS_HOME", "x")
+          assert run()
+    - |
+      def test_orders():
+          env = os.environ.copy()
+          env["ORDERS_HOME"] = "x"
+          assert run(env=env)
+---
+id: testing-design-direct-environment-go
+language: go
+message: this test assigns to the process environment directly. Use t.Setenv, which reverts at teardown
+note: per `testing-design` "The code reaches the user's machine and the test did not redirect it"
+files: ['**/*_test.go']
+rule:
+  pattern: os.Setenv($K, $V)
+metadata:
+  path: orders/orders_test.go
+  bad:
+    - |
+      package orders
+
+      func TestOrders(t *testing.T) {
+      	os.Setenv("ORDERS_HOME", "x")
+      }
+  good:
+    - |
+      package orders
+
+      func TestOrders(t *testing.T) {
+      	t.Setenv("ORDERS_HOME", "x")
+      }
+    - |
+      package orders
+
+      func TestOrders(t *testing.T) {
+      	home := os.Getenv("ORDERS_HOME")
+      	_ = home
+      }
+---
+id: testing-design-load-time-change-python
+language: python
+message: this module changes something outside itself when it loads. Move the change into a function its caller invokes, or into a fixture that undoes it
+note: per `testing-design` "A module acts outside itself when it is loaded"
+rule:
+  any:
+    - pattern: sys.path.insert($$$)
+    - pattern: sys.path.append($$$)
+    - pattern: os.chdir($$$)
+    - pattern: os.putenv($$$)
+    - pattern: os.environ[$K] = $V
+    - pattern: os.environ.setdefault($$$)
+    - pattern: os.environ.update($$$)
+    - pattern: signal.signal($$$)
+    - pattern: atexit.register($$$)
+    - pattern: logging.basicConfig($$$)
+  inside:
+    kind: expression_statement
+    inside:
+      kind: module
+  not:
+    inside:
+      kind: module
+      stopBy: end
+      has:
+        kind: if_statement
+        regex: '^if __name__ =='
+metadata:
+  bad:
+    - |
+      import sys
+      sys.path.insert(0, "vendor")
+    - |
+      import os
+      os.environ["ORDERS_HOME"] = "x"
+  good:
+    - |
+      import sys
+
+      def configure():
+          sys.path.insert(0, "vendor")
+    - |
+      import sys
+
+      if __name__ == "__main__":
+          sys.path.insert(0, "vendor")
+    - |
+      import sys
+      sys.path.insert(0, "vendor")
+
+      def main():
+          run()
+
+      if __name__ == "__main__":
+          main()
+---
+id: testing-design-retry-marker-python
+language: python
+message: a retry marker hides a flaky test and keeps what makes it flaky. Find the outside dependence and fix it
+note: per `testing-design` "The hunt"
+files: ['**/test_*.py', '**/*_test.py', '**/conftest.py']
+rule:
+  kind: decorator
+  regex: '^@(pytest\.mark\.)?flaky\b'
+metadata:
+  path: tests/test_orders.py
+  bad:
+    - |
+      @pytest.mark.flaky(reruns=3)
+      def test_orders():
+          assert run()
+  good:
+    - |
+      def test_orders():
+          assert run()
+    - |
+      @pytest.mark.slow
+      def test_orders():
+          assert run()
+---
+id: testing-design-retry-marker-typescript
+language: typescript
+message: a retry setting hides a flaky test and keeps what makes it flaky. Find the outside dependence and fix it
+note: per `testing-design` "The hunt"
+files: ['**/*.test.ts', '**/*.spec.ts', '**/*.test.tsx', '**/*.spec.tsx']
+rule:
+  any:
+    - pattern: jest.retryTimes($$$)
+    - pattern: '$T.describe.configure({ retries: $N })'
+metadata:
+  path: web/orders.test.ts
+  bad:
+    - |
+      jest.retryTimes(3);
+  good:
+    - |
+      jest.setTimeout(30000);
+    - |
+      test.describe.configure({ mode: "serial" });
+---
+id: testing-design-skip-for-missing-tool-python
+language: python
+message: this test skips itself when a tool is absent, so the suite goes green having tested nothing. Declare the requirement so the run fails
+note: per `testing-design` "Never skip a suite to green"
+files: ['**/test_*.py', '**/*_test.py', '**/conftest.py']
+rule:
+  any:
+    - pattern: shutil.which($$$)
+      inside:
+        kind: decorator
+        regex: 'skipif'
+        stopBy: end
+    - pattern: pytest.skip($$$)
+      inside:
+        kind: if_statement
+        stopBy: end
+        has:
+          field: condition
+          has:
+            pattern: shutil.which($$$)
+            stopBy: end
+metadata:
+  path: tests/test_orders.py
+  bad:
+    - |
+      @pytest.mark.skipif(shutil.which("git") is None, reason="no git")
+      def test_orders():
+          assert run()
+    - |
+      def test_orders():
+          if shutil.which("git") is None:
+              pytest.skip("no git")
+          assert run()
+  good:
+    - |
+      @pytest.mark.skipif(sys.platform == "win32", reason="posix paths")
+      def test_orders():
+          assert run()
+    - |
+      def test_orders():
+          assert shutil.which("git") is not None
+          assert run()
+---
+id: testing-design-reads-product-source-python
+language: python
+message: this test reads the source text of the code under test. Call the code and assert on what it returns or does
+note: per `testing-design` "The verdict depends on the code under test and nothing else"
+files: ['**/test_*.py', '**/*_test.py']
+rule:
+  pattern: inspect.getsource($$$)
+metadata:
+  path: tests/test_orders.py
+  bad:
+    - |
+      def test_orders():
+          assert "validate(" in inspect.getsource(place_order)
+  good:
+    - |
+      def test_orders():
+          assert place_order(order()).accepted
+    - |
+      def test_orders():
+          assert inspect.signature(place_order).parameters

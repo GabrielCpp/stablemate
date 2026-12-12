@@ -1,6 +1,7 @@
 ---
 name: workhorse-engine
 description: "Writing workhorse workflow nodes: the @blueprint.node contract, typed returns, WorkflowFailed routing, kit helpers, the ostler facade and substitution tests. Load when writing or testing a workflow distribution's Python."
+commit_lint: rules/lint.yml
 applyTo: "**/workhorse_workflows/**/*.py, **/nodes/**/*.py, **/flow.py, **/workflow.py"
 tags: [backend, standards, tests]
 ---

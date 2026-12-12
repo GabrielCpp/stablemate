@@ -1,0 +1,66 @@
+id: ostler-book-sleep
+language: python
+message: this book sleeps. A book has no timer, so wait on an event the app emits and let the runtime play the step
+note: per `ostler-book` "The bar"
+files: ['**/services/**/*.py']
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  any:
+    - pattern: time.sleep($$$)
+    - pattern: asyncio.sleep($$$)
+  not:
+    inside:
+      kind: function_definition
+      stopBy: end
+      regex: (?i)retry-after
+metadata:
+  path: services/acme/orders/surface.py
+  bad:
+    - |
+      import time
+
+      def settle() -> None:
+          time.sleep(1)
+    - |
+      import asyncio
+
+      async def settle() -> None:
+          await asyncio.sleep(0.5)
+  good:
+    - |
+      def settle(events) -> None:
+          events.wait_for("order.shipped")
+    - |
+      import time
+
+      def wait_for_retry(headers) -> None:
+          time.sleep(int(headers["Retry-After"]))
+---
+id: ostler-book-imports-pytest
+language: python
+message: this book imports pytest. A book imports `ostler.book` and its own modules, nothing else
+note: per `ostler-book` "The service book"
+files: ['**/services/**/*.py']
+ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
+rule:
+  any:
+    - kind: import_statement
+      has:
+        field: name
+        regex: ^pytest(\.|$)
+    - kind: import_from_statement
+      has:
+        field: module_name
+        regex: ^pytest(\.|$)
+metadata:
+  path: services/acme/orders/surface.py
+  bad:
+    - |
+      import pytest
+    - |
+      from pytest import fixture
+  good:
+    - |
+      from ostler.book import Service
+    - |
+      import json

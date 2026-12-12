@@ -1,6 +1,7 @@
 ---
 name: ui-design-system
 description: "Design system and UI styling contract: named tokens for palette, type, spacing, radii, shadows, motion, and themed native controls. Load when creating or extending a theme, or styling forms, modals, or any UI surface."
+commit_lint: rules/lint.yml
 applyTo: "**/*theme*.ts,**/*theme*.tsx,**/*theme*.dart,**/*Theme*.kt,**/designsystem/**,**/theme/**,**/design_system.dart,**/root.tsx"
 tags: [standards]
 ---

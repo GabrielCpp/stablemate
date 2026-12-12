@@ -1,6 +1,7 @@
 ---
 name: ui-context-ownership
 description: "UI ownership contract: stale responses, state read after await, split locks, moved nodes, throwing teardowns, list keys. Load when writing or reviewing an async handler, a navigation fetch, an edit-then-save flow or a cleanup hook."
+commit_lint: rules/lint.yml
 applyTo: "**/*.tsx,**/*.jsx,**/*.ts,**/assets/**/*.js,**/*.svelte,**/*.vue,**/*.dart,**/*.kt"
 tags: [standards]
 ---

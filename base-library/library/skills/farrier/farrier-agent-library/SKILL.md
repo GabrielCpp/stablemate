@@ -263,9 +263,67 @@ type checker judges the staged files by default. `scope = "tree"` under `[check-
 or `[check-basedpyright]` makes it judge the whole tree the index holds, which is
 what a CI run of the same tool sees.
 
+### Declaring lint rules
+
+A skill whose rules are shapes of code ships them as data, with no script. It names one
+rule file in front matter and keeps the file under its own `rules/` folder:
+
+```yaml
+commit_lint: rules/lint.yml
+```
+
+The file holds one [ast-grep](https://ast-grep.github.io/guide/rule-config.html) rule
+per YAML document. Each rule carries the proof of itself under `metadata`:
+
+```yaml
+id: error-handling-swallowed-failure-python
+language: python
+message: this catch drops the failure. Handle it, raise it, or remove the catch
+note: per `error-handling` "A catch decides, or it goes"
+rule:
+  kind: except_clause
+  has:
+    kind: block
+    has: { kind: pass_statement }
+metadata:
+  bad:
+    - |
+      try:
+          run()
+      except ValueError:
+          pass
+  good:
+    - |
+      try:
+          run()
+      except ValueError:
+          raise
+```
+
+- `message` tells the committer what to fix. `note` cites the skill section the rule
+  comes from. Both print with the finding.
+- `metadata.bad` is code the rule must match, and `metadata.good` is code it must let
+  through. `farrier library check` runs both and refuses a rule that fails either.
+- `language` takes one name or a list, such as `[typescript, tsx]`. Farrier runs the rule
+  and its samples once per language, so a rule is written once.
+- A `files:` or `ignores:` glob starts with `**/`. A rule with `files:` also sets
+  `metadata.path`, the path its samples are written to.
+- Every match refuses the commit, whatever its `severity`. Write a rule only for code
+  the skill calls wrong everywhere the pattern can match.
+
+`farrier checks` lists one `farrier lint` line that names the rule file of every
+selected skill. It reads the files the commit stages, as they sit on disk, and refuses a
+match only on a line the commit adds or changes. A repository
+waives one file from one rule in its `.agent-checks.toml`, with a reason:
+
+```toml
+[commit-lint.allow.error-handling-swallowed-failure-python]
+"tools/probe.py" = "the probe has no caller to tell"
+```
+
 `farrier checks --repo <repo>` prints one `command<TAB>budget` line per check. The
 first line is `farrier sync`, which reinstalls drifted agent files and stages them
-when `agents.yml` exists. The library's checks follow, then the repository's own. The `commit-checks` home guard reads that listing and
+when `agents.yml` exists. The library's checks follow, then `farrier lint`, then the repository's own. The `commit-checks` home guard reads that listing and
 rewrites the agent's `git commit` command so the checks run first. In Codex and in
 Claude's auto mode, a rewrite needs an approval the harness review never gave. There
 the guard approves a plain commit itself: `cd`, `git add`, `git commit`, `git log` and
