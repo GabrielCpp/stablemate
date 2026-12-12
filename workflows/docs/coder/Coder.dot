@@ -67,8 +67,10 @@ digraph Coder {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__replan__0 [label="handoff → Replan", shape=box, fillcolor=plum];
-      f0__replan__1 [label="resolve_launch\nEvery story this launch works, in\norder, or a launch error before any\nturn runs.", shape=box, fillcolor=white];
+      f0__replan__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__replan__2 [label="resolve_launch\nEvery story this launch works, in\norder, or a launch error before any\nturn runs.", shape=box, fillcolor=white];
       f0__replan__0 -> f0__replan__1 [style=invis];
+      f0__replan__1 -> f0__replan__2 [style=invis];
     }
     subgraph cluster_f0__review {
       label="review"; fontsize=12;
@@ -89,6 +91,8 @@ digraph Coder {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__specify__0 [label="handoff → Spec", shape=box, fillcolor=plum];
+      f0__specify__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__specify__0 -> f0__specify__1 [style=invis];
     }
     subgraph cluster_f0__start {
       label="start"; fontsize=12;
@@ -120,13 +124,13 @@ digraph Coder {
     f0__qa__2 -> f0__replan__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__replan];
     f0__qa__2 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__dev];
     f0__qa__2 -> f0__close__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__close];
-    f0__replan__1 -> f0__pick [ltail=cluster_f0__replan];
+    f0__replan__2 -> f0__pick [ltail=cluster_f0__replan];
     f0__review__1 -> f0__qa__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__qa];
     f0__review__1 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__review, lhead=cluster_f0__operator];
     f0__review__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__dev];
     f0__ship__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__ship];
-    f0__specify__0 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__specify, lhead=cluster_f0__dev];
-    f0__specify__0 -> f0__replan__0 [tooltip="work", ltail=cluster_f0__specify, lhead=cluster_f0__replan];
+    f0__specify__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__specify, lhead=cluster_f0__dev];
+    f0__specify__1 -> f0__replan__0 [tooltip="work", ltail=cluster_f0__specify, lhead=cluster_f0__replan];
     f0__start__4 -> f0__pick [ltail=cluster_f0__start];
     f0__start__4 -> f0__start__0 [label="settle holds the branch", style=dashed, color=darkorange];
   }

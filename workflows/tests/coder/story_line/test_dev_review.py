@@ -320,3 +320,51 @@ def test_dirty_repo_after_dev_fails_naming_dev(
         drive_flow(Coder(), env(), _Agent())
 
     assert "Review" not in sub.calls, sub.calls
+
+
+def test_dirty_repo_after_spec_fails_naming_spec(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+
+    class _Dirty(_Sub):
+        def _spec(self, child: _StubFlow) -> Outcome:
+            (self._tree(child) / "src" / "stray.py").parent.mkdir(parents=True, exist_ok=True)
+            (self._tree(child) / "src" / "stray.py").write_text("x = 1\n", encoding="utf-8")
+            return super()._spec(child)
+
+    sub = _Dirty(repo).install(monkeypatch)
+
+    with pytest.raises(WorkflowFailed, match="spec left uncommitted changes"):
+        drive_flow(Coder(), env(), _Agent())
+
+    assert "Dev" not in sub.calls, sub.calls
+
+
+def test_dirty_repo_after_replan_fails_naming_replan(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic(count=2)
+
+    class _Dirty(_Sub):
+        def _spec(self, child: _StubFlow) -> Outcome:
+            if self.calls.count("Spec") == 1:
+                return Outcome(status="replan", notes=BLOCK_REASON)
+            return Outcome(status="passed")
+
+        def _replan(self, child: _StubFlow) -> None:
+            (self._tree(child) / "src").mkdir(parents=True, exist_ok=True)
+            (self._tree(child) / "src" / "stray.py").write_text("x = 1\n", encoding="utf-8")
+
+    sub = _Dirty(repo).install(monkeypatch)
+
+    with pytest.raises(WorkflowFailed, match="replan left uncommitted changes"):
+        drive_flow(Coder(), env(), _Agent())
+
+    assert sub.calls.count("Spec") == 1, sub.calls

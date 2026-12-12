@@ -193,6 +193,7 @@ class Coder(Workflow):
     def specify(self, work: Work) -> Continue:
         """Write the story's behaviour model and book delta before any code, or replan when the story cannot be specified as written."""
         outcome: Outcome = self.handoff(Spec, work=work)
+        self._clean_after("spec")
         if outcome.status == "replan":
             return Continue(outcome, self.replan, work=work.told(outcome.notes))
         return Continue(outcome, self.dev, work=work)
@@ -275,6 +276,7 @@ class Coder(Workflow):
         """Hand the epic to the replan subflow, then re-file its open stories."""
         epic = self._epic_of(work.item)
         self.handoff(Replan, work=work)
+        self._clean_after("replan")
         if self._mode == "story":
             launch = self.call(resolve_launch, self.epic, self.story, mode="story")
         else:
