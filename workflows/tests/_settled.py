@@ -89,7 +89,7 @@ class Github:
 def install(monkeypatch, hub: Github) -> None:
     """Replace the seams the settle package reads GitHub through."""
     from workhorse_workflows.coder.settle import remote
-    from workhorse_workflows.coder.shared import stacking
+    from workhorse_workflows.coder.run_branch import base_branch as stacking
 
     def token(path):
         return "" if Path(path).name in hub.tokenless else "token"

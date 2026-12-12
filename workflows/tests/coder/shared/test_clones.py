@@ -10,7 +10,7 @@ import pytest
 from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder.shared.clones import check_copies, check_script
-from workhorse_workflows.coder.shared.provenance import story_base
+from workhorse_workflows.coder.run_branch.story_base import story_base
 from workhorse_workflows.coder.shared.schemas.dev import CopyCheck
 
 SCRIPT_DIR = "library/skills/architecture/code-structure/scripts"

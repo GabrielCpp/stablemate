@@ -13,9 +13,9 @@ from workhorse_workflows.coder.dev.gates import first_failure
 from workhorse_workflows.coder.dev.report import findings_text, plan_arg, report_text
 from workhorse_workflows.coder.dev.settling import settle_failures
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.work_item import story_folder as paths
-from workhorse_workflows.coder.role import role as roles
-from workhorse_workflows.coder.shared.branches import resolve_trunk
+from workhorse_workflows.coder.work_item import story_folder
+from workhorse_workflows.coder.role import role
+from workhorse_workflows.coder.run_branch.branch import resolve_trunk
 from workhorse_workflows.coder.shared.conversation import (
     brief_dir,
     brief_ledger,
@@ -47,12 +47,12 @@ from workhorse_workflows.coder.work_item.story import (
     stamp_specs,
     workspace_dirs,
 )
-from workhorse_workflows.coder.shared.story_commit import (
+from workhorse_workflows.coder.run_branch.story_commit import (
     check_repos_clean,
     commit_leftovers,
     commit_plan_record,
 )
-from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
+from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, story_of
 from workhorse_workflows.kit import (
     current_branch,
@@ -77,7 +77,7 @@ class Dev(Workflow):
     target_env: Literal["local", "dev"] = "local"
     turn_minutes: PositiveInt = TURN_MINUTES
 
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     INFRA_NODES: ClassVar[frozenset[Any]] = frozenset({ensure_stack, release_copy})
 
@@ -119,7 +119,7 @@ class Dev(Workflow):
             "spec_dir": self.ctx.spec_dir,
             "answers_file": str(Path(self.ctx.spec_dir) / ANSWERS_FILE),
             "branch": self._branch,
-            "spec_book_paths": list(paths.spec_book_paths(self.ctx.spec_dir)),
+            "spec_book_paths": list(story_folder.spec_book_paths(self.ctx.spec_dir)),
             "book_services": covered,
             "follow_up_title": str(payload.get("title") or ""),
             "follow_up_reason": str(payload.get("reason") or ""),
@@ -149,13 +149,13 @@ class Dev(Workflow):
         references: dict[str, str] | None = None,
     ) -> Any:
         turn = (
-            roles.turn(self, "dev-plan", returns=PlanResult)
+            role.turn(self, "dev-plan", returns=PlanResult)
             if phase == "plan"
-            else roles.turn(self, "dev-implement", returns=BuildResult)
+            else role.turn(self, "dev-implement", returns=BuildResult)
             if phase == "implement"
-            else roles.turn(self, "dev-repair", returns=DevResult)
+            else role.turn(self, "dev-repair", returns=DevResult)
             if phase == "repair"
-            else roles.turn(self, "dev-fix", returns=DevResult)
+            else role.turn(self, "dev-fix", returns=DevResult)
         )
         returns = turn.returns
         chain = story_chain(self.ctx.story_slug)

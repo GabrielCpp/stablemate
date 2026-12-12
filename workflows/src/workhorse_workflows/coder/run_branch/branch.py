@@ -7,11 +7,11 @@ from pathlib import Path
 from ostler import Ostler
 from workhorse._vendor.stablemate_core import book_branch, config as core_config, worktree
 from workhorse.pyflow import WorkflowFailed
-from workhorse_workflows.coder.shared import relaunching, stacking
+from workhorse_workflows.coder.run_branch import relaunch, base_branch as stacking
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.dev import BranchOutcome
-from workhorse_workflows.coder.shared.delivery import record_cut
-from workhorse_workflows.coder.shared.schemas.queue import StoryCheckout
+from workhorse_workflows.coder.run_branch.record import record_cut
+from workhorse_workflows.coder.run_branch.value import StoryCheckout
 from workhorse_workflows.coder.work_item.story import resolve_story
 from workhorse_workflows.kit import (
     branch_exists,
@@ -213,13 +213,13 @@ def open_story(
         except core_config.ConfigError as exc:
             raise WorkflowFailed(f"cannot open {branch} in {main.name}: {exc}") from exc
         logger.info("%s works in %s", branch, book_tree)
-        files = relaunching.book_relaunch(logger, branch, resolve_trunk)
+        files = relaunch.book_relaunch(logger, branch, resolve_trunk)
         if files:
             return StoryCheckout(
                 base_branch=base,
                 story_branch=branch,
                 worktree=str(book_tree),
-                parked=relaunching.conflict_question(branch, main.name, files),
+                parked=relaunch.conflict_question(branch, main.name, files),
             )
         return StoryCheckout(base_branch=base, story_branch=branch, worktree=str(book_tree))
 
@@ -230,7 +230,7 @@ def open_story(
     prune_worktrees(main)
     stray = stray_folder(main, branch)
     if stray is not None:
-        return StoryCheckout(base_branch=base, story_branch=branch, parked=relaunching.stray_question(stray))
+        return StoryCheckout(base_branch=base, story_branch=branch, parked=relaunch.stray_question(stray))
     try:
         tree = ensure_worktree(main, branch)
     except BranchHeld as held:
@@ -240,11 +240,11 @@ def open_story(
         raise WorkflowFailed(f"cannot open a worktree of {branch} in {main.name}: {exc}") from exc
     _install_checkout(logger, tree)
     book_branch.open_book_branch(tree, branch)
-    files = relaunching.relaunch_code(logger, main, branch, trunk) if existed else []
-    parked = relaunching.conflict_question(branch, main.name, files) if files else ""
+    files = relaunch.relaunch_code(logger, main, branch, trunk) if existed else []
+    parked = relaunch.conflict_question(branch, main.name, files) if files else ""
     if not parked:
-        book_files = relaunching.book_relaunch(logger, branch, resolve_trunk)
-        parked = relaunching.conflict_question(branch, "the book", book_files) if book_files else ""
+        book_files = relaunch.book_relaunch(logger, branch, resolve_trunk)
+        parked = relaunch.conflict_question(branch, "the book", book_files) if book_files else ""
     logger.info("%s works in %s", branch, tree)
     return StoryCheckout(base_branch=base, story_branch=branch, worktree=str(tree), parked=parked)
 
@@ -281,7 +281,7 @@ def branch_code_repos(
         prune_worktrees(main)
         stray = stray_folder(main, branch)
         if stray is not None:
-            parked.append(relaunching.stray_question(stray))
+            parked.append(relaunch.stray_question(stray))
             continue
         try:
             tree = ensure_worktree(main, branch)
@@ -290,9 +290,9 @@ def branch_code_repos(
             continue
         except RuntimeError as exc:
             raise WorkflowFailed(f"cannot open a worktree of {branch} in {repo_name}: {exc}") from exc
-        files = relaunching.relaunch_code(logger, main, branch, trunk) if existed else []
+        files = relaunch.relaunch_code(logger, main, branch, trunk) if existed else []
         if files:
-            parked.append(relaunching.conflict_question(branch, repo_name, files))
+            parked.append(relaunch.conflict_question(branch, repo_name, files))
             continue
         logger.info("%s: %s works in %s", repo_name, branch, tree)
         branched.append(repo_name)

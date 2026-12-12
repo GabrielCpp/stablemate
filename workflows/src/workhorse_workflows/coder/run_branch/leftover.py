@@ -8,9 +8,9 @@ from pathlib import Path
 from git.exc import GitError
 from workhorse._vendor.stablemate_core import books, config as core_config
 from workhorse_workflows.kit import find_book_root, find_repo_root, resolve_workspace
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.worktree import DirtyAtStart
+from workhorse_workflows.coder.run_branch.value import DirtyAtStart
 from workhorse_workflows.kit import open_repo
 
 
@@ -87,7 +87,7 @@ def not_product_roots(repo_dir: str) -> list[Path]:
 
 def is_product(repo: Path, rel: str, excluded: list[Path]) -> bool:
     """Is *rel* of *repo* work a proof depends on: outside every *excluded* folder and not tool output?"""
-    if paths.is_tool_output(rel):
+    if story_folder.is_tool_output(rel):
         return False
     absolute = (repo / rel).resolve()
     return not any(absolute.is_relative_to(root) for root in excluded)

@@ -7,9 +7,9 @@ from pathlib import Path
 from workhorse._vendor.stablemate_core import book_branch, config as core_config, worktree
 from workhorse_workflows.coder.settle import catching, remote
 from workhorse_workflows.coder.settle.deliveries import Delivery
-from workhorse_workflows.coder.shared import stacking
-from workhorse_workflows.coder.shared.branches import resolve_trunk
-from workhorse_workflows.coder.shared.delivery import clear_record, read_record, update_record
+from workhorse_workflows.coder.run_branch import base_branch
+from workhorse_workflows.coder.run_branch.branch import resolve_trunk
+from workhorse_workflows.coder.run_branch.record import clear_record, read_record, update_record
 from workhorse_workflows.coder.shared.schemas.settle import Conflict
 from workhorse_workflows.kit import origin_url
 from workhorse_workflows.kit.worktrees import BranchHeld, checkout_of, ensure_worktree, has_branch, holder, main_folder, remove_worktree
@@ -50,10 +50,10 @@ def push_artifacts(top: Path, base: str) -> str:
     """Push the artifacts trunk when origin lacks what it holds; why that failed, else nothing."""
     if not base or not origin_url(top):
         return ""
-    stacking.fetch(top, base)
-    tip = stacking.rev(top, base)
-    known = stacking.rev(top, f"origin/{base}")
-    if known and (known == tip or stacking.ancestor(top, tip, known)):
+    base_branch.fetch(top, base)
+    tip = base_branch.rev(top, base)
+    known = base_branch.rev(top, f"origin/{base}")
+    if known and (known == tip or base_branch.ancestor(top, tip, known)):
         return ""
     return "" if remote.push(top, base) else "the book could not be pushed to origin"
 
@@ -72,11 +72,11 @@ def land_book(logger: logging.Logger, item: Delivery) -> tuple[str, list[Conflic
         if base and read_record(top, item.branch) is not None:
             tree = checkout_of(top, item.branch)
             try:
-                if tree is not None and stacking.rebase_open(tree) and stacking.started_by_coder(top, item.branch):
+                if tree is not None and base_branch.rebase_open(tree) and base_branch.started_by_coder(top, item.branch):
                     catching.stage_resolved(tree)
-                    files = stacking.resume(top, item.branch, base, None) or []
+                    files = base_branch.resume(top, item.branch, base, None) or []
                 else:
-                    files = stacking.catch_up(logger, top, item.branch, base, None)
+                    files = base_branch.catch_up(logger, top, item.branch, base, None)
             except RuntimeError as exc:
                 return str(exc), []
             if files:

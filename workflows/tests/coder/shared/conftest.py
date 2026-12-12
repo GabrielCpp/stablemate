@@ -9,7 +9,7 @@ import pytest
 from _epics import epics_root
 from _stacked import Hub
 
-from workhorse_workflows.coder.shared import stacking
+from workhorse_workflows.coder.run_branch import base_branch as stacking
 
 EPIC = "EPIC-1"
 STORY = "STORY-1"

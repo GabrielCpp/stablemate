@@ -35,7 +35,7 @@ from workhorse_workflows.coder.book_qa.review import (
 )
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.qa.qa_workflow import QaWorkflow
-from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import cut_notes
 from workhorse_workflows.coder.shared.plan import resolve_impl_context
 from workhorse_workflows.coder.shared.schemas.book_qa import (
@@ -47,7 +47,7 @@ from workhorse_workflows.coder.shared.schemas.book_qa import (
 )
 from workhorse_workflows.coder.shared.schemas.qa import QaFinding
 from workhorse_workflows.coder.shared.stack import ensure_stack, hold_copy, stack_target
-from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
+from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.work_item import Outcome, Work, defect
 from workhorse_workflows.kit import book_args, find_book_package
 from workhorse_workflows.kit.leased_env import scoped_envs
@@ -133,7 +133,7 @@ class BookQa(QaWorkflow):
     def write(self, work: Work) -> Continue:
         """Run the seat turn: it brings the books up to the story."""
         self.logger.info("bringing the book up to %s", self.ctx.story_slug, extra={"activity": True})
-        turn = roles.turn(self, "qa-book", returns=BookQaOwnerResult)
+        turn = role.turn(self, "qa-book", returns=BookQaOwnerResult)
         try:
             with scoped_envs(self.output(stack_target).env):
                 result: BookQaOwnerResult = self.agent(
@@ -256,7 +256,7 @@ class BookQa(QaWorkflow):
             if not work.problems:
                 self.reset_session(review)
             self.logger.info("reviewing %d criteria of %s", len(criteria), self.ctx.story_slug, extra={"activity": True})
-            turn = roles.turn(self, "qa-review", returns=QaReviewResult)
+            turn = role.turn(self, "qa-review", returns=QaReviewResult)
             spec = Path(self.ctx.spec_dir)
             try:
                 with scoped_envs(target.env):

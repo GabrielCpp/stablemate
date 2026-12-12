@@ -8,19 +8,16 @@ from ostler import registry
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.kit.worktrees import main_folder
-from workhorse_workflows.coder.shared import commits
-from workhorse_workflows.coder.work_item import story_folder as paths, story_status
+from workhorse_workflows.coder.run_branch import commit
+from workhorse_workflows.coder.work_item import story_folder, story_status
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.plan import get_affected_repos, load_plan_context
-from workhorse_workflows.coder.shared.schemas.queue import (
+from workhorse_workflows.coder.run_branch.value import (
     StoryCommitted,
     StoryStamped,
     WorktreeCleanliness,
 )
-from workhorse_workflows.coder.shared.worktree import (
-    not_product_roots,
-    untouched_since,
-)
+from workhorse_workflows.coder.run_branch.leftover import not_product_roots, untouched_since
 from workhorse_workflows.kit.book_files import is_compiled, left_behind, left_behind_refusal, outside_paths
 from workhorse_workflows.kit import (
     GitError,
@@ -54,7 +51,7 @@ def _stamp_status(
     prior = before.strip()
     superseded = bool(prior) and prior not in (registry.DEFAULT_STORY_STATUS, DONE_STATUS)
 
-    gate = paths.story_context_path(
+    gate = story_folder.story_context_path(
         str(story_status.resolve_story_path(root, epic, slug, story_path))
     )
     specs: list[str] = []
@@ -66,9 +63,9 @@ def _stamp_status(
             continue
         if rel not in specs:
             specs.append(rel)
-    stamp = commits.message(
+    stamp = commit.message(
         "docs",
-        commits.scope_of(root),
+        commit.scope_of(root),
         f"mark {slug} {DONE_STATUS}",
         story=story_id or slug,
     )
@@ -150,7 +147,7 @@ def _leftovers(
         found.extend(
             (name, repo_path, rel)
             for rel in uncommitted_paths(repo_path)
-            if rel not in excused and not paths.is_gate_context(rel)
+            if rel not in excused and not story_folder.is_gate_context(rel)
         )
     return found, names
 
@@ -211,7 +208,7 @@ def commit_leftovers(
     for name, repo_path in _affected_roots(logger, root, spec_dir, workspace, repo_dir):
         prefix = f"{name}:"
         keyed = [key[len(prefix):] for key in dirty or [] if key.startswith(prefix)]
-        generated = [rel for rel in keyed if paths.is_tool_output(rel)]
+        generated = [rel for rel in keyed if story_folder.is_tool_output(rel)]
         if generated:
             logger.info(
                 "left %d tool-generated path(s) in %s out of the commit: %s",
@@ -221,9 +218,9 @@ def commit_leftovers(
         if not rels:
             continue
         kind = "docs" if all(rel.endswith(".md") for rel in rels) else "fix"
-        message = commits.message(
+        message = commit.message(
             kind,
-            commits.scope(name),
+            commit.scope(name),
             f"commit what {slug} left uncommitted",
             story=story_id or slug,
         )
@@ -270,9 +267,9 @@ def commit_book_delta(
     if not (root / ".git").exists():
         logger.info("no .git at %s, nothing to commit", root)
         return StoryCommitted(committed=False)
-    message = commits.message(
+    message = commit.message(
         "docs",
-        commits.scope_of(find_docs_root(repo_dir)),
+        commit.scope_of(find_docs_root(repo_dir)),
         f"specify {slug} in the book",
         story=story_id or slug,
     )
@@ -322,9 +319,9 @@ def commit_plan_record(
     except ValueError:
         logger.info("spec dir %s is outside %s, so the run commits no plan record", spec, root)
         return StoryCommitted()
-    message = commits.message(
+    message = commit.message(
         "docs",
-        commits.scope_of(root),
+        commit.scope_of(root),
         f"record the plan of {slug}",
         story=story_id or slug,
     )

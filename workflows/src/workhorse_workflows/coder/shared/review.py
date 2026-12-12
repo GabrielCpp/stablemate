@@ -9,10 +9,10 @@ from pathlib import Path
 from ostler import Ostler
 from workhorse.pyflow import WorkflowFailed
 from ostler.edit import SETTLEMENT_FILE
-from workhorse_workflows.coder.shared import commits
+from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.branches import book_worktree
-from workhorse_workflows.coder.shared.provenance import changed_files
+from workhorse_workflows.coder.run_branch.branch import book_worktree
+from workhorse_workflows.coder.run_branch.story_base import changed_files
 from workhorse_workflows.coder.shared.schemas.dev_story import Settlement
 from workhorse_workflows.coder.shared.schemas.review import Feedback, ReviewContext
 from workhorse_workflows.coder.shared.plan import get_affected_repos, load_plan_context
@@ -189,7 +189,7 @@ def settle_findings(
     code = [repo for repo in (repos or []) if Path(repo).is_dir()]
     facade = Ostler(root)
     ledger = facade.settle_answers(story_id, ids, write=True)
-    message = commits.message("docs", commits.scope_of(root), f"record the review settlement of {story_slug}", story=story_id)
+    message = commit.message("docs", commit.scope_of(root), f"record the review settlement of {story_slug}", story=story_id)
     spec_dir = facade.spec_path(story_id)
     settlement = Path(spec_dir) / SETTLEMENT_FILE
     if settlement.resolve().is_relative_to(root.resolve()):

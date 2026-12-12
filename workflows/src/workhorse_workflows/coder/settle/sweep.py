@@ -9,9 +9,9 @@ from pathlib import Path
 from workhorse._vendor.stablemate_core import config as core_config, worktree
 from workhorse_workflows.coder.settle import catching, holds, remote, retiring
 from workhorse_workflows.coder.settle.deliveries import Delivery, Leg, collect
-from workhorse_workflows.coder.shared import stacking
-from workhorse_workflows.coder.shared.branches import book_worktree, resolve_trunk
-from workhorse_workflows.coder.shared.delivery import read_record, update_record
+from workhorse_workflows.coder.run_branch import base_branch
+from workhorse_workflows.coder.run_branch.branch import book_worktree, resolve_trunk
+from workhorse_workflows.coder.run_branch.record import read_record, update_record
 from workhorse_workflows.coder.shared.schemas.settle import Conflict, SweepResult
 
 DECLINED = re.compile(r"\b(no|not|don'?t|dont|skip)\b", re.IGNORECASE)
@@ -155,8 +155,8 @@ class Sweep:
             return True
         for leg in item.legs:
             trunk = resolve_trunk(leg.folder)
-            stacking.fetch(leg.folder, trunk)
-            onto = f"origin/{trunk}" if stacking.rev(leg.folder, f"origin/{trunk}") else trunk
+            base_branch.fetch(leg.folder, trunk)
+            onto = f"origin/{trunk}" if base_branch.rev(leg.folder, f"origin/{trunk}") else trunk
             base = worktree.git(leg.folder, "merge-base", item.branch, onto)
             fork = base.stdout.strip() if base is not None and base.returncode == 0 else None
             update_record(leg.folder, item.branch, parent="", fork=fork)
@@ -208,7 +208,7 @@ class Sweep:
         for leg in item.legs:
             base = leg.pr.base
             if leg.pr.state == "merged" and base and base != resolve_trunk(leg.folder) and top is not None:
-                if worktree.git(top, "rev-parse", "--verify", "--quiet", f"refs/heads/{base}") is not None and stacking.rev(top, base):
+                if worktree.git(top, "rev-parse", "--verify", "--quiet", f"refs/heads/{base}") is not None and base_branch.rev(top, base):
                     return base
         return ""
 

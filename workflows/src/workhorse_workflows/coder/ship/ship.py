@@ -8,8 +8,8 @@ from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, dry_run
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.work_item import story_folder as paths
-from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.work_item import story_folder
+from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.shared.ci import poll_pr_checks, push_ci_fix
 from workhorse_workflows.coder.role.turn_limit import (
     SILENCE_S,
@@ -34,7 +34,7 @@ class Ship(Workflow):
     turn_minutes: PositiveInt = TURN_MINUTES
 
     ENGINE_WORKTREE: ClassVar[bool] = False
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     def setup(self) -> WorkspaceDirs:
         return self.call(resolve_workspace_dirs)
@@ -65,7 +65,7 @@ class Ship(Workflow):
     def fix(self, red: CiChecks) -> Continue:
         repo = Path(red.repo_dir).name
         self.logger.info("fixing the CI of %s in %s", self.branch, repo, extra={"activity": True})
-        turn = roles.turn(self, "ship", returns=ShipOutcome)
+        turn = role.turn(self, "ship", returns=ShipOutcome)
         try:
             result: ShipOutcome = self.agent(
                 turn.prompt,

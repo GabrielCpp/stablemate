@@ -7,8 +7,8 @@ from ostler import Ostler
 from ostler.select import is_done
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.branches import repo_folders, resolve_trunk, stack_start_ref
-from workhorse_workflows.coder.shared.stacking import ancestor
+from workhorse_workflows.coder.run_branch.branch import repo_folders, resolve_trunk, stack_start_ref
+from workhorse_workflows.coder.run_branch.base_branch import ancestor
 from workhorse_workflows.coder.work_item.story import resolve_story
 from workhorse_workflows.kit import find_docs_root
 from workhorse_workflows.kit.worktrees import has_branch

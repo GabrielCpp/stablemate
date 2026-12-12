@@ -7,17 +7,17 @@ from pathlib import Path
 from github import GithubException
 from workhorse._vendor.stablemate_core import books, config as core_config
 from workhorse_workflows.kit.worktrees import main_folder
-from workhorse_workflows.coder.shared import commits
+from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared import stacking
-from workhorse_workflows.coder.shared.branches import (
+from workhorse_workflows.coder.run_branch import base_branch as stacking
+from workhorse_workflows.coder.run_branch.branch import (
     book_worktree,
     is_artifacts_repo,
     land_book,
     resolve_trunk,
 )
-from workhorse_workflows.coder.shared import delivery
-from workhorse_workflows.coder.shared.delivery import read_record
+from workhorse_workflows.coder.run_branch import record as delivery
+from workhorse_workflows.coder.run_branch.record import read_record
 from workhorse_workflows.coder.shared.schemas.pr import RunPrs
 from workhorse_workflows.kit import (
     find_docs_root,
@@ -52,7 +52,7 @@ def open_run_prs(
 
     docs_root = find_docs_root(repo_dir)
     repos = resolve_workspace(workspace, repo_dir)
-    description = commits.describe(branch)
+    description = commit.describe(branch)
 
     pr_urls: list[str] = []
     repo_dirs: list[str] = []
@@ -77,7 +77,7 @@ def open_run_prs(
             outcomes.append("pr")
             continue
         parent, base = _stack_base(logger, path, branch, base)
-        title = commits.subject("feat", commits.scope(name), description)
+        title = commit.subject("feat", commit.scope(name), description)
         result, url = _push_and_pr(logger, path, branch, base, title, PR_BODY, token)
         if result == "skipped":
             outcomes.append("failed")

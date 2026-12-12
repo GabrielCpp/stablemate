@@ -7,12 +7,12 @@ from pathlib import Path
 
 from workhorse._vendor.stablemate_core import worktree
 from workhorse.pyflow import WorkflowFailed
-from workhorse_workflows.coder.shared import commits
+from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.branches import is_artifacts_repo, repo_folders
-from workhorse_workflows.coder.shared.delivery import read_record
-from workhorse_workflows.coder.shared.schemas.queue import StorySquashed, StoryTips
-from workhorse_workflows.coder.shared.stacking import rev
+from workhorse_workflows.coder.run_branch.branch import is_artifacts_repo, repo_folders
+from workhorse_workflows.coder.run_branch.record import read_record
+from workhorse_workflows.coder.run_branch.value import StorySquashed, StoryTips
+from workhorse_workflows.coder.run_branch.base_branch import rev
 from workhorse_workflows.kit import find_docs_root
 from workhorse_workflows.kit.worktrees import has_branch, holder
 
@@ -91,7 +91,7 @@ def squash_story(
     recorded = tips.get("tips") if tips.get("story") == story_id else None
     starts = {str(k): str(v) for k, v in recorded.items()} if isinstance(recorded, dict) else {}
     root = find_docs_root(repo_dir)
-    description = commits.story_description(root, story_path, story_slug)
+    description = commit.story_description(root, story_path, story_slug)
     squashed: list[str] = []
     for folder in repo_folders(repo_dir, workspace):
         if not has_branch(folder, branch):
@@ -101,7 +101,7 @@ def squash_story(
         if not base:
             continue
         kind = "docs" if is_artifacts_repo(folder) else "feat"
-        message = commits.message(kind, commits.scope_of(folder), description, story=story_id)
+        message = commit.message(kind, commit.scope_of(folder), description, story=story_id)
         if _squash(logger, folder, branch, base, message):
             logger.info("%s: %s folded into one commit on %s", folder.name, story_id, branch)
             squashed.append(folder.name)

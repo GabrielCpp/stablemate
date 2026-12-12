@@ -16,7 +16,7 @@ from coder.book_qa.test_flow import REVIEWED, _Agent, _Book, _flow, _spec_dir, _
 from workhorse_workflows.coder.book_qa import nodes as book_nodes
 from workhorse_workflows.coder.book_qa.decisions import book_decisions, parse_cells, parse_flag_differences, parse_gaps, read_flag_differences
 from workhorse_workflows.coder.book_qa.review import flag_findings, missing_flags, review_gaps
-from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.shared.schemas.book_qa import FlagDifference, FlagVerdict, QaReviewResult
 
 __all__ = ["book", "lane", "stack"]
@@ -223,7 +223,7 @@ def test_a_check_with_no_cells_drops_the_reports_of_an_earlier_one(decided: _Dec
 def test_the_review_prompt_lists_the_differences_and_their_verdicts(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    coder = Path(roles.__file__).resolve().parent.parent
+    coder = Path(role.__file__).resolve().parent.parent
     held = [{"service": "services.api", "line": DIFFERENCE, "report": "r.md"}]
 
     review = render("book_qa/prompts/qa-review.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a"], "flag_differences": held}, coder)

@@ -8,9 +8,15 @@ from pathlib import Path
 from workhorse._vendor.stablemate_core import worktree
 from workhorse_workflows.coder.settle import remote
 from workhorse_workflows.coder.settle.deliveries import Delivery, Leg
-from workhorse_workflows.coder.shared import stacking
-from workhorse_workflows.coder.shared.branches import resolve_trunk
-from workhorse_workflows.coder.shared.delivery import REPLAYED_PREFIX, SETTLE, flag, set_flag, update_record
+from workhorse_workflows.coder.run_branch import base_branch
+from workhorse_workflows.coder.run_branch.branch import resolve_trunk
+from workhorse_workflows.coder.run_branch.record import (
+    REPLAYED_PREFIX,
+    SETTLE,
+    flag,
+    set_flag,
+    update_record,
+)
 from workhorse_workflows.kit.worktrees import BranchHeld, checkout_of, ensure_worktree
 
 MARKERS = ("<<<<<<< ", ">>>>>>> ")
@@ -30,7 +36,7 @@ class Caught:
 
 def stage_resolved(tree: Path) -> None:
     """Stage each conflicted file of *tree* that no longer holds a conflict marker, so the operator's edit counts."""
-    for name in stacking.unmerged(tree):
+    for name in base_branch.unmerged(tree):
         try:
             text = (tree / name).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -44,20 +50,20 @@ def base_of(item: Delivery, leg: Leg, parent: Delivery | None) -> tuple[str, str
     held = parent.leg(leg.name) if parent is not None else None
     named = leg.record.parent if leg.record else ""
     if named and held is not None and held.pr.state == "open":
-        return named, stacking.rev(leg.folder, named) or stacking.rev(leg.folder, f"origin/{named}")
+        return named, base_branch.rev(leg.folder, named) or base_branch.rev(leg.folder, f"origin/{named}")
     trunk = resolve_trunk(leg.folder)
-    stacking.fetch(leg.folder, trunk)
+    base_branch.fetch(leg.folder, trunk)
     fresh = f"origin/{trunk}"
-    return trunk, fresh if stacking.rev(leg.folder, fresh) else trunk
+    return trunk, fresh if base_branch.rev(leg.folder, fresh) else trunk
 
 
 def catch_up(logger: logging.Logger, item: Delivery, leg: Leg, parent: Delivery | None) -> Caught:
     """Bring *leg*'s branch up on its base and push it with a lease on the head GitHub showed."""
     folder, branch = leg.folder, item.branch
     tree = checkout_of(folder, branch)
-    if tree is not None and stacking.rebase_open(tree) and stacking.started_by_coder(folder, branch):
+    if tree is not None and base_branch.rebase_open(tree) and base_branch.started_by_coder(folder, branch):
         stage_resolved(tree)
-        files = stacking.resume(folder, branch, resolve_trunk(folder), None)
+        files = base_branch.resume(folder, branch, resolve_trunk(folder), None)
         if files:
             return Caught("conflict", files=files, tree=tree, onto=flag(folder, branch, SETTLE).partition(":")[2])
         return _push(item, leg, leg.record.parent if leg.record else "")
@@ -71,17 +77,17 @@ def catch_up(logger: logging.Logger, item: Delivery, leg: Leg, parent: Delivery 
     if leg.record.parent != wanted:
         update_record(folder, branch, parent=wanted)
     replayed = flag(folder, branch, SETTLE).startswith(REPLAYED_PREFIX)
-    tip = stacking.rev(folder, branch)
+    tip = base_branch.rev(folder, branch)
     if not replayed and leg.pr.head:
-        head = stacking.rev(folder, leg.pr.head)
-        if head and not stacking.ancestor(folder, head, tip):
+        head = base_branch.rev(folder, leg.pr.head)
+        if head and not base_branch.ancestor(folder, head, tip):
             return Caught("moved")
-    if not stacking.ancestor(folder, onto, branch):
+    if not base_branch.ancestor(folder, onto, branch):
         try:
             tree = tree or ensure_worktree(folder, branch)
         except BranchHeld as held:
             return Caught("held", reason=f"{held.checkout} has {branch} checked out")
-        files = stacking.replay(folder, branch, onto, leg.record.fork, None)
+        files = base_branch.replay(folder, branch, onto, leg.record.fork, None)
         if files:
             return Caught("conflict", files=files, tree=tree, onto=onto)
     return _push(item, leg, base)

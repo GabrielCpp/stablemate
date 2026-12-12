@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from workhorse.pyflow import Continue, Done, Workflow, WorkflowFailed
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.review_debt.nodes import account, read_register, write_trends
 from workhorse_workflows.review_debt.schemas import Accounting, TrendReport
 
@@ -28,7 +28,7 @@ class ReviewDebt(Workflow):
 
     max_sendbacks: int = 2
 
-    injects: ClassVar[tuple[str, ...]] = paths.AMBIENT
+    injects: ClassVar[tuple[str, ...]] = story_folder.AMBIENT
 
     def start(self) -> Continue | Done:
         """Read every record on the register, or end when there is none."""

@@ -6,7 +6,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from workhorse_workflows.coder.shared.provenance import changed_files, story_change
+from workhorse_workflows.coder.run_branch.story_base import changed_files, story_change
 
 Git = Callable[..., subprocess.CompletedProcess]
 Commit = Callable[[Path, dict[str, str], str | None], str]

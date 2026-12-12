@@ -160,7 +160,7 @@ def test_only_base_branch_of_the_repo_section_reaches_the_repo_info(tmp_path: Pa
 
 
 def test_base_branch_from_repo_reaches_the_trunk_lookup(tmp_path: Path) -> None:
-    from workhorse_workflows.coder.shared.branches import resolve_trunk
+    from workhorse_workflows.coder.run_branch.branch import resolve_trunk
 
     subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
     subprocess.run(

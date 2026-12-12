@@ -5,80 +5,80 @@ from pathlib import Path
 
 import pytest
 
-from workhorse_workflows.coder.shared import commits
+from workhorse_workflows.coder.run_branch import commit
 
 
 
 
 def test_the_subject_is_a_conventional_commit_with_the_package_as_its_scope() -> None:
     """The scope names the package, because that is what release-please releases."""
-    assert commits.subject("feat", "api-service", "add guest cart") == (
+    assert commit.subject("feat", "api-service", "add guest cart") == (
         "feat(api-service): add guest cart"
     )
 
 
 def test_a_package_with_no_usable_name_leaves_the_scope_off_rather_than_faking_one() -> None:
     """An empty scope is valid Conventional Commits; `feat(): x` is not."""
-    assert commits.subject("feat", commits.scope("   "), "add guest cart") == "feat: add guest cart"
-    assert commits.subject("feat", commits.scope("///"), "add guest cart") == "feat: add guest cart"
+    assert commit.subject("feat", commit.scope("   "), "add guest cart") == "feat: add guest cart"
+    assert commit.subject("feat", commit.scope("///"), "add guest cart") == "feat: add guest cart"
 
 
 def test_a_package_name_is_lowercased_and_stripped_to_what_a_scope_may_hold() -> None:
-    assert commits.scope("API Service") == "api-service"
-    assert commits.scope("web_app") == "web_app"
-    assert commits.scope("-Mobile.App-") == "mobile.app"
+    assert commit.scope("API Service") == "api-service"
+    assert commit.scope("web_app") == "web_app"
+    assert commit.scope("-Mobile.App-") == "mobile.app"
 
 
 def test_a_heading_becomes_a_description_without_becoming_a_different_word() -> None:
     """Lowercasing the first word is a changelog nicety; renaming an identifier is a bug."""
-    assert commits.describe("Add password reset.") == "add password reset"
-    assert commits.describe("STORY-1 pagination") == "STORY-1 pagination"
-    assert commits.describe("OAuth token refresh") == "OAuth token refresh"
-    assert commits.describe("  spaced   out  ") == "spaced out"
+    assert commit.describe("Add password reset.") == "add password reset"
+    assert commit.describe("STORY-1 pagination") == "STORY-1 pagination"
+    assert commit.describe("OAuth token refresh") == "OAuth token refresh"
+    assert commit.describe("  spaced   out  ") == "spaced out"
 
 
 def test_a_long_description_is_trimmed_but_the_give_up_marker_never_is() -> None:
     """The marker is the first thing a human triaging the epic PR reads."""
     marker = "[QA FAILED after 3 attempts — needs manual review]"
-    long_subject = commits.subject("feat", "api-service", "a" * 200, marker)
+    long_subject = commit.subject("feat", "api-service", "a" * 200, marker)
 
     assert long_subject.startswith("feat(api-service): ")
     assert long_subject.endswith(marker)
 
 
 def test_a_short_subject_is_left_at_its_natural_length() -> None:
-    assert len(commits.subject("feat", "api", "add guest cart")) <= commits.SUBJECT_LIMIT
+    assert len(commit.subject("feat", "api", "add guest cart")) <= commit.SUBJECT_LIMIT
 
 
 def test_a_description_that_is_all_whitespace_still_yields_a_parseable_subject() -> None:
     """`feat(api):` with nothing after it is not a Conventional Commit."""
-    assert commits.subject("feat", "api", "   ") == "feat(api): no description"
+    assert commit.subject("feat", "api", "   ") == "feat(api): no description"
 
 
 
 
 def test_a_commit_message_carries_the_story_trailer_alone() -> None:
     """One spelling: `ostler.provenance` and the commit policy both read this key."""
-    message = commits.message("feat", "api-service", "Add guest cart", story="guest-cart")
+    message = commit.message("feat", "api-service", "Add guest cart", story="guest-cart")
 
     assert message.splitlines() == ["feat(api-service): add guest cart", "", "Story: guest-cart"]
     extra = {"epic": "checkout"}
     with pytest.raises(TypeError):
-        commits.message("feat", "api-service", "Add guest cart", story="guest-cart", **extra)
+        commit.message("feat", "api-service", "Add guest cart", story="guest-cart", **extra)
 
 
 def test_a_long_story_subject_spends_none_of_its_budget_on_the_id() -> None:
-    message = commits.message("refactor", "api", "a" * 200, story="PRED-12AB")
+    message = commit.message("refactor", "api", "a" * 200, story="PRED-12AB")
 
     subject, _, body = message.partition("\n")
-    assert len(subject) <= commits.SUBJECT_LIMIT
+    assert len(subject) <= commit.SUBJECT_LIMIT
     assert subject.startswith("refactor(api): ")
     assert "PRED-12AB" not in subject
     assert "Story: PRED-12AB" in body
 
 
 def test_a_message_with_nothing_to_attribute_is_a_bare_subject() -> None:
-    assert commits.message("chore", "acme", "prune the queue") == "chore(acme): prune the queue"
+    assert commit.message("chore", "acme", "prune the queue") == "chore(acme): prune the queue"
 
 
 
@@ -89,7 +89,7 @@ def test_the_description_comes_from_the_story_heading(tmp_path: Path) -> None:
     story.parent.mkdir(parents=True)
     story.write_text("---\ntype: story\n---\n\n# Paginate the widget list\n", encoding="utf-8")
 
-    assert commits.story_description(tmp_path, "docs/story.md", "widget-pagination") == (
+    assert commit.story_description(tmp_path, "docs/story.md", "widget-pagination") == (
         "paginate the widget list"
     )
 
@@ -101,10 +101,10 @@ def test_a_heading_that_labels_itself_a_story_does_not_say_so_twice(tmp_path: Pa
     epic = tmp_path / "epic.md"
     epic.write_text("# Epic — Groups and members\n", encoding="utf-8")
 
-    assert commits.story_description(tmp_path, "story.md", "expense-record") == (
+    assert commit.story_description(tmp_path, "story.md", "expense-record") == (
         "record an expense against a group"
     )
-    assert commits.story_description(tmp_path, "epic.md", "groups-and-members") == (
+    assert commit.story_description(tmp_path, "epic.md", "groups-and-members") == (
         "groups and members"
     )
 
@@ -114,7 +114,7 @@ def test_a_heading_that_is_nothing_but_its_label_falls_back_to_the_slug(tmp_path
     story = tmp_path / "story.md"
     story.write_text("# Story:\n\nbody\n", encoding="utf-8")
 
-    assert commits.story_description(tmp_path, "story.md", "expense-record") == "expense-record"
+    assert commit.story_description(tmp_path, "story.md", "expense-record") == "expense-record"
 
 
 def test_a_story_with_no_heading_or_no_file_falls_back_to_the_slug(tmp_path: Path) -> None:
@@ -122,10 +122,10 @@ def test_a_story_with_no_heading_or_no_file_falls_back_to_the_slug(tmp_path: Pat
     headless = tmp_path / "headless.md"
     headless.write_text("no heading here\n", encoding="utf-8")
 
-    assert commits.story_description(tmp_path, "headless.md", "widget-pagination") == (
+    assert commit.story_description(tmp_path, "headless.md", "widget-pagination") == (
         "widget-pagination"
     )
-    assert commits.story_description(tmp_path, "gone.md", "widget-pagination") == (
+    assert commit.story_description(tmp_path, "gone.md", "widget-pagination") == (
         "widget-pagination"
     )
-    assert commits.story_description(tmp_path, "", "widget-pagination") == "widget-pagination"
+    assert commit.story_description(tmp_path, "", "widget-pagination") == "widget-pagination"

@@ -9,7 +9,7 @@ from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.settle.nodes import release_lock, sweep_deliveries, take_lock, write_report
 from workhorse_workflows.coder.settle.sweep import key_of
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import (
     SILENCE_S,
     TURN_MINUTES,
@@ -47,7 +47,7 @@ class Settle(Workflow):
     operator_mode: Literal["auto", "human", "operator"] = "auto"
     turn_minutes: PositiveInt = TURN_MINUTES
 
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     ENGINE_WORKTREE: ClassVar[bool] = False
 
@@ -61,7 +61,7 @@ class Settle(Workflow):
     def _own(self) -> list[str]:
         continuing: list[str] = []
         if self.launch:
-            recorded = paths.launch_run_folder(self.run_dir) / "check_launch" / "output.json"
+            recorded = story_folder.launch_run_folder(self.run_dir) / "check_launch" / "output.json"
             try:
                 continuing = LaunchChecked.model_validate_json(recorded.read_text(encoding="utf-8")).continuing
             except (OSError, ValueError):

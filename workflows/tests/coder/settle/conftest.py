@@ -12,8 +12,8 @@ from _workspace import Workspace
 from workhorse._vendor.stablemate_core import config as core_config
 
 from workhorse_workflows.coder.settle.sweep import sweep
-from workhorse_workflows.coder.shared import branches
-from workhorse_workflows.coder.shared.branches import book_worktree
+from workhorse_workflows.coder.run_branch import branch as branches
+from workhorse_workflows.coder.run_branch.branch import book_worktree
 from workhorse_workflows.coder.shared.schemas.settle import SweepResult
 from workhorse_workflows.kit.worktrees import worktree_path
 

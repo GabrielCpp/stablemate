@@ -128,7 +128,7 @@ def check_story_status(
 ) -> StoryStatusCheck:
     """Whether the turn just taken stamped the story finished."""
     root = find_docs_root(repo_dir)
-    written = story_status.current(root, slug, epic=epic, story_path=story_path).strip()
+    written = current(root, slug, epic=epic, story_path=story_path).strip()
     if not is_done(written):
         return StoryStatusCheck(status="clean", written=written)
     logger.warning(

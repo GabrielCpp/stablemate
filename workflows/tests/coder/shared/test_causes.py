@@ -8,7 +8,7 @@ import pytest
 from workhorse import worklist as wl
 
 from coder.follow_ups import follow_up_item
-from workhorse_workflows.coder.work_item import cause as causes, work
+from workhorse_workflows.coder.work_item import cause, work
 
 HIDE = "Hide tabs/download when calculation yields zero stages"
 HIDE_AND = "Hide tabs and download when calculation yields zero stages"
@@ -39,8 +39,8 @@ def _follow_up(w: wl.WorkList, parent: str, title: str, reason: str = "r") -> wl
 
 
 def test_the_word_rule_reads_through_spelling_and_not_through_a_different_cause() -> None:
-    assert causes.words(HIDE) == causes.words(HIDE_AND)
-    assert causes.words(UNIQUE) != causes.words(HIDE)
+    assert cause.words(HIDE) == cause.words(HIDE_AND)
+    assert cause.words(UNIQUE) != cause.words(HIDE)
 
 
 def test_consolidation_keeps_one_follow_up_per_cause_and_the_active_one(w: wl.WorkList) -> None:
@@ -54,13 +54,13 @@ def test_consolidation_keeps_one_follow_up_per_cause_and_the_active_one(w: wl.Wo
     active = next(it for it in w.items(work.FOLLOW_UP) if it.payload["title"] == HIDE_AND)
     w.settle([active.id], work.ACTIVE, work.FOLLOW_UP)
 
-    pruned = causes.consolidate(w, LOG)
+    pruned = cause.consolidate(w, LOG)
 
     left = w.items(work.FOLLOW_UP)
     assert len(left) == 4 and len(pruned) == 12
     assert active.id in {it.id for it in left}
-    assert {causes.words(str(it.payload["title"])) for it in left} == {
-        causes.words(t) for t in (HIDE, UNIQUE, VERIFY, STATUS)
+    assert {cause.words(str(it.payload["title"])) for it in left} == {
+        cause.words(t) for t in (HIDE, UNIQUE, VERIFY, STATUS)
     }
 
 
@@ -70,7 +70,7 @@ def test_consolidation_prunes_a_pending_follow_up_the_story_already_did(w: wl.Wo
     w.settle([done.id], work.DONE, work.FOLLOW_UP)
     again = _follow_up(w, "story-a", "Guarantee unique report panel names", "again")
 
-    pruned = causes.consolidate(w, LOG)
+    pruned = cause.consolidate(w, LOG)
 
     assert pruned == [again.id]
     assert [(it.id, it.status) for it in w.items(work.FOLLOW_UP)] == [(done.id, work.DONE)]

@@ -12,7 +12,7 @@ from _stacked import CHILD, PARENT, Git, Hub, _beat, _commit, _launch, _open, _p
 from _workspace import Workspace
 from workhorse.pyflow import WorkflowFailed
 
-from workhorse_workflows.coder.shared import branches, delivery, stacking
+from workhorse_workflows.coder.run_branch import base_branch, branch, record as delivery
 from workhorse_workflows.kit.worktrees import has_branch, worktree_path
 
 
@@ -86,7 +86,7 @@ def test_a_run_silent_for_two_minutes_or_ended_counts_as_stopped(
     stack: Workspace, logger: logging.Logger, tmp_path: Path, hub: Hub
 ) -> None:
     other = tmp_path / "runs" / "coder-other"
-    _beat(other, pid=1, age=stacking.LIVE_SECONDS + 30)
+    _beat(other, pid=1, age=base_branch.LIVE_SECONDS + 30)
     _open(logger, stack, run_dir=str(other))
 
     assert _launch(stack, run_dir=str(tmp_path / "runs" / "coder-mine")).parent == ""
@@ -111,7 +111,7 @@ def test_a_stacked_cut_takes_the_pr_head_where_the_parent_has_one_and_trunk_else
     pushed, unpushed = _parent(git, stack.api, hub)
 
     opened = _open(logger, stack, base=PARENT)
-    outcome = branches.branch_code_repos(
+    outcome = branch.branch_code_repos(
         logger,
         branch=CHILD,
         repo_dir=str(stack.api),
@@ -179,7 +179,7 @@ def test_a_replay_that_conflicts_parks_on_the_files_and_the_next_launch_continue
     parked = _open(logger, stack, base=PARENT)
 
     assert "clash.txt" in parked.parked
-    assert stacking.rebase_open(tree)
+    assert base_branch.rebase_open(tree)
 
     stuck = _open(logger, stack, base=PARENT)
 
@@ -190,7 +190,7 @@ def test_a_replay_that_conflicts_parks_on_the_files_and_the_next_launch_continue
     done = _open(logger, stack, base=PARENT)
 
     assert done.parked == ""
-    assert not stacking.rebase_open(tree)
+    assert not base_branch.rebase_open(tree)
     assert (tree / "clash.txt").read_text(encoding="utf-8") == "both\n"
     assert git(stack.api, "rev-list", "--count", f"main..{CHILD}").stdout.strip() == "1"
     record = delivery.read_record(stack.api, CHILD)
@@ -249,7 +249,7 @@ def test_a_relaunch_without_a_base_branch_reads_the_parent_from_the_record(
 ) -> None:
     pushed, unpushed = _parent(git, stack.api, hub)
     _open(logger, stack, base=PARENT)
-    outcome = branches.branch_code_repos(logger, branch=CHILD, repo_dir=str(stack.api), workspace="acme")
+    outcome = branch.branch_code_repos(logger, branch=CHILD, repo_dir=str(stack.api), workspace="acme")
 
     assert outcome.branched == ["api", "web"]
     web_record = delivery.read_record(stack.web, CHILD)

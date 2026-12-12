@@ -12,8 +12,8 @@ from _books import SHARED_FILES, import_shared
 from _epics import epics_root
 from _workspace import Workspace, cut_run_worktrees
 from workhorse.pyflow.errors import WorkflowFailed
-from workhorse_workflows.coder.shared import story_commit
-from workhorse_workflows.coder.shared.worktree import digest
+from workhorse_workflows.coder.run_branch import story_commit
+from workhorse_workflows.coder.run_branch.leftover import digest
 
 
 EPIC = "EPIC-1"

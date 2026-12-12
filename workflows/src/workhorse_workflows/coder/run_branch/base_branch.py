@@ -14,7 +14,7 @@ from workhorse._vendor.stablemate_core import worktree
 from workhorse._vendor.stablemate_core.proc import pid_alive
 from workhorse.pyflow import WorkflowFailed
 from workhorse.records import parse_run_record
-from workhorse_workflows.coder.shared.delivery import (
+from workhorse_workflows.coder.run_branch.record import (
     REPLAYED_PREFIX,
     SETTLE,
     flag,

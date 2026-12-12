@@ -8,7 +8,7 @@ from pathlib import Path
 
 from _stacked import _beat
 
-from workhorse_workflows.coder.shared import stacking
+from workhorse_workflows.coder.run_branch import base_branch
 
 
 def _ended_pid() -> int:
@@ -20,7 +20,7 @@ def _ended_pid() -> int:
 def test_a_fresh_checkpoint_of_an_ended_process_is_not_live(tmp_path: Path) -> None:
     _beat(tmp_path / "run", pid=_ended_pid(), age=5)
 
-    assert not stacking.live(tmp_path / "run")
+    assert not base_branch.live(tmp_path / "run")
 
 
 def test_a_fresh_checkpoint_of_a_running_process_is_live(tmp_path: Path) -> None:
@@ -28,7 +28,7 @@ def test_a_fresh_checkpoint_of_a_running_process_is_live(tmp_path: Path) -> None
     try:
         _beat(tmp_path / "run", pid=holder.pid, age=5)
 
-        assert stacking.live(tmp_path / "run")
+        assert base_branch.live(tmp_path / "run")
     finally:
         holder.kill()
         holder.wait()
@@ -39,7 +39,7 @@ def test_a_running_process_silent_for_three_minutes_is_not_live(tmp_path: Path) 
     try:
         _beat(tmp_path / "run", pid=holder.pid, age=180)
 
-        assert not stacking.live(tmp_path / "run")
+        assert not base_branch.live(tmp_path / "run")
     finally:
         holder.kill()
         holder.wait()
@@ -48,4 +48,4 @@ def test_a_running_process_silent_for_three_minutes_is_not_live(tmp_path: Path) 
 def test_this_process_is_not_a_live_run(tmp_path: Path) -> None:
     _beat(tmp_path / "run", pid=os.getpid(), age=1)
 
-    assert not stacking.live(tmp_path / "run")
+    assert not base_branch.live(tmp_path / "run")

@@ -16,7 +16,7 @@ from workhorse.runner.failure import TurnDeadlineExceeded
 import workhorse_workflows.coder.book_qa.nodes as book_nodes
 from coder.dev.conftest import ResolveStandIn
 from workhorse.worklist import WorkItem
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import owner_profile
 from workhorse_workflows.coder.spec import Spec, unbooked_message
 from workhorse_workflows.coder.spec import spec as spec_module
@@ -251,7 +251,7 @@ def test_a_documented_turn_with_a_passing_check_commits_the_book_and_passes(
     assert [argv[2:] for argv in booked.argv] == [["ostler.book", "check", "services.api", "--app", str(docs)]]
     assert _subjects(docs).count("docs(acme): specify STORY-1 in the book") == 1, _subjects(docs)
     assert _dirty(docs) == "", _dirty(docs)
-    assert paths.spec_book_paths(agent.author_args()[0]["spec_dir"]) == ("services/api/journeys/x.py",)
+    assert story_folder.spec_book_paths(agent.author_args()[0]["spec_dir"]) == ("services/api/journeys/x.py",)
     brief = agent.author_args()[0]
     assert brief["epic_path"].endswith(f"{EPIC}/epic.md"), brief
     assert brief["book_services"] == ["api"], brief
@@ -378,7 +378,7 @@ def test_a_replan_turn_returns_replan_with_the_notes_and_commits_what_was_writte
 class _Twice(Workflow):
     work: Work
 
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     def start(self) -> Done:
         first = self.handoff(Spec, work=self.work)

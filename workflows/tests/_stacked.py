@@ -13,7 +13,7 @@ from typing import Any
 
 from _workspace import Workspace
 
-from workhorse_workflows.coder.shared import branches
+from workhorse_workflows.coder.run_branch import branch as branches
 from workhorse_workflows.coder.shared.launch import check_launch
 
 Git = Callable[..., subprocess.CompletedProcess]

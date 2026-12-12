@@ -6,8 +6,8 @@ from typing import ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse.pyflow import Continue, Done, Workflow, dry_run
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.work_item import story_folder as paths
-from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.work_item import story_folder
+from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, turn_seconds
 from workhorse_workflows.coder.shared.queue import resolve_launch
 from workhorse_workflows.coder.shared.schemas.queue import ReplanResult
@@ -17,8 +17,8 @@ from workhorse_workflows.coder.work_item.story import (
     resolve_workspace_dirs,
     workspace_dirs,
 )
-from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
-from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_leftovers
+from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
+from workhorse_workflows.coder.run_branch.story_commit import check_repos_clean, commit_leftovers
 from workhorse_workflows.coder.work_item import Work, epic_of, story_of
 
 
@@ -31,7 +31,7 @@ class Replan(Workflow):
     turn_minutes: PositiveInt = TURN_MINUTES
 
     ENGINE_WORKTREE: ClassVar[bool] = False
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     @property
     def _epic(self) -> str:
@@ -50,7 +50,7 @@ class Replan(Workflow):
 
     def rewrite(self, work: Work) -> Continue:
         self.logger.info("replanning epic %s", self._epic, extra={"activity": True})
-        turn = roles.turn(self, "replan-epic", returns=ReplanResult)
+        turn = role.turn(self, "replan-epic", returns=ReplanResult)
         result: ReplanResult = self.agent(
             turn.prompt,
             returns=turn.returns,

@@ -10,7 +10,7 @@ from typing import Any
 
 from workhorse.runner.failure import BackendInvocationError, TurnDeadlineExceeded
 
-from workhorse_workflows.coder.shared import commits
+from workhorse_workflows.coder.run_branch import commit
 
 
 RED_MAKEFILE = "lint:\n\t@echo 'links.go:1: undefined: allowList'; exit 1\n"
@@ -128,8 +128,8 @@ class FakeAgent:
             makefile.write_text(RED_MAKEFILE, encoding="utf-8")
         elif makefile.exists():
             makefile.unlink()
-        message = commits.message(
-            "feat", commits.scope(repo.name), "reject relative link destinations", story=str(data.get("story_id", "STORY-1"))
+        message = commit.message(
+            "feat", commit.scope(repo.name), "reject relative link destinations", story=str(data.get("story_id", "STORY-1"))
         )
         self._commit_own(repo, message)
         if self.stray:

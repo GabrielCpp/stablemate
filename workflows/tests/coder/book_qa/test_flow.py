@@ -27,10 +27,10 @@ from workhorse_workflows.coder.book_qa import book_qa as book_flow
 from workhorse_workflows.coder.book_qa import nodes as book_nodes
 from workhorse_workflows.coder.book_qa.book_qa import BookQa
 from workhorse_workflows.coder.qa import qa_workflow
-from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.shared.schemas.qa import StackStatus, StackTarget, StackTornDown
 from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay
-from workhorse_workflows.coder.shared.worktree import digest
+from workhorse_workflows.coder.run_branch.leftover import digest
 from workhorse_workflows.coder.work_item import Item, Work
 from coder.qa.test_flow import _Parked, _Resolve, resolve
 
@@ -1262,7 +1262,7 @@ def test_a_book_reads_no_surface_from_its_own_module() -> None:
 def test_the_seat_prompt_leaves_the_register_to_the_owner(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    coder = Path(roles.__file__).resolve().parent.parent
+    coder = Path(role.__file__).resolve().parent.parent
 
     text = render("book_qa/prompts/qa-book.md", {"_node_cwd": str(repo), "services": ["api"]}, coder)
 
@@ -1369,7 +1369,7 @@ def test_a_shared_model_edit_plays_every_surface_its_calls_and_never_the_whole_b
 def test_the_seat_prompt_renders_the_restructure_step_and_the_narrowed_unreached_rule(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    coder = Path(roles.__file__).resolve().parent.parent
+    coder = Path(role.__file__).resolve().parent.parent
 
     text = render("book_qa/prompts/qa-book.md", {"_node_cwd": str(repo), "services": ["api"]}, coder)
 
@@ -2192,7 +2192,7 @@ def test_a_story_with_no_criterion_skips_the_review(
 def test_the_review_prompt_renders_the_numbered_criteria_and_the_six_verdicts(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    coder = Path(roles.__file__).resolve().parent.parent
+    coder = Path(role.__file__).resolve().parent.parent
 
     text = render("book_qa/prompts/qa-review.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a", "b"]}, coder)
 
@@ -2206,7 +2206,7 @@ def test_the_review_prompt_renders_the_numbered_criteria_and_the_six_verdicts(tm
 def test_the_seat_prompt_hands_unreached_claims_to_the_end_review(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    coder = Path(roles.__file__).resolve().parent.parent
+    coder = Path(role.__file__).resolve().parent.parent
 
     text = render("book_qa/prompts/qa-book.md", {"_node_cwd": str(repo), "services": ["api"]}, coder)
 

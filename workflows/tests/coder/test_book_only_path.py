@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from workhorse.templates import render
 
-from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.role import role
 
-CODER = Path(roles.__file__).resolve().parent.parent
+CODER = Path(role.__file__).resolve().parent.parent
 PROMPTS = (
     "spec/prompts/specify-story.md",
     "book_qa/prompts/qa-book.md",

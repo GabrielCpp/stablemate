@@ -8,7 +8,7 @@ from pathlib import Path
 
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow import WorkflowFailed
-from workhorse_workflows.coder.shared import stacking
+from workhorse_workflows.coder.run_branch import base_branch
 from workhorse_workflows.kit.worktrees import has_branch
 
 
@@ -29,16 +29,16 @@ def book_relaunch(logger: logging.Logger, branch: str, trunk_of: Callable[[Path]
     top = core_config.artifacts_toplevel()
     if top is None or not has_branch(top, branch):
         return []
-    return stacking.relaunch(logger, top, branch, lambda parent: has_branch(top, parent), trunk_of(top))
+    return base_branch.relaunch(logger, top, branch, lambda parent: has_branch(top, parent), trunk_of(top))
 
 
 def relaunch_code(logger: logging.Logger, main: Path, branch: str, trunk: str) -> list[str]:
     try:
-        return stacking.relaunch(
+        return base_branch.relaunch(
             logger,
             main,
             branch,
-            lambda parent: stacking.open_pr_of(main, parent) is not None,
+            lambda parent: base_branch.open_pr_of(main, parent) is not None,
             trunk,
         )
     except RuntimeError as exc:

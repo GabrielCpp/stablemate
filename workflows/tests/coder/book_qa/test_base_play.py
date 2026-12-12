@@ -12,7 +12,7 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse.templates import render
 
 from coder.book_qa.test_flow import API_CHANGED, REVIEWED, _Agent, _Book, _flow, _spec_dir, _Stack, book, lane, stack
-from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.role import role
 
 __all__ = ["book", "lane", "stack"]
 
@@ -67,7 +67,7 @@ def test_a_red_play_the_review_judges_a_regression_goes_back_to_the_developer_un
         "red": 1,
         "verdict": "regression",
         "evidence": "the site admin can no longer change a role: 403",
-        "target": "acme/roles.go:12",
+        "target": "acme/role.go:12",
         "repair": "let the site admin assign roles again",
     }
 
@@ -75,7 +75,7 @@ def test_a_red_play_the_review_judges_a_regression_goes_back_to_the_developer_un
 
     assert result.status == "refix", result
     [filed] = result.defects
-    assert filed.payload["summary"].startswith("acme/roles.go:12: "), filed
+    assert filed.payload["summary"].startswith("acme/role.go:12: "), filed
     assert "`api` journey `Onboard staff`" in filed.payload["summary"], filed
     assert scripted.argv["verified"] == []
     review = (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
@@ -120,7 +120,7 @@ def test_a_green_base_play_hands_the_seat_no_red_play(based: _BasedLane) -> None
 def test_the_prompts_render_the_red_plays_of_the_books_as_they_stood(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    coder = Path(roles.__file__).resolve().parent.parent
+    coder = Path(role.__file__).resolve().parent.parent
     reds = [{"service": "api", "journey": "Onboard staff", "report": "r.md"}]
 
     seat = render("book_qa/prompts/qa-book.md", {"_node_cwd": str(repo), "services": ["api"], "base_reds": reds}, coder)
@@ -135,7 +135,7 @@ def test_the_prompts_render_the_red_plays_of_the_books_as_they_stood(tmp_path: P
 def test_the_seat_plays_held_values_and_a_failed_load_against_the_base(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    coder = Path(roles.__file__).resolve().parent.parent
+    coder = Path(role.__file__).resolve().parent.parent
 
     seat = render("book_qa/prompts/qa-book.md", {"_node_cwd": str(repo), "services": ["api"], "story_base": "abc123"}, coder)
 

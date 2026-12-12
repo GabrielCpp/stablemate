@@ -10,8 +10,8 @@ from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFai
 from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services, verify_book_spec
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.work_item import story_folder as paths
-from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.work_item import story_folder
+from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import (
     SILENCE_S,
     TURN_MINUTES,
@@ -26,8 +26,12 @@ from workhorse_workflows.coder.work_item.story import (
     resolve_workspace_dirs,
     workspace_dirs,
 )
-from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
-from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_book_delta, commit_leftovers
+from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
+from workhorse_workflows.coder.run_branch.story_commit import (
+    check_repos_clean,
+    commit_book_delta,
+    commit_leftovers,
+)
 from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, story_of
 from workhorse_workflows.kit import find_book_package, find_book_root, find_docs_root
 
@@ -57,7 +61,7 @@ def spec_brief(story: StoryPaths, repo_dir: str, services: list[str]) -> dict[st
         "book_root": str(root),
         "service_package": package,
         "service_books": str(root / books.package_folder(package)),
-        "epic_path": f"{paths.epic_dir_rel(Path(find_docs_root(repo_dir)), story.story_epic)}/epic.md",
+        "epic_path": f"{story_folder.epic_dir_rel(Path(find_docs_root(repo_dir)), story.story_epic)}/epic.md",
         "book_services": services,
     }
 
@@ -71,7 +75,7 @@ class Spec(Workflow):
     turn_minutes: PositiveInt = TURN_MINUTES
 
     ENGINE_WORKTREE: ClassVar[bool] = False
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     @property
     def _turn_s(self) -> float:
@@ -116,7 +120,7 @@ class Spec(Workflow):
     @churn_detector(max=3)
     def write(self, work: Work) -> Continue:
         self.logger.info("specifying %s", work.item.id, extra={"activity": True})
-        turn = roles.turn(self, "specify-story", returns=SpecResult)
+        turn = role.turn(self, "specify-story", returns=SpecResult)
         try:
             result: SpecResult = self.agent(
                 turn.prompt,
@@ -158,7 +162,7 @@ class Spec(Workflow):
     def commit(self, outcome: Outcome) -> Done:
         story = self.ctx
         written = self.call(changed_book_paths, self._book, self._before).paths
-        paths.record_spec_book_paths(story.spec_dir, written)
+        story_folder.record_spec_book_paths(story.spec_dir, written)
         self.call(
             commit_book_delta,
             story.story_epic,

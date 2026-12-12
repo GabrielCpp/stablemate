@@ -7,7 +7,7 @@ from typing import Any
 
 from workhorse.pyflow import Workflow
 
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.role.result import Finding
 from workhorse_workflows.coder.shared.schemas.dev import OperatorGate, OperatorResolution
@@ -52,7 +52,7 @@ def compose_escalation(
     findings: list[Finding] | None = None,
 ) -> OperatorGate:
     """Build the gate body for one escalation, preserving what is already on disk."""
-    context = paths.story_context_path(story_path)
+    context = story_folder.story_context_path(story_path)
     prior = context.read_text(encoding="utf-8") if context.exists() else ""
 
     story = story_slug or story_path or "(unknown story)"

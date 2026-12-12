@@ -103,7 +103,7 @@ def test_every_role_a_flow_asks_for_is_registered():
     asked = {
         role
         for path in CODER.rglob("*.py")
-        for role in re.findall(r'roles\.turn\(\s*self,\s*"([a-z-]+)"', path.read_text())
+        for role in re.findall(r'(?:roles|role)\.turn\(\s*self,\s*"([a-z-]+)"', path.read_text())
     }
     assert asked, "no flow resolves a role — the scan is looking in the wrong place"
     assert asked <= set(roles.ROLES)

@@ -13,7 +13,7 @@ from workhorse.pyflow import Done, Workflow
 from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows.kit import commit_all, commit_paths
-from workhorse_workflows.coder.shared import commits
+from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder.story_line import story_line as coder_main
 from workhorse_workflows.coder.shared.schemas.pr import RunPrs
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
@@ -68,8 +68,8 @@ BLOCK_REASON = "the handler allows every origin when the allow-list is unset"
 
 def _story_message(package: str, slug: str) -> str:
     """The subject a real dev agent is told to write, built from the shared helper."""
-    return commits.message(
-        "feat", commits.scope(package), f"story {slug}", story=slug
+    return commit.message(
+        "feat", commit.scope(package), f"story {slug}", story=slug
     )
 
 
@@ -270,7 +270,7 @@ class _Agent:
             encoding="utf-8",
         )
         root = Path.cwd()
-        commit_all(root, commits.message("docs", commits.scope(root.name), "plan a drained item"))
+        commit_all(root, commit.message("docs", commit.scope(root.name), "plan a drained item"))
         return {"status": "done", "summary": "one AC, one fix"}
 
     def _qa_fix_item(self, data: dict[str, Any]) -> dict[str, Any]:

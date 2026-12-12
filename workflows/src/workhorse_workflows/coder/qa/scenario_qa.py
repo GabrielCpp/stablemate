@@ -42,7 +42,7 @@ from workhorse_workflows.coder.qa.report import (
     unproved_findings,
 )
 from workhorse_workflows.coder.qa.sides import run_sides
-from workhorse_workflows.coder.role import role as roles
+from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import cut_notes
 from workhorse_workflows.coder.shared.plan import plan_summary, resolve_impl_context
 from workhorse_workflows.coder.qa.qa_workflow import QaWorkflow
@@ -51,8 +51,8 @@ from workhorse_workflows.coder.shared.reach import resolve_check_set
 from workhorse_workflows.coder.shared.review import check_feedback
 from workhorse_workflows.coder.shared.schemas.qa import QaFinding, QaOwnerResult, QaPlanRun
 from workhorse_workflows.coder.work_item.story import stamp_specs, sync_story_fixtures
-from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_leftovers
-from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
+from workhorse_workflows.coder.run_branch.story_commit import check_repos_clean, commit_leftovers
+from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.work_item import Outcome, Work, defect
 from workhorse_workflows.kit import book_args
 from workhorse_workflows.kit.leased_env import scoped_envs
@@ -118,7 +118,7 @@ class ScenarioQa(QaWorkflow):
     def write(self, work: Work, failed_scenarios: list[dict[str, Any]] | None = None) -> Continue:
         """Run the owner turn: it selects, runs, debugs and records the story's QA."""
         self.logger.info("owning QA for %s", self.ctx.story_slug, extra={"activity": True})
-        turn = roles.turn(self, "qa-story", returns=QaOwnerResult)
+        turn = role.turn(self, "qa-story", returns=QaOwnerResult)
         self.call(hold_copy, lease=self.output(stack_target).lease)
         try:
             with scoped_envs(self.output(stack_target).env):

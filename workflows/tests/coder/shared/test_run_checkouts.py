@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from _workspace import Workspace, cut_run_worktrees
 from workhorse_workflows.coder.work_item import story
-from workhorse_workflows.coder.shared import story_commit, worktree
+from workhorse_workflows.coder.run_branch import story_commit, leftover
 from workhorse_workflows.kit import find_book_root, find_docs_root, resolve_workspace
 
 BRANCH = "run/coder-t"
@@ -70,7 +70,7 @@ def test_a_file_already_untracked_in_a_member_repo_is_not_the_storys_leftover(
     (workspace.api / "notes.txt").write_text("the operator's own\n", encoding="utf-8")
     repo_dir = str(getattr(workspace, start))
 
-    dirty = worktree.snapshot_worktree_state(logger, repo_dir=repo_dir, workspace="acme")
+    dirty = leftover.snapshot_worktree_state(logger, repo_dir=repo_dir, workspace="acme")
     clean = story_commit.check_repos_clean(
         logger,
         preexisting=dirty.entries,
@@ -92,6 +92,6 @@ def test_in_one_repo_the_snapshot_names_no_checkout(tmp_path: Path, git: Git, lo
     git(repo, "commit", "-qm", "Initial commit")
     (repo / "scratch.py").write_text("x = 1\n", encoding="utf-8")
 
-    dirty = worktree.snapshot_worktree_state(logger, repo_dir=str(repo))
+    dirty = leftover.snapshot_worktree_state(logger, repo_dir=str(repo))
 
     assert [entry.count("\0") for entry in dirty.entries] == [1], dirty.entries

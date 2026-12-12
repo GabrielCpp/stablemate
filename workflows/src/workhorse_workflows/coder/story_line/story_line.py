@@ -7,7 +7,7 @@ from typing import ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
-from workhorse_workflows.coder.work_item import cause as causes, story_folder as paths
+from workhorse_workflows.coder.work_item import cause, story_folder
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.settle import Settle
 from workhorse_workflows.coder.replan import Replan
@@ -22,18 +22,28 @@ from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
 from workhorse_workflows.coder.story_line.defects import file_report, open_defects
-from workhorse_workflows.coder.shared.branches import held_question, hold_workspace, open_story, run_branch
+from workhorse_workflows.coder.run_branch.branch import (
+    held_question,
+    hold_workspace,
+    open_story,
+    run_branch,
+)
 from workhorse_workflows.coder.shared.launch import check_launch
 from workhorse_workflows.coder.shared.merges import check_dependencies
-from workhorse_workflows.coder.shared.squashing import record_tips, squash_story
+from workhorse_workflows.coder.run_branch.fold import record_tips, squash_story
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
-from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
+from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.ship import Ship
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
-from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_leftovers, stamp_story_passed
+from workhorse_workflows.coder.run_branch.story_commit import (
+    check_repos_clean,
+    commit_leftovers,
+    stamp_story_passed,
+)
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.settle import SettleReport
-from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, StoryCheckout
+from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry
+from workhorse_workflows.coder.run_branch.value import StoryCheckout
 from workhorse_workflows.coder.work_item.value import StoryPaths, WorkspaceDirs
 
 
@@ -49,7 +59,7 @@ class Coder(Workflow):
     book_play_minutes: int = 15
     turn_minutes: PositiveInt = TURN_MINUTES
 
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     ENGINE_WORKTREE: ClassVar[bool] = False
 
@@ -122,7 +132,7 @@ class Coder(Workflow):
 
     def pick(self) -> Continue:
         """Take the next follow-up, else the next story, off the worklist, or ship the run when none is left."""
-        causes.consolidate(self._worklist, self.logger)
+        cause.consolidate(self._worklist, self.logger)
         taken = self._worklist.claim(1, kind=listing.FOLLOW_UP) or self._worklist.claim(
             1, kind=listing.STORY, strict=True
         )

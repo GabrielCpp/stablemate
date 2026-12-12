@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from workhorse_workflows.coder.shared.worktree import is_product, not_product_roots
+from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots
 
 
 @pytest.fixture

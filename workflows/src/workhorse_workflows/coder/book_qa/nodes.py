@@ -18,10 +18,10 @@ from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import cut_short
 from workhorse_workflows.coder.book_qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
-from workhorse_workflows.coder.shared import commits
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.run_branch import commit as commits
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.provenance import story_base
+from workhorse_workflows.coder.run_branch.story_base import story_base
 from workhorse_workflows.coder.shared.schemas.book_qa import (
     BookDecisions,
     BookPaths,
@@ -33,9 +33,9 @@ from workhorse_workflows.coder.shared.schemas.book_qa import (
     StoryBase,
 )
 from workhorse_workflows.coder.shared.schemas.docs import DocumentationGate
-from workhorse_workflows.coder.shared.schemas.queue import StoryCommitted
-from workhorse_workflows.coder.shared.story_commit import uncommitted_paths
-from workhorse_workflows.coder.shared.worktree import is_product, not_product_roots, untouched_since
+from workhorse_workflows.coder.run_branch.value import StoryCommitted
+from workhorse_workflows.coder.run_branch.story_commit import uncommitted_paths
+from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since
 from workhorse_workflows.kit.book_files import (
     BOOK_ENV,
     is_compiled,
@@ -181,19 +181,6 @@ def _touched(
             if done.returncode not in (0, STALE_EXIT, 2):
                 logger.warning("book stale of %s exited %d: %s", module, done.returncode, _tail(done.stdout + done.stderr))
     return touched
-
-
-@blueprint.node
-def touched_services(
-    logger: logging.Logger, base: str, repo_dir: str = "", story: str = "", workspace: str = ""
-) -> CoveredServices:
-    """Every service with a book under the book root whose app source the commits since `base` changed, or added a file no element names."""
-    touched = _touched(logger, repo_dir, workspace, lambda _: (base, story))
-    if story:
-        logger.info("the commits of story %s reach the book of %d service(s): %s", story, len(touched), ", ".join(touched))
-    else:
-        logger.info("the diff since %s reaches the book of %d service(s): %s", base, len(touched), ", ".join(touched))
-    return CoveredServices(services=touched)
 
 
 def _story_base(logger: logging.Logger, app: Path, story_slug: str, story_id: str) -> str:
@@ -865,7 +852,7 @@ def commit_service_book(
     for root in dict.fromkeys((book, *code)):
         excused = untouched_since(root, tuple(preexisting or ()))
         for rel in uncommitted_paths(root):
-            if rel in excused or paths.is_gate_context(rel) or is_compiled(rel):
+            if rel in excused or story_folder.is_gate_context(rel) or is_compiled(rel):
                 continue
             if root == book and (rel in imported or any((root / rel).resolve().is_relative_to(folder) for folder in folders)):
                 inside.append(rel)
@@ -923,6 +910,5 @@ __all__ = [
     "play_tool",
     "story_base_of",
     "story_reading",
-    "touched_services",
     "write_qa_plan",
 ]

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from workhorse_workflows.coder.shared import service_gates
-from workhorse_workflows.coder.shared.provenance import changed_files
+from workhorse_workflows.coder.run_branch.story_base import changed_files
 from workhorse_workflows.coder.shared.service_gates import (
     declared_services,
     gate_command,

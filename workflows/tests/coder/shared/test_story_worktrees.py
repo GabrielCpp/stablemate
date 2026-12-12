@@ -12,12 +12,12 @@ import pytest
 from workhorse.catalog import entry_for
 
 from workhorse_workflows.coder import workflow as coder_workflow
-from workhorse_workflows.coder.shared import (
-    branches,
-    delivery,
-    stacking,
+from workhorse_workflows.coder.run_branch import (
+    branch as branches,
+    record as delivery,
+    base_branch as stacking,
     story_commit,
-    worktree,
+    leftover,
 )
 
 Git = Callable[..., subprocess.CompletedProcess]
@@ -150,7 +150,7 @@ def test_a_fresh_worktree_whose_hook_generates_files_does_not_park_the_story(
 
     opened = branches.open_story(logger, STORY, repo_dir=str(planned))
     tree = Path(opened.worktree)
-    snapshot = worktree.snapshot_worktree_state(logger, roots=[str(tree)])
+    snapshot = leftover.snapshot_worktree_state(logger, roots=[str(tree)])
     (tree / "Makefile").write_text("generated\n", encoding="utf-8")
     verdict = story_commit.check_repos_clean(
         logger, preexisting=snapshot.entries, repo_dir=str(tree), roots=[str(tree)]

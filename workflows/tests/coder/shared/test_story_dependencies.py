@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 from workhorse.pyflow import WorkflowFailed
 
-from workhorse_workflows.coder.shared import branches, merges
+from workhorse_workflows.coder.run_branch import branch
+from workhorse_workflows.coder.shared import merges
 
 Git = Callable[..., subprocess.CompletedProcess]
 
@@ -26,7 +27,7 @@ def _work(git: Git, tree: Path, filename: str, text: str = "x\n") -> None:
 def test_a_story_naming_an_unlanded_dependency_is_refused_before_any_cut(
     planned: Path, logger: logging.Logger, git: Git
 ) -> None:
-    first = branches.open_story(logger, STORY, repo_dir=str(planned))
+    first = branch.open_story(logger, STORY, repo_dir=str(planned))
     _work(git, Path(first.worktree), "one.py")
 
     with pytest.raises(WorkflowFailed, match=f"story {SECOND} waits on {STORY}"):
@@ -36,7 +37,7 @@ def test_a_story_naming_an_unlanded_dependency_is_refused_before_any_cut(
 
 
 def test_a_dependency_whose_branch_is_in_trunk_passes(planned: Path, logger: logging.Logger, git: Git) -> None:
-    first = branches.open_story(logger, STORY, repo_dir=str(planned))
+    first = branch.open_story(logger, STORY, repo_dir=str(planned))
     _work(git, Path(first.worktree), "one.py")
     git(planned, "merge", "-q", "--ff-only", first.story_branch)
 
@@ -44,7 +45,7 @@ def test_a_dependency_whose_branch_is_in_trunk_passes(planned: Path, logger: log
 
 
 def test_a_dependency_in_the_base_branch_passes(planned: Path, logger: logging.Logger, git: Git) -> None:
-    first = branches.open_story(logger, STORY, repo_dir=str(planned))
+    first = branch.open_story(logger, STORY, repo_dir=str(planned))
     _work(git, Path(first.worktree), "one.py")
 
     merges.check_dependencies(logger, SECOND, repo_dir=str(planned), base_branch=first.story_branch)
@@ -53,7 +54,7 @@ def test_a_dependency_in_the_base_branch_passes(planned: Path, logger: logging.L
 def test_a_base_branch_without_the_dependency_still_refuses(
     planned: Path, logger: logging.Logger, git: Git
 ) -> None:
-    first = branches.open_story(logger, STORY, repo_dir=str(planned))
+    first = branch.open_story(logger, STORY, repo_dir=str(planned))
     _work(git, Path(first.worktree), "one.py")
     git(planned, "branch", "feat/other", "main")
 

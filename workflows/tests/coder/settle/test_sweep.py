@@ -7,8 +7,8 @@ from pathlib import Path
 from _settled import Github
 from _stacked import Git, _beat, _commit
 
-from workhorse_workflows.coder.shared import delivery, stacking
-from workhorse_workflows.coder.shared.branches import book_worktree
+from workhorse_workflows.coder.run_branch import record as delivery, base_branch
+from workhorse_workflows.coder.run_branch.branch import book_worktree
 from workhorse_workflows.kit.worktrees import has_branch
 
 A = "story/A"
@@ -308,7 +308,7 @@ def test_a_rebase_the_operator_started_makes_the_delivery_wait(world, git: Git, 
     world.sync(A)
     monkeypatch.setenv("GIT_SEQUENCE_EDITOR", "sed -i 1s/pick/edit/")
     subprocess.run(["git", "-C", str(trees["api"]), "rebase", "-i", "HEAD~1"], capture_output=True, check=True)
-    assert stacking.rebase_open(trees["api"])
+    assert base_branch.rebase_open(trees["api"])
 
     found = world.sweep()
 

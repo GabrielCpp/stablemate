@@ -8,7 +8,7 @@ from typing import ClassVar, Literal
 
 from pydantic import PositiveInt
 from workhorse.pyflow import Await, Continue, Done
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.shared.dev import read_gate
 from workhorse_workflows.coder.shared.escalation import escalation
 from workhorse_workflows.coder.role.turn_limit import HUMAN_MODES, TURN_MINUTES, turn_seconds
@@ -42,7 +42,7 @@ class Resolve(Resolving):
     operator_mode: Literal["auto", "human", "operator"] = "auto"
     turn_minutes: PositiveInt = TURN_MINUTES
 
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     @property
     def _turn_s(self) -> float:
@@ -64,7 +64,7 @@ class Resolve(Resolving):
             story = self.call(prepare_story, story_of(self.ask.item), epic_of(self.ask.item))
         if story.story_path:
             return story
-        return story.model_copy(update={"story_path": str(paths.launch_run_folder(self.run_dir) / "ask.md")})
+        return story.model_copy(update={"story_path": str(story_folder.launch_run_folder(self.run_dir) / "ask.md")})
 
     def start(self) -> Continue:
         """Try the resolver turn in `auto` mode, and go straight to the operator in any other."""
@@ -85,7 +85,7 @@ class Resolve(Resolving):
         if isinstance(result, ResolverCut):
             return Continue(result, self.park, cut=result.notes)
         if answered(self, result, BLOCK_KIND):
-            return Done(_decision_text(paths.story_context_path(self.ctx.story_path), result.summary))
+            return Done(_decision_text(story_folder.story_context_path(self.ctx.story_path), result.summary))
         return Continue(result, self.park, resolution=result)
 
     def park(self, resolution: OperatorResolution | None = None, cut: str = "") -> Await:
@@ -98,11 +98,11 @@ class Resolve(Resolving):
             result=resolution,
             story=self.ctx,
         )
-        return Await(paths.story_context_path(self.ctx.story_path), gate.body, self.answer)
+        return Await(story_folder.story_context_path(self.ctx.story_path), gate.body, self.answer)
 
     def answer(self) -> Done:
         """Keep the operator's answer as a decision of the story, and give it back."""
-        said = read_gate(self.logger, paths.story_context_path(self.ctx.story_path))
+        said = read_gate(self.logger, story_folder.story_context_path(self.ctx.story_path))
         record = self._decisions
         head = self._question.strip().splitlines()[0] if self._question.strip() else ""
         entry = f"## {date.today().isoformat()}: {head}\n\n{self._question.strip()}\n\n{said.content.strip()}\n"

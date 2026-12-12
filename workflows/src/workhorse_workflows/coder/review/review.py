@@ -28,9 +28,9 @@ from workhorse_workflows.coder.review.nodes import (
 )
 from workhorse_workflows.coder.review.report import top_line
 from workhorse_workflows.coder.review.turns import options, reason
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
-from workhorse_workflows.coder.shared.provenance import story_base
+from workhorse_workflows.coder.run_branch.story_base import story_base
 from workhorse_workflows.coder.shared.review import ANSWERS_FILE, answer_sections
 from workhorse_workflows.coder.shared.schemas.review import (
     Candidate,
@@ -53,7 +53,7 @@ class Review(Workflow):
     work: Work
     turn_minutes: PositiveInt = TURN_MINUTES
 
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     ENGINE_WORKTREE: ClassVar[bool] = False
 

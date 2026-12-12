@@ -14,7 +14,7 @@ from workhorse._vendor.stablemate_core import config
 
 from workhorse_workflows.coder.ship import branch as pr
 from workhorse_workflows.coder.ship.branch import open_run_prs
-from workhorse_workflows.coder.shared import branches, stacking
+from workhorse_workflows.coder.run_branch import branch as branches, base_branch as stacking
 
 Git = Callable[..., subprocess.CompletedProcess]
 

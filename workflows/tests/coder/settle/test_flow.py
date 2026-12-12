@@ -19,12 +19,12 @@ from workhorse_workflows.coder.story_line import Coder
 
 from workhorse_workflows.coder.settle import lock, nodes
 from workhorse_workflows.coder.settle.flow import Settle
-from workhorse_workflows.coder.shared import delivery, stacking
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.run_branch import record, base_branch
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.shared.launch import check_launch
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import resolve_workspace_dirs
-from workhorse_workflows.coder.shared.branches import book_worktree
+from workhorse_workflows.coder.run_branch.branch import book_worktree
 from workhorse_workflows.kit.worktrees import has_branch
 
 A = "story/A"
@@ -65,7 +65,7 @@ def test_a_conflict_the_turns_leave_open_asks_through_resolve_and_the_answer_rea
     def operator(path: Path, **_kwargs: Any) -> None:
         seen["gate"] = path.read_text(encoding="utf-8")
         seen["turns"] = len(turn.calls)
-        seen["open"] = stacking.rebase_open(trees["api"])
+        seen["open"] = base_branch.rebase_open(trees["api"])
         seen["lock"] = (lock.settle_dir("acme") / lock.LOCK).exists()
         turn.status = "fixed"
         path.write_text(apply_answer(path.read_text(encoding="utf-8"), "keep both"), encoding="utf-8")
@@ -90,7 +90,7 @@ def test_a_conflict_the_turns_leave_open_asks_through_resolve_and_the_answer_rea
     assert len(turn.calls) == 4
     assert [call["cwd"] for call in turn.calls] == [str(trees["api"])] * 4
     assert turn.calls[0]["prompt"].endswith("resolve-replay.md")
-    assert not stacking.rebase_open(trees["api"])
+    assert not base_branch.rebase_open(trees["api"])
     assert github.origin_tip(world.stack.api, B) == world.tip("api", B)
     report = (run_env.writer.run_dir / "settle-report.md").read_text(encoding="utf-8")
     assert f"{B} caught up on main" in report
@@ -113,7 +113,7 @@ def test_a_resolved_conflict_turn_continues_the_rebase_and_pushes(
 
     report = (run_env.writer.run_dir / "settle-report.md").read_text(encoding="utf-8")
     assert f"{B} caught up on main" in report
-    assert not stacking.rebase_open(trees["api"])
+    assert not base_branch.rebase_open(trees["api"])
     assert (trees["api"] / "clash.txt").read_text(encoding="utf-8") == "merged\n"
     assert github.origin_tip(world.stack.api, B) == world.tip("api", B)
 
@@ -132,7 +132,7 @@ def test_a_launch_reads_a_conflict_the_turns_cannot_settle_as_asked_and_parks_no
     assert f"{B} asked: api conflict in clash.txt" in report
     assert found.lines[B] == "asked: api conflict in clash.txt"
     assert len(turn.calls) == 3
-    assert stacking.rebase_open(trees["api"])
+    assert base_branch.rebase_open(trees["api"])
     assert not (lock.settle_dir("acme") / lock.LOCK).exists()
 
 
@@ -229,7 +229,7 @@ def test_the_flow_does_not_drive_a_branch_it_does_not_know(world, env, drive_flo
     assert (run_env.writer.run_dir / "settle-report.md").read_text(encoding="utf-8") == ""
     assert book_worktree(A) is None
     assert not has_branch(world.stack.api, A)
-    assert delivery.recorded_branches(world.stack.api) == []
+    assert record.recorded_branches(world.stack.api) == []
 
 
 class Stop(Exception):
@@ -276,7 +276,7 @@ def test_a_launch_continuing_its_own_run_logs_the_run_and_stage_it_continues(
 class Launcher(Workflow):
     """The start of a coder launch: the launch check, then the settle handoff."""
 
-    injects: ClassVar[tuple[str, ...]] = paths.RUN_SETTINGS
+    injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
     def setup(self) -> WorkspaceDirs:
         return self.call(resolve_workspace_dirs)

@@ -16,7 +16,7 @@ from coder.dev.conftest import ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
 from coder.dev.story import STORY, make_dev
 from workhorse_workflows.coder.dev import dev as dev_module
-from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import CUT_CONTINUE_NOTE
 from workhorse_workflows.coder.work_item import Outcome
 
@@ -259,7 +259,7 @@ def test_the_build_is_handed_the_book_paths_the_spec_recorded(
     drive_flow(make_dev(docs), env(), agent)
 
     assert agent.args_for("implement")[0]["spec_book_paths"] == ["services/app/journeys/x.py"]
-    assert paths.spec_book_paths(str(spec)) == ("services/app/journeys/x.py",)
+    assert story_folder.spec_book_paths(str(spec)) == ("services/app/journeys/x.py",)
 
 
 def test_a_file_dirty_before_dev_starts_is_not_in_its_commit(

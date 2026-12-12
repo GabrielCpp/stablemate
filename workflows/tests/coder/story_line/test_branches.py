@@ -9,13 +9,10 @@ from typing import Any, Literal
 import pytest
 from workhorse.pyflow.engine import RunEnv
 
-from workhorse_workflows.coder.shared import delivery
-from workhorse_workflows.coder.shared.branches import open_story
+from workhorse_workflows.coder.run_branch import record
+from workhorse_workflows.coder.run_branch.branch import open_story
 from workhorse_workflows.coder.shared.schemas.pr import RunPrs
-from workhorse_workflows.coder.shared.story_commit import (
-    commit_leftovers,
-    stamp_story_passed,
-)
+from workhorse_workflows.coder.run_branch.story_commit import commit_leftovers, stamp_story_passed
 from workhorse_workflows.coder.story_line import Coder
 from _epics import epics_root
 from _milestones import milestone_folder, write_launch_milestone
@@ -90,7 +87,7 @@ def test_the_cut_leaves_its_record_in_the_repository(
 
     drive_flow(Coder(mode="story", story="STORY-1"), run_env, _Agent())
 
-    assert delivery.read_record(repo, "story/STORY-1") == delivery.Record(
+    assert record.read_record(repo, "story/STORY-1") == record.Record(
         parent="",
         fork=subprocess.run(
             ["git", "rev-parse", "main"], cwd=repo, check=True, capture_output=True, text=True

@@ -8,7 +8,7 @@ from ostler import Ostler, markdown, path as okf_path, registry
 from ostler.model import Epic, Story
 from workhorse.pyflow import Workflow, WorkflowFailed
 from workhorse_workflows.kit import commit_paths, find_book_root, find_docs_root
-from workhorse_workflows.coder.shared import commits
+from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.work_item.value import (
     FixturesSynced,
@@ -221,9 +221,9 @@ def sync_story_fixtures(
         return FixturesSynced(changed=True)
     rels = [str(p.resolve().relative_to(root)) for p in res.paths]
     slug = found[1].slug if found else story_id
-    message = commits.message(
+    message = commit.message(
         "docs",
-        commits.scope_of(root),
+        commit.scope_of(root),
         f"state the fixtures the {slug} qa plan uses",
         story=story_id,
     )

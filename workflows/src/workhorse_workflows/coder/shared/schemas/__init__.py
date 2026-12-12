@@ -54,6 +54,8 @@ from workhorse_workflows.coder.shared.schemas.queue import (
     LaunchSet,
     ReplanResult,
     LaunchChecked,
+)
+from workhorse_workflows.coder.run_branch.value import (
     StoryCheckout,
     StoryCommitted,
     StorySquashed,

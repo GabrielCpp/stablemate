@@ -13,7 +13,7 @@ from workhorse._vendor.stablemate_core.base_cache import cache_root
 from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.provenance import story_change
+from workhorse_workflows.coder.run_branch.story_base import story_change
 from workhorse_workflows.coder.role.result import Finding
 from workhorse_workflows.coder.shared.schemas.dev import CopyCheck
 
