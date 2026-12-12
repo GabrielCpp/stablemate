@@ -340,7 +340,9 @@ are judged by their own names and not by the folder's.
 
 ## What the hook refuses
 
-A session that stops with any of these is sent back once. Tests stay free.
+A session that stops with any of these is sent back once. Tests stay free. The reply numbers
+what the work broke or added. Below that it lists each contract item the code lacked before
+the work began, and the session builds the ones its task names.
 
 1. Under a folder mapped to a page, a new source file whose folders or name use a
    word the vocabulary lacks. `__init__.py` and other dunder names pass.

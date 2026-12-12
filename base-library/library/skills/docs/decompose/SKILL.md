@@ -354,7 +354,8 @@ takes minutes.
 An assumption has two owners. The choice it led to is stated on the page it shapes, as
 what the system does. The assumption itself goes in your result: what you took to be
 true, what the design does because of it, the evidence, and which pages to redo if it is
-wrong. A story built on one names it in its context.
+wrong. A story built on one names it in its context. A caller that keeps a record for the
+work, such as a milestone's `grills/` folder, files the assumptions there.
 
 ## Stop
 
@@ -363,6 +364,12 @@ until I approve them. A page carries no status. From the day it is written it bi
 code: it states what the code does or what the code is to become, and the guard lists
 each contract item the code does not match yet. A design you do not mean to build stays
 out of the book.
+
+A system with a new page is read by no check until a folder maps to it. Write its line
+under `[design-guard]` in the repository's `.agent-checks.toml` with the pages, the
+system's code folder to the system's name, and present it with them. It is the one edit
+to the repository before I approve, and it lands in its own commit.
+`ostler system-design contract` prints a finding for a page of a system no folder maps to.
 
 Before you present, run the format reference's check on the book, and
 `ostler system-design contract` on each new or changed page until it prints no finding.

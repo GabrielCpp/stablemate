@@ -217,7 +217,7 @@ Two kinds of line land here from the design, each in one short line. An **accept
 tradeoff** names a limit the person still meets. A **found, not taken** line names something
 the design found that serves the person and no part of the request. The owner reads both
 before approval and moves a line into the release by asking for it. The reason and the sign
-that would reopen a line stay in the design record.
+that would reopen a line stay in `grills/design.md`.
 
 ## Grill records
 
@@ -236,6 +236,22 @@ The human may edit it, and an edit overrules the PM's answer. Do not file a gril
 ## Design links
 
 The design of a system lives in its system design book, the `system-design/` folder beside `manuals/` in the product's folder. `milestone.md` links the pages its journeys rest on, as `../../system-design/<system>.md` or a page under that system's folder. Doctor checks that every relative link in `milestone.md` resolves to a file, and the epic split reads the pages it links.
+
+## A milestone authored before its design
+
+Stories written before the pages name parts the design may not hold, so they are rewritten and
+not patched. Take the milestone back to `proposed` and run the session order from step 3. Then
+sort every story it already has:
+
+- **Passed QA.** The story stays as the record of what was built. The design pages state what
+  that code does, and section 5 of decompose says where it does not match.
+- **Not started.** Delete the story and its epic entry. Author writes it again from the pages
+  once the owner approves the milestone.
+- **In between.** Finish it or stop it first. A story half built against no design is decided
+  by its owner, one at a time.
+
+An epic that serves a non-goal goes with its stories. Done when `ostler doctor` reports no
+finding for the milestone and no unstarted story predates the pages it links.
 
 ## What stays out
 
@@ -261,7 +277,13 @@ The design of a system lives in its system design book, the `system-design/` fol
    evidence.
 2. Grill it. Record each settled tree in `grills/<topic>.md` and fold the decisions into the
    sections they belong to.
-3. Run decompose where a design is needed. It writes the system design book. Link the pages it changed from `milestone.md`.
+3. Run decompose where a design is needed. It writes the system design book. Link the pages it
+   changed from `milestone.md`. Its result holds three things no page holds, and each gets a
+   place Author reads:
+   - the first slice goes to `## Release Boundary`, as the one journey the first story proves;
+   - each thing the change lets go, and each claim it rejected, is a line of `## Non-Goals`;
+   - each assumption goes to `grills/design.md`: what was taken as true, what the design does
+     because of it, the evidence, and the pages to redo when it is wrong.
 4. Write a mockup for each journey that changes a screen, at
    `mockups/<journey-slug>.html`.
 5. Run `ostler doctor` and fix every milestone finding.
