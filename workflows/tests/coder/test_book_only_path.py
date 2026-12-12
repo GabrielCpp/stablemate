@@ -85,7 +85,7 @@ def test_the_book_seat_keeps_source_pointers_and_the_index_current(tmp_path: Pat
     assert "`source=` pointers current" in text
 
 
-QA_PROMPTS = ("qa/prompts/qa-story.md",)
+QA_PROMPTS = ("scenario_qa/prompts/qa-story.md",)
 CRITERIA = ["the export lands in the mailbox", "the audit line names the actor"]
 QA_ARGS = {
     "story_path": "stories/STORY-1.md",
@@ -112,7 +112,7 @@ QA_ARGS = {
 
 
 def _qa_rendered(tmp_path: Path, with_skill: bool, **args: object) -> str:
-    return _rendered("qa/prompts/qa-story.md", tmp_path, with_skill, **(QA_ARGS | args))
+    return _rendered("scenario_qa/prompts/qa-story.md", tmp_path, with_skill, **(QA_ARGS | args))
 
 
 @pytest.mark.parametrize("with_skill", [True, False])

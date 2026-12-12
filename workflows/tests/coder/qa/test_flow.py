@@ -24,13 +24,13 @@ from ostler import Ostler
 from ostler.qa import QaOutcome
 
 from workhorse_workflows.coder.dev.plan import resolve_impl_context
-from workhorse_workflows.coder.qa import qa_workflow as qa_workflow_module
-from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
-from workhorse_workflows.coder.qa.nodes import qa as qa_nodes
-from workhorse_workflows.coder.qa.nodes import regression as regression_nodes
+from workhorse_workflows.coder.proof import proof as proof_module
+from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
+from workhorse_workflows.coder.scenario_qa.run import plan as qa_nodes
+from workhorse_workflows.coder.scenario_qa.run import regression as regression_nodes
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.work_item import Item, Work
-from workhorse_workflows.coder.qa.nodes.qa import QA_SCRATCH_DIRNAME
+from workhorse_workflows.coder.scenario_qa.run.plan import QA_SCRATCH_DIRNAME
 from workhorse_workflows.kit.qa import evidence as qa_evidence_mod
 from workhorse_workflows.kit.qa import runner as qa_runner_mod
 from _epics import epics_root
@@ -466,7 +466,7 @@ class _Resolve:
 @pytest.fixture
 def resolve(monkeypatch: pytest.MonkeyPatch) -> _Resolve:
     stand_in = _Resolve()
-    monkeypatch.setattr(qa_workflow_module, "Resolve", stand_in.flow)
+    monkeypatch.setattr(proof_module, "Resolve", stand_in.flow)
     return stand_in
 
 

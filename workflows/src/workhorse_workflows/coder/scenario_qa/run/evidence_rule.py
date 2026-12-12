@@ -10,7 +10,7 @@ from unidiff.patch import PatchSet
 from unidiff.errors import UnidiffParseError
 from workhorse_workflows.kit import find_repo_root
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.qa import QaResult, ScreenshotFlush
+from workhorse_workflows.coder.scenario_qa.value import QaResult, ScreenshotFlush
 from workhorse_workflows.coder.run_branch.story_base import story_change
 from workhorse_workflows.kit import diff_text, list_tracked_files
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
-from workhorse_workflows.coder.shared.scenarios import parse_scenarios, qa_only_scenarios
+from workhorse_workflows.coder.scenario_qa.scenario import parse_scenarios, qa_only_scenarios
 
 MIXED = """\
 ## 5. Test Scenarios

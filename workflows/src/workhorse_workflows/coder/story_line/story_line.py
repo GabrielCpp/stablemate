@@ -17,7 +17,7 @@ from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse_workflows.coder.book_qa.book_qa import BookQa
 from workhorse_workflows.coder.book_qa.nodes import covered_services
-from workhorse_workflows.coder.qa import ScenarioQa
+from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work

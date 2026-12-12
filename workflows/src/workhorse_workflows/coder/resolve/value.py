@@ -8,7 +8,7 @@ from workhorse_workflows.coder.role.result import CoderResult
 
 @dry_run(decision="answered")
 class OperatorResolution(CoderResult):
-    """`shared/prompts/resolve-operator.md` — the resolver's report on a block."""
+    """`resolve/prompts/resolve-operator.md` — the resolver's report on a block."""
 
     decision: Literal["answered", "escalated"] = Field(
         description="`answered` only when you can quote something already written that "

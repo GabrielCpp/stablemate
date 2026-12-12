@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 from workhorse.pyflow.engine import RunEnv
-from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
-from workhorse_workflows.coder.qa.nodes.live import LIVE_RUNBOOK_FILE, runbook_problems
+from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
+from workhorse_workflows.coder.scenario_qa.run.runbook import LIVE_RUNBOOK_FILE, runbook_problems
 
 from coder.qa.test_flow import _Agent, _Ostler, _work, spec_dir
 

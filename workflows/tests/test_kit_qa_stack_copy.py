@@ -15,7 +15,7 @@ from ostler.environments import leases, runtime
 from ostler.qa import addresses, devices as qa_devices
 from ostler.qa.outcome import QaOutcome
 
-from workhorse_workflows.coder.shared.stack import stack_target
+from workhorse_workflows.coder.proof.stack import stack_target
 from workhorse_workflows.kit.qa import runner
 
 LOG = logging.getLogger(__name__)

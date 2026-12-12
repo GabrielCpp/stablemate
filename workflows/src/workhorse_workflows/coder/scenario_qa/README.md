@@ -1,4 +1,4 @@
-# qa
+# scenario_qa
 
 The scenario QA subflow of the coder workflow (`scenario_qa.py`). One QA owner session proves a work item end to end. It selects the scenarios from the item's criteria, runs them, debugs each failure and records the result in `qa.md` and `jira-comment.md`, with no subagent seat and no audit. The scored run is the verdict, and the run then refuses to believe a pass it cannot check.
 

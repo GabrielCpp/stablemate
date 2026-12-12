@@ -11,7 +11,7 @@ from loaded_code import names, strings
 import workhorse_workflows
 from workhorse_workflows.coder.book_qa.book_qa import BookQa
 from workhorse_workflows.coder.dev.dev import Dev
-from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
+from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.resolve.resolution import resolver_args
 from workhorse_workflows.coder.spec.spec import spec_brief
 from workhorse_workflows.kit import book_args

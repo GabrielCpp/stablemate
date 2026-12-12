@@ -11,11 +11,7 @@ from typing import NamedTuple
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.dev.service_check import gate_command
 from workhorse_workflows.coder.dev.plan import load_plan_context
-from workhorse_workflows.coder.shared.schemas.qa import (
-    RegressionRun,
-    RegressionSuite,
-    RegressionSuites,
-)
+from workhorse_workflows.coder.scenario_qa.value import RegressionRun, RegressionSuite, RegressionSuites
 from workhorse_workflows.kit import find_repo_root, resolve_workspace
 
 REGRESSION_GATE = "regression"

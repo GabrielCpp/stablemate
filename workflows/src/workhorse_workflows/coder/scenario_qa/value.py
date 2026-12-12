@@ -101,7 +101,7 @@ class QaFinding(Finding):
 
 @dry_run(status="passed")
 class QaOwnerResult(CoderResult):
-    """`qa/prompts/qa-story.md`: the QA owner's verdict on its story."""
+    """`scenario_qa/prompts/qa-story.md`: the QA owner's verdict on its story."""
 
     status: Literal["passed", "findings", "blocked"] = Field(
         description="`passed` when the scored run of `qa_plan.py` passed and every obligation "

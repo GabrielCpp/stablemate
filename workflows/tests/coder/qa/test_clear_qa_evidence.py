@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from workhorse_workflows.coder.qa.nodes.qa import clear_qa_evidence
+from workhorse_workflows.coder.scenario_qa.run.plan import clear_qa_evidence
 
 LOG = logging.getLogger("test")
 

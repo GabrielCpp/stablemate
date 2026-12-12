@@ -5,13 +5,7 @@ import logging
 from typing import Literal
 
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.qa import (
-    QaPlanRun,
-    StackBuilds,
-    StackStatus,
-    StackTarget,
-    StackTornDown,
-)
+from workhorse_workflows.coder.scenario_qa.value import QaPlanRun, StackBuilds, StackStatus, StackTarget, StackTornDown
 from workhorse_workflows.kit import find_book_package, find_book_root
 from workhorse_workflows.kit.qa import runner as _qa_runner
 

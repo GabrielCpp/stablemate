@@ -26,9 +26,9 @@ from workhorse.templates import render
 from workhorse_workflows.coder.book_qa import book_qa as book_flow
 from workhorse_workflows.coder.book_qa import nodes as book_nodes
 from workhorse_workflows.coder.book_qa.book_qa import BookQa
-from workhorse_workflows.coder.qa import qa_workflow
+from workhorse_workflows.coder.proof import proof as proof_module
 from workhorse_workflows.coder.role import role
-from workhorse_workflows.coder.shared.schemas.qa import StackStatus, StackTarget, StackTornDown
+from workhorse_workflows.coder.scenario_qa.value import StackStatus, StackTarget, StackTornDown
 from workhorse_workflows.coder.book_qa.value import BasePlay
 from workhorse_workflows.coder.run_branch.leftover import digest
 from workhorse_workflows.coder.work_item import Item, Work
@@ -252,9 +252,9 @@ class _Stack:
             return StackTornDown(torn_down="yes")
 
         for fn in (stack_target, ensure_stack, hold_copy, release_copy):
-            original = getattr(qa_workflow, fn.__name__)
+            original = getattr(proof_module, fn.__name__)
             setattr(fn, NODE_ATTR, replace(node_spec(original), fn=fn))
-            for module in (book_flow, qa_workflow):
+            for module in (book_flow, proof_module):
                 if hasattr(module, fn.__name__):
                     monkeypatch.setattr(module, fn.__name__, fn)
         return self

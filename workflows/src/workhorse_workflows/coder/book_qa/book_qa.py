@@ -34,13 +34,13 @@ from workhorse_workflows.coder.book_qa.review import (
     unmet_findings,
 )
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.qa.qa_workflow import QaWorkflow
+from workhorse_workflows.coder.proof.proof import Proof
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import cut_notes
 from workhorse_workflows.coder.dev.plan import resolve_impl_context
 from workhorse_workflows.coder.book_qa.value import BaseRed, BookDecisions, BookPlan, BookQaOwnerResult, QaReviewResult
-from workhorse_workflows.coder.shared.schemas.qa import QaFinding
-from workhorse_workflows.coder.shared.stack import ensure_stack, hold_copy, stack_target
+from workhorse_workflows.coder.scenario_qa.value import QaFinding
+from workhorse_workflows.coder.proof.stack import ensure_stack, hold_copy, stack_target
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.work_item import Outcome, Work, defect
 from workhorse_workflows.kit import book_args, find_book_package
@@ -52,7 +52,7 @@ COVERAGE_FILE = "qa-coverage.md"
 
 
 @dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
-class BookQa(QaWorkflow):
+class BookQa(Proof):
     """Prove one work item by a run of the executable book of each service it touches."""
 
     LABEL_PREFIX: ClassVar[str] = "book-qa"

@@ -8,10 +8,10 @@ from typing import Any
 from ostler.qa.attribution import SAMPLE_CHARS
 from ostler.qa.harness_host import SCENARIO_WALL_S
 
-from workhorse_workflows.coder.qa.sides import FailedScenario
-from workhorse_workflows.coder.shared.failed import failed_scenario_ids, failed_scenarios_arg
-from workhorse_workflows.coder.shared.scenarios import qa_only_scenarios
-from workhorse_workflows.coder.shared.schemas.qa import QaFinding, QaPlanRun, RegressionRun
+from workhorse_workflows.coder.scenario_qa.side import FailedScenario
+from workhorse_workflows.coder.scenario_qa.red_scenario import failed_scenario_ids, failed_scenarios_arg
+from workhorse_workflows.coder.scenario_qa.scenario import qa_only_scenarios
+from workhorse_workflows.coder.scenario_qa.value import QaFinding, QaPlanRun, RegressionRun
 from workhorse_workflows.kit.qa.schemas import StackStatus
 
 

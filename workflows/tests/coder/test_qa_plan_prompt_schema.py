@@ -9,12 +9,12 @@ import workhorse_workflows
 from loaded_code import stored_attributes, strings
 from ostler.qa.harness import ostler_qa as harness
 from ostler.qa.session import QA_DIRNAME
-from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
+from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
 from workhorse_workflows.kit import book_args
-from workhorse_workflows.coder.qa.nodes.qa import QA_SCRATCH_DIRNAME
+from workhorse_workflows.coder.scenario_qa.run.plan import QA_SCRATCH_DIRNAME
 
 PROMPT = (
-    Path(workhorse_workflows.__file__).parent / "coder" / "qa" / "prompts" / "_qa-claims-contract.md"
+    Path(workhorse_workflows.__file__).parent / "coder" / "scenario_qa" / "prompts" / "_qa-claims-contract.md"
 )
 
 _PYTHON_BLOCK = re.compile(r"```python\n(.*?)```", re.DOTALL)

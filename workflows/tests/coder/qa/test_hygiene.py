@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from workhorse_workflows.coder.qa.nodes import hygiene
+from workhorse_workflows.coder.scenario_qa.run import evidence_rule as hygiene
 
 
 def _lines(monkeypatch, diff: str):

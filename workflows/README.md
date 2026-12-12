@@ -334,7 +334,7 @@ tests/<workflow>/  outside src/ and outside the wheel; mirrors the tree above â€
 
 **What goes in `shared/` is a count, not a judgement.** Every module belongs to the machine
 that calls it; a module a *second* machine also calls moves to `shared/`, and the move is
-mechanical enough to check by grep. That is what keeps `coder/qa/nodes/evidence.py` beside
+mechanical enough to check by grep. That is what keeps `coder/scenario_qa/run/evidence.py` beside
 the QA flow (one caller) while `coder/shared/story.py` is shared (seven), and why a shared
 node module keeps the name of its **subject** rather than of the flow that reads it most â€”
 naming one of two callers is the mirroring this layout undoes.

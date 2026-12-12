@@ -8,18 +8,9 @@ from ostler import Ostler
 from ostler.qa.session import clear_ledger
 from workhorse_workflows.kit import find_docs_root
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.stack import (
-    ensure_stack,
-    hold_copy,
-    release_copy,
-    run_qa_plan,
-    stack_target,
-)
+from workhorse_workflows.coder.proof.stack import ensure_stack, hold_copy, release_copy, run_qa_plan, stack_target
 from workhorse_workflows.kit.qa.support import QA_PLAN_FILE, notes_for
-from workhorse_workflows.coder.shared.schemas.qa import (
-    QaCleared,
-    QaPlanValidation,
-)
+from workhorse_workflows.coder.scenario_qa.value import QaCleared, QaPlanValidation
 
 QA_SCRATCH_DIRNAME = "qa"
 

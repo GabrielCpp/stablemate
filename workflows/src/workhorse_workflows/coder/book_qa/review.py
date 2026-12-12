@@ -9,7 +9,7 @@ from workhorse_workflows.coder.book_qa.value import (
     QaReviewResult,
     ReviewVerdict,
 )
-from workhorse_workflows.coder.shared.schemas.qa import QaFinding
+from workhorse_workflows.coder.scenario_qa.value import QaFinding
 
 def by_criterion(verdicts: list[ReviewVerdict], count: int) -> dict[int, ReviewVerdict]:
     """The first verdict given each criterion numbered 1 to `count`. A number outside that range is dropped."""

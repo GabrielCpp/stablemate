@@ -8,7 +8,7 @@ from typing import Any, Literal
 from workhorse.pyflow import AgentTimeout, Continue, Done, dry_run
 
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.qa.nodes import (
+from workhorse_workflows.coder.scenario_qa.run import (
     LIVE_RUNBOOK_FILE,
     QA_SCRATCH_DIRNAME,
     check_sentinel_ids,
@@ -25,7 +25,7 @@ from workhorse_workflows.coder.qa.nodes import (
     unlived,
     verify_qa_evidence,
 )
-from workhorse_workflows.coder.qa.report import (
+from workhorse_workflows.coder.scenario_qa.report import (
     book_failure,
     environment_failure,
     failed_scenarios_arg,
@@ -41,15 +41,15 @@ from workhorse_workflows.coder.qa.report import (
     unfinished_run,
     unproved_findings,
 )
-from workhorse_workflows.coder.qa.sides import run_sides
+from workhorse_workflows.coder.scenario_qa.side import run_sides
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import cut_notes
 from workhorse_workflows.coder.dev.plan import plan_summary, resolve_impl_context
-from workhorse_workflows.coder.qa.qa_workflow import QaWorkflow
+from workhorse_workflows.coder.proof.proof import Proof
 from workhorse_workflows.kit.qa.support import QA_PLAN_FILE
 from workhorse_workflows.coder.dev.service import resolve_check_set
 from workhorse_workflows.coder.dev.result_check import check_feedback
-from workhorse_workflows.coder.shared.schemas.qa import QaFinding, QaOwnerResult, QaPlanRun
+from workhorse_workflows.coder.scenario_qa.value import QaFinding, QaOwnerResult, QaPlanRun
 from workhorse_workflows.coder.work_item.story import stamp_specs, sync_story_fixtures
 from workhorse_workflows.coder.run_branch.story_commit import check_repos_clean, commit_leftovers
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
@@ -59,7 +59,7 @@ from workhorse_workflows.kit.leased_env import scoped_envs
 
 
 @dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
-class ScenarioQa(QaWorkflow):
+class ScenarioQa(Proof):
     """Prove one work item by scenario QA on its local stack, and gate what the owner claims."""
 
     LABEL_PREFIX = "qa"

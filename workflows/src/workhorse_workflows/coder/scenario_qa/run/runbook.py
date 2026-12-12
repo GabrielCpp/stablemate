@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.qa import QaPlanValidation
+from workhorse_workflows.coder.scenario_qa.value import QaPlanValidation
 
 LIVE_RUNBOOK_FILE = "manual-qa.md"
 

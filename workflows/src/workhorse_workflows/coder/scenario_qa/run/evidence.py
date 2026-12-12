@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.qa import QaResult
+from workhorse_workflows.coder.scenario_qa.value import QaResult
 from workhorse_workflows.kit.qa import evidence as _qa_evidence
 
 

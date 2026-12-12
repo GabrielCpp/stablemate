@@ -7,7 +7,7 @@ from pydantic import Field
 from workhorse.pyflow import dry_run
 
 from workhorse_workflows.coder.role.result import CoderResult
-from workhorse_workflows.coder.shared.schemas.qa import QaFinding
+from workhorse_workflows.coder.scenario_qa.value import QaFinding
 from workhorse_workflows.kit.result import Result
 
 

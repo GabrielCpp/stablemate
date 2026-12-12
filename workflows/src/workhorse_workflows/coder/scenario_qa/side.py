@@ -7,7 +7,7 @@ from typing import Any
 
 from ostler.qa.attribution import Cause
 
-from workhorse_workflows.coder.shared.failed import failed_scenario_ids
+from workhorse_workflows.coder.scenario_qa.red_scenario import failed_scenario_ids
 from workhorse_workflows.kit.qa.schemas import QaPlanRun
 
 PRECEDENCE = (Cause.ENVIRONMENT, Cause.ARRANGEMENT, Cause.BOOK, Cause.APP)

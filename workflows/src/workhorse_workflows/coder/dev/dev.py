@@ -39,7 +39,7 @@ from workhorse_workflows.coder.dev.result_check import ANSWERS_FILE
 from workhorse_workflows.coder.dev.result import BuildResult, DevResult, PlanResult
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.dev.service_check import declared_services
-from workhorse_workflows.coder.shared.stack import ensure_stack, release_copy, stack_builds
+from workhorse_workflows.coder.proof.stack import ensure_stack, release_copy, stack_builds
 from workhorse_workflows.coder.work_item.story import (
     guard_story_file,
     prepare_story,

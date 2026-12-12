@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from ostler.qa.attribution import Cause
 
-from workhorse_workflows.coder.qa.sides import run_sides, scenario_cause
+from workhorse_workflows.coder.scenario_qa.side import run_sides, scenario_cause
 from workhorse_workflows.kit.qa.schemas import QaPlanRun
 
 

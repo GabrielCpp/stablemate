@@ -13,14 +13,14 @@ from workhorse.pyflow import NodeNotRunError
 from workhorse_workflows.coder.dev.conversation import opening_phase, story_chain
 from workhorse_workflows.coder.spec.spec import Spec
 from workhorse_workflows.coder.dev.dev import Dev
-from workhorse_workflows.coder.qa import qa_workflow as qa_workflow_module
-from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
+from workhorse_workflows.coder.proof import proof as proof_module
+from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.work_item import Item, Work
-from workhorse_workflows.coder.qa.nodes import stack_target
+from workhorse_workflows.coder.scenario_qa.run import stack_target
 from workhorse_workflows.coder.role.turn_limit import owner_profile
 from workhorse_workflows.coder.book_qa.nodes import covered_services
 from workhorse_workflows.coder.book_qa.value import CoveredServices
-from workhorse_workflows.coder.shared.schemas.qa import StackTarget, StackTornDown
+from workhorse_workflows.coder.scenario_qa.value import StackTarget, StackTornDown
 
 STORY = "STORY-1"
 
@@ -89,7 +89,7 @@ def spy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Spy:
         monkeypatch.setattr(flow, "_require_engine", fake_require_engine)
     monkeypatch.setattr(ScenarioQa, "_dirs", lambda _: [])
     monkeypatch.setattr(ScenarioQa, "_owner_args", lambda *a, **k: {})
-    monkeypatch.setattr(qa_workflow_module, "release_copy", lambda _log, *_a, **_k: StackTornDown(torn_down="skipped"))
+    monkeypatch.setattr(proof_module, "release_copy", lambda _log, *_a, **_k: StackTornDown(torn_down="skipped"))
     return seen
 
 
