@@ -73,7 +73,8 @@ def build(system_page: Path, skill_roots: list[Path], repo: Path | None) -> dict
             roots = code["roots"]
             placed += [Placed(name, path.removesuffix(SOURCE_SUFFIX)) for path in code["paths"]]
     if repo is None or not roots:
-        findings.append(f"no folder of `.agent-checks.toml` is mapped to `{system_page.stem}`, so no code is held to its pages")
+        if not findings:
+            findings.append(f"no folder of `.agent-checks.toml` is mapped to `{system_page.stem}`, so no code is held to its pages")
         return {"system": system_page.stem, "roots": roots, "modules": [], "findings": findings}
     folders = [repo / root for root in roots]
     by_module: dict[str, Placed] = {}

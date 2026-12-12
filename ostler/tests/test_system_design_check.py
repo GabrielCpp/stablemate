@@ -102,4 +102,15 @@ def test_a_system_no_folder_is_mapped_to_is_refused(capsys, shop):
     code, found = _check(capsys, shop)
 
     assert code == 1
+    unmapped = "no folder maps to the system `shop` under `[design-guard]` in `.agent-checks.toml`, so no check reads its pages"
+    assert found["findings"] == [f"`shop/orders/{page}.md`: {unmapped}" for page in ("checkout", "pricer")]
+
+
+def test_a_system_with_no_contract_page_and_no_code_says_nothing_is_held(capsys, shop):
+    for page in (shop / "system-design" / "shop").rglob("*.md"):
+        page.unlink()
+
+    code, found = _check(capsys, shop)
+
+    assert code == 1
     assert found["findings"] == ["no folder of `.agent-checks.toml` is mapped to `shop`, so no code is held to its pages"]
