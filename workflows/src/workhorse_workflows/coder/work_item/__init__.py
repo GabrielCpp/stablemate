@@ -8,14 +8,13 @@ from pydantic import BaseModel
 from workhorse.worklist import WorkItem
 
 STORY = "story"
-FOLLOW_UP = "follow-up"
 DEFECT = "defect"
 
 Item = WorkItem
 
 
 class Work(BaseModel):
-    """One story or follow-up being walked, with what the subflow is told about it."""
+    """One story being walked, with what the subflow is told about it."""
 
     item: Item
     note: str = ""
@@ -62,4 +61,4 @@ def defect(work: Work, target: str, issue: str, repair: str) -> Item:
     )
 
 
-__all__ = ["DEFECT", "FOLLOW_UP", "STORY", "Item", "Outcome", "Work", "defect", "epic_of", "story_of"]
+__all__ = ["DEFECT", "STORY", "Item", "Outcome", "Work", "defect", "epic_of", "story_of"]

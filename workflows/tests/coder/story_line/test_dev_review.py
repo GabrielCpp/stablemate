@@ -18,7 +18,6 @@ from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse.worklist import WorkItem
 from workhorse_workflows.coder.work_item import DEFECT, Outcome, defect, story_of
 from workhorse_workflows.coder.story_line import Coder
-from coder.follow_ups import follow_up_item
 from coder.story_line.stubs import BLOCK_REASON, EPIC, OutcomeStatus, _Agent, _StubFlow, _Sub, _booked_epic, _subjects
 
 
@@ -179,36 +178,6 @@ def test_a_run_killed_in_qa_resumes_on_the_scenario_qa_without_replaying_the_boo
     assert sub.calls == ["ScenarioQa"], sub.calls
     assert sub.book_calls == [], sub.book_calls
     assert [c.work.item.payload["epic"] for c in sub.calls_to("ScenarioQa")] == [EPIC], "the epic is read back, not carried"
-
-
-def test_a_follow_up_on_the_worklist_is_picked_before_the_next_story_and_skips_specify(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = epic(count=2)
-
-    class _Filing(_Sub):
-        def _dev(self, child: _StubFlow) -> Outcome:
-            outcome = super()._dev(child)
-            if child.work.item.id == "STORY-1" and self.calls.count("Dev") == 1:
-                held = work.worklist(self.run_dir)
-                parent = next(it for it in held.items() if it.id == "STORY-1")
-                work.file(held, [follow_up_item(parent, "Repair links", "bad url")], by="dev")
-            return outcome
-
-    sub = _Filing(repo).install(monkeypatch)
-    run_env = env()
-    sub.run_dir = run_env.writer.run_dir
-
-    drive_flow(Coder(), run_env, _Agent())
-
-    built = [c.work.item.id for c in sub.calls_to("Dev")]
-    assert [w.split("/")[0] for w in built] == ["STORY-1", "STORY-1", "STORY-2"], built
-    assert "follow-up" in built[1], built
-    assert [story_of(c.work.item) for c in sub.calls_to("Spec")] == ["STORY-1", "STORY-2"], sub.calls
-    assert sub.calls[:5] == ["Spec", "Dev", "Review", "ScenarioQa", "Dev"], sub.calls
 
 
 def test_dev_churn_asks_resolve_and_reenters_dev_with_answer(

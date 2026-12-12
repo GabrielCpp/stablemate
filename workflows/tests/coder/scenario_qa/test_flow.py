@@ -28,7 +28,6 @@ from workhorse_workflows.coder.proof import proof as proof_module
 from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.scenario_qa.run import plan as qa_nodes
 from workhorse_workflows.coder.scenario_qa.run import regression as regression_nodes
-from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.coder.scenario_qa.run.plan import QA_SCRATCH_DIRNAME
 from workhorse_workflows.kit.qa import evidence as qa_evidence_mod
@@ -1156,17 +1155,3 @@ def test_a_passed_scenario_qa_commits_what_it_left_before_it_returns(
     assert result.status == "passed", result
     assert git(docs, "status", "--porcelain").stdout == ""
     assert git(docs, "ls-files", "--error-unmatch", left.name).returncode == 0
-
-
-def test_a_follow_up_is_proven_on_the_repair_it_names(
-    docs: Path,
-    ostler: Callable[..., _Ostler],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    ostler()
-    agent, work = _Agent(docs), _work(f"{STORY}/follow-up-1", listing.FOLLOW_UP, story=STORY, title="the copied link keeps its token")
-    result = drive_flow(ScenarioQa(work=work), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.args[0]["criteria"] == ["the copied link keeps its token"], agent.args[0]["criteria"]

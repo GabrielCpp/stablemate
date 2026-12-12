@@ -109,7 +109,6 @@ class Dev(Workflow):
 
     def _story_args(self, work: Work) -> dict[str, Any]:
         covered = list(self.call(covered_services, list(self.ctx.story_services)).services)
-        payload = work.item.payload
         return {
             "story_slug": self.ctx.story_slug,
             "story_id": self.ctx.story_id,
@@ -121,8 +120,6 @@ class Dev(Workflow):
             "branch": self._branch,
             "spec_book_paths": list(story_folder.spec_book_paths(self.ctx.spec_dir)),
             "book_services": covered,
-            "follow_up_title": str(payload.get("title") or ""),
-            "follow_up_reason": str(payload.get("reason") or ""),
             "product_dir": str(product_dir(self.repo_dir)),
             **book_args(self.repo_dir),
         }

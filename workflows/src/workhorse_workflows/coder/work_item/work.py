@@ -1,4 +1,4 @@
-"""The run's worklist: the stories and follow-ups it works, and who may move each."""
+"""The run's worklist: the stories it works, and who may move each."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
@@ -8,13 +8,11 @@ from typing import Any
 from workhorse import worklist as wl
 from workhorse.pyflow import WorkflowFailed
 
-from workhorse_workflows.coder.work_item import FOLLOW_UP
 
 WORKLIST_FILE = "worklist.json"
 ANSWER_LOG = "answers.md"
 
 STORY = "story"
-PROGRESS_KINDS = frozenset({STORY, FOLLOW_UP})
 
 PENDING = "pending"
 ACTIVE = "active"
@@ -28,12 +26,10 @@ SCHEME = wl.Scheme(
 
 FILERS: dict[str, frozenset[str]] = {
     STORY: frozenset({"launch", "amendment"}),
-    FOLLOW_UP: frozenset({"dev", "ownership"}),
 }
 
 MOVERS: dict[str, frozenset[str]] = {
     STORY: frozenset({"standing"}),
-    FOLLOW_UP: frozenset({"standing"}),
 }
 
 
@@ -100,7 +96,7 @@ def story_items(entries: Sequence[dict[str, Any]], start: float = 0.0, stop: flo
 
 def amend(work: wl.WorkList, epic: str, entries: Sequence[dict[str, Any]]) -> list[wl.WorkItem]:
     """Re-file one epic's stories after a replan, keeping the ones already done."""
-    progress = work.items(PROGRESS_KINDS)
+    progress = work.items(STORY)
     ours = [it for it in progress if it.payload.get("epic") == epic]
     for it in ours:
         if it.kind == STORY and it.status not in SCHEME.done:
@@ -126,8 +122,8 @@ def story_of(item: wl.WorkItem) -> str:
 
 
 def progress(work: wl.WorkList, current: str | None = None) -> wl.WorkSnapshot:
-    """How far the run is through its stories and follow-ups."""
-    return work.snapshot(current, PROGRESS_KINDS)
+    """How far the run is through its stories."""
+    return work.snapshot(current, STORY)
 
 
 __all__ = [
@@ -135,10 +131,8 @@ __all__ = [
     "ANSWER_LOG",
     "DONE",
     "FILERS",
-    "FOLLOW_UP",
     "MOVERS",
     "PENDING",
-    "PROGRESS_KINDS",
     "SCHEME",
     "STORY",
     "WORKLIST_FILE",

@@ -16,8 +16,8 @@ digraph Coder {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__close__0 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
-      f0__close__1 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
-      f0__close__2 [label="stamp_story_passed\nRecord the story's passing outcome,\nand commit that one line.", shape=box, fillcolor=white];
+      f0__close__1 [label="stamp_story_passed\nRecord the story's passing outcome,\nand commit that one line.", shape=box, fillcolor=white];
+      f0__close__2 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
       f0__close__3 [label="squash_story\nFold the story's commits into one in\neach repository whose tip moved\nsince the story began.", shape=box, fillcolor=white];
       f0__close__0 -> f0__close__1 [style=invis];
       f0__close__1 -> f0__close__2 [style=invis];
@@ -111,9 +111,8 @@ digraph Coder {
     f0__dev__1 -> f0__review__0 [tooltip="work", ltail=cluster_f0__dev, lhead=cluster_f0__review];
     f0__dev__1 -> f0__replan__0 [tooltip="work", ltail=cluster_f0__dev, lhead=cluster_f0__replan];
     f0__dev__1 -> f0__operator__0 [ltail=cluster_f0__dev, lhead=cluster_f0__operator];
-    f0__open__4 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__dev];
-    f0__open__4 -> f0__open__0 [tooltip="work", style=dashed, color=darkorange];
     f0__open__4 -> f0__specify__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__specify];
+    f0__open__4 -> f0__open__0 [tooltip="work", style=dashed, color=darkorange];
     f0__operator__0 -> f0__dev__0 [ltail=cluster_f0__operator, lhead=cluster_f0__dev];
     f0__operator__0 -> f0__review__0 [ltail=cluster_f0__operator, lhead=cluster_f0__review];
     f0__pick -> f0__ship__0 [lhead=cluster_f0__ship];

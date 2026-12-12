@@ -16,7 +16,7 @@ from workhorse_workflows.coder.proof.stack import ensure_stack, hold_copy, relea
 from workhorse_workflows.coder.work_item.story import prepare_story
 from workhorse_workflows.coder.work_item.story import story_criteria
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
-from workhorse_workflows.coder.work_item import FOLLOW_UP, Work, epic_of, story_of
+from workhorse_workflows.coder.work_item import Work, epic_of, story_of
 from workhorse_workflows.kit.qa.runner import copy_lease
 
 
@@ -60,9 +60,7 @@ class Proof(Workflow):
         return list(self.output(snapshot_worktree_state).entries)
 
     def _criteria(self) -> list[str]:
-        """What this run proves: the repair a follow-up names, else the story's acceptance criteria."""
-        if self.work.item.kind == FOLLOW_UP:
-            return [str(self.work.item.payload.get("title") or "")]
+        """What this run proves: the story's acceptance criteria."""
         return self.call(story_criteria, self.ctx.story_path).criteria
 
     def _epic(self) -> str:

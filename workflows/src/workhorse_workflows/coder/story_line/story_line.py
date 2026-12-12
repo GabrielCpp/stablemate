@@ -7,7 +7,7 @@ from typing import ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
-from workhorse_workflows.coder.work_item import cause, story_folder
+from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.settle.flow import Settle
 from workhorse_workflows.coder.replan.replan import Replan
@@ -131,11 +131,8 @@ class Coder(Workflow):
             )
 
     def pick(self) -> Continue:
-        """Take the next follow-up, else the next story, off the worklist, or ship the run when none is left."""
-        cause.consolidate(self._worklist, self.logger)
-        taken = self._worklist.claim(1, kind=listing.FOLLOW_UP) or self._worklist.claim(
-            1, kind=listing.STORY, strict=True
-        )
+        """Take the next story off the worklist, or ship the run when none is left."""
+        taken = self._worklist.claim(1, kind=listing.STORY, strict=True)
         if taken:
             return Continue(None, self.open, work=Work(item=taken[0]))
         self.logger.info("the worklist is done")
@@ -191,9 +188,7 @@ class Coder(Workflow):
         story = self.call(prepare_story, listing.story_of(item), self._epic_of(item))
         self.call(record_tips, story.story_id, opened.story_branch, str(self.run_dir))
         self.logger.info("opening %s%s", item.id, self._progress(item), extra={"activity": True})
-        if item.kind == listing.STORY:
-            return Continue(story, self.specify, work=work)
-        return Continue(story, self.dev, work=work)
+        return Continue(story, self.specify, work=work)
 
     def specify(self, work: Work) -> Continue:
         """Write the story's behaviour model and book delta before any code, or replan when the story cannot be specified as written."""
@@ -306,23 +301,22 @@ class Coder(Workflow):
                 state.dirty,
                 story_id=story.story_id,
             )
-        if item.kind == listing.STORY:
+        self.call(
+            stamp_story_passed,
+            self._epic_of(item),
+            story.story_slug,
+            story.story_path,
+            story_id=story.story_id,
+        )
+        if self.mode != "story":
             self.call(
-                stamp_story_passed,
-                self._epic_of(item),
-                story.story_slug,
+                squash_story,
+                story.story_id,
                 story.story_path,
-                story_id=story.story_id,
+                story.story_slug,
+                self._branch(),
+                str(self.run_dir),
             )
-            if self.mode != "story":
-                self.call(
-                    squash_story,
-                    story.story_id,
-                    story.story_path,
-                    story.story_slug,
-                    self._branch(),
-                    str(self.run_dir),
-                )
         listing.move(self._worklist, [item.id], listing.DONE, kind=item.kind, by="standing")
         self.logger.info("%s is done%s", item.id, self._progress(item), extra={"activity": True})
         return Continue(None, self.pick)
@@ -347,9 +341,9 @@ class Coder(Workflow):
 
     @property
     def _active(self) -> wl.WorkItem | None:
-        """The story or follow-up `pick` claimed, read off the worklist for the places that hold no work."""
+        """The story `pick` claimed, read off the worklist for the places that hold no work."""
         return next(
-            (it for it in self._worklist.items(listing.PROGRESS_KINDS) if it.status == listing.ACTIVE),
+            (it for it in self._worklist.items(listing.STORY) if it.status == listing.ACTIVE),
             None,
         )
 

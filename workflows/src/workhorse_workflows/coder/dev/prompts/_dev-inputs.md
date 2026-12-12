@@ -13,8 +13,7 @@
 {% if opening_brief %}
 - The brief that opened this conversation: `{{ workhorse_var('opening_brief') }}`
 
-That opening brief set the rules that hold for the whole story: its inputs, the follow-up it
-works if any, its standards and branch, its scope, when to block, its status line and its
+That opening brief set the rules that hold for the whole story: its inputs, its standards and branch, its scope, when to block, its status line and its
 commit footers. Each still holds for this turn, and this brief does not repeat them. When you
 no longer hold either brief, read it again from its path before you act.
 {% else %}
@@ -27,7 +26,7 @@ phase opens with its own brief. A later turn of the same phase sends only what c
 points back at the brief's path above. When you no longer hold this brief, read it again
 from that path before you act.
 {% endif %}
-{% if not opening_brief and not follow_up_title %}
+{% if not opening_brief %}
 
 ## The decisions the executable books keep
 
@@ -39,7 +38,7 @@ cite the decision in the plan and say whether the story keeps it or overturns it
 
 Then run `ostler book pages` from `{{ workhorse_var('book_root') }}` and read every page it lists. They are few. They hold the product's words and the rules above any one service, at the company, team and product levels. Use its words.
 {% endif %}
-{% if spec_book_paths and not opening_brief and not follow_up_title %}
+{% if spec_book_paths and not opening_brief %}
 
 ## The book is this story's spec (executable books)
 
@@ -65,21 +64,6 @@ Start it as your shell tool's own background command, which tells you when it ex
 wait from a shell instead, keep the play's pid from `$!` in the same command and `wait` on it.
 Never find the play with `pgrep` on its command line: the pattern matches the shell that runs
 the search, and the wait then sits on itself until it times out.
-{% endif %}
-{% if follow_up_title and not opening_brief %}
-
-## This turn works a follow-up
-
-An earlier turn of this story filed this follow-up, and the run now hands it back to you:
-
-- **Title:** {{ workhorse_var('follow_up_title') }}
-- **Reason:** {{ workhorse_var('follow_up_reason') }}
-
-The follow-up is the scope of this work, not the whole story. Its plan goes into `plan.md`
-under its own heading, and the story's plan stays as it stands. A follow-up files no
-follow-ups of its own. A failure
-you meet while working it is yours to fix, by the rule under Scope and follow-ups. An
-improvement you notice beyond it goes in `notes`.
 {% endif %}
 {% if note %}
 

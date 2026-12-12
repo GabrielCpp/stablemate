@@ -2099,24 +2099,6 @@ def test_a_refix_commits_the_books_before_it_returns(
     assert stack.released == 1, stack.released
 
 
-def test_a_follow_up_is_judged_on_the_repair_it_names(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    book()
-    follow_up = _work("FOLLOW-1", "follow-up", story=STORY, epic=EPIC, title="the list keeps the token")
-    agent = _Agent(lane, reviews=({"verdicts": [REVIEWED["verdicts"][0]]},))
-
-    result = drive_flow(_flow(follow_up), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.args[0]["criteria"] == ["the list keeps the token"], agent.args[0]
-    assert agent.review_args[0]["criteria"] == ["the list keeps the token"], agent.review_args[0]
-
-
 def test_a_review_that_answers_on_its_second_turn_passes(
     lane: Path,
     book: Callable[..., _Book],

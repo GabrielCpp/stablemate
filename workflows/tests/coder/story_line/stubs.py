@@ -91,8 +91,6 @@ class _StubFlow(Workflow):
     base: str = ""
     base_branch: str = ""
     work_id: str = ""
-    follow_up_title: str = ""
-    follow_up_reason: str = ""
     note: str = ""
     worklist_dir: str = ""
     scope: tuple[str, ...] = ()

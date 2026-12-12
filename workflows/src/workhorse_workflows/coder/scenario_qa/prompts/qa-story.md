@@ -38,7 +38,7 @@ earlier turn.
 {% if standing_plan %}- A `qa_plan.py` already stands in the spec dir, and it lints. Change only the scenarios a
   claim or a check calls for.
 {% else %}- No plan that lints stands in the spec dir yet. Write `qa_plan.py` by hand.
-{% endif %}- The criteria below are your whole scope. Prove each as `ac:<n>`. A follow-up has one, the repair it names:
+{% endif %}- The criteria below are your whole scope. Prove each as `ac:<n>`:
 {% for c in criteria %}  - `ac:{{ loop.index }}`: {{ c }}
 {% endfor %}{% if verification_setup and verification_setup.profile %}- The stack profile the surface needs: `{{ verification_setup.profile }}`.
 {% endif %}{% if verification_setup and verification_setup.capable_of_rendering %}- What the stack can render: {{ verification_setup.capable_of_rendering }}
