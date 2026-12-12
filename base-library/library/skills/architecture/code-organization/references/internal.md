@@ -11,7 +11,8 @@ use them.
 ## Rules
 
 - **I1.** An internal page lands in the internal folder of its package: `_internal` in Python,
-  `internal` in Go, `src/internal` in TypeScript and Dart. Check: mechanical, over the paths.
+  `internal` in Go and TypeScript. A Rust page stays where it is and its items are `pub(crate)`
+  or narrower. Check: mechanical, over the paths, and over visibility in Rust.
 - **I2.** Only a module of the enclosing package imports from the internal folder. Check:
   mechanical, over imports.
 - **I3.** No public signature of the package names an internal type. Check: mechanical, over

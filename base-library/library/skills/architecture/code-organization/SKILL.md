@@ -47,8 +47,20 @@ The system page carries each claim once, and every page beneath it inherits it.
   - ports: port
 ```
 
-The language decides how a title becomes a file name. The script places Python today. It
-refuses another language by name, and the fix is a naming rule added here.
+The language decides how a title becomes a file name. The page `Price Book` under the feature
+`order-lines`, with the variant `Flat Rate`, lands here:
+
+| Language | A page | A page with variants | Internal folder |
+| --- | --- | --- | --- |
+| Python | `order_lines/price_book.py` | `price_book/price_book.py`, `price_book/flat_rate.py` | `_internal` |
+| Go | `orderlines/price_book.go` | `pricebook/price_book.go`, `pricebook/flat_rate.go` | `internal` |
+| Rust | `order_lines/price_book.rs` | `price_book.rs`, `price_book/flat_rate.rs` | none |
+| TypeScript | `order-lines/price-book.ts` | `price-book/price-book.ts`, `price-book/flat-rate.ts` | `internal` |
+
+A Go folder is a package, so its name carries no separator. A Rust role sits beside the folder
+of its variants, since the module `price_book` is the file `price_book.rs`. Rust hides a part
+by visibility, so an internal page gets no folder there. The script refuses any other language
+by name, and the fix is a naming rule added here.
 
 ## One page, one module
 

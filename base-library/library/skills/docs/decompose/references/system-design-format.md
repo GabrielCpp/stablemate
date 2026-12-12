@@ -347,11 +347,15 @@ A session that stops with any of these is sent back once. Tests stay free.
 2. Under such a folder, a source file that gains a public type with such a word. A parser
    reads Python classes, exported Go types, exported TypeScript classes, interfaces, types
    and enums, and Rust `pub` structs, enums, traits, types and unions outside `#[cfg(test)]`.
-3. A contract item of a page that the Python under the mapped folders does not
+3. A contract item of a page that the code under the mapped folders does not
    match, when the session changed that code or a page. An item with arguments in
-   brackets is held to the parameters of a function, a method or a class of its name. A
+   brackets is held to the parameters of a function, a method or a type of its name. A
+   type is read by its constructor, or by its public fields when it has none. A
    command is held to its name and each flag as a string of the code. A bare name is held
-   to a definition, a constant or a string. Folders with no Python are not judged.
+   to a definition, a constant or a string. The hook reads Python, Go, Rust and
+   TypeScript. An item's heading writes its arguments as the system's language does, and
+   the hook compares the names and skips the types. Folders with none of the four
+   languages are not judged.
 4. In a page the session changed, every finding of `design_tree.py check`.
 5. A concept or word new to a page. The reply names each one under the
    heading `New design words`, with the contract item that needs it, so the operator sees the change to
