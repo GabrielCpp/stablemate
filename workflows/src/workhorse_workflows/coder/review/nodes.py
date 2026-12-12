@@ -14,13 +14,7 @@ from workhorse_workflows.coder.review.report import render
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.branch import stack_start_ref
 from workhorse_workflows.coder.run_branch.story_base import story_base
-from workhorse_workflows.coder.shared.schemas.review import (
-    CheckoutState,
-    RepoRange,
-    ReviewOutcome,
-    ReviewTarget,
-    StoryReview,
-)
+from workhorse_workflows.coder.review.value import CheckoutState, RepoRange, ReviewOutcome, ReviewTarget, StoryReview
 from workhorse_workflows.kit import (
     branch_exists,
     current_branch,

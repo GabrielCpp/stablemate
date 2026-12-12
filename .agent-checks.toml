@@ -33,7 +33,7 @@ writes the process environment for the length of one block: a QA lease's variabl
 plan's own commands read, and which are restored on exit. The values are leased for the run, \
 never a token and never a checkpointed --param"""
 
-"coder/shared/clones.py" = """
+"coder/dev/copy.py" = """
 hands the clone-check script its cache directory through STABLEMATE_CACHE_DIR, the only way the \
 script takes one, on top of a copy of the inherited environment its git calls need. The value is \
 a cache path, never a secret"""
@@ -212,7 +212,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "scripts/tests/test_review_gate.py" = 418
 "workflows/src/workhorse_workflows/author/epic_edit/nodes/edit.py" = 576
 "workflows/src/workhorse_workflows/coder/book_qa/nodes.py" = 927
-"workflows/src/workhorse_workflows/coder/shared/plan.py" = 443
+"workflows/src/workhorse_workflows/coder/dev/plan.py" = 443
 "workflows/src/workhorse_workflows/kit/git.py" = 407
 "workflows/src/workhorse_workflows/kit/qa/evidence.py" = 463
 "workflows/src/workhorse_workflows/research/nodes/dossier.py" = 816

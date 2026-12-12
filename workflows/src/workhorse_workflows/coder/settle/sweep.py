@@ -12,7 +12,7 @@ from workhorse_workflows.coder.settle.deliveries import Delivery, Leg, collect
 from workhorse_workflows.coder.run_branch import base_branch
 from workhorse_workflows.coder.run_branch.branch import book_worktree, resolve_trunk
 from workhorse_workflows.coder.run_branch.record import read_record, update_record
-from workhorse_workflows.coder.shared.schemas.settle import Conflict, SweepResult
+from workhorse_workflows.coder.settle.value import Conflict, SweepResult
 
 DECLINED = re.compile(r"\b(no|not|don'?t|dont|skip)\b", re.IGNORECASE)
 

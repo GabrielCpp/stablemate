@@ -14,7 +14,7 @@ from ostler.book.parity import SECTION
 from workhorse_workflows.coder.book_qa.apps import book_modules, module_name, service_app
 from workhorse_workflows.coder.book_qa.nodes import BOOK_OUT, CELLS_OUT, play_tool, story_reading
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.book_qa import BookDecisions, FlagDifference, FlagDifferences
+from workhorse_workflows.coder.book_qa.value import BookDecisions, FlagDifference, FlagDifferences
 from workhorse_workflows.kit import find_book_root
 
 GAP_HEADING = re.compile(r"^## Inputs an? .*decides? on\b")

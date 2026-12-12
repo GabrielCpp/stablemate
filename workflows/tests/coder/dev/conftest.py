@@ -17,7 +17,7 @@ from coder.dev.story import EPIC, STORY, STORY_MD
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.dev import gates
 from workhorse_workflows.coder.role.result import Finding
-from workhorse_workflows.coder.shared.schemas.dev import CheckSet, CopyCheck, DispatchEntry
+from workhorse_workflows.coder.dev.value import CheckSet, CopyCheck, DispatchEntry
 
 
 class CopyStandIn:

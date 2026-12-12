@@ -29,7 +29,7 @@ from workhorse_workflows.coder.book_qa.book_qa import BookQa
 from workhorse_workflows.coder.qa import qa_workflow
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.shared.schemas.qa import StackStatus, StackTarget, StackTornDown
-from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay
+from workhorse_workflows.coder.book_qa.value import BasePlay
 from workhorse_workflows.coder.run_branch.leftover import digest
 from workhorse_workflows.coder.work_item import Item, Work
 from coder.qa.test_flow import _Parked, _Resolve, resolve

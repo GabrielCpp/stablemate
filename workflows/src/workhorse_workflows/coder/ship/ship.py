@@ -7,10 +7,10 @@ from typing import ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, dry_run
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role import role
-from workhorse_workflows.coder.shared.ci import poll_pr_checks, push_ci_fix
+from workhorse_workflows.coder.ship.ci import poll_pr_checks, push_ci_fix
 from workhorse_workflows.coder.role.turn_limit import (
     SILENCE_S,
     TURN_MINUTES,
@@ -18,7 +18,7 @@ from workhorse_workflows.coder.role.turn_limit import (
     owner_profile,
     turn_seconds,
 )
-from workhorse_workflows.coder.shared.schemas.ci import CiChecks, ShipOutcome
+from workhorse_workflows.coder.ship.value import CiChecks, ShipOutcome
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import resolve_workspace_dirs
 from workhorse_workflows.coder.ship.branch import open_run_prs

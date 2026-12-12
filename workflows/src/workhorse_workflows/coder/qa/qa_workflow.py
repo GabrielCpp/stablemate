@@ -7,10 +7,10 @@ from typing import Any, ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse.pyflow import Continue, Workflow, WorkflowFailed
 
-from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, owner_options, turn_seconds
-from workhorse_workflows.coder.shared.plan import resolve_impl_context
+from workhorse_workflows.coder.dev.plan import resolve_impl_context
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.shared.stack import ensure_stack, hold_copy, release_copy, stack_target
 from workhorse_workflows.coder.work_item.story import prepare_story

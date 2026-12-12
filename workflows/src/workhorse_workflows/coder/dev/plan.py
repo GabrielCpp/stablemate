@@ -8,13 +8,9 @@ from typing import Any
 
 from ostler import Ostler
 from workhorse_workflows.kit import find_docs_root, find_repo_root, load_json, resolve_workspace
-from workhorse_workflows.coder.shared.contract import (
-    declared_service_paths,
-    normalize_service_path,
-    service_problems,
-)
+from workhorse_workflows.coder.dev.service import declared_service_paths, normalize_service_path, service_problems
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.dev import (
+from workhorse_workflows.coder.dev.value import (
     DispatchEntry,
     ImplContext,
     PlanFixture,

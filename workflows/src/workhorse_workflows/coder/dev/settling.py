@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from workhorse_workflows.coder.dev.report import rejected_text
-from workhorse_workflows.coder.shared.review import resolve_review_context, settle_findings
+from workhorse_workflows.coder.dev.result_check import resolve_review_context, settle_findings
 
 if TYPE_CHECKING:
     from workhorse_workflows.coder.dev.dev import Dev

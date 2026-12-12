@@ -6,7 +6,7 @@ from typing import ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.settle.nodes import release_lock, sweep_deliveries, take_lock, write_report
 from workhorse_workflows.coder.settle.sweep import key_of
 from workhorse_workflows.coder.work_item import story_folder
@@ -16,9 +16,9 @@ from workhorse_workflows.coder.role.turn_limit import (
     owner_profile,
     turn_seconds,
 )
-from workhorse_workflows.coder.shared.schemas.pr import MergeFixResult
+from workhorse_workflows.coder.settle.value import MergeFixResult
 from workhorse_workflows.coder.launch.value import LaunchChecked
-from workhorse_workflows.coder.shared.schemas.settle import SettleLoop
+from workhorse_workflows.coder.settle.value import SettleLoop
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import resolve_workspace_dirs
 from workhorse_workflows.kit.schema import schema_block

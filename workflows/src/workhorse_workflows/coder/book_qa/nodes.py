@@ -22,7 +22,7 @@ from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.story_base import story_base
-from workhorse_workflows.coder.shared.schemas.book_qa import (
+from workhorse_workflows.coder.book_qa.value import (
     BookDecisions,
     BookPaths,
     BookPlan,
@@ -32,7 +32,7 @@ from workhorse_workflows.coder.shared.schemas.book_qa import (
     DependentBook,
     StoryBase,
 )
-from workhorse_workflows.coder.shared.schemas.docs import DocumentationGate
+from workhorse_workflows.coder.book_qa.value import DocumentationGate
 from workhorse_workflows.coder.run_branch.value import StoryCommitted
 from workhorse_workflows.coder.run_branch.story_commit import uncommitted_paths
 from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since

@@ -11,7 +11,7 @@ from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows.coder.run_branch import record
 from workhorse_workflows.coder.run_branch.branch import open_story
-from workhorse_workflows.coder.shared.schemas.pr import RunPrs
+from workhorse_workflows.coder.ship.value import RunPrs
 from workhorse_workflows.coder.run_branch.story_commit import commit_leftovers, stamp_story_passed
 from workhorse_workflows.coder.story_line import Coder
 from _epics import epics_root

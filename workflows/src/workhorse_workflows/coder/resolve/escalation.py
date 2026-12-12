@@ -10,7 +10,7 @@ from workhorse.pyflow import Workflow
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.role.result import Finding
-from workhorse_workflows.coder.shared.schemas.dev import OperatorGate, OperatorResolution
+from workhorse_workflows.coder.resolve.value import OperatorGate, OperatorResolution
 from workhorse_workflows.coder.work_item.value import StoryPaths
 
 HISTORY_HEAD = 4000

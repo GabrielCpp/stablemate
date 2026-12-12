@@ -7,7 +7,7 @@ from pydantic import Field
 from workhorse.pyflow import dry_run
 
 from workhorse_workflows.coder.role.result import CoderResult
-from workhorse_workflows.coder.shared.schemas.dev import PlanFields
+from workhorse_workflows.coder.dev.value import PlanFields
 
 
 @dry_run(status="ready")

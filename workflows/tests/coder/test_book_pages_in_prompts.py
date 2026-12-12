@@ -13,7 +13,7 @@ from workhorse_workflows import coder
 SEARCHING = {
     "book-qa-review": "book_qa/prompts/qa-review.md",
     "book-qa": "book_qa/prompts/qa-book.md",
-    "resolve-operator": "shared/prompts/resolve-operator.md",
+    "resolve-operator": "resolve/prompts/resolve-operator.md",
 }
 
 READING = {
@@ -52,7 +52,7 @@ def test_a_turn_lists_the_pages_and_reads_each(prompt: str) -> None:
     assert "/business/" not in text
 
 
-@pytest.mark.parametrize("prompt", ["book_qa/prompts/qa-review.md", "shared/prompts/resolve-operator.md"])
+@pytest.mark.parametrize("prompt", ["book_qa/prompts/qa-review.md", "resolve/prompts/resolve-operator.md"])
 def test_a_judging_turn_states_the_order_of_authority(prompt: str) -> None:
     assert "company, team, product, service decision, story" in _flat(prompt, book_root="/book")
 
@@ -62,17 +62,17 @@ def test_the_review_reports_a_conflict_between_levels() -> None:
 
 
 def test_the_resolver_never_settles_a_conflict_between_levels() -> None:
-    assert "you do not settle it" in _flat("shared/prompts/resolve-operator.md", book_root="/book")
+    assert "you do not settle it" in _flat("resolve/prompts/resolve-operator.md", book_root="/book")
 
 
 def test_the_resolver_writes_a_rule_that_outlives_the_story_to_the_product_book() -> None:
-    text = _render("shared/prompts/resolve-operator.md", book_root="/book", product_dir="/book/products/acme")
+    text = _render("resolve/prompts/resolve-operator.md", book_root="/book", product_dir="/book/products/acme")
     assert "`/book/products/acme/<slug>.md`" in text
     assert "sources: operator, <date>" in text
 
 
 def test_the_resolver_marks_a_product_page_that_may_belong_to_the_team_book() -> None:
-    text = _render("shared/prompts/resolve-operator.md", book_root="/book")
+    text = _render("resolve/prompts/resolve-operator.md", book_root="/book")
     assert "sources: operator, <date>; may belong to the team book" in " ".join(text.split())
     assert "You never write a team or a company page" in " ".join(text.split())
 

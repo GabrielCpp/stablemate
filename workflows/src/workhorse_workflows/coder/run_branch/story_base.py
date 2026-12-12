@@ -10,9 +10,7 @@ from git.exc import GitError
 from ostler.book.sources import story_commits
 
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.dev import (
-    ChangedFiles,
-)
+from workhorse_workflows.coder.dev.value import ChangedFiles
 from workhorse_workflows.kit import open_repo, trunk_base
 
 

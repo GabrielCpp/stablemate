@@ -10,7 +10,7 @@ from workhorse_workflows.coder.settle.deliveries import Delivery
 from workhorse_workflows.coder.run_branch import base_branch
 from workhorse_workflows.coder.run_branch.branch import resolve_trunk
 from workhorse_workflows.coder.run_branch.record import clear_record, read_record, update_record
-from workhorse_workflows.coder.shared.schemas.settle import Conflict
+from workhorse_workflows.coder.settle.value import Conflict
 from workhorse_workflows.kit import origin_url
 from workhorse_workflows.kit.worktrees import BranchHeld, checkout_of, ensure_worktree, has_branch, holder, main_folder, remove_worktree
 

@@ -9,8 +9,8 @@ import pytest
 from _answering import Operator
 from workhorse.pyflow import Blueprint
 
-from workhorse_workflows.coder.shared.schemas.ci import CiChecks, CiStatus, PushOutcome
-from workhorse_workflows.coder.shared.schemas.pr import RunPrs
+from workhorse_workflows.coder.ship.value import CiChecks, CiStatus, PushOutcome
+from workhorse_workflows.coder.ship.value import RunPrs
 from workhorse_workflows.coder.ship import ship as ship_module
 
 BRANCH = "run/r1"

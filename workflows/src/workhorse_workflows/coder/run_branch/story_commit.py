@@ -11,7 +11,7 @@ from workhorse_workflows.kit.worktrees import main_folder
 from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder.work_item import story_folder, story_status
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.plan import get_affected_repos, load_plan_context
+from workhorse_workflows.coder.dev.plan import get_affected_repos, load_plan_context
 from workhorse_workflows.coder.run_branch.value import (
     StoryCommitted,
     StoryStamped,

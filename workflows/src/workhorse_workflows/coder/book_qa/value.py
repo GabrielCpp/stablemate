@@ -268,4 +268,38 @@ class StoryBase(CoderResult):
     bases: dict[str, str] = {}
 
 
-__all__ = ["BookDecisions", "FlagDifference", "FlagDifferences", "FlagVerdict", "FlagVerdictKind", "BasePlay", "BaseRed", "BaseVerdict", "BaseVerdictKind", "BookPaths","BookPlan", "DependentBook", "DependentPlays", "BookPlay", "BookQaOwnerResult", "BookScope", "CoveredServices", "QaReviewResult", "ReviewVerdict", "ReviewVerdictKind", "ServiceCalls", "StoryBase", "StoryCriteria"]
+@dry_run(status="passed")
+class DocumentationGate(CoderResult):
+    """`verify-story-documentation.py` — the fail-closed conformance and grounding gate."""
+
+    status: Literal["passed", "invalid"] = "invalid"
+    notes: str = ""
+    failures: list[str] = []
+
+
+__all__ = [
+    "BookDecisions",
+    "FlagDifference",
+    "FlagDifferences",
+    "FlagVerdict",
+    "FlagVerdictKind",
+    "BasePlay",
+    "BaseRed",
+    "BaseVerdict",
+    "BaseVerdictKind",
+    "BookPaths",
+    "BookPlan",
+    "DependentBook",
+    "DependentPlays",
+    "BookPlay",
+    "BookQaOwnerResult",
+    "BookScope",
+    "CoveredServices",
+    "QaReviewResult",
+    "ReviewVerdict",
+    "ReviewVerdictKind",
+    "ServiceCalls",
+    "StoryBase",
+    "StoryCriteria",
+    "DocumentationGate",
+]

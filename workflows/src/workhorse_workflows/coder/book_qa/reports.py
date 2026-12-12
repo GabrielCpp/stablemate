@@ -1,7 +1,7 @@
 """The reports a later turn of the seat or of the review reads."""
 from __future__ import annotations
 
-from workhorse_workflows.coder.shared.schemas.book_qa import BookPlan
+from workhorse_workflows.coder.book_qa.value import BookPlan
 
 
 def gate(name: str, notes: str) -> str:

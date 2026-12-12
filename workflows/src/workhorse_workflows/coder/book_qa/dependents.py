@@ -9,7 +9,7 @@ from pathlib import Path
 from workhorse_workflows.coder.book_qa.apps import book_modules, module_name, service_app
 from workhorse_workflows.coder.book_qa.nodes import TIMEOUT_EXIT, book_run
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay, DependentBook, DependentPlays
+from workhorse_workflows.coder.book_qa.value import BasePlay, DependentBook, DependentPlays
 from workhorse_workflows.kit import find_book_root
 
 BASE_FILE = "qa-base.json"

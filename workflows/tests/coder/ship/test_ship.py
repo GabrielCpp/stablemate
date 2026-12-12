@@ -10,7 +10,7 @@ from _ship import ANSWER, BRANCH, NOTE, PR_URL, Hub, Owner, api_repo, operator
 from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.engine import RunEnv
 
-from workhorse_workflows.coder.ship import Ship
+from workhorse_workflows.coder.ship.ship import Ship
 
 
 def _ship(drive_flow: Callable[..., Any], env: Callable[..., RunEnv], owner: Owner, base: str = "") -> Any:

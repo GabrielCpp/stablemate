@@ -5,8 +5,8 @@ import logging
 from pathlib import Path
 
 import pytest
-from workhorse_workflows.coder.shared import review
-from workhorse_workflows.coder.shared.review import resolve_review_context
+from workhorse_workflows.coder.dev import result_check as review
+from workhorse_workflows.coder.dev.result_check import resolve_review_context
 
 
 @pytest.fixture

@@ -1,8 +1,8 @@
 """The verification setup names a stack, so a check command written into it never reaches QA."""
 from __future__ import annotations
 
-from workhorse_workflows.coder.shared.plan import plan_document
-from workhorse_workflows.coder.shared.schemas.dev import PlanFields
+from workhorse_workflows.coder.dev.plan import plan_document
+from workhorse_workflows.coder.dev.value import PlanFields
 
 DEV_CHECKS = {
     "acme": [

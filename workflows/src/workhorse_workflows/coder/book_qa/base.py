@@ -9,7 +9,15 @@ from workhorse_workflows.coder.book_qa.dependents import BASE_FILE, DEPENDENTS_O
 from workhorse_workflows.coder.book_qa.nodes import AFFECTED_USAGE_EXIT, TIMEOUT_EXIT, book_plan, book_run
 from workhorse_workflows.coder.book_qa.review import by_criterion, by_flag, by_red, red_label
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.book_qa import BasePlay, BaseRed, BaseVerdict, BookPlay, FlagDifference, FlagVerdict, ReviewVerdict
+from workhorse_workflows.coder.book_qa.value import (
+    BasePlay,
+    BaseRed,
+    BaseVerdict,
+    BookPlay,
+    FlagDifference,
+    FlagVerdict,
+    ReviewVerdict,
+)
 
 REVIEW_FILE = "qa-review.md"
 BASE_OUT = Path("qa") / "base"

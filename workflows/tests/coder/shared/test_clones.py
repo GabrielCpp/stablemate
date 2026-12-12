@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from workhorse.pyflow import WorkflowFailed
 
-from workhorse_workflows.coder.shared.clones import check_copies, check_script
+from workhorse_workflows.coder.dev.copy import check_copies, check_script
 from workhorse_workflows.coder.run_branch.story_base import story_base
-from workhorse_workflows.coder.shared.schemas.dev import CopyCheck
+from workhorse_workflows.coder.dev.value import CopyCheck
 
 SCRIPT_DIR = "library/skills/architecture/code-structure/scripts"
 
@@ -210,7 +210,7 @@ def test_a_script_that_outlives_the_timeout_stops_the_run(
     library = layer(tmp_path, "base")
     script = library / SCRIPT_DIR / "check_clones.py"
     script.write_text("import time\ntime.sleep(5)\n", encoding="utf-8")
-    monkeypatch.setattr("workhorse_workflows.coder.shared.clones.CHECK_TIMEOUT", 0.2)
+    monkeypatch.setattr("workhorse_workflows.coder.dev.copy.CHECK_TIMEOUT", 0.2)
 
     with pytest.raises(WorkflowFailed, match="did not finish in .*api-service"):
         check_copies(logger, [str(code_repo)], library_dirs=(str(library),))

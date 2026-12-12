@@ -24,7 +24,7 @@ from coder.review.scripted import (
     unavailable,
     verified,
 )
-from workhorse_workflows.coder.review import Review
+from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.work_item import DEFECT, STORY, Work
 
 Drive = Callable[..., Any]

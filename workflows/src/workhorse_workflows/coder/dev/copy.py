@@ -15,7 +15,7 @@ from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.story_base import story_change
 from workhorse_workflows.coder.role.result import Finding
-from workhorse_workflows.coder.shared.schemas.dev import CopyCheck
+from workhorse_workflows.coder.dev.value import CopyCheck
 
 SCRIPT_GLOB = "library/skills/**/code-structure/scripts/check_clones.py"
 CHECK_TIMEOUT = 600

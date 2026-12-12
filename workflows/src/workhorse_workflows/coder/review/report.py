@@ -1,7 +1,7 @@
 """The review report: its top line and its markdown, rendered from the report value."""
 from __future__ import annotations
 
-from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
+from workhorse_workflows.coder.review.value import ReviewOutcome
 
 
 def top_line(report: ReviewOutcome, repos: int) -> str:

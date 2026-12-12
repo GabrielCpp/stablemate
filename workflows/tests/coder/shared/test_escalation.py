@@ -5,13 +5,9 @@ import logging
 from pathlib import Path
 
 from workhorse import gates
-from workhorse_workflows.coder.shared.escalation import (
-    HISTORY_HEAD,
-    HISTORY_TAIL,
-    compose_escalation,
-)
+from workhorse_workflows.coder.resolve.escalation import HISTORY_HEAD, HISTORY_TAIL, compose_escalation
 from workhorse_workflows.coder.role.result import Finding
-from workhorse_workflows.coder.shared.schemas.dev import OperatorResolution
+from workhorse_workflows.coder.resolve.value import OperatorResolution
 from _epics import epics_root
 
 LOG = logging.getLogger("test")

@@ -1,7 +1,7 @@
 """The end review's verdicts, read against the story's criteria."""
 from __future__ import annotations
 
-from workhorse_workflows.coder.shared.schemas.book_qa import (
+from workhorse_workflows.coder.book_qa.value import (
     BaseRed,
     BaseVerdict,
     FlagDifference,

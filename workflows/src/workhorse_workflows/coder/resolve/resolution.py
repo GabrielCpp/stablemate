@@ -9,10 +9,14 @@ from workhorse.pyflow import AgentTimeout, Workflow
 from workhorse._vendor.stablemate_core import books
 
 from workhorse_workflows.coder.role.turn_limit import cut_notes
-from workhorse_workflows.coder.shared.schemas.dev import OperatorResolution
+from workhorse_workflows.coder.resolve.value import OperatorResolution
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.kit import find_book_package, find_book_root, find_repo_root
+import logging
+from workhorse import gates
+from workhorse_workflows.coder.resolve.value import OperatorAnswer
+
 
 RESOLVER_POWER = "max"
 
@@ -46,7 +50,7 @@ class Resolving(Workflow):
         """Run the resolver turn on a block, or report it cut with the notes the operator should read."""
         try:
             return self.agent(
-                "shared/prompts/resolve-operator.md",
+                "resolve/prompts/resolve-operator.md",
                 returns=OperatorResolution,
                 power=RESOLVER_POWER,
                 timeout=self._turn_s,
@@ -66,7 +70,7 @@ def resolver_args(
     story: StoryPaths | None = None,
     decisions: str = "",
 ) -> dict[str, str]:
-    """The template arguments a `shared/prompts/resolve-operator.md` turn takes."""
+    """The template arguments a `resolve/prompts/resolve-operator.md` turn takes."""
     ident: StoryPaths | Any = story if story is not None else flow.ctx
     repo_dir = flow.active_repo_dir()
     return {
@@ -108,6 +112,27 @@ def answered(flow: Workflow, result: OperatorResolution, block_kind: str) -> boo
     return True
 
 
+ANSWERED = "ANSWERED"
+
+
+CONSUMED = "CONSUMED"
+
+
+def read_gate(logger: logging.Logger, gate: Path) -> OperatorAnswer:
+    """Take the operator's answer off the gate file at `gate` and consume it."""
+    if not gate.exists():
+        logger.warning("no operator context at %s — treating the block as unanswered", gate)
+        return OperatorAnswer()
+
+    content = gate.read_text(encoding="utf-8")
+    if gates.status_of(content) == ANSWERED:
+        gate.write_text(gates.set_status(content, CONSUMED), encoding="utf-8")
+        logger.info("consumed the operator's answer in %s", gate)
+
+    scope = "epic" if gates.scope_of(content) == "epic" else "story"
+    return OperatorAnswer(answered=True, scope=scope, content=content)
+
+
 __all__ = [
     "RESOLVER_POWER",
     "ResolverCut",
@@ -115,4 +140,5 @@ __all__ = [
     "answered",
     "product_dir",
     "resolver_args",
+    "read_gate",
 ]

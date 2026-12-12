@@ -13,9 +13,9 @@ from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.branch import book_worktree
 from workhorse_workflows.coder.run_branch.story_base import changed_files
-from workhorse_workflows.coder.shared.schemas.dev_story import Settlement
-from workhorse_workflows.coder.shared.schemas.review import Feedback, ReviewContext
-from workhorse_workflows.coder.shared.plan import get_affected_repos, load_plan_context
+from workhorse_workflows.coder.dev.result import Settlement
+from workhorse_workflows.coder.review.value import Feedback, ReviewContext
+from workhorse_workflows.coder.dev.plan import get_affected_repos, load_plan_context
 from workhorse_workflows.kit import commit_paths, find_docs_root, poll_run_inbox, resolve_workspace
 
 ANSWERS_FILE = "review-answers.md"

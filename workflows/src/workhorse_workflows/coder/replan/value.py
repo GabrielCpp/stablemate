@@ -1,4 +1,4 @@
-"""."""
+"""The values a replan returns."""
 from __future__ import annotations
 from typing import Literal
 from pydantic import Field

@@ -6,7 +6,7 @@ from typing import Literal
 
 from workhorse.worklist import WorkItem
 
-from workhorse_workflows.coder.dev import Dev
+from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.work_item import STORY as STORY_KIND
 from workhorse_workflows.coder.work_item import Work
 

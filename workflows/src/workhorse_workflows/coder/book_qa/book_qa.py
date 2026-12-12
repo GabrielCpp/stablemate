@@ -37,14 +37,8 @@ from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.qa.qa_workflow import QaWorkflow
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import cut_notes
-from workhorse_workflows.coder.shared.plan import resolve_impl_context
-from workhorse_workflows.coder.shared.schemas.book_qa import (
-    BaseRed,
-    BookDecisions,
-    BookPlan,
-    BookQaOwnerResult,
-    QaReviewResult,
-)
+from workhorse_workflows.coder.dev.plan import resolve_impl_context
+from workhorse_workflows.coder.book_qa.value import BaseRed, BookDecisions, BookPlan, BookQaOwnerResult, QaReviewResult
 from workhorse_workflows.coder.shared.schemas.qa import QaFinding
 from workhorse_workflows.coder.shared.stack import ensure_stack, hold_copy, stack_target
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state

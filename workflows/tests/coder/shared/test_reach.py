@@ -10,8 +10,8 @@ import pytest
 import yaml
 from workhorse.pyflow import WorkflowFailed
 
-from workhorse_workflows.coder.shared.reach import owner, resolve_check_set, unit_identities
-from workhorse_workflows.coder.shared.schemas.dev import DispatchEntry
+from workhorse_workflows.coder.dev.service import owner, resolve_check_set, unit_identities
+from workhorse_workflows.coder.dev.value import DispatchEntry
 
 Git = Callable[..., subprocess.CompletedProcess]
 

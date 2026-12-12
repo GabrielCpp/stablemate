@@ -9,16 +9,16 @@ from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
 from workhorse_workflows.coder.work_item import cause, story_folder
 from workhorse_workflows.coder.work_item import work as listing
-from workhorse_workflows.coder.settle import Settle
-from workhorse_workflows.coder.replan import Replan
-from workhorse_workflows.coder.spec import Spec
-from workhorse_workflows.coder.dev import Dev
-from workhorse_workflows.coder.review import Review
-from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
-from workhorse_workflows.coder.book_qa import BookQa
+from workhorse_workflows.coder.settle.flow import Settle
+from workhorse_workflows.coder.replan.replan import Replan
+from workhorse_workflows.coder.spec.spec import Spec
+from workhorse_workflows.coder.dev.dev import Dev
+from workhorse_workflows.coder.review.review import Review
+from workhorse_workflows.coder.review.value import ReviewOutcome
+from workhorse_workflows.coder.book_qa.book_qa import BookQa
 from workhorse_workflows.coder.book_qa.nodes import covered_services
 from workhorse_workflows.coder.qa import ScenarioQa
-from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
 from workhorse_workflows.coder.story_line.defects import file_report, open_defects
@@ -33,7 +33,7 @@ from workhorse_workflows.coder.launch.dependency import check_dependencies
 from workhorse_workflows.coder.run_branch.fold import record_tips, squash_story
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
-from workhorse_workflows.coder.ship import Ship
+from workhorse_workflows.coder.ship.ship import Ship
 from workhorse_workflows.coder.launch.story import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
 from workhorse_workflows.coder.run_branch.story_commit import (
     check_repos_clean,
@@ -41,7 +41,7 @@ from workhorse_workflows.coder.run_branch.story_commit import (
     stamp_story_passed,
 )
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
-from workhorse_workflows.coder.shared.schemas.settle import SettleReport
+from workhorse_workflows.coder.settle.value import SettleReport
 from workhorse_workflows.coder.launch.value import LaunchEntry
 from workhorse_workflows.coder.run_branch.value import StoryCheckout
 from workhorse_workflows.coder.work_item.value import StoryPaths, WorkspaceDirs

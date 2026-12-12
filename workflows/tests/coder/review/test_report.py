@@ -4,7 +4,7 @@ from __future__ import annotations
 from workhorse.worklist import WorkItem
 
 from workhorse_workflows.coder.review.report import render, top_line
-from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
+from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse_workflows.coder.work_item import DEFECT
 
 DEFECT_ITEM = WorkItem(

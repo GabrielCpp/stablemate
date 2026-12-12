@@ -6,7 +6,7 @@ import json
 from workhorse_workflows.coder.role.result import BLOCKED_STATUSES, CoderResult, Finding
 from workhorse_workflows.coder.shared.schemas.qa import QaFinding, QaOwnerResult
 from workhorse_workflows.kit.schema import schema_block
-from workhorse_workflows.coder.shared.schemas.review import Candidate, Reading
+from workhorse_workflows.coder.review.value import Candidate, Reading
 
 
 class _Stated(CoderResult):

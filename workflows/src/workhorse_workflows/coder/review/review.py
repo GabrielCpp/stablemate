@@ -31,14 +31,8 @@ from workhorse_workflows.coder.review.turns import options, reason
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
 from workhorse_workflows.coder.run_branch.story_base import story_base
-from workhorse_workflows.coder.shared.review import ANSWERS_FILE, answer_sections
-from workhorse_workflows.coder.shared.schemas.review import (
-    Candidate,
-    Reading,
-    RepoRange,
-    ReviewOutcome,
-    Verification,
-)
+from workhorse_workflows.coder.dev.result_check import ANSWERS_FILE, answer_sections
+from workhorse_workflows.coder.review.value import Candidate, Reading, RepoRange, ReviewOutcome, Verification
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.work_item import Work, defect, epic_of, story_of

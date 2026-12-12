@@ -7,7 +7,7 @@ import pytest
 from workhorse.templates import render
 
 import workhorse_workflows
-from workhorse_workflows.coder.shared.schemas.dev import StoryStatusCheck
+from workhorse_workflows.coder.dev.value import StoryStatusCheck
 
 CODER = Path(workhorse_workflows.__file__).parent / "coder"
 

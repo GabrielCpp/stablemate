@@ -1,11 +1,8 @@
-"""The spec flow's models: the spec author and the book gate."""
+"""The values a spec turn returns."""
 from __future__ import annotations
-
 from typing import Literal
-
 from pydantic import Field
 from workhorse.pyflow import dry_run
-
 from workhorse_workflows.coder.role.result import CoderResult
 
 
@@ -28,16 +25,4 @@ class SpecResult(CoderResult):
     )
 
 
-@dry_run(status="passed")
-class DocumentationGate(CoderResult):
-    """`verify-story-documentation.py` — the fail-closed conformance and grounding gate."""
-
-    status: Literal["passed", "invalid"] = "invalid"
-    notes: str = ""
-    failures: list[str] = []
-
-
-__all__ = [
-    "DocumentationGate",
-    "SpecResult",
-]
+__all__ = ["SpecResult"]

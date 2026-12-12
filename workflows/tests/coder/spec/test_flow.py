@@ -18,10 +18,10 @@ from coder.dev.conftest import ResolveStandIn
 from workhorse.worklist import WorkItem
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import owner_profile
-from workhorse_workflows.coder.spec import Spec, unbooked_message
+from workhorse_workflows.coder.spec.spec import Spec, unbooked_message
 from workhorse_workflows.coder.spec import spec as spec_module
 from workhorse_workflows.coder.work_item import Outcome, Work
-from workhorse_workflows.coder.shared.schemas.book_qa import BookPlay
+from workhorse_workflows.coder.book_qa.value import BookPlay
 from coder.book_story import EPIC_MD, STORY_MD
 from _epics import epics_root
 import _epics

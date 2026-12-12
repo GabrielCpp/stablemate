@@ -174,57 +174,10 @@ class FailureReport(CoderResult):
         return hashlib.sha256(material.encode("utf-8")).hexdigest()[:12]
 
 
-@dry_run(decision="answered")
-class OperatorResolution(CoderResult):
-    """`shared/prompts/resolve-operator.md` — the resolver's report on a block."""
-
-    decision: Literal["answered", "escalated"] = Field(
-        description="`answered` only when you can quote something already written that "
-        "settles the question, and you have written the answer down. `escalated` for "
-        "everything else, including when you are not sure.",
-    )
-
-    summary: str = Field(
-        default="", description="One line: what was decided, or what is blocking."
-    )
-
-    grounded: list[str] = Field(
-        default=[],
-        description="One line per source that determined an `answered` decision — "
-        "`file:line`, and the rule quoted from it. Must be non-empty when you answer: it "
-        "is what lets an operator check your work later without redoing it. Empty when "
-        "you escalate.",
-    )
-
-    record: str = Field(
-        default="",
-        description="The product page or service decision slug you wrote, or the one you cited. Empty when "
-        "escalating.",
-    )
-
-    tried: list[str] = Field(
-        default=[],
-        description="What you investigated and ruled out, one concrete line each: the "
-        "command you ran and what it printed, the file you read and what it said, the "
-        "hypothesis you tested and why it was wrong. When you escalate this is published "
-        "verbatim in the gate a human reads — without it they re-run every dead end you "
-        "already paid for.",
-    )
 
 
-class OperatorGate(CoderResult):
-    """The escalation body a flow hands to `Await` — see `coder.shared.escalation`."""
-
-    body: str = ""
-    number: int = 0
 
 
-class OperatorAnswer(CoderResult):
-    """What `<story-folder>/context.md` said once the operator (or the resolver) answered."""
-
-    answered: bool = False
-    scope: Literal["story", "epic"] = "story"
-    content: str = ""
 
 
 class PlanValidation(CoderResult):
@@ -287,11 +240,6 @@ class ImplContext(CoderResult):
     affected_repo_paths: list[str] = []
     qa_source_roots: list[str] = []
 
-    @property
-    def dispatch_count(self) -> int:
-        """The YAML's `dispatch_count` output — `len(dispatch_list)` stringified."""
-        return len(self.dispatch_list)
-
 
 class BranchOutcome(CoderResult):
     """`branch-code-repos.py` — which code repos moved onto the story branch."""
@@ -345,9 +293,6 @@ __all__ = [
     "ImplContext",
     "GateList",
     "GateOutcome",
-    "OperatorAnswer",
-    "OperatorGate",
-    "OperatorResolution",
     "PlanFields",
     "PlanValidation",
     "QaRunEntry",

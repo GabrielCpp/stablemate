@@ -9,7 +9,7 @@ from workhorse._vendor.stablemate_core.clock import SYSTEM_CLOCK
 from workhorse_workflows.coder.settle import lock
 from workhorse_workflows.coder.settle.sweep import sweep
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.settle import LockResult, SettleReport, SweepResult
+from workhorse_workflows.coder.settle.value import LockResult, SettleReport, SweepResult
 
 
 POLL_S = 5.0

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from workhorse_workflows.coder.shared.contract import declared_service_paths, service_problems
+from workhorse_workflows.coder.dev.service import declared_service_paths, service_problems
 
 
 def test_a_service_the_repo_declares_is_accepted(tmp_path: Path) -> None:

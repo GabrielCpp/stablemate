@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from ostler.qa.fixtures import declared, preflight_errors, referenced
-from workhorse_workflows.coder.shared.schemas.dev import lift_fixture
+from workhorse_workflows.coder.dev.value import lift_fixture
 
 from paddock import loader
 

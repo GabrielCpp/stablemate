@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from workhorse_workflows.coder.shared.schemas.dev import FailureReport, PlanFields
+from workhorse_workflows.coder.dev.value import FailureReport, PlanFields
 
 
 def plan_arg(result: PlanFields) -> dict[str, Any]:

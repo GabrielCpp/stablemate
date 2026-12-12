@@ -5,7 +5,7 @@ from typing import ClassVar, Literal
 
 from pydantic import PositiveInt
 from workhorse.pyflow import Continue, Done, Workflow, dry_run
-from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, turn_seconds

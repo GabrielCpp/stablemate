@@ -15,10 +15,11 @@ from git.exc import GitError
 from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.contract import declared_service_paths, normalize_service_path
 from workhorse_workflows.coder.run_branch.story_base import story_change
-from workhorse_workflows.coder.shared.schemas.dev import CheckSet, DispatchEntry
+from workhorse_workflows.coder.dev.value import CheckSet, DispatchEntry
 from workhorse_workflows.kit import resolve_workspace
+from collections.abc import Iterable
+
 
 MANIFESTS = ("go.mod", "package.json", "pubspec.yaml", "pyproject.toml")
 EXCLUDE_DOCS = ":(exclude)*.md"
@@ -244,10 +245,48 @@ def resolve_check_set(
     return CheckSet(checks=checks, shared=shared)
 
 
+def normalize_service_path(path: object) -> str:
+    """A service's repo-relative path in one spelling: no slashes at the ends, `.` for the root."""
+    text = str(path or "").strip().strip("/")
+    return text or "."
+
+
+def declared_service_paths(services: object) -> list[str]:
+    """The paths a repo's `services:` block declares, or `[]` while no entry declares a `path`; an entry with no `path` is at the root."""
+    if not isinstance(services, Mapping):
+        return []
+    if not any(isinstance(entry, Mapping) and "path" in entry for entry in services.values()):
+        return []
+    return [
+        normalize_service_path(entry.get("path") if isinstance(entry, Mapping) else "")
+        for entry in services.values()
+    ]
+
+
+def service_problems(
+    service_abs: Path, label: str, path: str = "", declared: Iterable[str] = ()
+) -> list[str]:
+    """Every reason `service_abs` is not a service the planner can target, or `[]`."""
+    if not service_abs.exists():
+        return [f"{label}: path does not exist at {service_abs}"]
+    if not service_abs.is_dir():
+        return [f"{label}: path is not a directory"]
+    paths = list(declared)
+    if paths and normalize_service_path(path) not in paths:
+        return [
+            f"{label}: path is not declared under `services:` in agents.yml "
+            f"(declared: {sorted(set(paths))})"
+        ]
+    return []
+
+
 __all__ = [
     "importers",
     "owner",
     "relative_importers",
     "resolve_check_set",
     "unit_identities",
+    "declared_service_paths",
+    "normalize_service_path",
+    "service_problems",
 ]

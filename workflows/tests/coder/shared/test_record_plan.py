@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from workhorse_workflows.coder.shared.plan import build_dispatch_list, record_plan
+from workhorse_workflows.coder.dev.plan import build_dispatch_list, record_plan
 from workhorse_workflows.kit import resolve_workspace
 
 SPEC = "spec"

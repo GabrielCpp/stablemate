@@ -9,7 +9,7 @@ from workhorse.pyflow.engine import RunEnv
 
 from coder.review.scripted import READ, ScriptedAgent, read
 from coder.review.test_flow import commit, story_work
-from workhorse_workflows.coder.review import Review
+from workhorse_workflows.coder.review.review import Review
 
 Drive = Callable[..., Any]
 Env = Callable[..., RunEnv]

@@ -60,7 +60,7 @@ An `Await` costs the same operator ten minutes it always would have; a give-up s
 those ten minutes anyway; it just spent them after the run had already moved on.
 
 The auto-resolver a block routes through — one shared prompt,
-`coder/shared/prompts/resolve-operator.md`, rendered by every lane that gates —
+`coder/resolve/prompts/resolve-operator.md`, rendered by every lane that gates —
 **applies decisions; it does not make them.** It may write `STATUS: ANSWERED` and let
 the loop continue only when it can quote the thing that already settles the question — a
 record in the decisions folder of the artifacts folder, a convention in `AGENTS.md` or an installed

@@ -14,7 +14,7 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse.records import parse_checkpoint
 
 from workhorse_workflows.coder.work_item import work
-from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
+from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse.worklist import WorkItem
 from workhorse_workflows.coder.work_item import DEFECT, Outcome, defect, story_of
 from workhorse_workflows.coder.story_line import Coder

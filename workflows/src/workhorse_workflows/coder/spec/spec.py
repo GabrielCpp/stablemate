@@ -9,7 +9,7 @@ from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFailed, dry_run
 from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services, verify_book_spec
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import (
@@ -19,7 +19,7 @@ from workhorse_workflows.coder.role.turn_limit import (
     owner_profile,
     turn_seconds,
 )
-from workhorse_workflows.coder.shared.schemas.docs import SpecResult
+from workhorse_workflows.coder.spec.value import SpecResult
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.work_item.story import (
     prepare_story,

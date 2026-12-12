@@ -7,16 +7,16 @@ import time
 from pathlib import Path
 
 import pytest
-from workhorse_workflows.coder.shared import service_gates
+from workhorse_workflows.coder.dev import service_check as service_gates
 from workhorse_workflows.coder.run_branch.story_base import changed_files
-from workhorse_workflows.coder.shared.service_gates import (
+from workhorse_workflows.coder.dev.service_check import (
     declared_services,
     gate_command,
     run_gate,
     service_declaration,
     service_keys,
 )
-from workhorse_workflows.coder.shared.failure import from_gate
+from workhorse_workflows.coder.dev.problem import from_gate
 
 LOG = logging.getLogger("test")
 

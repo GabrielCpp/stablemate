@@ -18,7 +18,7 @@ from workhorse_workflows.coder.run_branch.branch import (
 )
 from workhorse_workflows.coder.run_branch import record as delivery
 from workhorse_workflows.coder.run_branch.record import read_record
-from workhorse_workflows.coder.shared.schemas.pr import RunPrs
+from workhorse_workflows.coder.ship.value import RunPrs
 from workhorse_workflows.kit import (
     find_docs_root,
     find_open_pr,

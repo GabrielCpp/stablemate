@@ -12,7 +12,7 @@ from workhorse.pyflow import Continue, Done, Workflow
 from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.engine import RunEnv
 
-from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import Item, Work
 
 EPIC = "EPIC-1"

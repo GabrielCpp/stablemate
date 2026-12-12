@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from workhorse_workflows.coder.shared.service_gates import run_gate
+from workhorse_workflows.coder.dev.service_check import run_gate
 
 LOG = logging.getLogger("test")
 

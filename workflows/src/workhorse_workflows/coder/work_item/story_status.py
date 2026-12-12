@@ -10,7 +10,7 @@ from ostler import Ostler, markdown, path as okf_path
 from ostler.model import status_bullet, story_status
 from workhorse_workflows.kit import find_docs_root
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.dev import StoryStatusCheck
+from workhorse_workflows.coder.dev.value import StoryStatusCheck
 from ostler.select import is_done
 
 

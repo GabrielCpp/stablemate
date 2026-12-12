@@ -52,10 +52,13 @@ class ShipOutcome(CoderResult):
     )
 
 
-__all__ = [
-    "CiChecks",
-    "CiStatus",
-    "ShipOutcome",
-    "PushOutcome",
-    "WorkspaceDirs",
-]
+class RunPrs(CoderResult):
+    """`open_run_prs` — one PR per repo the run branch changed, and the URLs that resulted."""
+
+    status: Literal["opened", "skipped"] = "skipped"
+    pr_urls: list[str] = []
+    repo_dirs: list[str] = []
+    green: bool = False
+
+
+__all__ = ["CiChecks", "CiStatus", "ShipOutcome", "PushOutcome", "WorkspaceDirs", "RunPrs"]

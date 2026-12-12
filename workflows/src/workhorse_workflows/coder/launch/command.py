@@ -3,16 +3,16 @@ from __future__ import annotations
 
 from workhorse.cli import console_script
 from workhorse.pyflow import Registry
-from workhorse_workflows.coder.book_qa import BookQa
-from workhorse_workflows.coder.dev import Dev
+from workhorse_workflows.coder.book_qa.book_qa import BookQa
+from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.qa import ScenarioQa
-from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.review import Review
-from workhorse_workflows.coder.settle import Settle
-from workhorse_workflows.coder.ship import Ship
-from workhorse_workflows.coder.spec import Spec
-from workhorse_workflows.coder.replan import Replan
+from workhorse_workflows.coder.resolve.resolve import Resolve
+from workhorse_workflows.coder.review.review import Review
+from workhorse_workflows.coder.settle.flow import Settle
+from workhorse_workflows.coder.ship.ship import Ship
+from workhorse_workflows.coder.spec.spec import Spec
+from workhorse_workflows.coder.replan.replan import Replan
 from workhorse_workflows.coder import blueprint
 
 workflow = (

@@ -8,13 +8,8 @@ from pathlib import Path
 
 import pytest
 from ostler import Ostler
-from workhorse_workflows.coder.shared import review
-from workhorse_workflows.coder.shared.review import (
-    ANSWERS_FILE,
-    coincidence_gap,
-    evidence_gap,
-    settle_findings,
-)
+from workhorse_workflows.coder.dev import result_check as review
+from workhorse_workflows.coder.dev.result_check import ANSWERS_FILE, coincidence_gap, evidence_gap, settle_findings
 
 FINDING = "acme-story/review-1.4"
 

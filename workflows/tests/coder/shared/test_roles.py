@@ -9,7 +9,7 @@ import yaml
 from workhorse.pyflow import WorkflowFailed
 from workhorse.templates import render
 from workhorse_workflows.coder.role import role as roles
-from workhorse_workflows.coder.shared.schemas.dev_story import DevResult
+from workhorse_workflows.coder.dev.result import DevResult
 
 CODER = Path(roles.__file__).resolve().parent.parent
 
@@ -76,7 +76,7 @@ def test_the_operator_resolver_ships_exactly_once():
         f"{d.parent.name}/prompts" for d in PROMPT_DIRS if "resolve-operator" in _stems(d)
     )
 
-    assert copies == ["shared/prompts"], copies
+    assert copies == ["resolve/prompts"], copies
 
 
 def test_the_declared_mechanics_are_real_files():

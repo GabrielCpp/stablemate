@@ -15,8 +15,8 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse_workflows.kit import commit_all, commit_paths
 from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder.story_line import story_line as coder_main
-from workhorse_workflows.coder.shared.schemas.pr import RunPrs
-from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
+from workhorse_workflows.coder.ship.value import RunPrs
+from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse_workflows.coder.work_item import Outcome, Work, defect, story_of
 
 OutcomeStatus = Literal["passed", "replan", "refix"]

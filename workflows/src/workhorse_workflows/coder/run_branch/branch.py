@@ -9,7 +9,7 @@ from workhorse._vendor.stablemate_core import book_branch, config as core_config
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.run_branch import relaunch, base_branch as stacking
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.dev import BranchOutcome
+from workhorse_workflows.coder.dev.value import BranchOutcome
 from workhorse_workflows.coder.run_branch.record import record_cut
 from workhorse_workflows.coder.run_branch.value import StoryCheckout
 from workhorse_workflows.coder.work_item.story import resolve_story

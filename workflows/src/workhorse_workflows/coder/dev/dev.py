@@ -12,11 +12,11 @@ from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.dev.gates import first_failure
 from workhorse_workflows.coder.dev.report import findings_text, plan_arg, report_text
 from workhorse_workflows.coder.dev.settling import settle_failures
-from workhorse_workflows.coder.resolve import Resolve
+from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.run_branch.branch import resolve_trunk
-from workhorse_workflows.coder.shared.conversation import (
+from workhorse_workflows.coder.dev.conversation import (
     brief_dir,
     brief_ledger,
     needs_brief,
@@ -33,12 +33,12 @@ from workhorse_workflows.coder.role.turn_limit import (
     owner_profile,
     turn_seconds,
 )
-from workhorse_workflows.coder.shared.plan import record_plan, resolve_impl_context
-from workhorse_workflows.coder.shared.resolution import product_dir
-from workhorse_workflows.coder.shared.review import ANSWERS_FILE
-from workhorse_workflows.coder.shared.schemas.dev_story import BuildResult, DevResult, PlanResult
+from workhorse_workflows.coder.dev.plan import record_plan, resolve_impl_context
+from workhorse_workflows.coder.resolve.resolution import product_dir
+from workhorse_workflows.coder.dev.result_check import ANSWERS_FILE
+from workhorse_workflows.coder.dev.result import BuildResult, DevResult, PlanResult
 from workhorse_workflows.coder.work_item.value import StoryPaths
-from workhorse_workflows.coder.shared.service_gates import declared_services
+from workhorse_workflows.coder.dev.service_check import declared_services
 from workhorse_workflows.coder.shared.stack import ensure_stack, release_copy, stack_builds
 from workhorse_workflows.coder.work_item.story import (
     guard_story_file,

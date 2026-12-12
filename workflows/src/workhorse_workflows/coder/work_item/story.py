@@ -17,7 +17,7 @@ from workhorse_workflows.coder.work_item.value import (
     WorkspaceDirs,
 )
 from workhorse_workflows.kit import resolve_workspace
-from workhorse_workflows.coder.shared.schemas.book_qa import StoryCriteria
+from workhorse_workflows.coder.book_qa.value import StoryCriteria
 
 
 DRY_RUN_SLUG = "dry-run-story"

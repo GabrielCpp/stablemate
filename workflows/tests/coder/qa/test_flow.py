@@ -23,7 +23,7 @@ from workhorse.runner.failure import TurnDeadlineExceeded
 from ostler import Ostler
 from ostler.qa import QaOutcome
 
-from workhorse_workflows.coder.shared.plan import resolve_impl_context
+from workhorse_workflows.coder.dev.plan import resolve_impl_context
 from workhorse_workflows.coder.qa import qa_workflow as qa_workflow_module
 from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.qa.nodes import qa as qa_nodes

@@ -14,7 +14,7 @@ from workhorse.pyflow.engine import RunEnv
 from coder.dev.conftest import ResolveStandIn
 from coder.book_story import EPIC_MD
 from coder.spec.test_flow import EPIC, OPERATOR_ANSWER, work
-from workhorse_workflows.coder.replan import Replan
+from workhorse_workflows.coder.replan.replan import Replan
 from workhorse_workflows.coder.replan import replan as replan_module
 from workhorse_workflows.coder.work_item import work as listing
 
