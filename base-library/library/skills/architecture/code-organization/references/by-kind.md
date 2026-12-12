@@ -13,9 +13,9 @@ A kind folder with no dependency rule is a drawer.
 - **K1.** The claim lists each folder with the words a page's claim opens with to land there.
   A page whose claims open with none of them sits beside the folders. Check: mechanical, over
   the claims.
-- **K2.** A page's `Structure` claims are read first, then `Creation`, then `Behaviour`. The
-  first claim that opens with a listed word decides, so a port that is also a step is a port.
-  Check: mechanical, over the claims.
+- **K2.** Each `Structure` claim that opens with a listed word lands the page's module in that
+  folder. When none does, the first `Creation` or `Behaviour` claim that opens with a listed
+  word decides, so a port that is also a step is a port. Check: mechanical, over the claims.
 - **K3.** The claim lists the folders in dependency order. A folder imports only from the
   folders listed before it. Check: mechanical, over imports.
 - **K4.** A folder is named for a kind the design holds. The names of "Shared code has an

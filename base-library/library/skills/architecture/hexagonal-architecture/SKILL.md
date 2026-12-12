@@ -49,11 +49,12 @@ beneath it inherits the claim.
   - Adapter ring: io
 ```
 
-The entry ring holds what a person or a caller starts: commands and the composition root. The
+The entry ring holds what a person or a caller starts: commands, views and the composition
+root. The
 core ring holds the domain and the application together when a system is small enough to keep
 them in one folder. A part's page then says what the part is, in the first words of a claim:
-`command`, `composition root`, `use case`, `port`, `adapter of <port>`, `value types` or
-`pure function`. Those words place the part in a ring, per `code-organization` "By layer".
+`command`, `view`, `composition root`, `use case`, `port`, `adapter of <port>`, `value types`
+or `pure function`. A part a person sees and the rules behind it are two claims of one page. Those words place the part in a ring, per `code-organization` "By layer".
 
 ## The five obligations
 

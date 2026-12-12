@@ -67,8 +67,15 @@ by name, and the fix is a naming rule added here.
 **Statement.** Each design page with a contract is one module, named for the page's title.
 A page with no contract, such as a feature's index, has no code.
 
+A page states each part it has as one `Structure` claim. Each claim that names a ring or a
+kind folder lands the module there, so a page that claims a view, value types and a use case
+is one module in each of three folders, all under the page's name. Two claims of one folder
+land one module.
+
 **Why.** A reader who knows the page finds the module, and a check that knows the module
-finds the page. A second module for one page is a part the design does not state.
+finds the page. A second module for one page is a part the design does not state. A ring is
+a wall the code cannot share a folder across, so a concept a person sees and the rules behind
+it are two modules of one page and never two pages.
 
 **Check.** Mechanical, over the tree: every path the contract gives exists, and no other
 module sits beside them.
@@ -80,7 +87,8 @@ The role is one module in it and each variant is a sibling module. A page that l
 a single module.
 
 A page lists its variants by filling a role whose name ends in `variant`, such as
-`Factory variant` or `Family variant` from `design-patterns`.
+`Factory variant` or `Family variant` from `design-patterns`. On a page with several parts,
+the variants sit with the part its first `Structure` claim names.
 
 **Why.** The role's module can then import none of its variants, per
 `hexagonal-architecture` "Layout", and a new variant is one new file.

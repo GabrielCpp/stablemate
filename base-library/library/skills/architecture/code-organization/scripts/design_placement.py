@@ -7,7 +7,7 @@ import json
 import re
 import sys
 
-ENTRY_WORDS = ("command", "composition root")
+ENTRY_WORDS = ("command", "composition root", "view")
 ADAPTER_WORDS = ("adapter",)
 RING_ROLES = {"entry": "Entry ring", "adapter": "Adapter ring", "core": "Core ring"}
 LANGUAGES = {
@@ -37,28 +37,36 @@ def split(claims: list[dict], name: str) -> dict | None:
     return next((claim for claim in claims if not claim["own"] and claim["text"].lower().startswith(name)), None)
 
 
-def ring_of(claims: list[dict]) -> str:
-    texts = opens(claims, ("Structure", "Creation"))
-    if any(text.startswith(ENTRY_WORDS) for text in texts):
+def ring_word(text: str) -> str:
+    if text.startswith(ENTRY_WORDS):
         return "entry"
-    if any(text.startswith(ADAPTER_WORDS) for text in texts):
+    if text.startswith(ADAPTER_WORDS):
         return "adapter"
-    return "core"
-
-
-def kind_of(claims: list[dict], joint: str) -> str:
-    stated = split(claims, "by kind")
-    kinds = {folder: tuple(word.lower() for word in words) for folder, words in (stated["fills"] if stated else {}).items() if folder not in SETTINGS}
-    for text in opens(claims, FAMILIES):
-        for folder, words in kinds.items():
-            if text.startswith(words):
-                return module_name(folder, joint)
     return ""
 
 
-def kind_folders(claims: list[dict]) -> list[str]:
+def stated_kinds(claims: list[dict]) -> dict[str, tuple[str, ...]]:
     stated = split(claims, "by kind")
-    return [module_name(folder) for folder in (stated["fills"] if stated else {}) if folder not in SETTINGS]
+    return {folder: tuple(word.lower() for word in words) for folder, words in (stated["fills"] if stated else {}).items() if folder not in SETTINGS}
+
+
+def kind_word(text: str, kinds: dict[str, tuple[str, ...]], joint: str) -> str:
+    return next((module_name(folder, joint) for folder, words in kinds.items() if text.startswith(words)), "")
+
+
+def places(claims: list[dict], joint: str) -> list[tuple[str, str]]:
+    kinds = stated_kinds(claims)
+    later = next((kind for kind in (kind_word(text, kinds, joint) for text in opens(claims, ("Creation", "Behaviour"))) if kind), "")
+    rings = [ring for ring in (ring_word(text) for text in opens(claims, ("Creation",))) if ring]
+    found = [(ring_word(text), kind_word(text, kinds, joint)) for text in opens(claims, ("Structure",))]
+    stated = [(ring or "core", kind) for ring, kind in found if ring or kind]
+    if not any(kind for _, kind in stated):
+        stated = [(ring, later) for ring, _ in stated]
+    return list(dict.fromkeys(stated)) or [("entry" if "entry" in rings else "adapter" if "adapter" in rings else "core", later)]
+
+
+def kind_folders(claims: list[dict]) -> list[str]:
+    return [module_name(folder) for folder in stated_kinds(claims)]
 
 
 def feature_of(claims: list[dict], feature: list[str], joint: str) -> list[str]:
@@ -90,14 +98,17 @@ def place(page: dict) -> dict:
     own = opens(claims, ("Structure",))
     public = any(text.startswith("public interface") for text in own)
     internal = rule["internal"] if any(text.startswith("internal") for text in own) else ""
-    ring = "/".join(filled(claims, RING_ROLES[ring_of(claims)])[:1])
-    inner = [] if public else [ring, kind_of(claims, rule["folder"]), internal]
-    folders = [*feature_of(claims, page.get("feature", []), rule["folder"]), *inner]
+    feature = feature_of(claims, page.get("feature", []), rule["folder"])
     module = module_name(page["title"], rule["file"])
     package = module_name(page["title"], rule["folder"])
     variants = [f"{package}/{module_name(name, rule['file'])}" for name in variants_of(claims)]
     role = module if rule["role"] == "beside" or not variants else f"{package}/{module}"
-    return {"paths": ["/".join(part for part in (*folders, name) if part) + rule["extension"] for name in (role, *variants)]}
+    paths = []
+    for index, (ring, kind) in enumerate([("", "")] if public else places(claims, rule["folder"])):
+        inner = [] if public else ["/".join(filled(claims, RING_ROLES[ring])[:1]), kind, internal]
+        names = (role, *variants) if index == 0 else (module,)
+        paths += ["/".join(part for part in (*feature, *inner, name) if part) + rule["extension"] for name in names]
+    return {"paths": paths}
 
 
 def main() -> int:

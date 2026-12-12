@@ -11,15 +11,16 @@ swapped and the rules can be tested alone.
 
 - **L1.** The ring folder comes before every kind folder and every module. Check: mechanical,
   over the paths.
-- **L2.** The ring comes from the word the page's own `Structure` or `Creation` claim opens
-  with, per `hexagonal-architecture` "How a design page claims the rings". Check: mechanical,
-  over the claims.
+- **L2.** The ring comes from the word the page's own `Structure` claim opens with, per
+  `hexagonal-architecture` "How a design page claims the rings". A page whose `Structure`
+  claims open in two rings is one module in each. A `Creation` claim names the ring only when
+  no `Structure` claim names a ring or a kind. Check: mechanical, over the claims.
 - **L3.** An import points inward only, per `hexagonal-architecture` "1. Dependencies point
   inward". Check: mechanical, over imports, by the check `hexagonal-architecture` ships.
 
 | The claim opens with | Ring |
 | --- | --- |
-| `command`, `composition root` | the entry ring |
+| `command`, `composition root`, `view` | the entry ring |
 | `adapter` | the adapter ring |
 | anything else | the core ring |
 
