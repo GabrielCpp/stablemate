@@ -25,8 +25,8 @@ system-design/
 
 A reader holds about seven things at once, so a folder holds at most seven pages side by
 side. A system of up to seven concepts keeps their pages in its folder. A larger system sorts
-them into groups, one folder per group under the system's. Name a group for what its pages do
-together for one reader, such as Running or Steering, never for a code package. The system
+them into groups, one folder per group under the system's. A group is a feature: what its pages
+do together for one reader, such as Running or Steering. It is never a code package. The system
 page's `## Parts` then holds one `### Group` heading per folder, with one line that says what
 the group is for and a link to each page of the folder:
 
@@ -251,6 +251,40 @@ knows what its workflow is for. That belongs to the workflow's own page.
   table and is stated nowhere else.
 - **Any other `##` section** is prose, such as `Lifecycle` and `Invariants`. A name in bold in prose is defined on a page of the system. A link points at
   a page of the tree.
+
+## The shape section
+
+`## Shape` comes after the opening and before `Feature` or `Parts`. It states what the code
+of the page is, as claims a check can read. Each claim cites the skill section that holds its
+rules, so the page names a rule and never restates one.
+
+```markdown
+## Shape
+
+- **Structure**: port, per `hexagonal-architecture` "3. Port purity".
+- **Creation**: abstract factory, per `design-patterns` "Abstract factory".
+  - Family: Flavor
+  - Family variant: Classic, Treasure, Gauntlet
+  - Client: [Population](../population/population.md)
+- **Behaviour**: step of the pipeline [Generation](../generating/generation.md).
+```
+
+- **The family** opens the line: `Structure` for what the part is and where it sits,
+  `Creation` for who builds what, `Behaviour` for how it acts.
+- **The citation** is a skill's name in backticks and a section's opening words in quotes. A
+  second section of the same skill follows after `and`.
+- **A role line** sits under its claim, indented. Its values are page titles, links to pages,
+  or names from a page's contract, separated by commas.
+- **The owner's page** carries the claim with every role of the pattern. A page that fills a
+  role says so in one line that links the owner, and repeats no role.
+- **The system page** carries what every page inherits: the rings, the language and each
+  split of the code.
+
+`ostler system-design contract <page>` reads the section. It prints the paths the code takes,
+one row per cited section with its file and line, and a finding for each citation no installed
+skill holds, each role with no page, and each page with no skill to place it. A page is
+finished when it prints no finding. The skills are those installed in the repository and in
+the home folder.
 
 ## Precise enough to build from
 

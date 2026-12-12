@@ -17,7 +17,8 @@ designed. So a design is written in one place only:
   reader starts at the system and goes one level deeper per link. The system page says
   how the system works. Each concept page states what a person sees the concept do and
   the contract others use it by. The book is the whole, kept current, and it names no
-  file. Its names are the only words the code may name things with.
+  file. Its names are the only words the code may name things with. Each page's `Shape`
+  section cites the skill sections its code must hold, and those skills place the files.
   [references/system-design-format.md](references/system-design-format.md) holds the
   format, how a page reads, and the two-reader test that says when a page is precise
   enough to build from.
@@ -39,7 +40,9 @@ Run `ostler path manual <slug>` from the code repository. Its product folder hol
 system page, follow its links to the concepts the change touches, and read the manuals in
 the system's `manuals/` folder.
 
-- **No system page.** Write one, top-down, from sections 1 to 4 below. Move the system's
+- **No system page.** A system is one entry point: a process a person or a caller starts,
+  with its own wiring. A command under it is a feature. Write its page, top-down, from
+  sections 1 to 4 below. Move the system's
   manuals from the product's `manuals/` into `system-design/<system>/manuals/`, and turn
   their links to the pages that state each rule.
 - **A system page exists.** The request is a change to it. Section 2 starts from its
@@ -158,8 +161,8 @@ Test the split before going on:
 **Level 2: concepts.** Give each part its page, and each concept the part needs a page
 beside it, linked from the page that uses it. A concept is an idea the person meets,
 never a code package, so no concept page holds a folder of its own and the links carry
-the hierarchy. A system of more than seven concepts sorts their pages into group folders,
-each named under the system page's `## Parts`. Every folder holds an `index.md` that says
+the hierarchy. A system of more than seven concepts sorts their pages into one folder per
+feature, each named under the system page's `## Parts`. Every folder holds an `index.md` that says
 what it groups and, per page, when to read it.
 
 - **A page reads top-down.** Its statement is a whole sentence, its opening says who
@@ -242,12 +245,23 @@ Rules for both:
 - A force a reader needs in order to trust a choice is one sentence on the page the
   choice shapes. The rest of this step stays in your working notes.
 
-**Variants are roles.** When a force says one behaviour has two or more interchangeable
-variants, the design names three kinds of concept. The **role** is named for what its
-consumer asks of it, not after any variant. Each **variant** is its own concept that owns
-one way of doing it. The **choice** of variant belongs to the part that assembles the
-system. A variant that already exists, such as the original algorithm, becomes one
-variant among the others. It is never the base the new one extends.
+**Each choice is a claim.** A pattern that survives becomes one line of a page's `Shape`
+section. The line cites the skill section that holds its rules and fills each of its roles
+with a page, and the format reference holds its form. Open the cited section before you
+write the line.
+
+- **Between parts**, on the system page: the rings from `hexagonal-architecture`, and each
+  split of the code from `code-organization`. A split no page claims does not exist.
+- **Inside a part**, on the page that owns the pattern: its reference in `design-patterns`.
+  A page that fills a role of it says so in one line and repeats no role.
+- A rule of `code-structure`, `error-handling` or a stack skill that binds the part is cited
+  the same way. A rule no installed skill states is a missing skill. Name it in your result
+  and write no rule on the page in its place.
+
+**Variants are roles.** The role is named for what its consumer asks of it, never after a
+variant. A variant that already exists, such as the original algorithm, becomes one variant
+among the others and never the base the new one extends. The part that assembles the system
+makes the choice.
 
 **Check the design against SOLID** before section 5, one question per principle:
 
@@ -272,8 +286,9 @@ The verdicts are working notes. Three things come out of them, and each has an o
 - **A page the code contradicts.** Decide which side is wrong and say why. A wrong page
   changes in its own section, never by a patch that bends a concept to the file it lands
   in. Wrong code is work for a story.
-- **Where the work starts.** The place in the code each change begins is a line of the
-  story's technical notes. The book names no file.
+- **Where the work starts.** `ostler system-design contract <page>` prints the paths a
+  page's code takes and the skill sections it must hold. They go in the story's technical
+  notes. The book names no file.
 - **A word the vocabulary lacks.** Run `design_tree.py words` on the system. Each
   existing file and public type outside the vocabulary is code to rename, waste, or a
   domain word to add to a page.
@@ -349,8 +364,9 @@ code: it states what the code does or what the code is to become, and the guard 
 each contract item the code does not match yet. A design you do not mean to build stays
 out of the book.
 
-Before you present, run the format reference's check on the book, and hand each new or
-changed page alone to a cold reader on a small model. The page stands when the reader
+Before you present, run the format reference's check on the book, and
+`ostler system-design contract` on each new or changed page until it prints no finding.
+Then hand each page alone to a cold reader on a small model. The page stands when the reader
 restates what the concept does and for whom, and names no term it could not place.
 
 Your result holds what no page holds: the rung the change sits on, each new design word,
@@ -380,6 +396,8 @@ the assumption.
 - The concepts mirror the existing modules one to one.
 - A page names a file, a class or a function outside a contract item.
 - A claim shows up in the design with no force behind it.
+- A pattern is named in prose with no `Shape` line, a role of it has no page, or a line
+  cites a section no installed skill holds.
 - A pattern is justified by elegance, consistency or "future flexibility" instead of a
   force present today.
 - A variant shows up as a flag, an override, or a subclass of another variant.

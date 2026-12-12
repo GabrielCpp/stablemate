@@ -37,6 +37,24 @@ does — the *dependency direction* is what's load-bearing.
   clients, cloud SDK wrappers. Adapters implement ports and are the *only* place an infrastructure
   type may appear.
 
+### How a design page claims the rings
+
+The system page claims the contract once and names the folder of each ring. Every page
+beneath it inherits the claim.
+
+```markdown
+- **Structure**: ports and adapters, per `hexagonal-architecture` "The three rings".
+  - Entry ring: app
+  - Core ring: core
+  - Adapter ring: io
+```
+
+The entry ring holds what a person or a caller starts: commands and the composition root. The
+core ring holds the domain and the application together when a system is small enough to keep
+them in one folder. A part's page then says what the part is, in the first words of a claim:
+`command`, `composition root`, `use case`, `port`, `adapter of <port>`, `value types` or
+`pure function`. Those words place the part in a ring, per `code-organization` "By layer".
+
 ## The five obligations
 
 Every codebase you touch owes all five. None is optional; none substitutes for another.

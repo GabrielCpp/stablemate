@@ -1,0 +1,35 @@
+# Command
+
+**Family**: Behaviour. **Owner**: the Command.
+
+**Applies when** a request must outlive the call that made it: it is queued, logged, retried or
+undone.
+
+**Use the cheaper thing when** the request runs now and is forgotten. Call the function.
+
+## Roles
+
+- **Command**: the role with the run operation.
+- **Command variant**: each kind of request.
+- **Invoker**: the part that holds commands and runs them.
+- **Receiver**: the part a command acts on.
+
+## Rules
+
+- **CM1.** A command is a value that carries all it needs to run, and it does not change. Check:
+  mechanical, over the command's mutability.
+- **CM2.** The invoker calls the run operation and names no variant. Check: mechanical, over the
+  invoker's imports and calls.
+- **CM3.** A command with an undo restores exactly what its run changed. Check: judged, per
+  class.
+- **CM4.** A command names its receiver by role. Check: mechanical, over the command's fields.
+
+## Claim
+
+```markdown
+- **Behaviour**: command, per `design-patterns` "Command".
+  - Command: ...
+  - Command variant: ...
+  - Invoker: ...
+  - Receiver: ...
+```
