@@ -10,7 +10,7 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.scenario_qa.run.runbook import LIVE_RUNBOOK_FILE, runbook_problems
 
-from coder.qa.test_flow import _Agent, _Ostler, _work, spec_dir
+from coder.scenario_qa.test_flow import _Agent, _Ostler, _work, spec_dir
 
 LIVE = ["ac:2: the nightly export job writes the bucket"]
 

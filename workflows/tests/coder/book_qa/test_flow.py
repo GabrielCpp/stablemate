@@ -32,7 +32,7 @@ from workhorse_workflows.coder.scenario_qa.value import StackStatus, StackTarget
 from workhorse_workflows.coder.book_qa.value import BasePlay
 from workhorse_workflows.coder.run_branch.leftover import digest
 from workhorse_workflows.coder.work_item import Item, Work
-from coder.qa.test_flow import _Parked, _Resolve, resolve
+from coder.scenario_qa.test_flow import _Parked, _Resolve, resolve
 
 __all__ = ["resolve"]
 

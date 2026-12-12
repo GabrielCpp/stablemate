@@ -7,10 +7,13 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from _epics import epics_root
 from _fakes import StubRunner
+from _stacked import Hub
 from _workspace import Workspace, lay_out
 from workhorse.artifacts import ArtifactWriter
 from workhorse.config_run import RunConfig
@@ -19,6 +22,7 @@ from workhorse.pyflow.driver import Resume, drive
 from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows import coder
+from workhorse_workflows.coder.run_branch import base_branch as stacking
 
 
 @pytest.fixture
@@ -274,3 +278,36 @@ def stack(workspace: Workspace, tmp_path: Path, git: Callable[..., subprocess.Co
     return workspace
 
 
+EPIC = "EPIC-1"
+STORY = "STORY-1"
+SECOND = "STORY-2"
+
+
+def _story(story: str, title: str, needs: str) -> str:
+    return f"---\nid: {story}\ntype: story\n---\n\n# {title}\n\n## Dependencies\n\n{needs}\n"
+
+
+@pytest.fixture
+def planned(repo: Path, write: Callable[[Path, str], Path]) -> Path:
+    """The repo, and an epic with two stories in the artifacts folder, the second needing the first."""
+    write(
+        epics_root() / EPIC / "epic.md",
+        f"---\nid: {EPIC}\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n"
+        f"### {STORY}\n\n- title: One\n\n### {SECOND}\n\n- title: Two\n",
+    )
+    write(epics_root() / EPIC / "stories" / STORY / "story.md", _story(STORY, "One", "(none)"))
+    write(epics_root() / EPIC / "stories" / SECOND / "story.md", _story(SECOND, "Two", f"- Blocked by: {STORY}"))
+    return repo
+
+
+@pytest.fixture
+def hub(monkeypatch: pytest.MonkeyPatch) -> Hub:
+    found = Hub()
+    monkeypatch.setattr(stacking, "resolve_github_token", lambda _path: "token")
+    monkeypatch.setattr(
+        stacking,
+        "resolve_repo",
+        lambda path, token=None: (SimpleNamespace(name=Path(path).name), "o/r"),
+    )
+    monkeypatch.setattr(stacking, "find_open_pr", lambda gh, branch: found.prs.get((gh.name, branch)))
+    return found

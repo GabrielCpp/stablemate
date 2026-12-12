@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 
-from coder.qa.test_flow import docs, ostler, resolve
+from coder.scenario_qa.test_flow import docs, ostler, resolve
 from workhorse_workflows.coder.scenario_qa import scenario_qa as flow
 from workhorse_workflows.coder.dev.value import CheckSet, DispatchEntry
 
