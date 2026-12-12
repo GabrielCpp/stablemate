@@ -55,11 +55,32 @@ def engine() -> str | None:
     return shutil.which(ENGINE, path=str(Path(sys.executable).parent)) or shutil.which(ENGINE)
 
 
+def languages(rule: dict[str, Any]) -> list[str]:
+    """The languages a rule is written for: ``language:`` holds one name or a list of them."""
+    stated = rule.get("language")
+    return [str(name) for name in stated] if isinstance(stated, list) else [str(stated or "")]
+
+
+def _engine_rules(rules: Path) -> str:
+    try:
+        loaded = [rule for rule in yaml.safe_load_all(rules.read_text(encoding="utf-8")) if isinstance(rule, dict)]
+    except (OSError, yaml.YAMLError) as exc:
+        raise ScanFailed(f"{rules} cannot be read as rules: {exc}") from exc
+    return yaml.safe_dump_all(
+        [
+            {**{key: value for key, value in rule.items() if key != "metadata"}, "language": language}
+            for rule in loaded
+            for language in languages(rule)
+        ],
+        sort_keys=False,
+    )
+
+
 def scan(tool: str, rules: Path, root: Path, targets: list[str]) -> list[Match]:
     """Every place a rule of *rules* matches under *targets*, read from *root*."""
     try:
         run = subprocess.run(
-            [tool, "scan", "--rule", str(rules), "--json=stream", *targets],
+            [tool, "scan", "--inline-rules", _engine_rules(rules), "--json=stream", *targets],
             cwd=root, capture_output=True, text=True, check=False, timeout=DEADLINE,
         )
     except subprocess.TimeoutExpired as exc:
@@ -86,12 +107,13 @@ def _examples(rule: dict[str, Any], side: str) -> list[str]:
     return [text for text in listed if isinstance(text, str) and text.strip()] if isinstance(listed, list) else []
 
 
-def _example_path(rule: dict[str, Any]) -> str | None:
+def _example_path(rule: dict[str, Any], language: str) -> str | None:
     metadata = rule.get("metadata")
     stated = metadata.get("path") if isinstance(metadata, dict) else None
+    extension = EXTENSIONS.get(language.lower())
     if isinstance(stated, str) and stated.strip():
-        return stated.strip()
-    extension = EXTENSIONS.get(str(rule.get("language") or "").lower())
+        path = Path(stated.strip())
+        return str(path.with_suffix(f".{extension}")) if extension and len(languages(rule)) > 1 else str(path)
     return f"example.{extension}" if extension else None
 
 
@@ -114,7 +136,7 @@ def _shape_problems(rules: list[Any]) -> list[Problem]:
                 f"`{name}` needs `metadata.bad` and `metadata.good`, each a list of code. The bad code proves "
                 "the rule catches the defect and the good code proves it lets the fix through.",
             ))
-        elif _example_path(rule) is None:
+        elif any(_example_path(rule, language) is None for language in languages(rule)):
             out.append((
                 "error", "lint-rule-no-path",
                 f"`{name}` needs `metadata.path`, the file its examples are written to, because farrier "
@@ -128,10 +150,10 @@ def _proof_problems(tool: str, rules_file: Path, rules: list[dict[str, Any]]) ->
         root = Path(scratch)
         cases: list[tuple[str, str, str]] = []
         for rule in rules:
-            for side in ("bad", "good"):
+            for side, language in ((side, language) for side in ("bad", "good") for language in languages(rule)):
                 for text in _examples(rule, side):
                     folder = f"case{len(cases)}"
-                    target = root / folder / str(_example_path(rule))
+                    target = root / folder / str(_example_path(rule, language))
                     target.parent.mkdir(parents=True, exist_ok=True)
                     _ = target.write_text(text, encoding="utf-8")
                     cases.append((folder, rule["id"], side))

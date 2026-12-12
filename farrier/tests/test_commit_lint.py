@@ -269,3 +269,21 @@ def test_a_rule_file_goes_unproven_without_the_engine(tmp_path: Path, monkeypatc
     monkeypatch.setattr(lint_rules, "engine", lambda: None)
 
     assert _codes(tmp_path, RULES) == ["lint-unproven"]
+
+
+def test_a_rule_written_for_two_languages_is_proven_and_run_in_both(tmp_path: Path):
+    skill = tmp_path / "skill"
+    (skill / "rules").mkdir(parents=True)
+    rules = skill / "rules" / "lint.yml"
+    rules.write_text(
+        "id: no-debugger\nlanguage: [typescript, tsx]\nmessage: a debugger statement\n"
+        "rule:\n  kind: debugger_statement\n"
+        "metadata:\n  bad:\n    - |\n      debugger;\n  good:\n    - |\n      run();\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "a.ts").write_text("debugger;\n", encoding="utf-8")
+    (tmp_path / "b.tsx").write_text("debugger;\n", encoding="utf-8")
+
+    assert findings({"commit_lint": "rules/lint.yml"}, skill) == []
+    matched = lint_rules.scan(str(lint_rules.engine()), rules, tmp_path, ["a.ts", "b.tsx"])
+    assert sorted((match.rule, match.file) for match in matched) == [("no-debugger", "a.ts"), ("no-debugger", "b.tsx")]
