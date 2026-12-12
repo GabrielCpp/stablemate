@@ -42,6 +42,19 @@ them exact:
 - `## Met` in `GOAL.md`: the operator's words saying the goal is met. Only the operator's
   words go there, and the hook then lets every turn end.
 
+The clock hook also counts the work on the goal across sessions, and it reads three more
+things in `GOAL.md`:
+
+- A line `Worth: <n> h` or `Worth: <n> min`: the work the operator accepts for the goal. The
+  operator sets it, and only the operator raises it. The hook blocks one call at half the worth
+  and at the whole of it, and it refuses every call past twice the worth but an edit of the
+  goal folder. A goal resumed without the line is given a drafted one, marked as the agent's.
+- `## Figure`: one dated bullet per reading of the one figure the goal is judged by, oldest
+  first. Step 7 adds a bullet. The hook shows the first and the latest beside the work spent.
+- `## Forecasts`: one dated bullet per checkpoint, with the value the figure will read at the
+  next checkpoint and the result that would end the approach. The hook shows the last one at
+  the next checkpoint, beside the figure it forecast.
+
 A turn ends with work left only on one of these: background work still running, an open
 question, or the operator's met. Do not use any other stop judge in its place.
 
