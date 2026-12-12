@@ -34,7 +34,7 @@ The process boundary is where the environment belongs, and it is outside that pa
 once, on the way in. Secrets follow the same rule: `kit/credentials.py` reads the GitHub token from the saddlebag
 secret that `workflow.githubTokenSecret` names, never from a variable, because a secret must
 *never* become a checkpointed `--param`. The allowlisted modules are `kit/leased_env.py` and
-`coder/shared/clones.py`, each with its reason in `.agent-checks.toml`.
+`coder/dev/copy.py`, each with its reason in `.agent-checks.toml`.
 
 ```bash
 make check-no-env    # from the repo root, on its own
@@ -77,12 +77,12 @@ an escalation too. The parking half of this rule is untouched — a block it can
 `Await`s, as many times as it takes, and never ends the run.
 
 Decisions accumulate in the artifacts folder, at the root ostler resolves
-(`coder/shared/paths.py::decisions_dir`). Answering writes one, so the second run to
+(`Resolve._decisions` in `coder/resolve/resolve.py`). Answering writes one, so the second run to
 hit the same question reads the ruling instead of parking on it again. Every looping
 state carries the churn detector in `coder/churn_limit.py`, which counts its entries and
 hands the question to Resolve when the count runs out, so a resolver that keeps applying a
 rule the block does not clear walks toward a person instead of lapping forever.
-The branch, the vocabulary and the argument all live in `coder/shared/resolution.py`.
+The branch, the vocabulary and the argument all live in `coder/resolve/resolution.py`.
 
 ```bash
 make check-no-giveup    # from the repo root, on its own

@@ -209,7 +209,7 @@ this package: `workhorse/cli/run.py` and `workhorse/supervisor.py` translate `$F
 of them reading `AGENT_REPO_DIR`.
 
 Ambient *paths* — `repo_dir`, `workspace`, `library_dirs` — are wanted by roughly every
-second node and chosen by no state. They are fields, and `Workflow.injects` (see `coder/shared/paths.AMBIENT`)
+second node and chosen by no state. They are fields, and `Workflow.injects` (see `coder/work_item/story_folder.AMBIENT`)
 fills them into any node or sub-flow that declares a parameter of the same name and was
 not passed one. A callsite value always wins, and an empty field injects nothing, so the
 target's own default stands.
@@ -335,7 +335,7 @@ tests/<workflow>/  outside src/ and outside the wheel; mirrors the tree above �
 **What goes in `shared/` is a count, not a judgement.** Every module belongs to the machine
 that calls it; a module a *second* machine also calls moves to `shared/`, and the move is
 mechanical enough to check by grep. That is what keeps `coder/scenario_qa/run/evidence.py` beside
-the QA flow (one caller) while `coder/shared/story.py` is shared (seven), and why a shared
+the QA flow (one caller) while `coder/work_item/story.py` is shared (many), and why a shared
 node module keeps the name of its **subject** rather than of the flow that reads it most —
 naming one of two callers is the mirroring this layout undoes.
 
