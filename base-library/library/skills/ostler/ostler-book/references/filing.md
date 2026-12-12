@@ -48,6 +48,9 @@ path.
 With `book.home: repo` the two paths are `services/<name>/decisions/<slug>.md` and
 `product/<slug>.md`.
 
+A product folder that sorts its pages by feature holds a `features/` folder. File the page under
+`features/<feature>/<slug>.md` there, in the feature it rules, and add a feature folder when none fits.
+
 ## 3. Write it
 
 The header lines of each file are in the package table of this skill. Two of them need the

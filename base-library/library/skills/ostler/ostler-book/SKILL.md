@@ -77,6 +77,7 @@ The layout:
     decisions/                   why, tied to an element of that service
   services/<repo>/ops/           the repository's stack root
   products/<product>/            product book: one markdown page per rule
+    features/<feature>/          the same pages, sorted by the feature they rule
   teams/<team>/                  team book
   company/                       company book
   epics/  backlogs/              as before, each story's spec/ beside its story.md
@@ -100,7 +101,7 @@ The layout:
 | `journeys/*.py` | stories a user lives through, one class per file |
 | `DISAGREEMENTS.md` | numbered entries where the source, the openapi and the app disagree |
 | `decisions/<slug>.md` | why one behaviour is so: three header lines, `story:`, `date:` and `elements:` with the class names it explains, a blank line, then prose. A decision no story settled, as in a backfill, writes `story: none`. The header may add `sources:`, a comma separated list of what the project wrote down, each one a commit sha, `<sha>:<path>` for a file as that commit held it, or an element's source pointer (`path`, `path::symbol`, `repo://<member>/<path>`), and `check --app` opens each |
-| `<artifacts dir>/products/<product>/<slug>.md`, or `product/<slug>.md` beside `services/` with `book.home: repo` | a rule above one service, beside `services/` and not inside a book: the product's words, a constraint no story may break, where the truth for a calculation lives. Header lines `date:` (required), `sources:` and `status:` (optional, who said it or where it is written, and a free text such as `accepted` or `superseded by <slug>`), a blank line, then prose whose first line is the page's statement. It names no story and no element. `ostler book search` reads it with every query and `--kind product` shows only it. A why that explains one element stays a decision |
+| `<artifacts dir>/products/<product>/<slug>.md`, or `product/<slug>.md` beside `services/` with `book.home: repo` | a rule above one service, beside `services/` and not inside a book: the product's words, a constraint no story may break, where the truth for a calculation lives. Header lines `date:` (required), `sources:` and `status:` (optional, who said it or where it is written, and a free text such as `accepted` or `superseded by <slug>`), a blank line, then prose whose first line is the page's statement. It names no story and no element. A page sits at the root of its book or under `features/<feature>/<slug>.md`, at any depth, and its slug is then that path. Sort a page by feature when the book already holds pages of that feature. No other folder of the book is read as pages. `ostler book search` reads it with every query and `--kind product` shows only it. A why that explains one element stays a decision |
 | `QUESTIONS.md` | one line per why nothing written settles, `- <Element>: <question>`; an answered question becomes a decision and its line is removed |
 | `FORMAT` | the commit of this skill's source the book was last judged against, one sha. The workflow writes it after the book's gates pass, and a writer never edits it |
 | `ops/stack.yml` | the containers `ostler env` runs for this service, with their templates beside it |
