@@ -1,0 +1,33 @@
+id: python-cli-missing-future-annotations
+language: python
+message: this module defines code but has no `from __future__ import annotations`. Add it at the top
+note: per `python-cli` "Language & headers"
+ignores: ['**/tests/**', '**/test_*.py', '**/*_test.py', '**/conftest.py']
+rule:
+  kind: module
+  has:
+    any:
+      - kind: function_definition
+      - kind: class_definition
+      - kind: decorated_definition
+  not:
+    has:
+      kind: future_import_statement
+metadata:
+  path: acme/orders.py
+  bad:
+    - |
+      import logging
+
+      def run() -> None:
+          logging.info("run")
+  good:
+    - |
+      from __future__ import annotations
+
+      import logging
+
+      def run() -> None:
+          logging.info("run")
+    - |
+      VERSION = "1"

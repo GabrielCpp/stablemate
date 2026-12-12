@@ -1,0 +1,178 @@
+id: python-testing-unittest-assertion
+language: python
+message: this uses a unittest assertion method. Write a plain `assert` with the comparison, so pytest shows the values
+note: per `python-testing` "Assertions"
+rule:
+  kind: call
+  has:
+    field: function
+    kind: attribute
+    all:
+      - has:
+          field: object
+          pattern: self
+      - has:
+          field: attribute
+          regex: ^assert(Equal|NotEqual|True|False|Is|IsNot|IsNone|IsNotNone|In|NotIn|IsInstance|NotIsInstance|Greater|GreaterEqual|Less|LessEqual|AlmostEqual|NotAlmostEqual|Raises|RaisesRegex|Regex|CountEqual|DictEqual|ListEqual|TupleEqual|SetEqual)$
+metadata:
+  bad:
+    - |
+      def test_total(self):
+          self.assertEqual(total(), 3)
+  good:
+    - |
+      def test_total():
+          assert total() == 3, f"unexpected total: {total()}"
+    - |
+      def test_helper(self):
+          self.assert_ready()
+---
+id: python-testing-sleep-outside-poll-loop
+language: python
+message: this test sleeps for a fixed time. Wait on an event, or poll a condition under a deadline of 30 s or more
+note: 'per `python-testing` "Flaky shapes: what to search for"'
+files: ['**/test_*.py', '**/*_test.py', '**/tests/**/*.py', '**/conftest.py']
+rule:
+  any:
+    - pattern: time.sleep($$$)
+    - pattern: asyncio.sleep($$$)
+    - pattern: $PAGE.wait_for_timeout($$$)
+  not:
+    any:
+      - pattern: asyncio.sleep(0)
+      - pattern: time.sleep(0)
+      - inside:
+          any:
+            - kind: while_statement
+            - kind: for_statement
+          stopBy:
+            kind: function_definition
+metadata:
+  path: tests/test_orders.py
+  bad:
+    - |
+      import time
+
+      def test_job_finishes(job):
+          job.start()
+          time.sleep(2)
+          assert job.done
+    - |
+      def test_page(page):
+          page.wait_for_timeout(500)
+  good:
+    - |
+      import time
+
+      def test_job_finishes(job):
+          job.start()
+          deadline = time.monotonic() + 30
+          while not job.done:
+              assert time.monotonic() < deadline
+              time.sleep(0.05)
+    - |
+      def test_job_finishes(job, finished):
+          job.start()
+          assert finished.wait(timeout=30)
+    - |
+      import asyncio
+
+      async def test_tasks_start():
+          await asyncio.sleep(0)
+---
+id: python-testing-process-state-at-import
+language: python
+message: this changes process-wide state while the module imports. Move it into a fixture using `monkeypatch`, or into a function the entry point calls
+note: 'per `python-testing` "Flaky shapes: what to search for"'
+rule:
+  kind: expression_statement
+  inside:
+    kind: module
+  any:
+    - has:
+        kind: assignment
+        has:
+          field: left
+          kind: subscript
+          has:
+            field: value
+            pattern: os.environ
+    - has:
+        kind: call
+        has:
+          field: function
+          kind: attribute
+          any:
+            - pattern: os.chdir
+            - pattern: atexit.register
+            - pattern: signal.signal
+            - pattern: logging.basicConfig
+            - pattern: sys.path.insert
+            - pattern: sys.path.append
+metadata:
+  bad:
+    - |
+      import os
+
+      os.environ["ACME_MODE"] = "test"
+    - |
+      import logging
+
+      logging.basicConfig(level=logging.INFO)
+    - |
+      import os
+
+      os.chdir("/srv")
+  good:
+    - |
+      import logging
+
+      def main() -> None:
+          logging.basicConfig(level=logging.INFO)
+
+      if __name__ == "__main__":
+          main()
+    - |
+      import logging
+
+      if __name__ == "__main__":
+          logging.basicConfig(level=logging.INFO)
+    - |
+      import os
+
+      MODE = os.environ.get("ACME_MODE")
+---
+id: python-testing-bare-python-interpreter
+language: python
+message: this test runs a bare `python` from the PATH. Run the script with `sys.executable` so it uses the interpreter of the test
+note: per `python-testing` "Subprocess script testing"
+rule:
+  kind: string
+  nthChild: 1
+  regex: ^["']python3?["']$
+  inside:
+    kind: list
+    nthChild: 1
+    inside:
+      kind: argument_list
+      inside:
+        kind: call
+        has:
+          field: function
+          regex: ^subprocess\.(run|Popen|call|check_call|check_output)$
+metadata:
+  bad:
+    - |
+      import subprocess
+
+      subprocess.run(["python3", "script.py"], capture_output=True, check=False)
+  good:
+    - |
+      import subprocess
+      import sys
+
+      subprocess.run([sys.executable, "script.py"], capture_output=True, check=False)
+    - |
+      import subprocess
+
+      subprocess.run(["git", "status"], capture_output=True, check=False)

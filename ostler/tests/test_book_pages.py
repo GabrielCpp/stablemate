@@ -211,6 +211,23 @@ def test_the_list_names_each_page_in_level_order(root: Path, artifacts: Path, ca
     ]
 
 
+def test_a_page_under_features_is_listed_checked_and_found_by_its_place_in_the_tree(root: Path, capsys: pytest.CaptureFixture[str]):
+    _product(root, "glaze", GLAZE)
+    _product(root, "features/firing/kiln", "date: 2026-11-22\n\nA kiln fires a ceramic piece twice.\n")
+    _product(root, "features/firing/cooling/rack", "sources: operator\n\nA rack cools the ceramic.\n")
+    _product(root, "designs/draft", "A ceramic draft nobody filed.\n")
+    assert cmd_pages(SimpleNamespace(check=False, level=None), str(root)) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "product  glaze  2026-11-21  A glaze is a ceramic coating fired onto a piece.",
+        "product  features/firing/cooling/rack    A rack cools the ceramic.",
+        "product  features/firing/kiln  2026-11-22  A kiln fires a ceramic piece twice.",
+    ]
+    assert cmd_pages(SimpleNamespace(check=True, level=None), str(root)) == 1
+    assert capsys.readouterr().out.splitlines() == ["product/features/firing/cooling/rack.md has no date: line"]
+    assert _search("kiln", kind="product") == 0
+    assert _found(capsys.readouterr().out) == ["pages/product product/features/firing/kiln"]
+
+
 def test_the_list_takes_one_level(root: Path, artifacts: Path, capsys: pytest.CaptureFixture[str]):
     _all_levels(root, artifacts)
     assert cmd_pages(SimpleNamespace(check=False, level="team"), str(root)) == 0

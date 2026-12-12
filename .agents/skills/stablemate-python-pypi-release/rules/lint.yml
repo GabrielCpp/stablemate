@@ -1,0 +1,110 @@
+id: python-pypi-release-changelog-sections-without-refactor
+language: json
+message: 'this `changelog-sections` list leaves out `refactor`. A type missing from the list stops releasing, so a rewrite ships to nobody. Add a `refactor` entry with the section Code Refactoring'
+note: 'per `python-pypi-release` "1. `changelog-sections` replaces the defaults, and a hidden type bumps nothing"'
+files: ['**/.release-please-config.json']
+rule:
+  kind: pair
+  has:
+    field: key
+    regex: ^"changelog-sections"$
+  not:
+    regex: '"refactor"'
+metadata:
+  path: .release-please-config.json
+  bad:
+    - |
+      {"changelog-sections": [{"type": "feat", "section": "Features"}, {"type": "fix", "section": "Bug Fixes"}]}
+  good:
+    - |
+      {"changelog-sections": [{"type": "feat", "section": "Features"}, {"type": "refactor", "section": "Code Refactoring"}]}
+    - |
+      {"release-type": "python", "packages": {".": {}}}
+---
+id: python-pypi-release-separate-pull-requests
+language: json
+message: this asks for one release PR per package. Set `separate-pull-requests` to false so the workspace releases in one PR
+note: per `python-pypi-release` "`.release-please-config.json` - the four traps"
+files: ['**/.release-please-config.json']
+rule:
+  kind: pair
+  regex: ^"separate-pull-requests"\s*:\s*true$
+metadata:
+  path: .release-please-config.json
+  bad:
+    - |
+      {"separate-pull-requests": true}
+  good:
+    - |
+      {"separate-pull-requests": false}
+    - |
+      {"include-v-in-tag": true}
+---
+id: python-pypi-release-on-release-trigger
+language: yaml
+message: this workflow starts on a published release. A release made with `GITHUB_TOKEN` triggers no workflow, so this never fires. Publish in the same run as the release
+note: 'per `python-pypi-release` "The workflow - one file, two triggers"'
+files: ['**/workflows/release.yml']
+rule:
+  kind: block_mapping_pair
+  regex: '^release\s*:'
+  inside:
+    kind: block_mapping
+    inside:
+      kind: block_node
+      inside:
+        kind: block_mapping_pair
+        has:
+          field: key
+          regex: ^on$
+metadata:
+  path: ci/workflows/release.yml
+  bad:
+    - |
+      on:
+        release:
+          types: [published]
+  good:
+    - |
+      on:
+        workflow_dispatch:
+        pull_request:
+          types: [closed]
+    - |
+      jobs:
+        release:
+          runs-on: ubuntu-latest
+---
+id: python-pypi-release-pypi-token-secret
+language: yaml
+message: this reads a PyPI token from the CI secrets. Publish with Trusted Publishing, using the `id-token` permission and a registered publisher, so no long-lived token exists
+note: 'per `python-pypi-release` "Python releases — release-please + PyPI Trusted Publishing"'
+files: ['**/workflows/*.yml']
+rule:
+  kind: plain_scalar
+  regex: secrets\.\w*(PYPI|TWINE)
+metadata:
+  path: ci/workflows/release.yml
+  bad:
+    - |
+      jobs:
+        publish:
+          steps:
+            - run: twine upload dist/*
+              env:
+                TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+  good:
+    - |
+      jobs:
+        publish:
+          permissions:
+            id-token: write
+          steps:
+            - uses: pypa/gh-action-pypi-publish@release/v1
+    - |
+      jobs:
+        release:
+          steps:
+            - run: gh release list
+              env:
+                GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

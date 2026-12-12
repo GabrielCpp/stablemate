@@ -2,7 +2,7 @@
 book is `company/` and a team book is `teams/<team>/`, both in the artifacts dir. A repository reads the
 team its agents.yml names, and the artifacts folder reads every team. The product book is
 `products/<product>/` in the book root of the start, the artifacts dir or its worktree on the start's branch, or `product/` beside `services/` when the repository keeps its book. A page has a `date:` line, optional `sources:` and `status:` lines, a
-blank line, then prose whose first line is its statement. A page with a `pins:` line is a view, which `ostler.book.views` keeps current."""
+blank line, then prose whose first line is its statement. A book holds its pages at its root, or sorted by feature under `features/<feature>/`, and no other folder of the book is read. A page with a `pins:` line is a view, which `ostler.book.views` keeps current."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from ostler.book import decisions
 from ostler.manifest import read_manifest
 
 LEVELS = ("company", "team", "product")
+FEATURES = "features"
 
 
 @dataclass(frozen=True)
@@ -97,13 +98,19 @@ def teams_of(root: str, origin: Path, artifacts: str) -> list[str]:
 def parse(path: str, level: Level) -> Page:
     fields, header, body, offset = decisions.read_page(path, ("sources", "status", "pins"))
     pins = tuple(pin.strip() for pin in fields.get("pins", "").split(",") if pin.strip())
-    return Page(os.path.basename(path).removesuffix(".md"), level, fields.get("date", ""), fields.get("status", ""), body, offset, header, pins)
+    return Page(os.path.relpath(path, level.folder).removesuffix(".md").replace(os.sep, "/"), level, fields.get("date", ""), fields.get("status", ""), body, offset, header, pins)
 
 
 def load(level: Level) -> list[Page]:
     if not os.path.isdir(level.folder):
         return []
-    return [parse(os.path.join(level.folder, name), level) for name in sorted(os.listdir(level.folder)) if name.endswith(".md")]
+    flat = [os.path.join(level.folder, name) for name in sorted(os.listdir(level.folder)) if name.endswith(".md")]
+    return [parse(path, level) for path in [*flat, *classified(level.folder)]]
+
+
+def classified(folder: str) -> list[str]:
+    """The pages a book sorts by feature: every markdown file under its `features/` folder, at any depth."""
+    return sorted(os.path.join(place, name) for place, _, names in os.walk(os.path.join(folder, FEATURES)) for name in names if name.endswith(".md"))
 
 
 def problems(page: Page) -> list[str]:

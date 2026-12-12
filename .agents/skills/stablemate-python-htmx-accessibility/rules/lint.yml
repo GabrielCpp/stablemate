@@ -1,0 +1,103 @@
+id: python-htmx-accessibility-action-on-generic-element
+language: html
+message: this puts an HTMX action on a non-interactive element. Use a real `<button>` for an in-page action or an `<a href>` for navigation
+note: per `python-htmx-accessibility` "Semantic HTML is the whole game here"
+files: ['**/templates/**/*.html']
+rule:
+  kind: start_tag
+  all:
+    - has:
+        kind: tag_name
+        regex: ^(div|span|li|p|td|tr|section|article)$
+    - has:
+        kind: attribute
+        has:
+          kind: attribute_name
+          regex: ^(hx-get|hx-post|hx-put|hx-patch|hx-delete|ws-send)$
+    - any:
+        - not:
+            has:
+              kind: attribute
+              has:
+                kind: attribute_name
+                regex: ^hx-trigger$
+        - has:
+            kind: attribute
+            all:
+              - has:
+                  kind: attribute_name
+                  regex: ^hx-trigger$
+              - has:
+                  stopBy: end
+                  kind: attribute_value
+                  regex: click
+metadata:
+  path: acme/templates/orders.html
+  bad:
+    - |
+      <div class="row" hx-post="/orders/1/ship">Ship</div>
+    - |
+      <span hx-get="/orders/1" hx-trigger="click">Open</span>
+  good:
+    - |
+      <button type="button" hx-post="/orders/1/ship">Ship</button>
+    - |
+      <div id="feed" hx-get="/orders/feed" hx-trigger="load, every 5s">Loading</div>
+    - |
+      <a href="/orders/1" hx-get="/orders/1">Open</a>
+---
+id: python-htmx-accessibility-placeholder-as-label
+language: html
+message: this input has a placeholder and no label. Add a `<label for>` (hidden with an `sr-only` class if the design wants none) or an `aria-label`
+note: per `python-htmx-accessibility` "Semantic HTML is the whole game here"
+files: ['**/templates/**/*.html']
+rule:
+  kind: start_tag
+  all:
+    - has:
+        kind: tag_name
+        regex: ^input$
+    - has:
+        kind: attribute
+        has:
+          kind: attribute_name
+          regex: ^placeholder$
+    - not:
+        has:
+          kind: attribute
+          has:
+            kind: attribute_name
+            regex: ^(aria-label|aria-labelledby|id)$
+    - not:
+        has:
+          kind: attribute
+          all:
+            - has:
+                kind: attribute_name
+                regex: ^type$
+            - has:
+                stopBy: end
+                kind: attribute_value
+                regex: ^(hidden|submit|button|reset|image)$
+    - not:
+        inside:
+          kind: element
+          stopBy: end
+          has:
+            kind: start_tag
+            has:
+              kind: tag_name
+              regex: ^label$
+metadata:
+  path: acme/templates/filter.html
+  bad:
+    - |
+      <input type="search" placeholder="Filter" hx-get="/orders" hx-trigger="keyup">
+  good:
+    - |
+      <label for="q" class="sr-only">Filter orders</label>
+      <input id="q" type="search" placeholder="Filter">
+    - |
+      <input type="search" placeholder="Filter" aria-label="Filter orders">
+    - |
+      <label>Filter <input type="search" placeholder="Filter"></label>
