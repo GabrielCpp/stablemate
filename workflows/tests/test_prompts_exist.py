@@ -80,7 +80,7 @@ def _turn_roles(call: ast.expr) -> list[str] | None:
         isinstance(fn, ast.Attribute)
         and fn.attr == "turn"
         and isinstance(fn.value, ast.Name)
-        and fn.value.id == "roles"
+        and fn.value.id in {"roles", "role"}
     )
     if not named_roles_turn:
         return None
