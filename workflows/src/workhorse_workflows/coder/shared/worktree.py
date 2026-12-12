@@ -8,7 +8,7 @@ from pathlib import Path
 from git.exc import GitError
 from workhorse._vendor.stablemate_core import books, config as core_config
 from workhorse_workflows.kit import find_book_root, find_repo_root, resolve_workspace
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.worktree import DirtyAtStart
 from workhorse_workflows.kit import open_repo

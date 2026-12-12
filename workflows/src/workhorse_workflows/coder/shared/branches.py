@@ -12,7 +12,7 @@ from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.dev import BranchOutcome
 from workhorse_workflows.coder.shared.delivery import record_cut
 from workhorse_workflows.coder.shared.schemas.queue import StoryCheckout
-from workhorse_workflows.coder.shared.story import resolve_story
+from workhorse_workflows.coder.work_item.story import resolve_story
 from workhorse_workflows.kit import (
     branch_exists,
     current_branch,

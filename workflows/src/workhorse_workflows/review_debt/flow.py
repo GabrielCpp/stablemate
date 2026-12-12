@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from workhorse.pyflow import Continue, Done, Workflow, WorkflowFailed
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.review_debt.nodes import account, read_register, write_trends
 from workhorse_workflows.review_debt.schemas import Accounting, TrendReport
 

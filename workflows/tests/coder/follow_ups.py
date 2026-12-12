@@ -5,7 +5,7 @@ import hashlib
 
 from workhorse import worklist as wl
 
-from workhorse_workflows.coder.shared import work
+from workhorse_workflows.coder.work_item import work
 
 
 def follow_up_item(parent: wl.WorkItem, title: str, reason: str, order: float | None = None) -> wl.WorkItem:

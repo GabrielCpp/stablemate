@@ -13,7 +13,7 @@ from workhorse_workflows.coder.dev.gates import first_failure
 from workhorse_workflows.coder.dev.report import findings_text, plan_arg, report_text
 from workhorse_workflows.coder.dev.settling import settle_failures
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder.role import role as roles
 from workhorse_workflows.coder.shared.branches import resolve_trunk
 from workhorse_workflows.coder.shared.conversation import (
@@ -37,10 +37,10 @@ from workhorse_workflows.coder.shared.plan import record_plan, resolve_impl_cont
 from workhorse_workflows.coder.shared.resolution import product_dir
 from workhorse_workflows.coder.shared.review import ANSWERS_FILE
 from workhorse_workflows.coder.shared.schemas.dev_story import BuildResult, DevResult, PlanResult
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths
+from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.shared.service_gates import declared_services
 from workhorse_workflows.coder.shared.stack import ensure_stack, release_copy, stack_builds
-from workhorse_workflows.coder.shared.story import (
+from workhorse_workflows.coder.work_item.story import (
     guard_story_file,
     prepare_story,
     resolve_workspace_dirs,

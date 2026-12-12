@@ -16,7 +16,7 @@ from coder.book_story import EPIC_MD
 from coder.spec.test_flow import EPIC, OPERATOR_ANSWER, work
 from workhorse_workflows.coder.replan import Replan
 from workhorse_workflows.coder.replan import replan as replan_module
-from workhorse_workflows.coder.shared import work as listing
+from workhorse_workflows.coder.work_item import work as listing
 
 NOTE = "the deploy target does not exist"
 

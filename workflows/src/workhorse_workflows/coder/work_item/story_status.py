@@ -8,6 +8,11 @@ from pathlib import Path
 
 from ostler import Ostler, markdown, path as okf_path
 from ostler.model import status_bullet, story_status
+from workhorse_workflows.kit import find_docs_root
+from workhorse_workflows.coder import blueprint
+from workhorse_workflows.coder.shared.schemas.dev import StoryStatusCheck
+from ostler.select import is_done
+
 
 STATUS_PREFIX = "- **Status**:"
 
@@ -113,6 +118,25 @@ def mark(
     return rewrite_status(story_md, new_status, log)
 
 
+@blueprint.node
+def check_story_status(
+    logger: logging.Logger,
+    slug: str = "",
+    epic: str = "",
+    story_path: str = "",
+    repo_dir: str = "",
+) -> StoryStatusCheck:
+    """Whether the turn just taken stamped the story finished."""
+    root = find_docs_root(repo_dir)
+    written = story_status.current(root, slug, epic=epic, story_path=story_path).strip()
+    if not is_done(written):
+        return StoryStatusCheck(status="clean", written=written)
+    logger.warning(
+        "the story's Status reads %r, which marks it finished, before QA has run", written
+    )
+    return StoryStatusCheck(status="dirty", written=written)
+
+
 __all__ = [
     "STATUS_PREFIX",
     "current",
@@ -121,4 +145,5 @@ __all__ = [
     "resolve_story_path",
     "rewrite_status",
     "status_line_index",
+    "check_story_status",
 ]

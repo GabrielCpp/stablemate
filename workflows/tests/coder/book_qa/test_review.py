@@ -7,7 +7,7 @@ from pathlib import Path
 from workhorse_workflows.coder.book_qa import base as book_base
 from workhorse_workflows.coder.book_qa.review import missing_criteria, missing_reds, regression_findings, unmet_findings
 from workhorse_workflows.coder.shared.schemas.book_qa import BaseRed, BaseVerdict, ReviewVerdict
-from workhorse_workflows.coder.shared.walk import criteria_texts, story_criteria
+from workhorse_workflows.coder.work_item.story import criteria_texts, story_criteria
 
 STORY = """# Story
 

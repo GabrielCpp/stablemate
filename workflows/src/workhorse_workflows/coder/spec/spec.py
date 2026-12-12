@@ -10,7 +10,7 @@ from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFai
 from workhorse_workflows.coder.book_qa.nodes import changed_book_paths, covered_services, verify_book_spec
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder.role import role as roles
 from workhorse_workflows.coder.role.turn_limit import (
     SILENCE_S,
@@ -20,8 +20,12 @@ from workhorse_workflows.coder.role.turn_limit import (
     turn_seconds,
 )
 from workhorse_workflows.coder.shared.schemas.docs import SpecResult
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths
-from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs, workspace_dirs
+from workhorse_workflows.coder.work_item.value import StoryPaths
+from workhorse_workflows.coder.work_item.story import (
+    prepare_story,
+    resolve_workspace_dirs,
+    workspace_dirs,
+)
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_book_delta, commit_leftovers
 from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, story_of

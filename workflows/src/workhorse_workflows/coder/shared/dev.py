@@ -5,36 +5,14 @@ import logging
 from pathlib import Path
 
 from workhorse import gates
-from workhorse_workflows.kit import find_docs_root
-from workhorse_workflows.coder.shared import story_status
-from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.dev import (
     OperatorAnswer,
-    StoryStatusCheck,
 )
-from ostler.select import is_done
 
 ANSWERED = "ANSWERED"
 CONSUMED = "CONSUMED"
 
 
-@blueprint.node
-def check_story_status(
-    logger: logging.Logger,
-    slug: str = "",
-    epic: str = "",
-    story_path: str = "",
-    repo_dir: str = "",
-) -> StoryStatusCheck:
-    """Whether the turn just taken stamped the story finished."""
-    root = find_docs_root(repo_dir)
-    written = story_status.current(root, slug, epic=epic, story_path=story_path).strip()
-    if not is_done(written):
-        return StoryStatusCheck(status="clean", written=written)
-    logger.warning(
-        "the story's Status reads %r, which marks it finished, before QA has run", written
-    )
-    return StoryStatusCheck(status="dirty", written=written)
 
 
 def read_gate(logger: logging.Logger, gate: Path) -> OperatorAnswer:
@@ -52,7 +30,4 @@ def read_gate(logger: logging.Logger, gate: Path) -> OperatorAnswer:
     return OperatorAnswer(answered=True, scope=scope, content=content)
 
 
-__all__ = [
-    "check_story_status",
-    "read_gate",
-]
+__all__ = ["read_gate"]

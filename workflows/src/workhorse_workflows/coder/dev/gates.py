@@ -4,7 +4,7 @@ from __future__ import annotations
 from workhorse.pyflow import NodeNotRunError, Workflow
 
 from workhorse_workflows.coder.shared.clones import check_copies
-from workhorse_workflows.coder.shared.dev import check_story_status
+from workhorse_workflows.coder.work_item.story_status import check_story_status
 from workhorse_workflows.coder.shared.failure import from_findings, from_gate
 from workhorse_workflows.coder.shared.plan import resolve_impl_context
 from workhorse_workflows.coder.shared.reach import resolve_check_set

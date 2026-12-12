@@ -8,14 +8,14 @@ from typing import ClassVar, Literal
 
 from pydantic import PositiveInt
 from workhorse.pyflow import Await, Continue, Done
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder.shared.dev import read_gate
 from workhorse_workflows.coder.shared.escalation import escalation
 from workhorse_workflows.coder.role.turn_limit import HUMAN_MODES, TURN_MINUTES, turn_seconds
 from workhorse_workflows.coder.shared.resolution import ResolverCut, Resolving, answered
 from workhorse_workflows.coder.shared.schemas.dev import OperatorResolution
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths
-from workhorse_workflows.coder.shared.story import (
+from workhorse_workflows.coder.work_item.value import StoryPaths
+from workhorse_workflows.coder.work_item.story import (
     prepare_story,
     resolve_workspace_dirs,
     workspace_dirs,

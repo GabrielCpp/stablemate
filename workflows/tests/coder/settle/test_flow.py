@@ -19,10 +19,11 @@ from workhorse_workflows.coder.story_line import Coder
 
 from workhorse_workflows.coder.settle import lock, nodes
 from workhorse_workflows.coder.settle.flow import Settle
-from workhorse_workflows.coder.shared import delivery, paths, stacking
+from workhorse_workflows.coder.shared import delivery, stacking
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder.shared.launch import check_launch
-from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
-from workhorse_workflows.coder.shared.story import resolve_workspace_dirs
+from workhorse_workflows.coder.work_item.value import WorkspaceDirs
+from workhorse_workflows.coder.work_item.story import resolve_workspace_dirs
 from workhorse_workflows.coder.shared.branches import book_worktree
 from workhorse_workflows.kit.worktrees import has_branch
 

@@ -7,7 +7,7 @@ from pydantic import Field
 from workhorse.pyflow import dry_run
 
 from workhorse_workflows.coder.role.result import CoderResult
-from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
+from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 
 
 type CiStatus = Literal["passed", "failed", "unavailable", "blocked"]

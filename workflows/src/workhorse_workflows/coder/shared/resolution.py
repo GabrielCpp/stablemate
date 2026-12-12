@@ -11,7 +11,7 @@ from workhorse._vendor.stablemate_core import books
 from workhorse_workflows.coder.role.turn_limit import cut_notes
 from workhorse_workflows.coder.shared.schemas.dev import OperatorResolution
 from workhorse_workflows.kit.schema import schema_block
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths
+from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.kit import find_book_package, find_book_root, find_repo_root
 
 RESOLVER_POWER = "max"

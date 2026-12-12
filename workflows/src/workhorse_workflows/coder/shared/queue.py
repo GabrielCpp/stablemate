@@ -8,7 +8,8 @@ from ostler import Ostler
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.kit import find_docs_root
-from workhorse_workflows.coder.shared import stubs, work
+from workhorse_workflows.coder.shared import stubs
+from workhorse_workflows.coder.work_item import work
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.schemas.queue import (
     LaunchEntry,

@@ -7,8 +7,8 @@ from typing import ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
-from workhorse_workflows.coder.shared import causes, paths
-from workhorse_workflows.coder.shared import work as listing
+from workhorse_workflows.coder.work_item import cause as causes, story_folder as paths
+from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.settle import Settle
 from workhorse_workflows.coder.replan import Replan
 from workhorse_workflows.coder.spec import Spec
@@ -31,10 +31,10 @@ from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.ship import Ship
 from workhorse_workflows.coder.shared.queue import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
 from workhorse_workflows.coder.shared.story_commit import check_repos_clean, commit_leftovers, stamp_story_passed
-from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
+from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.shared.schemas.settle import SettleReport
 from workhorse_workflows.coder.shared.schemas.queue import LaunchEntry, StoryCheckout
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths, WorkspaceDirs
+from workhorse_workflows.coder.work_item.value import StoryPaths, WorkspaceDirs
 
 
 class Coder(Workflow):

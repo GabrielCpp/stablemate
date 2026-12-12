@@ -73,7 +73,7 @@ from workhorse_workflows.coder.shared.schemas.review import (
     Verdict,
     Verification,
 )
-from workhorse_workflows.coder.shared.schemas.story import SpecsStamped, StoryPaths, WorkspaceDirs
+from workhorse_workflows.coder.work_item.value import SpecsStamped, StoryPaths, WorkspaceDirs
 
 __all__ = [
     "Conflict",

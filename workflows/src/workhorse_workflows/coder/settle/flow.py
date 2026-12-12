@@ -9,7 +9,7 @@ from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.resolve import Resolve
 from workhorse_workflows.coder.settle.nodes import release_lock, sweep_deliveries, take_lock, write_report
 from workhorse_workflows.coder.settle.sweep import key_of
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder.role.turn_limit import (
     SILENCE_S,
     TURN_MINUTES,
@@ -19,8 +19,8 @@ from workhorse_workflows.coder.role.turn_limit import (
 from workhorse_workflows.coder.shared.schemas.pr import MergeFixResult
 from workhorse_workflows.coder.shared.schemas.queue import LaunchChecked
 from workhorse_workflows.coder.shared.schemas.settle import SettleLoop
-from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
-from workhorse_workflows.coder.shared.story import resolve_workspace_dirs
+from workhorse_workflows.coder.work_item.value import WorkspaceDirs
+from workhorse_workflows.coder.work_item.story import resolve_workspace_dirs
 from workhorse_workflows.kit.schema import schema_block
 
 KEPT = ("caught up", "landed", "retired")

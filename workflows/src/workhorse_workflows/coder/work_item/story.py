@@ -8,15 +8,21 @@ from ostler import Ostler, markdown, path as okf_path, registry
 from ostler.model import Epic, Story
 from workhorse.pyflow import Workflow, WorkflowFailed
 from workhorse_workflows.kit import commit_paths, find_book_root, find_docs_root
-from workhorse_workflows.coder.shared import commits, stubs
+from workhorse_workflows.coder.shared import commits
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.shared.schemas.story import (
+from workhorse_workflows.coder.work_item.value import (
     FixturesSynced,
     SpecsStamped,
     StoryPaths,
     WorkspaceDirs,
 )
 from workhorse_workflows.kit import resolve_workspace
+from workhorse_workflows.coder.shared.schemas.book_qa import StoryCriteria
+
+
+DRY_RUN_SLUG = "dry-run-story"
+DRY_RUN_EPIC = "dry-run-epic"
+_DIR = f"/dry-run/docs/epics/{DRY_RUN_EPIC}/stories/{DRY_RUN_SLUG}"
 
 
 def resolve_story(facade: Ostler, ref: str) -> tuple[Epic, Story]:
@@ -79,7 +85,19 @@ def guard_story_file(logger: logging.Logger, story: StoryPaths) -> None:
         ) from exc
 
 
-@blueprint.node(stub=stubs.story_paths)
+def story_paths(*_args: object, **_kwargs: object) -> StoryPaths:
+    """`prepare_story` — a slug that resolved, so the per-story flows have work to do."""
+    return StoryPaths(
+        story_path=f"{_DIR}/story.md",
+        spec_dir=f"{_DIR}/spec",
+        qa_dir=f"{_DIR}/qa",
+        story_slug=DRY_RUN_SLUG,
+        story_epic=DRY_RUN_EPIC,
+        story_id=DRY_RUN_SLUG,
+    )
+
+
+@blueprint.node(stub=story_paths)
 def prepare_story(
     logger: logging.Logger,
     story: str = "",
@@ -213,6 +231,48 @@ def sync_story_fixtures(
     return FixturesSynced(changed=True)
 
 
+CRITERIA_SECTIONS = ("Acceptance Criteria", "Non-Functional Acceptance Criteria")
+
+
+def criteria_texts(story_text: str, sections: tuple[str, ...] = CRITERIA_SECTIONS) -> list[str]:
+    """The top-level list items under each of the story's criteria sections, in order."""
+    split = markdown.split(story_text)
+    texts: list[str] = []
+    for title in sections:
+        section = split.find_section(title)
+        if section is None:
+            continue
+        for part in section.walk():
+            texts.extend(" ".join(bullet.text.split()) for bullet in part.bullets)
+    return texts
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def _story_file(story_path: str, repo_dir: str) -> Path:
+    story = Path(story_path)
+    if not story.is_absolute():
+        story = find_docs_root(repo_dir) / story
+    return story
+
+
+@blueprint.node
+def story_criteria(
+    logger: logging.Logger,
+    story_path: str = "",
+    repo_dir: str = "",
+) -> StoryCriteria:
+    """The story's acceptance criteria, functional then non-functional, as the end review numbers them."""
+    criteria = criteria_texts(_read(_story_file(story_path, repo_dir)))
+    logger.info("the story lists %d acceptance criteria", len(criteria))
+    return StoryCriteria(criteria=criteria)
+
+
 __all__ = [
     "guard_story_file",
     "prepare_story",
@@ -221,4 +281,9 @@ __all__ = [
     "stamp_specs",
     "sync_story_fixtures",
     "workspace_dirs",
+    "criteria_texts",
+    "story_criteria",
+    "story_paths",
+    "DRY_RUN_EPIC",
+    "DRY_RUN_SLUG",
 ]

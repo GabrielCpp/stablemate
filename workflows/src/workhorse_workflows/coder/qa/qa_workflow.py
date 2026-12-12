@@ -8,13 +8,13 @@ from pydantic import PositiveInt
 from workhorse.pyflow import Continue, Workflow, WorkflowFailed
 
 from workhorse_workflows.coder.resolve import Resolve
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, owner_options, turn_seconds
 from workhorse_workflows.coder.shared.plan import resolve_impl_context
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths
+from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.shared.stack import ensure_stack, hold_copy, release_copy, stack_target
-from workhorse_workflows.coder.shared.story import prepare_story
-from workhorse_workflows.coder.shared.walk import story_criteria
+from workhorse_workflows.coder.work_item.story import prepare_story
+from workhorse_workflows.coder.work_item.story import story_criteria
 from workhorse_workflows.coder.shared.worktree import snapshot_worktree_state
 from workhorse_workflows.coder.work_item import FOLLOW_UP, Work, epic_of, story_of
 from workhorse_workflows.kit.qa.runner import copy_lease

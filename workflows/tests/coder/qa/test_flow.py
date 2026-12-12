@@ -28,7 +28,7 @@ from workhorse_workflows.coder.qa import qa_workflow as qa_workflow_module
 from workhorse_workflows.coder.qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.qa.nodes import qa as qa_nodes
 from workhorse_workflows.coder.qa.nodes import regression as regression_nodes
-from workhorse_workflows.coder.shared import work as listing
+from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.coder.qa.nodes.qa import QA_SCRATCH_DIRNAME
 from workhorse_workflows.kit.qa import evidence as qa_evidence_mod

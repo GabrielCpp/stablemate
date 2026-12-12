@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from workhorse_workflows.coder.shared import paths, resolution
+from workhorse_workflows.coder.work_item import story_folder as paths
+from workhorse_workflows.coder.shared import resolution
 
 
 def test_the_operator_dir_files_are_still_excused_from_the_dirty_check(tmp_path: Path) -> None:

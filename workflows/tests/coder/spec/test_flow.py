@@ -16,7 +16,7 @@ from workhorse.runner.failure import TurnDeadlineExceeded
 import workhorse_workflows.coder.book_qa.nodes as book_nodes
 from coder.dev.conftest import ResolveStandIn
 from workhorse.worklist import WorkItem
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder.role.turn_limit import owner_profile
 from workhorse_workflows.coder.spec import Spec, unbooked_message
 from workhorse_workflows.coder.spec import spec as spec_module

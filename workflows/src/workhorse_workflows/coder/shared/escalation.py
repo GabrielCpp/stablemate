@@ -7,11 +7,11 @@ from typing import Any
 
 from workhorse.pyflow import Workflow
 
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.role.result import Finding
 from workhorse_workflows.coder.shared.schemas.dev import OperatorGate, OperatorResolution
-from workhorse_workflows.coder.shared.schemas.story import StoryPaths
+from workhorse_workflows.coder.work_item.value import StoryPaths
 
 HISTORY_HEAD = 4000
 HISTORY_TAIL = 8000

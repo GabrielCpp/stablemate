@@ -16,7 +16,7 @@ from coder.dev.conftest import ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
 from coder.dev.story import STORY, make_dev
 from workhorse_workflows.coder.dev import dev as dev_module
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder.role.turn_limit import CUT_CONTINUE_NOTE
 from workhorse_workflows.coder.work_item import Outcome
 
@@ -248,7 +248,7 @@ def test_the_build_is_handed_the_book_paths_the_spec_recorded(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    from workhorse_workflows.coder.shared.paths import SPEC_BOOK_PATHS_FILE
+    from workhorse_workflows.coder.work_item.story_folder import SPEC_BOOK_PATHS_FILE
     from _epics import spec_dir
 
     spec = spec_dir(STORY)

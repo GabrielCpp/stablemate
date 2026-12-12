@@ -28,7 +28,7 @@ from workhorse_workflows.coder.review.nodes import (
 )
 from workhorse_workflows.coder.review.report import top_line
 from workhorse_workflows.coder.review.turns import options, reason
-from workhorse_workflows.coder.shared import paths
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
 from workhorse_workflows.coder.shared.provenance import story_base
 from workhorse_workflows.coder.shared.review import ANSWERS_FILE, answer_sections
@@ -39,8 +39,8 @@ from workhorse_workflows.coder.shared.schemas.review import (
     ReviewOutcome,
     Verification,
 )
-from workhorse_workflows.coder.shared.schemas.story import WorkspaceDirs
-from workhorse_workflows.coder.shared.story import prepare_story, resolve_workspace_dirs
+from workhorse_workflows.coder.work_item.value import WorkspaceDirs
+from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.work_item import Work, defect, epic_of, story_of
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.kit.workspace import resolve_workspace

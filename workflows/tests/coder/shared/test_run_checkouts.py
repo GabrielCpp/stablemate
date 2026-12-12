@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 from _workspace import Workspace, cut_run_worktrees
-from workhorse_workflows.coder.shared import story, story_commit, worktree
+from workhorse_workflows.coder.work_item import story
+from workhorse_workflows.coder.shared import story_commit, worktree
 from workhorse_workflows.kit import find_book_root, find_docs_root, resolve_workspace
 
 BRANCH = "run/coder-t"

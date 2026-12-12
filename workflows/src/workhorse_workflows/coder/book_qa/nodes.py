@@ -18,7 +18,8 @@ from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import cut_short
 from workhorse_workflows.coder.book_qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
-from workhorse_workflows.coder.shared import commits, paths
+from workhorse_workflows.coder.shared import commits
+from workhorse_workflows.coder.work_item import story_folder as paths
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.shared.provenance import story_base
 from workhorse_workflows.coder.shared.schemas.book_qa import (

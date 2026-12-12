@@ -13,7 +13,7 @@ from workhorse.pyflow import WorkflowFailed
 from coder.minted import minted_story
 from workhorse_workflows import coder
 from workhorse_workflows.coder.shared.provenance import changed_files
-from workhorse_workflows.coder.shared.story import prepare_story, sync_story_fixtures
+from workhorse_workflows.coder.work_item.story import prepare_story, sync_story_fixtures
 
 LOGGER = logging.getLogger("test")
 

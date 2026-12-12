@@ -8,7 +8,7 @@ import pytest
 from workhorse import worklist as wl
 
 from coder.follow_ups import follow_up_item
-from workhorse_workflows.coder.shared import causes, work
+from workhorse_workflows.coder.work_item import cause as causes, work
 
 HIDE = "Hide tabs/download when calculation yields zero stages"
 HIDE_AND = "Hide tabs and download when calculation yields zero stages"

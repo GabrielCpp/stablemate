@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from workhorse import worklist as wl
 
-from workhorse_workflows.coder.shared import work as listing
+from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.shared.schemas.review import ReviewOutcome
 from workhorse_workflows.coder.work_item import DEFECT
 
