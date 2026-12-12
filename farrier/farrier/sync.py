@@ -16,6 +16,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 SYNC_BUDGET = 3.0
 
@@ -31,6 +32,25 @@ def farrier_executable() -> str:
 def sync_command(repo: Path) -> str:
     """The shell command that runs the drift check for *repo*."""
     return f"{shlex.quote(farrier_executable())} sync --repo {shlex.quote(str(repo))}"
+
+
+def add_sync_parser(sub: Any) -> None:
+    """Register ``farrier sync`` on *sub*."""
+    sync_p = sub.add_parser(
+        "sync",
+        help="Reinstall drifted generated files and stage them, as an agent commit check",
+    )
+    sync_p.add_argument(
+        "--repo",
+        type=Path,
+        default=Path.cwd(),
+        help="Repository root the commit lands in (default: cwd)",
+    )
+    sync_p.add_argument(
+        "paths",
+        nargs="*",
+        help="The paths the commit names; drift then fails instead of being staged",
+    )
 
 
 def in_work_tree(repo: Path) -> bool:

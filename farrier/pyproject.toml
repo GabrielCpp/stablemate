@@ -30,6 +30,7 @@ dependencies = [
   # (see farrier/frontmatter.py). Same parser ostler uses, without the dependency edge.
   "markdown-it-py>=3.0",
   "mdit-py-plugins>=0.4",
+  "ast-grep-cli>=0.39",
 ]
 
 [project.urls]

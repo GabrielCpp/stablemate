@@ -8,9 +8,7 @@ from pathlib import Path
 import pytest
 
 from farrier import cli
-from farrier import sync as sync_module
 from farrier.install import set_layers
-from farrier._vendor.stablemate_core.schema import HomeConfig
 from farrier.skill_hooks import CommitCheck, check_findings, checks_for, findings
 
 
@@ -34,12 +32,7 @@ def library(tmp_path: Path) -> Path:
     return root
 
 
-@pytest.fixture(autouse=True)
-def _wire_library(monkeypatch, library: Path, tmp_path: Path):
-    monkeypatch.setattr(cli, "resolve_library_dir", lambda _cli: library)
-    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
-    monkeypatch.setattr(cli, "load_home_config", lambda: HomeConfig())
-    monkeypatch.setattr(sync_module, "farrier_executable", lambda: "/bin/farrier")
+pytestmark = pytest.mark.usefixtures("wired_library")
 
 
 def _repo(tmp_path: Path) -> Path:

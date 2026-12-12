@@ -11,7 +11,7 @@ from farrier.frontmatter import read_yaml
 from farrier.local_instructions import local_instructions, mapping_policy_names
 from farrier._vendor.stablemate_core.schema import HomeConfig
 from farrier.install import main, render_expected, set_layers
-from farrier.outputs import commit_checks
+from farrier.outputs import check_sources, commit_checks
 
 POLICY = (
     "---\nname: house-rules\ndescription: This repo's standing rules.\n---\n\n"
@@ -258,7 +258,7 @@ def test_a_policy_commit_check_runs_from_its_library_folder(tmp_path):
     set_layers(root)
     config = read_yaml(repo / "agents.yml")
 
-    listed = commit_checks(repo, config, HomeConfig(), tmp_path / "home", "")
+    listed = commit_checks(check_sources(repo, config, HomeConfig(), tmp_path / "home", ""))
 
     source = root / "library/policies/git/guarded/scripts/check.py"
     assert [(c.owner, c.command, c.budget) for c in listed] == [

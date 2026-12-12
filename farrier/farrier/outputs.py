@@ -594,16 +594,12 @@ def _source_checks(prefix: str, source: Source) -> list[CommitCheck]:
     return checks_for(public_name(prefix, source), data)
 
 
-def _listed(check: CommitCheck, folders: Sequence[Path], source: Source) -> ListedCheck:
-    script = next(
-        (
-            folder / check.owner / check.run
-            for folder in folders
-            if (folder / check.owner / check.run).is_file()
-        ),
-        source.path.parent / check.run,
+def installed_file(owner: str, run: str, folders: Sequence[Path], source: Source) -> Path:
+    """Where the file *run* of *source* sits: its installed copy under *folders*, or the library's when none is installed."""
+    return next(
+        (folder / owner / run for folder in folders if (folder / owner / run).is_file()),
+        source.path.parent / run,
     )
-    return ListedCheck(check.owner, check_command(script), check.budget)
 
 
 def selected_policies(config: ConfigLike) -> list[Source]:
@@ -617,37 +613,39 @@ def selected_policies(config: ConfigLike) -> list[Source]:
     return list(dict.fromkeys(lookup[key] for key in keys if key in lookup))
 
 
-def commit_checks(
-    repo: Path,
-    config: ConfigLike,
-    home_config: HomeConfig,
-    home: Path,
-    prefix: str,
-) -> list[ListedCheck]:
-    """Every commit check that applies to *repo*: its skills', its policies', then the user library's.
+CheckSource = tuple[str, Source, list[Path]]
+
+
+def check_sources(
+    repo: Path, config: ConfigLike, home_config: HomeConfig, home: Path, prefix: str
+) -> list[CheckSource]:
+    """Each source that may add to a commit of *repo*: its skills, its policies, then the user library's.
+
+    Each comes with the prefix of its installed name and the folders its installed copy may sit in.
+    """
+    repo_skills, user_only = _split_selection(config, home_config)
+    repo_folders = [repo / root for root in SKILL_ROOTS]
+    return [
+        *((prefix, source, repo_folders) for source in repo_skills),
+        *(("", source, []) for source in selected_policies(config)),
+        *(
+            ("", source, [home / user_harness_dir(harness) / "skills"])
+            for harness, skills in user_only.items()
+            for source in skills
+        ),
+    ]
+
+
+def commit_checks(sources: list[CheckSource]) -> list[ListedCheck]:
+    """Every commit check *sources* declare.
 
     A skill's check runs from its installed copy, or from the library when nothing is installed yet. A policy's check runs from the library.
     """
-    repo_skills, user_only = _split_selection(config, home_config)
     listed: dict[tuple[str, str], ListedCheck] = {}
-    repo_folders = [repo / root for root in SKILL_ROOTS]
-    for source in repo_skills:
+    for prefix, source, folders in sources:
         for check in _source_checks(prefix, source):
-            listed.setdefault(
-                (check.owner, check.run), _listed(check, repo_folders, source)
-            )
-    for source in selected_policies(config):
-        for check in _source_checks("", source):
-            listed.setdefault(
-                (check.owner, check.run), _listed(check, [], source)
-            )
-    for harness, skills in user_only.items():
-        folders = [home / user_harness_dir(harness) / "skills"]
-        for source in skills:
-            for check in _source_checks("", source):
-                listed.setdefault(
-                    (check.owner, check.run), _listed(check, folders, source)
-                )
+            script = installed_file(check.owner, check.run, folders, source)
+            listed.setdefault((check.owner, check.run), ListedCheck(check.owner, check_command(script), check.budget))
     return list(listed.values())
 
 

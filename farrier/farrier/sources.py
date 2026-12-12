@@ -53,7 +53,7 @@ def public_name(prefix: str, source: Source) -> str:
     return compose_name(prefix, library_name(source))
 
 
-ASSET_DIRS = ("references", "scripts")
+ASSET_DIRS = ("references", "scripts", "rules")
 
 POLICY_ROOT = ".agents/policies"
 
@@ -84,7 +84,7 @@ def asset_owner(root: Path, path: Path) -> Path | None:
 
 
 def skill_assets(source: Source) -> list[Asset]:
-    """Every file bundled under *source*'s ``references/``/``scripts/``, sorted."""
+    """Every file bundled under *source*'s ``references/``, ``scripts/`` and ``rules/``, sorted."""
     if source.path.name not in OWNER_FILES:
         return []
     skill_dir = source.path.parent

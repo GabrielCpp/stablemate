@@ -9,6 +9,8 @@ from markdown_it import MarkdownIt
 from mdit_py_plugins.front_matter import front_matter_plugin
 
 from farrier.frontmatter import front_matter_end
+from farrier.lint_rules import KEY as LINT_KEY
+from farrier.lint_rules import findings as lint_findings
 from farrier.naming import kebab, strip_known_suffix
 from farrier.skill_hooks import findings as hook_findings
 from farrier.sources import asset_owner
@@ -219,6 +221,13 @@ def check_text(text: str, path: Path, *, require_tags: bool = True) -> list[Find
             "bundles no scripts, so there is nothing for farrier to install and run.")
     else:
         for level, code, message in hook_findings(data, path.parent):
+            add(level, code, message)
+
+    if data.get(LINT_KEY) is not None and path.name not in ("SKILL.md", "POLICY.md"):
+        add("error", "lint-not-a-skill",
+            f"only a SKILL.md or a POLICY.md may declare `{LINT_KEY}:`, because a prompt bundles no rule file.")
+    else:
+        for level, code, message in lint_findings(data, path.parent):
             add(level, code, message)
 
     if require_tags and path.name == "SKILL.md" and not data.get("tags"):

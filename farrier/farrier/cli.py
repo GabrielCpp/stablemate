@@ -79,6 +79,7 @@ from farrier.managed_scopes import USER_MANAGED, repo_managed_with_claude_pointe
 from farrier.outputs import (
     check_outputs,
     check_selection,
+    check_sources,
     commit_checks,
     install_outputs,
     normalize_agents,
@@ -90,6 +91,7 @@ from farrier.outputs import (
     write_text,
 )
 from farrier.renderer import LOCAL_TEXT_SOURCE, Renderer
+from farrier.commit_lint import add_lint_parser, lint_check, run_lint
 from farrier.repo_checks import print_repo_checks
 from farrier.scaffolds import (
     available_scaffold_ids,
@@ -101,7 +103,7 @@ from farrier.scaffolds import (
     substitute_scaffold_path,
 )
 from farrier.lookup_cli import LOOKUP_COMMANDS, add_lookup_parsers, run_lookup
-from farrier.sync import SYNC_BUDGET, in_work_tree, sync, sync_command
+from farrier.sync import SYNC_BUDGET, add_sync_parser, in_work_tree, sync, sync_command
 from farrier.sources import (
     collect_selection,
     library_source_path,
@@ -928,21 +930,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Repository root the commit lands in (default: cwd)",
     )
 
-    sync_p = sub.add_parser(
-        "sync",
-        help="Reinstall drifted generated files and stage them, as an agent commit check",
-    )
-    sync_p.add_argument(
-        "--repo",
-        type=Path,
-        default=Path.cwd(),
-        help="Repository root the commit lands in (default: cwd)",
-    )
-    sync_p.add_argument(
-        "paths",
-        nargs="*",
-        help="The paths the commit names; drift then fails instead of being staged",
-    )
+    add_sync_parser(sub)
+    add_lint_parser(sub)
 
     worktrees_p = sub.add_parser(
         "worktrees",
@@ -1025,7 +1014,8 @@ def _run_checks(args: argparse.Namespace) -> int:
         if not LAYERS:
             return 0
         prefix = repo_prefix(repo, config.repo)
-        checks = commit_checks(repo, config, load_home_config(), Path.home(), prefix)
+        sources = check_sources(repo, config, load_home_config(), Path.home(), prefix)
+        checks = [*commit_checks(sources), *filter(None, [lint_check(repo, sources)])]
     except SystemExit as exc:
         print(f"Listed no commit checks: {exc}", file=sys.stderr)
         return 0
@@ -1265,7 +1255,7 @@ def _main(argv: list[str] | None) -> int:
         "doctor",
         "hooks",
         "checks",
-        *("sync", "worktrees", *LOOKUP_COMMANDS),
+        *("sync", "lint", "worktrees", *LOOKUP_COMMANDS),
     }
     if not argv or argv[0] in ("-h", "--help"):
         parser.print_help()
@@ -1314,6 +1304,9 @@ def _main(argv: list[str] | None) -> int:
 
     if args.command == "sync":
         return _run_sync(args)
+
+    if args.command == "lint":
+        return run_lint(args)
 
     if args.command == "doctor":
         return doctor.report(args.repo)
