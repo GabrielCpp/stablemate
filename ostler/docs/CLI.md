@@ -350,6 +350,8 @@ run that was killed.
 ```bash
 ostler system-design contract <page> [--skills <dir>]...
 #   print what one system design page demands of its code, as JSON; exit 1 when a finding is left.
+ostler system-design check <system page> [--skills <dir>]...
+#   print each place where the system's code tree and its pages disagree, as JSON; exit 1 on any.
 ```
 
 The contract reads the `Shape` section of the page, of the system page above it and of each
@@ -369,6 +371,14 @@ Skills are read from `.claude/skills` and `.agents/skills` of the repository, th
 directory. `--skills` replaces them. `findings` names each skill that is not installed, each
 section no heading opens with, each role a linked page does not give, a page no skill places,
 and a system no folder maps to.
+
+The check reads every page of the system that holds a `Contract` section, and takes the paths
+its contract places. A page with no contract has no code. `modules` holds one row per placed
+module, with its page and whether a mapped folder holds it, as a file or as a package of that
+name. `findings` names each contract finding with its page, each placed module no mapped folder
+holds, each source file or package that sits beside the placed modules, and each import from
+outside a page's package that reaches a module inside it. Test files and folders with no source
+are not judged.
 
 ## Service books
 

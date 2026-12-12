@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from ostler.system_design import contract, skills
+from ostler.system_design import check, contract, skills
 
 
 def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -16,6 +16,12 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
         "contract", help="where a page's code goes and each skill section that binds it, as JSON")
     asked.add_argument("document", help="the design page, such as system-design/<system>/<feature>/<page>.md")
     asked.add_argument(
+        "--skills", action="append", metavar="DIR",
+        help="read skills from this folder in place of the repository's and the home's; repeat for more")
+    held = ops.add_parser(
+        "check", help="each place where a system's code tree and its pages disagree on what module holds what, as JSON")
+    held.add_argument("document", help="the system page, such as system-design/<system>.md")
+    held.add_argument(
         "--skills", action="append", metavar="DIR",
         help="read skills from this folder in place of the repository's and the home's; repeat for more")
 
@@ -31,6 +37,6 @@ def run(args: argparse.Namespace, cwd: Path) -> int:
         return 1
     repo = _repository(cwd.resolve())
     roots = [(cwd / given).resolve() for given in args.skills] if args.skills else skills.roots(repo, Path.home())
-    found = contract.build(document, roots, repo)
+    found = check.build(document, roots, repo) if args.design_op == "check" else contract.build(document, roots, repo)
     print(json.dumps(found, indent=2))
     return 1 if found["findings"] else 0
