@@ -45,6 +45,7 @@ class _Agent:
         self.calls: Counter[str] = Counter()
         self.notes: list[str] = []
         self.findings: list[str] = []
+        self.code_roots: list[str] = []
         self.notes_on_pass: dict[str, str] = {}
 
     def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
@@ -54,6 +55,7 @@ class _Agent:
             data = ctx.as_dict()
             self.notes.append(str(data.get("note", "")))
             self.findings.append(str(data.get("findings", "")))
+            self.code_roots.append(str(data.get("code_root", "")))
             if self.blocks:
                 self.blocks -= 1
                 return "scripted", {"status": "blocked", "notes": "which order?"}
@@ -135,6 +137,18 @@ def test_the_review_findings_reach_the_rework_turn(repo: Path, tmp_path: Path) -
 
     assert agent.findings[0] == ""
     assert "[order] the subject: sign-in must come first" in agent.findings[1]
+
+
+def test_the_split_turn_is_handed_the_code_repository_to_mint_from(repo: Path, tmp_path: Path) -> None:
+    _planning_input(repo)
+    agent = _Agent(repo, [{}])
+
+    drive(
+        EpicSplit(repo_dir=str(repo)),
+        replace(_env(tmp_path), agent_runner=StubRunner(agent)),
+    )
+
+    assert agent.code_roots == [str(repo.resolve())]
 
 
 def test_a_blocked_writer_is_answered_by_the_pm_and_retried(repo: Path, tmp_path: Path) -> None:

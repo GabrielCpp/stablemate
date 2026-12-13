@@ -20,7 +20,7 @@ is a part of an epic, never an epic by itself. A milestone that holds a few feat
 Cut a second epic only when the milestone is too large for one: every epic of a split holds at least
 two of the milestone's user journeys, and the check after this turn refuses a split that does not. The order of the work inside an epic belongs to the story split.
 
-Create missing epics with `ostler create epic` first, so Ostler allocates their ids. Leave every new epic as Ostler's bare
+Create missing epics with `ostler -C {{ code_root }} create epic` first, so Ostler allocates their ids from that repository's prefix. Leave every new epic as Ostler's bare
 skeleton: title plus empty `## Seeds` and `## Stories` sections. Do not author outcome, journey,
 acceptance, method, seed, or story prose. Do not edit existing epic documents, legacy
 todo indexes, branches, commits, or downstream artifacts. The deterministic gate compares existing

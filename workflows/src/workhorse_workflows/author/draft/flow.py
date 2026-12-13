@@ -60,6 +60,7 @@ class DraftLoop(Workflow):
     def _args(self, draft: Draft, **extra: str) -> dict[str, str]:
         return {
             **self.args,
+            "code_root": self.ctx.code_root,
             "findings": draft.findings,
             "note": "\n\n".join(part for part in (self.note, draft.note) if part),
             **extra,

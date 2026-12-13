@@ -84,7 +84,7 @@ stage does that next.
    story id, and scaffolds `{{ epic_dir }}/stories/<slug>/story.md` with the blockers written
    into its `## Dependencies` section:
    ```bash
-   ostler create story {{ epic }} <kebab-slug> \
+   ostler -C {{ code_root }} create story {{ epic }} <kebab-slug> \
      --title "<title>" \
      --covers <seed-id>,<seed-id> \
      --depends <sibling-slug>,<sibling-slug>

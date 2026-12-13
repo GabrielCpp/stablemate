@@ -11,7 +11,7 @@ from workhorse_workflows.author.shared import paths
 from workhorse_workflows.author.shared.paths import agents_repo_root
 from workhorse_workflows.author.shared.schemas.main import Config
 from workhorse_workflows.kit.manifest import read_manifest
-from workhorse_workflows.kit.paths import ostler_for
+from workhorse_workflows.kit.paths import find_repo_root, ostler_for
 
 GRILLS_DIR = "grills"
 PM_LEDGER_FILE = "pm.md"
@@ -72,6 +72,7 @@ def load_config(
     logger.info("loaded config for %s (%d layer(s))", root, len(layer_skills))
     return Config(
         repo_root=str(root),
+        code_root=str(find_repo_root(repo_dir)),
         milestone_path=milestone,
         milestone_mockups_dir=str(folder / MOCKUPS_DIR) if folder is not None else "",
         milestone_dir=str(folder) if folder is not None else "",
