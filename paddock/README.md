@@ -65,7 +65,7 @@ def plant_defect(run):
 @step()
 def run_qa(run):
     run.cli(
-        "uv", "run", "workhorse-coder", "run", "scenario_qa",
+        "uv", "run", "workhorse-coder", "run", "qa",
         "--config", str(run.config),
         "--work", '{"item": {"id": "PDSK-1", "kind": "story"}}',
         check=True,

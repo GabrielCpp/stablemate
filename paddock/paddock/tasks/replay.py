@@ -23,9 +23,9 @@ QA_OUTPUTS = (
     "qa-smoke-proof.txt",
 )
 
-KNOWN_FLOWS = ("spec", "scenario_qa", "book_qa", "dev", "story")
+KNOWN_FLOWS = ("spec", "qa", "dev", "story")
 
-QA_FLOWS = ("scenario_qa", "book_qa")
+QA_FLOWS = ("qa",)
 
 BUDGET_S = 2400.0
 
@@ -38,7 +38,7 @@ DEPS_SECTION = "## Dependencies\n\n(none)\n\n"
 class Pin:
     """One story and the commit each flow's replay is entered at.
 
-    A folder of repos names the commit per member: `{"scenario_qa": {"api-service": "c1"}}`.
+    A folder of repos names the commit per member: `{"qa": {"api-service": "c1"}}`.
     A member left out is replayed at its staged HEAD.
     """
 
