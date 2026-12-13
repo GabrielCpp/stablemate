@@ -70,7 +70,3 @@ def artifacts_root() -> Path:
     """The per-user artifacts folder, where milestones live."""
     return core_config.resolve_artifacts_dir()
 
-
-def milestone_key(path: str | Path) -> str:
-    """The milestone's path relative to the artifacts folder."""
-    return Path(path).resolve().relative_to(artifacts_root()).as_posix()

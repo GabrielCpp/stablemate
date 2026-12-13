@@ -7,22 +7,39 @@ digraph EpicSplit {
   edge [color=darkblue, fontsize=10];
 
   subgraph cluster_epic_split_f0__ {
-    label="epic-split";
+    label="epic_split";
     style=dashed; color=gray50; fontsize=11;
 
     f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
-    subgraph cluster_f0__start {
-      label="start"; fontsize=12;
+    subgraph cluster_f0__commit {
+      label="commit"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__start__0 [label="handoff → DraftLoop", shape=box, fillcolor=plum];
-      f0__start__1 [label="validate_epic_split\nValidate an ordered, non-empty epic\nlist without accepting prose, seeds,\nor stories.", shape=box, fillcolor=white];
-      f0__start__0 -> f0__start__1 [style=invis];
+      f0__commit__0 [label="name_epics\nName the epics on the approved\nmilestone in coding order and read\nthem back.", shape=box, fillcolor=white];
+      f0__commit__1 [label="commit_folders\nCommit the given folders and files\nof the artifacts folder.", shape=box, fillcolor=white];
+      f0__commit__2 [label="folder_of\nFind the epics folder of the\nmilestone, or the folder of one\nepic.", shape=box, fillcolor=white];
+      f0__commit__0 -> f0__commit__1 [style=invis];
+      f0__commit__1 -> f0__commit__2 [style=invis];
+    }
+    subgraph cluster_f0__write {
+      label="write"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__write__0 [label="folder_of\nFind the epics folder of the\nmilestone, or the folder of one\nepic.", shape=box, fillcolor=white];
+      f0__write__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
+      f0__write__2 [label="milestone_epics\nRead the epics the approved\nmilestone lists, in coding order.", shape=box, fillcolor=white];
+      f0__write__3 [label="rework-epics.md\nrepair the epics for the defects", shape=note, fillcolor=lightyellow];
+      f0__write__4 [label="write-epics.md\nwrite the epics of the milestone", shape=note, fillcolor=lightyellow];
+      f0__write__0 -> f0__write__1 [style=invis];
+      f0__write__1 -> f0__write__2 [style=invis];
+      f0__write__2 -> f0__write__3 [style=invis];
+      f0__write__3 -> f0__write__4 [style=invis];
     }
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
-    f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__start__1 -> f0____end [label="the PM passed the split / the split\nstayed blocked", color=darkgoldenrod, ltail=cluster_f0__start];
+    f0____start -> f0__write__0 [lhead=cluster_f0__write];
+    f0__commit__2 -> f0____end [label="epics committed", color=darkgoldenrod, ltail=cluster_f0__commit];
+    f0__write__4 -> f0__commit__0 [label="turn done: name the epics", tooltip="order", ltail=cluster_f0__write, lhead=cluster_f0__commit];
   }
 
   subgraph cluster_legend {

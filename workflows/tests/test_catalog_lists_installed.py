@@ -32,16 +32,14 @@ def test_coder_lists_typed_mode_enums_and_ints_and_no_engine_worktree():
     assert {"epic", "story"} <= set(by_name)
 
 
-def test_author_lists_typed_mode_and_operator_mode():
-    entry = _entry("workhorse_workflows.author.workflow")
+def test_author_lists_its_turn_minutes_and_no_mode():
+    entry = _entry("workhorse_workflows.author.start.command")
     assert entry.workflow == "author"
     by_name = {param.name: param for param in entry.params}
-    assert by_name["mode"].type == "select"
-    assert by_name["mode"].choices == ["epic", "story"]
-    assert by_name["operator_mode"].type == "select"
-    assert by_name["operator_mode"].choices == ["auto", "human", "operator"]
-    assert by_name["worktree"].type == "boolean"
-    assert by_name["worktree"].default is True
+    assert by_name["turn_minutes"].type == "integer"
+    assert by_name["turn_minutes"].default == 180
+    assert "mode" not in by_name
+    assert "operator_mode" not in by_name
 
 
 def test_okf_book_lists_services():

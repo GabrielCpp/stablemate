@@ -1,0 +1,65 @@
+digraph StorySplit {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_story_split_f0__ {
+    label="story_split";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__commit {
+      label="commit"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__commit__0 [label="read_stories\nRead the stories of an epic, those\nthe turn named first and in its\norder.", shape=box, fillcolor=white];
+      f0__commit__1 [label="commit_folders\nCommit the given folders and files\nof the artifacts folder.", shape=box, fillcolor=white];
+      f0__commit__0 -> f0__commit__1 [style=invis];
+    }
+    subgraph cluster_f0__write {
+      label="write"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__write__0 [label="folder_of\nFind the epics folder of the\nmilestone, or the folder of one\nepic.", shape=box, fillcolor=white];
+      f0__write__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
+      f0__write__2 [label="read_stories\nRead the stories of an epic, those\nthe turn named first and in its\norder.", shape=box, fillcolor=white];
+      f0__write__3 [label="design_pages\nList the system design pages the\napproved milestone links.", shape=box, fillcolor=white];
+      f0__write__4 [label="rework-stories.md\nrepair the stories for the defects", shape=note, fillcolor=lightyellow];
+      f0__write__5 [label="write-stories.md\nwrite every story of one epic", shape=note, fillcolor=lightyellow];
+      f0__write__0 -> f0__write__1 [style=invis];
+      f0__write__1 -> f0__write__2 [style=invis];
+      f0__write__2 -> f0__write__3 [style=invis];
+      f0__write__3 -> f0__write__4 [style=invis];
+      f0__write__4 -> f0__write__5 [style=invis];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__write__0 [lhead=cluster_f0__write];
+    f0__commit__1 -> f0____end [label="stories committed", color=darkgoldenrod, ltail=cluster_f0__commit];
+    f0__write__5 -> f0__commit__0 [label="turn done: read the stories", tooltip="order, folder", ltail=cluster_f0__write, lhead=cluster_f0__commit];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

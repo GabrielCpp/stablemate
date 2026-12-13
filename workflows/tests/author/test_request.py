@@ -1,0 +1,84 @@
+"""`read_request`: the request, the decisions that serve it and the tradeoffs a milestone accepts."""
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+import pytest
+from _milestones import write_milestone
+from workhorse._vendor.stablemate_core.config import ConfigError
+
+from workhorse_workflows.author.request.request import read_request, select_milestone
+
+
+def _folder(repo: Path) -> str:
+    return str(write_milestone(repo).parent)
+
+
+def test_the_request_holds_lines_decisions_and_tradeoffs(repo: Path, logger: logging.Logger) -> None:
+    request = read_request(logger, _folder(repo))
+    assert [(line.id, line.text) for line in request.lines] == [
+        ("R1", "Let an account holder sign in."),
+        ("R2", "Let an account holder recover access."),
+    ]
+    assert [(d.id, d.lines) for d in request.decisions] == [("D1", ["R1", "R2"])]
+    assert request.decisions[0].text == "Firebase owns authentication."
+    assert request.tradeoffs == ["Profile editing is excluded."]
+
+
+def _rewrite(milestone: Path, old: str, new: str) -> str:
+    text = milestone.read_text(encoding="utf-8")
+    assert old in text
+    milestone.write_text(text.replace(old, new), encoding="utf-8")
+    return str(milestone.parent)
+
+
+def test_an_outcome_without_numbered_lines_is_refused(repo: Path, logger: logging.Logger) -> None:
+    milestone = write_milestone(repo)
+    folder = _rewrite(milestone, "> R1. Let an account holder sign in.\n> R2. Let an account holder recover access.\n", "")
+    with pytest.raises(ConfigError, match="no numbered quoted line"):
+        read_request(logger, folder)
+
+
+@pytest.mark.parametrize(
+    ("decision", "message"),
+    [
+        ("- **D1.** Firebase owns authentication.", "decision D1 names no request line"),
+        ("- **D1 (R9).** Firebase owns authentication.", "decision D1 names R9"),
+        ("- **Firebase.** Firebase owns authentication.", "decision 'Firebase"),
+    ],
+)
+def test_a_decision_that_names_no_real_line_is_refused(
+    repo: Path, logger: logging.Logger, decision: str, message: str
+) -> None:
+    milestone = write_milestone(repo)
+    folder = _rewrite(milestone, "- **D1 (R1, R2).** Firebase owns authentication.", decision)
+    with pytest.raises(ConfigError, match=message):
+        read_request(logger, folder)
+
+
+def test_the_approved_milestone_is_found(repo: Path, logger: logging.Logger) -> None:
+    milestone = write_milestone(repo)
+    found = select_milestone(logger, str(repo))
+    assert found.name == "account-access"
+    assert found.folder == str(milestone.parent)
+
+
+def test_no_approved_milestone_is_refused(repo: Path, logger: logging.Logger) -> None:
+    write_milestone(repo, status="proposed")
+    with pytest.raises(ConfigError, match="exactly one approved milestone"):
+        select_milestone(logger, str(repo))
+
+
+def test_two_approved_milestones_are_refused(repo: Path, logger: logging.Logger) -> None:
+    write_milestone(repo)
+    write_milestone(repo, "second")
+    with pytest.raises(ConfigError, match="exactly one approved milestone"):
+        select_milestone(logger, str(repo))
+
+
+def test_an_ostler_error_on_the_milestone_is_refused(repo: Path, logger: logging.Logger) -> None:
+    milestone = write_milestone(repo)
+    _rewrite(milestone, "## Acceptance\n\nSign-in and recovery pass end to end.\n\n", "")
+    with pytest.raises(ConfigError, match="ostler reports errors"):
+        select_milestone(logger, str(repo))

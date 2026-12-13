@@ -253,10 +253,6 @@ class Ostler:
         """The names of the service books under ``services/`` (a story's ``services`` name these)."""
         return milestones_mod.service_books(self.graph, self._code())
 
-    def ui_services(self, names: Iterable[str]) -> builtins.set[str]:
-        """The books among *names* with screens (a story with one needs a mockup)."""
-        return milestones_mod.ui_services(self.graph, names, self._code())
-
     def search(self, q: str, *, etype: str | None = None) -> builtins.list[dict]:
         """Ranked full-text search over the current book (``ostler search``)."""
         return query_mod.search(self.graph, q, etype)
@@ -479,10 +475,6 @@ class Ostler:
         return self._apply(
             crud.sync_story_fixtures(self._fresh(), story, qa_fixtures.referenced(plan))
         )
-
-    def scaffold_missing_sections(self, story: str) -> Result:
-        """Add every required story section this story lacks, in contract order (idempotent)."""
-        return self._apply(crud.scaffold_missing_sections(self._fresh(), story))
 
     def delete_epic(self, name: str) -> Result:
         """Delete an epic and remove its milestone and legacy queue references."""

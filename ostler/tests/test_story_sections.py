@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from ostler import Ostler, crud, markdown, registry
+from ostler import crud, markdown, registry
 from ostler.model import load, section_order_problems
 
 from conftest import present
@@ -12,11 +12,7 @@ from conftest import present
 pytestmark = pytest.mark.usefixtures("minting_root")
 
 
-def _id(root: Path) -> str:
-    return present(load(root).story_by_slug("a"))[1].eid
-
-
-def _story(root: Path) -> Path:
+def _story(root: Path, notes: bool = False) -> Path:
     """A story whose prose is written but whose last prose section was never added."""
     crud.create_epic(load(root), "e", "E")
     crud.create_story(load(root), "e", "a", "A")
@@ -31,17 +27,10 @@ def _story(root: Path) -> Path:
         "## Implementation Status",
         "Existing prose immediately before status.\n\n## Implementation Status",
     )
+    if notes:
+        text = text.replace("## Implementation Status", "## Technical Notes\n\n## Implementation Status")
     story_md.write_text(text, encoding="utf-8")
     return story_md
-
-
-def _drop_section(text: str, heading: str) -> str:
-    """The document without ``heading`` and its body — how a rework empties a story out."""
-    doc = markdown.split(text)
-    section = present(doc.find_section(heading))
-    lines = doc.body.split("\n")
-    doc.replace_body(lines[: section.line_start] + lines[section.line_end :])
-    return doc.render()
 
 
 def _stamp(story_md: Path, line: str) -> None:
@@ -67,7 +56,6 @@ def test_a_stamped_story_and_an_unstamped_one_are_judged_identically(tmp_path: P
 def test_removing_a_stale_shape_line_changes_nothing(tmp_path: Path) -> None:
     story_md = _story(tmp_path)
     _stamp(story_md, "storyShape: 2")
-    Ostler(tmp_path).scaffold_missing_sections(_id(tmp_path))
     stamped = story_md.read_text(encoding="utf-8")
     _, before = present(load(tmp_path).story_by_slug("a"))
 
@@ -79,40 +67,10 @@ def test_removing_a_stale_shape_line_changes_nothing(tmp_path: Path) -> None:
     assert after.authored is before.authored
 
 
-def test_scaffold_converges_from_any_state_to_one_document(tmp_path: Path) -> None:
-    """Scaffold an old story, empty it out again, scaffold again — one result, not three."""
-    story_md = _story(tmp_path)
-    before = markdown.split(story_md.read_text(encoding="utf-8"))
-
-    result = Ostler(tmp_path).scaffold_missing_sections(_id(tmp_path))
-
-    assert result.ok
-    scaffolded = story_md.read_text(encoding="utf-8")
-    doc = markdown.split(scaffolded)
-    assert doc.frontmatter == before.frontmatter
-    assert "Existing context." in doc.body
-    assert "- Existing criterion." in doc.body
-    assert "Existing prose immediately before status." in doc.body
-    assert [s.title for s in doc.walk_sections() if s.level == 2] == [
-        spec.heading for spec in registry.STORY_SECTIONS
-    ]
-
-    assert Ostler(tmp_path).scaffold_missing_sections(_id(tmp_path)).ok
-    assert story_md.read_text(encoding="utf-8") == scaffolded
-
-    emptied = scaffolded
-    emptied = _drop_section(emptied, "Technical Notes")
-    story_md.write_text(emptied, encoding="utf-8")
-
-    assert Ostler(tmp_path).scaffold_missing_sections(_id(tmp_path)).ok
-    assert story_md.read_text(encoding="utf-8") == scaffolded
-
-
 def test_a_story_is_unauthored_until_every_required_section_carries_prose(
     tmp_path: Path,
 ) -> None:
-    story_md = _story(tmp_path)
-    Ostler(tmp_path).scaffold_missing_sections(_id(tmp_path))
+    story_md = _story(tmp_path, notes=True)
 
     _, story = present(load(tmp_path).story_by_slug("a"))
     assert story.unwritten_sections == ["Technical Notes"]
@@ -129,8 +87,7 @@ def test_a_story_is_unauthored_until_every_required_section_carries_prose(
 
 def test_section_order_is_part_of_the_contract(tmp_path: Path) -> None:
     """Presence alone would let a hand-written story and a scaffolded one read differently."""
-    story_md = _story(tmp_path)
-    Ostler(tmp_path).scaffold_missing_sections(_id(tmp_path))
+    story_md = _story(tmp_path, notes=True)
     doc = markdown.split(story_md.read_text(encoding="utf-8"))
     assert section_order_problems(doc, registry.STORY_SECTIONS) == []
 

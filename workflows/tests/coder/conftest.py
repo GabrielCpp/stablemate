@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import subprocess
 from collections.abc import Callable
 from dataclasses import replace
@@ -23,42 +22,6 @@ from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows import coder
 from workhorse_workflows.coder.run_branch import base_branch as stacking
-
-
-@pytest.fixture
-def logger() -> logging.Logger:
-    """The `logger` every node takes first."""
-    return logging.getLogger("test.coder")
-
-
-@pytest.fixture
-def git() -> Callable[..., subprocess.CompletedProcess]:
-    """`git` in a directory, checked."""
-
-    def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
-        )
-
-    return _git
-
-
-@pytest.fixture
-def repo(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    git: Callable[..., subprocess.CompletedProcess],
-) -> Path:
-    """A real git repo with one commit, pinned as the consuming repo for the test."""
-    root = tmp_path / "acme"
-    root.mkdir()
-    (root / "agents.yml").write_text("repo:\n  id_prefix: X\nbook:\n  home: repo\n", encoding="utf-8")
-    git(root, "init", "-q", "-b", "main")
-    (root / "README.md").write_text("# acme\n", encoding="utf-8")
-    git(root, "add", "-A")
-    git(root, "commit", "-qm", "Initial commit")
-    monkeypatch.chdir(root)
-    return root
 
 
 @pytest.fixture
@@ -242,18 +205,6 @@ def ran() -> Callable[[RunEnv, Any], bool]:
         return (run_env.writer.run_dir / name / "output.json").is_file()
 
     return _ran
-
-
-@pytest.fixture(autouse=True)
-def _git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An author for every commit, including the ones a node makes in a repo it created."""
-    for key, value in (
-        ("GIT_AUTHOR_NAME", "Test"),
-        ("GIT_AUTHOR_EMAIL", "test@example.com"),
-        ("GIT_COMMITTER_NAME", "Test"),
-        ("GIT_COMMITTER_EMAIL", "test@example.com"),
-    ):
-        monkeypatch.setenv(key, value)
 
 
 @pytest.fixture(autouse=True)

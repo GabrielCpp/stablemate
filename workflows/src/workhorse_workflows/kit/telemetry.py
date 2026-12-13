@@ -10,18 +10,6 @@ ProgressVerdict = Literal[
 ]
 
 
-def counter_labels(
-    source: Mapping[str, Any], prefix: str, names: Sequence[str]
-) -> dict[str, str]:
-    """Return named integer counters as ``{prefix}.{name}`` labels."""
-    labels = {}
-    for name in names:
-        value = source.get(name)
-        if isinstance(value, int) and not isinstance(value, bool):
-            labels[f"{prefix}.{name}"] = str(value)
-    return labels
-
-
 def verdict_labels(
     source: Mapping[str, Any], prefix: str, names: Sequence[str]
 ) -> dict[str, str]:

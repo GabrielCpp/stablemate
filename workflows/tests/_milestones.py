@@ -10,6 +10,9 @@ BODY = """# Account access
 
 ## Outcome
 
+> R1. Let an account holder sign in.
+> R2. Let an account holder recover access.
+
 Account holders can access and recover their account.
 
 ## Release Boundary
@@ -26,7 +29,7 @@ An account holder signs in, then recovers access.
 
 ## Architecture Decisions
 
-Firebase owns authentication.
+- **D1 (R1, R2).** Firebase owns authentication.
 
 ## Constraints
 
