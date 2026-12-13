@@ -6,7 +6,6 @@ import logging
 import shutil
 import subprocess
 import sys
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -16,7 +15,6 @@ from ostler.book.index import cache_path
 from ostler.book.index import parse as parse_index
 from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
-from workhorse.pyflow import cut_short
 from workhorse_workflows.coder.qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
 from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder.work_item import story_folder
@@ -70,7 +68,8 @@ CHANGE_SECTIONS = frozenset(
 BOOK_OUT = Path("qa") / "book"
 CELLS_OUT = "cells"
 PLAN_FILE = "qa-plan.md"
-TIMEOUT_EXIT = 3
+ENVIRONMENT_EXIT = 3
+TIMED_OUT = "TIMEOUT  "
 AFFECTED_USAGE_EXIT = 2
 WHOLE_PLAYS_NEVER_RUN = "whole plays are never run for a story; what the selection could not narrow is listed as owed"
 OWED_CAP = 10
@@ -90,10 +89,6 @@ def _package(repo_dir: str, workspace: str, service: str) -> str:
     return found.package if found is not None else find_book_package(repo_dir)
 
 
-def _now() -> float:
-    return time.monotonic()
-
-
 def _surface(module: str, base: str) -> str:
     return module.removeprefix(base + ".") if module.startswith(base + ".") else ""
 
@@ -106,12 +101,20 @@ def _printed(text: str | bytes | None) -> str:
     return text.decode("utf-8", "replace") if isinstance(text, bytes) else text or ""
 
 
+def _timeouts(printed: str) -> list[str]:
+    """The journeys the verdict block of a run names as having outlived their own limit."""
+    lines = printed.splitlines()
+    if "verdict" not in lines:
+        return []
+    block = lines[len(lines) - lines[::-1].index("verdict"):]
+    return [line.removeprefix(TIMED_OUT).strip() for line in block if line.startswith(TIMED_OUT)]
+
+
 def play_tool(
     argv: list[str],
     cwd: Path,
     timeout: float | None = None,
     held: dict[str, str] | None = None,
-    limit_text: str = "",
     whole: bool = False,
 ) -> BookPlay:
     try:
@@ -120,11 +123,14 @@ def play_tool(
         printed = _tail(_printed(expired.stdout) + _printed(expired.stderr))
         minutes = int((timeout or 0) // 60)
         return BookPlay(
-            exit_code=TIMEOUT_EXIT,
-            output=f"{limit_text or f'the play did not end within {minutes} minutes'}\n{printed}".strip(),
-            timed_out=True,
+            exit_code=ENVIRONMENT_EXIT,
+            output=f"the command did not end within {minutes} minutes\n{printed}".strip(),
         )
-    return BookPlay(exit_code=done.returncode, output=done.stdout + done.stderr if whole else _tail(done.stdout + done.stderr))
+    return BookPlay(
+        exit_code=done.returncode,
+        output=done.stdout + done.stderr if whole else _tail(done.stdout + done.stderr),
+        timeouts=_timeouts(done.stdout),
+    )
 
 
 def _check_argv(module: str, app: str) -> list[str]:
@@ -665,8 +671,6 @@ def write_qa_plan(
                 f"- cells no scene reaches: {'; '.join(held.unreached) or 'none'}",
             ]
         if plan.direct:
-            if plan.cut:
-                lines.append(f"- owed: {plan.cut}")
             if plan.reached_calls or plan.reached_journeys:
                 reached = f"- reached beyond the direct selection, owed to the scheduled whole play: {plan.reached_calls} calls, {plan.reached_journeys} journeys"
                 if plan.reached_causes:
@@ -689,7 +693,6 @@ def book_run(
     only: list[str],
     copy: str,
     out_dir: str,
-    limit_minutes: int,
     journeys: list[str] | None = None,
     fresh: bool = False,
     repo_dir: str = "",
@@ -698,7 +701,7 @@ def book_run(
     module: str = "",
     cells: dict[str, str] | None = None,
 ) -> BookPlay:
-    """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. One budget of `limit_minutes` minutes covers the plays of the service, and a direct calls play that follows green journeys gets the whole budget again and skips the journeys that passed, and a play still running when it is spent is killed and exits 3. The first play of the service reloads the data when `fresh`. A direct calls play cut at the limit after green journeys comes back green with the cut in `owed`."""
+    """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. A direct calls play that follows green journeys skips the journeys that passed. The first play of the service reloads the data when `fresh`. The play has no limit of its own: the book tool stops each journey at the journey's own limit, and `timeouts` names the ones it stopped."""
     root = find_book_root(repo_dir)
     sa = service_app(repo_dir, workspace, service)
     if sa is None:
@@ -711,19 +714,11 @@ def book_run(
         return BookPlay(exit_code=0, output="nothing selected to play")
     laps = [([], wanted), (only, [])] if direct else [(only, []), ([], wanted)]
     laps = [(calls, titles) for calls, titles in laps if calls or titles]
-    budget = limit_minutes * 60
-    spent = 0.0
     journeys_green = False
-    limit_text = (
-        f"the play of {service} did not end within {limit_minutes} minutes: "
-        f"the story's plays are limited to {limit_minutes} minutes (book_play_minutes)"
-    )
     reload = fresh
     outputs: list[str] = []
     for named_calls, titles in laps:
         skip = wanted if direct and named_calls and journeys_green else []
-        if skip:
-            spent = 0.0
         for module in modules:
             if len(modules) == 1:
                 named, target = named_calls, out_dir
@@ -737,25 +732,11 @@ def book_run(
                 target = str(Path(target) / "journeys")
             argv = _run_argv(module, named, copy, target, journeys=titles, fresh=reload, skip=skip)
             reload = False
-            left = budget - spent
-            if left <= 0:
-                play = BookPlay(exit_code=TIMEOUT_EXIT, output=limit_text, timed_out=True)
-            else:
-                began = _now()
-                play = play_tool(argv, where, left, stack_env(root, lease=copy, repo_dir=repo_dir), limit_text)
-                spent += _now() - began
+            play = play_tool(argv, where, held=stack_env(root, lease=copy, repo_dir=repo_dir))
             what = f"{len(named)} call(s)" if named else f"{len(titles)} journey(s)"
             logger.info("book run of %s over %s exited %d", module, what, play.exit_code)
             if play.exit_code != 0:
-                if direct and named_calls and journeys_green and play.timed_out:
-                    logger.warning("the direct calls of %s did not finish within %d minutes after green journeys", service, limit_minutes)
-                    cut_short(f"the direct calls of {service} did not finish within {limit_minutes} min")
-                    return BookPlay(
-                        exit_code=0,
-                        output=_tail("\n".join([*outputs, play.output])),
-                        owed=f"the direct calls did not finish within {limit_minutes} min",
-                    )
-                return play if len(modules) == 1 else BookPlay(exit_code=play.exit_code, output=f"{module}:\n{play.output}")
+                return play if len(modules) == 1 else BookPlay(exit_code=play.exit_code, output=f"{module}:\n{play.output}", timeouts=play.timeouts)
             outputs.append(play.output if len(modules) == 1 else f"{module}:\n{play.output}")
         if titles:
             journeys_green = True
@@ -764,16 +745,11 @@ def book_run(
             continue
         target = Path(out_dir) / CELLS_OUT / held
         shutil.rmtree(target, ignore_errors=True)
-        left = budget - spent
-        if left <= 0:
-            return BookPlay(exit_code=TIMEOUT_EXIT, output=limit_text, timed_out=True)
-        began = _now()
-        play = play_tool(cells_argv(held, listing, copy, str(target), reload), where, left, stack_env(root, lease=copy, repo_dir=repo_dir), limit_text)
-        spent += _now() - began
+        play = play_tool(cells_argv(held, listing, copy, str(target), reload), where, held=stack_env(root, lease=copy, repo_dir=repo_dir))
         reload = False
         logger.info("book run of %s over its cells exited %d", held, play.exit_code)
         if play.exit_code != 0:
-            return BookPlay(exit_code=play.exit_code, output=f"{held}:\n{play.output}", timed_out=play.timed_out)
+            return BookPlay(exit_code=play.exit_code, output=f"{held}:\n{play.output}", timeouts=play.timeouts)
         outputs.append(f"{held}:\n{play.output}")
     return BookPlay(exit_code=0, output=_tail("\n".join(outputs)))
 

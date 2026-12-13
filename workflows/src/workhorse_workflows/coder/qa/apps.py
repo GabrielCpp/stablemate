@@ -140,3 +140,13 @@ def booked_services(repo_dir: str, workspace: str) -> list[str]:
             if key not in found:
                 found.append(key)
     return found
+
+
+def service_apps(repo_dir: str, workspace: str, names: list[str], bases: dict[str, str]) -> list[dict[str, str]]:
+    """The module, code checkout and story base of each service in `names` that has a book."""
+    found: list[dict[str, str]] = []
+    for name in names:
+        sa = service_app(repo_dir, workspace, name)
+        if sa is not None:
+            found.append({"name": name, "module": module_name(sa.package, name), "app": str(sa.app), "base": bases.get(name, "")})
+    return found

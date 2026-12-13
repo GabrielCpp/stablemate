@@ -17,7 +17,6 @@ import _epics
 from _books import SHARED_FILES, TODO_BOOK, import_shared, write_todo_book
 from _workspace import Workspace, cut_run_worktrees
 from ostler.book.index import cache_path
-from workhorse import otel
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
 from workhorse.runner.failure import TurnDeadlineExceeded
@@ -129,16 +128,14 @@ class _Book:
         unverified: tuple[str, ...] = (),
         affected: tuple[int, ...] = (0,),
         plans: dict[str, dict[str, Any]] | None = None,
-        hang: bool = False,
-        hangs: tuple[int, ...] = (),
+        stops: dict[int, tuple[str, ...]] | None = None,
         on_run: Callable[[], None] | None = None,
         outside: tuple[str, ...] = (),
         reports: dict[int, str] | None = None,
     ) -> None:
         self.script = {"check": check, "run": run, "verified": verified, "affected": affected, "cells": (0,), "missing": (0,)}
         self.plans, self.reports = plans or {}, reports or {}
-        self.hang = hang
-        self.hangs = hangs
+        self.stops = stops or {}
         self.on_run = on_run
         self.outside = outside
         self.timeouts: list[float | None] = []
@@ -174,11 +171,12 @@ class _Book:
             self.timeouts.append(timeout)
             if self.on_run:
                 self.on_run()
-            if self.hang or len(self.argv["run"]) in self.hangs:
-                raise subprocess.TimeoutExpired(argv, timeout or 0, output="half a report\n", stderr="")
             if (text := self.reports.get(len(self.argv["run"]))) is not None:
                 (out := Path(argv[argv.index("--out") + 1])).mkdir(parents=True, exist_ok=True)
                 (out / "report.md").write_text(text, encoding="utf-8")
+            if titles := self.stops.get(len(self.argv["run"])):
+                named = "".join(f"TIMEOUT  {title}\n" for title in titles)
+                return subprocess.CompletedProcess(argv, 1, f"## TIMEOUT {titles[0]}\n\nverdict\n0 pass\nred: journeys\n{named}FAIL  Other\n", "")
         codes = self.script[verb]
         code = codes[min(len(self.argv[verb]), len(codes)) - 1]
         if verb == "affected" and argv[argv.index("affected") + 1] in self.outside:
@@ -1198,18 +1196,18 @@ def test_a_shared_edit_beside_a_new_journey_still_owes_the_shared_path(
     assert "- owed to the scheduled whole play: services/api/fixtures.py" in _plan_md()
 
 
-def test_the_limit_defaults_to_fifteen_minutes(
+def test_a_play_has_no_limit_of_its_own(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    scripted = book()
+    scripted = book(plans={"services.api": affected_report(only=["ListX"], direct_only=["ListX"], direct_journeys=["Share a list"])})
 
     drive_flow(_flow(), env(), _Agent(lane))
 
-    assert scripted.timeouts == [15 * 60]
+    assert scripted.timeouts == [None, None]
 
 
 def test_a_play_of_the_named_calls_registers_nothing(
@@ -1553,10 +1551,10 @@ def test_what_a_play_will_cover_is_logged_as_activity_before_the_play(
     )
 
     with caplog.at_level(logging.INFO):
-        drive_flow(_flow(play_minutes=9), env(), _Agent(lane))
+        drive_flow(_flow(), env(), _Agent(lane))
 
     assert scripted.argv["run"]
-    assert seen[0] == "playing 2 call(s) and 1 journey(s) of api, limit 9 min", seen
+    assert seen[0] == "playing 2 call(s) and 1 journey(s) of api", seen
 
 
 def test_a_changed_function_no_element_names_goes_back_to_the_seat_and_nothing_is_played(
@@ -1639,31 +1637,6 @@ def test_a_story_that_changed_nothing_passes_with_no_play(
     assert agent.counts() == {"qa-book": 1}, agent.counts()
     assert scripted.argv["run"] == []
     assert "- plan: none" in _plan_md() and "- play exit: not played" in _plan_md()
-
-
-def test_a_play_that_does_not_end_in_time_goes_to_the_operator_as_an_environment_exit(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    resolve: _Resolve,
-) -> None:
-    scripted = book(hang=True)
-    agent = _Agent(lane)
-
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(play_minutes=7), env(), agent)
-
-    assert scripted.timeouts == [7 * 60]
-    assert agent.counts() == {"qa-book": 1}, agent.counts()
-    (asked,) = resolve.asked
-    assert (
-        "the play of api did not end within 7 minutes: the story's plays are limited to 7 minutes (book_play_minutes)"
-        in asked.note
-    ), asked
-    assert "half a report" in asked.note, asked
 
 
 def test_the_plan_is_written_from_code_with_the_calls_and_the_exit_of_each_play(
@@ -1776,13 +1749,6 @@ def _direct(**fields: Any) -> dict[str, Any]:
     ) | fields
 
 
-@pytest.fixture
-def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    now = [0.0]
-    monkeypatch.setattr(book_nodes, "_now", lambda: now[0])
-    return now
-
-
 def test_a_direct_plan_plays_its_journeys_first_on_fresh_data_then_its_calls(
     lane: Path,
     book: Callable[..., _Book],
@@ -1800,86 +1766,6 @@ def test_a_direct_plan_plays_its_journeys_first_on_fresh_data_then_its_calls(
     assert "--fresh-data" in first and "--only" not in first, first
     assert second[second.index("--only") + 1] == "ListX" and "--fresh-data" not in second, second
     assert not any("BuildX" in arg or "Other" in arg for argv in scripted.argv["run"] for arg in argv)
-
-
-def test_each_direct_play_has_the_whole_limit(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    clock: list[float],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    scripted = book(plans={"services.api": _direct()}, on_run=lambda: clock.__setitem__(0, clock[0] + 300))
-
-    drive_flow(_flow(play_minutes=7), env(), _Agent(lane))
-
-    assert scripted.timeouts == [420, 420]
-
-
-class _Cuts(otel._NullTelemetry):
-    def __init__(self) -> None:
-        self.reasons: list[str] = []
-
-    def cut_short(self, reason: str) -> None:
-        self.reasons.append(reason)
-
-
-def test_a_direct_calls_play_cut_at_the_limit_after_green_journeys_is_owed_and_the_check_passes(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    book(plans={"services.api": _direct()}, hangs=(2,))
-    cuts = _Cuts()
-    previous = otel.install(otel.TelemetryHost(active=cuts))
-    try:
-        result = drive_flow(_flow(), env(), _Agent(lane))
-    finally:
-        otel.install(previous)
-
-    assert result.status == "passed", result
-    assert cuts.reasons == ["the direct calls of api did not finish within 15 min"]
-    assert "- owed: the direct calls did not finish within 15 min" in _plan_md()
-    assert "- play exit: 0" in _plan_md()
-
-
-def test_a_direct_journeys_play_cut_at_the_limit_goes_to_the_operator(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    resolve: _Resolve,
-) -> None:
-    book(plans={"services.api": _direct()}, hangs=(1,))
-
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), _Agent(lane))
-
-    (asked,) = resolve.asked
-    assert "ostler book run" in asked.note, asked
-
-
-def test_a_direct_calls_play_with_no_journeys_before_it_goes_to_the_operator_at_the_limit(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    resolve: _Resolve,
-) -> None:
-    book(plans={"services.api": _direct(direct_journeys=[])}, hang=True)
-
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), _Agent(lane))
-
-    (asked,) = resolve.asked
-    assert "ostler book run" in asked.note, asked
 
 
 def test_the_reached_selection_is_listed_as_owed_and_never_played(

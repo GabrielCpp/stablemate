@@ -45,7 +45,7 @@ def test_a_red_play_of_an_app_that_asks_the_changed_endpoint_goes_back_to_the_se
 def test_a_play_of_an_asking_app_the_copy_cannot_judge_is_owed_and_does_not_stop_the_story(
     lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
-    scripted = book(plans=PLANS, hangs=(2,))
+    scripted = book(plans=PLANS, run=(0, 3))
     agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)

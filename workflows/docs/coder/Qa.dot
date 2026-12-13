@@ -47,8 +47,8 @@ digraph Qa {
       f0__play__3 [label="book_decisions\nList the cells of the decisions the\nstory's change touched with `ostler\nbook cells`, keep each module's\nlisting in the spec dir for the\nplay, and name the inputs of the\ntouched screens that `ostler book\nmissing` says no condition reads. A\ncommand the tool cannot answer\nleaves that service with no cells\nand no gap.", shape=box, fillcolor=white];
       f0__play__4 [label="book_plan\nSelect what to play for one service\nfrom the story's diff of the code\nand of the book with `ostler book\naffected`, merged over the modules\nof the book. Nothing needs a running\napp.", shape=box, fillcolor=white];
       f0__play__5 [label="book_scope\nDecide whether the play of a\nservice's book is the whole book: it\nis when this pass changed a shared\npart of it.", shape=box, fillcolor=white];
-      f0__play__6 [label="book_run\nPlay the named calls of the\nservice's book against the run's\ncopy of the stack. Named journeys\nare a separate play, because\n`--only` and `--journey` combine as\nAND in one run: after the calls, or\nbefore them when `direct`. One\nbudget of `limit_minutes` minutes\ncovers the plays of the service, and\na direct calls play that follows\ngreen journeys gets the whole budget\nagain and skips the journeys that\npassed, and a play still running\nwhen it is spent is killed and exits\n3. The first play of the service\nreloads the data when `fresh`. A\ndirect calls play cut at the limit\nafter green journeys comes back\ngreen with the cut in `owed`.", shape=box, fillcolor=white];
-      f0__play__7 [label="play_dependents\nPlay each dependent book's\ninteractions and calls that reach a\nchanged call of `service`. A covered\nservice's book plays its own\nselection, so it is left out. A book\nno play reaches is owed, and so is a\nplay the copy could not judge within\nthe limit, because the copy may not\nserve that app. A book that was red\nin the story's base play stays red\nwithout stopping the story. With\n`stop`, the first other red ends the\nplays and comes back with its\noutput.", shape=box, fillcolor=white];
+      f0__play__6 [label="book_run\nPlay the named calls of the\nservice's book against the run's\ncopy of the stack. Named journeys\nare a separate play, because\n`--only` and `--journey` combine as\nAND in one run: after the calls, or\nbefore them when `direct`. A direct\ncalls play that follows green\njourneys skips the journeys that\npassed. The first play of the\nservice reloads the data when\n`fresh`. The play has no limit of\nits own: the book tool stops each\njourney at the journey's own limit,\nand `timeouts` names the ones it\nstopped.", shape=box, fillcolor=white];
+      f0__play__7 [label="play_dependents\nPlay each dependent book's\ninteractions and calls that reach a\nchanged call of `service`. A covered\nservice's book plays its own\nselection, so it is left out. A book\nno play reaches is owed, and so is a\nplay the copy could not judge,\nbecause the copy may not serve that\napp. A book that was red in the\nstory's base play stays red without\nstopping the story. With `stop`, the\nfirst other red ends the plays and\ncomes back with its output.", shape=box, fillcolor=white];
       f0__play__0 -> f0__play__1 [style=invis];
       f0__play__1 -> f0__play__2 [style=invis];
       f0__play__2 -> f0__play__3 [style=invis];
@@ -77,7 +77,7 @@ digraph Qa {
       f0__start__3 [label="story_base_of\nThe commit the story's own work\nstarted from in the code repository\nof the first covered service, or an\nempty base when none is found, with\nthe base of each service's\nrepository.", shape=box, fillcolor=white];
       f0__start__4 [label="stack_target\nThe book whose stack this story's QA\nruns against, and the copy *lease*\nnames there.", shape=box, fillcolor=white];
       f0__start__5 [label="ensure_stack\nBring the durable QA stack up (or\nadopt one already serving) before\nthe runner.", shape=box, fillcolor=white];
-      f0__start__6 [label="play_base\nPlay the story's selection on each\ncovered book as it stands before the\nseat edits it, against the story's\napp, and keep the red plays in `qa-\nbase.json`. Each red step is\nsomething a user could do before the\nstory. A story plays its base once:\na kept file is read back, never\nplayed again.", shape=box, fillcolor=white];
+      f0__start__6 [label="play_base\nPlay the story's selection on each\ncovered book as it stands before the\nseat edits it, against the story's\napp, and keep the red plays in `qa-\nbase.json`. Each red step is\nsomething a user could do before the\nstory. A journey that outlives its\nown limit is unjudged, never red. A\nstory plays its base once: a kept\nfile is read back, never played\nagain.", shape=box, fillcolor=white];
       f0__start__0 -> f0__start__1 [style=invis];
       f0__start__1 -> f0__start__2 [style=invis];
       f0__start__2 -> f0__start__3 [style=invis];
@@ -105,19 +105,19 @@ digraph Qa {
     f0__judge__7 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__judge, lhead=cluster_f0__operator];
     f0__operator__0 -> f0__judge__0 [ltail=cluster_f0__operator, lhead=cluster_f0__judge];
     f0__operator__0 -> f0__play__0 [ltail=cluster_f0__operator, lhead=cluster_f0__play];
-    f0__operator__0 -> f0__start__0 [ltail=cluster_f0__operator, lhead=cluster_f0__start];
     f0__operator__0 -> f0__write__0 [ltail=cluster_f0__operator, lhead=cluster_f0__write];
+    f0__operator__0 -> f0__start__0 [ltail=cluster_f0__operator, lhead=cluster_f0__start];
     f0__play__7 -> f0__judge__0 [tooltip="work, findings, unreached, change_read", ltail=cluster_f0__play, lhead=cluster_f0__judge];
-    f0__play__7 -> f0__write__0 [tooltip="work", ltail=cluster_f0__play, lhead=cluster_f0__write];
+    f0__play__7 -> f0__write__0 [tooltip="work, overran", ltail=cluster_f0__play, lhead=cluster_f0__write];
     f0__play__7 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__play, lhead=cluster_f0__operator];
     f0__stamp__2 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__stamp];
     f0__stamp__2 -> f0__write__0 [tooltip="work", ltail=cluster_f0__stamp, lhead=cluster_f0__write];
     f0__start__6 -> f0__write__0 [tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__write];
     f0__start__6 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__start];
     f0__start__6 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__start, lhead=cluster_f0__operator];
-    f0__write__2 -> f0__play__0 [tooltip="work, findings, unreached", ltail=cluster_f0__write, lhead=cluster_f0__play];
+    f0__write__2 -> f0__play__0 [tooltip="work, findings, unreached, overran", ltail=cluster_f0__write, lhead=cluster_f0__play];
     f0__write__2 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__write, lhead=cluster_f0__operator];
-    f0__write__2 -> f0__write__0 [tooltip="work"];
+    f0__write__2 -> f0__write__0 [tooltip="work, overran"];
   }
 
   subgraph cluster_legend {

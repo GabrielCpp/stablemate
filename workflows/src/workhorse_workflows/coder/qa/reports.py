@@ -9,6 +9,33 @@ def gate(name: str, notes: str) -> str:
     return f"Check: {name}\n\n{notes.strip() or 'the check reported no detail.'}"
 
 
+def overran_text(titles: list[str], output: str) -> str:
+    """The play's output, under the choices of the turn that reads it when journeys outlived their own limit."""
+    if not titles:
+        return output
+    listing = "\n".join(f"- `{title}`" for title in titles)
+    return (
+        f"These journeys did not end within their own limit, so the play stopped each one:\n\n{listing}\n\n"
+        "A journey that was stopped neither passed nor failed, and the story does not pass until it ends. Find why it "
+        "takes longer than planned, from the last step the output names. Then take one of these:\n\n"
+        "- The journey needs more time than its limit: play it alone with more, "
+        "`--journey <title> --partial --journey-minutes <n>`. A pass sets its next limit.\n"
+        "- The journey is wrong, or waits on something that never comes: repair it in the book.\n"
+        "- The app is slow or stuck: return a finding with the step and the time it took.\n"
+        "- The cause is out of your reach: report `blocked` with what you saw.\n\n"
+        "The same journey stopped again after this turn goes to the operator.\n\n" + output
+    )
+
+
+def overran_again_text(titles: list[str], output: str) -> str:
+    """The question to the operator about journeys that outlived their own limit again after a turn looked into them."""
+    listing = "\n".join(f"- `{title}`" for title in titles)
+    return (
+        f"These journeys outlived their own limit again, after a turn had looked into them:\n\n{listing}\n\n"
+        "Say what to do with them. Your answer goes to the book turn.\n\n" + output
+    )
+
+
 def uncovered_text(name: str, plan: BookPlan) -> str:
     """The changed files or functions of the story that no element of the book names."""
     listing = "\n".join(f"- `{entry}`" for entry in plan.uncovered)
@@ -45,4 +72,4 @@ def unselected_text(total: int, plans: list[BookPlan]) -> str:
     return text
 
 
-__all__ = ["gate", "uncovered_text", "unnarrowed_text", "unselected_text"]
+__all__ = ["gate", "overran_again_text", "overran_text", "uncovered_text", "unnarrowed_text", "unselected_text"]

@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 from workhorse_workflows.coder.qa.dependents import BASE_FILE, DEPENDENTS_OUT, play_dependents
-from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, TIMEOUT_EXIT, book_plan, book_run
+from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, ENVIRONMENT_EXIT, book_plan, book_run
 from workhorse_workflows.coder.qa.review import by_criterion, by_flag, by_red, red_label
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.value import (
@@ -35,13 +35,12 @@ def play_base(
     services: list[str],
     copy: str,
     spec_dir: str,
-    limit_minutes: int,
     story_slug: str = "",
     story_id: str = "",
     repo_dir: str = "",
     workspace: str = "",
 ) -> BasePlay:
-    """Play the story's selection on each covered book as it stands before the seat edits it, against the story's app, and keep the red plays in `qa-base.json`. Each red step is something a user could do before the story. A story plays its base once: a kept file is read back, never played again."""
+    """Play the story's selection on each covered book as it stands before the seat edits it, against the story's app, and keep the red plays in `qa-base.json`. Each red step is something a user could do before the story. A journey that outlives its own limit is unjudged, never red. A story plays its base once: a kept file is read back, never played again."""
     kept = Path(spec_dir) / BASE_FILE
     if kept.is_file():
         return BasePlay.model_validate_json(kept.read_text(encoding="utf-8"))
@@ -59,17 +58,19 @@ def play_base(
             continue
         folder = out / name
         play = book_run(
-            logger, name, calls, copy, str(folder), limit_minutes, titles, True,
+            logger, name, calls, copy, str(folder), titles, True,
             repo_dir=repo_dir, direct=plan.direct, workspace=workspace,
         )
-        if play.exit_code == TIMEOUT_EXIT:
+        unjudged += [f"{name}: {title} outlived its own limit" for title in play.timeouts]
+        if play.exit_code == ENVIRONMENT_EXIT:
             unjudged.append(f"{name}: {_first_line(play.output)}")
         elif play.exit_code:
-            reds.extend(_red_plays(name, folder) or [BaseRed(service=name, report=str(folder))])
-        calling = play_dependents(logger, name, plan.dependents, copy, str(folder), limit_minutes, services, stop=False, repo_dir=repo_dir, workspace=workspace)
-        unjudged += calling.owed
+            reds.extend(_red_plays(name, folder) or ([] if play.timeouts else [BaseRed(service=name, report=str(folder))]))
+        calling = play_dependents(logger, name, plan.dependents, copy, str(folder), services, stop=False, repo_dir=repo_dir, workspace=workspace)
+        unjudged += [*calling.owed, *(f"{title} outlived its own limit" for title in calling.timeouts)]
         for module in calling.red:
-            reds.extend(_red_plays(module, folder / DEPENDENTS_OUT / module) or [BaseRed(service=module, report=str(folder / DEPENDENTS_OUT / module))])
+            late = any(title.startswith(f"{module}: ") for title in calling.timeouts)
+            reds.extend(_red_plays(module, folder / DEPENDENTS_OUT / module) or ([] if late else [BaseRed(service=module, report=str(folder / DEPENDENTS_OUT / module))]))
     logger.info("the books as they stood at story start played %d red play(s)", len(reds))
     result = BasePlay(played=True, reds=reds, unjudged=unjudged)
     kept.parent.mkdir(parents=True, exist_ok=True)

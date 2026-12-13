@@ -77,8 +77,6 @@ class _StubFlow(Workflow):
     operator_mode: str = ""
     target_env: str = ""
     lease: str = ""
-    book_play_minutes: int = 15
-    play_minutes: int = 15
     turn_minutes: int = 180
     sandbox: bool = False
     repo: str = ""

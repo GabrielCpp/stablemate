@@ -53,7 +53,6 @@ class Coder(Workflow):
     operator_mode: Literal["auto", "human", "operator"] = "auto"
     target_env: Literal["local", "dev"] = "local"
     base_branch: str = ""
-    book_play_minutes: int = 15
     turn_minutes: PositiveInt = TURN_MINUTES
 
     injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
@@ -239,7 +238,7 @@ class Coder(Workflow):
 
     def qa(self, work: Work) -> Continue:
         """Prove the item: pass it to close, or send what the proof found back to the dev owner."""
-        outcome = self.handoff(Qa, work=work, play_minutes=self.book_play_minutes)
+        outcome = self.handoff(Qa, work=work)
         if outcome.status == "refix":
             self.logger.info("QA found product defects in %s — back to its dev owner", work.item.id)
             self._worklist.add(outcome.defects)

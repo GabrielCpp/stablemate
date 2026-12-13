@@ -78,7 +78,7 @@ def test_a_book_refix_reaches_the_dev_owner_and_the_books_judge_again(
     assert [d.payload["summary"] for d in filed] == ["acme/services/api: the claim fails"], filed
 
 
-def test_qa_is_handed_the_work_and_the_play_budget(
+def test_qa_is_handed_the_work(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -89,11 +89,10 @@ def test_qa_is_handed_the_work_and_the_play_budget(
     repo = _booked_epic(epic, write, git)
     sub = _Sub(repo).install(monkeypatch)
 
-    drive_flow(Coder(book_play_minutes=9), env(), _Agent())
+    drive_flow(Coder(), env(), _Agent())
 
     [handed] = sub.calls_to("Qa")
     assert handed.work.item.kind == "story", handed
-    assert handed.play_minutes == 9, handed
 
 
 def test_the_story_is_specified_before_dev_and_a_refix_does_not_specify_again(

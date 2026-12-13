@@ -100,12 +100,11 @@ class CoveredServices(CoderResult):
 
 
 class BookPlay(CoderResult):
-    """One run of the book tool: its exit code and the tail of its output."""
+    """One run of the book tool: its exit code, the tail of its output and the journeys that outlived their own limit."""
 
     exit_code: int = 0
     output: str = ""
-    timed_out: bool = False
-    owed: str = ""
+    timeouts: list[str] = []
 
 
 class BaseRed(Result):
@@ -257,12 +256,13 @@ class DependentBook(Result):
 
 
 class DependentPlays(CoderResult):
-    """`play_dependents`: the dependent books played, the red ones, and the plays owed because the copy could not judge them."""
+    """`play_dependents`: the dependent books played, the red ones, the journeys that outlived their own limit, and the plays owed because the copy could not judge them."""
 
     exit_code: int = 0
     output: str = ""
     red: list[str] = []
     owed: list[str] = []
+    timeouts: list[str] = []
 
 
 class BookPlan(CoderResult):
@@ -279,7 +279,6 @@ class BookPlan(CoderResult):
     reached_journeys: int = 0
     reached_causes: list[str] = []
     dependents: list[DependentBook] = []
-    cut: str = ""
     whole: bool = False
     reason: str = ""
     owed: str = ""

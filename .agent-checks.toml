@@ -207,13 +207,13 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "saddlebag/tests/test_daemon.py" = 431
 "scripts/tests/test_check_clones.py" = 777
 "scripts/tests/test_review_gate.py" = 418
-"workflows/src/workhorse_workflows/coder/qa/nodes.py" = 927
+"workflows/src/workhorse_workflows/coder/qa/nodes.py" = 890
 "workflows/src/workhorse_workflows/coder/dev/plan.py" = 443
 "workflows/src/workhorse_workflows/research/nodes/dossier.py" = 816
 "workflows/src/workhorse_workflows/research/nodes/measure.py" = 485
 "workflows/src/workhorse_workflows/research/schemas.py" = 581
 "workflows/src/workhorse_workflows/research/workflow.py" = 1405
-"workflows/tests/coder/qa/test_flow.py" = 2186
+"workflows/tests/coder/qa/test_flow.py" = 2072
 "workflows/tests/research/test_workflow.py" = 1628
 "workhorse/tests/test_agent_cap.py" = 699
 "workhorse/tests/test_agent_recovery.py" = 656

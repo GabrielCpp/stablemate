@@ -8,13 +8,14 @@ from typing import Any, ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFailed, dry_run
 
-from workhorse_workflows.coder.qa.apps import module_name, service_app
+from workhorse_workflows.coder.qa.apps import module_name, service_app, service_apps
 from workhorse_workflows.coder.qa.base import play_base, read_base_play, write_qa_review
 from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text, read_flag_differences
 from workhorse_workflows.coder.qa.dependents import play_dependents
 from workhorse_workflows.coder.qa.nodes import (
     AFFECTED_USAGE_EXIT,
     BOOK_OUT,
+    ENVIRONMENT_EXIT,
     OUTSIDE_SYSTEM,
     PLAN_FILE,
     book_check,
@@ -28,7 +29,7 @@ from workhorse_workflows.coder.qa.nodes import (
     story_base_of,
     write_qa_plan,
 )
-from workhorse_workflows.coder.qa.reports import gate, uncovered_text, unnarrowed_text, unselected_text
+from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overran_text, uncovered_text, unnarrowed_text, unselected_text
 from workhorse_workflows.coder.qa.review import (
     flag_findings,
     regression_findings,
@@ -49,7 +50,6 @@ from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.kit import book_args, find_book_package
 from workhorse_workflows.kit.leased_env import scoped_envs
 from workhorse_workflows.kit.qa.runner import copy_lease
-ENVIRONMENT_EXIT = 3
 COVERAGE_FILE = "qa-coverage.md"
 
 
@@ -61,7 +61,6 @@ class Qa(Workflow):
     target_env: Literal["local", "dev"] = "local"
     operator_mode: Literal["auto", "human", "operator"] = "auto"
     turn_minutes: PositiveInt = TURN_MINUTES
-    play_minutes: int = 15
 
     injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
     ENGINE_WORKTREE: ClassVar[bool] = False
@@ -152,7 +151,6 @@ class Qa(Workflow):
             list(covered.services),
             target.lease,
             self.ctx.spec_dir,
-            self.play_minutes,
             story_slug=self.ctx.story_slug,
             story_id=self.ctx.story_id,
         )
@@ -170,7 +168,7 @@ class Qa(Workflow):
             "target_env": self.target_env,
             "services": self.output(covered_services).services,
             "story_base": self.output(story_base_of).base,
-            "service_apps": self._service_apps(),
+            "service_apps": service_apps(self.repo_dir, self.workspace, self.output(covered_services).services, self.output(story_base_of).bases),
             "base_reds": [red.model_dump() for red in self._base_reds()],
             "criteria": self._criteria(),
         }
@@ -179,19 +177,9 @@ class Qa(Workflow):
         """The plays of the books as they stood at story start that the story's app failed."""
         return self.call(read_base_play, self.ctx.spec_dir).reds
 
-    def _service_apps(self) -> list[dict[str, str]]:
-        """The module, code checkout and story base of each covered service."""
-        bases = self.output(story_base_of).bases
-        found: list[dict[str, str]] = []
-        for name in self.output(covered_services).services:
-            sa = service_app(self.repo_dir, self.workspace, name)
-            if sa is not None:
-                found.append({"name": name, "module": module_name(sa.package, name), "app": str(sa.app), "base": bases.get(name, "")})
-        return found
-
     @churn_detector(max=3)
-    def write(self, work: Work) -> Continue:
-        """Run the seat turn: it brings the books up to the story."""
+    def write(self, work: Work, overran: list[str] | None = None) -> Continue:
+        """Run the seat turn: it brings the books up to the story. `overran` holds the journeys already sent back to it for outliving their own limit."""
         self.logger.info("bringing the book up to %s", self.ctx.story_slug, extra={"activity": True})
         turn = role.turn(self, "qa-book", returns=QaOwnerResult)
         try:
@@ -206,20 +194,23 @@ class Qa(Workflow):
             return Continue(result, self.operator, question=result.notes, state="write", value=work)
         if result.status == "findings" and not result.findings:
             text = gate("the seat's findings", "The turn reported `findings` and listed none. List each claim the app does not meet.")
-            return Continue(result, self.write, work=work.facing([text]))
+            return Continue(result, self.write, work=work.facing([text]), overran=overran)
         if not (Path(self.ctx.spec_dir) / COVERAGE_FILE).is_file():
             text = gate("the coverage plan", f"`{COVERAGE_FILE}` is missing from the spec dir. Walk the behaviour model and write it.")
-            return Continue(result, self.write, work=work.facing([text]))
+            return Continue(result, self.write, work=work.facing([text]), overran=overran)
         return Continue(
             result,
             self.play,
             work=work.facing([]),
             findings=[f.model_dump() for f in result.findings],
             unreached=list(result.unreached),
+            overran=overran or [],
         )
 
-    def play(self, work: Work, findings: list[dict[str, Any]], unreached: list[str]) -> Continue:
-        """Check each covered service's book, let `ostler book affected` select what to play from the story's diff, play it, and send what failed to the seat or the operator, then hand a green pass to the judge."""
+    def play(
+        self, work: Work, findings: list[dict[str, Any]], unreached: list[str], overran: list[str] | None = None
+    ) -> Continue:
+        """Check each covered service's book, let `ostler book affected` select what to play from the story's diff, play it, and send what failed to the seat or the operator, then hand a green pass to the judge. A journey that outlives its own limit goes to the seat the first time and to the operator the next, and an operator's answer starts that count again."""
         services = self.output(covered_services).services
         target = self.output(stack_target)
         self.call(hold_copy, lease=target.lease)
@@ -228,27 +219,28 @@ class Qa(Workflow):
         decided: list[BookDecisions] = []
         exits: dict[str, int] = {}
         played = False
+        late = overran or []
         carry = {"findings": findings, "unreached": unreached}
         for name in services:
             sa = service_app(self.repo_dir, self.workspace, name)
             label = module_name(sa.package if sa is not None else find_book_package(self.repo_dir), name)
             checked = self.call(book_check, name)
             if checked.exit_code:
-                return Continue(checked, self.write, work=work.facing([gate(f"ostler book check {label}", checked.output)]))
+                return Continue(checked, self.write, work=work.facing([gate(f"ostler book check {label}", checked.output)]), overran=late)
             held = self.call(book_decisions, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
             decided.append(held)
             if held.gaps:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
-                return Continue(held, self.write, work=work.facing([gate(f"ostler book missing {label}", gaps_text(held))]))
+                return Continue(held, self.write, work=work.facing([gate(f"ostler book missing {label}", gaps_text(held))]), overran=late)
             plan = self.call(book_plan, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
             plans.append(plan)
             if plan.exit_code == AFFECTED_USAGE_EXIT:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
-                return Continue(plan, self.write, work=work.facing([gate(f"ostler book affected {label}", plan.output)]))
+                return Continue(plan, self.write, work=work.facing([gate(f"ostler book affected {label}", plan.output)]), overran=late)
             if plan.uncovered:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
                 text = gate(f"ostler book affected {label}", uncovered_text(name, plan))
-                return Continue(plan, self.write, work=work.facing([text]))
+                return Continue(plan, self.write, work=work.facing([text]), overran=late)
             scope = self.call(book_scope, name, self._preexisting())
             owed = [*(plan.owed_reasons if plan.plan == "whole" else []), *([", ".join(scope.shared)] if scope.shared else [])]
             if plan.plan == "whole" and not owed:
@@ -261,39 +253,46 @@ class Qa(Workflow):
                 self.logger.info("no play for %s: %s", name, plan.reason or f"the plan is {plan.plan}")
                 continue
             self.logger.info(
-                "playing %d call(s) and %d journey(s) of %s, limit %d min",
+                "playing %d call(s) and %d journey(s) of %s",
                 len(direct_calls),
                 len(direct_titles),
                 name,
-                self.play_minutes,
                 extra={"activity": True},
             )
             play = self.call(
-                book_run, name, direct_calls, target.lease, out_dir, self.play_minutes, direct_titles, True, direct=plan.direct, cells=held.cells
+                book_run, name, direct_calls, target.lease, out_dir, direct_titles, True, direct=plan.direct, cells=held.cells
             )
             played = True
             exits[name] = play.exit_code
-            if play.owed:
-                plans[-1] = plan = plan.model_copy(update={"cut": play.owed})
-                self.logger.warning("the play of %s was cut: %s", name, play.owed)
             self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
             if play.exit_code == ENVIRONMENT_EXIT:
                 question = gate(f"ostler book run {label}", play.output)
                 return Continue(play, self.operator, question=question, state="play", value=work, carry=carry)
             if play.exit_code:
-                return Continue(play, self.write, work=work.facing([gate(f"ostler book run {label}", play.output)]))
-            calling = self.call(play_dependents, name, plan.dependents, target.lease, out_dir, self.play_minutes, list(services), self.ctx.spec_dir)
+                stopped = [f"{name}: {title}" for title in play.timeouts]
+                again = [title for title in stopped if title in late]
+                if again:
+                    question = gate(f"ostler book run {label}", overran_again_text(again, play.output))
+                    return Continue(play, self.operator, question=question, state="write", value=work)
+                text = gate(f"ostler book run {label}", overran_text(stopped, play.output))
+                return Continue(play, self.write, work=work.facing([text]), overran=[*late, *stopped])
+            calling = self.call(play_dependents, name, plan.dependents, target.lease, out_dir, list(services), self.ctx.spec_dir)
             if calling.owed:
                 plans[-1] = plan = plan.model_copy(update={"owed_reasons": [*plan.owed_reasons, *calling.owed], "owed": owed_summary([*plan.owed_reasons, *calling.owed])})
             if calling.exit_code:
-                return Continue(calling, self.write, work=work.facing([gate(f"the books that reach {label}", calling.output)]))
+                again = [title for title in calling.timeouts if title in late]
+                if again:
+                    question = gate(f"the books that reach {label}", overran_again_text(again, calling.output))
+                    return Continue(calling, self.operator, question=question, state="write", value=work)
+                text = gate(f"the books that reach {label}", overran_text(calling.timeouts, calling.output))
+                return Continue(calling, self.write, work=work.facing([text]), overran=[*late, *calling.timeouts])
         self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
         total = sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason)
         owed_reasons = [f"- `{plan.service}`: {plan.owed}" for plan in plans if plan.owed and OUTSIDE_SYSTEM not in plan.reason]
         if not played and owed_reasons:
-            return Continue(None, self.write, work=work.facing([gate("the story's plays", unnarrowed_text(owed_reasons))]))
+            return Continue(None, self.write, work=work.facing([gate("the story's plays", unnarrowed_text(owed_reasons))]), overran=late)
         if not played and total:
-            return Continue(None, self.write, work=work.facing([gate("the story's plays", unselected_text(total, plans))]))
+            return Continue(None, self.write, work=work.facing([gate("the story's plays", unselected_text(total, plans))]), overran=late)
         change_read = list(dict.fromkeys(plan.read for plan in plans if plan.read))
         return Continue(
             None, self.judge, work=work.facing([]), findings=findings, unreached=unreached, change_read=change_read

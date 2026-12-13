@@ -234,7 +234,6 @@ def test_modal_fits_laptop_viewport_uses_dark_inputs_and_blocks_background_hotke
         cat.param("operator_mode", "select", choices=["auto", "human", "operator"], default="auto"),
         cat.param("target_env", "select", choices=["local", "dev"], default="local"),
         cat.param("base_branch"),
-        cat.param("book_play_minutes", "integer", default=15),
         cat.param("turn_minutes", "integer", default=180),
         cat.param("worktree", "boolean", default=True),
         cat.param("workspace"),
