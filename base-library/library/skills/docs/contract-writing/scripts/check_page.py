@@ -17,6 +17,7 @@ from page_rules import (
     DEAD_HEADING,
     FENCE,
     FENCED,
+    FORMAT_TITLES,
     HEADING,
     ITEM,
     LINK,
@@ -256,7 +257,8 @@ def _check_story(top: Section, page: Path) -> list[Finding]:
 
 def _check_part(section: Section, *, closing: bool, page: Path) -> list[Finding]:
     found: list[Finding] = []
-    if _words(section.title) < MIN_TITLE_WORDS:
+    fixed = section.title.strip().lower() in FORMAT_TITLES
+    if _words(section.title) < MIN_TITLE_WORDS and not fixed:
         found.append(
             Finding(
                 section.line,
@@ -349,9 +351,10 @@ def check(page: Path) -> list[Finding]:
                 "what they get, and the parts in order.",
             )
         )
-    parts = [section for section in sections if section is not top]
+    machine = [section for section in sections if section.title.strip().lower() in MACHINE]
+    parts = [section for section in sections if section is not top and section not in machine]
     contract = [section for section in parts if not section.is_pointers]
-    own = [section for section in top.children if not section.is_pointers]
+    own = [section for section in contract if section in top.children]
     if len(own) > MAX_PARTS:
         found.append(
             Finding(

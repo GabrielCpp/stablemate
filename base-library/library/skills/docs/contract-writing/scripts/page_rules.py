@@ -16,7 +16,8 @@ MISPLACED = "Pointers is the last section of the page and holds no section of it
 ONE_TITLE = "the page starts with one title line, a single top heading."
 MAX_STORY_WORDS = 350
 STORY = ("context", "acceptance criteria", "technical notes")
-MACHINE = frozenset({"dependencies", "fixtures", "implementation status"})
+MACHINE = frozenset({"dependencies", "fixtures", "implementation status", "epics"})
+FORMAT_TITLES = frozenset({"outcome", "areas", "constraints", "acceptance"})
 STORY_PARTS = (
     "a story holds exactly three parts, in order and with no part inside them: Context, Acceptance "
     "criteria, Technical notes. How the product behaves goes to its design page or its book."

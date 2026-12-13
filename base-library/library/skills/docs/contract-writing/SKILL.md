@@ -96,6 +96,12 @@ discloses in layers.
 A story holds exactly three parts: Context, Acceptance criteria and Technical notes.
 [[story-writing]] holds what each part may say. Its title follows the rule below.
 
+### A milestone
+
+A milestone is a tree of pages: the milestone, one page per product area, one page per
+journey. [[milestone-writing]] fixes their headings, and the check accepts those headings
+as they are. Each page obeys every other rule below.
+
 ### Every other page
 
 Each layer lets the reader stop and still hold a true, smaller account.

@@ -44,7 +44,7 @@ Everything else an agent writes outside the code also goes to the artifacts fold
 
 | Document | Lives under the artifacts folder at | Command |
 |---|---|---|
-| milestone | `products/<product>/milestones/NNNN-<slug>/milestone.md` | `ostler path milestone <slug>` |
+| milestone, with one folder per product area | `products/<product>/milestones/NNNN-<slug>/milestone.md` and `areas/<area>/` beside it | `ostler path milestone <slug>` |
 | manual | `products/<product>/manuals/<slug>.md` | `ostler path manual <slug>` |
 | system design page | `services/<repo>/systems/<system>.md` and the folder `<system>/` | `ostler path systems` |
 | working notes, untracked | `notes/<repo>/<slug>/` | `ostler path notes <slug>` |
