@@ -1,4 +1,4 @@
-"""Id allocation — a mint takes its prefix from ``repo.id_prefix`` in the ``agents.yml`` at the graph root."""
+"""Id allocation — a mint takes its prefix from ``repo.id_prefix`` in the ``agents.yml`` of the repository the command started from."""
 
 from __future__ import annotations
 
@@ -8,11 +8,12 @@ import re
 import threading
 import time
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from ostler import path as path_mod
 from ostler._vendor.stablemate_core.config import ConfigError
-from ostler._vendor.stablemate_core.manifest import MANIFEST_NAME
+from ostler._vendor.stablemate_core.manifest import MANIFEST_NAME, locate_manifest
 from ostler.manifest import read_manifest
 from ostler.model import Graph
 
@@ -56,10 +57,21 @@ def new_ulid() -> str:
 _PREFIX = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,15}")
 
 
+def _manifest_home(graph: Graph) -> Path:
+    if graph.code is None or locate_manifest(graph.root) is not None:
+        return graph.root
+    start = graph.code.resolve()
+    for folder in (start, *start.parents):
+        if locate_manifest(folder) is not None:
+            return folder
+    return graph.root
+
+
 def repo_prefix(graph: Graph) -> str:
-    """The id prefix the manifest at the graph root sets, or a :class:`ConfigError` naming where to set it."""
-    manifest_path = graph.root / MANIFEST_NAME
-    manifest = read_manifest(graph.root)
+    """The id prefix the manifest of the repository the command started from sets, or a :class:`ConfigError` naming where to set it."""
+    home = _manifest_home(graph)
+    manifest_path = home / MANIFEST_NAME
+    manifest = read_manifest(home)
     prefix = manifest.repo.id_prefix if manifest is not None else None
     if not prefix:
         raise ConfigError(f"no id prefix: set `repo.id_prefix` in {manifest_path}")
@@ -72,8 +84,8 @@ def repo_prefix(graph: Graph) -> str:
 
 
 def own_prefix(graph: Graph) -> str:
-    """The id prefix the manifest at the graph root sets, or "" when it sets none."""
-    manifest = read_manifest(graph.root)
+    """The id prefix the manifest of the repository the command started from sets, or "" when it sets none."""
+    manifest = read_manifest(_manifest_home(graph))
     return (manifest.repo.id_prefix if manifest is not None else None) or ""
 
 
@@ -84,7 +96,7 @@ def minted_prefix(identifier: str) -> str:
 
 def prefix_for_repo(graph: Graph, repo: str) -> str:
     """The id prefix *repo* names: this repo's own prefix when *repo* is its name, else *repo* read as a prefix an epic was minted under."""
-    manifest = read_manifest(graph.root)
+    manifest = read_manifest(_manifest_home(graph))
     table = manifest.repo if manifest is not None else None
     own = (table.id_prefix if table is not None else None) or ""
     name = (table.name if table is not None else None) or graph.root.name

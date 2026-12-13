@@ -109,6 +109,7 @@ class Graph:
     epics: list[Epic] = field(default_factory=list)
     milestones: list[Milestone] = field(default_factory=list)
     template_kinds: tuple = ()
+    code: Path | None = None
 
     def epic_of_seed(self, seed_id: str) -> Epic | None:
         for e in self.epics:
@@ -486,7 +487,7 @@ def load(
         )
 
     graph = Graph(root=root, org_name=org_name, profile=profile, doc_roots=roots,
-                  template_kinds=template_kinds)
+                  template_kinds=template_kinds, code=code)
 
     _load_milestones(graph)
     if profile == "full":

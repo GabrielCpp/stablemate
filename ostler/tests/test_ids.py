@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import write, write_prefix
+from conftest import repository, write, write_prefix
 from ostler import ids
+from ostler._vendor.stablemate_core import config as core_config
 from ostler._vendor.stablemate_core.config import ConfigError
 from ostler.cli import main
 from ostler.model import load
@@ -136,3 +137,31 @@ def test_legacy_counter_ids_still_work_as_opaque_strings():
     legacy = ["ACME-42", "ACME-7"]
     assert ids.abbreviate("ACME-42", legacy) == "ACME-42"
     assert ids.expand("ACME-42", legacy) == "ACME-42"
+
+
+def _workspace_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefix: str | None) -> Path:
+    member = repository(tmp_path / "code" / "api-service")
+    if prefix is not None:
+        write_prefix(member, prefix)
+    config = tmp_path / "home.toml"
+    config.write_text(f'[workspaces]\nacme = ["{member}"]\n')
+    monkeypatch.setenv(core_config.CONFIG_PATH_ENV, str(config))
+    return member
+
+
+def test_a_workspace_member_mints_from_its_own_prefix(tmp_path, monkeypatch, capsys):
+    member = _workspace_member(tmp_path, monkeypatch, "X")
+    graph = load(member)
+
+    assert graph.root != member
+    assert ids.allocate(graph).startswith("X-")
+    assert main(["-C", str(member), "create", "epic", "sign-in", "--title", "Sign in"]) == 0
+
+
+def test_a_workspace_member_without_a_manifest_names_the_graph_root_manifest(tmp_path, monkeypatch):
+    member = _workspace_member(tmp_path, monkeypatch, None)
+    graph = load(member)
+
+    with pytest.raises(ConfigError, match="no id prefix") as raised:
+        ids.allocate(graph)
+    assert str(graph.root / "agents.yml") in str(raised.value)
