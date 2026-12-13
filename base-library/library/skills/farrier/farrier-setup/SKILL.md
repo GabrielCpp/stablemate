@@ -189,7 +189,7 @@ localInstructions:
   - skill: <installed-skill-name>
     paths:
       - "."
-    includeReadme: false     # true (default) | false
+    includeReadme: true      # false (default) | true
 ```
 
 The `skill` value must be the **installed** name (with prefix), not the

@@ -138,7 +138,7 @@ exclude:
 #           policy, skill or prompt; it may carry any mix.
 # - paths:  list of repo-relative directories to write the local instruction into
 #           ("." is the repo root → an always-loaded root AGENTS.md)
-# - includeReadme: fold in the sibling README.md (default: true). *How* is not
+# - includeReadme: fold in the sibling README.md (default: false). *How* is not
 #           yours to pick: with Claude as the only adapter the CLAUDE.md pointer
 #           references it (`@README.md`, no duplicated content), and as soon as a
 #           harness without an import directive is enabled the body is copied
@@ -166,7 +166,6 @@ localInstructions:
       - commit-and-push
     paths:
       - "."
-    includeReadme: false
 
   # Always-loaded repo-root AGENTS.md generated from the root skill (plus the
   # CLAUDE.md pointer, when the claude adapter is on). The root skill should
