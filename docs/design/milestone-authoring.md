@@ -10,6 +10,8 @@ The settled questions behind this note are in
 placeholders: `acme` is the web client with today's only milestone, `globex` is the mobile
 client.
 
+**Status.** The author workflow was rebuilt after this note to the pages of the author system: two splits, each judged by one reader before the next starts. The draft loop, the PM review, the finalize step and the edit flows that sections 2 and 5 name no longer exist. Read the system pages for what author does today, and this note for why the milestone looks as it does.
+
 ## 1. Problem
 
 **Who feels this.** Two people. The release planner writes what a release must make true,
