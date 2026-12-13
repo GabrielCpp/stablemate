@@ -17,7 +17,8 @@ hand.
   teams/<team>/<slug>.md                          team book, written by people
   products/<product>/
     <slug>.md                                     product book, one page per rule
-    milestones/NNNN-<slug>/milestone.md           a release contract, with its mockups beside it
+    milestones/NNNN-<slug>/milestone.md           a release contract
+    milestones/NNNN-<slug>/areas/<area>/          one product area: area.md, then one file per journey, mockup, grill and artifact
     manuals/<slug>.md                             a manual: the rules a person meets and the routes through them
   services/<repo>/<name>/                         service book of one service of one repository
     decisions/<slug>.md                           why, tied to an element of that service
