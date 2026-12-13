@@ -12,7 +12,7 @@ from okf_book.catch_up.test_catch_up_format import PARTIAL, behind_book
 from okf_book.catch_up.test_catch_up_notes import green, leading, listing, red
 from okf_book.support import ScriptedRunner, git, install_book_skill, run_env
 from workhorse import templates
-from workhorse.pyflow import Await
+from workhorse.pyflow import Continue
 from workhorse.pyflow.engine import Engine
 
 from workhorse_workflows import okf_book
@@ -20,7 +20,6 @@ from workhorse_workflows.okf_book.catch_up.flow import CatchUpBooks
 from workhorse_workflows.okf_book.catch_up.models import BookOutcome
 from workhorse_workflows.okf_book.shared import book_gates
 from workhorse_workflows.okf_book.shared.book_commits import caught_up_book_commit_subject, format_book_commit_subject
-from workhorse_workflows.okf_book.shared.book_flow import ENVIRONMENT_GATE
 from workhorse_workflows.okf_book.shared.blockers import Phase
 from workhorse_workflows.okf_book.shared.metrics import record_turn, turn_metric
 from workhorse.runner.usage import TurnUsage
@@ -54,10 +53,10 @@ def listed(args: dict[str, object]) -> list[str]:
     return [element for group in groups for element in group["elements"]]
 
 
-def test_the_defaults_are_fifteen_notes_a_batch_one_batch_a_run_and_fifteen_minutes_a_play() -> None:
+def test_the_defaults_are_fifteen_notes_a_batch_and_one_batch_a_run() -> None:
     flow = CatchUpBooks(repo_dir=".")
 
-    assert (flow.batch_notes, flow.batches, flow.play_minutes) == (15, 1, 15)
+    assert (flow.batch_notes, flow.batches) == (15, 1)
 
 
 def test_forty_notes_in_batches_of_fifteen_two_batches_a_run_commit_twice_and_leave_ten(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -180,28 +179,25 @@ def test_a_green_book_whose_notes_all_sit_in_the_register_is_current(tmp_path: P
     assert summarized(flow).books == [BookOutcome(service="ledger", verdict="current")]
 
 
-def test_a_play_past_the_limit_goes_to_the_environment_gate_with_the_limit_in_its_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    flow, _runner, _seen = batched(tmp_path, monkeypatch, [(1, red(*FORTY[:3])), (0, green())], play_minutes=7)
+def test_a_journey_stopped_at_its_own_limit_sends_the_owner_back_and_the_play_has_no_limit_of_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    flow, _runner, _seen = batched(tmp_path, monkeypatch, [(1, red(*FORTY[:3])), (0, green())])
     inner = cast("Callable[..., subprocess.CompletedProcess[str]]", book_gates.run_tool)
     limits: list[object] = []
 
     def limited(argv: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
         if argv[1] != "-c" and argv[3] == "run":
             limits.append(kw.get("timeout"))
-            raise subprocess.TimeoutExpired(argv, 420.0, output="cell 3 begun\n")
+            return subprocess.CompletedProcess(argv, 1, "verdict\n0 pass\nred: journeys\nTIMEOUT  Close the month\n", "")
         return inner(argv, **kw)
 
     monkeypatch.setattr(book_gates, "run_tool", limited)
 
     step = walk(flow, flow.fill(), "write")
-    waiting = walk(flow, step, "play")
-    waiting = advance(flow, waiting)
+    again = advance(flow, walk(flow, step, "play"))
 
-    assert isinstance(waiting, Await) and waiting.state == "play"
-    assert waiting.path.name == ENVIRONMENT_GATE
-    assert "the play did not end within 7 minutes (play_minutes)" in waiting.questions
-    assert "exited 3" in waiting.questions
-    assert limits == [420.0]
+    assert isinstance(again, Continue) and again.state == "write", again
+    assert "TIMEOUT  Close the month" in str(again.params), again
+    assert limits == [None]
 
 
 def test_the_minutes_of_a_batch_are_the_wall_clock_of_the_owner_turns_the_run_recorded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

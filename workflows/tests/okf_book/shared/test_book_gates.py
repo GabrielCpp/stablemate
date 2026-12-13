@@ -94,9 +94,8 @@ def test_the_run_play_starts_in_the_folder_it_is_given(monkeypatch: pytest.Monke
     monkeypatch.setattr(book_gates, "run_tool", _run)
     logger = logging.getLogger("t")
     _ = book_gates.python_book_run(logger, code, "services.api", tmp_path)
-    _ = book_gates.python_book_play(logger, code, "services.api", tmp_path, book_gates.PlayLimit(minutes=0))
 
-    assert seen == [code, code]
+    assert seen == [code]
 
 
 def test_the_calls_of_a_book_name_its_router_beside_its_endpoints() -> None:

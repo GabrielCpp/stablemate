@@ -21,7 +21,7 @@ from workhorse_workflows.okf_book.shared.book_commits import caught_up_book_comm
 from workhorse_workflows.okf_book.shared.book_flow import BLOCKED_GATE, COULD_NOT_JUDGE, ENVIRONMENT_GATE, MAX_LAPS, RED_GATE, BookFlow, blocked_question, environment_question, owed_question, red_question
 from workhorse_workflows.okf_book.shared.book_format import mark_book_format
 from workhorse_workflows.okf_book.shared.metrics import read_metrics
-from workhorse_workflows.okf_book.shared.book_gates import AFFECTED_PLANNED, BookGate, CheckSaid, PlayLimit, python_book_affected, python_book_calls, python_book_check, python_book_play, python_book_verified, run_flags
+from workhorse_workflows.okf_book.shared.book_gates import AFFECTED_PLANNED, BookGate, CheckSaid, python_book_affected, python_book_calls, python_book_check, python_book_run, python_book_verified, run_flags
 
 UPDATE_PROMPT = "catch_up/prompts/update-book.md"
 STALE_GATE = "catch-up-stale.md"
@@ -48,7 +48,6 @@ class CatchUpBooks(BookFlow):
     format_history: str = ""
     batch_notes: int = 15
     batches: int = 1
-    play_minutes: int = 15
 
     def _stack_services(self) -> tuple[str, ...]:
         return tuple(self.services) or tuple(sorted(book_modules(self.root, find_book_package(self.repo_dir))))
@@ -223,7 +222,7 @@ class CatchUpBooks(BookFlow):
             names = tuple(sorted(set(known) & {*module.elements, *added}))
             if not names:
                 continue
-            gate = self.call(python_book_play, self.code_root, module.module, self.run_dir / "book-run" / module.module, PlayLimit(flags=run_flags(self.stack_copy, names), minutes=self.play_minutes))
+            gate = self.call(python_book_run, self.code_root, module.module, self.run_dir / "book-run" / module.module, run_flags(self.stack_copy, names))
             if gate.exit_code != 0:
                 return gate, self._judged("run", module.module, gate, Lap(service, lap, added, ignored), self.play)
             played += len(names)
@@ -247,7 +246,7 @@ class CatchUpBooks(BookFlow):
             plays = ([run_flags(self.stack_copy, selected.only, fresh=True)] if selected.only else []) + ([run_flags(self.stack_copy, journeys=selected.journeys, fresh=not selected.only)] if selected.journeys else [])
             for number, flags in enumerate(plays):
                 folder = module if number == 0 else f"{module}.journeys"
-                gate = self.call(python_book_play, self.code_root, module, self.run_dir / "book-run" / folder, PlayLimit(flags=flags, minutes=self.play_minutes))
+                gate = self.call(python_book_run, self.code_root, module, self.run_dir / "book-run" / folder, flags)
                 if gate.exit_code != 0:
                     return gate, self._judged("run", module, gate, Lap(service, lap, added, ignored), self.play)
             calls += len(selected.only)
