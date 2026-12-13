@@ -5,7 +5,8 @@ import hashlib
 import logging
 from pathlib import Path
 
-from ostler import Ostler, markdown
+from ostler import Ostler, markdown, registry
+from ostler.model import read_doc
 from workhorse_workflows.author.epic_split.nodes._blueprint import blueprint
 from workhorse_workflows.author.epic_split.schemas import EpicSplitContext, EpicSplitValidation
 from workhorse_workflows.author.shared import paths
@@ -50,6 +51,21 @@ def _skeleton_error(path: Path) -> str:
     if remainder != ["## Seeds", "## Stories"]:
         return f"new epic '{path.parent.name}' contains authored prose or non-skeleton sections"
     return ""
+
+
+def _journey_count(milestone_md: Path) -> int:
+    journeys = read_doc(milestone_md).find_section(registry.MILESTONE_JOURNEYS_HEADING)
+    return 0 if journeys is None else len(journeys.children)
+
+
+def _thin_split_error(epics: int, journeys: int) -> str:
+    if epics < 2 or journeys >= 2 * epics:
+        return ""
+    return (
+        f"the split cuts {epics} epics from {journeys} user journey(s): a journey is a part of an epic, "
+        "never an epic, so each epic of a split holds at least two; merge the epics into "
+        f"{max(1, journeys // 2)} and list the result with `ostler milestone epics`"
+    )
 
 
 @blueprint.node
@@ -99,6 +115,9 @@ def validate_epic_split(
             errors.append("the milestone must contain a non-empty ordered epic list")
         if len(set(ordered)) != len(ordered):
             errors.append("the milestone epic list contains duplicates")
+        thin = _thin_split_error(len(ordered), _journey_count(milestone.path))
+        if thin:
+            errors.append(thin)
         for ref in milestone.epic_refs:
             epic = okf.graph.epic_by_ref(ref)
             if epic is None:

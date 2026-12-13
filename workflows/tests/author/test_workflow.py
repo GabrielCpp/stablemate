@@ -71,7 +71,7 @@ SECOND_SLUGS = [slug for slug, _, _ in SECOND_STORIES]
 @pytest.fixture
 def backlogged(repo: Path, artifacts: Path, write: Callable[[Path, str], Path]) -> Path:
     """A repo with a milestone and one screen and nothing else: no epics."""
-    write_milestone(repo)
+    write_milestone(repo, journeys=4)
     write_book(repo, "account", screens=True)
     write(milestone_folder(repo) / "mockups/sign-in.html", "<html></html>\n")
     write_book(repo, "api-service")
@@ -157,7 +157,7 @@ def _stories(repo: Path) -> dict[str, bool]:
 
 
 def _milestone(repo: Path, *epics: str) -> None:
-    write_milestone(repo)
+    write_milestone(repo, journeys=4)
     if epics:
         listed = crud.set_milestone_epics(load(repo), "account-access", list(epics))
         assert listed.ok, listed.message

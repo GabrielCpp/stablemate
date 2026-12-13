@@ -61,13 +61,19 @@ def write_milestone(
     *,
     status: str = "approved",
     epics: Sequence[str] = (),
+    journeys: int = 1,
 ) -> Path:
-    """Write a ready milestone folder for the checkout *root* and return its `milestone.md`."""
+    """Write a ready milestone folder of *journeys* user journeys for the checkout *root* and return its `milestone.md`."""
     path = milestone_folder(root, slug) / "milestone.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     listed = "epics: []\n" if not epics else "epics:\n" + "".join(f"- {e}\n" for e in epics)
+    more = "".join(
+        f"### Journey {n}\n\n- services: account\n\nAn account holder takes path {n}.\n\n"
+        for n in range(2, journeys + 1)
+    )
+    body = BODY.replace("## Architecture Decisions", more + "## Architecture Decisions")
     path.write_text(
-        f"---\ntype: milestone\ntitle: Account access\nstatus: {status}\n{listed}---\n{BODY}",
+        f"---\ntype: milestone\ntitle: Account access\nstatus: {status}\n{listed}---\n{body}",
         encoding="utf-8",
     )
     write_book(root, "account")

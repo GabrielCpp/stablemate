@@ -27,8 +27,8 @@ from _epics import epic_dir, epics_root
 
 
 
-def _planning_input(repo: Path) -> None:
-    write_milestone(repo)
+def _planning_input(repo: Path, journeys: int = 4) -> None:
+    write_milestone(repo, journeys=journeys)
     Repo(repo).index.commit("planning input")
 
 
@@ -211,6 +211,33 @@ def test_validation_rejects_seed_and_prose_authored_during_split(repo: Path) -> 
 
     assert not result.ok
     assert "authored prose" in result.errors
+
+
+def test_validation_rejects_an_epic_per_journey(repo: Path) -> None:
+    _planning_input(repo, journeys=3)
+    context = prepare_epic_split(logging.getLogger("test"), repo_dir=str(repo))
+    okf = Ostler(repo)
+    assert okf.create_epic("sign-in", "Sign in").ok
+    assert okf.create_epic("recover-access", "Recover access").ok
+    _set_epics(repo, ["sign-in", "recover-access"])
+
+    result = validate_epic_split(logging.getLogger("test"), context)
+
+    assert not result.ok
+    assert "2 epics from 3 user journey(s)" in result.errors
+    assert "into 1" in result.errors
+
+
+def test_validation_passes_one_epic_for_a_few_journeys(repo: Path) -> None:
+    _planning_input(repo, journeys=3)
+    context = prepare_epic_split(logging.getLogger("test"), repo_dir=str(repo))
+    okf = Ostler(repo)
+    assert okf.create_epic("sign-in", "Sign in").ok
+    _set_epics(repo, ["sign-in"])
+
+    result = validate_epic_split(logging.getLogger("test"), context)
+
+    assert result.ok, result.errors
 
 
 def test_a_review_that_passes_with_notes_ends_without_a_rework(
