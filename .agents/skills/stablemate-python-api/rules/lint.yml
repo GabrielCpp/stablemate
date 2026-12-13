@@ -1,0 +1,25 @@
+id: python-api-inferred-parameter-helper
+language: python
+message: "Litestar 3 removes this helper for handler arguments. Use `FromPath`, `FromQuery`, `QueryParameter`, `JSONBody` or `NamedDependency`"
+note: per `python-api` "Handlers"
+rule:
+  kind: import_from_statement
+  all:
+    - has: { field: module_name, regex: '^litestar\.params$' }
+    - has:
+        any:
+          - { kind: dotted_name, regex: '^(Parameter|Dependency)$' }
+          - { kind: aliased_import, regex: '^(Parameter|Dependency)\b' }
+metadata:
+  bad:
+    - |
+      from litestar.params import Parameter
+    - |
+      from litestar.params import Dependency, FromPath
+  good:
+    - |
+      from litestar.params import FromPath, QueryParameter
+    - |
+      from litestar.di import NamedDependency
+    - |
+      from inspect import Parameter

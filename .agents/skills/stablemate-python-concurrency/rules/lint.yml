@@ -1,0 +1,18 @@
+id: python-concurrency-get-event-loop
+language: python
+message: "`asyncio.get_event_loop()` depends on a loop somebody else set. Start the program with `asyncio.run`, and call `asyncio.get_running_loop()` inside a coroutine"
+note: per `python-concurrency` "Which tool"
+rule:
+  pattern: asyncio.get_event_loop()
+metadata:
+  bad:
+    - |
+      import asyncio
+
+      loop = asyncio.get_event_loop()
+  good:
+    - |
+      import asyncio
+
+      async def started() -> float:
+          return asyncio.get_running_loop().time()

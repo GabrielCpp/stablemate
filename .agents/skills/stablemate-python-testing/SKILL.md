@@ -1,6 +1,6 @@
 ---
 name: stablemate-python-testing
-description: "Generic pytest patterns: hermetic fixtures, parametrize, mocking, markers, conftest.py, subprocess script tests, port doubles. Load when writing or reviewing pytest tests, a fixture or test double, or a script run as a subprocess."
+description: "pytest in Python: where a test goes, async tests with anyio, service tests over fakes, port contract tests, Litestar client, CLI and subprocess tests, hermetic fixtures, flaky shapes. Load when writing or reviewing pytest tests, a fixture or a test double, or when a test flakes."
 metadata:
   name: python-testing
   generated_by: farrier
@@ -10,149 +10,156 @@ metadata:
   tags: [python, backend, tests]
 ---
 
-# Python Testing — pytest Patterns
+# Testing with pytest
 
----
+What makes a test worth having is [testing-design](~/.agents/skills/testing-design/SKILL.md). This skill states the pytest form.
 
-## Framework
+## Where a test goes
 
-- **pytest ≥ 8.0** — plain `assert`, not `self.assertEqual`.
-- **pytest-xdist** for parallel execution (`pytest -n auto` or `pytest.ini` `addopts = -n auto`).
+| What changed | Test | Runs over |
+|---|---|---|
+| A domain value or a pure function | Call it, with `parametrize` for the cases | Nothing |
+| A service rule | Build the service over fakes and assert on the result and on what the fake stored | Fakes |
+| An adapter | A contract test that runs on the adapter and on the fake | A real database under `tmp_path`, or a container |
+| A route, a status or a wire field | `AsyncTestClient` over `create_app` | The service over fakes |
+| A command or its output | `run` with an `io.StringIO` | The service over fakes |
+| The wiring | One test per host through its entry point | The real adapters |
+
+Put a case at the first row that can fail for it. A route test proves the mapping of an error, and the service test proves every way to cause it.
+
+The full `fakes.py`, `conftest.py` and one test file per row are in [references/harness.md](references/harness.md). Copy from there when a project has no harness yet.
+
+## Runner
+
+- Run pytest 9 with `pytest-xdist` for parallel runs, `pytest-randomly` for order and `pytest-timeout` for a stuck test. The configuration is in the project file that [stablemate-python](../stablemate-python/SKILL.md) carries.
+- Write `async def test_...` with `anyio_mode = "auto"`, and return `"asyncio"` from an `anyio_backend` fixture.
+- Set `filterwarnings = ["error"]`. A deprecation or an unclosed resource then fails the test that caused it.
 - A test never waits on the clock. Every wait is on an event, under a deadline of 30 s or more.
 - Tests must be parallel-safe. The section *Flaky shapes* below lists what to search for.
 
 ## Naming
 
-- Test functions: `test_<description>` — descriptive, reads like a sentence.
-- Test files: `<module>_test.py` co-located with source, or `tests/<module>/<subject>_test.py`.
-- Group related tests with comments, not subclasses.
+- Name a test for the behaviour that breaks: `test_a_dry_run_names_the_task_and_keeps_it`.
+- Name a file `<subject>_test.py` under `tests/`, or follow the form the repo already uses. Set `python_files` to match.
 
-## Fixtures — hermetic sandboxes
+## Fixtures
 
-```python
-import pytest
-from pathlib import Path
+- `tmp_path`: a folder of its own for each test. Use it for every file and every local database.
+- `monkeypatch`: set an environment variable or the working directory for one test.
+- `capsys` and `caplog`: read what was printed and logged.
 
-def test_processes_file(tmp_path: Path) -> None:
-    """Each test gets its own tmp_path — never share a directory between tests."""
-    input_file = tmp_path / "input.json"
-    input_file.write_text('{"key": "value"}', encoding="utf-8")
-    result = process(input_file)
-    assert result["key"] == "value"
-```
+Yield from a fixture that owns a resource and release it after the `yield`. Keep each fixture small, and compose them by parameter.
 
-- `tmp_path` — unique per test, auto-cleaned; prefer over `tempfile.mkdtemp()`
-- `monkeypatch` — set env vars, patch builtins, replace attributes without global mutation
-- `capsys` — capture stdout/stderr without redirecting `sys.stdout`
-
-## Parametrize — no copy-paste test variants
+## Parametrize
 
 ```python
-@pytest.mark.parametrize("input,expected", [
-    ("valid",   {"status": "ok"}),
-    ("empty",   {"status": "error", "reason": "empty input"}),
-    ("missing", {"status": "error", "reason": "not found"}),
-])
-def test_parse(input: str, expected: dict) -> None:
-    assert parse(input) == expected
+@pytest.mark.parametrize("title", ["", "   ", "x" * 121])
+async def test_add_rejects_a_bad_title_and_stores_nothing(
+    title: str, tasks: TaskService, repo: MemoryTaskRepository
+) -> None:
+    with pytest.raises(InvalidTitleError, match="1 to 120"):
+        await tasks.add(title)
+
+    assert repo.rows == {}
 ```
+
+- Parametrize the inputs of one behaviour. Two behaviours are two tests, and an `if` in a test body means it holds two.
+- Catch the exact exception type with `pytest.raises`, and keep one call inside the block.
+
+## Contract tests for a port
+
+```python
+@pytest.fixture(params=["sql", "memory"])
+async def store(
+    request: pytest.FixtureRequest, database_url: str
+) -> AsyncGenerator[TaskRepository]:
+    if request.param == "memory":
+        yield MemoryTaskRepository()
+        return
+    async with open_sessions(database_url) as sessions:
+        yield SqlTaskRepository(sessions)
+
+
+async def test_a_saved_task_reads_back_equal(store: TaskRepository) -> None:
+    task = a_task()
+    await store.save(task)
+
+    assert await store.find(task.id) == task
+```
+
+- Run the same tests on the adapter and on the fake. A fake that passes them can stand in for the database everywhere else.
+- Build the database with the migrations from a plain `def` fixture, because Alembic's `env.py` starts its own loop.
+- Test apart what only the adapter does, such as the translation of a driver error.
+
+## The API
+
+```python
+@pytest.fixture
+async def client(tasks: TaskService) -> AsyncGenerator[AsyncTestClient[Litestar]]:
+    async with AsyncTestClient(create_app(lambda: nullcontext(tasks))) as client:
+        yield client
+
+
+async def test_create_answers_201_with_its_location(client: AsyncTestClient[Litestar]) -> None:
+    reply = await client.post("/tasks", json={"title": "milk"})
+
+    assert reply.status_code == 201
+    shown = await client.get(reply.headers["location"])
+    assert shown.json() == reply.json()
+```
+
+- Enter the client with `async with`, or the app's `lifespan` does not run.
+- Assert on the status, the `content-type` and the body of each refusal.
+- Make a fake fail to reach a 500, and assert that the body hides the cause.
 
 ## Subprocess script testing
 
-Invoke scripts through their entry point with `sys.executable` — not `python3`:
-
 ```python
-import json
-import subprocess
-import sys
-from pathlib import Path
-
-SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-
-def test_script_happy_path(tmp_path: Path) -> None:
-    # Seed inputs
-    (tmp_path / "input.json").write_text('{"key": "val"}', encoding="utf-8")
-
-    result = subprocess.run(
-        [sys.executable, str(SCRIPTS / "my-script.py"), "--repo-dir", str(tmp_path), "input.json"],
+def tally(database_url: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "tally.cli", "--database-url", database_url, *args],
         capture_output=True,
         text=True,
-        cwd=str(tmp_path),
+        timeout=60,
+        check=False,
     )
 
-    assert result.returncode == 0, f"stderr: {result.stderr}"
-    output = json.loads(result.stdout)
-    assert output["status"] == "valid"
+
+def test_a_task_outlives_the_process_that_added_it(database_url: str) -> None:
+    added = tally(database_url, "add", "milk")
+    listed = tally(database_url, "--format", "json", "list")
+
+    assert added.returncode == 0, added.stderr
+    assert [task["title"] for task in json.loads(listed.stdout)] == ["milk"]
 ```
 
-Use `sys.executable` — the same interpreter running the test runs the script, ensuring shared dependencies are available.
+- Start the child with `sys.executable`, so it runs in the environment of the test.
+- Pass inputs as arguments and not as environment variables. The test then makes the same call a user makes.
+- Keep these few. Test each command through `run` and an `io.StringIO`, which needs no process.
 
-**State the inputs on the command line, not in `env`.** A path handed over as an environment
-variable is invisible to the caller and unreachable from the CLI, so the test and the real
-invocation drift apart with nothing comparing them. In a workflow distribution this is more
-than a preference — reading the environment under `workhorse_workflows/` is prohibited
-outright (`make check-no-env`), so a test that seeds `AGENT_REPO_DIR` exercises a path the
-code no longer takes.
+## Outside services
 
-## Mocking external calls
+- Replace a collaborator with a fake passed to the constructor. A patch of a module's private name breaks on a rename and proves nothing about the port.
+- Test an HTTP adapter for real against a local server or the client's own transport hook, such as `httpx.MockTransport`.
+- Keep `monkeypatch.setattr` for a third-party name that the code offers no way to inject.
 
-```python
-from unittest.mock import patch, MagicMock
+## A double is the port
 
-def test_with_mocked_api(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mymodule.requests.get", lambda url: MagicMock(json=lambda: {"ok": True}))
-    result = fetch_data("https://example.com")
-    assert result["ok"] is True
-```
-
-Prefer `monkeypatch` over `@patch` for test-scoped mutations — it auto-reverts at test teardown.
-
-## A double **is** the port, it does not merely look like one
-
-Test files are type-checked to the same bar as source (`ty check`, zero findings — see
-`python-cli`), and this is where that bites first. A fake that is structurally similar to the
-collaborator it replaces stops being assignable the moment the real one changes — which is
-precisely when a stale fake is worth hearing about, because until then it kept passing while
-testing something that no longer exists.
+The type checkers read the tests too. A fake that subclasses its port fails the check when the port changes, and a look-alike goes on passing.
 
 ```python
-# No — a look-alike. It passes today, and goes on passing after the port grows a method.
-class FakeTelemetry:
-    def turn_heartbeat(self, node_id, idle_s, elapsed_s): ...
-
-# Yes — a real one. Subclass the port (or its null implementation) and give a body only to
-# what this test reads; everything else stays the no-op it is in production.
 class FakeTelemetry(NullTelemetry):
     def __init__(self) -> None:
-        self.beats: list[tuple[str, float, float]] = []
+        self.events: list[Event] = []
 
-    def turn_heartbeat(self, node_id: str, idle_s: float, elapsed_s: float) -> None:
-        self.beats.append((node_id, idle_s, elapsed_s))
+    def record(self, event: Event) -> None:
+        self.events.append(event)
 ```
 
-Two details worth knowing before the checker teaches them the slow way:
-
-- **Protocol conformance is by parameter *name*, not just position.** A `lambda *a: ...` never
-  satisfies a Protocol whose `__call__` names its parameters — write a named function with the
-  same parameter names.
-- **Subclass the null implementation, not the abstract port,** when the port has more members
-  than the test cares about. It is the difference between a fake with a dozen `...` bodies and
-  one that states only the two signals under test.
-
-### Don't assign over a method — patch it or declare it
-
-```python
-registry.directory = lambda: Path(tmp)                  # no: unchecked, and it outlives the test
-
-with patch.object(module, "rmtree", refuse): ...        # yes: reverted on the way out
-class RegistryAt(Registry):                             # yes: a declared field the reader can see
-    at: Path | None = None
-    def directory(self) -> Path:
-        return self.at if self.at is not None else super().directory()
-```
-
-An instance attribute shadowing a method is invisible to both the reader and the checker, and on
-a module-level object it leaks into every test that runs after the one that set it.
+- Subclass the null implementation when the port has more members than the test reads. Subclass the port itself when the fake implements all of it.
+- Keep the parameter names of the port. A `Protocol` compares names, so a `lambda *args` does not satisfy it.
+- Assert on what the fake holds afterwards. A `MagicMock` accepts every call, a misspelled one included.
+- Override a method in a subclass, or pass another object. An assignment over a method of a module-level object leaks into the next test.
 
 ## Flaky shapes: what to search for
 
@@ -179,49 +186,19 @@ repeated, while a second suite runs beside it. `pytest --lf` then reruns the cha
 
 ## Markers
 
-```python
-@pytest.mark.slow
-def test_full_pipeline_takes_seconds() -> None: ...
-
-@pytest.mark.integration
-def test_requires_running_server() -> None: ...
-```
-
-Default suite excludes slow/integration: `pytest -m "not slow and not integration"`.
-
-## conftest.py — shared fixtures
-
-```python
-# tests/conftest.py
-import pytest
-from pathlib import Path
-
-SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
-
-@pytest.fixture
-def seeded_workspace(tmp_path: Path) -> Path:
-    """Workspace with one repo and one service marker."""
-    repo = tmp_path / "myrepo"
-    (repo / "cmd" / "svc").mkdir(parents=True)
-    (repo / "cmd" / "svc" / "main.go").write_text("package main")
-    return tmp_path
-```
-
-Keep conftest fixtures small and composable — avoid a monolithic fixture that seeds everything.
+Mark a test that needs a server, a container or minutes of time, and declare each marker in the pytest configuration with `--strict-markers` on. The default run leaves them out: `pytest -m "not slow and not integration"`.
 
 ## Assertions
 
-```python
-# Preferred — plain assert with message
-assert result["status"] == "valid", f"unexpected status: {result}"
+- Use a plain `assert`. pytest prints both sides, so add a message only for what they do not show, such as a child's stderr.
+- Compare whole values: `assert shown == task`. A check of one field passes when the others are wrong.
+- Assert on the state after a refusal as well as on the exception.
 
-# Preferred — check subset of dict
-assert {"status": "valid"}.items() <= result.items()
+## Closing check
 
-# Avoid — unittest style in pytest context
-self.assertEqual(result["status"], "valid")
+```bash
+uv run pytest -p no:randomly
+uv run pytest
 ```
 
-## Coverage
-
-Test the **contract** (inputs → outputs), not implementation details. If renaming a private variable breaks a test, the test is wrong.
+Both exit 0. Break the code once and watch the new test fail before you trust it. Then run the closing commands in [stablemate-python](../stablemate-python/SKILL.md).

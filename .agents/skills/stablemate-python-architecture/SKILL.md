@@ -1,6 +1,6 @@
 ---
 name: stablemate-python-architecture
-description: "Python ports-and-adapters mechanics: Protocol vs ABC, port package layout, typed values (Pydantic, dataclass, TypedDict), dependency injection. Load when structuring a Python package, defining a port or adapter, or typing data"
+description: "Python layers and data: core, infra and host packages, feature package layout, Protocol or ABC ports, parsed domain values, Pydantic or dataclass or TypedDict, import-linter contracts. Load when structuring a Python package, defining a port, adapter or domain type, or typing data."
 metadata:
   name: python-architecture
   generated_by: farrier
@@ -10,284 +10,157 @@ metadata:
   tags: [python, backend, standards]
 ---
 
-# Python — Architecture Mechanics
+# Architecture
 
-This skill is the **Python spelling** of two language-neutral contracts. Read them first; the *why*
-lives there and is not repeated here:
+This skill is the Python spelling of two language-neutral contracts. Read them first, because the reasons live there:
 
-- [hexagonal-architecture](~/.agents/skills/hexagonal-architecture/SKILL.md)
-  — dependency direction, domain purity, port purity, generic-engine-vs-port, testability.
-- [code-structure](~/.agents/skills/code-structure/SKILL.md)
-  — when functions become an object, when a module becomes two, data at boundaries, configuration
-  and effects.
+- [hexagonal-architecture](~/.agents/skills/hexagonal-architecture/SKILL.md): dependency direction, domain purity, port purity, the generic engine.
+- [code-structure](~/.agents/skills/code-structure/SKILL.md): when functions become an object, when a module becomes two, data at boundaries.
 
-For CLI conventions (exit codes, logging, `pathlib`, subprocess, imports) see
-[stablemate-python-cli](../stablemate-python-cli/SKILL.md).
+## Layers
 
----
+| Package | Holds | May import |
+|---|---|---|
+| `core` | Domain types, ports, services, feature errors | The standard library |
+| `infra` | One adapter per module | `core` and its own library |
+| `api`, `cli` | Wire types, mapping, the composition root | `core`, and `infra` from `compose.py` alone |
 
-## Port package layout
+A library with no host keeps the same split: `core` and one package per adapter. A package with one module of logic and no I/O needs no layers.
 
-The contract's file layout, in Python:
+## Feature package
+
+```text
+src/tally/core/tasks/
+  __init__.py   the public names, listed in __all__
+  errors.py     TaskError and its subclasses
+  model.py      Task, TaskId, Title
+  ports.py      TaskRepository, Clock
+  service.py    TaskService
+```
+
+- Group by feature, then by role. A change to tasks then touches one folder.
+- Import a feature from its package: `from tally.core.tasks import TaskService`. Its inner modules import each other by full path.
+- Let features reach each other through their services. Two features that need each other's model types are one feature.
+
+### A port with several adapters
 
 ```text
 acme/backends/
-    __init__.py     # the Protocol/ABC and nothing else — imports no sibling here
-    claude.py       # one adapter per module
-    codex.py
-    copilot.py
-    registry.py     # name → class; the ONLY module importing every adapter
+  __init__.py   the port alone
+  claude.py     one adapter per module
+  codex.py
+  registry.py   name to class, the one module that imports every adapter
 ```
 
-`__init__.py` holding the port is deliberate: `from acme.backends import AgentBackend` is the
-import an adapter needs, and it must not drag in the other adapters. Put the registry in
-`__init__.py` and it does exactly that.
+Keep the registry out of `__init__.py`. Importing the port must load no adapter, or one missing optional library breaks them all.
 
-**Never** import an adapter module from the package that declares the port.
-**Never** put the registry beside the port.
-
-## `Protocol` vs `ABC`
-
-Default to `typing.Protocol`. Reach for `ABC` only when the port supplies shared behavior.
+## Domain values
 
 ```python
-from typing import Protocol
+@dataclass(frozen=True, slots=True)
+class Title:
+    MAX_CHARS: ClassVar[int] = 120
 
-class Clock(Protocol):
-    def now(self) -> datetime: ...
-    def sleep(self, seconds: float) -> None: ...
+    value: str
+
+    def __post_init__(self) -> None:
+        if not 1 <= len(self.value) <= self.MAX_CHARS or self.value != self.value.strip():
+            raise InvalidTitleError(f"title must be 1 to {self.MAX_CHARS} characters")
+
+    @classmethod
+    def parse(cls, raw: str) -> Self:
+        return cls(raw.strip())
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Task:
+    id: TaskId
+    title: Title
+    created_at: datetime
+    done: bool = False
 ```
 
-`Protocol` is structural, so an adapter satisfies it **without importing it** — which means the
-dependency arrow points inward for free, and a test fake is any object with the right methods. An
-`ABC` forces `class X(Port)`, i.e. an adapter→port import edge, which is harmless when the port is
-in your own core and wrong when you are typing something you do not own.
-
-Use `ABC` when there is real shared implementation — a template method, a common `harness_env()`,
-default behavior every adapter inherits. In that case the inheritance is the point, not an
-accident. Do not use `@runtime_checkable` as a substitute for real typing: it checks method
-*names* only, so it will happily accept an object whose signatures are wrong.
+- Give a value with a rule its own type. Check the rule in `__post_init__`, so no path builds an invalid one, and clean the raw text in `parse`.
+- Wrap each id in its own class. A type checker then rejects a user id passed as a task id.
+- Change a record with `dataclasses.replace`, which runs the checks again.
+- Store collections in a frozen record as `tuple` or `frozenset`. A `list` field stays mutable and breaks hashing.
+- Use a plain `str` or `int` for a value with no rule. A wrapper that checks nothing adds a name and no safety.
 
 ## Which typed value
 
-| The value is… | Reach for |
+| The value is | Use |
 |---|---|
-| parsed, validated, or coerced from outside the process — CLI args, config files, API payloads, another tool's output | `pydantic.BaseModel` |
-| written by us and read back later — checkpoints, state files, caches, queue messages | `pydantic.BaseModel` (see below) |
-| an in-memory record that never leaves the process | `@dataclass(frozen=True, slots=True)` |
-| a foreign payload we read tolerantly and do not own | `dict[str, Any]` at the read; `TypedDict` only if the subset you rely on is stable enough to name |
-| a small multi-value return | `@dataclass(frozen=True, slots=True)`; `NamedTuple` only when positional unpacking is genuinely wanted |
-| settings assembled at the entry point | frozen dataclass + `from_env` classmethod, or `pydantic-settings` |
+| Parsed from outside the process: API payloads, config files, another tool's output | `pydantic.BaseModel` |
+| Written by us and read back later: checkpoints, caches, queue messages | `pydantic.BaseModel` |
+| A domain value or a record in memory | `@dataclass(frozen=True, slots=True)` |
+| A foreign payload we read in part and do not own | `dict[str, Any]` at the read, parsed at once into one of the types above |
+| A dict whose shape another API demands | `TypedDict` |
+| Settings | frozen dataclass with `from_env`. See [stablemate-python-di](../stablemate-python-di/SKILL.md) |
 
-**Round trip beats provenance.** The second row is the one that gets argued about, so state the
-rule plainly: *it does not matter that our own code wrote it.* A checkpoint written in-memory and
-read back at hour thirty of a long run has, in between, been exposed to a version change, a partial
-write, and — for anything an operator is meant to fix by hand — an editor. Provenance is the wrong
-axis; surviving the process is the right one.
-
-The shape that follows:
+A file we wrote counts as outside data. Between the write and the read it can meet a new version of the code, a partial write or an editor.
 
 ```python
 class Checkpoint(BaseModel):
-    engine: Literal["pyflow"]        # a fail-closed discriminator, not a comment
+    version: Literal[1]
     run_id: str
     state: str
-    params: dict[str, Any]           # opaque by design — see the tolerant-read row
     updated_at: datetime
 
-# writing and reading are the same type, in both directions
+
 path.write_text(checkpoint.model_dump_json(indent=2), encoding="utf-8")
 checkpoint = Checkpoint.model_validate_json(path.read_text(encoding="utf-8"))
 ```
 
-**Never** build the payload as a dict literal at the write and pull it apart with `.get()` at the
-read. That is the same type declared twice, in two places, neither of them checked.
+- Write and read through the same model. A dict literal at the write and `.get()` at the read declare the type twice, and nothing compares them.
+- Keep Pydantic at the edge. The host or the adapter converts to the domain type, and `core` imports no Pydantic.
+- Set `extra="forbid"` on input we define, so a misspelled key fails. Leave it off for a foreign payload that may grow.
 
-Frozen dataclasses use `slots=True` unless something needs `__dict__`: it costs nothing, blocks
-attribute typos, and makes the "this is a record" intent unambiguous.
+## Name every shape
 
-## No `dict[str, Any]` return type
+- Return a frozen dataclass where you would write `-> dict[str, Any]` and list the keys in a docstring. The type checker reads the class and cannot read the docstring.
+- Return one for a tuple of three or more values, and for two values of the same type. A caller that counts positions breaks on the next field.
+- Return a new value in place of changing a dict argument. The caller then sees where the data came from.
 
-`-> dict[str, Any]` on a function whose docstring lists the keys is a missing type, and the
-docstring is the evidence — someone knew the shape well enough to write it down, in the one place
-`mypy` cannot read.
-
-```python
-# ✗ nine documented keys, none of them checked, every caller a string literal away from a bug
-def counts(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """Returns total, done, active, blocked, remaining, pct, ..."""
-
-# ✓
-@dataclass(frozen=True, slots=True)
-class Counts:
-    total: int
-    done: int
-    active: int
-    blocked: int
-    remaining: int
-    pct: float
-
-def counts(items: Sequence[WorkItem]) -> Counts: ...
-```
-
-The same applies to a tuple return with more than two elements, or with two elements of the same
-type. `-> tuple[str, str | None, str, bool, bool, float | None, int]` is a record whose fields were
-never named; every caller decodes seven positions by counting, and adding a field edits every call
-site.
-
-**Never** mutate a dict argument and have the caller read it back afterwards — return a new value.
-An in-place accumulator is why call sites end up writing `state.setdefault("acc", {})`.
-
-## Services and dependency injection
-
-A class earns its existence by holding **state with invariants** or by being a **seam**. A class
-with no fields is a module that took a wrong turn — keep those functions in a well-named module
-instead.
-
-When it does earn it, build it by injection, from a frozen settings object assembled at the entry
-point:
+## `Protocol` or `ABC`
 
 ```python
-@dataclass(frozen=True)
-class Resilience:
-    max_retries: int = 3
-    backoff_base_s: float = 1.0
-    result_timeout_s: float = 900.0
+class TaskRepository(Protocol):
+    async def save(self, task: Task) -> None: ...
 
-    @classmethod
-    def from_env(cls, environ: Mapping[str, str]) -> Resilience:
-        return cls(
-            max_retries=_int(environ, "ACME_MAX_RETRIES", 3),
-            backoff_base_s=_float(environ, "ACME_BACKOFF_BASE_S", 1.0),
-            result_timeout_s=_float(environ, "ACME_RESULT_TIMEOUT_S", 900.0),
-        )
+    async def find(self, task_id: TaskId) -> Task | None: ...
 
-@dataclass(frozen=True)
-class TurnRunner:
-    backend: AgentBackend
-    resilience: Resilience
-    clock: Clock
-    workdir: Path
+    async def delete(self, task_id: TaskId) -> bool: ...
 ```
 
-- **One read, at the edge.** `os.environ` is read inside `from_env` and nowhere else. A module-scope
-  `TIMEOUT = int(os.environ.get(...))` freezes before any test or caller can influence it, and the
-  only way to exercise the other branch is to reload the module.
-- **Overrides copy, never mutate:** `dataclasses.replace(resilience, max_retries=1)`.
-- **A default parameter must not come from configuration.** `def run(..., timeout=DEFAULT_TIMEOUT)`
-  binds at `def` time — configuration that looks live and is not. Default to `None` and resolve
-  from the injected settings inside the body.
-- Settings derived from the environment are, strictly, parsed outside data and belong in Pydantic
-  (`pydantic-settings`). A frozen dataclass with an explicit, total `from_env` is an acceptable
-  substitute in a package that must stay dependency-light — provided every coercion lives in that
-  one classmethod.
+- Declare a port as a `Protocol` in the feature's `ports.py`. An adapter satisfies it without importing it, and the type checker proves the match in `compose`.
+- Use an `ABC` when the port hands its adapters shared behaviour, such as a template method.
+- Prove an adapter with the type checker and a contract test. `@runtime_checkable` compares method names alone, and passes a wrong signature.
+- A port conforms by parameter name as well as by position. Keep the names equal in every adapter and fake.
 
-## Optional collaborators are null objects
+## Imports inside a function
 
-```python
-class Telemetry(Protocol):
-    def record(self, event: Event) -> None: ...
+An import in a function body marks an optional dependency or a cycle. The optional one has an `except ImportError` that tells the user which extra to install. With no handler it is a cycle: move the shared type to the lower module, or put the adapter behind its port.
 
-class NullTelemetry:
-    def record(self, event: Event) -> None:
-        return None
+`if TYPE_CHECKING:` serves names used in annotations alone. Import for real every type that Pydantic, SQLAlchemy or Litestar reads at run time, or the model or the route fails to build.
 
-_active: Telemetry = NullTelemetry()     # never None
-```
+## Make it a gate
 
-**Never** a module-level `_active: X | None` guarded at every call site, and **never** a facade
-that dispatches by string name:
-
-```python
-def _call(method: str, *args: Any) -> None:     # ✗
-    if _active is None:
-        return
-    try:
-        getattr(_active, method)(*args)
-    except Exception:
-        pass
-```
-
-That defeats rename, signature checking, and find-usages at once, and with the bare `except` a
-typo in `method` becomes a permanent silent no-op. Fail-soft is a legitimate policy for
-telemetry — implement it as one decorator on the real class, over a typed Protocol.
-
-## The clock and the process are dependencies
-
-`time.sleep`, `datetime.now`, and `subprocess` are I/O. A retry ladder that sleeps for real is a
-test suite that either takes minutes or patches private names to avoid it; neither exercises the
-ladder. Inject a `Clock` and "wait eight hours for the rate-limit window to reopen" costs
-microseconds.
-
-Module-level process state — a `_active_proc` plus its lock, mutated by several functions — is an
-unnamed object. Make it a class; the caller then decides how many exist, and the signal path
-becomes testable.
-
-For a flag shared with a callback, use the real primitive:
-
-```python
-fired = {"v": False}          # ✗ a bool wearing a costume
-fired = threading.Event()     # ✓
-```
-
-## Deferred imports
-
-An import inside a function body is an **optional dependency** or a **cycle**. In Python the
-optional case is recognisable by its handler:
-
-```python
-def run_tests() -> int:
-    try:
-        import pytest                       # ✓ genuinely absent in a normal install
-    except ImportError:
-        logger.error("pytest is not installed; install the 'dev' extra")
-        raise SystemExit(1)
-```
-
-No handler means it was a cycle, and the fix is the dependency graph — in practice, a concrete
-adapter's code sitting inside the generic ring. Move it behind the port and the deferred import
-disappears with it.
-
-The one clean exception is annotation-only:
-
-```python
-from __future__ import annotations
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from acme.backends.claude import ClaudeBackend    # ✓ never executed at runtime
-```
-
-## Making it a gate
-
-| Obligation | Python check |
+| Obligation | Check |
 |---|---|
-| Absolute imports only | ruff `TID252` with `ban-relative-imports = "all"` |
-| No `Any` in a port signature | ruff `ANN401` (`flake8-annotations`), scoped to the package holding the ports |
-| Dependencies point inward | `import-linter` contracts in `pyproject.toml` — a `layers` contract for the rings, `forbidden` for "core must not import adapters" |
-| The port package imports no adapter | `import-linter` `forbidden` contract from the port module to each adapter module |
-| No generic module naming one adapter | `grep -n 'claude\|codex\|copilot' <generic module>` — zero hits is the bar |
-| A function grew into an object | ruff `PLR0913` (too many arguments); a twelve-parameter function is nine pieces of context that lost their home |
-| Missing seams | `grep -rn 'monkeypatch.setattr' tests/ \| grep '_'` — each patch of a private name is a dependency that should have been injected |
-| Every adapter implements the whole port | `ty check` — a partial implementation, a renamed method, a parameter one adapter added, are all `invalid-method-override` or an abstract-instantiation error |
-| A collaborator is a null object, not `Optional` | `ty check` — every unguarded read off a `T \| None` is `unresolved-attribute`, so an `Optional` collaborator cannot stay one silently |
-| Injected, not assigned over | `ty check` — an assignment over a method or a module-level function is `invalid-assignment`, which is what makes injecting the seam cheaper than patching one |
-| A double stands in for the real port | `ty check` — a structural look-alike stops being assignable the moment the port changes, which is exactly when a stale fake is worth hearing about |
+| Dependencies point inward | an import-linter `layers` contract |
+| The core names no framework | an import-linter `forbidden` contract with `include_external_packages = true` |
+| A port package loads no adapter | an import-linter `forbidden` contract per port |
+| Absolute imports | ruff `TID252` |
+| No `Any` in a signature | ruff `ANN401` |
+| A function grew into an object | ruff `PLR0913` |
+| An adapter or a fake implements the whole port | `ty` and `basedpyright` |
 
-The last four are why **`ty` runs alongside ruff** — setup and the zero-findings bar are in
-[stablemate-python-cli](../stablemate-python-cli/SKILL.md). Ruff reads one
-file at a time and never resolves a name to its definition, so no ruff rule can see an adapter
-that has drifted from its port. That is the failure this architecture is *most* exposed to: the
-whole point of a port is that the caller is written against the interface and never sees the
-adapter, so nothing else notices when the two stop agreeing.
+Add the contract in the commit that adds the layer. The `[tool.importlinter]` tables are in the project file that [stablemate-python](../stablemate-python/SKILL.md) carries.
 
-Wire the checks when you add the ports. A contract that is only prose is a contract that erodes the
-first time a deadline is close.
+## Closing check
 
-## Scope boundaries
+```bash
+uv run lint-imports
+```
 
-This file covers package layout, interfaces, typed values, injection, and the checks. It does
-**not** cover CLI conventions — see
-[stablemate-python-cli](../stablemate-python-cli/SKILL.md). It does **not**
-cover test design or pytest mechanics — see
-[stablemate-python-testing](../stablemate-python-testing/SKILL.md).
+Every contract reports `KEPT`. Then run the closing commands in [stablemate-python](../stablemate-python/SKILL.md).

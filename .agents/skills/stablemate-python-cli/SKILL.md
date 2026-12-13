@@ -1,6 +1,6 @@
 ---
 name: stablemate-python-cli
-description: "Python CLI conventions: Python 3.12+, uv, ruff and ty at zero findings, entry points, exit codes, logging, subprocess, pathlib, JSON I/O. Load when writing or reviewing a Python script or command-line tool, or fixing ruff and ty findings."
+description: "Python command line with argparse: parser, typed Args namespace, run function, main, exit codes, stdout and stderr, --format and --dry-run, subprocess calls. Load when writing a Python script or command-line tool, or adding a subcommand, flag, output format or exit code."
 metadata:
   name: python-cli
   generated_by: farrier
@@ -10,312 +10,184 @@ metadata:
   tags: [python, cli, standards, entrypoint]
 ---
 
-# Python CLI — Core Conventions
+# Command Line
 
-**Applies to every Python file in this repo.**
+Load [stablemate-python](../stablemate-python/SKILL.md) first for the language rules and the closing commands. The CLI is a host: it parses arguments, calls the same services as the API and prints the result.
 
----
+## Layout
 
-## Language & headers
-
-- Python **3.12+**. Every module starts with `from __future__ import annotations`.
-- Full type hints on all public functions and class fields.
-- No `*` imports — explicit imports only.
-
-## Imports — absolute from the package root, always
-
-Every import names its package from the root. Relative imports are not accepted,
-including the single-dot sibling form.
-
-```python
-# Yes — the reader sees which package the name lives in, and grep finds it.
-from workhorse.requirements import Requirement
-from workhorse.graph import nodes
-
-# No — both are relative.
-from ..requirements import Requirement
-from .model import Graph
+```text
+src/tally/cli/
+  __main__.py   raise SystemExit(main())
+  main.py       parse, compose, exit code
+  args.py       Args and build_parser
+  compose.py    the composition root
+  run.py        one match arm per command
 ```
 
-A relative import only resolves when the module is imported as part of its package,
-so it breaks the moment the file is run directly. It also hides provenance: `.model`
-tells the reader nothing about where the code lives, and a rename can't be found by
-searching for the package name.
+- Name the command in `[project.scripts]`: `tally = "tally.cli.main:main"`. The installed script exits with the integer `main` returns.
+- A tool with one command and no service keeps `build_parser`, `run` and `main` in one module.
+- Use argparse. Take another parser only where the repo already has it.
 
-This is enforced, not just advised — ruff's `TID252` with
-`ban-relative-imports = "all"` fails the lint. `ruff check --select TID252 --fix
---unsafe-fixes` rewrites existing relative imports to absolute (the fix is "unsafe"
-only in that it edits imports; verify by running the suite afterwards).
-
-## `sys.path` manipulation is prohibited
-
-Never write this, in source or in tests:
+## Arguments
 
 ```python
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # prohibited
-sys.path.append(...)                                            # prohibited
-```
+class Args(argparse.Namespace):
+    database_url: str
+    format: Literal["text", "json"]
+    command: Literal["add", "list", "done", "rm"]
+    title: str
+    task_id: TaskId
+    limit: int
+    dry_run: bool
 
-An unresolved import is a **packaging** problem and gets a packaging fix — add the
-package as a workspace member, or install it into the venv — never path surgery at
-import time. `sys.path` edits are order-dependent global state: they work in the one
-file that does them and leave every other entry point broken.
 
-In a test file this is always redundant: `uv sync` installs the package, so
-`from mypkg.thing import X` already resolves — under pytest **and** under a direct
-`python tests/test_x.py`. An insert there only shadows the installed package with a
-directory that happens to look like it.
-
-The one narrow exception is a harness that **emulates the interpreter** rather than
-patching around a packaging gap: running a standalone script in-process has to
-reproduce what `python script.py` does — CPython puts the script's own directory on
-`sys.path[0]` — or a sibling import resolves in production and fails only in the test.
-Scope it to the call and restore `sys.path` afterwards:
-
-```python
-@contextmanager
-def script_dir_on_path(directory: Path):
-    saved = sys.path[:]
-    sys.path.insert(0, str(directory))
+def _task_id(raw: str) -> TaskId:
     try:
-        yield
-    finally:
-        sys.path[:] = saved
+        return TaskId.parse(raw)
+    except InvalidTaskIdError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def build_parser(environ: Mapping[str, str]) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="tally", description="Track tasks in a local database")
+    parser.add_argument(
+        "--database-url",
+        default=environ.get("TALLY_DATABASE_URL", "sqlite+aiosqlite:///tally.db"),
+        help="SQLAlchemy URL of the store (env: TALLY_DATABASE_URL)",
+    )
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    add = commands.add_parser("add", help="Add a task")
+    add.add_argument("title")
+
+    show = commands.add_parser("list", help="List tasks, oldest first")
+    show.add_argument("--limit", type=int, default=50)
+
+    done = commands.add_parser("done", help="Mark a task done")
+    done.add_argument("task_id", type=_task_id, metavar="ID")
+
+    remove = commands.add_parser("rm", help="Remove a task")
+    remove.add_argument("task_id", type=_task_id, metavar="ID")
+    remove.add_argument(
+        "--dry-run", action="store_true", help="Print what would be removed and change nothing"
+    )
+    return parser
 ```
 
-If you reach for that anywhere other than "I am standing in for the interpreter",
-it's the prohibited kind.
+- Declare the whole surface in `build_parser`. Give the parser a `description`, and each command and flag a `help`.
+- Subclass `argparse.Namespace` with one annotation per argument, and parse with `namespace=Args()`. The type checkers then read `args.limit` as an `int`.
+- Read in a `match` arm only the arguments that its command declares. The others are absent at run time.
+- Convert with `type=` through the domain's own `parse`. argparse then rejects a malformed value as a usage error before any code runs.
+- Raise `argparse.ArgumentTypeError` in a converter. argparse prints its message, and hides the message of a plain `ValueError`.
+- Write a switch as `action="store_true"`, or `argparse.BooleanOptionalAction` for an on and off pair. `type=bool` reads the text `False` as true.
+- Take an environment default through a mapping argument and name the variable in the help. The flag wins over the variable.
+- Give every command that deletes or overwrites a `--dry-run` flag.
 
-## uv is the package manager
+## Run
 
-Dependencies and the package itself resolve through **uv**, not ad hoc paths.
+```python
+async def run(args: Args, tasks: TaskService, out: TextIO) -> None:
+    match args.command:
+        case "add":
+            render(out, args.format, [await tasks.add(args.title)])
+        case "list":
+            page = await tasks.page(limit=args.limit)
+            render(out, args.format, page.items)
+        case "done":
+            render(out, args.format, [await tasks.complete(args.task_id)])
+        case "rm":
+            task = await tasks.get(args.task_id)
+            if args.dry_run:
+                print(f"would remove {task.id} {task.title}", file=out)
+                return
+            await tasks.remove(task.id)
+            print(f"removed {task.id}", file=out)
+        case _:
+            assert_never(args.command)
 
-```bash
-uv sync                    # install the workspace + dev group into .venv
-uv add httpx               # add a dependency (edits pyproject.toml + uv.lock)
-uv run pytest              # run inside the synced environment
+
+def render(out: TextIO, style: Literal["text", "json"], tasks: Iterable[Task]) -> None:
+    if style == "json":
+        records = [{"id": str(t.id), "title": str(t.title), "done": t.done} for t in tasks]
+        print(json.dumps(records), file=out)
+        return
+    for task in tasks:
+        print(f"{task.id} {'x' if task.done else ' '} {task.title}", file=out)
 ```
 
-- Declare dependencies in `pyproject.toml`; let `uv.lock` pin them. Never
-  `pip install` into a uv-managed venv — the next `uv sync` reverts it.
-- Local packages that import each other are **workspace members**
-  (`[tool.uv.workspace] members = [...]`), which makes them importable by their real
-  package name everywhere.
-- Tests import the package exactly like any consumer does — `from workhorse.requirements
-  import Requirement`. `uv sync` installs the workspace, so a test file needs no
-  path setup at all.
+- Take the services and the output stream as parameters. A test passes fakes and an `io.StringIO`, and asserts on the exact text.
+- Render every command through one function that switches on the format.
+- End the `match` with `assert_never`. A command with no arm then fails the type check.
 
-### The one exception: scripts that run outside a uv project
+## Main
 
-A script the workflow runner executes standalone (e.g. a workhorse workflow script)
-has no package to import from. It gets **no** `sys.path` insert — it must be a single
-**monolithic file**: stdlib imports only, no local imports, everything it needs inlined.
+```python
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser(os.environ).parse_args(argv, namespace=Args())
 
-If such a script has grown past what one file can hold, that is the signal to make it a
-real package with a console entry point, not to reach for `sys.path`.
+    async def execute() -> None:
+        async with compose(args.database_url) as tasks:
+            await run(args, tasks, sys.stdout)
 
-## Linting is two tools — `ruff` **and** `ty`
-
-A change is not done until both are clean, from the repo root so every member package is
-covered in one pass:
-
-```bash
-uv run ruff check .          # style, imports, dead code
-uv run ty check              # types
+    try:
+        asyncio.run(execute())
+    except TaskError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0
 ```
 
-Wire both into the same target, and make the test target depend on it, so "clean" is one
-thing and not a habit:
+- Return the exit code from `main`. `__main__.py` and the installed script turn it into the process status.
+- Catch the feature's base error and print its message. Let a bug raise, so its traceback reaches you.
+- Take `argv` as a parameter with a `None` default. argparse then reads `sys.argv`, and a test passes a list.
+- Configure logging here to `sys.stderr` when the tool logs, with a `--verbose` flag for the level.
+- Drop `async` and `asyncio.run` when every service is synchronous.
 
-```makefile
-lint:
-	uv run ruff check .
-	uv run ty check
+## Output contract
 
-test: lint
-	uv run pytest
-```
-
-They do not overlap: ruff reads one file at a time and never resolves a name to its
-definition, so the failures below are invisible to it and to review, and visible to `ty`
-the moment it is turned on.
-
-- A call that passes an argument the callee does not declare, or omits one it requires.
-- An attribute read off a `T | None` the caller never narrowed — the null-object rule in
-  `python-architecture` exists precisely to keep these from being written.
-- A test double that has drifted from the port it stands in for: a method the port
-  renamed, a parameter it added, a return type it changed. This is the largest single
-  category in practice, and the reason the doubles-are-the-port rule in
-  `python-testing` is enforceable rather than advisory.
-
-**Zero findings is the bar, for both, and for test files too.** Every ty rule stays at its
-default severity — an ignore list is a rule nobody can tell is being violated. Where a
-whole file is genuinely not checkable (generated code, a doc fixture that is not importable),
-exclude the *path*, in `[tool.ty.src] exclude = [...]`, so the exception is one visible
-line rather than a rule silently weakened everywhere.
-
-### Fix the finding, don't suppress it
-
-Almost every diagnostic names a real defect in the code or in a double. The fixes that
-recur, in the order to reach for them:
-
-| Diagnostic | The fix that is not a suppression |
+| Stream or code | Carries |
 |---|---|
-| `X` has no attribute `y` on a `T \| None` | Narrow at the point the caller knows: `assert v is not None`, or a shared `present(v)` helper that carries the reason in its docstring |
-| A double is "not assignable to" the port | Make it **be** the port — subclass the ABC/Protocol/dataclass and override only what the test scripts |
-| Assigning over a method or a module-level function | `unittest.mock.patch.object` (or `monkeypatch.setattr`), or a subclass with a declared field. An instance attribute shadowing a method is invisible to the reader and outlives the test that set it |
-| A heterogeneous dict literal | Declare it — a `TypedDict` (or a frozen dataclass) instead of letting every value become the union of all of them |
-| `Any` sneaking through a `ParamSpec` alias | The gradual form is `Callable[..., R]` / `X[...]`, never `X[Any]` |
+| stdout | The result alone. Text is one record per line. `--format json` is one JSON value on one line |
+| stderr | `error: ...`, progress and logs |
+| exit 0 | Success |
+| exit 1 | The command ran and failed |
+| exit 2 | Bad usage, reported by argparse |
 
-When a diagnostic really is the point of the code — a wrong-typed argument under
-`pytest.raises`, a deliberately malformed call the runtime guard exists to reject — suppress
-that one line and say why:
+Keep stdout free of progress text and decoration, so a pipe into `jq` or `grep` works.
 
-```python
-with pytest.raises(TypeError):
-    # The wrong type is the subject of the test, so the checker is told to allow
-    # the one call the runtime guard exists to reject.
-    console_script("demo")  # ty: ignore[invalid-argument-type]
-```
-
-`# type: ignore[...]` is **mypy's** spelling and is inert for ty — a file full of them is
-unchecked, not clean. The ty spelling names the rule: `# ty: ignore[unresolved-attribute]`.
-When migrating a repo, treat every existing `# type: ignore` as an unreviewed finding.
-
-## Entry point pattern
+## Calling another program
 
 ```python
-from __future__ import annotations
-
-def main() -> None:
-    ...
-
-if __name__ == "__main__":
-    main()
-```
-
-## Exit codes
-
-Use `raise SystemExit(code)` — never `sys.exit()` in library code.
-
-| Code | Meaning |
-|------|---------|
-| 0 | Success |
-| 1 | Runtime error |
-| 2 | Usage / argument error |
-
-## Logging — never bare `print()` for diagnostics
-
-```python
-import logging
-
-logger = logging.getLogger(__name__)   # name = module path, set automatically
-
-# Entry point only — configure once:
-logging.basicConfig(
-    stream=sys.stderr,
-    level=logging.INFO,
-    format="%(name)s %(levelname)s: %(message)s",
-)
-
-logger.info("Processing %s items", count)
-logger.warning("Skipping %s: %s", path, reason)
-logger.error("Failed: %s", err)
-```
-
-`logging.getLogger(__name__)` is stateless — no global mutable prefix, no `set_script_name()`.
-
-## Subprocess — prefer Python libraries; subprocess only for CLI tools
-
-```python
-import subprocess
-
-# Only when no Python library exists for the command:
 result = subprocess.run(
     ["gh", "pr", "create", "--title", title],
+    cwd=repo,
     capture_output=True,
     text=True,
+    timeout=60,
     check=False,
-    cwd=str(repo_path),
 )
 if result.returncode != 0:
-    raise RuntimeError(f"gh pr create failed: {result.stderr.strip()}")
+    raise CodeHostError(f"gh pr create failed: {result.stderr.strip()}")
 ```
 
-**Prefer purpose-built Python libraries over subprocess:**
-- Git operations → `from git import Repo` (gitpython), not `subprocess.run(["git", ...])`
-- File parsing → stdlib (`json`, `yaml`, `configparser`), not shell pipelines
-- HTTP → `httpx` or `urllib`, not `curl`
+- Pass a list of arguments. Put `--` before a value that a user typed, so a leading dash is not read as a flag.
+- Set `timeout` and `check` on every call. `check=False` needs a read of `returncode` in the next lines.
+- Prefer a library when one covers the work: `httpx` over `curl`, `json` and `pathlib` over a shell pipeline.
+- Put the call in an adapter behind a port. See [stablemate-python-di](../stablemate-python-di/SKILL.md).
 
-Never use `shell=True`.
+## Tests
 
-## Filesystem — `pathlib.Path` over string paths
+- Test each `run` arm with the fakes and an `io.StringIO`.
+- Test the parser with `pytest.raises(SystemExit)` and assert the code is 2.
+- Test the program with `subprocess` for one success and for exit 1. [stablemate-python-testing](../stablemate-python-testing/SKILL.md) shows the harness.
 
-```python
-from pathlib import Path
+## Closing check
 
-root = Path(__file__).resolve().parent
-config = root / "config.json"
-data = config.read_text(encoding="utf-8")
+```bash
+uv run tally --help
+uv run pytest tests/cli_test.py
 ```
 
-Prefer `Path` values throughout the codebase. Convert to `str(path)` only at API boundaries that require strings, such as subprocess `cwd` or third-party libraries without `PathLike` support.
-
-## JSON I/O
-
-```python
-import json
-from pathlib import Path
-
-def read_json(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-def write_json(path: Path, data: dict) -> None:
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-```
-
-Always specify `encoding="utf-8"` — never rely on platform default.
-
-## Structured data and code organization → `python-architecture`
-
-Which typed value to reach for (Pydantic vs frozen dataclass vs `TypedDict`), when a group of
-functions becomes a class, how services are wired, and where interfaces and their implementations
-live are all in
-[stablemate-python-architecture](../stablemate-python-architecture/SKILL.md).
-They are not repeated here, because they were losing to the CLI mechanics around them.
-
-The three that decide most day-to-day calls:
-
-- **Anything parsed, validated, or coerced from outside the current function uses Pydantic** — CLI
-  config, JSON/YAML/TOML files, environment-derived settings, API payloads, script input. *And
-  anything we serialize and read back later counts as outside data*, whoever wrote it.
-- **Trusted in-memory records are `@dataclass(frozen=True, slots=True)`.** Never
-  `-> dict[str, Any]` with the keys listed in the docstring.
-- **Use `Path` composition for filesystem logic**; never assemble paths from plain strings.
-
-## Error handling
-
-```python
-try:
-    result = do_work(path)
-except FileNotFoundError:
-    logger.error("File not found: %s", path)
-    raise SystemExit(1)
-except ValueError as exc:
-    logger.error("Invalid input: %s", exc)
-    raise SystemExit(2)
-```
-
-Wrap exceptions with context. Fail fast. Never swallow exceptions silently.
-
-## Naming
-
-| Category | Convention |
-|----------|-----------|
-| Modules, functions, variables | `snake_case` |
-| Classes | `PascalCase` |
-| Constants | `UPPER_CASE` |
-| Private module helpers | `_leading_underscore` (not exported) |
-| Public API | no underscore prefix |
-
-Private helpers (underscore prefix) are an implementation detail of their module — do not export them from a shared library.
+The help output lists the new command or flag with its description. Then run the closing commands in [stablemate-python](../stablemate-python/SKILL.md).

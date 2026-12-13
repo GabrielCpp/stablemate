@@ -1,33 +1,24 @@
-id: python-cli-missing-future-annotations
+id: python-cli-bool-argument-type
 language: python
-message: this module defines code but has no `from __future__ import annotations`. Add it at the top
-note: per `python-cli` "Language & headers"
-ignores: ['**/tests/**', '**/test_*.py', '**/*_test.py', '**/conftest.py']
+message: "`type=bool` reads any text as true, `False` included. Use `action=\"store_true\"` or `argparse.BooleanOptionalAction`"
+note: per `python-cli` "Arguments"
 rule:
-  kind: module
-  has:
-    any:
-      - kind: function_definition
-      - kind: class_definition
-      - kind: decorated_definition
-  not:
-    has:
-      kind: future_import_statement
+  kind: call
+  all:
+    - has: { field: function, regex: '\.add_argument$' }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: ^type$ }
+            - has: { field: value, regex: ^bool$ }
 metadata:
-  path: acme/orders.py
   bad:
     - |
-      import logging
-
-      def run() -> None:
-          logging.info("run")
+      parser.add_argument("--verbose", type=bool, default=False)
   good:
     - |
-      from __future__ import annotations
-
-      import logging
-
-      def run() -> None:
-          logging.info("run")
+      parser.add_argument("--verbose", action="store_true")
     - |
-      VERSION = "1"
+      parser.add_argument("--limit", type=int)
