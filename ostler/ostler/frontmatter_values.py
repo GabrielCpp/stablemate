@@ -23,3 +23,9 @@ def frontmatter_services(frontmatter: Mapping) -> tuple[str, ...]:
     parts = value if isinstance(value, list) else []
     return tuple(dict.fromkeys(str(part).strip() for part in parts if str(part).strip()))
 
+
+def frontmatter_lines(frontmatter: Mapping) -> list[str]:
+    """The `lines:` frontmatter list of request lines, empty when the value is no list."""
+    value = frontmatter.get("lines")
+    parts = value if isinstance(value, list) else []
+    return [str(part).strip() for part in parts if str(part).strip()]

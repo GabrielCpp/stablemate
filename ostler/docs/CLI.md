@@ -194,6 +194,10 @@ no `epic.md`, an epic with stories whose `epic.md` lacks `## User Outcome`, `## 
 `## Delivered Experience`, `## Guardrails`, `## Non-Goals`, `## Acceptance` or `## Method`, and a
 story that covers no seed outside a follow-ups epic.
 
+An epic can name request lines instead of seeds. Its `epic.md` frontmatter then holds `lines: [R1, R3]`, and
+`doctor` asks for one filled `## Change` section in place of the seven above. A story names request lines
+the same way, with `lines: [R1]` in its `story.md` frontmatter, and `doctor` then drops its seed requirement.
+
 ## Repair and approve
 
 `edit` is **dry-run unless `--write`** — it prints the plan it would apply, which is what

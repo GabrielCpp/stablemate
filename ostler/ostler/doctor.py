@@ -367,7 +367,7 @@ def _check_epic(graph: Graph, epic: Epic, all_slugs: set[str], f: list[Finding])
                              f"not in a folder named by its id `{story.eid}`", epic.name, story.slug,
                              path=_rel_posix(story.story_md, graph.root), line=1,
                              suggestion="ostler layout apply"))
-        if not story.seed_items and (epic.seeds or not epic.followups):
+        if not story.seed_items and not story.lines and (epic.seeds or not epic.followups):
             f.append(Finding("warn" if epic.followups else "error", "story-covers-no-seed",
                              f"story '{story.slug}' covers no seed, so nothing in the epic "
                              f"says which surface it changes", epic.name, story.slug,

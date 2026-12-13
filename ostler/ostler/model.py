@@ -10,7 +10,7 @@ from pathlib import Path
 from ostler import dynamic_registry, index, layout, markdown, registry
 from ostler._vendor.stablemate_core import books, config as core_config
 from ostler._vendor.stablemate_core.schema import OrganizationTable
-from ostler.frontmatter_values import as_list, frontmatter_services
+from ostler.frontmatter_values import as_list, frontmatter_lines, frontmatter_services
 from ostler.manifest import read_manifest
 
 INACTIVE_SEED_STATUS = registry.INACTIVE_SEED_STATUS
@@ -53,6 +53,7 @@ class Story:
     fixture_strays: list[str] = field(default_factory=list)
     misordered_sections: list[str] = field(default_factory=list)
     services: tuple[str, ...] = ()
+    lines: list[str] = field(default_factory=list)
 
     @property
     def authored(self) -> bool:
@@ -79,6 +80,7 @@ class Epic:
     eid: str = ""
     epic_md: Path | None = None
     followups: bool = False
+    lines: list[str] = field(default_factory=list)
     seeds: list[SeedItem] = field(default_factory=list)
     stories: list[Story] = field(default_factory=list)
     unwritten_detail: list[str] = field(default_factory=list)
@@ -656,10 +658,12 @@ def _load_epics(graph: Graph) -> None:
             epic_md=epic_md,
             followups=fm.get("followups") is True,
         )
+        epic.lines = frontmatter_lines(fm)
         epic.seeds = _parse_seeds(doc)
+        sections = registry.EPIC_REQUEST_SECTIONS if epic.lines else registry.EPIC_SECTIONS
         epic.unwritten_detail = [
             f"{spec.heading} ({why})"
-            for spec, why in required_section_problems(doc, registry.EPIC_SECTIONS)
+            for spec, why in required_section_problems(doc, sections)
         ]
         for story in _parse_stories(doc, epic.name, graph.root, d):
             _attach_story_md(graph, epic, story)
@@ -680,6 +684,7 @@ def _attach_story_md(graph: Graph, epic: Epic, story: Story) -> None:
                 story.file_eid = str(doc.frontmatter.get("id") or "")
                 story.conflict = str(doc.frontmatter.get("conflict") or "").strip()
                 story.services = frontmatter_services(doc.frontmatter)
+                story.lines = frontmatter_lines(doc.frontmatter)
                 story.raw["services"] = list(story.services)
             if not story.eid and story.file_eid:
                 story.eid = story.file_eid
