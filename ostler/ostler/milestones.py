@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import unquote
 
-from ostler import markdown, registry
+from ostler import markdown, milestone_areas, registry
 from ostler._vendor.stablemate_core import books
 from ostler.finding import Finding
 from ostler.model import Graph, Milestone, read_doc, required_section_problems
@@ -16,23 +14,12 @@ APPROVED = "approved"
 BLOCKING_STATUSES = frozenset({"approved", "authored", "delivered"})
 SKIPPED_STATUSES = frozenset({"superseded"})
 
-JOURNEY_LEVEL = 3
-SERVICES_LABEL = "services"
-MOCKUPS_DIR = "mockups"
 BOOKS_DIR = "services"
 BOOK_FILE = "service.py"
-
-_NON_ALNUM = re.compile(r"[^a-z0-9]+")
-_URL_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 
 
 class MilestoneSelectionError(ValueError):
     """The docs root has no approved milestone, or more than one."""
-
-
-def journey_slug(title: str) -> str:
-    """The file stem of a journey's mockup: its heading lowercased, runs of non-alphanumerics as `-`."""
-    return _NON_ALNUM.sub("-", title.strip().lower()).strip("-")
 
 
 def service_books(graph: Graph, code: Path | None = None) -> set[str]:
@@ -105,17 +92,18 @@ def check_milestone(graph: Graph, milestone: Milestone) -> list[Finding]:
     """The readiness findings of one milestone, error or warn by its status, none once superseded."""
     if milestone.status in SKIPPED_STATUSES:
         return []
-    try:
-        doc = read_doc(milestone.path)
-    except OSError:
+    if not milestone.path.is_file():
         return []
-    rel = _rel(graph, milestone.path)
-    found = [
-        *_missing_sections(milestone, doc, rel),
-        *_open_decisions(milestone, doc, rel),
-        *_dangling_links(milestone, doc, rel),
-        *_journey_findings(graph, milestone, doc, rel),
-    ]
+    folder = milestone.path.parent
+    by_area = milestone_areas.is_by_area(folder)
+    found = _missing_sections(
+        graph, milestone, milestone.path, registry.MILESTONE_BY_AREA_SECTIONS if by_area else registry.MILESTONE_SECTIONS)
+    if by_area:
+        found += _area_findings(graph, milestone)
+    for page in milestone_areas.contract_pages(folder):
+        found += _open_decisions(graph, milestone, page)
+        found += _dangling_links(graph, page)
+    found += _journey_findings(graph, folder)
     if milestone.status in BLOCKING_STATUSES:
         return found
     return [replace(fd, severity="warn") for fd in found]
@@ -166,9 +154,11 @@ def check_epic_list(graph: Graph, milestone: Milestone) -> list[Finding]:
     return [replace(fd, severity="warn") for fd in found]
 
 
-def _missing_sections(milestone: Milestone, doc: markdown.MarkdownDoc, rel: str) -> list[Finding]:
+def _missing_sections(graph: Graph, milestone: Milestone, page: Path,
+                      specs: tuple[registry.SectionSpec, ...]) -> list[Finding]:
     found: list[Finding] = []
-    for spec, problem in required_section_problems(doc, registry.MILESTONE_SECTIONS):
+    rel = _rel(graph, page)
+    for spec, problem in required_section_problems(read_doc(page), specs):
         state = "absent" if problem == "missing" else "empty, it needs prose"
         found.append(Finding(
             "error", "milestone-missing-section",
@@ -218,10 +208,52 @@ def _epic_list_findings(graph: Graph, milestone: Milestone, doc: markdown.Markdo
     return found
 
 
-def _open_decisions(milestone: Milestone, doc: markdown.MarkdownDoc, rel: str) -> list[Finding]:
+def _area_findings(graph: Graph, milestone: Milestone) -> list[Finding]:
+    """The faults of the areas: none at all, one with no page or no journey, and a page its parent does not link."""
+    folder = milestone.path.parent
+    rel = _rel(graph, milestone.path)
+    areas = milestone_areas.area_folders(folder)
+    if not areas:
+        return [Finding(
+            "error", "milestone-area-page", f"{rel}: the milestone has no area, write one at "
+            f"`{milestone_areas.AREAS_DIR}/<area>/{milestone_areas.AREA_FILE}`", path=rel, line=1, ref=milestone.name)]
+    found: list[Finding] = []
+    for area in areas:
+        page = area / milestone_areas.AREA_FILE
+        if not page.is_file():
+            found.append(Finding(
+                "error", "milestone-area-page",
+                f"{_rel(graph, area)}: the area has no `{milestone_areas.AREA_FILE}`", path=rel, line=1, ref=area.name))
+            continue
+        found += _unlinked(graph, milestone.path, page)
+        found += _missing_sections(graph, milestone, page, registry.AREA_SECTIONS)
+        pages = milestone_areas.journey_pages(area)
+        if not pages:
+            found.append(Finding(
+                "error", "milestone-area-page",
+                f"{_rel(graph, page)}: the area has no journey, write one at "
+                f"`{milestone_areas.JOURNEYS_DIR}/<journey-slug>.md`", path=_rel(graph, page), line=1, ref=area.name))
+        for journey in pages:
+            found += _unlinked(graph, page, journey)
+    return found
+
+
+def _unlinked(graph: Graph, parent: Path, child: Path) -> list[Finding]:
+    if any(target == child.resolve() for _href, target, _line in milestone_areas.links(parent)):
+        return []
+    rel = _rel(graph, parent)
+    return [Finding(
+        "error", "milestone-page-unlinked",
+        f"{rel}: it does not link `{child.relative_to(parent.parent).as_posix()}`, so the owner would approve "
+        f"this page without meeting that one", path=rel, line=1, ref=child.stem)]
+
+
+def _open_decisions(graph: Graph, milestone: Milestone, page: Path) -> list[Finding]:
+    doc = read_doc(page)
     section = doc.find_section(registry.MILESTONE_OPEN_DECISIONS_HEADING)
     if section is None:
         return []
+    rel = _rel(graph, page)
     return [Finding(
         "error", "milestone-open-decisions",
         f"{rel}: `## {registry.MILESTONE_OPEN_DECISIONS_HEADING}` exists, so a decision is still "
@@ -229,53 +261,32 @@ def _open_decisions(milestone: Milestone, doc: markdown.MarkdownDoc, rel: str) -
         path=rel, line=doc.body_offset + section.line_start + 1, ref=milestone.name)]
 
 
-def _dangling_links(milestone: Milestone, doc: markdown.MarkdownDoc, rel: str) -> list[Finding]:
-    found: list[Finding] = []
-    folder = milestone.path.parent
-    for _text, href, line in markdown.iter_links(doc.body):
-        target = href.strip().split("#", 1)[0].split("?", 1)[0]
-        if not target or _URL_SCHEME.match(href.strip()):
-            continue
-        if not (folder / unquote(target)).resolve().exists():
-            found.append(Finding(
-                "error", "milestone-dangling-link",
-                f"{rel}: the link `{href}` resolves to no file",
-                path=rel, line=doc.body_offset + line, ref=href))
-    return found
+def _dangling_links(graph: Graph, page: Path) -> list[Finding]:
+    rel = _rel(graph, page)
+    return [
+        Finding("error", "milestone-dangling-link", f"{rel}: the link `{href}` resolves to no file",
+                path=rel, line=line, ref=href)
+        for href, target, line in milestone_areas.links(page) if not target.exists()]
 
 
-def _journey_findings(graph: Graph, milestone: Milestone, doc: markdown.MarkdownDoc, rel: str) -> list[Finding]:
-    journeys = doc.find_section(registry.MILESTONE_JOURNEYS_HEADING)
-    if journeys is None:
-        return []
+def _journey_findings(graph: Graph, folder: Path) -> list[Finding]:
     found: list[Finding] = []
     known_books = service_books(graph)
-    for journey in journeys.children:
-        if journey.level != JOURNEY_LEVEL:
-            continue
-        title = journey.title.strip()
-        line = doc.body_offset + journey.line_start + 1
-        slug = journey_slug(title)
-        bullet = journey.labelled(SERVICES_LABEL)
-        books = _books_of(bullet.value) if bullet is not None else []
-        if not books:
+    fix = "services: [<book>, <book>]" if milestone_areas.is_by_area(folder) else "- services: <book>, <book>"
+    for journey in milestone_areas.journeys(folder):
+        rel = _rel(graph, journey.path)
+        if not journey.services:
             found.append(Finding(
                 "error", "milestone-journey-services",
-                f"{rel}: the journey `{title}` has no `- services: <book>, <book>` bullet",
-                path=rel, line=line, ref=slug, suggestion="- services: <book>, <book>"))
-            continue
-        unknown = [b for b in books if b not in known_books]
-        for book in unknown:
-            found.append(Finding(
-                "error", "milestone-journey-services",
-                f"{rel}: the journey `{title}` names the book `{book}`, which does not exist "
-                f"under {BOOKS_DIR}/",
-                path=rel, line=line, ref=slug))
+                f"{rel}: the journey `{journey.title}` has no `{fix}` line",
+                path=rel, line=journey.line, ref=journey.slug, suggestion=fix))
+        found.extend(Finding(
+            "error", "milestone-journey-services",
+            f"{rel}: the journey `{journey.title}` names the book `{book}`, which does not exist "
+            f"under {BOOKS_DIR}/",
+            path=rel, line=journey.line, ref=journey.slug)
+            for book in journey.services if book not in known_books)
     return found
-
-
-def _books_of(value: str) -> list[str]:
-    return [b for b in (part.strip().strip("`").strip() for part in value.split(",")) if b]
 
 
 def _book_homes(graph: Graph, code: Path | None = None) -> dict[str, list[Path]]:

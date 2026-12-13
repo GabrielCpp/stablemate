@@ -77,6 +77,7 @@ MILESTONE_FILE = "milestone.md"
 MILESTONE_STATUSES = ("proposed", "approved", "authored", "delivered", "superseded")
 MILESTONE_DEFAULT_STATUS = "proposed"
 MILESTONE_JOURNEYS_HEADING = "User Journeys"
+MILESTONE_AREAS_HEADING = "Areas"
 MILESTONE_OPEN_DECISIONS_HEADING = "Open Decisions"
 MILESTONE_EPICS_HEADING = "Epics"
 MILESTONE_SECTIONS: tuple[SectionSpec, ...] = (
@@ -87,6 +88,16 @@ MILESTONE_SECTIONS: tuple[SectionSpec, ...] = (
     SectionSpec("Constraints", filled=True),
     SectionSpec("Acceptance", filled=True),
     SectionSpec("Non-Goals", filled=True),
+)
+MILESTONE_BY_AREA_SECTIONS: tuple[SectionSpec, ...] = (
+    SectionSpec("Outcome", filled=True),
+    SectionSpec("Release Boundary", filled=True),
+    SectionSpec(MILESTONE_AREAS_HEADING, filled=True),
+    SectionSpec("Non-Goals", filled=True),
+)
+AREA_SECTIONS: tuple[SectionSpec, ...] = (
+    SectionSpec(MILESTONE_JOURNEYS_HEADING, filled=True),
+    SectionSpec("Acceptance", filled=True),
 )
 
 

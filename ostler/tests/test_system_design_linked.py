@@ -54,3 +54,13 @@ def test_a_milestone_with_no_design_link_gets_nothing(repo):
     (repo / "milestone" / "notes.md").write_text("# Notes\n", encoding="utf-8")
 
     assert linked.linked_pages(milestone, repo) == []
+
+
+def test_a_design_page_linked_from_a_journey_page_is_found(repo):
+    milestone = repo / "milestone" / "milestone.md"
+    journey = repo / "milestone" / "areas" / "sales" / "journeys" / "order.md"
+    journey.parent.mkdir(parents=True)
+    milestone.write_text("# M\n", encoding="utf-8")
+    journey.write_text("# Order\n\n[Pricer](../../../systems/shop/orders/pricer.md)\n", encoding="utf-8")
+
+    assert [row["title"] for row in linked.linked_pages(milestone, repo)] == ["Pricer"]

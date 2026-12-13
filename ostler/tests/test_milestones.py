@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from ostler import Ostler, crud, doctor
-from ostler.milestones import MilestoneSelectionError, approved_milestone, journey_slug
+from ostler.milestone_areas import journey_slug
+from ostler.milestones import MilestoneSelectionError, approved_milestone
 from ostler.model import load
 
 from conftest import keep_book_in_repo, milestones_root, write, write_prefix
@@ -284,7 +285,7 @@ def test_create_milestone_writes_the_folder_with_every_section_as_a_stub(tmp_pat
     assert result.ok and result.paths == [path]
     text = path.read_text(encoding="utf-8")
     assert "status: proposed" in text
-    assert all(f"## {heading}\n" in text for heading in SECTIONS)
+    assert all(f"## {heading}\n" in text for heading in ("Outcome", "Release Boundary", "Areas", "Non-Goals"))
     assert "## Open Decisions" not in text
     assert crud.create_milestone(load(tmp_path), "sign-in", "Again").ok is False
     [milestone] = load(tmp_path).milestones

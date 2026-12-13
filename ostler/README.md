@@ -90,6 +90,11 @@ documents the graph reads.
 | `story` | `<artifacts dir>/epics/<epic-id>/stories/<story-id>/story.md` | opaque `id` (a ULID when ostler mints it), which names the folder; the `slug` names the `epic.md` heading | `type`, `slug`, `status` |
 | `spec.<stem>` (`spec.plan`, `spec.review`, `spec.qa`, `spec.executive`, `spec.vet`, …) | `<artifacts dir>/epics/<epic-id>/stories/<story-id>/spec/*.md` (`ostler path spec <story-id>`) | path | `type` |
 
+**A milestone is cut by product area.** `milestone.md` states the release and links one
+`areas/<area>/area.md` per area. Each area holds its journeys in `journeys/<journey-slug>.md`, one
+file each, beside its `mockups/`, `grills/` and `artifacts/`. A milestone with no `areas/` folder and
+no `## Areas` section is read as the older single page.
+
 **Epic and story folders are named by their ids.** `create epic checkout-flow` mints an id and
 writes `<artifacts dir>/epics/<epic-id>/epic.md` with `slug: checkout-flow` in its frontmatter;
 `create story` writes `<epic-id>/stories/<story-id>/story.md`. An id never changes, so a path built

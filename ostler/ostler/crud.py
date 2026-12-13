@@ -145,7 +145,7 @@ def create_milestone(
         "sourceItems": source_items or [],
         "epics": [],
     }
-    stubs = "".join(f"\n## {spec.heading}\n" for spec in registry.MILESTONE_SECTIONS)
+    stubs = "".join(f"\n## {spec.heading}\n" for spec in registry.MILESTONE_BY_AREA_SECTIONS)
     text = f"---\n{dump_frontmatter(fm)}---\n# {title}\n{stubs}"
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
