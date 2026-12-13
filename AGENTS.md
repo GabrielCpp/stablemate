@@ -1,6 +1,6 @@
 # Commit
 
-Load [stablemate-commit](.agents/skills/stablemate-commit/SKILL.md) before you stage or commit anything. It holds the
+Load [commit](~/.agents/skills/commit/SKILL.md) before you stage or commit anything. It holds the
 procedure: one concern per commit, the gate before the commit, staging by explicit
 path, and a subject release-please can read. The `commit-msg` hook rejects a subject
 that breaks it, and `--no-verify` only gets an unreleasable commit in.
@@ -129,16 +129,3 @@ Every agent commit runs `make lint` from the repository root, and a failure refu
 commit with the target's output. Fix the finding, restage, and commit again.
 
 The target reads the working tree, so an unstaged edit can refuse the commit too.
-
----
-
-## This is a `uv` workspace monorepo
-
-One `uv.lock` and one root venv serve every member. Run `uv sync --all-packages`
-and run every tool from the root with `uv run <cmd>`. A bare `uv sync` or
-`uv run` installs the root alone, so an import of another member dies with
-`ModuleNotFoundError` on a healthy machine. Python ≥ 3.12.
-
-- A member's dependency goes in that member's `pyproject.toml`, not the root's.
-- Read a member's README before changing it. No member carries a nested
-  `AGENTS.md`.
