@@ -32,7 +32,7 @@ async def open_big(app, pilot, link, content: str = BIG) -> CodeView:
     await support.until(lambda: ch.tree_labels(app))
     app.query_one("#files-tree", Tree).select_node(ch.tree_leaf(app, "src", "app.py"))
     view = app.query_one("#file-view", CodeView)
-    await support.until(lambda: view.line_count > 0)
+    await support.until(lambda: len(view.lines) > 0)
     await pilot.pause()
     return view
 
@@ -55,7 +55,7 @@ def test_only_the_visible_lines_are_rendered_until_the_view_scrolls(monkeypatch)
         ch.serve(link)
         async with ch.booted(link) as (app, pilot):
             view = await open_big(app, pilot, link)
-            assert view.line_count == 2500
+            assert len(view.lines) == 2500
             assert 0 < view.size.height < 100
             shown = rendered(view)
             assert "x0 = 0" in shown

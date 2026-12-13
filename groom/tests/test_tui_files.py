@@ -218,7 +218,7 @@ def test_a_long_file_shows_five_thousand_lines_and_a_note():
             await open_files(app, pilot, link)
             app.query_one("#files-tree", Tree).select_node(ch.tree_leaf(app, "src", "app.py"))
             await support.until(lambda: ch.code_of(app, "#file-view"))
-            assert app.query_one("#file-view", CodeView).line_count == 3000
+            assert len(app.query_one("#file-view", CodeView).lines) == 3000
             assert ch.text_of(app, "#file-cap") == "Showing the first 3000 of 6000 lines."
 
     ch.run(scenario)
