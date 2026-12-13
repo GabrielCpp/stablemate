@@ -10,6 +10,7 @@ from pathlib import Path
 from ostler import dynamic_registry, index, layout, markdown, registry
 from ostler._vendor.stablemate_core import books, config as core_config
 from ostler._vendor.stablemate_core.schema import OrganizationTable
+from ostler.frontmatter_values import as_list, frontmatter_services
 from ostler.manifest import read_manifest
 
 INACTIVE_SEED_STATUS = registry.INACTIVE_SEED_STATUS
@@ -565,18 +566,6 @@ def _doc_from_products(payload: _DocProducts) -> markdown.MarkdownDoc:
         body=payload.body, _sections=payload.sections)
 
 
-def _as_list(value) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return [str(v).strip() for v in value if _is_list_value(str(v).strip())]
-    return [p.strip() for p in str(value).split(",") if _is_list_value(p.strip())]
-
-
-def _is_list_value(value: str) -> bool:
-    return bool(value) and value.lower() not in {"none", "(none)", "[]"}
-
-
 def _load_milestones(graph: Graph) -> None:
     mroot = graph.doc_roots["milestones"]
     if not mroot.is_dir():
@@ -598,10 +587,10 @@ def _load_milestones(graph: Graph) -> None:
             title=str(fm.get("title") or name),
             status=str(fm.get("status") or ""),
             eid=str(fm.get("id") or name),
-            depends_on=_as_list(fm.get("dependsOn") or fm.get("depends_on")),
-            source_items=_as_list(fm.get("sourceItems") or fm.get("source_items")),
-            epics=_as_list(fm.get("epics")),
-            epic_refs=_as_list(fm.get("epics")),
+            depends_on=as_list(fm.get("dependsOn") or fm.get("depends_on")),
+            source_items=as_list(fm.get("sourceItems") or fm.get("source_items")),
+            epics=as_list(fm.get("epics")),
+            epic_refs=as_list(fm.get("epics")),
         ))
 
 
@@ -678,13 +667,6 @@ def _load_epics(graph: Graph) -> None:
         graph.epics.append(epic)
 
 
-def _frontmatter_services(frontmatter: Mapping) -> tuple[str, ...]:
-    """A story's `services:` frontmatter list as book names, in file order and without repeats."""
-    value = frontmatter.get("services")
-    parts = value if isinstance(value, list) else []
-    return tuple(dict.fromkeys(str(part).strip() for part in parts if str(part).strip()))
-
-
 def _attach_story_md(graph: Graph, epic: Epic, story: Story) -> None:
     candidates = []
     if story.path:
@@ -697,7 +679,7 @@ def _attach_story_md(graph: Graph, epic: Epic, story: Story) -> None:
             if doc.frontmatter:
                 story.file_eid = str(doc.frontmatter.get("id") or "")
                 story.conflict = str(doc.frontmatter.get("conflict") or "").strip()
-                story.services = _frontmatter_services(doc.frontmatter)
+                story.services = frontmatter_services(doc.frontmatter)
                 story.raw["services"] = list(story.services)
             if not story.eid and story.file_eid:
                 story.eid = story.file_eid
