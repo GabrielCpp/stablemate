@@ -25,43 +25,6 @@ hooks:
 packs:
   - python
 
-# Every repo takes the `stablemate` base-library pack (this toolchain: farrier,
-# groom, ostler, workhorse) and adds its stack pack on top. Here that is
-# `python`, from the overlay library. The cross-cutting craft of the `general`
-# pack (architecture, testing, ui, vertical-slicing, isolating-causes)
-# installs once per machine instead, from the stablemate config's
-# `[user_library.<harness>]` tables, and a reference to one of its skills
-# resolves to that home copy.
-#
-# `stacks/python/python-htmx-accessibility` is deliberately no longer selected
-# here: groom's dashboard does not use HTMX any more. The server sends JSON and
-# the browser renders it with Preact islands, so that skill's mechanics -- focus
-# across `hx-swap`, aria-live for out-of-band pushes, HTMX attributes on real
-# controls -- describe machinery this repo does not have, and an agent that
-# loads it will confidently rebuild it. The skill is not wrong; it is just for a
-# stack we left. groom's own stack mechanics live in `stablemate-groom` instead.
-#
-# It still installs regardless, because `ui/ui-accessibility` routes to it via
-# `instruction_file()` and farrier follows that as a dependency edge. Dropping it
-# for real means changing that router line in the shared agent library, which is
-# not this repo's call to make unilaterally -- so `stablemate-groom` says
-# out loud that the stack skill does not apply here.
-#
-# `paddock/paddock` is named here and in no pack: paddock is a development tool that
-# runs from this checkout and ships in no pipx package, so a user install never gets it.
-#
-# `method/commit` is the other skill named directly. The `commit-and-push` policy below
-# links to it, so the procedure loads when a commit is due and the root file carries
-# only the pointer. `docs/repo-docs`, which governs the prose entry surface,
-# ships in the `stablemate` pack above, and the root rules are *policies* rather than
-# skills — see localInstructions below.
-skills:
-  - method/commit
-  - paddock/paddock
-
-prompts:
-  - misc/update-skill-from-conversation
-
 # ---------------------------------------------------------------------------
 # template — the repo-specific values the shared policies above render with.
 # Each one has a `| default(...)` in the library source, so the same policy
@@ -134,15 +97,3 @@ localInstructions:
       - lint
     paths:
       - "."
-    includeReadme: false
-    text: |
-      ## This is a `uv` workspace monorepo
-
-      One `uv.lock` and one root venv serve every member. Run `uv sync --all-packages`
-      and run every tool from the root with `uv run <cmd>`. A bare `uv sync` or
-      `uv run` installs the root alone, so an import of another member dies with
-      `ModuleNotFoundError` on a healthy machine. Python ≥ {{ template.python_floor | default("3.12") }}.
-
-      - A member's dependency goes in that member's `pyproject.toml`, not the root's.
-      - Read a member's README before changing it. No member carries a nested
-        `AGENTS.md`.
