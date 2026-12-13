@@ -148,7 +148,6 @@ def story_md(slug: str, title: str, status: str,
             f"Why {title} matters.", "",
             *([f"Feature doc: [reference]({doc_ref}).", ""] if doc_ref else []),
             "## Acceptance Criteria", "", "- The thing works.", "",
-            "## Non-Functional Acceptance Criteria", "", "- It stays fast.", "",
             "## Technical Notes", "", "`src/thing.py::run` is the seam.", "",
             "## Implementation Status", "",
             f"- **Status**: {status}"]

@@ -128,7 +128,6 @@ surface: account-billing/apercu-billing-body   # optional
 (none)
 ## Context
 ## Acceptance Criteria
-## Non-Functional Acceptance Criteria
 ## Technical Notes
 ## Implementation Status
 - **Status**: Not started        # legacy status line still honored if frontmatter absent
@@ -143,9 +142,9 @@ would not. A blocker may name only a story in the same epic. Change edges with
 under this heading that states anything else is a `malformed-dependency-bullet` error, which is
 what stops a rewrite from emptying the DAG quietly.
 
-The body separates behavior the coder builds (`## Acceptance Criteria`) from inherited invariants
-and constraints QA must still prove (`## Non-Functional Acceptance Criteria`). `## Technical
-Notes` carries concise existing-code references and mechanism evidence without becoming an
+The body states why the story exists (`## Context`), the behavior the coder builds
+(`## Acceptance Criteria`) and `## Technical
+Notes`, which carries concise existing-code references and mechanism evidence without becoming an
 implementation plan.
 
 **There is one story contract and no version key.** Every story is judged by the sections it

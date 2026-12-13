@@ -53,7 +53,6 @@ STORY_SECTIONS: tuple[SectionSpec, ...] = (
     SectionSpec(STORY_FIXTURES_HEADING, filled=False, stub=STORY_FIXTURES_NONE),
     SectionSpec("Context", filled=True),
     SectionSpec("Acceptance Criteria", filled=True),
-    SectionSpec("Non-Functional Acceptance Criteria", filled=True),
     SectionSpec("Technical Notes", filled=True),
     SectionSpec(STORY_STATUS_HEADING, filled=False,
                 stub=f"- **{STORY_STATUS_LABEL}**: {DEFAULT_STORY_STATUS}"),

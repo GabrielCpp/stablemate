@@ -67,13 +67,11 @@ def test_create_story_adds_block_and_scaffold(tmp_path: Path):
     assert story.unwritten_sections == [
         "Context",
         "Acceptance Criteria",
-        "Non-Functional Acceptance Criteria",
         "Technical Notes",
     ]
     assert story.authored is False
     unwritten = [f for f in doctor.run(g2).findings if f.code == "unwritten-story"]
     assert [f.ref for f in unwritten] == ["01-apercu"]
-    assert "Non-Functional Acceptance Criteria (empty)" in unwritten[0].message
     assert "Technical Notes (empty)" in unwritten[0].message
 
 

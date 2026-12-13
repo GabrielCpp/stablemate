@@ -237,7 +237,7 @@ def test_an_old_story_is_unwritten_for_the_sections_it_never_had(tmp_path: Path)
     _scaffolded(tmp_path, ["01-a"])
     story_md = _story_file(tmp_path, "01-a")
     text = story_md.read_text(encoding="utf-8")
-    start = text.index("## Non-Functional Acceptance Criteria")
+    start = text.index("## Technical Notes")
     end = text.index("## Implementation Status")
     text = text[:start] + text[end:]
     text = text.replace("## Context\n", "## Context\n\nLegacy context.\n")
@@ -246,7 +246,6 @@ def test_an_old_story_is_unwritten_for_the_sections_it_never_had(tmp_path: Path)
 
     found = _unwritten(tmp_path)
     assert len(found) == 1
-    assert "Non-Functional Acceptance Criteria (missing)" in found[0].message
     assert "Technical Notes (missing)" in found[0].message
 
 
@@ -481,8 +480,6 @@ def test_writing_the_sections_clears_the_finding(tmp_path: Path):
         .replace("## Context\n", "## Context\n\n- the operator needs a daily total\n")
         .replace("## Acceptance Criteria\n",
                  "## Acceptance Criteria\n\n- The page shows one row per day.\n")
-        .replace("## Non-Functional Acceptance Criteria\n",
-                 "## Non-Functional Acceptance Criteria\n\n- Existing exports remain unchanged.\n")
         .replace("## Technical Notes\n",
                  "## Technical Notes\n\n- `legacy/report.py::daily_rows` defines the prior mechanic.\n"),
         encoding="utf-8",

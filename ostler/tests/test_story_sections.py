@@ -17,7 +17,7 @@ def _id(root: Path) -> str:
 
 
 def _story(root: Path) -> Path:
-    """A story whose prose is written but whose last two prose sections were never added."""
+    """A story whose prose is written but whose last prose section was never added."""
     crud.create_epic(load(root), "e", "E")
     crud.create_story(load(root), "e", "a", "A")
     story_md = present(present(load(root).story_by_slug("a"))[1].story_md)
@@ -26,7 +26,6 @@ def _story(root: Path) -> Path:
     text = text.replace(
         "## Acceptance Criteria\n", "## Acceptance Criteria\n\n- Existing criterion.\n"
     )
-    text = text.replace("## Non-Functional Acceptance Criteria\n\n", "")
     text = text.replace("## Technical Notes\n\n", "")
     text = text.replace(
         "## Implementation Status",
@@ -102,8 +101,7 @@ def test_scaffold_converges_from_any_state_to_one_document(tmp_path: Path) -> No
     assert story_md.read_text(encoding="utf-8") == scaffolded
 
     emptied = scaffolded
-    for heading in ("Non-Functional Acceptance Criteria", "Technical Notes"):
-        emptied = _drop_section(emptied, heading)
+    emptied = _drop_section(emptied, "Technical Notes")
     story_md.write_text(emptied, encoding="utf-8")
 
     assert Ostler(tmp_path).scaffold_missing_sections(_id(tmp_path)).ok
@@ -117,13 +115,10 @@ def test_a_story_is_unauthored_until_every_required_section_carries_prose(
     Ostler(tmp_path).scaffold_missing_sections(_id(tmp_path))
 
     _, story = present(load(tmp_path).story_by_slug("a"))
-    assert story.unwritten_sections == ["Non-Functional Acceptance Criteria", "Technical Notes"]
+    assert story.unwritten_sections == ["Technical Notes"]
     assert story.authored is False
 
     text = story_md.read_text(encoding="utf-8")
-    text = text.replace(
-        "## Non-Functional Acceptance Criteria\n", "## Non-Functional Acceptance Criteria\n\n- Fast.\n"
-    )
     text = text.replace("## Technical Notes\n", "## Technical Notes\n\n`a.py::b` is the seam.\n")
     story_md.write_text(text, encoding="utf-8")
 
@@ -149,5 +144,5 @@ def test_section_order_is_part_of_the_contract(tmp_path: Path) -> None:
 
     _, story = present(load(tmp_path).story_by_slug("a"))
     assert story.misordered_sections == [
-        "`## Technical Notes` must come after `## Non-Functional Acceptance Criteria`"
+        "`## Technical Notes` must come after `## Acceptance Criteria`"
     ]
