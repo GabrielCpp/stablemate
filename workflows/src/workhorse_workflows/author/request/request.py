@@ -14,7 +14,7 @@ from workhorse_workflows.author import blueprint
 from workhorse_workflows.author.request.value import Decision, Milestone, Request, RequestLine
 from workhorse_workflows.kit.paths import ostler_for
 
-_LINE = re.compile(r"^>\s*(R\d+)\.\s*(\S.*)$")
+_LINE = re.compile(r"^(R\d+)\.\s*(\S.*)$")
 _DECISION = re.compile(r"^\**\s*(?P<id>D\d+)\b\s*(?:\((?P<lines>[^)]*)\))?\s*\**[.:]?\**\s*(?P<text>.*)$")
 
 
@@ -36,9 +36,13 @@ def select_milestone(logger: logging.Logger, repo_dir: str = "") -> Milestone:
 
 def _outcome_lines(doc: markdown.MarkdownDoc) -> list[RequestLine]:
     section = doc.find_section("Outcome")
+    if section is None:
+        return []
+    written = [" ".join(bullet.text.split()) for bullet in section.bullets]
+    written += [raw.strip()[1:].strip() for raw in section.body.splitlines() if raw.strip().startswith(">")]
     found: list[RequestLine] = []
-    for raw in (section.body.splitlines() if section is not None else []):
-        hit = _LINE.match(raw.strip())
+    for text in written:
+        hit = _LINE.match(text)
         if hit:
             found.append(RequestLine(id=hit.group(1), text=hit.group(2).strip()))
     return found
@@ -85,7 +89,7 @@ def read_request(logger: logging.Logger, milestone: str) -> Request:
     lines = _outcome_lines(doc)
     if not lines:
         raise ConfigError(
-            "the milestone's `## Outcome` holds no numbered quoted line: open it with one `> R1. <ask>` line per ask"
+            "the milestone's `## Outcome` holds no numbered outcome: write one `- R1. <what becomes true>` point per outcome"
         )
     known = {line.id for line in lines}
     pages = [doc, *(read_doc(page) for page in milestone_areas.area_pages(Path(milestone)))]

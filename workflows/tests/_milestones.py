@@ -10,10 +10,10 @@ BODY = """# Account access
 
 ## Outcome
 
-> R1. Let an account holder sign in.
-> R2. Let an account holder recover access.
+Account holders lose their account with their password today.
 
-Account holders can access and recover their account.
+- R1. An account holder signs in.
+- R2. An account holder recovers access.
 
 ## Release Boundary
 

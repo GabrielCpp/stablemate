@@ -18,7 +18,7 @@ def test_no_approved_milestone_exits_2(repo: Path, capsys: pytest.CaptureFixture
 
 def test_a_milestone_with_no_request_line_exits_2(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = write_milestone(repo)
-    path.write_text(path.read_text(encoding="utf-8").replace("> R1.", "R1.").replace("> R2.", "R2."), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace("- R1.", "R1.").replace("- R2.", "R2."), encoding="utf-8")
     with pytest.raises(SystemExit) as stopped:
         main([])
     assert stopped.value.code == 2

@@ -18,8 +18,8 @@ def _folder(repo: Path) -> str:
 def test_the_request_holds_lines_decisions_and_tradeoffs(repo: Path, logger: logging.Logger) -> None:
     request = read_request(logger, _folder(repo))
     assert [(line.id, line.text) for line in request.lines] == [
-        ("R1", "Let an account holder sign in."),
-        ("R2", "Let an account holder recover access."),
+        ("R1", "An account holder signs in."),
+        ("R2", "An account holder recovers access."),
     ]
     assert [(d.id, d.lines) for d in request.decisions] == [("D1", ["R1", "R2"])]
     assert request.decisions[0].text == "Firebase owns authentication."
@@ -35,9 +35,19 @@ def _rewrite(milestone: Path, old: str, new: str) -> str:
 
 def test_an_outcome_without_numbered_lines_is_refused(repo: Path, logger: logging.Logger) -> None:
     milestone = write_milestone(repo)
-    folder = _rewrite(milestone, "> R1. Let an account holder sign in.\n> R2. Let an account holder recover access.\n", "")
-    with pytest.raises(ConfigError, match="no numbered quoted line"):
+    folder = _rewrite(milestone, "- R1. An account holder signs in.\n- R2. An account holder recovers access.\n", "")
+    with pytest.raises(ConfigError, match="no numbered outcome"):
         read_request(logger, folder)
+
+
+def test_an_outcome_wrapped_on_two_lines_is_read_whole(repo: Path, logger: logging.Logger) -> None:
+    folder = _rewrite(write_milestone(repo), "An account holder signs in.", "An account holder\n  signs in.")
+    assert read_request(logger, folder).lines[0].text == "An account holder signs in."
+
+
+def test_an_outcome_written_as_a_quote_is_still_read(repo: Path, logger: logging.Logger) -> None:
+    folder = _rewrite(write_milestone(repo), "- R", "> R")
+    assert [line.id for line in read_request(logger, folder).lines] == ["R1", "R2"]
 
 
 @pytest.mark.parametrize(

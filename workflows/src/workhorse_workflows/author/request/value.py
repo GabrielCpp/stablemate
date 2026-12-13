@@ -6,10 +6,10 @@ from workhorse.pyflow import dry_run
 
 
 class RequestLine(BaseModel):
-    """One numbered quoted line of the milestone's outcome."""
+    """One numbered outcome of the milestone."""
 
     id: str = Field(description="The line's number, such as `R1`.")
-    text: str = Field(description="The line as the owner wrote it.")
+    text: str = Field(description="What the release makes true, as the milestone states it.")
 
 
 class Decision(BaseModel):
