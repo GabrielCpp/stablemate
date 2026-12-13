@@ -43,6 +43,7 @@ from ostler.book.environment import Environment, credentials
 from ostler.book.errors import Unhealthy, book_module
 from ostler.book.explore import attempts, moves
 from ostler.book.files import cmd_files
+from ostler.book.filmed import video_note
 from ostler.book.flaguses import flag_sections, unnamed_flags
 from ostler.book.exploration import BASELINE, REFUSED, Cell, Played as Explored, Walk, never_refused, play as play_cells, seed, unreached
 from ostler.book.graph import dot, render
@@ -53,6 +54,7 @@ from ostler.book.inputs import Tried, fields_tried, play as play_inputs
 from ostler.book.journey import JourneyResult
 from ostler.book.landing import Leaving
 from ostler.book.links import add_parser as add_system_parser, cmd_system
+from ostler.book.limits import Limits, passes_file
 from ostler.book.listing import account, claims_by, read_by
 from ostler.book.matrix import matrix
 from ostler.book.model import Model
@@ -65,7 +67,7 @@ from ostler.book.scope import Scope
 from ostler.book.played import never_played, record as record_plays, skipped_names, stated_by
 from ostler.book.planner import plan
 from ostler.book.platformplay import play_platform
-from ostler.book.progress import Progress, verdict_lines
+from ostler.book.progress import Progress, journey_lines, stopped_line, verdict_lines
 from ostler.book.register import Settled, load as load_register, path as register_path, save as save_register, settle
 from ostler.book.runner import Deliveries, attempt, blocked, walk
 from ostler.book.runstandin import RunStandIn
@@ -133,6 +135,8 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
                           "these outside happenings, their declared cells and their input classes; repeatable or comma-separated")
     run.add_argument("--skip-journey", action="append", default=[], metavar="TITLE",
                      help="with --only, leave out the journey of this title even when it calls a named call; repeatable")
+    run.add_argument("--journey-minutes", type=float, default=None, metavar="N",
+                     help="let each journey of this run play for N minutes, in place of the limit its past passes or its estimate set")
     run.add_argument("--register", action="store_true",
                      help="add the underspecified findings the register lacks to the service's UNDERSPECIFIED.md, and do not fail on them")
     run.add_argument("--register-outside", action="append", default=[], metavar="CALL",
@@ -549,6 +553,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     print(f"order: {order}")
     resets = Resets()
     progress = Progress()
+    limits = Limits(passes_file(book_root(os.getcwd()), args.service), args.journey_minutes)
     began = time.time()
     try:
         sick = unhealthy(service, surface, resets)
@@ -564,30 +569,25 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
                 model, why = renewed(service, surface, resets, unused=True)
             resets.clean = False
             Signin.recording(surface, journey.title(), Owners.pending)
-            result = walk(journey, model, surface) if model is not None else blocked(journey, surface, why)
+            limit = limits.of(journey)
+            result = walk(journey, model, surface, limit.seconds) if model is not None else blocked(journey, surface, why)
             finish = getattr(surface, "finish", None)
             if callable(finish):
                 result.video = str(finish())
             results.append(result)
             progress.journey(at, len(journeys), journey.title(), result.verdict, lap)
-            print(f"{result.verdict}  {journey.title()}  ({len(result.steps)} steps, {time.time() - started:.1f}s)"
-                  + ("  [alone]" if journey.alone else ""))
-            for step in result.steps:
-                if not step.ok:
-                    print(f"      at: {step.text}\n      {step.note}" + video_note(result.video, step.at, step.shot))
-                elif step.skipped:
-                    print(f"      {step.note}")
-            if not result.ok:
-                for defect in result.defects:
-                    if defect.does is not None:
-                        print(f"      a known defect made a wrong change earlier in this journey: {defect.status} {defect.message}; "
-                              "if the app no longer makes it, delete its declaration")
+            print("\n".join(journey_lines(result, limit, time.time() - started)))
+            limits.keep(result)
+            if limits.stopped:
+                args.partial = True
+                print(stopped_line(len(journeys) - at))
+                break
             if journey.alone or not result.ok or result.skipped:
                 model, why = renewed(service, surface, resets, unused=True)
         journeys_took = time.time() - began
         played = Played()
         parity = None
-        if not args.journey and service.matrices:
+        if not args.journey and service.matrices and not limits.stopped:
             _speak(service, surface)
             print(f"journeys took {journeys_took:.0f}s; playing the cells")
             began = time.time()
@@ -603,7 +603,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             cells_took = 0.0
         tried = Tried()
         inputs_took = 0.0
-        if not args.journey and not args.cells and (service.endpoints or service.interactions):
+        if not args.journey and not args.cells and not limits.stopped and (service.endpoints or service.interactions):
             print("playing the input classes")
             began = time.time()
             lap = progress.phase("input classes")
@@ -611,7 +611,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             tried = play_inputs(service, surface, lambda: fresh(service, surface, resets), only=names, today=_today(surface))
             progress.done("input classes", lap)
             inputs_took = time.time() - began
-        platform = play_platform(service, surface, args.environment, names, bool(args.journey) or bool(args.cells), progress)
+        platform = play_platform(service, surface, args.environment, names, bool(args.journey) or bool(args.cells) or limits.stopped, progress)
         settled = settle_register(service, args, tried)
         day = _today(surface)
         lap = progress.phase("witness")
@@ -696,7 +696,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     for line in Calling.needing(skips):
         print(line)
     red = [part for part, bad in (
-        ("journeys", not all(r.ok for r in results)), ("cells", not played.ok), ("inputs", not tried.ok), ("platform", bool(platform.fails)),
+        ("journeys", any(not r.ok and not r.timed_out for r in results)), ("timeouts", any(r.timed_out for r in results)), ("cells", not played.ok), ("inputs", not tried.ok), ("platform", bool(platform.fails)),
         ("underspecified inputs", bool(tried.underspecified)), ("stale register", bool(settled.stale)),
         ("divergences never met", bool(unmet) and (bool(names) or not partial)), ("flag values never played", bool(gates_unmet)),
         ("known defects never met", bool(stale) and not partial), ("witness", not partial and not seen.complete), ("never played", bool(judged.red)),
@@ -785,6 +785,8 @@ def unhealthy(service: Service[Any], surface: Surface, resets: Resets | None = N
     journey the service declares, played on a fresh model, must pass."""
     for journey in service.health:
         result = walk(journey, fresh(service, surface, resets), surface)
+        if result.timed_out:
+            return f"the health journey {journey.title()} did not end within {result.limit_s:.0f} s"
         bad = next((step for step in result.steps if not step.ok or step.skipped), None)
         if bad is not None:
             return f"the health journey {journey.title()} fails at: {bad.text}: {bad.note}"
@@ -1006,15 +1008,6 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
         lines += ["## " + kept[0], "", *kept[1:], ""]
     with open(os.path.join(out, f"{service.name}.md"), "w") as f:
         f.write("\n".join(lines))
-
-
-def video_note(video: str, at: float | None, shot: str = "") -> str:
-    """Where to look in the recording of a step: the file and the clock a player shows."""
-    from ostler.qa.report import video_clock
-
-    if not video:
-        return ""
-    return f"\n      video: {video}" + (f" at {video_clock(at)}" if at is not None else "") + (f"\n      screenshot: {shot}" if shot else "")
 
 
 def video_lines(results: list[JourneyResult], played: Played) -> list[str]:

@@ -16,6 +16,7 @@ from book_todo import FullRun, shared_api_run, shared_web_run
 
 from ostler import index, registry
 from ostler._vendor.stablemate_core import books
+from ostler.book import limits
 from ostler.book.browser import Browser
 
 pytest_plugins = ["private_tmp"]
@@ -244,6 +245,14 @@ def pytest_runtest_protocol(item: pytest.Item) -> Iterator[None]:
 def _artifacts_dir_is_per_test(tmp_path_factory, monkeypatch):
     """Specs live in the user's artifacts folder, so no test may reach it."""
     monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(tmp_path_factory.mktemp("artifacts")))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_test_reaches_the_pass_times(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """The times journeys took belong to the machine, so no test may read or write them."""
+    with pytest.MonkeyPatch.context() as session:
+        session.setenv(limits.HOME_ENV, str(tmp_path_factory.mktemp("plays")))
+        yield
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -45,8 +45,9 @@ def tally(results: list[JourneyResult]) -> str:
     verdicts = [r.verdict for r in results]
     known = verdicts.count("KNOWN")
     skipped = verdicts.count("SKIP")
+    late = verdicts.count("TIMEOUT")
     return (f"{verdicts.count('PASS')} pass, {known} known defect{'s' if known != 1 else ''}, {verdicts.count('FAIL')} fail"
-            + (f", {skipped} skipped" if skipped else ""))
+            + (f", {late} timed out" if late else "") + (f", {skipped} skipped" if skipped else ""))
 
 
 def describe(action: type, defect: Defect[Any, Any]) -> str:

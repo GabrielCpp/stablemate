@@ -12,6 +12,7 @@ reports something.
 | `interaction <Act>: <book> makes <Record> outside its screens` | check | an act with no screen, in a scene, a cell or a journey, makes a record the backend stores | ask the backend's book for the state with `Needs` instead; keep the act only for what is not a record, such as the clock or the network |
 | endpoint, journey or rule not registered | check | a class exists that nothing lists | add it to `ALL` or `__all__` |
 | endpoint no matrix places | check | it will be played in every state | add a column to the matrix of the record it touches |
+| `journey <Journey>: it is new and states no estimate_s` | check | the journey was added on this branch and nothing says how long one play takes | give the seconds you expect, as `estimate_s`; see [play.md](play.md#the-time-a-journey-may-take) |
 | module nothing imports | check | dead file | import it where it belongs, or delete it |
 | `<file>:<line>: hardcodes <kind> ...` | check | a module of the book hardcodes a UUID, ULID, AWS ARN, cloud resource id, storage URI or host URL outside `Environment` | resolve environment ids with `Reference` or learn them from replies, mint unknown ids with `uuid4()`, and keep hosts inside `Environment` |
 | `screen <Screen>: states no request` | check, system --check | a screen declares neither `sends` nor `sends_none` | add `sends = (request(...),)` for the requests the page makes, or set `sends_none = "<reason>"` when it sends none; see [system-links.md](system-links.md) |
@@ -23,6 +24,7 @@ reports something.
 | `rules never refused: N` | explore, run | a rule no reachable cell breaks | add the scene or input that breaks it, or the rule is dead |
 | `declared scenes never reached` | explore, run | a scene no walk reaches | fix its `reached_by`, or the scene is wrong |
 | `FAIL <Journey>` | run | a journey step disagreed | same as a cell FAIL |
+| `TIMEOUT  <Journey>` | run | the journey outlived its own time limit, so it neither passed nor failed | find what the last step waited on: give it more time with `--journey-minutes`, fix the journey, or report the app; see [running.md](running.md#a-journey-that-timed-out) |
 | `KNOWN <Journey>` | run | a declared `Defect` answered as declared | nothing |
 | `inputs: ... diverge as declared` | run | a declared `Diverges` held | nothing |
 | `FAIL  input <Endpoint> <class>` | run | the app answered an input class other than the book predicts | book wrong: fix the shape or the refusal; app lenient: declare `Diverges` |

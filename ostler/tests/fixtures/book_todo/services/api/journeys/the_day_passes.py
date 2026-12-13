@@ -13,6 +13,7 @@ class TheDayPasses(Journey):
     it to today."""
 
     alone = True
+    estimate_s = 20
 
     def steps(self, today: date):
         books = scheduled(today, 1, title="Return the library books", assignee="bo")

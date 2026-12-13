@@ -12,6 +12,8 @@ class WrongTurns(Journey):
     issued, no credential at all. Each is turned away with its reason and the
     list is as it was. Then she gets it right, once with the other credential."""
 
+    estimate_s = 20
+
     def steps(self, today: date):
         rent = scheduled(today, 3, title="Pay the rent")
         yield AddTodo(rent)

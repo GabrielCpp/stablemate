@@ -26,6 +26,17 @@ A journey gets a new world before it when `alone = True`, and a new world after 
 
 The journey takes its `given` first, in order: a `Given` calls the model and the surface, a `Needs` asks the owner's book for a record. Then it takes `steps(today)`, where `today` is the model's day once the givens are in. The first failed step ends the journey. A step that cannot be arranged ends it as skipped. Each `Given` with an `undo` is undone in reverse order at the end, unless the journey skipped.
 
+## The time a journey may take
+
+Each journey has its own time limit. A play has none, so a book with many journeys is never cut for its size.
+
+- The limit is three times the slowest of the journey's last five passes on this machine. Every worktree of the repository shares those times.
+- A journey that never passed on this machine gets three times its `estimate_s`, or ten minutes when it states none.
+- No limit is under one minute. `--journey-minutes N` gives every journey of one run N minutes in place of its limit.
+- The limit covers the givens and the steps. The reset before the journey and the undo after it are outside it.
+
+A journey that outlives its limit stops with the verdict `TIMEOUT`. It has neither passed nor failed, and the run exits 1. The play goes on with the next journey in a new world. Two timeouts in a row stop the play, and the cells and the input classes are then not played either. A health journey that times out stops the run with exit 3.
+
 ## One step
 
 - A claim (`Same`, `Relates`, `Shows`, `Listed`, `Check`) judges what earlier steps recorded, the rows the surface lists or a probe of the surface. It sends no call.

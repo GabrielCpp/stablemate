@@ -59,6 +59,16 @@ of its path, or several words in any order. It also reaches a decision by its st
 the sources it cites, and an open question by its words with `--kind question`. An event's name finds the event, the actions that emit it and the outside events that hear it, across every book under the root; `--kind event` or `--kind outside` keeps one side. While authoring, `explore` against the app always takes `--only`: the full replay is the
 gate's job. The seed-only walk needs no app and runs as often as you like.
 
+## A journey that timed out
+
+A run prints `TIMEOUT` for a journey that outlived [its own time limit](play.md#the-time-a-journey-may-take). It names the limit, where the limit comes from, the last step taken and the command that plays the journey alone with more time:
+
+```
+ostler book run services.todo --journey AWeekOfChores --partial --journey-minutes 20
+```
+
+Find why it took longer than planned before you give it more time. A pass under `--journey-minutes` counts, and it sets the journey's next limit.
+
 ## Decisions the book does not model
 
 `missing` reads the source of each screen and each Go endpoint for the branches whose outcome a person or a caller sees, and lists the inputs those branches read that no condition of the book reads. The pass needs the optional `decisions` extra (`pip install 'ostler[decisions]'`). Without it `missing` prints `## Decisions not read` and skips the sections. The sections are report-only for now: they never change the exit code, and the closing line counts the screen inputs.

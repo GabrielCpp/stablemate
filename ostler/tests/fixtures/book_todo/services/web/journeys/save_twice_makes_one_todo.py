@@ -11,6 +11,8 @@ class SaveTwiceMakesOneTodo(Journey):
     first request is out. One todo lands, because Save is disabled while
     saving."""
 
+    estimate_s = 60
+
     def steps(self, today: date):
         cat = assigned("ana", title="Feed the cat")
         yield AddTodo(cat)

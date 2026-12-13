@@ -526,6 +526,8 @@ class AWeekOfChores(Journey):
     hands one to Bo, finishes one and crosses it off, renames another, and moves
     the first one's due date back a day. Then she looks at what is left for her."""
 
+    estimate_s = 20
+
     def steps(self, today: date):
         milk = scheduled(today, 1, title="Buy milk", assignee="ana")
         plumber = scheduled(today, 2, title="Call the plumber", description="The kitchen tap drips", assignee="ana",
@@ -688,6 +690,8 @@ class SaveTwiceMakesOneTodo(Journey):
     """Ana types a chore and, impatient, presses Save a second time while the
     first request is out. One todo lands, because Save is disabled while
     saving."""
+
+    estimate_s = 60
 
     def steps(self, today: date):
         cat = assigned("ana", title="Feed the cat")

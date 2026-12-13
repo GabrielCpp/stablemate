@@ -37,6 +37,7 @@ from ostler.book.arrange import Arrange
 from ostler.book.errors import BookError
 from ostler.book.http import Answer, Client, Endpoint, Field, List, Object, Shape, Str
 from ostler.book.httpsurface import HttpSurface
+from ostler.book.limits import Allowed
 from ostler.book.outcome import Done, Outcome
 from ostler.book.status import Exited, Status
 
@@ -330,7 +331,7 @@ class Sandbox:
 
     def run(self, argv: list[str], stdin: str | None) -> tuple[int, str, str]:
         try:
-            done = subprocess.run(argv, cwd=self.root, env=self.env, check=False, capture_output=True,
+            done = subprocess.run(argv, cwd=self.root, env=self.env, check=False, capture_output=True, timeout=Allowed.left(),
                                   input=None if stdin is None else stdin.encode(),
                                   stdin=subprocess.DEVNULL if stdin is None else None)
         except FileNotFoundError:
@@ -380,9 +381,7 @@ class CommandClient(Client):
         return Exited(code), json.dumps({"stdout": sandbox.spoken(out), "stderr": sandbox.spoken(err)}).encode()
 
     def look(self, marks: tuple[Mark, ...]) -> tuple[Status, bytes]:
-        sandbox = self.sandboxed()
-        rows = sandbox.look(marks)
-        return Exited(0), json.dumps(rows).encode()
+        return Exited(0), json.dumps(self.sandboxed().look(marks)).encode()
 
 
 class Outside(Arrange[Any]):

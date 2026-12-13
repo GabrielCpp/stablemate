@@ -105,6 +105,11 @@ A step is an endpoint call, or a claim:
 that changes the whole app's mode. A journey every route of the batch reaches is better than
 one journey per route: it is the story a reviewer reads.
 
+`estimate_s = 40` is the author's guess, in seconds, of the time one play of the journey takes.
+State it on every new journey. The journey may play for three times that guess until it passes
+once on the machine. After that the times of its own passes set its limit, and the guess is no
+longer read. [play.md](play.md#the-time-a-journey-may-take) holds the whole rule.
+
 A paged list is played past its first page. Where a list takes a page size and a token, one
 journey creates a few records under a minted name no other journey uses, asks for a page of
 one record, and follows the token to the last page. A page of one reaches a second page on

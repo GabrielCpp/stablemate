@@ -10,6 +10,8 @@ class ClearTheList(Journey):
     """At the end of the week Ana removes everything, one chore at a time, and the
     list says there is nothing to do. Removing one twice is turned away."""
 
+    estimate_s = 20
+
     def steps(self, today: date):
         vacuum, dust, water = todo("Vacuum"), todo("Dust the shelves"), todo("Water the plants")
         yield AddTodo(vacuum)

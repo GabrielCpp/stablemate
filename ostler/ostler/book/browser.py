@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from ostler.book.asked import Asked
 from ostler.book.errors import BookError
+from ostler.book.limits import Allowed
 from ostler.book.listjudge import ListJudge, ListReader, Unfed
 from ostler.book.outcome import CannotReach, cut_by_limit
 from ostler.book.pagedata import Handed, decode, on_route
@@ -521,7 +522,7 @@ class Browser(ListReader):
         matches, body included. The answer is in the result; what the page
         does with it is the surface's to wait for."""
         received = Received()
-        with self.page.expect_response(lambda r: any(w(r) for w in wanted), timeout=self.hang_guard) as info:
+        with self.page.expect_response(lambda r: any(w(r) for w in wanted), timeout=Allowed.left_ms(self.hang_guard)) as info:
             yield received
         received.response = info.value
         received.response.body()
@@ -529,7 +530,7 @@ class Browser(ListReader):
     @contextmanager
     def sent(self, wanted: Wanted) -> Iterator[None]:
         """Runs the body, then waits for the request `wanted` to leave."""
-        with self.page.expect_request(wanted, timeout=self.hang_guard):
+        with self.page.expect_request(wanted, timeout=Allowed.left_ms(self.hang_guard)):
             yield
 
     @contextmanager

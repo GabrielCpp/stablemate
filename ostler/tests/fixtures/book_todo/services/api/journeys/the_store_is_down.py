@@ -11,6 +11,7 @@ class TheStoreIsDown(Journey):
     says so instead of pretending."""
 
     alone = True
+    estimate_s = 20
 
     given = (Given(SetStore(Switch(down=True)), undo=SetStore(Switch(down=False))),)
 

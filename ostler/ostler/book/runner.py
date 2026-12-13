@@ -25,6 +25,7 @@ from ostler.book.calling import Calling
 from ostler.book.gating import Gating
 from ostler.book.filmed import offset, screenshot
 from ostler.book.landing import judge
+from ostler.book.limits import FIRST_LIMIT_S, Allowed
 from ostler.book.model import Defect, Model
 from ostler.book.runids import run_ids
 from ostler.book.owners import Owners
@@ -48,8 +49,8 @@ def agree(model: Outcome, app: Outcome) -> bool:
     return isinstance(app, Done)
 
 
-def walk(journey: type[Journey], model: Model, surface: Surface) -> JourneyResult:
-    """Takes the journey on a model and a surface already in step, whatever the journeys before it left behind."""
+def walk(journey: type[Journey], model: Model, surface: Surface, limit_s: float = FIRST_LIMIT_S) -> JourneyResult:
+    """Takes the journey on a model and a surface already in step, whatever the journeys before it left behind, for at most `limit_s`."""
     result = JourneyResult(journey, surface.name)
     baseline = model.rows()
     seen: dict[int, Seen] = {}
@@ -60,17 +61,19 @@ def walk(journey: type[Journey], model: Model, surface: Surface) -> JourneyResul
     if Owners.pending:
         Owners.world(surface)
     Owners.journey()
-    for given in journey.given:
+    Allowed.begin(limit_s)
+    for given in Allowed.steps(result, journey.given):
         result.steps.append(attempt(given, model, surface, baseline, seen))
         if result.steps[-1].skipped:
             break
     try:
         if result.ok and not result.skipped:
-            for step in journey().steps(model.today):
+            for step in Allowed.steps(result, journey().steps(model.today)):
                 result.steps.append(attempt(step, model, surface, baseline, seen))
                 if not result.steps[-1].ok or result.steps[-1].skipped:
                     break
     finally:
+        Allowed.finish(result)
         if not result.skipped:
             for given in reversed(journey.given):
                 if isinstance(given, Given) and given.undo is not None:

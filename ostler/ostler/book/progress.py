@@ -8,7 +8,9 @@ from collections.abc import Callable
 from typing import TextIO
 
 from ostler.book.defects import tally
+from ostler.book.filmed import video_note
 from ostler.book.journey import JourneyResult
+from ostler.book.limits import IN_A_ROW, Limit
 
 CLOCK: Callable[[], float] = time.monotonic
 NAMED_FAILURES = 50
@@ -40,11 +42,34 @@ class Progress:
         self.say(f"{name}: end {self.now() - started:.1f}s")
 
 
+def journey_lines(result: JourneyResult, limit: Limit, took: float) -> list[str]:
+    """What stdout says of a journey that ended: its verdict and its time, the limit it outlived, and each step that failed or was skipped."""
+    name = result.journey.title()
+    lines = [f"{result.verdict}  {name}  ({len(result.steps)} steps, {took:.1f}s)" + ("  [alone]" if result.journey.alone else "")]
+    if result.timed_out:
+        last = result.steps[-1].text if result.steps else "no step ended"
+        lines += [f"      stopped at its limit of {limit.seconds:.0f} s: {limit.why}", f"      last step taken: {last}",
+                  f"      to play it alone with more time: --journey {name} --partial --journey-minutes {2 * limit.seconds / 60:.0f}"]
+    for step in result.steps:
+        if not step.ok:
+            lines.append(f"      at: {step.text}\n      {step.note}" + video_note(result.video, step.at, step.shot))
+        elif step.skipped:
+            lines.append(f"      {step.note}")
+    if not result.ok:
+        lines += [f"      a known defect made a wrong change earlier in this journey: {defect.status} {defect.message}; "
+                  "if the app no longer makes it, delete its declaration" for defect in result.defects if defect.does is not None]
+    return lines
+
+
+def stopped_line(left: int) -> str:
+    return f"stopped after {IN_A_ROW} timeouts in a row: {left} journeys, the cells, the input classes and the platform not played"
+
+
 def verdict_lines(results: list[JourneyResult], red: list[str]) -> list[str]:
     """The counts of the run, the parts that made it red, and the name of each failing journey, at most `NAMED_FAILURES` of them."""
-    failing = [r for r in results if not r.ok]
+    failing = sorted((r for r in results if not r.ok), key=lambda r: r.verdict != "TIMEOUT")
     lines = ["verdict", tally(results), f"red: {', '.join(red)}" if red else "green"]
-    lines += [f"FAIL  {r.journey.title()}" for r in failing[:NAMED_FAILURES]]
+    lines += [f"{r.verdict}  {r.journey.title()}" for r in failing[:NAMED_FAILURES]]
     if len(failing) > NAMED_FAILURES:
         lines.append(f"and {len(failing) - NAMED_FAILURES} more failing journeys")
     return lines

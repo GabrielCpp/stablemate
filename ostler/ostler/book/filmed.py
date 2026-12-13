@@ -15,3 +15,12 @@ def offset(surface: Surface) -> float | None:
 def screenshot(surface: Surface) -> str:
     shoot = getattr(surface, "screenshot", None)
     return cast(Callable[[], str], shoot)() if callable(shoot) else ""
+
+
+def video_note(video: str, at: float | None, shot: str = "") -> str:
+    """Where to look in the recording of a step: the file and the clock a player shows."""
+    from ostler.qa.report import video_clock
+
+    if not video:
+        return ""
+    return f"\n      video: {video}" + (f" at {video_clock(at)}" if at is not None else "") + (f"\n      screenshot: {shot}" if shot else "")

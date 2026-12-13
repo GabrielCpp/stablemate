@@ -16,6 +16,7 @@ from typing import Any, Callable, Iterator, cast
 from ostler._vendor.stablemate_core import books
 from ostler.book import decisions, depcheck, links, platformcheck, questions
 from ostler.book.arrange import Arrange
+from ostler.book.estimates import unestimated
 from ostler.book.explore import _overrides, attempts, moves
 from ostler.book.graph import dot
 from ostler.book.boundary import Foreign, Needs
@@ -801,6 +802,11 @@ def move_notes(service: Service[Any]) -> list[Finding]:
     return found
 
 
+def estimate_faults(service: Service[Any]) -> list[Finding]:
+    return [Finding(f"journey {name}", "it is new and states no `estimate_s`: give the seconds you expect one play to take, so a play "
+                    "that hangs is stopped at three times that") for name in unestimated(service)]
+
+
 def check(service: Service[Any], module: str, app: str | None = None) -> list[Finding]:
     found: list[Finding] = spoken(service)
     today = date.today()
@@ -870,6 +876,7 @@ def check(service: Service[Any], module: str, app: str | None = None) -> list[Fi
     attempt(found, "dependencies", lambda: found.extend(depcheck.dependency_faults(service, module)) or "done")
     attempt(found, "hand wiring", lambda: found.extend(depcheck.migration_faults(service, module)) or "done")
     attempt(found, "boundary", lambda: found.extend(f for f in boundary_faults(service, module) if f not in found) or "done")
+    attempt(found, "estimates", lambda: found.extend(estimate_faults(service)) or "done")
     attempt(found, "links", lambda: found.extend(links.link_faults(service, module)) or "done")
     attempt(found, "platform", lambda: found.extend(platformcheck.platform_faults(service, module)) or "done")
     return found

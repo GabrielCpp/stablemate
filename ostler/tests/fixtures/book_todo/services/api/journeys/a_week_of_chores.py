@@ -11,6 +11,8 @@ class AWeekOfChores(Journey):
     hands one to Bo, finishes one and crosses it off, renames another, and moves
     the first one's due date back a day. Then she looks at what is left for her."""
 
+    estimate_s = 20
+
     def steps(self, today: date):
         milk = scheduled(today, 1, title="Buy milk", assignee="ana")
         plumber = scheduled(today, 2, title="Call the plumber", description="The kitchen tap drips", assignee="ana",

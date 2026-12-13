@@ -206,11 +206,14 @@ class Journey:
     force for the whole walk. Journeys share one surface and one model, in
     turn. `alone = True` gives a journey a reset surface and a new model, and
     resets again after it: for a story that moves the clock, takes a
-    dependency down or counts across the whole account."""
+    dependency down or counts across the whole account. `estimate_s` is the
+    author's guess of the seconds one play takes. It sets how long the journey
+    may play until it has passed once on the machine."""
 
     given: tuple[Given | Needs, ...] = ()
     lang: str = ""
     alone: bool = False
+    estimate_s: float = 0
 
     def steps(self, today: date) -> Iterable[object]:
         raise NotImplementedError
@@ -252,10 +255,13 @@ class JourneyResult:
     steps: list[StepResult] = field(default_factory=list)
     state: str = ""
     video: str = ""
+    took_s: float = 0.0
+    limit_s: float = 0.0
+    timed_out: bool = False
 
     @property
     def ok(self) -> bool:
-        return all(step.ok for step in self.steps)
+        return not self.timed_out and all(step.ok for step in self.steps)
 
     @property
     def defects(self) -> list[Any]:
@@ -268,6 +274,8 @@ class JourneyResult:
 
     @property
     def verdict(self) -> str:
+        if self.timed_out:
+            return "TIMEOUT"
         if not self.ok:
             return "FAIL"
         if self.skipped:
