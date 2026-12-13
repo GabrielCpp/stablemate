@@ -9,7 +9,7 @@ import workhorse_workflows
 from workhorse.pyflow.dot import to_dot
 from workhorse.pyflow.graph import FlowGraph, registry_graphs
 from workhorse.pyflow.registry import Registry
-from workhorse_workflows.author.workflow import workflow as author_workflow
+from workhorse_workflows.author.start.command import workflow as author_workflow
 from workhorse_workflows.coder.launch.command import workflow as coder_workflow
 
 DOCS = Path(workhorse_workflows.__file__).parent.parent.parent / "docs"

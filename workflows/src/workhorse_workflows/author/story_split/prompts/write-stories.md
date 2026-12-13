@@ -1,0 +1,53 @@
+---
+agent: agent
+---
+
+# story split — write every story of one epic
+
+This turn leaves every story of the epic written in its story file, and returns the story ids in coding order. The workflow checks each story's shape, commits them, and a fresh reader judges them against the request.
+
+## Inputs
+
+Milestone folder: `{{ workhorse_var('milestone') }}`. Journey mockups, when they exist, are in its `mockups/` folder.
+
+Epic:
+
+{{ workhorse_var('epic') }}
+
+Epic folder, relative to the artifacts folder: `{{ workhorse_var('epic_folder') }}`
+
+{{ workhorse_var('request') }}
+
+System design pages the milestone links, each with the files it places:
+
+{{ workhorse_var('design') }}
+
+Books of the services the epic touches are under `{{ workhorse_var('book_root') }}`. Read one with `ostler book explain <module> <ClassName>`.
+
+## What to write
+
+Create each story with `ostler -C {{ workhorse_var('code_root') }} create story {{ workhorse_var('epic_id') }} <kebab-slug> --title "<title>" [--depends <slug>,<slug>]`, then edit its `story.md`. Put `lines: [R1]` in the front matter, the request lines of the epic the story covers. Keep the title line and every section `create story` left, which includes `## Dependencies`, `## Fixtures` and `## Implementation Status`, and fill the three sections below in this shape:
+
+```markdown
+## Context
+
+<the whole problem and its epic, the part this story takes, who meets it, the pages it changes>
+
+## Acceptance Criteria
+
+- <one thing a person does and sees, one sentence>
+
+## Technical Notes
+
+- `<path>` <what starts there>
+```
+
+The first story is the thinnest path that shows the epic's change end to end. Each later story widens that path. Every line of the epic sits in a story, and every story names at least one line of the epic. A story holds 1 to 7 acceptance lines and at most 350 words above its technical notes, and each technical note names a file that exists or a file a linked design page places. A story that cannot fit is cut in two. A story holds no rule of the product: link the system design page or the book that states it. A behaviour a story leaves alone keeps today's behaviour and goes unnamed. A limit the milestone accepts is linked, never designed.
+
+Change only files under the epic folder.
+
+## Output
+
+Return the JSON document as the LAST thing in your final response.
+
+{{ result_schema }}

@@ -1,0 +1,47 @@
+"""The system design pages the approved milestone links."""
+from __future__ import annotations
+
+import logging
+
+from ostler.milestones import MilestoneSelectionError
+from ostler.system_design import linked
+from pydantic import BaseModel, Field
+from workhorse.pyflow import dry_run
+from workhorse_workflows.author import blueprint
+from workhorse_workflows.kit.paths import agents_repo_root, ostler_for
+
+
+class DesignPage(BaseModel):
+    """One linked page and the files it places."""
+
+    page: str = Field(description="The page's path.")
+    title: str = Field(description="The page's title.")
+    paths: list[str] = Field(description="The files the page places.")
+
+
+@dry_run(pages=[])
+class Design(BaseModel):
+    """The linked pages of the milestone."""
+
+    pages: list[DesignPage] = Field(description="Each linked page.")
+
+
+def design_rows(repo_dir: str) -> list[DesignPage]:
+    """The pages the approved milestone links, none when no milestone is approved."""
+    try:
+        milestone = ostler_for(repo_dir).approved_milestone()
+    except MilestoneSelectionError:
+        return []
+    rows = linked.linked_pages(milestone.path, agents_repo_root(repo_dir))
+    return [DesignPage(page=r["page"], title=r["title"], paths=r["paths"]) for r in rows]
+
+
+@blueprint.node
+def design_pages(logger: logging.Logger, repo_dir: str = "") -> Design:
+    """List the system design pages the approved milestone links."""
+    pages = design_rows(repo_dir)
+    logger.info("%d linked design page(s)", len(pages))
+    return Design(pages=pages)
+
+
+__all__ = ["Design", "DesignPage", "design_pages", "design_rows"]

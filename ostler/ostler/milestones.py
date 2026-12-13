@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import unquote
@@ -22,7 +21,6 @@ SERVICES_LABEL = "services"
 MOCKUPS_DIR = "mockups"
 BOOKS_DIR = "services"
 BOOK_FILE = "service.py"
-SCREENS_DIR = "screens"
 
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _URL_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
@@ -40,18 +38,6 @@ def journey_slug(title: str) -> str:
 def service_books(graph: Graph, code: Path | None = None) -> set[str]:
     """The names of the service books: each folder under `services/` that holds a `service.py`, only those of the repositories *code* knows when it is a checkout outside the artifacts folder."""
     return set(_book_homes(graph, code))
-
-
-def ui_services(graph: Graph, names: Iterable[str], code: Path | None = None) -> set[str]:
-    """The books among *names* that have screens."""
-    wanted = set(names)
-    if not wanted:
-        return set()
-    screened = {
-        name for name, homes in _book_homes(graph, code).items()
-        if any((home / SCREENS_DIR).is_dir() or (home / f"{SCREENS_DIR}.py").is_file() for home in homes)
-    }
-    return wanted & screened
 
 
 def approved_milestones(graph: Graph) -> list[Milestone]:

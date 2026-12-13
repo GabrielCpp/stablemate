@@ -4,28 +4,10 @@ from __future__ import annotations
 
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.work_item import Item, Work
-from workhorse_workflows.author.epic_edit.flow import EpicEdit
 from workhorse_workflows.kit.telemetry import (
-    counter_labels,
     progress_verdict,
     verdict_labels,
 )
-
-
-def test_counters_are_prefixed_and_stringified():
-    labels = counter_labels({"rework": 2, "review_rework": 0}, "docs", ("rework", "review_rework"))
-    assert labels == {"docs.rework": "2", "docs.review_rework": "0"}
-
-
-def test_a_counter_the_state_does_not_carry_is_absent_not_zero():
-    """`implement` has no repair-lap parameter, so it has no opinion about that budget."""
-    labels = counter_labels({"plan_rework": 1}, "dev", ("plan_rework", "fix_lap"))
-    assert labels == {"dev.plan_rework": "1"}
-
-
-def test_a_bool_is_not_an_attempt_count():
-    """`bool` is an `int` subclass in Python, and a state can carry flags beside counters."""
-    assert counter_labels({"bonus_used": True}, "qa", ("bonus_used",)) == {}
 
 
 def test_verdicts_skip_the_gate_that_has_not_run():
@@ -33,16 +15,6 @@ def test_verdicts_skip_the_gate_that_has_not_run():
     source = {"audit_verdict": "refuted", "assessment_disposition": ""}
     labels = verdict_labels(source, "qa", ("audit_verdict", "assessment_disposition"))
     assert labels == {"qa.audit_verdict": "refuted"}
-
-
-def test_epic_edit_reports_reworks_and_omits_defaulted_absent_counters():
-    flow = EpicEdit(epic="accounts")
-    assert flow.state_labels({"reworks": 2}) == {
-        "work_id": "accounts",
-        "epic": "accounts",
-        "epic_edit.reworks": "2",
-    }
-    assert "epic_edit.reworks" not in flow.state_labels({})
 
 
 def test_progress_verdict_names_what_a_pass_bought():

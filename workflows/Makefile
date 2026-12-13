@@ -31,7 +31,7 @@ define DIAGRAMS
 from pathlib import Path
 from workhorse.pyflow.dot import to_dot
 from workhorse.pyflow.graph import registry_graphs
-from workhorse_workflows.author.workflow import workflow as author
+from workhorse_workflows.author.start.command import workflow as author
 from workhorse_workflows.coder.launch.command import workflow as coder
 for registry in (author, coder):
     folder = Path("docs") / registry.name

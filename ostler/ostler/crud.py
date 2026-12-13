@@ -445,44 +445,6 @@ def sync_story_fixtures(graph: Graph, slug: str, names: set[str]) -> Result:
     return Result(True, f"stated {len(names)} fixture(s) on story '{story.slug}'", [story_md])
 
 
-def scaffold_missing_sections(graph: Graph, slug: str) -> Result:
-    """Give one story every ``registry.STORY_SECTIONS`` heading it lacks, in the table's order."""
-    found = graph.find_story(slug)
-    if found is None:
-        return Result(False, graph.no_story(slug))
-    path = found[1].story_md
-    if path is None:
-        return Result(False, f"no story '{slug}' with a story.md")
-    doc = markdown.split(path.read_text(encoding="utf-8"))
-
-    added: list[str] = []
-    for position, spec in enumerate(registry.STORY_SECTIONS):
-        if doc.find_section(spec.heading) is not None:
-            continue
-        block = [f"## {spec.heading}", ""]
-        if spec.stub:
-            block += [spec.stub, ""]
-        lines = doc.body.split("\n")
-        at = _insert_at(doc, position)
-        doc.replace_body(lines[:at] + block + lines[at:])
-        added.append(spec.heading)
-
-    if not added:
-        return Result(True, f"story '{slug}' already has every required section")
-    path.write_text(doc.render(), encoding="utf-8")
-    return Result(True, f"added {len(added)} section(s) to story '{slug}': "
-                        f"{', '.join(added)}", [path])
-
-
-def _insert_at(doc: markdown.MarkdownDoc, position: int) -> int:
-    """The body line a ``STORY_SECTIONS[position]`` heading belongs on, in this document."""
-    for spec in registry.STORY_SECTIONS[position + 1:]:
-        section = doc.find_section(spec.heading)
-        if section is not None:
-            return section.line_start
-    return len(doc.body.split("\n"))
-
-
 def delete_story(graph: Graph, slug: str) -> Result:
     located = _story_in_epic(graph, slug, "remove the story from")
     if isinstance(located, Result):

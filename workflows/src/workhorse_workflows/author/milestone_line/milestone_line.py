@@ -1,0 +1,143 @@
+"""Milestone Line: the main workflow of author, the only owner of a run."""
+from __future__ import annotations
+
+import json
+from typing import ClassVar
+
+from pydantic import PositiveInt
+from workhorse import gates
+from workhorse import worklist as wl
+from workhorse.pyflow import Await, Continue, Done, Workflow, WorkflowFailed
+from workhorse_workflows.author.epic_split.epic_split import EpicSplit
+from workhorse_workflows.author.epic_split.value import Epic, Epics
+from workhorse_workflows.author.judge.judge import Judge
+from workhorse_workflows.author.judge.value import Defect, Report, StoriesSplit, defects_text
+from workhorse_workflows.author.milestone_line.artifacts import Dirty, dirty_paths
+from workhorse_workflows.author.milestone_line.close import close_milestone
+from workhorse_workflows.author.request.request import read_request, select_milestone
+from workhorse_workflows.author.story_split.story_split import StorySplit
+from workhorse_workflows.author.story_split.value import Stories
+from workhorse_workflows.coder.churn_limit import churn_detector
+from workhorse_workflows.coder.resolve.resolution import read_gate
+from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
+from workhorse_workflows.kit.answer import answer_below
+
+EPIC = "epic"
+ACTIVE = "active"
+GATE = "operator.md"
+ANSWER_LIMIT = 4000
+
+
+def blocking(report: Report) -> list[Defect]:
+    """The defects of a report that name what they break."""
+    return [d for d in report.defects if d.breaks.strip()]
+
+
+class Author(Workflow):
+    """Author an approved milestone: split it, judge each split, and mark the milestone authored."""
+
+    turn_minutes: PositiveInt = TURN_MINUTES
+
+    ENGINE_WORKTREE: ClassVar[bool] = False
+    injects: ClassVar[tuple[str, ...]] = ("repo_dir",)
+    max_transitions: ClassVar[int] = 2000
+    start_state: ClassVar[str] = "epic_split"
+
+    def setup(self) -> Dirty:
+        """Record what the artifacts folder already holds uncommitted."""
+        return self.call(dirty_paths)
+
+    def labels(self) -> dict[str, str]:
+        """The epic in hand and how many are left."""
+        left = self.work_list.items(EPIC)
+        active = next((item.id for item in left if item.status in wl.DEFAULT_SCHEME.active), "")
+        return {"epic": active, "left": str(len(left))}
+
+    def _clean_after(self, subflow: str) -> None:
+        """Fail the run naming `subflow` when it left the artifacts folder dirty beyond what the run found."""
+        left = [p for p in self.call(dirty_paths).paths if p not in self.ctx.paths]
+        if left:
+            raise WorkflowFailed(f"{subflow} left uncommitted changes: {', '.join(left)}")
+
+    @churn_detector(max=3)
+    def epic_split(self, defects: list[Defect] | None = None) -> Continue:
+        """Hand the milestone's request to Epic Split, with the defects on a rework."""
+        milestone = self.call(select_milestone)
+        request = self.call(read_request, milestone.folder)
+        epics: Epics = self.handoff(EpicSplit, request=request, defects=defects or [])
+        self._clean_after("epic split")
+        return Continue(epics, self.epic_judge, epics=epics).because("epics written: judge them")
+
+    def epic_judge(self, epics: Epics) -> Continue:
+        """Have the epics judged, and file them on the work list when the report is clean."""
+        report: Report = self.handoff(Judge, split=epics)
+        self._clean_after("judge")
+        defects = blocking(report)
+        if defects:
+            return Continue(report, self.epic_split, defects=defects).because("defects stand: split again")
+        filed = {item.id for item in self.work_list.items(EPIC)}
+        self.work_list.add(
+            wl.WorkItem(id=e.id, kind=EPIC, order=i, payload=e.model_dump())
+            for i, e in enumerate(epics.epics)
+            if e.id not in filed
+        )
+        return Continue(report, self.pick).because("epics clean: pick the first")
+
+    def pick(self) -> Continue:
+        """Claim the next epic in coding order, or close the run when none is left."""
+        taken = self.work_list.claim(1, kind=EPIC, strict=True)
+        if not taken:
+            return Continue(None, self.close).because("the list is empty")
+        epic = Epic.model_validate(taken[0].payload)
+        return Continue(epic, self.story_split, epic=epic, defects=[]).because("next epic: split it")
+
+    @churn_detector(max=3, key=lambda epic, defects: epic.id)
+    def story_split(self, epic: Epic, defects: list[Defect]) -> Continue:
+        """Hand one epic to Story Split, with the defects on a rework."""
+        stories: Stories = self.handoff(StorySplit, epic=epic, defects=defects)
+        self._clean_after("story split")
+        return Continue(stories, self.story_judge, epic=epic, stories=stories).because("stories written: judge them")
+
+    def story_judge(self, epic: Epic, stories: Stories) -> Continue:
+        """Have the epic's stories judged, and remove the epic from the list when the report is clean."""
+        report: Report = self.handoff(Judge, split=StoriesSplit(epic=epic, stories=stories.stories))
+        self._clean_after("judge")
+        defects = blocking(report)
+        if defects:
+            note = json.dumps([d.model_dump() for d in defects])
+            self.work_list.mark(epic.id, ACTIVE, EPIC, note=note)
+            return Continue(report, self.story_split, epic=epic, defects=defects).because("defects stand: split again")
+        self.work_list.prune(epic.id, EPIC)
+        return Continue(report, self.pick).because("stories clean: epic done")
+
+    def close(self) -> Done:
+        """Check the written milestone and mark it authored."""
+        authored = self.call(close_milestone)
+        return Done(authored).because("milestone authored")
+
+    def _last_defects(self, state: str, value: Epic | list[Defect] | None) -> list[Defect]:
+        """The defects the split that asked was last sent back with."""
+        if isinstance(value, Epic):
+            note = next((i.note for i in self.work_list.items(EPIC) if i.id == value.id), "")
+            return [Defect.model_validate(d) for d in json.loads(note)] if note else []
+        return list(value or [])
+
+    def operator(self, question: str, state: str, value: Epic | list[Defect] | None = None) -> Await | Continue:
+        """Park on a gate with the question and the last defects, then enter the split again with the answer."""
+        gate = self.run_dir / GATE
+        text = gate.read_text(encoding="utf-8") if gate.is_file() else ""
+        last = self._last_defects(state, value)
+        body = f"{question}\n\nThe last defects:\n{defects_text(last)}"
+        if gates.status_of(text) != "ANSWERED":
+            return Await(gate, body, self.operator, question=question, state=state, value=value).because(
+                "split spent its count: ask"
+            )
+        read_gate(self.logger, gate)
+        answer = answer_below(text, body, ANSWER_LIMIT)
+        told = [*last, Defect(kind="wrong", breaks="the operator's answer", target=state, repair=answer)]
+        if isinstance(value, Epic):
+            return Continue(None, self.story_split, epic=value, defects=told).because("answered: split again")
+        return Continue(None, self.epic_split, defects=told).because("answered: split again")
+
+
+__all__ = ["Author", "blocking"]

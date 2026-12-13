@@ -89,7 +89,7 @@ test = ["pytest>=8.0"]
 [project.scripts]
 workhorse-loop-runner = "workhorse_workflows.loop_runner.workflow:main"
 workhorse-research = "workhorse_workflows.research.workflow:main"
-workhorse-author = "workhorse_workflows.author.workflow:main"
+workhorse-author = "workhorse_workflows.author.start.command:main"
 workhorse-coder = "workhorse_workflows.coder.launch.command:main"
 workhorse-okf-book = "workhorse_workflows.okf_book.workflow:main"
 workhorse-review-debt = "workhorse_workflows.review_debt.workflow:main"

@@ -72,17 +72,6 @@ def test_a_python_book_is_a_book_with_no_page_folder(repo: Path):
     assert Ostler(repo).service_books() == {"billing", "desk"}
 
 
-def test_a_book_with_screens_is_a_ui_service(repo: Path):
-    keep_book_in_repo(repo)
-    write(repo / "services/web-app/service.py", "")
-    write(repo / "services/web-app/screens/__init__.py", "")
-    write(repo / "services/desk/web/service.py", "")
-    write(repo / "services/desk/web/screens.py", "")
-    write(repo / "services/billing/service.py", "")
-
-    assert Ostler(repo).ui_services(["web-app", "desk", "billing"]) == {"web-app", "desk"}
-
-
 def _code_repository(path: Path) -> Path:
     path.mkdir(parents=True)
     subprocess.run(["git", "-C", str(path), "init", "--quiet", "-b", "main"], check=True, capture_output=True)
@@ -116,15 +105,6 @@ def test_the_books_of_a_milestone_are_read_from_the_repository_it_is_started_for
 
     assert Ostler(acme).service_books() == {"api", "web"}
     assert Ostler(globex).service_books() == {"api", "billing"}
-
-
-def test_the_screens_of_a_milestone_are_those_of_the_repository_it_is_started_for(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    _artifacts, acme, globex = _two_products(tmp_path, monkeypatch)
-
-    assert Ostler(acme).ui_services(["api", "web"]) == {"web"}
-    assert Ostler(globex).ui_services(["api", "web"]) == set()
 
 
 def test_the_books_of_a_workspace_milestone_are_read_from_each_member(

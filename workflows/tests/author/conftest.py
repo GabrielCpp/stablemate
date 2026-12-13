@@ -1,64 +1,37 @@
-"""Shared fixtures for the author port's tests."""
+"""Shared fixtures for the author tests."""
 from __future__ import annotations
 
-import json
-import logging
 import subprocess
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+from _fakes import StubRunner
 from workhorse._vendor.stablemate_core import config as core_config
+from workhorse.artifacts import ArtifactWriter
+from workhorse.config_run import RunConfig
+from workhorse.pyflow import Workflow
+from workhorse.pyflow.driver import Resume, drive
+from workhorse.pyflow.engine import RunEnv
+
+from workhorse_workflows import author
+from workhorse_workflows.kit import commit_checks
+
+
+@pytest.fixture(autouse=True)
+def _no_commit_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the cold `farrier` checks a commit would run."""
+    monkeypatch.setattr(commit_checks, "_declared", lambda root: [])
 
 
 @pytest.fixture
-def logger() -> logging.Logger:
-    """The `logger` every node takes first."""
-    return logging.getLogger("test.author")
-
-
-@pytest.fixture
-def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A real git repo, pinned as the consuming repo for the duration of the test."""
-    root = tmp_path / "acme"
-    root.mkdir()
-    (root / "agents.yml").write_text("repo:\n  id_prefix: X\nbook:\n  home: repo\n", encoding="utf-8")
-    subprocess.run(
-        ["git", "init", "-q", "-b", "main"],
-        cwd=root,
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
-    for key, value in (
-        ("GIT_AUTHOR_NAME", "Test"),
-        ("GIT_AUTHOR_EMAIL", "test@example.com"),
-        ("GIT_COMMITTER_NAME", "Test"),
-        ("GIT_COMMITTER_EMAIL", "test@example.com"),
-    ):
-        monkeypatch.setenv(key, value)
-    monkeypatch.chdir(root)
-    command = root / ".claude" / "commands" / "stablemate-grill.md"
-    command.parent.mkdir(parents=True, exist_ok=True)
-    command.write_text(
-        "---\n"
-        "description: grill\n"
-        "metadata:\n"
-        "  generated_by: farrier\n"
-        "  tags: [grill]\n"
-        "---\n\n"
-        "# Grill\n",
-        encoding="utf-8",
-    )
-    return root
-
-
-@pytest.fixture
-def artifacts() -> Path:
-    """The artifacts dir of this test, already a git repository with one commit."""
-    root = core_config.ensure_artifacts_repo()
-    subprocess.run(["git", "-C", str(root), "commit", "-q", "--allow-empty", "-m", "init"], check=True)
-    return root
+def repo(repo: Path, git: Callable[..., subprocess.CompletedProcess]) -> Path:
+    """The consuming repo, with a git artifacts folder."""
+    artifacts = core_config.ensure_artifacts_repo()
+    git(artifacts, "commit", "-q", "--allow-empty", "-m", "init")
+    return repo
 
 
 @pytest.fixture
@@ -74,18 +47,30 @@ def write() -> Callable[[Path, str], Path]:
 
 
 @pytest.fixture
-def write_json(write: Callable[[Path, str], Path]) -> Callable[[Path, Any], Path]:
-    """The same, for the inventory and the unit manifest."""
+def env(tmp_path: Path) -> Callable[..., RunEnv]:
+    """A `RunEnv` for a fresh run, or a resumed one when handed a run directory."""
 
-    def _write_json(path: Path, data: Any) -> Path:
-        return write(path, json.dumps(data, indent=2) + "\n")
+    def _env(*, run_dir: Path | None = None, name: str = "author") -> RunEnv:
+        writer = (
+            ArtifactWriter.resume(run_dir)
+            if run_dir is not None
+            else ArtifactWriter(name, tmp_path / "runs", run_id="t")
+        )
+        return RunEnv(
+            writer=writer,
+            workflow_dir=Path(author.__file__).parent,
+            session_id_path=writer.run_dir / ".session_id",
+            config=RunConfig(),
+        )
 
-    return _write_json
+    return _env
 
 
 @pytest.fixture
-def read_json() -> Callable[[Path], Any]:
-    def _read_json(path: Path) -> Any:
-        return json.loads(path.read_text(encoding="utf-8"))
+def drive_flow() -> Callable[..., Any]:
+    """`drive`, with the scripted agent handed to the run."""
 
-    return _read_json
+    def _drive(flow: Workflow, run_env: RunEnv, agent: Any, resume: Resume | None = None) -> Any:
+        return drive(flow, replace(run_env, agent_runner=StubRunner(agent)), resume)
+
+    return _drive
