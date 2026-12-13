@@ -15,6 +15,12 @@ Read `{{ milestone }}`, the grill records in the `grills/` folder beside it, the
 epic must group coherent user journeys and deliver or materially advance an observable milestone
 outcome.
 
+Write the fewest epics that carry the milestone. One epic for the whole milestone is the default,
+because every epic costs a branch, a document and an acceptance pass of its own. Cut a second epic
+only when the first would hold more than about twelve stories. Never cut an epic that would hold
+fewer than five: its journeys join the neighbouring epic. A journey is not an epic by itself, and
+the order of the work inside an epic belongs to the story split.
+
 Create missing epics with `ostler create epic` first, so Ostler allocates their ids. Leave every new epic as Ostler's bare
 skeleton: title plus empty `## Seeds` and `## Stories` sections. Do not author outcome, journey,
 acceptance, method, seed, or story prose. Do not edit existing epic documents, legacy
