@@ -36,9 +36,6 @@ Users need links that only point inside the site.
 ## Acceptance Criteria
 
 - a relative link destination is rejected
-
-## Non-Functional Acceptance Criteria
-
 (none)
 
 ## Technical Notes

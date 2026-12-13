@@ -37,7 +37,7 @@ both. Trust the files on disk over your memory of an earlier turn.
 
 ## The criteria to judge
 
-These are the items under `## Acceptance Criteria` and then `## Non-Functional Acceptance Criteria` in the story,
+These are the items under `## Acceptance Criteria` in the story,
 numbered from 1. Give exactly one verdict for each number.
 
 {% for text in criteria %}{{ loop.index }}. {{ text }}

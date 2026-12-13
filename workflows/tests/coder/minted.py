@@ -18,8 +18,7 @@ def minted_story(book: Path, root: Path) -> str:
     body = story_md.read_text(encoding="utf-8")
     for heading, text in (
         ("Context", "Users need a thing."),
-        ("Acceptance Criteria", "- the thing exists"),
-        ("Non-Functional Acceptance Criteria", "- the thing is fast"),
+        ("Acceptance Criteria", "- the thing exists\n- the thing is fast"),
         ("Technical Notes", "- the thing is a function"),
     ):
         body = body.replace(f"## {heading}\n\n", f"## {heading}\n\n{text}\n\n", 1)

@@ -24,8 +24,8 @@ OPERATOR = "use the staging account"
 EPIC_MD = "---\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n### STORY-1\n\n- title: Story One\n"
 STORY_MD = (
     "---\nid: STORY-1\ntype: story\n---\n\n# Story One\n\n## Dependencies\n\n(none)\n\n## Fixtures\n\n(none)\n\n"
-    "## Context\n\nUsers need a thing.\n\n## Acceptance Criteria\n\n- the thing exists\n\n"
-    "## Non-Functional Acceptance Criteria\n\n- the thing is fast\n\n## Technical Notes\n\n- the thing is a function\n\n"
+    "## Context\n\nUsers need a thing.\n\n## Acceptance Criteria\n\n- the thing exists\n"
+    "- the thing is fast\n\n## Technical Notes\n\n- the thing is a function\n\n"
     "## Implementation Status\n\n- **Status**: Not started\n"
 )
 

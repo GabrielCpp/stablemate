@@ -229,7 +229,7 @@ def sync_story_fixtures(
     return FixturesSynced(changed=True)
 
 
-CRITERIA_SECTIONS = ("Acceptance Criteria", "Non-Functional Acceptance Criteria")
+CRITERIA_SECTIONS = ("Acceptance Criteria",)
 
 
 def criteria_texts(story_text: str, sections: tuple[str, ...] = CRITERIA_SECTIONS) -> list[str]:
@@ -265,7 +265,7 @@ def story_criteria(
     story_path: str = "",
     repo_dir: str = "",
 ) -> StoryCriteria:
-    """The story's acceptance criteria, functional then non-functional, as the end review numbers them."""
+    """The story's acceptance criteria, as the end review numbers them."""
     criteria = criteria_texts(_read(_story_file(story_path, repo_dir)))
     logger.info("the story lists %d acceptance criteria", len(criteria))
     return StoryCriteria(criteria=criteria)

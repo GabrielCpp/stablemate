@@ -15,9 +15,6 @@ STORY = """# Story
 
 - the first thing
 - the second thing
-
-## Non-Functional Acceptance Criteria
-
 - the third thing is fast
 
 ## Technical Notes
@@ -30,7 +27,7 @@ def _verdict(criterion: int, verdict: str = "played", **fields: str) -> ReviewVe
     return ReviewVerdict.model_validate({"criterion": criterion, "verdict": verdict} | fields)
 
 
-def test_the_criteria_are_the_functional_items_then_the_non_functional_ones_in_order() -> None:
+def test_the_criteria_are_the_items_of_the_acceptance_section_in_order() -> None:
     assert criteria_texts(STORY) == ["the first thing", "the second thing", "the third thing is fast"]
 
 

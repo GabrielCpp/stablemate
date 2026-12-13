@@ -47,9 +47,6 @@ Users need a thing.
 ## Acceptance Criteria
 
 - the thing exists
-
-## Non-Functional Acceptance Criteria
-
 - the thing is fast
 
 ## Technical Notes

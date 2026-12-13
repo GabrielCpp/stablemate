@@ -22,15 +22,13 @@ plan.
 1. **Read.** Read the story, its parent `epic.md` and the repo's `AGENTS.md`. The story's
    `## Context` cites the docs nodes it works on. A node id is a repo-relative path, maybe
    with `#anchor`. Read them as the record of how the surface works today. Both
-   `## Acceptance Criteria` and `## Non-Functional Acceptance Criteria` define done, covering
-   functional outcomes, runtime invariants and cohesive refactoring or consolidation in
-   touched modules. Then run `ostler search <word> --root epics,specs` once for each main noun of
+   `## Acceptance Criteria` defines done. Then run `ostler search <word> --root epics,specs` once for each main noun of
    the story and read the hits. They are the earlier stories and specs that state the same
    behaviour. Cite in the plan each one it builds on, keeps or overturns. They are records to
    read, not other stories to work.
 2. **Check what exists.** Look in the spec dir first. A story comes back here after an
    interruption, a compaction or a later lane, so a `plan.md` may already be there. When it
-   still covers every functional and non-functional criterion, keep it as it is. When the
+   still covers every criterion, keep it as it is. When the
    story gained a criterion the plan lacks, amend the plan for that delta only. Code the
    story already committed was built against that plan, so a rewrite throws that work away.
 3. **Read the code the plan builds on.** Find the callers, the seams and the tests of each
