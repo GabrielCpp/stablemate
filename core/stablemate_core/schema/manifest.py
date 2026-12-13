@@ -191,9 +191,9 @@ class LocalInstruction(Section):
         examples=[["."], ["services/api", "services/web"]],
     )
     includeReadme: Annotated[bool, BeforeValidator(_include_readme)] = setting(
-        True,
+        False,
         description="Whether the README.md beside each instruction file is folded in.",
-        examples=[False],
+        examples=[True],
         legacy="The strings `inline` and `import` read as true and `none` as false. They are the old form that picked a mechanism.",
         type_text="boolean",
     )
