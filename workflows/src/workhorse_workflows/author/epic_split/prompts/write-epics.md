@@ -8,7 +8,7 @@ This turn leaves one epic folder per epic in the planning graph, and returns the
 
 ## Inputs
 
-Milestone: `{{ workhorse_var('milestone') }}`
+Milestone folder: `{{ workhorse_var('milestone') }}`. Read `milestone.md`, then each `areas/<area>/area.md` and its `journeys/` pages when the folder has areas.
 
 {{ workhorse_var('request') }}
 

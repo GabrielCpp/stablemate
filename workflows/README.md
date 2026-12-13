@@ -66,7 +66,7 @@ Author turns the one approved milestone into epics and stories. The milestone li
 workhorse-author run
 ```
 
-The run reads the request first. The request is the numbered quoted lines of the milestone's Outcome section, written `> R1. ...`, with the decisions that name the lines they serve and the tradeoffs the milestone accepts. A milestone with no approved status, several approved ones, no request line, or a decision that names no line stops the run with exit 2, before any agent turn.
+The run reads the request first. The request is the numbered quoted lines of the milestone's Outcome section, written `> R1. ...`, with the decisions that name the lines they serve, on the milestone page or on the page of one of its areas, and the tradeoffs the milestone accepts. A milestone with no approved status, several approved ones, no request line, or a decision that names no line stops the run with exit 2, before any agent turn.
 
 The run then goes through two splits, each judged before the next starts.
 

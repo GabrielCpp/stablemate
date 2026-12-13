@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter
 from pathlib import Path
 
-from ostler import markdown
+from ostler import markdown, milestone_areas
 from ostler.milestones import MilestoneSelectionError
 from ostler.model import read_doc
 from workhorse._vendor.stablemate_core.config import ConfigError
@@ -15,7 +16,6 @@ from workhorse_workflows.kit.paths import ostler_for
 
 _LINE = re.compile(r"^>\s*(R\d+)\.\s*(\S.*)$")
 _DECISION = re.compile(r"^\**\s*(?P<id>D\d+)\b\s*(?:\((?P<lines>[^)]*)\))?\s*\**[.:]?\**\s*(?P<text>.*)$")
-_BULLET = re.compile(r"^[-*]\s+")
 
 
 @blueprint.node
@@ -49,7 +49,7 @@ def _decisions(doc: markdown.MarkdownDoc, known: set[str]) -> list[Decision]:
     found: list[Decision] = []
     for part in (section.walk() if section is not None else []):
         for bullet in part.bullets:
-            first = bullet.text.strip().partition("\n")[0]
+            first = " ".join(bullet.text.split())
             name = first.replace("*", "")[:60]
             hit = _DECISION.match(first)
             if hit is None:
@@ -71,20 +71,28 @@ def _decisions(doc: markdown.MarkdownDoc, known: set[str]) -> list[Decision]:
 
 def _tradeoffs(doc: markdown.MarkdownDoc) -> list[str]:
     section = doc.find_section("Non-Goals")
-    body = section.body.splitlines() if section is not None else []
-    return [_BULLET.sub("", raw.strip()) for raw in body if raw.strip()]
+    if section is None:
+        return []
+    if section.bullets:
+        return [" ".join(bullet.text.split()) for bullet in section.bullets]
+    return [raw.strip() for raw in section.body.splitlines() if raw.strip()]
 
 
 @blueprint.node
 def read_request(logger: logging.Logger, milestone: str) -> Request:
-    """Read the request lines, the decisions and the accepted tradeoffs of a milestone folder."""
+    """Read the request lines, the decisions, its areas' included, and the accepted tradeoffs of a milestone folder."""
     doc = read_doc(Path(milestone) / "milestone.md")
     lines = _outcome_lines(doc)
     if not lines:
         raise ConfigError(
             "the milestone's `## Outcome` holds no numbered quoted line: open it with one `> R1. <ask>` line per ask"
         )
-    decisions = _decisions(doc, {line.id for line in lines})
+    known = {line.id for line in lines}
+    pages = [doc, *(read_doc(page) for page in milestone_areas.area_pages(Path(milestone)))]
+    decisions = [decision for page in pages for decision in _decisions(page, known)]
+    repeated = sorted(name for name, held in Counter(d.id for d in decisions).items() if held > 1)
+    if repeated:
+        raise ConfigError(f"decision {', '.join(repeated)} is written twice: number the decisions once across the areas")
     logger.info("request of %d line(s) and %d decision(s)", len(lines), len(decisions))
     return Request(lines=lines, decisions=decisions, tradeoffs=_tradeoffs(doc))
 

@@ -4,8 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from ostler import registry
-from ostler.model import read_doc
+from ostler import milestone_areas
 from workhorse_workflows.author import blueprint
 from workhorse_workflows.author.epic_split.value import Epics
 from workhorse_workflows.author.judge.value import Defect, StoriesSplit
@@ -19,8 +18,7 @@ THIN = "Epic Split"
 @blueprint.node
 def count_journeys(logger: logging.Logger, milestone: str) -> int:
     """Count the user journeys of a milestone folder."""
-    journeys = read_doc(Path(milestone) / "milestone.md").find_section(registry.MILESTONE_JOURNEYS_HEADING)
-    return 0 if journeys is None else len(journeys.children)
+    return len(milestone_areas.journeys(Path(milestone)))
 
 
 def _line_defects(target: str, named: list[str], known: set[str]) -> list[Defect]:

@@ -8,7 +8,7 @@ This turn leaves every story of the epic written in its story file, and returns 
 
 ## Inputs
 
-Milestone folder: `{{ workhorse_var('milestone') }}`. Journey mockups, when they exist, are in its `mockups/` folder.
+Milestone folder: `{{ workhorse_var('milestone') }}`. Its `areas/<area>/` folders hold one page per journey in `journeys/` and, when it exists, the mockup of the same name in `mockups/`. An older milestone has no `areas/` folder: its journeys are in `milestone.md` and its mockups in `mockups/`.
 
 Epic:
 

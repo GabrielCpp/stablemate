@@ -82,3 +82,30 @@ def test_an_ostler_error_on_the_milestone_is_refused(repo: Path, logger: logging
     _rewrite(milestone, "## Acceptance\n\nSign-in and recovery pass end to end.\n\n", "")
     with pytest.raises(ConfigError, match="ostler reports errors"):
         select_milestone(logger, str(repo))
+
+
+def _area(milestone: Path, name: str, decision: str) -> None:
+    page = milestone.parent / "areas" / name / "area.md"
+    page.parent.mkdir(parents=True)
+    page.write_text(f"# The {name} area\n\n## Architecture Decisions\n\n{decision}\n", encoding="utf-8")
+
+
+def test_the_decisions_of_each_area_join_the_request(repo: Path, logger: logging.Logger) -> None:
+    milestone = write_milestone(repo)
+    _area(milestone, "recovery", "- D2 (R2). A code is sent\n  by mail.")
+    request = read_request(logger, str(milestone.parent))
+    assert [(d.id, d.text) for d in request.decisions] == [
+        ("D1", "Firebase owns authentication."), ("D2", "A code is sent by mail."),
+    ]
+
+
+def test_a_decision_number_used_by_two_areas_is_refused(repo: Path, logger: logging.Logger) -> None:
+    milestone = write_milestone(repo)
+    _area(milestone, "recovery", "- D1 (R2). A code is sent by mail.")
+    with pytest.raises(ConfigError, match="decision D1 is written twice"):
+        read_request(logger, str(milestone.parent))
+
+
+def test_the_tradeoffs_leave_out_the_paragraph_that_opens_them(repo: Path, logger: logging.Logger) -> None:
+    folder = _rewrite(write_milestone(repo), "Profile editing is excluded.", "The release leaves these out.\n\n- Profile editing.")
+    assert read_request(logger, folder).tradeoffs == ["Profile editing."]
