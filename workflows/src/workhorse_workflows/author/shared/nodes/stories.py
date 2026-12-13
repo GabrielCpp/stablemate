@@ -11,7 +11,7 @@ from ostler.model import (
     section_order_problems,
     status_bullet,
 )
-from workhorse_workflows.kit.paths import ostler_for
+from workhorse_workflows.kit.paths import find_repo_root, ostler_for
 from workhorse_workflows.author.shared.nodes.blueprint import blueprint
 from workhorse_workflows.author.shared.nodes import stubs as _stubs
 from workhorse_workflows.author.shared.nodes.design import placed_pages
@@ -136,7 +136,7 @@ def validate_story(
 
     technical = doc.find_section("Technical Notes")
     if technical is not None and not technical.is_empty:
-        root = agents_repo_root(repo_dir)
+        root = find_repo_root(repo_dir)
         placed = set(path for row in placed_pages(milestone_dir, repo_dir) for path in row["paths"])
         spans = [span.strip() for span in markdown.all_code_spans(technical.body)]
         existing = [refs.ref_path(span) for span in spans if "::" in span]

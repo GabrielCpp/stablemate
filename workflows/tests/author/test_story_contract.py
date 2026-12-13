@@ -13,6 +13,7 @@ from workhorse_workflows.author.shared.nodes import stories
 from workhorse_workflows.author.shared.nodes.services import service_errors
 from workhorse_workflows.author.shared.nodes.stories import validate_story
 from workhorse_workflows.author.shared.paths import agents_repo_root
+from workhorse_workflows.kit.paths import ostler_for
 
 
 _ONE_CRITERION = "- The compiler emits a safe AST."
@@ -23,9 +24,10 @@ def _authored_story(
     technical_notes: str,
     services: tuple[str, ...] = ("api-service",),
     criteria: str = _ONE_CRITERION,
+    okf: Ostler | None = None,
 ) -> str:
     write_book(repo, "api-service")
-    okf = Ostler(repo)
+    okf = okf or Ostler(repo)
     okf.create_epic("parser", "Parser")
     assert okf.create_story("parser", "safe-ast", "Safe AST").ok
     story_dir = str(epic_story_dir("parser", "safe-ast"))
@@ -217,6 +219,26 @@ def test_in_a_workspace_a_book_only_in_a_member_repo_is_no_book(
     errors = service_errors(Ostler(agents_repo_root(str(laid.api))), "the story", ["web-app"])
 
     assert len(errors) == 1 and "web-app" in errors[0]
+
+
+def test_in_a_workspace_a_pointer_names_a_file_of_the_code_repository(
+    logger: logging.Logger, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This fails when a pointer to existing code is looked up in the artifacts folder."""
+    laid = lay_out(tmp_path, run_git)
+    name_members(tmp_path, monkeypatch, laid)
+    source = laid.api / "legacy" / "parser.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("def parse_ast():\n    pass\n", encoding="utf-8")
+    story_dir = _authored_story(
+        agents_repo_root(str(laid.api)),
+        "- `legacy/parser.py::parse_ast` recursively maps the supported expression nodes.",
+        okf=ostler_for(str(laid.api)),
+    )
+
+    result = validate_story(logger, story_dir=story_dir, repo_dir=str(laid.api))
+
+    assert "names no file under the repository" not in result.errors
 
 
 def _criteria(count: int) -> str:
