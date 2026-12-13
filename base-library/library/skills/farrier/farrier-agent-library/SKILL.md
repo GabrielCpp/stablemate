@@ -232,7 +232,9 @@ commit_checks:
 
 A check honours one contract:
 
-1. It runs from the repository root and reads the index, never the working tree.
+1. It runs from the repository root and reads the index, never the working tree. The
+   `lint` policy is the one exception: it runs the repository's `make lint`, which reads
+   the working tree.
 2. It takes the commit's pathspecs as arguments when the commit names paths, and
    checks only those.
 3. It exits 0 to pass. Any other exit stops the commit, and stderr tells the agent
@@ -258,10 +260,7 @@ budget = 2
   says so on stderr.
 
 A library check with a knob reads it from the same file, in a table named after the
-check. The `python-lint` policy runs ruff, ty and basedpyright as three checks. Each
-type checker judges the staged files by default. `scope = "tree"` under `[check-ty]`
-or `[check-basedpyright]` makes it judge the whole tree the index holds, which is
-what a CI run of the same tool sees.
+check.
 
 ### Declaring lint rules
 

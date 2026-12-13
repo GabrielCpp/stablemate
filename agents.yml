@@ -76,7 +76,7 @@ template:
   private_names_install: "make install"
   check_public_command: "make check-public    # from the repo root, on its own"
 
-  # python-lint-clean / commit-and-push: the one gate command.
+  # lint / commit-and-push: the one gate command.
   lint_command: "make lint"
   commit_gate: "make lint          # ruff + ty + basedpyright, every subproject in one pass, from the root"
 
@@ -131,7 +131,7 @@ localInstructions:
       - system-design
       - file-length
       - production-callers
-      - python-lint
+      - lint
     paths:
       - "."
     includeReadme: false

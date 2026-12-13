@@ -15,9 +15,8 @@ from workhorse_workflows.kit.commit_checks import declared_checks_failure
 from workhorse_workflows.okf_book.shared import book_flow
 from workhorse_workflows.kit.tools import run_tool
 
-SCRIPT = (
-    Path(__file__).resolve().parents[4] / "base-library/library/policies/repo/python-lint/scripts/check_ruff_staged.py"
-)
+SCRIPT = Path(__file__).resolve().parents[4] / "base-library/library/policies/repo/lint/scripts/check_lint.py"
+LINT = f"lint:\n\t@{sys.executable} -m ruff check --no-cache --output-format concise .\n"
 
 
 def _declares(monkeypatch: pytest.MonkeyPatch, listing: str, calls: list[list[str]]) -> None:
@@ -52,6 +51,7 @@ def test_a_book_file_with_an_unused_import_is_refused_at_commit(
 ) -> None:
     root = make_git_repo(tmp_path / "acme")
     _declares(monkeypatch, _lint_listing(), [])
+    _ = (root / "Makefile").write_text(LINT, encoding="utf-8")
     journey = root / "services/x/journeys/read.py"
     journey.parent.mkdir(parents=True)
     _ = journey.write_text("import os\n", encoding="utf-8")
@@ -68,6 +68,7 @@ def test_a_book_file_that_passes_the_declared_checks_is_committed(
 ) -> None:
     root = make_git_repo(tmp_path / "acme")
     _declares(monkeypatch, _lint_listing(), [])
+    _ = (root / "Makefile").write_text(LINT, encoding="utf-8")
     journey = root / "services/x/journeys/read.py"
     journey.parent.mkdir(parents=True)
     _ = journey.write_text("x = 1\n", encoding="utf-8")

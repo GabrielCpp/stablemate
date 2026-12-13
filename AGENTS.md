@@ -123,16 +123,12 @@ them. That mention counts as a caller.
 
 ---
 
-## Committed Python passes ruff, ty and basedpyright
+## A commit passes `make lint`
 
-`make lint` runs all three over the whole tree. Every agent commit runs one check per
-tool over the staged Python files as the index holds them, and a refusal lists each
-finding. Fix the file, restage, and commit again.
+Every agent commit runs `make lint` from the repository root, and a failure refuses the
+commit with the target's output. Fix the finding, restage, and commit again.
 
-`scope = "tree"` under `[check-ty]` or `[check-basedpyright]` in `.agent-checks.toml`
-makes that check judge the whole tree the index holds. A change that breaks a caller in
-an unstaged file is then refused at the commit. Under the default, `staged`, it shows up
-only in `make lint`.
+The target reads the working tree, so an unstaged edit can refuse the commit too.
 
 ---
 
