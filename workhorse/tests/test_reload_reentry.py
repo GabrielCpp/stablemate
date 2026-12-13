@@ -844,7 +844,7 @@ def test_a_reload_with_params_updates_root_and_unfinished_subflow_checkpoints():
                 flow="MainFlow",
                 ctx={},
             )
-            active_sub = env.writer.run_dir / "book_qa" / "_flow"
+            active_sub = env.writer.run_dir / "qa" / "_flow"
             active_sub.mkdir(parents=True)
             (active_sub / ArtifactWriter.CHECKPOINT_FILE).write_text(
                 run_mod.PyflowCheckpoint(
@@ -894,7 +894,7 @@ def test_a_reload_with_params_updates_root_and_unfinished_subflow_checkpoints():
 
         run_dir = Path(tmp) / "runs" / "stub-t"
         root_cp = _pyflow_checkpoint(run_dir / ArtifactWriter.CHECKPOINT_FILE)
-        active_cp = _pyflow_checkpoint(run_dir / "book_qa" / "_flow" / ArtifactWriter.CHECKPOINT_FILE)
+        active_cp = _pyflow_checkpoint(run_dir / "qa" / "_flow" / ArtifactWriter.CHECKPOINT_FILE)
         done_cp = _pyflow_checkpoint(run_dir / "old_qa" / "_flow" / ArtifactWriter.CHECKPOINT_FILE)
         assert seen_minutes == [20, 0]
         assert root_cp.inputs == {"review_minutes": 0, "story": "S-1"}
