@@ -137,7 +137,6 @@ exclude:
 localInstructions:
   - skills: [myrepo, myrepo-developer]
     paths: ["."]              # repo root
-    includeReadme: false
     text: |
       ## Map
 

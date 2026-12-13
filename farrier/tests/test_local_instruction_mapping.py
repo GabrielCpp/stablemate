@@ -179,17 +179,26 @@ def test_readme_is_imported_when_claude_is_the_only_adapter(tmp_path):
     _with_readme(tmp_path)
     repo, outputs = _render(
         tmp_path,
-        '  - skill: ostler\n    paths: ["."]\n    claudeMd: true\n',
+        '  - skill: ostler\n    paths: ["."]\n    includeReadme: true\n    claudeMd: true\n',
         codex=False,
     )
     assert "@README.md" in outputs[repo / "CLAUDE.md"]
     assert "Local readme." not in outputs[repo / "AGENTS.md"]
 
 
+def test_readme_is_left_out_when_the_entry_does_not_ask_for_it(tmp_path):
+    _with_readme(tmp_path)
+    repo, outputs = _render(
+        tmp_path, '  - skill: ostler\n    paths: ["."]\n    claudeMd: true\n', codex=False
+    )
+    assert "Local readme." not in outputs[repo / "AGENTS.md"]
+    assert "@README.md" not in outputs[repo / "CLAUDE.md"]
+
+
 def test_readme_is_copied_when_no_pointer_is_written(tmp_path):
     _with_readme(tmp_path)
     repo, outputs = _render(
-        tmp_path, '  - skill: ostler\n    paths: ["."]\n', codex=False
+        tmp_path, '  - skill: ostler\n    paths: ["."]\n    includeReadme: true\n', codex=False
     )
     assert "Local readme." in outputs[repo / "AGENTS.md"]
 
@@ -198,7 +207,7 @@ def test_readme_is_copied_when_another_adapter_reads_the_file(tmp_path):
     _with_readme(tmp_path)
     repo, outputs = _render(
         tmp_path,
-        '  - skill: ostler\n    paths: ["."]\n    claudeMd: true\n',
+        '  - skill: ostler\n    paths: ["."]\n    includeReadme: true\n    claudeMd: true\n',
         codex=True,
     )
     assert "Local readme." in outputs[repo / "AGENTS.md"]
@@ -206,11 +215,12 @@ def test_readme_is_copied_when_another_adapter_reads_the_file(tmp_path):
 
 
 def test_legacy_include_readme_spellings_still_map_onto_the_boolean(tmp_path):
+    _with_readme(tmp_path)
     repo, outputs = _render(
         tmp_path,
-        '  - skill: ostler\n    paths: ["."]\n    includeReadme: none\n',
+        '  - skill: ostler\n    paths: ["."]\n    includeReadme: inline\n',
     )
-    assert "## Local README" not in outputs[repo / "AGENTS.md"]
+    assert "## Local README" in outputs[repo / "AGENTS.md"]
 
 
 def test_unknown_include_readme_value_is_rejected(tmp_path):
@@ -261,6 +271,7 @@ def test_text_is_written_after_the_library_sources_and_before_the_readme(tmp_pat
         tmp_path,
         "  - skill: ostler\n"
         '    paths: ["."]\n'
+        "    includeReadme: true\n"
         "    text: |\n"
         "      ## Map\n\n"
         "      - `api/`: the HTTP surface.\n",

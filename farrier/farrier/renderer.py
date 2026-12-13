@@ -761,7 +761,7 @@ class Renderer:
         skill_names: list[str],
         target: str,
         output_path: Path,
-        include_readme: bool = True,
+        include_readme: bool = False,
         prompt_names: list[str] | None = None,
         policy_names: list[str] | None = None,
         text: str = "",
