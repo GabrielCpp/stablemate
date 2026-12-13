@@ -22,6 +22,8 @@ digraph StoryAuthor {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__draft__0 [label="handoff → DraftLoop", shape=box, fillcolor=plum];
+      f0__draft__1 [label="load_design_pages\nThe linked design pages as a\nmarkdown list for the story writer,\nand every path they place.", shape=box, fillcolor=white];
+      f0__draft__0 -> f0__draft__1 [style=invis];
     }
     subgraph cluster_f0__start {
       label="start"; fontsize=12;
@@ -37,19 +39,21 @@ digraph StoryAuthor {
       node [style="filled", fontsize=10];
       f0__story_feedback__0 [label="check_story_feedback\nPoll the operator's run-scoped inbox\nfor un-consumed feedback.", shape=box, fillcolor=white];
       f0__story_feedback__1 [label="rework-story.md\nRework the story: `{{\nworkhorse_var('story_slug') }}`", shape=note, fillcolor=lightyellow];
+      f0__story_feedback__2 [label="load_design_pages\nThe linked design pages as a\nmarkdown list for the story writer,\nand every path they place.", shape=box, fillcolor=white];
       f0__story_feedback__0 -> f0__story_feedback__1 [style=invis];
+      f0__story_feedback__1 -> f0__story_feedback__2 [style=invis];
     }
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
     f0__design_mockup__0 -> f0__draft__0 [label="mockup drawn", tooltip="target, mockup", ltail=cluster_f0__design_mockup, lhead=cluster_f0__draft];
     f0__design_mockup__0 -> f0____end [label="no mockup", color=darkgoldenrod, ltail=cluster_f0__design_mockup];
-    f0__draft__0 -> f0__story_feedback__0 [label="the PM passed it", tooltip="target, mockup, spent", ltail=cluster_f0__draft, lhead=cluster_f0__story_feedback];
-    f0__draft__0 -> f0____end [label="the story stayed blocked", color=darkgoldenrod, ltail=cluster_f0__draft];
+    f0__draft__1 -> f0__story_feedback__0 [label="the PM passed it", tooltip="target, mockup, spent", ltail=cluster_f0__draft, lhead=cluster_f0__story_feedback];
+    f0__draft__1 -> f0____end [label="the story stayed blocked", color=darkgoldenrod, ltail=cluster_f0__draft];
     f0__start__1 -> f0__draft__0 [label="no mockup needed", tooltip="target", ltail=cluster_f0__start, lhead=cluster_f0__draft];
     f0__start__1 -> f0__design_mockup__0 [label="the story changes a UI service", tooltip="target", ltail=cluster_f0__start, lhead=cluster_f0__design_mockup];
-    f0__story_feedback__1 -> f0__draft__0 [label="operator feedback applied", tooltip="target, mockup, written", ltail=cluster_f0__story_feedback, lhead=cluster_f0__draft];
-    f0__story_feedback__1 -> f0____end [label="no operator feedback", color=darkgoldenrod, ltail=cluster_f0__story_feedback];
+    f0__story_feedback__2 -> f0__draft__0 [label="operator feedback applied", tooltip="target, mockup, written", ltail=cluster_f0__story_feedback, lhead=cluster_f0__draft];
+    f0__story_feedback__2 -> f0____end [label="no operator feedback", color=darkgoldenrod, ltail=cluster_f0__story_feedback];
   }
 
   subgraph cluster_legend {
