@@ -19,7 +19,7 @@ from workhorse_workflows.coder.run_branch.story_commit import check_repos_clean,
 from workhorse_workflows.coder.story_line import Coder
 from _epics import epics_root
 from _milestones import write_launch_milestone
-from coder.story_line.stubs import EPIC, RUN_BRANCH, STORY_MD, _Agent, _booked_epic, _StubFlow, _Sub, _dirty, _on, _output, _subjects
+from coder.story_line.stubs import EPIC, RUN_BRANCH, STORY_MD, _Agent, _StubFlow, _Sub, _dirty, _on, _output, _subjects
 
 
 
@@ -38,7 +38,7 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Spec", "Dev", "Review", "ScenarioQa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
     assert _output(run_env, check_repos_clean)["clean"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
@@ -65,26 +65,6 @@ def test_a_coder_run_never_brings_down_the_shared_copy(
 
     assert shared_down == []
     assert released == [], released
-
-
-def test_a_story_a_book_judges_never_enters_scenario_qa(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = _booked_epic(epic, write, git)
-    sub = _Sub(repo).install(monkeypatch)
-    run_env = env()
-
-    result = drive_flow(Coder(), run_env, _Agent())
-
-    assert result.status == "skipped", result
-    assert sub.calls == ["Spec", "Dev", "Review"], sub.calls
-    assert sub.book_calls == ["BookQa"], sub.book_calls
-    assert _output(run_env, stamp_story_passed)["stamped"] is True
 
 
 def _second_epic(write: Callable[[Path, str], Path], name: str, slug: str) -> None:
@@ -139,7 +119,7 @@ def test_a_launch_over_every_epic_refuses_a_milestone_list_it_cannot_run(
         resolve_launch(logging.getLogger("test"), repo_dir=str(repo))
 
 
-def test_a_story_naming_no_service_reaches_dev_and_scenario_qa_with_no_spec_commit(
+def test_a_story_naming_no_service_reaches_dev_and_qa_with_no_spec_commit(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -152,8 +132,7 @@ def test_a_story_naming_no_service_reaches_dev_and_scenario_qa_with_no_spec_comm
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Spec", "Dev", "Review", "ScenarioQa"], sub.calls
-    assert sub.book_calls == [], sub.book_calls
+    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
     assert not any("in the book" in subject for subject in _subjects(repo)), _subjects(repo)
 
 
@@ -246,7 +225,7 @@ def test_the_story_is_stamped_and_the_next_selection_reads_it_as_done(
     assert "- **Status**: QA passed" in story, story
 
 
-def test_scenario_qa_is_handed_only_the_work(
+def test_qa_is_handed_only_the_work(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -257,6 +236,6 @@ def test_scenario_qa_is_handed_only_the_work(
 
     drive_flow(Coder(), env(), _Agent())
 
-    (seen,) = sub.calls_to("ScenarioQa")
+    (seen,) = sub.calls_to("Qa")
     assert seen.work.item.id == "STORY-1", seen.work
     assert (seen.story, seen.epic, seen.lease, seen.preexisting) == ("", "", "", ()), seen

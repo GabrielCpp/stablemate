@@ -9,7 +9,6 @@ class StoryPaths(CoderResult):
 
     story_path: str = ""
     spec_dir: str = ""
-    qa_dir: str = ""
     story_slug: str = ""
     story_epic: str = ""
     story_id: str = ""

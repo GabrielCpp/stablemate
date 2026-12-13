@@ -17,7 +17,6 @@ Git = Callable[..., subprocess.CompletedProcess[str]]
 
 PROMPTS = [
     "dev/prompts/_dev-rules.md",
-    "scenario_qa/prompts/qa-story.md",
     "ship/prompts/ship.md",
 ]
 

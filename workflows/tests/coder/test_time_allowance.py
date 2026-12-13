@@ -15,9 +15,8 @@ OWNER_PROMPTS = {
     "dev-implement": "dev/prompts/dev-implement.md",
     "dev-repair": "dev/prompts/dev-repair.md",
     "dev-follow-up": "dev/prompts/dev-follow-up.md",
-    "qa": "scenario_qa/prompts/qa-story.md",
-    "book-qa": "book_qa/prompts/qa-book.md",
-    "book-qa-review": "book_qa/prompts/qa-review.md",
+    "qa": "qa/prompts/qa-book.md",
+    "qa-review": "qa/prompts/qa-review.md",
     "spec": "spec/prompts/specify-story.md",
     "ship": "ship/prompts/ship.md",
 }

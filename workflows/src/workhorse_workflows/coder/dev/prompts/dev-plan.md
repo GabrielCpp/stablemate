@@ -95,8 +95,7 @@ The docs-only service is the root the repo's book is written under, with `type: 
 - **Blast Radius.** Only when the story changes a symbol, contract, validation rule or
   stored shape that has callers. For each: what it does now, who calls it, what changes,
   and what to re-verify.
-- **Test Scenarios.** A parser reads this section, and QA receives the `QA-only`
-  scenarios as its obligations. Each scenario is its own heading with two bullets:
+- **Test Scenarios.** Each scenario is its own heading with two bullets:
 
   ```markdown
   ### Scenario 1: rejects a relative destination

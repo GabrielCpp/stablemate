@@ -125,11 +125,11 @@ def test_with_no_layers_the_envelope_renders_alone(tmp_path):
 
 def test_the_envelope_is_the_calling_flows_own_copy(tmp_path):
     """The same role, two flows, two files — which is the whole point of taking `flow`."""
-    assert roles.turn(_flow("scenario_qa", tmp_path), "qa-story", returns=DevResult).prompt == (
-        "scenario_qa/prompts/qa-story.md"
+    assert roles.turn(_flow("qa", tmp_path), "qa-book", returns=DevResult).prompt == (
+        "qa/prompts/qa-book.md"
     )
-    assert roles.turn(_flow("dev", tmp_path), "qa-story", returns=DevResult).prompt == (
-        "dev/prompts/qa-story.md"
+    assert roles.turn(_flow("dev", tmp_path), "qa-book", returns=DevResult).prompt == (
+        "dev/prompts/qa-book.md"
     )
 
 
@@ -168,12 +168,12 @@ def test_one_repo_override_serves_every_flows_copy(tmp_path):
     (repo / "go").mkdir()
     (repo / "go" / "plan.md").write_text("the repo's own")
     (repo / "agents.yml").write_text(
-        yaml.safe_dump({"prompts": {"qa-story": "go/plan.md"}})
+        yaml.safe_dump({"prompts": {"qa-book": "go/plan.md"}})
     )
 
-    for name in ("scenario_qa", "dev"):
-        turn = roles.turn(_flow(name, repo), "qa-story", returns=DevResult)
-        assert turn.prompt == f"{name}/prompts/qa-story.md"
+    for name in ("qa", "dev"):
+        turn = roles.turn(_flow(name, repo), "qa-book", returns=DevResult)
+        assert turn.prompt == f"{name}/prompts/qa-book.md"
         body = Path(turn.args["_body_dir"]) / Path(turn.args["body_template"]).name
         assert body.read_text() == "the repo's own"
 

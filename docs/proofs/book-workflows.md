@@ -282,7 +282,7 @@ what the row says, and the evidence lives where the row points. Groom run ids re
 
 ## 2026-12-09: the coder book QA step proves a story on a desktop app
 
-- **Run:** the coder `book_qa` nodes driven in their flow order by a script, with no agent seat, on a
+- **Run:** the coder `qa` nodes driven in their flow order by a script, with no agent seat, on a
   one-commit story of the jira4manager GPUI app. The story's code and book lived in worktrees on the
   epic branch.
 - **Stablemate:** `ac9d7f290c`.

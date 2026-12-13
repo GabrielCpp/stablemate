@@ -17,7 +17,7 @@ from workhorse_workflows.coder.work_item.value import (
     WorkspaceDirs,
 )
 from workhorse_workflows.kit import resolve_workspace
-from workhorse_workflows.coder.book_qa.value import StoryCriteria
+from workhorse_workflows.coder.qa.value import StoryCriteria
 
 
 DRY_RUN_SLUG = "dry-run-story"
@@ -90,7 +90,6 @@ def story_paths(*_args: object, **_kwargs: object) -> StoryPaths:
     return StoryPaths(
         story_path=f"{_DIR}/story.md",
         spec_dir=f"{_DIR}/spec",
-        qa_dir=f"{_DIR}/qa",
         story_slug=DRY_RUN_SLUG,
         story_epic=DRY_RUN_EPIC,
         story_id=DRY_RUN_SLUG,
@@ -131,7 +130,6 @@ def prepare_story(
     return StoryPaths(
         story_path=story_path,
         spec_dir=spec_dir,
-        qa_dir=spec_dir + "/qa",
         story_slug=slug,
         story_epic=epic,
         story_id=story_id,

@@ -14,9 +14,7 @@ from workhorse_workflows.coder.spec.spec import Spec
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.review.value import ReviewOutcome
-from workhorse_workflows.coder.book_qa.book_qa import BookQa
-from workhorse_workflows.coder.book_qa.nodes import covered_services
-from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
+from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
@@ -239,19 +237,9 @@ class Coder(Workflow):
         answer = self.handoff(Resolve, ask=value.told(question), operator_mode=mode)
         return Continue(None, getattr(self, state), work=value.told(answer))
 
-    def _prove(self, work: Work) -> Outcome:
-        """The proof of the story: the books' play when a service of the story has a book, else the scenario QA."""
-        story = self._story
-        covered = self.call(
-            covered_services, list(story.story_services), story_slug=story.story_slug, story_id=story.story_id
-        ).services
-        if covered:
-            return self.handoff(BookQa, work=work, play_minutes=self.book_play_minutes)
-        return self.handoff(ScenarioQa, work=work)
-
     def qa(self, work: Work) -> Continue:
         """Prove the item: pass it to close, or send what the proof found back to the dev owner."""
-        outcome = self._prove(work)
+        outcome = self.handoff(Qa, work=work, play_minutes=self.book_play_minutes)
         if outcome.status == "refix":
             self.logger.info("QA found product defects in %s — back to its dev owner", work.item.id)
             self._worklist.add(outcome.defects)

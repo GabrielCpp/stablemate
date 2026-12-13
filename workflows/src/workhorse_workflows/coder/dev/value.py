@@ -214,14 +214,6 @@ class CheckSet(CoderResult):
     shared: list[str] = []
 
 
-class QaRunEntry(CoderResult):
-    """One service's QA brief, derived from its dispatch entry."""
-
-    service: str = ""
-    label: str = ""
-    type: str = ""
-
-
 class PlanSummary(CoderResult):
     """The plan's structure as prose, for a turn in a lane that did not produce it."""
 
@@ -231,10 +223,6 @@ class PlanSummary(CoderResult):
 class ImplContext(CoderResult):
     """`resolve_impl_context` — the approved plan decoded against the workspace."""
 
-    qa_run_plan: list[QaRunEntry] = []
-    verification_setup: dict[str, Any] = {}
-    fixtures: list[PlanFixture] = []
-    shared_packages: list[str] = []
     dispatch_list: list[DispatchEntry] = []
     affected_repos: list[str] = []
     affected_repo_paths: list[str] = []
@@ -295,6 +283,5 @@ __all__ = [
     "GateOutcome",
     "PlanFields",
     "PlanValidation",
-    "QaRunEntry",
     "StoryStatusCheck",
 ]

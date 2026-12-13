@@ -27,7 +27,6 @@ ROLES: dict[str, str] = {
     "dev-implement": "build one work item from its plan, through subagents",
     "dev-repair": "triage and fix the defects handed to one work item, and answer each",
     "dev-fix": "fix what the gates and the answer check named",
-    "qa-story": "own the story's QA: select, run, debug and record it in one turn",
     "qa-book": "bring a story's service books up to its claims in one turn",
     "qa-review": "judge each acceptance criterion of a story after its plays, in one capped turn",
     "specify-story": "write the story's behaviour model and the book delta it implies, before any code",

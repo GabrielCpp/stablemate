@@ -1,31 +1,19 @@
-"""Bring a book's stack up and run its plan through ostler — family-neutral."""
+"""Bring a book's stack up and tear it down through ostler — family-neutral."""
 from __future__ import annotations
 
 import logging
 import os
 import re
-import shutil
-import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
-from ostler import Ostler
 from ostler.environments import commands, leases, runtime, spec
 from ostler.qa import devices, stack
 from ostler.qa.outcome import QaOutcome, StepFailure
 from workhorse._vendor.stablemate_core import books
 
-from workhorse_workflows.kit.qa.schemas import QaPlanRun, QaStatus, StackStatus
-from workhorse_workflows.kit import find_book_root, find_docs_root, find_repo_root
-from workhorse_workflows.kit.leased_env import scoped_envs
-from workhorse_workflows.kit.qa.support import QA_PLAN_FILE, notes_for
-
-RUN_STATUSES: dict[str, QaStatus] = {
-    "passed": "passed",
-    "failed": "failed",
-    "blocked": "blocked",
-    "invalid": "invalid",
-}
+from workhorse_workflows.kit.qa.schemas import StackStatus
+from workhorse_workflows.kit import find_book_root, find_repo_root
 
 def _stack_beside_or_above(base: Path, target: Path, books_root: Path) -> Path | None:
     if (target / spec.OPS_DIR / spec.STACK_FILE).is_file():
@@ -202,54 +190,4 @@ def device_failure(failure: StepFailure, stack_file: str) -> str:
         f":\n{failure.stderr_tail}" if failure.stderr_tail else "") + f"\nRepair that step under `device:` in `{stack_file}`."
 
 
-def _untracked(root: Path) -> set[str]:
-    """The untracked files git would offer to commit in *root*, none when it is no checkout."""
-    done = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-z", "--others", "--exclude-standard"],
-        capture_output=True, text=True, check=False,
-    )
-    return {name for name in done.stdout.split("\0") if name} if done.returncode == 0 else set()
-
-
-def _remove_files_left_since(root: Path, before: set[str], evidence: Path, logger: logging.Logger) -> None:
-    """Remove the untracked files a plan's commands left in the checkout, so none reaches the story's commit; the run's evidence stays."""
-    for name in sorted(_untracked(root) - before):
-        path = root / name
-        if path.resolve().is_relative_to(evidence):
-            continue
-        if path.is_dir() and not path.is_symlink():
-            shutil.rmtree(path)
-        else:
-            path.unlink(missing_ok=True)
-        logger.info("removed %s, left by the QA plan", name)
-        parent = path.parent
-        while parent != root and not any(parent.iterdir()):
-            parent.rmdir()
-            parent = parent.parent
-
-
-def run_qa_plan(
-    logger: logging.Logger,
-    spec_dir: str = "",
-    repo_dir: str = "",
-    only: list[str] | None = None,
-    plan_file: str | None = None,
-    near: str = "",
-    lease: str = "",
-    label: str | None = None,
-) -> QaPlanRun:
-    """Execute the QA plan through ostler and normalize its four-state outcome."""
-    docs_root = find_docs_root(repo_dir)
-    plan = plan_file if plan_file is not None else str(Path(spec_dir) / QA_PLAN_FILE)
-    leased = stack_env(find_book_root(repo_dir), near=near, lease=lease, repo_dir=repo_dir)
-    before = _untracked(docs_root)
-    with scoped_envs(leased):
-        outcome = Ostler(docs_root).qa_run(plan, spec=spec_dir, only=only, label=label)
-    _remove_files_left_since(docs_root, before, (docs_root / spec_dir).resolve(), logger)
-    status = RUN_STATUSES.get(outcome.status.lower(), "invalid")
-    notes = notes_for(outcome, f"Ostler QA run returned {status}.")
-    logger.info("ostler qa run for %s returned status=%s", spec_dir, status)
-    return QaPlanRun(status=status, notes=notes, ostler=outcome.data)
-
-
-__all__ = ["copy_lease", "ensure_stack", "hold_copy", "release_copy", "run_qa_plan", "stack_env", "stack_stopped", "story_near"]
+__all__ = ["copy_lease", "ensure_stack", "hold_copy", "release_copy", "stack_env", "stack_stopped", "story_near"]

@@ -93,7 +93,7 @@ quietly reappearing, not every way the rule could be broken. It does not cover t
 resolver-authority half of the rule — that an `answered` arm exists only where the answer
 was grounded in something already written, at the `operator_mode` sites in
 `author/main/flow.py`, `coder/dev/flow.py`,
-`coder/scenario_qa/scenario_qa.py`, `coder/spec/spec.py` and
+`coder/qa/qa.py`, `coder/spec/spec.py` and
 `coder/ship/ship.py` — which needs the
 control-flow graph, not a grep, same as everything else this check cannot see
 structurally. See the script's own docstring before widening it.

@@ -3,10 +3,9 @@ from __future__ import annotations
 
 from workhorse.cli import console_script
 from workhorse.pyflow import Registry
-from workhorse_workflows.coder.book_qa.book_qa import BookQa
+from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.story_line import Coder
-from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.settle.flow import Settle
@@ -19,8 +18,7 @@ workflow = (
     .add_blueprints(blueprint)
     .add_flows(
         dev=Dev,
-        scenario_qa=ScenarioQa,
-        book_qa=BookQa,
+        qa=Qa,
         settle=Settle,
         ship=Ship,
         resolve=Resolve,

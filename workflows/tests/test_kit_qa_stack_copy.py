@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import logging
-import os
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -15,7 +12,7 @@ from ostler.environments import leases, runtime
 from ostler.qa import addresses, devices as qa_devices
 from ostler.qa.outcome import QaOutcome
 
-from workhorse_workflows.coder.proof.stack import stack_target
+from workhorse_workflows.coder.qa.stack import stack_target
 from workhorse_workflows.kit.qa import runner
 
 LOG = logging.getLogger(__name__)
@@ -56,104 +53,6 @@ def test_bring_up_reports_the_copys_front_address(repo: Path, monkeypatch: pytes
     assert (status.ready, status.entry_url) == ("yes", "http://localhost:49200")
     monkeypatch.setattr(leases, "up", lambda *_args, **_kw: QaOutcome(False, "stack bring-up failed: x"))
     assert runner.ensure_stack(LOG, repo_dir=str(repo), lease="story-1").ready == "no"
-
-
-def test_the_scored_run_reads_the_address_book_the_copy_wrote(
-    repo: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: dict[str, str] = {}
-
-    class _Ostler:
-        def __init__(self, _root: Path) -> None:
-            pass
-
-        def qa_run(self, *_args: object, **_kw: object) -> QaOutcome:
-            seen["book"] = os.environ.get(addresses.BOOK_ENV, "")
-            return QaOutcome(True, "passed", {"status": "passed"})
-
-    monkeypatch.setattr(runner, "Ostler", _Ostler)
-    near = str(repo / "services" / "web")
-    runner.run_qa_plan(LOG, spec_dir="specs/story-1", repo_dir=str(repo), near=near,
-                       lease="story-1")
-    assert seen["book"] == runner.stack_env(repo, near=near, lease="story-1")[addresses.BOOK_ENV]
-    assert seen["book"].endswith(f"acme-story-1/{runtime.ADDRESSES}")
-
-
-def test_a_story_that_spans_books_scores_against_the_copy_its_bring_up_started(
-    repo: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: dict[str, str] = {}
-
-    class _Ostler:
-        def __init__(self, _root: Path) -> None:
-            pass
-
-        def qa_run(self, *_args: object, **_kw: object) -> QaOutcome:
-            seen["book"] = os.environ.get(addresses.BOOK_ENV, "")
-            return QaOutcome(True, "passed", {"status": "passed"})
-
-    monkeypatch.setattr(runner, "Ostler", _Ostler)
-    runner.run_qa_plan(LOG, spec_dir="specs/story-1", repo_dir=str(repo), lease="story-1")
-    assert seen["book"] == runner.stack_env(repo, lease="story-1")[addresses.BOOK_ENV]
-    assert seen["book"].endswith(f"acme-story-1/{runtime.ADDRESSES}")
-
-def test_a_label_reaches_the_ostler_run(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[object] = []
-
-    class _Ostler:
-        def __init__(self, _root: Path) -> None:
-            pass
-
-        def qa_run(self, *_args: object, **kw: object) -> QaOutcome:
-            seen.append(kw.get("label"))
-            return QaOutcome(True, "passed", {"status": "passed"})
-
-    monkeypatch.setattr(runner, "Ostler", _Ostler)
-    runner.run_qa_plan(LOG, spec_dir="specs/story-1", repo_dir=str(repo), lease="story-1")
-    runner.run_qa_plan(LOG, spec_dir="specs/story-1", repo_dir=str(repo), lease="story-1",
-                       label="docs-exercise")
-    assert seen == [None, "docs-exercise"]
-
-
-def _git(root: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
-
-
-def test_a_plan_run_removes_the_files_it_left_and_keeps_the_rest(
-    tmp_path: Path, repo: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    shutil.rmtree(repo / ".git")
-    _git(repo, "init", "-q")
-    (repo / ".gitignore").write_text("build/\n", encoding="utf-8")
-    (repo / "agent-wrote.txt").write_text("the story's work\n", encoding="utf-8")
-    spec = repo / "specs" / "story-1"
-    spec.mkdir(parents=True)
-
-    class _Ostler:
-        def __init__(self, _root: Path) -> None:
-            pass
-
-        def qa_run(self, *_args: object, **_kw: object) -> QaOutcome:
-            (repo / "book-scratch" / "seed").mkdir(parents=True)
-            (repo / "book-scratch" / "seed" / "input.json").write_text("{}", encoding="utf-8")
-            (repo / "inputs.json").write_text("{}", encoding="utf-8")
-            (repo / "nested").mkdir()
-            _git(repo / "nested", "init", "-q")
-            (repo / "nested" / "seed.txt").write_text("seed\n", encoding="utf-8")
-            (repo / "build").mkdir()
-            (repo / "build" / "out.txt").write_text("ignored\n", encoding="utf-8")
-            (spec / "qa").mkdir()
-            (spec / "qa" / "qa-run.ndjson").write_text("{}\n", encoding="utf-8")
-            return QaOutcome(True, "passed", {"status": "passed"})
-
-    monkeypatch.setattr(runner, "Ostler", _Ostler)
-    runner.run_qa_plan(LOG, spec_dir=str(spec), repo_dir=str(repo), lease="story-1")
-    assert not (repo / "inputs.json").exists()
-    assert not (repo / "book-scratch").exists()
-    assert not (repo / "nested").exists()
-    assert (repo / "agent-wrote.txt").is_file()
-    assert (repo / "build" / "out.txt").is_file()
-    assert (spec / "qa" / "qa-run.ndjson").is_file()
 
 
 def test_a_book_with_a_stack_file_brings_its_stack_copy_up(
@@ -277,31 +176,6 @@ def test_in_a_worktree_run_the_stack_is_read_from_the_artifacts_worktree(
     target = stack_target(LOG, "S", "l", repo_dir=str(trees.api), services=["api"])
 
     assert target.near == str(trees.artifacts / "services" / "api" / "api")
-
-
-def test_run_qa_plan_reads_specs_from_the_docs_root_and_the_lease_from_the_book_root(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    laid, trees = _name_workspace(tmp_path, monkeypatch)
-    seen: dict[str, Path] = {}
-
-    class _Ostler:
-        def __init__(self, root: Path) -> None:
-            seen["specs"] = root
-
-        def qa_run(self, *_args: object, **_kw: object) -> QaOutcome:
-            return QaOutcome(True, "passed", {"status": "passed"})
-
-    def stack_env(root: Path, **_kw: object) -> dict[str, str]:
-        seen["lease"] = root
-        return {}
-
-    monkeypatch.setattr(runner, "Ostler", _Ostler)
-    monkeypatch.setattr(runner, "stack_env", stack_env)
-
-    runner.run_qa_plan(LOG, spec_dir="specs/story-1", repo_dir=str(trees.api), near="", lease="l")
-
-    assert seen == {"specs": laid.artifacts, "lease": trees.artifacts}
 
 
 def test_the_stack_is_rendered_with_the_code_checkout(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

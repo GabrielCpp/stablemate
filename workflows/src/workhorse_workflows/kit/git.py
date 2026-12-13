@@ -306,23 +306,6 @@ def show_file(path: str | Path, ref: str, relpath: str) -> str | None:
         return None
 
 
-def diff_text(path: str | Path, *args: str) -> str:
-    """Raw ``git diff <args>`` output ("" on error)."""
-    try:
-        return open_repo(path).git.diff(*args)
-    except GitError:
-        return ""
-
-
-def list_tracked_files(path: str | Path, *pathspecs: str) -> list[str]:
-    """Repo-relative paths git tracks (``git ls-files``), optionally limited to ``pathspecs``."""
-    try:
-        out = open_repo(path).git.ls_files(*pathspecs)
-    except GitError:
-        return []
-    return [line for line in out.splitlines() if line]
-
-
 def remote_urls(path: str | Path, name: str = "origin") -> list[str]:
     """The configured URLs for remote ``name`` — its push URL then its fetch URL, de-duplicated in order."""
     repo_path = str(Path(path).resolve())

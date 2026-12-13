@@ -11,7 +11,7 @@ from workhorse_workflows.coder.role import role
 CODER = Path(role.__file__).resolve().parent.parent
 PROMPTS = (
     "spec/prompts/specify-story.md",
-    "book_qa/prompts/qa-book.md",
+    "qa/prompts/qa-book.md",
     "dev/prompts/_dev-inputs.md",
     "dev/prompts/_dev-scope.md",
 )
@@ -79,65 +79,6 @@ def test_the_dev_prompt_lists_the_book_paths_as_the_spec(tmp_path: Path) -> None
 
 
 def test_the_book_seat_keeps_source_pointers_and_the_index_current(tmp_path: Path) -> None:
-    text = _rendered("book_qa/prompts/qa-book.md", tmp_path, True)
+    text = _rendered("qa/prompts/qa-book.md", tmp_path, True)
 
     assert "`source=` pointers current" in text
-
-
-QA_PROMPTS = ("scenario_qa/prompts/qa-story.md",)
-CRITERIA = ["the export lands in the mailbox", "the audit line names the actor"]
-QA_ARGS = {
-    "story_path": "stories/STORY-1.md",
-    "story_slug": "story-1",
-    "story_id": "STORY-1",
-    "epic": "E-1",
-    "qa_dir": "qa",
-    "qa_scratch_dir": "qa",
-    "docs_root": "/work/acme",
-    "target_env": "local",
-    "runtime_python": "python",
-    "verification_setup": None,
-    "fixtures": [],
-    "shared_packages": [],
-    "qa_run_plan": [],
-    "plan_services": "",
-    "qa_only_scenarios": [],
-    "standing_plan": False,
-    "criteria": CRITERIA,
-    "lease": "story-1-run",
-    "result_schema": "{}",
-    "failed_scenarios": [],
-}
-
-
-def _qa_rendered(tmp_path: Path, with_skill: bool, **args: object) -> str:
-    return _rendered("scenario_qa/prompts/qa-story.md", tmp_path, with_skill, **(QA_ARGS | args))
-
-
-@pytest.mark.parametrize("with_skill", [True, False])
-@pytest.mark.parametrize("standing", [True, False])
-def test_the_scenario_prompt_of_an_all_covered_story_names_no_markdown_page(
-    standing: bool, with_skill: bool, tmp_path: Path
-) -> None:
-    text = _qa_rendered(tmp_path, with_skill, standing_plan=standing)
-
-    for needle in ("docs/services", "okf:", "ostler-okf", "qa-stack.md", "ostler doctor", "ostler qa compile-plan"):
-        assert needle not in text, needle
-
-
-def test_the_scenario_prompt_states_its_scope_as_numbered_criteria(tmp_path: Path) -> None:
-    text = _qa_rendered(tmp_path, True)
-
-    assert "`ac:1`: the export lands in the mailbox" in text
-    assert "`ac:2`: the audit line names the actor" in text
-    assert 'covers=["ac:<n>"]' in text
-    assert "`claim:1`" not in text
-
-
-def test_the_scenario_prompt_of_an_all_covered_story_brings_the_stack_up_from_the_environment(
-    tmp_path: Path,
-) -> None:
-    text = _qa_rendered(tmp_path, True)
-
-    assert "ostler env up --copy story-1-run" in text
-    assert "ostler env address <service> --copy story-1-run" in text

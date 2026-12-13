@@ -56,11 +56,7 @@ digraph Coder {
       label="qa"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__qa__0 [label="handoff → ScenarioQa", shape=box, fillcolor=plum];
-      f0__qa__1 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
-      f0__qa__2 [label="handoff → BookQa", shape=box, fillcolor=plum];
-      f0__qa__0 -> f0__qa__1 [style=invis];
-      f0__qa__1 -> f0__qa__2 [style=invis];
+      f0__qa__0 [label="handoff → Qa", shape=box, fillcolor=plum];
     }
     subgraph cluster_f0__review {
       label="review"; fontsize=12;
@@ -110,8 +106,8 @@ digraph Coder {
     f0__operator__0 -> f0__review__0 [ltail=cluster_f0__operator, lhead=cluster_f0__review];
     f0__pick -> f0__ship__0 [lhead=cluster_f0__ship];
     f0__pick -> f0__open__0 [tooltip="work", lhead=cluster_f0__open];
-    f0__qa__2 -> f0__close__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__close];
-    f0__qa__2 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__dev];
+    f0__qa__0 -> f0__close__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__close];
+    f0__qa__0 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__dev];
     f0__review__1 -> f0__qa__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__qa];
     f0__review__1 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__review, lhead=cluster_f0__operator];
     f0__review__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__dev];

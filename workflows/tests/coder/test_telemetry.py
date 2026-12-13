@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 
-from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
+from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.author.epic_edit.flow import EpicEdit
 from workhorse_workflows.kit.telemetry import (
@@ -72,6 +72,6 @@ def test_an_empty_baseline_is_a_first_pass_not_a_reduction():
     assert progress_verdict([], ["G:a.py::b"]) == "first_pass"
 
 
-def test_scenario_qa_labels_its_run_with_the_work_item():
-    flow = ScenarioQa(work=Work(item=Item(id="04-tabs", kind="story")))
+def test_qa_labels_its_run_with_the_work_item():
+    flow = Qa(work=Work(item=Item(id="04-tabs", kind="story")))
     assert flow.labels() == {"work_id": "04-tabs"}

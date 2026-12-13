@@ -13,10 +13,8 @@ from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.dev.value import (
     DispatchEntry,
     ImplContext,
-    PlanFixture,
     PlanSummary,
     PlanValidation,
-    QaRunEntry,
     VerificationSetup,
     lift_fixture,
 )
@@ -340,16 +338,6 @@ def resolve_impl_context(
         )
     ]
 
-    qa_run_plan = [
-        QaRunEntry(
-            service=entry.service,
-            label=entry.label,
-            type=entry.type,
-        )
-        for entry in dispatch
-        if entry.type not in ("terraform", "docs")
-    ]
-
     affected_repos = get_affected_repos(plan_ctx, repos)
     affected_repo_paths = [repos[name]["path"] for name in affected_repos if name in repos]
     if str(docs_root) not in affected_repo_paths:
@@ -366,10 +354,6 @@ def resolve_impl_context(
             qa_source_roots.append(source_root)
 
     return ImplContext(
-        qa_run_plan=qa_run_plan,
-        verification_setup=_verification_setup(plan_ctx),
-        fixtures=[PlanFixture(**item) for item in _fixtures(plan_ctx)],
-        shared_packages=[_package_label(item) for item in plan_ctx.get("shared_packages") or []],
         dispatch_list=dispatch,
         affected_repos=affected_repos,
         affected_repo_paths=affected_repo_paths,

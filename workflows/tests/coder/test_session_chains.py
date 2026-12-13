@@ -13,27 +13,21 @@ from workhorse.pyflow import NodeNotRunError
 from workhorse_workflows.coder.dev.conversation import opening_phase, story_chain
 from workhorse_workflows.coder.spec.spec import Spec
 from workhorse_workflows.coder.dev.dev import Dev
-from workhorse_workflows.coder.proof import proof as proof_module
-from workhorse_workflows.coder.scenario_qa.scenario_qa import ScenarioQa
+from workhorse_workflows.coder.qa import qa as qa_module
+from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.work_item import Item, Work
-from workhorse_workflows.coder.scenario_qa.run import stack_target
+from workhorse_workflows.coder.qa.stack import stack_target
 from workhorse_workflows.coder.role.turn_limit import owner_profile
-from workhorse_workflows.coder.book_qa.nodes import covered_services
-from workhorse_workflows.coder.book_qa.value import CoveredServices
-from workhorse_workflows.coder.scenario_qa.value import StackTarget, StackTornDown
+from workhorse_workflows.coder.qa.nodes import covered_services
+from workhorse_workflows.coder.qa.value import CoveredServices, StackTarget, StackTornDown
 
 STORY = "STORY-1"
-
-
-class _Reached(Exception):
-    """Raised by the scripted turn: the call under test has been observed."""
 
 
 class _Spy:
     """What a state asked for, without the run that would normally supply it."""
 
     def __init__(self) -> None:
-        self.turns: list[dict[str, Any]] = []
         self.resets: list[str] = []
         self.open_chains: set[str] | None = None
 
@@ -67,10 +61,6 @@ def spy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Spy:
     """Replace the two engine seams on both flows, plus the helpers that need a run."""
     seen = _Spy()
 
-    def fake_agent(self: Any, prompt: str, **kwargs: Any) -> Any:
-        seen.turns.append({"prompt": prompt, **kwargs})
-        raise _Reached(prompt)
-
     def fake_reset(self: Any, key: str) -> None:
         seen.resets.append(key)
 
@@ -82,20 +72,17 @@ def spy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Spy:
             run_dir=tmp_path,
         )
 
-    for flow in (ScenarioQa,):
-        monkeypatch.setattr(flow, "agent", fake_agent)
-        monkeypatch.setattr(flow, "reset_session", fake_reset)
-        monkeypatch.setattr(flow, "logger", property(lambda _: logging.getLogger("test")))
-        monkeypatch.setattr(flow, "_require_engine", fake_require_engine)
-    monkeypatch.setattr(ScenarioQa, "_dirs", lambda _: [])
-    monkeypatch.setattr(ScenarioQa, "_owner_args", lambda *a, **k: {})
-    monkeypatch.setattr(proof_module, "release_copy", lambda _log, *_a, **_k: StackTornDown(torn_down="skipped"))
+    monkeypatch.setattr(Qa, "reset_session", fake_reset)
+    monkeypatch.setattr(Qa, "logger", property(lambda _: logging.getLogger("test")))
+    monkeypatch.setattr(Qa, "_require_engine", fake_require_engine)
+    monkeypatch.setattr(Qa, "_dirs", lambda _: [])
+    monkeypatch.setattr(qa_module, "release_copy", lambda _log, *_a, **_k: StackTornDown(torn_down="skipped"))
     return seen
 
 
-def _qa() -> ScenarioQa:
-    flow = ScenarioQa(work=Work(item=Item(id=STORY, kind="story")))
-    flow._ctx = SimpleNamespace(story_slug=STORY, story_id="", story_path="", spec_dir="", qa_dir="", story_services=[], worktree="")
+def _qa() -> Qa:
+    flow = Qa(work=Work(item=Item(id=STORY, kind="story")))
+    flow._ctx = SimpleNamespace(story_slug=STORY, story_id="", story_path="", spec_dir="", story_services=[], worktree="")
     return flow
 
 
@@ -110,10 +97,10 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
     story_md.write_text("# Story\n", encoding="utf-8")
     spec_dir = tmp_path / "specs" / STORY
     ctx = SimpleNamespace(
-        story_slug=STORY, story_id="", story_path=str(story_md), spec_dir=str(spec_dir), qa_dir="",
+        story_slug=STORY, story_id="", story_path=str(story_md), spec_dir=str(spec_dir),
         story_services=[], worktree="",
     )
-    for flow_cls in (ScenarioQa,):
+    for flow_cls in (Qa,):
         monkeypatch.setattr(
             flow_cls,
             "seed_session",
@@ -134,18 +121,16 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
 
 def test_no_lane_takes_a_session_id_as_a_parameter(spy: _Spy) -> None:
     """A `Workflow` field is settable from outside with `--params`, and a lane pointed at a conversation from outside answers out of that conversation's memory rather than from the tree in front of it."""
-    for flow_cls in (Spec, ScenarioQa, Dev):
+    for flow_cls in (Spec, Qa, Dev):
         assert "session_id" not in flow_cls.model_fields
 
 
 
 
 def test_every_qa_turn_continues_the_story_s_own_owner_conversation(spy: _Spy) -> None:
-    """A repair turn already knows what the last turn planned, ran and audited."""
-    with pytest.raises(_Reached):
-        _qa().write(work=Work(item=Item(id=STORY, kind="story"), problems=["the dry runs do not pass"]))
+    """A repair turn already knows what the last turn played and judged."""
+    turn = _qa()._owner_options()
 
-    turn = spy.turns[0]
     assert turn["session"] == f"qa:{STORY}"
     assert turn["power"] == "high"
     assert turn["timeout"] == 10800.0 and turn["deadline"] == 10800.0

@@ -17,7 +17,7 @@ from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder.story_line import story_line as coder_main
 from workhorse_workflows.coder.ship.value import RunPrs
 from workhorse_workflows.coder.review.value import ReviewOutcome
-from workhorse_workflows.coder.work_item import Outcome, Work, defect, story_of
+from workhorse_workflows.coder.work_item import Outcome, Work, story_of
 
 OutcomeStatus = Literal["passed", "refix"]
 EPIC = "EPIC-1"
@@ -97,7 +97,7 @@ class _StubFlow(Workflow):
 
 
 class _Sub:
-    """The five stand-ins, their call log, and the one file the dev owner writes."""
+    """The stand-ins, their call log, and the one file the dev owner writes."""
 
     def __init__(
         self,
@@ -108,7 +108,6 @@ class _Sub:
         leftover: str = "",
         qa_status: OutcomeStatus = "passed",
         qa_statuses: list[OutcomeStatus] | None = None,
-        book_statuses: list[OutcomeStatus] | None = None,
         prs: RunPrs | None = None,
         explode: set[str] | None = None,
         resolve_text: str = "",
@@ -122,9 +121,6 @@ class _Sub:
         self.dirty_at_dev: list[str] = []
         self.qa_status: OutcomeStatus = qa_status
         self.qa_statuses: list[OutcomeStatus] = qa_statuses or []
-        self.book_statuses: list[OutcomeStatus] = book_statuses or []
-        self.book_calls: list[str] = []
-        self.book_seen: list[_StubFlow] = []
         self.ship_calls: list[str] = []
         self.ship_seen: list[_StubFlow] = []
         self.prs = prs or RunPrs()
@@ -140,13 +136,10 @@ class _Sub:
             ("Dev", self._dev),
             ("Review", self._review),
             ("Spec", self._spec),
-            ("ScenarioQa", self._qa),
+            ("Qa", self._qa),
             ("Resolve", lambda _child: self.resolve_text),
         ):
             monkeypatch.setattr(coder_main, name, self._flow(name, reply))
-        monkeypatch.setattr(
-            coder_main, "BookQa", self._flow("BookQa", self._book, calls=self.book_calls, seen=self.book_seen)
-        )
         monkeypatch.setattr(
             coder_main, "Ship", self._flow("Ship", self._ship, calls=self.ship_calls, seen=self.ship_seen)
         )
@@ -201,10 +194,10 @@ class _Sub:
         return Outcome(status="passed")
 
     def _leave_behind(self, tree: Path, story: str) -> None:
-        if self.leave_dirty and self.calls.count("ScenarioQa") == 1:
+        if self.leave_dirty and self.calls.count("Qa") == 1:
             extra = tree / "src" / f"{story}-extra.py"
             extra.write_text("# left behind\n", encoding="utf-8")
-        if self.leftover and self.calls.count("ScenarioQa") == 1:
+        if self.leftover and self.calls.count("Qa") == 1:
             extra = tree / self.leftover.format(story=story)
             extra.parent.mkdir(parents=True, exist_ok=True)
             extra.write_text("# left behind\n", encoding="utf-8")
@@ -218,11 +211,6 @@ class _Sub:
         status = self.qa_statuses.pop(0) if self.qa_statuses else self.qa_status
         self._leave_behind(tree, story_of(child.work.item))
         return Outcome(status=status)
-
-    def _book(self, child: _StubFlow) -> Outcome:
-        status = self.book_statuses.pop(0) if self.book_statuses else "passed"
-        found = [defect(child.work, "acme/services/api", "the claim fails", "state it")] if status == "refix" else []
-        return Outcome(status=status, defects=found)
 
     def _ship(self, child: _StubFlow) -> RunPrs:
         return self.prs
