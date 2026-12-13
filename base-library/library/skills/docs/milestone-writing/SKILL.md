@@ -16,8 +16,9 @@ one milestone -> ordered epics -> vertical stories
 It tells Author what the release makes true and which decisions every epic preserves.
 Author cuts the epics and the stories. The milestone never does.
 
-Every page of the folder follows [[contract-writing]]: load it before you write one. This
-skill says which pages exist and what each one holds.
+[[contract-writing]] is the only writing style of the folder: load it before you write a page,
+and take the voice, the shape and the limits of every page from it. This skill says which pages
+exist, what each one holds and which headings the tools read.
 
 ## The boundary
 
@@ -65,8 +66,8 @@ every tool still reads it. Cut it by area when you next change its scope.
 
 ## The pages
 
-Headings below are fixed, because ostler and Author read them. Each page starts with its
-title and an opening paragraph, and ends with a closing paragraph under a heading you choose.
+Headings below are fixed, because ostler and Author read them. You choose the heading of the
+closing part.
 
 ### `milestone.md`
 
@@ -91,9 +92,10 @@ The optional keys are `id`, `dependsOn`, `sourceItems` and `epics`.
 
 - **Epics** belongs to ostler. `ostler milestone epics <milestone> <epic>...` writes it and the
   `epics:` key, in coding order. Leave both empty while the milestone is `proposed`.
-- **Outcome** opens with the request, one numbered quoted line per ask, in the owner's words:
-  `> R1. <ask>`. Author refuses a milestone with none. Then a short paragraph says what is
-  wrong today, what becomes possible and why it matters.
+- **Outcome** opens on who is in what situation today and what it costs them. Then each point is
+  one thing the release makes true, numbered: `- R1. <what becomes true for whom>`. Author
+  splits the release by these points and refuses a milestone with none. An eighth outcome is a
+  case of another one, or a second milestone.
 - **Release Boundary** says this is one release and names its gate. It separates what must
   switch over together from what may land before. When the first story has a fixed shape, name
   the one journey it proves.
@@ -101,11 +103,12 @@ The optional keys are `id`, `dependsOn`, `sourceItems` and `epics`.
   links its page, so the owner can approve the release from this page alone. When one area
   hands something to another, one paragraph walks that path in order.
 - **Non-Goals** names the near outcomes the release leaves out, one point each. A limit the
-  person still meets and a finding that serves no request line land here too. The owner reads
+  person still meets and a finding that serves no outcome land here too. The owner reads
   both before approval.
 
-The request bounds the milestone. An area, a journey or a decision that serves no request
-line is a non-goal until the owner asks for it. The owner widens the release.
+The outcomes hold what the owner asked for, and they bound the milestone. An area, a journey or
+a decision that serves none is a non-goal until the owner asks for it. The owner widens the
+release.
 
 A rule that binds every area is a point of the release boundary. A rule of one area stays there.
 
@@ -124,17 +127,16 @@ A rule that binds every area is a point of the release boundary. A rule of one a
 - **User Journeys** holds one point per journey: what the person ends with, linked to its page.
 - **Architecture Decisions** holds each decision already made as `- D4 (R1, R2). <the choice,
   and the reason that rules out the tempting other one>`. The number is unique across the whole
-  milestone, and the parentheses name the request lines it serves. Author refuses a decision
-  that names none. The mechanics stay on the design page the part links.
-- **Constraints** holds each rule a plausible build of this area would break. General advice
-  stays out.
+  milestone, and the parentheses name the outcomes it serves. Author refuses a decision
+  that names none.
+- **Constraints** holds each rule a plausible build of this area would break.
 - **Acceptance** holds what a reviewer can see in the running product, one line per outcome.
-  It covers every journey and every decision of the area. No fixture, file or exact text.
+  It covers every journey and every decision of the area.
 
-Architecture Decisions and Constraints leave the page when the area has none. An area past
-seven journeys, seven decisions or seven acceptance lines is two areas, or it holds detail
-that belongs on a design page. A rewrite or a migration names the source of truth it is
-judged against in the area that carries it, and each source must be readable by the Author run.
+Architecture Decisions and Constraints leave the page when the area has none. An area that
+outgrows a part is two areas, or it holds detail that belongs on a design page. A rewrite or a
+migration names the source of truth it is judged against in the area that carries it, and each
+source must be readable by the Author run.
 
 ### `areas/<area>/journeys/<journey-slug>.md`
 
@@ -148,9 +150,9 @@ services: [web-app, api-service]
 
 `services` lists the books under `services/` the journey goes through, and doctor refuses a
 book that does not exist. The opening says who the person is, what they set out to do and
-what they have at the end. One part walks the steps, at most seven, and links the manual,
-the design page and the mockup. A second part holds what the person meets when something goes
-wrong, only for what this release changes. A journey past these limits is two journeys.
+what they have at the end. One part walks the steps and links the manual, the design page and
+the mockup. A second part holds what the person meets when something goes wrong, only for what
+this release changes. A journey that outgrows its page is two journeys.
 
 ### Mockups, grills and artifacts
 
@@ -197,7 +199,7 @@ only on the owner's explicit word. The workflow sets `authored`, and the release
 
 ## Session order
 
-1. Write the request lines, then name the areas.
+1. Write the outcomes, then name the areas.
 2. Write `milestone.md` and one `area.md` per area, from research on today's product.
 3. Grill it. File each settled topic in its area and fold the decision into the area page.
 4. Run [[decompose]] where a design is needed, and link the pages it wrote. Its first slice
@@ -212,9 +214,8 @@ only on the owner's explicit word. The workflow sets `authored`, and the release
 - `ostler doctor` reports no finding on the milestone. It reads `milestone.md`, each
   `area.md` and each journey page: the fixed headings have prose, every area and every journey
   is linked from the page above it, every link resolves, and every journey names its books.
-- The page check of [[contract-writing]] exits 0 on every Markdown page of the folder.
-- A cold reader given `milestone.md` alone says what the release changes and for whom, and
-  could approve it without opening a link.
+- The page check of [[contract-writing]] exits 0 on every Markdown page of the folder, and
+  `milestone.md` passes its cold reader.
 - The owner set `status: approved`, and no other milestone of the product is `approved`.
 
 Doctor warns while the milestone is `proposed` and errors from `approved` on. Author runs the
