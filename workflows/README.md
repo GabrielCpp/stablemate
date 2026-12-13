@@ -28,9 +28,9 @@ shipped and is now kept only for its reasoning.
 
 - **`loop-runner`** — one state, one agent turn: hands a plan to the agent's own
   tool-loop and lets it run to completion. It is the install check.
-- **`author`** — turns an approved milestone into the plan: epics, stories
-  with acceptance criteria, seeds and coverage, as a normalized planning graph ostler
-  validates. The service book is read-only to it.
+- **`author`** — turns an approved milestone into the plan: epics and stories with
+  acceptance criteria, each split judged against the request before the next starts.
+  The service book is read-only to it.
 - **`coder`** — implements stories from that plan and, after review and before QA,
   writes what it built into the repo's service book (its Docs phase). It then examines
   each story from three independent evidence bases — tests against the story's intent,
@@ -58,87 +58,27 @@ then [ship it](https://github.com/GabrielCpp/stablemate/blob/main/workhorse/docs
 [docs/first-win.md](docs/first-win.md) walks through it, from a failing test to a
 passing one.
 
-## Authoring authority
+## Author
 
-Author is allowed to define previously unspecified behavior when the epic and story put that
-behavior in scope. Explicit, observable Acceptance Criteria become the authority for those new
-choices; the PM's review angles check consistency, verifiability, existing documented behavior,
-and scope rather than demanding that a greenfield detail already exist in the book. A conflict
-with an existing source or a required scope expansion still goes to the operator.
-
-Epic authoring consumes the one approved milestone folder. It lives under its product in the artifacts folder, at `products/<product>/milestones/<slug>/milestone.md`:
+Author turns the one approved milestone into epics and stories. The milestone lives under its product in the artifacts folder, at `products/<product>/milestones/<slug>/milestone.md`.
 
 ```bash
 workhorse-author run
 ```
 
-Author refuses a milestone that fails `ostler doctor`, so a missing section, an open decision, a
-dangling link or a journey without its mockup stops the run before any agent turn. Author preserves
-the milestone, writes ordered epics and vertical stories, and changes `status: approved` to
-`status: authored` only after the complete planning graph validates.
+The run reads the request first. The request is the numbered quoted lines of the milestone's Outcome section, written `> R1. ...`, with the decisions that name the lines they serve and the tradeoffs the milestone accepts. A milestone with no approved status, several approved ones, no request line, or a decision that names no line stops the run with exit 2, before any agent turn.
 
-Author keeps a work list of epics, story splits and stories, and drains each kind in turn. A story it
-cannot fix stays blocked on the list while the others continue. Before it finalizes, Author stops
-at a gate that lists every unfinished item, and your answer requeues them with the answer as
-context. Author stops at a second gate when the milestone body changes during the run. `auto`
-operator mode does not skip either gate.
+The run then goes through two splits, each judged before the next starts.
 
-## Picking a record into an epic
+1. Epic Split writes the epics, each naming the request lines it covers in its `lines` front matter and holding one `## Change` section. Judge checks them against the request.
+2. For each epic in coding order, Story Split writes its stories. Judge checks them against the epic.
+3. Close runs ostler's check on the milestone, marks it `status: authored` and commits it.
 
-Story mode turns one open record of the debt register into a story of an existing epic. The
-`record` parameter is a record id or its short handle. A token that names no record, or a record
-that is not `open`, fails the run. A person who wants a story from new text files it first with
-`ostler backlog add`, then picks it. The story's `covers` names the record id, and the record
-closes as `promoted` with the story slug in its reason once the story is authored.
+Judge first runs a check that needs no agent turn. It finds a request line no epic or story covers, an epic or story that names no line, an epic split of two or more epics that gives an epic fewer than two of the milestone's journeys, and a story that breaks the Story Shape page. A fault found there goes back to the writer, and no reader turn runs. Otherwise one fresh reader turn reports the defects it finds, and it may change no file.
 
-```bash
-workhorse-author run --params '{"mode": "story", "epic": "docs-app-editor", "record": "raw-xml-editor"}'
-```
+A split that comes back with defects is written again. The fourth entry of one split parks the run on `operator.md` in the run folder, with the question and the last defects. The answer joins the defects of the next write.
 
-## Editing authored scope
-
-The author command exposes two standalone edit flows. `epic-edit` is the reconciliation
-machine; `story-edit` validates a story-level request and hands a typed binding intent to it.
-Adding or removing a story therefore cannot leave the parent epic's user journeys, seeds or
-coverage describing the product before the requested change. An add takes a register `record`
-the way story mode does, and the planner reads the open register as one listing in its prompt.
-
-```bash
-workhorse-author run epic-edit --params '{
-  "epic": "docs-app-editor",
-  "change": "Replace the interactive editor with raw XML editing",
-  "force": true
-}'
-
-workhorse-author run story-edit --params '{
-  "action": "add",
-  "epic": "docs-app-editor",
-  "record": "raw-xml-editor",
-  "reason": "Add raw XML editing alongside the interactive editor"
-}'
-
-workhorse-author run story-edit --params '{
-  "action": "remove",
-  "story": "interactive-only-editor",
-  "reason": "The revised journey replaces this story"
-}'
-```
-
-Story removal refuses work beyond `Not started` unless `"force": true` is explicit. A plan
-also needs force to remove any story or seed beyond the scope implied by that story request. Direct `epic-edit` accepts the same force
-parameter for destructive reconciliation. The edit planner is read-only and returns a typed
-replacement plan. Deterministic checks project that plan before any write, then feed coded
-findings back to the plan refiner: every active seed remains covered, dependencies remain local
-and acyclic, the requested add/remove is satisfied, and every changed story needing new prose is
-in the affected worklist. Only then does Ostler apply structural mutations, the model revise epic
-prose and affected story bodies, and coverage/integrity gates permit closing the picked record as `promoted` and the commit.
-Design turns may write `mockup.html` only inside the current story directory. The service book is
-read-only: author never creates an inventory or registers a mockup outside its story.
-
-Removing the last story does not silently strand scope. Its plan must also remove the last
-seeds; once both resulting sets are empty, the epic and its milestone/queue references
-are deleted. The complete behavior is recorded in the epic edit and story edit flows of the workflows book, which
-`ostler book files services.stablemate.workflows` lists.
+Author commits what each split wrote and leaves the artifacts folder clean after every handoff. A write turn that changes a file outside its own folder fails the run.
 
 ## Coder documentation convergence
 
