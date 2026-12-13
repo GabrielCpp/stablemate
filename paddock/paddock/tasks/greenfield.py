@@ -21,7 +21,8 @@ from paddock.tasks.replay import keep_book_in_repo
 from paddock.tasks.judge import Judge, call_agent, render
 from paddock.tasks.stablemate import TrialError, effective, no_leaks, pin_held, stablemate_checkout, uv_run
 from ostler import markdown, registry
-from ostler.milestones import BOOKS_DIR, JOURNEY_LEVEL, SERVICES_LABEL, journey_slug
+from ostler.milestone_areas import journey_slug, journeys as journeys_of
+from ostler.milestones import BOOKS_DIR
 from paddock.runner import CommandResult, RoundInterrupted, Run
 from paddock.registry import Score
 from paddock.tasks import inputs
@@ -457,36 +458,12 @@ def run_round(run: Run, fixture: Fixture) -> None:
 
 
 
-def books_of(value: str) -> list[str]:
-    return [b for b in (part.strip().strip("`").strip() for part in value.split(",")) if b]
-
-
-def milestone_journeys(path: Path) -> list[dict[str, Any]]:
-    """The `###` journeys under a milestone's `## User Journeys`, in file order."""
-    if not path.is_file():
-        return []
-    section = markdown.split(path.read_text(encoding="utf-8")).find_section(
-        registry.MILESTONE_JOURNEYS_HEADING)
-    if section is None:
-        return []
-    out: list[dict[str, Any]] = []
-    for child in section.children:
-        if child.level != JOURNEY_LEVEL:
-            continue
-        title = child.title.strip()
-        ident = journey_slug(title)
-        if not ident:
-            continue
-        bullet = child.labelled(SERVICES_LABEL)
-        prose = [line for line in child.body.splitlines()
-                 if not line.strip().lower().lstrip("-*").strip().startswith(f"{SERVICES_LABEL}:")]
-        out.append({
-            "id": ident,
-            "title": title,
-            "text": " ".join(" ".join(prose).split()),
-            "services": books_of(bullet.value) if bullet is not None else [],
-        })
-    return out
+def milestone_journeys(folder: Path) -> list[dict[str, Any]]:
+    """The journeys of the milestone in *folder*, as rows a report holds."""
+    return [
+        {"id": j.slug, "title": j.title, "text": j.text, "services": list(j.services)}
+        for j in journeys_of(folder) if j.slug
+    ]
 
 
 def milestone_epics(path: Path) -> list[str]:
@@ -540,7 +517,7 @@ def unlisted_epics(run: Run, fixture: Fixture) -> list[str]:
 
 def trace_journeys(run: Run, fixture: Fixture) -> list[dict[str, Any]]:
     """Trace each milestone journey to the listed epic that claims it and that epic's stories."""
-    journeys = milestone_journeys(run.benchmark.root / fixture.milestone / MILESTONE_FILE)
+    journeys = milestone_journeys(run.benchmark.root / fixture.milestone)
     listed = listed_epics(run, fixture)
 
     owned: dict[str, list[dict[str, Any]]] = defaultdict(list)
