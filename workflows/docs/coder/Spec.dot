@@ -60,7 +60,6 @@ digraph Spec {
     f0__start__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__start];
     f0__write__1 -> f0__check__0 [tooltip="work, status", ltail=cluster_f0__write, lhead=cluster_f0__check];
     f0__write__1 -> f0__write__0 [tooltip="work"];
-    f0__write__1 -> f0__commit__0 [tooltip="outcome", ltail=cluster_f0__write, lhead=cluster_f0__commit];
     f0__write__1 -> f0__operator__0 [ltail=cluster_f0__write, lhead=cluster_f0__operator];
   }
 

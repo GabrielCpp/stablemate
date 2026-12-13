@@ -1,6 +1,6 @@
 # dev
 
-The dev subflow of the coder workflow. It takes one work item to code that passes its gates, on one conversation. The owner (`story_line`) hands it a `Work` and gets an `Outcome` back: `passed`, or `replan` when the plan turn finds the story cannot be built as written. Dev never reads a change for defects and never plays a proof. Review and QA do that.
+The dev subflow of the coder workflow. It takes one work item to code that passes its gates, on one conversation. The owner (`story_line`) hands it a `Work` and gets an `Outcome` back: `passed`. A plan turn that finds the story cannot be built as written asks the operator. Dev never reads a change for defects and never plays a proof. Review and QA do that.
 
 ## States
 

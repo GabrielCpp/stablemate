@@ -140,8 +140,6 @@ class Spec(Workflow):
             return self._ask(cut_notes("The spec turn", exc), work)
         if result.status == "blocked":
             return self._ask(result.notes, work)
-        if result.status == "replan":
-            return Continue(result, self.commit, outcome=Outcome(status="replan", notes=result.notes))
         return Continue(result, self.check, work=work, status=result.status)
 
     def _ask(self, question: str, work: Work) -> Continue:

@@ -14,11 +14,11 @@ from workhorse_workflows.coder.dev.value import PlanFields
 class PlanResult(PlanFields):
     """`dev/prompts/dev-plan.md`: the plan phase's claim that the plan files are written."""
 
-    status: Literal["ready", "blocked", "replan"] = Field(
+    status: Literal["ready", "blocked"] = Field(
         description="`ready` when `plan.md` and its service files are written and committed. "
         "`blocked` when something only the operator can decide stops you, and you have tried "
-        "every route the repository itself offers. `replan` when the story cannot be built as "
-        "written: it contradicts the epic or a settled decision, and `notes` says what must change.",
+        "every route the repository itself offers, or when the story cannot be built as written: "
+        "it contradicts the epic or a settled decision, and `notes` says what must change.",
     )
     notes: str = Field(
         default="",

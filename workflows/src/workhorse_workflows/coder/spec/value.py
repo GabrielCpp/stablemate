@@ -10,13 +10,12 @@ from workhorse_workflows.coder.role.result import CoderResult
 class SpecResult(CoderResult):
     """`spec/prompts/specify-story.md` — the story's behaviour model and the book delta it implies, before any code."""
 
-    status: Literal["documented", "not_required", "blocked", "replan"] = Field(
+    status: Literal["documented", "not_required", "blocked"] = Field(
         description="`documented` when model.md is written and `ostler book check` exits 0 for every service "
         "of the story. "
         "`not_required` when the story changes no observable behaviour, with the reason in "
-        "`notes`. `blocked` when a cell needs a product decision that is not yours, named in "
-        "`notes`. `replan` when the story cannot be specified as written, with the reason in "
-        "`notes`.",
+        "`notes`. `blocked` when a cell needs a product decision that is not yours, or the story cannot "
+        "be specified as written, with the decision or the reason in `notes`.",
     )
     notes: str = Field(
         default="",

@@ -240,8 +240,6 @@ class Dev(Workflow):
             result = self._turn("plan", work)
         except AgentTimeout as exc:
             return self._cut(exc, work, "The plan turn", "plan")
-        if result.status == "replan":
-            return Done(Outcome(status="replan", notes=result.notes))
         if result.status == "blocked":
             return self._ask(result.notes, "plan", work)
         recorded = self.call(

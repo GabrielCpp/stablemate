@@ -40,7 +40,6 @@ class FakeAgent:
         workspace: dict[str, Path],
         *,
         blocked: dict[str, int] | None = None,
-        replan: bool = False,
         red: int = 0,
         unanswered: bool = False,
         withhold: int = 0,
@@ -52,7 +51,6 @@ class FakeAgent:
     ) -> None:
         self.workspace = workspace
         self.blocked = dict(blocked or {})
-        self.replan = replan
         self.red = red
         self.unanswered = unanswered
         self.withhold = withhold
@@ -83,8 +81,6 @@ class FakeAgent:
         if nth <= self.blocked.get(phase, 0):
             return f"(scripted) {node.prompt}", {"status": "blocked", "notes": BLOCK_NOTE}
         if phase == "plan":
-            if self.replan:
-                return f"(scripted) {node.prompt}", {"status": "replan", "notes": "rescope the epic"}
             return f"(scripted) {node.prompt}", self._plan(data)
         self._code(data)
         if phase == "repair" and not self.unanswered:

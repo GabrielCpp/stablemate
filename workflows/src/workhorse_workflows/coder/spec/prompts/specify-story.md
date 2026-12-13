@@ -142,11 +142,9 @@ each exits 0.
 
 Return `blocked` only when the story cannot be specified without a decision that is not yours,
 and name the decision in `notes`. A story whose acceptance criteria contradict each other, or
-contradict an invariant the book already states, is such a decision.
-
-## Replan
-
-Return `replan` when the story cannot be specified as written: its acceptance criteria rest on a premise the epic or the book shows to be false, and no decision of yours repairs it. Put the reason in `notes`. What you wrote stays in the tree and is committed.
+contradict an invariant the book already states, is such a decision. So is a story whose
+acceptance criteria rest on a premise the epic or the book shows to be false: give the reason
+in `notes`.
 
 ## Output
 

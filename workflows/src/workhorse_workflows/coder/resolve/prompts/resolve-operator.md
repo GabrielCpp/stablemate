@@ -122,7 +122,7 @@ a resolver has said exactly that and then written the file out at five lines.
 
 - A whole-line `STATUS: ANSWERED`.
 - A whole-line `SCOPE: story` — or `SCOPE: epic` if what you found invalidates the epic's
-  premise rather than this story's plan, which sends the epic back to be replanned.
+  premise rather than this story's plan.
 - `## Decision` — the instruction the producer needs, written to be acted on: what to do,
   concretely, in the same voice a human operator would have used.
 - `## Grounded in` — one bullet per source that decided it, each naming the file and

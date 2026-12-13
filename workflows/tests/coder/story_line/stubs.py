@@ -19,7 +19,7 @@ from workhorse_workflows.coder.ship.value import RunPrs
 from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse_workflows.coder.work_item import Outcome, Work, defect, story_of
 
-OutcomeStatus = Literal["passed", "replan", "refix"]
+OutcomeStatus = Literal["passed", "refix"]
 EPIC = "EPIC-1"
 RUN_BRANCH = "run/t"
 MILESTONE = "0001-launch"
@@ -62,8 +62,6 @@ Users need a thing.
 """
 
 GAVE_UP = "QA FAILED after 3 QA-plan review revision attempts — needs manual review"
-
-BLOCK_REASON = "the handler allows every origin when the allow-list is unset"
 
 
 def _story_message(package: str, slug: str) -> str:
@@ -108,9 +106,6 @@ class _Sub:
         changes: bool = True,
         leave_dirty: bool = False,
         leftover: str = "",
-        dev_status: Literal["passed", "replan"] = "passed",
-        spec_status: Literal["passed", "replan"] = "passed",
-        spec_notes: str = "",
         qa_status: OutcomeStatus = "passed",
         qa_statuses: list[OutcomeStatus] | None = None,
         book_statuses: list[OutcomeStatus] | None = None,
@@ -123,9 +118,6 @@ class _Sub:
         self.changes = changes
         self.leave_dirty = leave_dirty
         self.leftover = leftover
-        self.dev_status: Literal["passed", "replan"] = dev_status
-        self.spec_status: Literal["passed", "replan"] = spec_status
-        self.spec_notes = spec_notes
         self.dirty_at_qa: list[str] = []
         self.dirty_at_dev: list[str] = []
         self.qa_status: OutcomeStatus = qa_status
@@ -142,14 +134,12 @@ class _Sub:
         self.reports: list[ReviewOutcome] = []
         self.run_dir = Path()
         self.reviewed: list[Work] = []
-        self.replans: list[str] = []
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> _Sub:
         for name, reply in (
             ("Dev", self._dev),
             ("Review", self._review),
             ("Spec", self._spec),
-            ("Replan", self._replan),
             ("ScenarioQa", self._qa),
             ("Resolve", lambda _child: self.resolve_text),
         ):
@@ -191,9 +181,6 @@ class _Sub:
         """Where the lane works: the story worktree it was handed, else the checkout."""
         return Path(child.repo_dir) if child.repo_dir else self.repo
 
-    def _replan(self, child: _StubFlow) -> None:
-        self.replans.append(child.work.note)
-
     def _review(self, child: _StubFlow) -> ReviewOutcome:
         self.reviewed.append(child.work)
         return self.reports.pop(0) if self.reports else ReviewOutcome(status="clean")
@@ -211,7 +198,7 @@ class _Sub:
                 _story_message(self.repo.name, story),
                 f"src/{story}.py",
             )
-        return Outcome(status=self.dev_status, notes="rescope to the epic")
+        return Outcome(status="passed")
 
     def _leave_behind(self, tree: Path, story: str) -> None:
         if self.leave_dirty and self.calls.count("ScenarioQa") == 1:
@@ -223,7 +210,7 @@ class _Sub:
             extra.write_text("# left behind\n", encoding="utf-8")
 
     def _spec(self, child: _StubFlow) -> Outcome:
-        return Outcome(status=self.spec_status, notes=self.spec_notes)
+        return Outcome(status="passed")
 
     def _qa(self, child: _StubFlow) -> Outcome:
         tree = self._tree(child)

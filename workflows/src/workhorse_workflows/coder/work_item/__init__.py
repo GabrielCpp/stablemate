@@ -32,9 +32,8 @@ class Work(BaseModel):
 class Outcome(BaseModel):
     """What a subflow returns to the owner."""
 
-    status: Literal["passed", "refix", "replan"]
+    status: Literal["passed", "refix"]
     defects: list[Item] = []
-    notes: str = ""
 
 
 def story_of(item: Item) -> str:

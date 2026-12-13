@@ -18,7 +18,7 @@ from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse.worklist import WorkItem
 from workhorse_workflows.coder.work_item import DEFECT, Outcome, defect, story_of
 from workhorse_workflows.coder.story_line import Coder
-from coder.story_line.stubs import BLOCK_REASON, EPIC, OutcomeStatus, _Agent, _StubFlow, _Sub, _booked_epic, _subjects
+from coder.story_line.stubs import EPIC, OutcomeStatus, _Agent, _StubFlow, _Sub, _booked_epic
 
 
 def test_a_refix_files_each_defect_against_the_item_and_sends_the_story_back_to_its_dev_owner(
@@ -119,35 +119,6 @@ def test_an_item_with_no_open_finding_commits_without_a_second_dev_turn(
     drive_flow(Coder(), env(), _Agent())
 
     assert len(sub.calls_to("Dev")) == 1, sub.calls
-
-
-def test_spec_replan_sends_the_story_to_replan(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = epic(count=2)
-
-    class _ReplanFirst(_Sub):
-        def _spec(self, child: _StubFlow) -> Outcome:
-            if story_of(child.work.item) == "STORY-1" and self.calls.count("Spec") == 1:
-                return Outcome(status="replan", notes=BLOCK_REASON)
-            return Outcome(status="passed")
-
-    sub = _ReplanFirst(repo).install(monkeypatch)
-    agent = _Agent()
-
-    result = drive_flow(Coder(), env(), agent)
-
-    assert result.status == "skipped", result
-    assert agent.calls == [], agent.calls
-    assert sub.replans == [BLOCK_REASON], sub.replans
-    assert sub.calls.count("Replan") == 1, sub.calls
-    specified = [story_of(c.work.item) for c in sub.calls_to("Spec")]
-    assert specified.count("STORY-1") == 2, specified
-    assert sub.calls.count("ScenarioQa") == 2, sub.calls
-    assert "feat(acme): story STORY-1" in _subjects(repo), _subjects(repo)
 
 
 def test_a_run_killed_in_qa_resumes_on_the_scenario_qa_without_replaying_the_book_lane(
@@ -342,29 +313,3 @@ def test_dirty_repo_after_spec_fails_naming_spec(
         drive_flow(Coder(), env(), _Agent())
 
     assert "Dev" not in sub.calls, sub.calls
-
-
-def test_dirty_repo_after_replan_fails_naming_replan(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = epic(count=2)
-
-    class _Dirty(_Sub):
-        def _spec(self, child: _StubFlow) -> Outcome:
-            if self.calls.count("Spec") == 1:
-                return Outcome(status="replan", notes=BLOCK_REASON)
-            return Outcome(status="passed")
-
-        def _replan(self, child: _StubFlow) -> None:
-            (self._tree(child) / "src").mkdir(parents=True, exist_ok=True)
-            (self._tree(child) / "src" / "stray.py").write_text("x = 1\n", encoding="utf-8")
-
-    sub = _Dirty(repo).install(monkeypatch)
-
-    with pytest.raises(WorkflowFailed, match="replan left uncommitted changes"):
-        drive_flow(Coder(), env(), _Agent())
-
-    assert sub.calls.count("Spec") == 1, sub.calls

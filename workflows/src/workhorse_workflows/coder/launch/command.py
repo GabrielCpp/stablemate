@@ -12,7 +12,6 @@ from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.settle.flow import Settle
 from workhorse_workflows.coder.ship.ship import Ship
 from workhorse_workflows.coder.spec.spec import Spec
-from workhorse_workflows.coder.replan.replan import Replan
 from workhorse_workflows.coder import blueprint
 
 workflow = (
@@ -27,7 +26,6 @@ workflow = (
         resolve=Resolve,
         review=Review,
         spec=Spec,
-        replan=Replan,
     )
 )
 main = console_script(workflow.entry_point(Coder))

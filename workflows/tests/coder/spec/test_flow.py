@@ -359,22 +359,6 @@ def test_a_turn_cut_at_its_deadline_asks_resolve_and_the_next_turn_carries_the_a
     assert [turn["operator_context"] for turn in agent.author_args()] == ["", OPERATOR_ANSWER]
 
 
-def test_a_replan_turn_returns_replan_with_the_notes_and_commits_what_was_written(
-    docs: Path,
-    booked: _Checks,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    agent = _Agent(statuses=("replan",), page=True)
-
-    result = drive_flow(Spec(work=work()), env(), agent)
-
-    assert result == Outcome(status="replan", notes="specified on pass 1"), result
-    assert booked.argv == [], booked.argv
-    assert "docs(acme): specify STORY-1 in the book" in _subjects(docs), _subjects(docs)
-    assert _dirty(docs) == "", _dirty(docs)
-
-
 class _Twice(Workflow):
     work: Work
 

@@ -10,7 +10,6 @@ from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, W
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.settle.flow import Settle
-from workhorse_workflows.coder.replan.replan import Replan
 from workhorse_workflows.coder.spec.spec import Spec
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.review.review import Review
@@ -191,11 +190,9 @@ class Coder(Workflow):
         return Continue(story, self.specify, work=work)
 
     def specify(self, work: Work) -> Continue:
-        """Write the story's behaviour model and book delta before any code, or replan when the story cannot be specified as written."""
+        """Write the story's behaviour model and book delta before any code."""
         outcome: Outcome = self.handoff(Spec, work=work)
         self._clean_after("spec")
-        if outcome.status == "replan":
-            return Continue(outcome, self.replan, work=work.told(outcome.notes))
         return Continue(outcome, self.dev, work=work)
 
     @churn_detector(max=5, key=lambda work: work.item.id)
@@ -206,8 +203,6 @@ class Coder(Workflow):
         handed = open_defects(self._worklist, item.id)
         result: Outcome = self.handoff(Dev, work=work.facing(handed))
         self._clean_after("dev")
-        if result.status == "replan":
-            return Continue(result, self.replan, work=work.told(result.notes))
         return Continue(result, self.review, work=work.told(""))
 
     def review(self, work: Work) -> Continue:
@@ -257,35 +252,11 @@ class Coder(Workflow):
     def qa(self, work: Work) -> Continue:
         """Prove the item: pass it to close, or send what the proof found back to the dev owner."""
         outcome = self._prove(work)
-        sent_back = self._sent_back(outcome, work)
-        if sent_back is not None:
-            return sent_back
-        return Continue(outcome, self.close, work=work)
-
-    def _sent_back(self, outcome: Outcome, work: Work) -> Continue | None:
-        """Where a QA verdict that is not a pass goes: the replan, or the dev owner with its defects filed."""
-        if outcome.status == "replan":
-            return Continue(outcome, self.replan, work=work.told(outcome.notes))
         if outcome.status == "refix":
             self.logger.info("QA found product defects in %s — back to its dev owner", work.item.id)
             self._worklist.add(outcome.defects)
             return Continue(outcome, self.dev, work=work.told(""))
-        return None
-
-    def replan(self, work: Work) -> Continue:
-        """Hand the epic to the replan subflow, then re-file its open stories."""
-        epic = self._epic_of(work.item)
-        self.handoff(Replan, work=work)
-        self._clean_after("replan")
-        if self._mode == "story":
-            launch = self.call(resolve_launch, self.epic, self.story, mode="story")
-        else:
-            launch = self.call(resolve_launch, epic, mode="epic" if epic and epic != ALL_EPICS else "all")
-        filed = listing.amend(
-            self._worklist, epic, [entry.model_dump() for entry in launch.entries]
-        )
-        self.logger.info("re-filed %d stories of %s after the replan", len(filed), epic)
-        return Continue(None, self.pick)
+        return Continue(outcome, self.close, work=work)
 
     def close(self, work: Work) -> Continue:
         """Close a proven item: commit what the proof left uncommitted, stamp a story passed, fold its commits and mark it done."""

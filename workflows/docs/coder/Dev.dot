@@ -129,7 +129,6 @@ digraph Dev {
     f0__operator__0 -> f0__plan__0 [ltail=cluster_f0__operator, lhead=cluster_f0__plan];
     f0__operator__0 -> f0__repair__0 [ltail=cluster_f0__operator, lhead=cluster_f0__repair];
     f0__plan__9 -> f0__implement__0 [tooltip="work", ltail=cluster_f0__plan, lhead=cluster_f0__implement];
-    f0__plan__9 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__plan];
     f0__plan__9 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__plan, lhead=cluster_f0__operator];
     f0__plan__9 -> f0__plan__0 [tooltip="work"];
     f0__repair__7 -> f0__lint__0 [tooltip="work", ltail=cluster_f0__repair, lhead=cluster_f0__lint];

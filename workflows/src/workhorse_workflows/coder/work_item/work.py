@@ -25,7 +25,7 @@ SCHEME = wl.Scheme(
 )
 
 FILERS: dict[str, frozenset[str]] = {
-    STORY: frozenset({"launch", "amendment"}),
+    STORY: frozenset({"launch"}),
 }
 
 MOVERS: dict[str, frozenset[str]] = {
@@ -94,28 +94,6 @@ def story_items(entries: Sequence[dict[str, Any]], start: float = 0.0, stop: flo
     ]
 
 
-def amend(work: wl.WorkList, epic: str, entries: Sequence[dict[str, Any]]) -> list[wl.WorkItem]:
-    """Re-file one epic's stories after a replan, keeping the ones already done."""
-    progress = work.items(STORY)
-    ours = [it for it in progress if it.payload.get("epic") == epic]
-    for it in ours:
-        if it.kind == STORY and it.status not in SCHEME.done:
-            work.prune(it.id, STORY)
-    kept = {it.id for it in work.items(STORY)}
-    wanted = [entry for entry in entries if str(entry["slug"]) not in kept]
-    first = min((it.order or 0 for it in ours), default=None)
-    settled = [it.order or 0 for it in ours if it.status in SCHEME.done]
-    before = [it.order or 0 for it in progress if it.payload.get("epic") != epic
-              and first is not None and (it.order or 0) < first]
-    start = max(settled, default=max(before, default=0.0))
-    later = [it.order or 0 for it in progress if it.payload.get("epic") != epic
-             and (it.order or 0) > start]
-    stop = min(later, default=None)
-    if stop is None:
-        stop = max((it.order or 0 for it in progress), default=start) + len(wanted) + 1
-    return file(work, story_items(wanted, start, stop), by="amendment")
-
-
 def story_of(item: wl.WorkItem) -> str:
     """The story slug an item's work belongs to: its own id, or its parent's."""
     return str(item.payload.get("parent") or item.id)
@@ -136,7 +114,6 @@ __all__ = [
     "SCHEME",
     "STORY",
     "WORKLIST_FILE",
-    "amend",
     "file",
     "move",
     "progress",

@@ -56,20 +56,6 @@ def test_problems_handed_start_in_repair(
     assert DEFECT in str(agent.args_for("repair")[0]["findings"])
 
 
-def test_plan_replan_returns_replan_outcome(
-    docs: Path,
-    workspace: dict[str, Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    agent = FakeAgent(workspace, replan=True)
-
-    result = drive_flow(make_dev(docs), env(), agent)
-
-    assert result == Outcome(status="replan", notes="rescope the epic"), result
-    assert agent.turns == ["plan"], agent.turns
-
-
 def test_plan_record_committed(
     docs: Path,
     workspace: dict[str, Path],
