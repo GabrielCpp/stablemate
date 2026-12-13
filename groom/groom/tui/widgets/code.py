@@ -62,10 +62,6 @@ class CodeView(ScrollView):
     def plain(self) -> str:
         return "\n".join(line.plain for line in self.lines)
 
-    @property
-    def line_count(self) -> int:
-        return len(self.lines)
-
     def set_lines(self, lines: list[Text]) -> None:
         self.lines = lines
         self._strips.clear()

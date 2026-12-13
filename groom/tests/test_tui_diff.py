@@ -184,7 +184,7 @@ def test_a_long_diff_shows_five_thousand_lines_and_a_note():
             await pilot.press("down")
             await support.until(lambda: ch.code_of(app, "#diff-view"))
             assert ch.diff_rows(app) == ["big.txt  +6000 -0"]
-            assert app.query_one("#diff-view", CodeView).line_count == 3000
+            assert len(app.query_one("#diff-view", CodeView).lines) == 3000
             assert ch.text_of(app, "#diff-cap") == "Showing the first 3000 of 6004 lines."
 
     ch.run(scenario)
