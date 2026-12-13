@@ -53,9 +53,18 @@ stage does that next.
 
 1. **Cover every seed.** Each seed id in the epic's `## Seeds` must be claimed by at least one story
    via that story's `--covers`. Do not drop scope.
-2. **Right-size stories — prefer more, sharper stories over a few coarse ones.** A story should be
-   one focused, independently QA-able unit of work. Coarse "restore everything" stories are the
-   anti-pattern that produced unverifiable epics; split them.
+2. **Size each story as one thing the actor can newly do.** A story is one step of the
+   journey that the actor can do and see once it ships, built through the whole stack. Each
+   story costs a written story, a review, a build and a QA pass, so each must be worth that
+   much. Two stories are one when the actor would never ask for one without the other.
+   - **The same step on a second screen or list is the same story.** Sorting the orders list
+     and sorting the invoices list are one story when one mechanism serves both. Cut a second
+     story only when the second surface needs work of a different kind, and name that work in
+     its title.
+   - **What the actor sees when a step fails belongs to the story that builds the step.** A
+     refusal, an error line or an empty state is acceptance of that story, never a story.
+   - **Two steps the actor can get one without the other are two stories.** The coarse
+     "restore everything" story hides them, so split it.
    - **Every story must have a concrete deliverable — something it *changes or creates*.** A story
      whose work is purely *"verify already-built X still matches"* is **not** a standalone story:
      fold that verification into the acceptance criteria / QA of the story that builds X, or — if
