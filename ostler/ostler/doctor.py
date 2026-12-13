@@ -538,7 +538,7 @@ def _check_milestones(graph: Graph, f: list[Finding]) -> None:
 
     for epic in graph.epics:
         refs = owners.get(epic.name, [])
-        if not refs and not epic.followups:
+        if not refs and not epic.followups and epic.status != "superseded":
             f.append(Finding(
                 "error", "epic-without-milestone",
                 f"epic '{epic.name}' is not assigned to any milestone", epic=epic.name, ref=epic.name))

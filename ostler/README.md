@@ -130,7 +130,7 @@ canonical sections back out of the markdown by exact heading:
 type: epic
 id: ACME-01JBXR7K9QZ4M2T8VNF3HD6PWC
 title: Account Credits Billing Body
-status: in-progress        # optional: planned | in-progress | done
+status: in-progress        # optional: planned | in-progress | done | superseded, a replaced epic no milestone owns
 followups: true            # optional: a backlog of filed follow-ups that no milestone owns
 ---
 
