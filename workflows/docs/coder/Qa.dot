@@ -15,7 +15,7 @@ digraph Qa {
       label="judge"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__judge__0 [label="story_criteria\nThe story's acceptance criteria,\nfunctional then non-functional, as\nthe end review numbers them.", shape=box, fillcolor=white];
+      f0__judge__0 [label="story_criteria\nThe story's acceptance criteria, as\nthe end review numbers them.", shape=box, fillcolor=white];
       f0__judge__1 [label="read_base_play\nThe red plays the story's base play\nkept, or an empty play when the\nstory never played its base.", shape=box, fillcolor=white];
       f0__judge__2 [label="commit_service_book\nCommit the changed paths under each\ncovered service's book. A product\npath the seat changed outside those\nfolders is returned in `refused`,\nand nothing is committed.", shape=box, fillcolor=white];
       f0__judge__3 [label="release_copy\nTear down this run's copy of a per-\nrun stack, so the next pass builds\nthe code it QAs.", shape=box, fillcolor=white];
@@ -90,7 +90,7 @@ digraph Qa {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__write__0 [label="qa-book.md\nBring The Story's Service Books Up\nTo Its Claims", shape=note, fillcolor=lightyellow];
-      f0__write__1 [label="story_criteria\nThe story's acceptance criteria,\nfunctional then non-functional, as\nthe end review numbers them.", shape=box, fillcolor=white];
+      f0__write__1 [label="story_criteria\nThe story's acceptance criteria, as\nthe end review numbers them.", shape=box, fillcolor=white];
       f0__write__2 [label="read_base_play\nThe red plays the story's base play\nkept, or an empty play when the\nstory never played its base.", shape=box, fillcolor=white];
       f0__write__0 -> f0__write__1 [style=invis];
       f0__write__1 -> f0__write__2 [style=invis];
