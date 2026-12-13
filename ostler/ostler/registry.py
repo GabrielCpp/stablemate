@@ -68,6 +68,9 @@ EPIC_SECTIONS: tuple[SectionSpec, ...] = (
     SectionSpec("Method", filled=True),
 )
 
+EPIC_CHANGE_HEADING = "Change"
+EPIC_REQUEST_SECTIONS: tuple[SectionSpec, ...] = (SectionSpec(EPIC_CHANGE_HEADING, filled=True),)
+
 RESERVED_FILES = {"index.md", "log.md"}
 
 MILESTONE_FILE = "milestone.md"
