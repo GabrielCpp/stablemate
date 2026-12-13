@@ -14,6 +14,7 @@ from ostler.model import (
 from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.author.shared.nodes.blueprint import blueprint
 from workhorse_workflows.author.shared.nodes import stubs as _stubs
+from workhorse_workflows.author.shared.nodes.design import placed_pages
 from workhorse_workflows.author.shared.nodes.services import service_errors, ui_service_names
 from workhorse_workflows.author.shared.paths import agents_repo_root
 from workhorse_workflows.author.shared.schemas.main import Defects, Ledger
@@ -38,6 +39,8 @@ _OPEN_QUESTION_PHRASES = [
 ]
 _MARKER = re.compile(r"(?<![\w-])(tbd|todo|fixme)(?![\w-])(:)?", re.IGNORECASE)
 MOCKUP_FILE = "mockup.html"
+MIN_CRITERIA = 1
+MAX_CRITERIA = 7
 _NO_PRIOR_IMPLEMENTATION = "No prior implementation reference exists."
 
 
@@ -87,8 +90,24 @@ def _service_problems(story_md: Path, doc: markdown.MarkdownDoc, root: Path) -> 
     return errors
 
 
+def _criteria_problems(doc: markdown.MarkdownDoc) -> list[str]:
+    """One error when `## Acceptance Criteria` holds no list item or more than seven."""
+    section = doc.find_section("Acceptance Criteria")
+    if section is None or section.is_empty:
+        return []
+    count = sum(len(part.bullets) for part in section.walk())
+    if MIN_CRITERIA <= count <= MAX_CRITERIA:
+        return []
+    return [
+        f"required section `## Acceptance Criteria` holds {count} lines; a story holds one to "
+        "seven, and a story that needs more is two stories"
+    ]
+
+
 @blueprint.node(stub=_stubs.clean)
-def validate_story(logger: logging.Logger, story_dir: str = "", repo_dir: str = "") -> Defects:
+def validate_story(
+    logger: logging.Logger, story_dir: str = "", repo_dir: str = "", milestone_dir: str = ""
+) -> Defects:
     """The bare-minimum story contract, checked deterministically."""
     story_dir_rel = story_dir.strip()
     if not story_dir_rel:
@@ -113,21 +132,25 @@ def validate_story(logger: logging.Logger, story_dir: str = "", repo_dir: str = 
         errors.append(f"required section `## {spec.heading}` is {problem}")
     errors.extend(section_order_problems(doc, registry.STORY_SECTIONS))
 
+    errors.extend(_criteria_problems(doc))
+
     technical = doc.find_section("Technical Notes")
     if technical is not None and not technical.is_empty:
-        pointers = [
-            refs.ref_path(span)
-            for span in markdown.all_code_spans(technical.body)
-            if "::" in span
-        ]
-        if not pointers and technical.body.strip() != _NO_PRIOR_IMPLEMENTATION:
-            errors.append(
-                "required section `## Technical Notes` needs an existing `path::symbol` code "
-                f"pointer or the exact statement `{_NO_PRIOR_IMPLEMENTATION}` alone as its "
-                "whole body; move any other note to `## Context`"
-            )
         root = agents_repo_root(repo_dir)
-        for pointer in pointers:
+        placed = set(path for row in placed_pages(milestone_dir, repo_dir) for path in row["paths"])
+        spans = [span.strip() for span in markdown.all_code_spans(technical.body)]
+        existing = [refs.ref_path(span) for span in spans if "::" in span]
+        given = [span for span in spans if "::" not in span and span in placed]
+        if not existing and not given and technical.body.strip() != _NO_PRIOR_IMPLEMENTATION:
+            errors.append(
+                "required section `## Technical Notes` needs a `path::symbol` pointer to existing "
+                "code, a placed path from a linked system design page, or the exact statement "
+                f"`{_NO_PRIOR_IMPLEMENTATION}` alone as its whole body; move any other note to "
+                "`## Context`"
+            )
+        for pointer in existing:
+            if pointer.strip() in placed:
+                continue
             target = (root / pointer.strip().removeprefix("./")).resolve()
             if not target.is_relative_to(root) or not target.is_file():
                 errors.append(

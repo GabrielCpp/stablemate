@@ -1,7 +1,7 @@
 """What the author's deterministic gates return under `--dry-run`."""
 from __future__ import annotations
 
-from workhorse_workflows.author.shared.schemas.main import Defects, VerifyReport
+from workhorse_workflows.author.shared.schemas.main import NO_DESIGN_PAGES, Defects, DesignPages, VerifyReport
 
 
 def clean(*_args: object, **_kwargs: object) -> Defects:
@@ -14,4 +14,9 @@ def holds(*_args: object, **_kwargs: object) -> VerifyReport:
     return VerifyReport(holds=True)
 
 
-__all__ = ["clean", "holds"]
+def no_design_pages(*_args: object, **_kwargs: object) -> DesignPages:
+    """`load_design_pages` — a milestone that links no system design page."""
+    return DesignPages(text=NO_DESIGN_PAGES)
+
+
+__all__ = ["clean", "holds", "no_design_pages"]

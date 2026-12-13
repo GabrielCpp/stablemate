@@ -5,7 +5,7 @@ from pathlib import Path
 
 from workhorse.pyflow import Continue, Done, Workflow
 from workhorse_workflows.author.draft import DraftDone, DraftLoop
-from workhorse_workflows.author.shared.nodes import load_config
+from workhorse_workflows.author.shared.nodes import load_config, load_design_pages
 from workhorse_workflows.author.shared.schemas import Config, MockupResult, WriteStoryResult
 from workhorse_workflows.author.story_author.nodes import (
     check_mockup_needed,
@@ -44,6 +44,9 @@ class StoryAuthor(Workflow):
             "ledger": self.ctx.pm_ledger,
             **extra,
         }
+
+    def _design_pages(self) -> str:
+        return self.call(load_design_pages, self.ctx.milestone_dir).text
 
     def _done(self, target: StoryTarget, mockup: str, spent: DraftDone) -> StoryAuthorDone:
         return StoryAuthorDone(
@@ -109,7 +112,7 @@ class StoryAuthor(Workflow):
             epic=target.epic,
             epic_dir=target.epic_dir,
             story_dir=target.story_dir,
-            args=self._args(target, mockup),
+            args=self._args(target, mockup, design_pages=self._design_pages()),
             note=self.note,
             written=written,
         )
@@ -130,7 +133,13 @@ class StoryAuthor(Workflow):
             returns=WriteStoryResult,
             power="high",
             cwd=self.ctx.repo_root,
-            args=self._args(target, mockup, findings="", operator_feedback=feedback.content),
+            args=self._args(
+                target,
+                mockup,
+                findings="",
+                operator_feedback=feedback.content,
+                design_pages=self._design_pages(),
+            ),
         )
         return Continue(feedback, self.draft, target=target, mockup=mockup, written=True).because(
             "operator feedback applied"

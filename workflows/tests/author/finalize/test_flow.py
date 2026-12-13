@@ -71,10 +71,6 @@ An account holder signs in to reach their account.
 
 - Given valid credentials, when they sign in, then account access is granted.
 
-## Non-Functional Acceptance Criteria
-
-- Existing account access remains compatible.
-
 ## Technical Notes
 
 Use the existing account boundary.

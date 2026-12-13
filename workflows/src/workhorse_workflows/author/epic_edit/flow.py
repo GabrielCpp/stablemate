@@ -19,6 +19,7 @@ from workhorse_workflows.author.pm import PMReview
 from workhorse_workflows.author.shared.nodes import (
     commit_author,
     load_config,
+    load_design_pages,
     promote_record,
     validate_coverage,
     verify_integrity,
@@ -261,6 +262,7 @@ class EpicEdit(Workflow):
                 **self._story_args(applied, pick, mockup),
                 "epic_edit": edit.intent.change,
                 "operator_feedback": edit.intent.change,
+                "design_pages": self.call(load_design_pages, self.ctx.milestone_dir).text,
             },
             max_answers=0,
         )

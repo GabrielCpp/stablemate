@@ -9,13 +9,20 @@ from _workspace import lay_out, name_members, run_git
 from _epics import story_dir as epic_story_dir
 from ostler import Ostler
 
+from workhorse_workflows.author.shared.nodes import stories
 from workhorse_workflows.author.shared.nodes.services import service_errors
 from workhorse_workflows.author.shared.nodes.stories import validate_story
 from workhorse_workflows.author.shared.paths import agents_repo_root
 
 
+_ONE_CRITERION = "- The compiler emits a safe AST."
+
+
 def _authored_story(
-    repo: Path, technical_notes: str, services: tuple[str, ...] = ("api-service",)
+    repo: Path,
+    technical_notes: str,
+    services: tuple[str, ...] = ("api-service",),
+    criteria: str = _ONE_CRITERION,
 ) -> str:
     write_book(repo, "api-service")
     okf = Ostler(repo)
@@ -29,11 +36,7 @@ def _authored_story(
     text = text.replace("## Context\n", "## Context\n\nCompile formulas safely.\n")
     text = text.replace(
         "## Acceptance Criteria\n",
-        "## Acceptance Criteria\n\n- The compiler emits a safe AST.\n",
-    )
-    text = text.replace(
-        "## Non-Functional Acceptance Criteria\n",
-        "## Non-Functional Acceptance Criteria\n\n- Existing formula results remain unchanged.\n",
+        f"## Acceptance Criteria\n\n{criteria}\n",
     )
     text = text.replace("## Technical Notes\n", f"## Technical Notes\n\n{technical_notes}\n")
     path.write_text(text, encoding="utf-8")
@@ -214,3 +217,88 @@ def test_in_a_workspace_a_book_only_in_a_member_repo_is_no_book(
     errors = service_errors(Ostler(agents_repo_root(str(laid.api))), "the story", ["web-app"])
 
     assert len(errors) == 1 and "web-app" in errors[0]
+
+
+def _criteria(count: int) -> str:
+    return "\n".join(f"- The compiler handles case {n}." for n in range(count))
+
+
+def test_a_story_holds_at_most_seven_acceptance_criteria(
+    logger: logging.Logger, repo: Path
+) -> None:
+    """This fails when a story that needs eight lines is not told to split."""
+    _with_pointer(repo)
+    story_dir = _authored_story(repo, _NOTES, criteria=_criteria(8))
+
+    result = validate_story(logger, story_dir=story_dir, repo_dir=str(repo))
+
+    assert result.ok is False
+    assert "holds 8 lines; a story holds one to seven" in result.errors
+
+
+def test_a_story_holds_seven_acceptance_criteria(logger: logging.Logger, repo: Path) -> None:
+    """This fails when the ceiling refuses the seventh line."""
+    _with_pointer(repo)
+    story_dir = _authored_story(repo, _NOTES, criteria=_criteria(7))
+
+    result = validate_story(logger, story_dir=story_dir, repo_dir=str(repo))
+
+    assert result.ok is True, result.errors
+
+
+def test_a_story_with_no_acceptance_criterion_list_is_refused(
+    logger: logging.Logger, repo: Path
+) -> None:
+    """This fails when prose with no list item passes as acceptance criteria."""
+    _with_pointer(repo)
+    story_dir = _authored_story(repo, _NOTES, criteria="The compiler emits a safe AST.")
+
+    result = validate_story(logger, story_dir=story_dir, repo_dir=str(repo))
+
+    assert result.ok is False
+    assert "holds 0 lines" in result.errors
+
+
+_PLACED = "src/shop/orders/pricer.py"
+
+
+def _place(monkeypatch: pytest.MonkeyPatch, paths: list[str]) -> None:
+    rows = [{"page": "systems/shop/orders/pricer.md", "title": "Pricer", "paths": paths}]
+    monkeypatch.setattr(stories, "placed_pages", lambda *_args: rows)
+
+
+def test_a_technical_note_may_name_a_path_the_linked_design_places(
+    logger: logging.Logger, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This fails when a story for new code must invent an existing file to point at."""
+    _place(monkeypatch, [_PLACED])
+    story_dir = _authored_story(repo, f"- `{_PLACED}` is where the design puts the pricer.")
+
+    result = validate_story(logger, story_dir=story_dir, repo_dir=str(repo), milestone_dir="m")
+
+    assert result.ok is True, result.errors
+
+
+def test_a_symbol_pointer_to_a_placed_path_needs_no_file(
+    logger: logging.Logger, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This fails when a placed path with a symbol is refused for a file the story creates."""
+    _place(monkeypatch, [_PLACED])
+    story_dir = _authored_story(repo, f"- `{_PLACED}::price` is the entry point.")
+
+    result = validate_story(logger, story_dir=story_dir, repo_dir=str(repo), milestone_dir="m")
+
+    assert result.ok is True, result.errors
+
+
+def test_a_path_no_linked_design_places_is_refused(
+    logger: logging.Logger, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This fails when any path in backticks passes as a pointer."""
+    _place(monkeypatch, [])
+    story_dir = _authored_story(repo, f"- `{_PLACED}` is where the design puts the pricer.")
+
+    result = validate_story(logger, story_dir=story_dir, repo_dir=str(repo), milestone_dir="m")
+
+    assert result.ok is False
+    assert "placed path" in result.errors

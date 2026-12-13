@@ -100,6 +100,16 @@ class Defects(AuthorResult):
     errors: str = ""
 
 
+NO_DESIGN_PAGES = "The milestone links no system design page."
+
+
+class DesignPages(AuthorResult):
+    """`load_design_pages` — the system design pages a milestone links, as the prompts print them, and every code path they place."""
+
+    text: str = ""
+    paths: list[str] = []
+
+
 class MilestoneStatus(AuthorResult):
     """The durable milestone lifecycle state after Author's final transition."""
 
@@ -192,6 +202,8 @@ __all__ = [
     "Config",
     "ContractDigest",
     "Defects",
+    "DesignPages",
+    "NO_DESIGN_PAGES",
     "EpicBaseline",
     "EpicScope",
     "Feedback",

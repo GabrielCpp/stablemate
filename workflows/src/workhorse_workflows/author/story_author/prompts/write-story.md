@@ -8,18 +8,13 @@ Change only the planning artifacts named by this task. Leave them uncommitted: d
 dependencies, run repository-wide checks, stage, commit, push, or alter branches/remotes; Author commits
 the work item once its turns finish.
 
-You write a **focused story**: enough for the coder to know the goal, what behavior to build, which
-invariants QA must preserve, and where prior implementation mechanics can be studied. Four sections
-of substance — **Context**, **Acceptance Criteria**, **Non-Functional Acceptance Criteria**, and
-**Technical Notes** — and nothing else.
+You write a story one person approves in one reading, with no code open. It holds three parts and
+nothing else: **Context**, **Acceptance Criteria** and **Technical Notes**. The system design pages
+and the service books hold how the product behaves. The story states the change, links the page
+that holds its cases, and names where the work starts.
 
-The coder workflow owns the depth. It plans, implements across **as many iterations as the goal
-needs**, files **follow-ups** for work the goal turns out to require, and runs real QA against your
-acceptance criteria. An over-specified story does not make the coder more correct — long, detailed
-stories have still shipped with whole defects unnoticed — it just rots and misleads.
-
-> Do NOT enumerate a proposed component plan, gap table, parity matrix, libraries, or required
-> skills. Technical Notes point to existing mechanics; they do not prescribe the coder's design.
+The coder plans, implements and runs QA against your acceptance criteria and the pages you link.
+A rule copied into the story is a second copy that drifts from its page.
 
 ## Inputs (authoritative)
 
@@ -31,6 +26,16 @@ stories have still shipped with whole defects unnoticed — it just rots and mis
   app's style, usually story-local as `./mockup.html`; link it from Context as the source of truth the
   criteria are judged against.
 {%- endif %}
+
+## System design pages
+
+The milestone links these pages. Each line gives a page and the files its code takes.
+
+{{ workhorse_var('design_pages') }}
+
+Read every page this story changes, from its statement to its contract. A page is the authority for
+the behaviour it states. The files on its line are where that behaviour is built, whether or not
+they exist yet.
 
 {%- if workhorse_var('note') %}
 
@@ -50,168 +55,115 @@ stories have still shipped with whole defects unnoticed — it just rots and mis
 
 ## Authority for new behavior
 
-This workflow authors the product contract; it does not merely transcribe behavior already in the
-service's book. When the epic's seeds and story entry put a goal in scope, you may make the concrete UX
-and interaction decisions needed to make that goal buildable and independently verifiable. State
-each decision explicitly as observable Acceptance Criteria. Those Acceptance Criteria become the
-authoritative contract for the new behavior.
+A system design page above is the authority for the behaviour it states, and the service's book is
+the authority for behaviour it already models. The story restates neither. Where no page and no book
+entry settles a choice the epic's seeds put in scope, make the concrete UX and interaction decision
+yourself, name the choice in one sentence of Context, and state it as an observable Acceptance
+Criterion. Those Acceptance Criteria become the authoritative contract for that new behavior.
 
-Absence from the service's book is not by itself a reason to block. The book stays
-authoritative for behavior it already models, so a new decision must not contradict existing
-documented behavior, broaden the epic's scope, or silently change another journey. Block only when
-the required choice would do one of those things or the supplied sources genuinely conflict.
+Absence from the service's book is not by itself a reason to block. A new decision must not
+contradict existing documented behavior, contradict a system design page, broaden the epic's scope,
+or silently change another journey. Block only when the required choice would do one of those things
+or the supplied sources genuinely conflict.
 
 {% include "pm/prompts/books.md" %}
 
-## Ground the story in the book
+## Context (the problem and the part this story takes)
 
-Search the book of each service the story names with `ostler book search`, and `ostler book explain`
-each entry the story changes. Name those entries in `## Context` as plain text (`<module>`
-`<ClassName>`, the module as search prints it) and do not copy them into the story. If the book models no entry for this surface,
-link the design mockup instead and say in one clause that the surface is new. If no mockup was
-designed either, a backend-only story where the mockup gate deliberately produced none, ground the
-Context in the epic's seeds this story `covers` and say in that same clause that the surface is new
-and undocumented. Do not block for the want of a book entry or a mockup.
+Prose with no list. Open on the whole problem as the epic states it, and link the epic. Then say
+which part of that problem this story takes, and that other stories take the rest. Say who meets
+that part today, what it costs them and what they get once the story ships.
 
-## Context (what & why — short)
+Link each system design page the story changes. Name each book entry the story changes as plain
+text (`<module>` `<ClassName>`, the module as `ostler book search` prints it), found with
+`ostler book search` and read with `ostler book explain`, and copy none of it into the story. Link
+the **visual reference** the criteria are judged against when the story has one: a running legacy
+surface, or the story-local design mockup (the `mockup_path` input above, normally `./mockup.html`).
 
-A few sentences in the user's terms: what surface or behaviour this story is about, where it lives,
-and what "done" means at a high level (e.g. "at parity with the legacy X editor"). Name the surface
-by naming **the book entries you read** (above) so the scope is grounded rather than asserted. Link the
-**visual reference** the criteria are judged against, when this story has one: a running legacy
-surface (rewrite projects), or — when there is no live reference — the **story-local design mockup**
-for this surface (the `mockup_path` input above, normally `./mockup.html`). A spec, legacy route, or
-captured evidence all qualify. When the story has **none of those** — no `mockup_path` was supplied
-and the book models no entry for this surface, which is the ordinary case for a backend-only story in
-a repo whose book is not built yet — then there is no visual reference to link and
-its absence is not a block. Ground the Context in the epic's seeds this story `covers`, cite any
-record under the repo's decisions directory that bears on it, and say in one clause that the
-surface is new and undocumented. This orients the coder; it is **not** a spec and not a build plan.
+When the story has **none of those** — no page above covers the surface, the book models no entry
+for it and no `mockup_path` was supplied, which is the ordinary case for a backend-only story in a
+repo whose book is not built yet — there is nothing to link and its absence is not a block.
+Ground the Context in the epic's seeds this story `covers`, cite any record under the repo's
+decisions directory that bears on it, and say in one clause that the surface is new and undocumented.
+Do not block for the want of a book entry or a mockup.
 
-## Acceptance Criteria (what the coder builds)
+## Acceptance Criteria (what a person does and sees)
 
-A concise checklist of the **new or changed observable outcomes** the coder must deliver, phrased as what
-the journey actor sees or does. A technical-enabler story may instead use what an operator can
-verify at the running system boundary, but must name the epic journey step it unlocks. Never use DOM
-selectors, file presence, framework setup, or implementation details:
+One to seven list lines. Each is one sentence of at most thirty words: one thing the journey actor
+does and sees once the story ships. A technical-enabler story states instead what an operator can
+verify at the running system boundary, and names the epic journey step it unlocks. A story that
+needs an eighth line is two stories: return `status: "blocked"` and say so.
 
-- Behaviour and correctness (e.g. "typing in one field changes only that field; checking one box
-  checks only that box").
-- Visible content (e.g. "section titles and field labels show the translated names, not internal
-  codes").
-- Changed states the goal introduces: happy path plus empty / loading / error / reachability only
-  where this story builds or changes them.
-- Every loading, busy or failure state this story introduces gets a criterion for when it appears
-  and one for when it clears. For example: "when the request fails, the spinner stops and the submit
-  button works again", and "the failure message goes away when the person submits again".
+- State the change. A rule and its cases live on the system design page or in the book, so the line
+  states what is new and links that page.
+- Leave out what stays the same. An unchanged neighbour is a constraint the pages already hold.
+- Never use DOM selectors, file presence, framework setup, or implementation details.
+- Every loading, busy or failure state this story introduces gets its appearance and its end in the
+  story: a criterion for when it appears and one for when it clears, or one line that links the page
+  listing both.
+- Where the story completes a journey the book models (`--kind journey`), one line says a user can
+  complete it end to end.
 
-The criteria MUST cover the parts of the book this story changes, read with `ostler book explain`, never invented:
+## Technical Notes (where the work starts)
 
-- **The documented user journey(s)** — the book's journeys (`--kind journey`) the surface takes part in: at least
-  one AC that a user can complete the typical end-to-end use case (e.g. "a signed-in user can open
-  the editor, change a value, save, and see it persisted on reload").
-- **Context-conditional chrome** — a screen element the book shows only in some contexts: an AC
-  for its presence *and* absence in each context the story touches (e.g. "the project picker is
-  shown on the projects list but hidden inside an open project").
-- **Transient feedback** — an action whose outcome the book models as a flash/toast/
-  confirmation: an AC that the feedback **appears then clears** (e.g. "saving shows a confirmation
-  that then disappears"), not merely that a control exists.
+List lines only. Each line is one place in the code, in backticks, and one short clause saying what
+starts there. No rule lives here. Two kinds of place count:
 
-One check per item, each independently verifiable from user-visible behavior once built. Do not put
-"ensure existing X remains unchanged" here: that is not behavior to build and belongs under
-Non-Functional Acceptance Criteria. These
-criteria are the contract the coder's QA verifies against the cited source of truth, so make them
-about real behavior — not the mere presence of an element in the DOM.
-
-## Non-Functional Acceptance Criteria (invariants, quality and code health)
-
-List inherited invariants, runtime constraints and code-health obligations placed in play by this
-story: compatibility, security, accessibility, performance bounds, data integrity, idempotency,
-unchanged neighboring journeys, and local refactoring or deduplication in modules this story
-reshapes so touched surfaces leave behind one clean owner rather than parallel copies or orphaned
-wiring. This section **does not add implementation scope** for unrequested user features beyond the
-covered seeds, while **QA must still prove** each runtime invariant and code review checks each
-structural obligation after the functional change. Keep the list selective and concrete. Do not
-restate every behavior of the parent surface.
-
-State each item so an observer or reviewer can verify it at a user, operator, API, persistence,
-runtime or module boundary. Prefer a concrete bar such as "shared user lookup and attribute writes
-go through one tenant-scoped helper with no duplicate handler copies" or "the active bundle still
-contains no executable source" over vague adjectives like "clean code" or "remains secure". Fold
-cohesive refactoring of touched modules here instead of splitting tiny cleanup stories. If the story
-puts no invariant or structural obligation in play, write exactly `(none)`.
-
-## Technical Notes (existing mechanics, not a build plan)
-
-Inspect the repository's existing and read-only legacy/reference implementation for mechanics that
-materially reduce rediscovery. Cite each useful location as an exact backticked `path::symbol` and add
-one short clause explaining the mechanism, especially the **original or prior implementation** of a
-parser, injector, resolver, serializer, or compatibility algorithm. For example:
+- A file from the lines under **System design pages** above, written exactly as that line gives it.
+  The file may not exist yet.
+- An existing mechanic as an exact `path::symbol`, especially the **original or prior
+  implementation** of a parser, resolver, serializer or compatibility algorithm the story reshapes.
 
 ```markdown
+- `crates/core/src/state/price_book.rs` holds the new value type.
 - `legacy/report/formula_parser.py::FormulaParser.visit` maps supported syntax into the prior AST.
-- `legacy/report/formula_injector.py::inject_formulas` resolves owner-scoped dependencies.
 ```
 
-Point to evidence; do not prescribe new files, types, libraries, or architecture. If there is truly no
-prior implementation to study, the section's whole body is exactly
-`No prior implementation reference exists.` and nothing else. Any other note goes in `## Context`.
+Name no file the design pages do not place and the repository does not hold. If no page places a
+file for this story and there is no prior implementation to study, the section's whole body is
+exactly `No prior implementation reference exists.` and nothing else. Any other note goes in
+`## Context`.
 
 ## Write `{{ workhorse_var('story_path') }}`
 
 `ostler create story` already scaffolded this `story.md` with `## Dependencies`, `## Fixtures`,
-`## Context`, `## Acceptance Criteria`, `## Non-Functional Acceptance Criteria`, `## Technical
-Notes`, and `## Implementation Status` (`- **Status**: Not started`). Fill in the four prose
-sections and preserve the machine-owned sections. The result should read:
+`## Context`, `## Acceptance Criteria`, `## Technical Notes`, and `## Implementation Status`
+(`- **Status**: Not started`). Fill in the three parts and reproduce the machine-owned sections
+exactly as you found them. Keep the story under 350 words above its Technical Notes. The result
+reads:
 
 ```markdown
 # Story: <title>
 
 ## Dependencies
 
-- Blocked by: <sibling-slug>      # reproduce verbatim; `(none)` when nothing blocks it
+- Blocked by: <sibling-slug>
 
 ## Fixtures
 
-(none)                            # reproduce verbatim; the coder's plan lane fills this in
+(none)
 
 ## Context
 
-<a few sentences: the goal, where it lives, what done means, link to source of truth>
+<the whole problem and its epic, the part this story takes, who meets it, the pages it changes>
 
 ## Acceptance Criteria
 
-- <observable, user-facing outcome>
-- <…>
-
-## Non-Functional Acceptance Criteria
-
-- <invariant QA must preserve, not behavior to build>
+- <one thing a person does and sees>
 
 ## Technical Notes
 
-- `<existing/path>::<symbol>` <concise prior mechanic>
+- `<placed/or/existing/path>` <what starts there>
 
 ## Implementation Status
 
 - **Status**: Not started
 ```
 
-Do not add Description, Evidence, Verification setup, QA, or Required skills sections — the coder
-discovers all of that. Leave `## Implementation Status` as scaffolded; do not hand-edit the
-`- **Status**:` line — status transitions go through `ostler set-status {{ workhorse_var('story_id') }} "<status>"`
-(the coder owns them).
-
-`## Fixtures` is not yours to write either. It names the QA arrangements this story's plan
-stands up — `- Fixture: <name>` per declared fixture — and which those are is not knowable
-until the plan exists. Leave it exactly as scaffolded; the coder fills it.
-
-`## Dependencies` is likewise not yours to write. It is the story dependency graph — one
-`- Blocked by: <sibling-slug>` per blocker, or the bare `(none)` — and the planner already set it.
-**Reproduce it exactly as you found it**: never invent, reorder, reword or drop a line, and never
-replace it with prose. Dropping a blocker does not simplify the story; it lets the coder start work
-whose prerequisite does not exist yet. Edges change only through
-`ostler update story {{ workhorse_var('story_id') }} --depends <a,b>`.
+Add no other section. `## Fixtures` is the coder's to fill. `## Dependencies` is the story
+dependency graph the planner set, and its edges change only through
+`ostler update story {{ workhorse_var('story_id') }} --depends <a,b>`. The status line changes only
+through `ostler set-status {{ workhorse_var('story_id') }} "<status>"`, which the coder owns.
 
 ## No open questions
 

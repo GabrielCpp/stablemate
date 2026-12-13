@@ -72,7 +72,7 @@ class DraftLoop(Workflow):
         if self.kind == "story-split":
             self.call(derive_story_services, self.epic)
             return self.call(validate_coverage, self.epic_dir, require_authored=False)
-        structure = self.call(validate_story, self.story_dir)
+        structure = self.call(validate_story, self.story_dir, milestone_dir=self.ctx.milestone_dir)
         if not structure.ok:
             return structure
         return self.call(check_story_grounding, self.story_dir, self.epic_dir)

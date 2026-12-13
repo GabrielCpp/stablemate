@@ -1,0 +1,34 @@
+"""The system design pages a milestone links, each with the code paths its contract places."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from ostler import markdown
+from ostler.system_design import contract, skills
+
+DESIGN_FOLDER = "systems"
+
+
+def _linked(milestone: Path) -> list[Path]:
+    pages: list[Path] = []
+    for href in markdown.extract_refs(milestone.read_text(encoding="utf-8")).doc_hrefs:
+        target = (milestone.parent / href.split("#", 1)[0]).resolve()
+        if target.suffix == ".md" and DESIGN_FOLDER in target.parts and target.is_file() and target not in pages:
+            pages.append(target)
+    return pages
+
+
+def linked_pages(milestone: Path, repo: Path | None) -> list[dict]:
+    """One row per design page *milestone* links: its path, its title and the code paths the CLI places for it."""
+    roots = skills.roots(repo, Path.home())
+    rows: list[dict] = []
+    for page in _linked(milestone):
+        found = contract.build(page, roots, repo)
+        code = found.get("code")
+        rows.append({
+            "page": str(page),
+            "title": found.get("title", ""),
+            "paths": list(code["paths"]) if isinstance(code, dict) else [],
+        })
+    return rows

@@ -31,28 +31,35 @@ comes straight back on the next review; if you believe a finding is wrong, say w
 {{ workhorse_var('prior_attempts') }}
 {%- endif %}
 
+## System design pages
+
+The milestone links these pages. Each line gives a page and the files its code takes. A page is
+the authority for the behaviour it states.
+
+{{ workhorse_var('design_pages') }}
+
 {% include "pm/prompts/books.md" %}
 
 ## Task
 
 Address every error or finding above. Common fixes:
 
-- Add a missing/empty required section. The focused contract needs **Context**, functional
-  **Acceptance Criteria**, **Non-Functional Acceptance Criteria**, and concise **Technical Notes** —
-  do NOT re-add Description, QA, Evidence, Verification setup, or Required skills. Leave
-  `## Dependencies` exactly as you found it — it is the story DAG, not prose to rewrite.
-  Leave `## Fixtures` alone for the same reason — it is the coder's to fill.
+- Add a missing/empty required section. The story holds three written parts: **Context**,
+  **Acceptance Criteria** and **Technical Notes**. Add no other section. Leave `## Dependencies`
+  exactly as you found it — it is the story DAG, not prose to rewrite. Leave `## Fixtures` alone
+  for the same reason — it is the coder's to fill.
 - Add the `- **Status**: Not started` line under `## Implementation Status`.
 - Make any vague acceptance criterion **observable and user-facing** — what a person using the app
-  would see or do (behaviour, visible content, parity with the source of truth), not a DOM selector
-  or an implementation detail.
-- Move inherited regression guards out of functional Acceptance Criteria and into Non-Functional
-  Acceptance Criteria. They remain QA obligations but do not add implementation scope. Move any
-  disguised feature request in the other direction.
-- Repair Technical Notes with a concise existing backticked `path::symbol` pointer and mechanism
-  note. Do not turn it into a proposed implementation plan. For genuinely greenfield work, the
-  section's whole body is the exact statement `No prior implementation reference exists.` and
-  nothing else. Move any other note to `## Context`.
+  would see or do, not a DOM selector or an implementation detail.
+- Bring `## Acceptance Criteria` to one to seven lines. Remove a line that says what stays the
+  same. Replace the cases of a rule with one line that states the change and links the system
+  design page or the book entry holding the cases. A story that still needs an eighth line is two
+  stories: return `status: "blocked"` and say so.
+- Repair Technical Notes so each list line names one place in backticks and what starts there: a
+  file from the lines under **System design pages** above, written exactly as given, or an existing
+  `path::symbol`. For work with no placed file and no prior implementation, the section's whole
+  body is the exact statement `No prior implementation reference exists.` and nothing else. Move
+  any other note to `## Context`.
 - **Resolve an open question** the validator flagged (`open question / unresolved decision`):
   replace the hedge (`Decision to surface`, `accept, or tune`, `TBD`, `TODO`, `decide whether…`)
   with a made call — `**Decision:** <the choice> — <why>` — and make any interrogative acceptance

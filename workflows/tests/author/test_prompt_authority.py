@@ -36,12 +36,13 @@ def test_writer_can_define_in_scope_behavior_without_prior_book_authority(prompt
 
 
 @pytest.mark.parametrize("prompt", _copies("write-story.md"), ids=_id)
-def test_writer_separates_build_scope_from_regression_invariants(prompt: Path) -> None:
+def test_writer_leaves_rules_and_unchanged_behaviour_to_the_design_pages(prompt: Path) -> None:
     text = _prose(prompt)
 
-    assert "Non-Functional Acceptance Criteria" in text
-    assert "does not add implementation scope" in text
-    assert "QA must still prove" in text
+    assert "Non-Functional Acceptance Criteria" not in text
+    assert "{{ workhorse_var('design_pages') }}" in text
+    assert "Leave out what stays the same" in text
+    assert "the line states what is new and links that page" in text
 
 
 @pytest.mark.parametrize("prompt", _copies("write-story.md"), ids=_id)

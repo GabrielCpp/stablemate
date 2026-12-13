@@ -5,6 +5,7 @@ from workhorse_workflows.author.shared.nodes.blueprint import blueprint
 from workhorse_workflows.author.shared.nodes.commit import commit_author
 from workhorse_workflows.author.shared.nodes.config import load_config
 from workhorse_workflows.author.shared.nodes.coverage import validate_coverage
+from workhorse_workflows.author.shared.nodes.design import load_design_pages
 from workhorse_workflows.author.shared.nodes.integrity import verify_integrity
 from workhorse_workflows.author.shared.nodes.stories import (
     check_story_grounding,
@@ -22,6 +23,7 @@ __all__ = [
     "check_story_grounding",
     "commit_author",
     "load_config",
+    "load_design_pages",
     "promote_record",
     "record_attempt",
     "resolve_record",
