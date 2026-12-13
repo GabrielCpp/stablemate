@@ -16,8 +16,24 @@ from typing import Any
 gi: Any = importlib.import_module("gi")
 gi.require_version("Atspi", "2.0")
 Atspi: Any = importlib.import_module("gi.repository.Atspi")
+Gio: Any = importlib.import_module("gi.repository.Gio")
 GLib: Any = importlib.import_module("gi.repository.GLib")
 
+Address = tuple[str, str]
+Placed = tuple[list[int], Address]
+Call = tuple[Address, str, str, Any]
+
+ACCESSIBLE = "org.a11y.atspi.Accessible"
+ACTION = "org.a11y.atspi.Action"
+COMPONENT = "org.a11y.atspi.Component"
+TEXT = "org.a11y.atspi.Text"
+VALUE = "org.a11y.atspi.Value"
+PROPERTIES = "org.freedesktop.DBus.Properties"
+BUS = "org.freedesktop.DBus"
+REGISTRY = "org.a11y.atspi.Registry"
+ROOT = "/org/a11y/atspi/accessible/root"
+NOTHING = "/org/a11y/atspi/null"
+BATCH = 500
 VIEWABLE = 2
 REVERT_TO_PARENT = 2
 CURRENT_TIME = 0
@@ -153,39 +169,117 @@ def application(pid: int) -> Any:
     return None
 
 
-def text_of(node: Any) -> str:
-    text = node.get_text_iface()
-    if text is None:
-        return ""
-    return Atspi.Text.get_text(text, 0, Atspi.Text.get_character_count(text)) or ""
+class Reader:
+    """Reads a whole window off the accessibility bus. It sends the requests for many nodes at once and then collects the
+    answers, so a busy machine makes the app wait for its turn a few times in a read and not once for each request."""
+
+    def __init__(self) -> None:
+        session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        address = session.call_sync("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress", None, None, Gio.DBusCallFlags.NONE, -1, None)
+        flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+        self.bus = Gio.DBusConnection.new_for_address_sync(address.unpack()[0], flags, None, None)
+
+    def ask(self, calls: list[Call]) -> list[Any]:
+        """The value each call answers, in the order of `calls`, or None where the app refuses the call."""
+        answers: list[Any] = [None] * len(calls)
+        waiting = len(calls)
+
+        def answered(bus: Any, result: Any, at: int) -> None:
+            nonlocal waiting
+            waiting -= 1
+            try:
+                answers[at] = plain(bus.call_finish(result).get_child_value(0))
+            except GLib.Error:
+                answers[at] = None
+
+        for at, ((name, path), interface, method, arguments) in enumerate(calls):
+            self.bus.call(name, path, interface, method, arguments, None, Gio.DBusCallFlags.NONE, -1, None, answered, at)
+        while waiting:
+            GLib.MainContext.default().iteration(True)
+        return answers
+
+    def window(self, pid: int, origin: tuple[int, int]) -> list[dict[str, Any]]:
+        """Every node the app of process `pid` shows, each before its children. A node that left the window while it was
+        read is left out with what it held."""
+        apps = self.ask([((REGISTRY, ROOT), ACCESSIBLE, "GetChildren", None)])[0] or []
+        owners = self.ask([((BUS, "/org/freedesktop/DBus"), BUS, "GetConnectionUnixProcessID", GLib.Variant("(s)", (name,))) for name, _ in apps])
+        found: list[dict[str, Any]] = []
+        level: list[Placed] = [([], app) for app, owner in zip(apps, owners, strict=True) if owner == pid][:1]
+        while level:
+            below: list[Placed] = []
+            for start in range(0, len(level), BATCH):
+                batch = level[start:start + BATCH]
+                children = self.ask([(address, ACCESSIBLE, "GetChildren", None) for _, address in batch])
+                below += [([*path, at], child) for (path, _), held in zip(batch, children, strict=True)
+                          for at, child in enumerate(held or []) if child[1] != NOTHING]
+            level = []
+            for start in range(0, len(below), BATCH):
+                batch = below[start:start + BATCH]
+                for placed, node in zip(batch, self.described(batch, origin), strict=True):
+                    if node is not None:
+                        found.append(node)
+                        level.append(placed)
+        return sorted(found, key=lambda node: node["path"])
+
+    def described(self, placed: list[Placed], origin: tuple[int, int]) -> list[dict[str, Any] | None]:
+        """Each node as the driver reads it, or None for one that left the window and answered only some of the calls."""
+        nodes = [address for _, address in placed]
+        every = GLib.Variant("(s)", (ACCESSIBLE,))
+        own = self.ask([(node, PROPERTIES, "GetAll", every) for node in nodes]
+                       + [(node, ACCESSIBLE, method, None) for method in ("GetRole", "GetState", "GetInterfaces") for node in nodes])
+        properties, roles, states, offers = (own[at:at + len(nodes)] for at in range(0, len(own), len(nodes)))
+        window = GLib.Variant("(u)", (int(Atspi.CoordType.WINDOW),))
+        boxes = self.offered(nodes, offers, COMPONENT, "GetExtents", [window] * len(nodes), (-origin[0], -origin[1], 0, 0))
+        lengths = self.offered(nodes, offers, TEXT, "CharacterCount", None, 0)
+        spans = {length: GLib.Variant("(ii)", (0, length)) for length in {0, *lengths} - {None}}
+        texts = self.offered(nodes, offers, TEXT, "GetText", [spans[length or 0] for length in lengths], "")
+        values = self.offered(nodes, offers, VALUE, "CurrentValue", None, None)
+        counts = self.offered(nodes, offers, ACTION, "NActions", None, 0)
+        places = [GLib.Variant("(i)", (at,)) for at in range(max((count or 0 for count in counts), default=0))]
+        names = iter(self.ask([(node, ACTION, "GetName", place) for node, count in zip(nodes, counts, strict=True)
+                               for place in places[:count or 0]]))
+        read: list[dict[str, Any] | None] = []
+        for at, (path, _) in enumerate(placed):
+            actions = [next(names) for _ in range(counts[at] or 0)]
+            if None in (properties[at], roles[at], states[at], offers[at], boxes[at], lengths[at], texts[at], counts[at], *actions):
+                read.append(None)
+                continue
+            x, y, width, height = boxes[at]
+            read.append({"path": path, "id": properties[at].get("AccessibleId") or "", "name": properties[at].get("Name") or "",
+                         "role": Atspi.role_get_name(Atspi.Role(roles[at])) or "", "description": properties[at].get("Description") or "",
+                         "box": (x + origin[0], y + origin[1], x + origin[0] + width, y + origin[1] + height), "text": texts[at],
+                         "value": values[at], "states": sorted(word for word, state in STATES.items() if holds(states[at], state)),
+                         "actions": actions})
+        return read
+
+    def offered(self, nodes: list[Address], offers: list[Any], interface: str, member: str, arguments: list[Any] | None, absent: Any) -> list[Any]:
+        """What each node answers to the method `member` with its arguments, or for the property `member` when `arguments`
+        is None. A node that does not offer `interface` is not asked and gives `absent`."""
+        asked = [at for at, held in enumerate(offers) if interface in (held or [])]
+        answers: list[Any] = [absent] * len(nodes)
+        named = GLib.Variant("(ss)", (interface, member))
+        calls = [(nodes[at], PROPERTIES, "Get", named) if arguments is None
+                 else (nodes[at], interface, member, arguments[at]) for at in asked]
+        for at, answer in zip(asked, self.ask(calls), strict=True):
+            answers[at] = answer
+        return answers
 
 
-def described(node: Any, path: list[int], origin: tuple[int, int]) -> dict[str, Any]:
-    states = node.get_state_set()
-    component = node.get_component_iface()
-    box = (0, 0, 0, 0)
-    if component is not None:
-        extents = component.get_extents(Atspi.CoordType.WINDOW)
-        box = (extents.x + origin[0], extents.y + origin[1], extents.x + origin[0] + extents.width, extents.y + origin[1] + extents.height)
-    action = node.get_action_iface()
-    actions = [action.get_action_name(at) for at in range(action.get_n_actions())] if action is not None else []
-    value = node.get_value_iface()
-    return {"path": path, "id": node.get_accessible_id() or "", "name": node.get_name() or "", "role": node.get_role_name() or "",
-            "description": node.get_description() or "", "box": box, "text": text_of(node),
-            "value": value.get_current_value() if value is not None else None,
-            "states": sorted(word for word, state in STATES.items() if states.contains(getattr(Atspi.StateType, state))),
-            "actions": actions}
+def plain(answer: Any) -> Any:
+    """`answer` as Python values. The shapes a read meets for each node skip `unpack`, which walks an answer in Python."""
+    shape = answer.get_type_string()
+    if shape == "v":
+        return plain(answer.get_variant())
+    if shape == "as":
+        return answer.get_strv()
+    if shape == "a{sv}":
+        return {key: value.get_string() for key in ("AccessibleId", "Name", "Description") if (value := answer.lookup_value(key, None)) is not None}
+    return answer.unpack()
 
 
-def walk(node: Any, path: list[int], origin: tuple[int, int], out: list[dict[str, Any]]) -> None:
-    try:
-        out.append(described(node, path, origin))
-        children = [node.get_child_at_index(at) for at in range(node.get_child_count())]
-    except GLib.Error:
-        return
-    for at, child in enumerate(children):
-        if child is not None:
-            walk(child, [*path, at], origin, out)
+def holds(words: list[int], state: str) -> bool:
+    bit = int(getattr(Atspi.StateType, state))
+    return bool(words[bit // 32] >> (bit % 32) & 1)
 
 
 def at_path(app: Any, path: list[int]) -> Any:
@@ -200,6 +294,7 @@ def at_path(app: Any, path: list[int]) -> Any:
 class Helper:
     def __init__(self) -> None:
         self.x = X()
+        self.reader = Reader()
         self.pid = 0
 
     def app(self) -> Any:
@@ -228,16 +323,8 @@ class Helper:
                 self.x.focus(window[0])
             return {"window": list(window[1:]), "origin": list(self.x.origin(window[0]))}
         if op == "tree":
-            app = application(self.pid)
             window = self.x.window()
-            if app is None or window is None:
-                return {"nodes": []}
-            nodes: list[dict[str, Any]] = []
-            for at in range(app.get_child_count()):
-                child = app.get_child_at_index(at)
-                if child is not None:
-                    walk(child, [at], self.x.origin(window[0]), nodes)
-            return {"nodes": nodes}
+            return {"nodes": self.reader.window(self.pid, self.x.origin(window[0])) if window is not None else []}
         if op == "act":
             node = self.node(request)
             action = node.get_action_iface()
