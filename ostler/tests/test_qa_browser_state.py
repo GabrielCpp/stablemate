@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -138,3 +139,46 @@ def test_url_sees_a_real_page_move_its_address_late() -> None:
             assert harness.VERIFIERS["url"](page, {"equals": "/dashboard"}).passed is True
         finally:
             browser.close()
+
+
+_OWNED = "<html><head><title>Owned</title></head><body style='margin:0;background:#fff'>{layer}<p>Hello</p></body></html>"
+_LAYER = "<template shadowrootmode='open'><slot></slot></template>"
+
+
+def _recorded(tmp_path: Path, body: str) -> tuple[str, str, bool, list[str]]:
+    """The document a plain visit and a recorded visit hold, whether a click shows in the recorded one, and its errors."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            held: list[str] = []
+            errors: list[str] = []
+            shown = False
+            for options in ({}, {"record_video_dir": str(tmp_path)}):
+                context = state.new_context(browser, options)
+                page = context.new_page()
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.route("http://localhost:9/**", lambda route: route.fulfill(body=body, content_type="text/html"))
+                page.goto("http://localhost:9/")
+                before = page.screenshot()
+                page.mouse.click(200, 200)
+                shown = page.screenshot() != before
+                held.append(page.evaluate("document.documentElement.outerHTML"))
+                context.close()
+            return held[0], held[1], shown, errors
+        finally:
+            browser.close()
+
+
+def test_a_recorded_pointer_shows_and_adds_nothing_to_the_document_the_app_owns(tmp_path: Path) -> None:
+    plain, recorded, shown, errors = _recorded(tmp_path, _OWNED.format(layer=""))
+    assert recorded == plain
+    assert shown is True
+    assert errors == []
+
+
+def test_a_page_whose_body_has_its_own_layer_is_recorded_without_a_pointer(tmp_path: Path) -> None:
+    plain, recorded, shown, errors = _recorded(tmp_path, _OWNED.format(layer=_LAYER))
+    assert recorded == plain
+    assert shown is False
+    assert errors == []

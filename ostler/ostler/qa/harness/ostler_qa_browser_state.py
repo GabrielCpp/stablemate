@@ -17,15 +17,16 @@ CLIPBOARD_KEY = "__ostlerClipboard"
 
 POINTER_JS = """(() => {
   const add = () => {
+    if (document.body.shadowRoot) return;
+    const layer = document.body.attachShadow({mode: "closed"});
     const style = document.createElement("style");
     style.textContent = `
       #ostler-cursor{position:fixed;z-index:2147483647;pointer-events:none;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#e11d48;border:2px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.6);left:-50px;top:-50px}
       .ostler-click{position:fixed;z-index:2147483647;pointer-events:none;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;border:5px solid #e11d48;animation:ostler-click 1.2s ease-out forwards}
       @keyframes ostler-click{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}`;
-    document.documentElement.append(style);
     const cursor = document.createElement("div");
     cursor.id = "ostler-cursor";
-    document.documentElement.append(cursor);
+    layer.append(style, document.createElement("slot"), cursor);
     const move = (e) => { cursor.style.left = e.clientX + "px"; cursor.style.top = e.clientY + "px"; };
     addEventListener("mousemove", move, true);
     addEventListener("mousedown", (e) => {
@@ -34,11 +35,16 @@ POINTER_JS = """(() => {
       ring.className = "ostler-click";
       ring.style.left = e.clientX + "px";
       ring.style.top = e.clientY + "px";
-      document.documentElement.append(ring);
+      layer.append(ring);
       ring.addEventListener("animationend", () => ring.remove());
     }, true);
   };
-  if (document.documentElement) add(); else addEventListener("DOMContentLoaded", add);
+  const watch = new MutationObserver(() => {
+    if (!document.body) return;
+    watch.disconnect();
+    add();
+  });
+  watch.observe(document, {childList: true, subtree: true});
 })();"""
 
 def new_context(browser: Any, options: dict[str, Any]) -> Any:
