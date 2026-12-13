@@ -1,20 +1,25 @@
 id: ui-design-system-inline-colour-tsx
 language: tsx
-message: this component styles itself with a hex colour. Read the colour from the theme token instead
+message: this component styles itself with a raw colour. Read the colour from the theme token instead
 note: 'per `ui-design-system` "The principle: every value is a named, traceable token"'
 files: ['**/*.tsx']
 ignores: ['**/*.test.tsx', '**/*.spec.tsx', '**/*.stories.tsx', '**/__tests__/**', '**/*theme*', '**/theme/**', '**/designsystem/**', '**/design-system/**', '**/tokens/**']
 rule:
+  kind: string_fragment
+  regex: '(^|[\s(,:])#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})($|[\s),;])|\b(rgb|hsl)a?\('
   any:
-    - kind: string_fragment
-    - kind: string
-  regex: '#[0-9a-fA-F]{3,8}\b'
-  inside:
-    kind: jsx_attribute
-    stopBy: end
-    has:
-      kind: property_identifier
-      regex: '^(style|sx)$'
+    - inside:
+        kind: jsx_attribute
+        stopBy: end
+        has:
+          kind: property_identifier
+          regex: '^(style|sx)$'
+    - inside:
+        kind: pair
+        stopBy: { kind: object }
+        has:
+          field: key
+          regex: '^(color|bgcolor|background|backgroundColor|border|border(Top|Right|Bottom|Left)?(Color)?|outline|outlineColor|boxShadow|fill|stroke)$'
 metadata:
   path: web/orders.tsx
   bad:
@@ -22,11 +27,104 @@ metadata:
       export const Row = () => <div style={{ color: "#f8f8f8" }}>Open</div>;
     - |
       export const Row = () => <Box sx={{ border: "1px solid #e7e7e7" }} />;
+    - |
+      export const Row = () => <Box sx={{ bgcolor: "rgba(0, 0, 0, 0.5)" }} />;
+    - |
+      const panel = { backgroundColor: open ? "#f8f8f8" : "inherit" };
   good:
     - |
       export const Row = () => <Box sx={{ color: "text.secondary", border: 1, borderColor: "divider" }} />;
     - |
       export const Row = () => <a href="/orders#details" style={{ color: "inherit" }}>Open</a>;
+    - |
+      const ticket = { title: "#1234", anchor: "#fade" };
+---
+id: ui-design-system-pixel-string-tsx
+language: tsx
+message: this style spells its space, border or radius in pixels. Use the theme's scale instead
+note: 'per `ui-design-system` "One scale per concern"'
+files: ['**/*.tsx']
+ignores: ['**/*.test.tsx', '**/*.spec.tsx', '**/*.stories.tsx', '**/__tests__/**', '**/*theme*', '**/theme/**', '**/designsystem/**', '**/design-system/**', '**/tokens/**']
+rule:
+  kind: string_fragment
+  regex: '(^|[\s(,-])[0-9]*\.?[0-9]+px\b'
+  any:
+    - inside:
+        kind: pair
+        stopBy: { kind: object }
+        has:
+          field: key
+          regex: '^([mp][trblxy]?|(margin|padding)(Top|Right|Bottom|Left|Inline|Block|X|Y)?|gap|rowGap|columnGap|border(Top|Right|Bottom|Left)?|borderRadius)$'
+    - inside:
+        kind: pair
+        stopBy: { kind: object }
+        has:
+          field: key
+          regex: '^(xs|sm|md|lg|xl)$'
+        inside:
+          kind: object
+          inside:
+            kind: pair
+            has:
+              field: key
+              regex: '^([mp][trblxy]?|(margin|padding)(Top|Right|Bottom|Left|Inline|Block|X|Y)?|gap|rowGap|columnGap|border(Top|Right|Bottom|Left)?|borderRadius)$'
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <Box sx={{ py: "10px" }} />;
+    - |
+      const panel = { padding: "8px 12px" };
+    - |
+      export const Row = () => <Box sx={{ borderRadius: wide ? "6px" : 0 }} />;
+    - |
+      export const Row = () => <Box sx={{ py: { xs: "10px", md: 2 } }} />;
+  good:
+    - |
+      export const Row = () => <Box sx={{ py: 1.25, gap: 2, borderRadius: 1 }} />;
+    - |
+      export const Row = () => <Box sx={{ width: "240px", minHeight: "100dvh" }} />;
+---
+id: ui-design-system-raw-font-size-tsx
+language: tsx
+message: this style sets its own font size. Use a step of the theme's type scale
+note: 'per `ui-design-system` "One scale per concern"'
+files: ['**/*.tsx']
+ignores: ['**/*.test.tsx', '**/*.spec.tsx', '**/*.stories.tsx', '**/__tests__/**', '**/*theme*', '**/theme/**', '**/designsystem/**', '**/design-system/**', '**/tokens/**']
+rule:
+  any:
+    - kind: number
+    - kind: string_fragment
+      regex: '^[0-9]*\.?[0-9]+(px|rem|em|pt)$'
+  all:
+    - inside:
+        kind: pair
+        stopBy: end
+        has:
+          field: key
+          regex: '^fontSize$'
+    - inside:
+        kind: jsx_attribute
+        stopBy: end
+        has:
+          kind: property_identifier
+          regex: '^(style|sx)$'
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <Box sx={{ fontSize: 13 }} />;
+    - |
+      export const Row = () => <p style={{ fontSize: "0.9rem" }}>Open</p>;
+    - |
+      export const Row = () => <Box sx={{ fontSize: { xs: "14px" } }} />;
+  good:
+    - |
+      export const Row = () => <Box sx={{ typography: "body2" }} />;
+    - |
+      export const Row = () => <Box sx={{ fontSize: "inherit", lineHeight: 1.4 }} />;
+    - |
+      const axis = { fontSize: 12 };
 ---
 id: ui-design-system-inline-colour-dart
 language: dart

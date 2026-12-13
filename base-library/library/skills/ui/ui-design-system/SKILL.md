@@ -124,6 +124,11 @@ look without per-instance overrides:
 - **Sweep the surface for existing inline literals** (`#`, `rgb(`, `"<n>px"`,
   hardcoded `Color(0x…)`) and migrate them to tokens as you stand the system up —
   otherwise the new theme and the old literals coexist and the system is fiction.
+- **Hold it with a check, in the gate everyone runs.** This skill's commit rules refuse raw
+  colours, pixel spacing and raw font sizes in a `.tsx` component, for an agent's commit
+  only. Put the same refusals in the repository's own linter, so CI and people meet them too.
+  Test every text and background pair of the theme for contrast. Check overflow at phone
+  width and the focus mark in a browser, because neither shows in the source.
 - **Leave the door open for extension, not duplication.** Document (in the token
   files) that new values are added as tokens here, never inlined — so the system
   grows by extension. The framework styling skills carry the "extend, don't
