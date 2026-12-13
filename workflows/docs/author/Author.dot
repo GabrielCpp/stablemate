@@ -30,7 +30,7 @@ digraph Author {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__epic_split__0 [label="select_milestone\nFind the one approved milestone and\nrefuse it when ostler reports an\nerror on it.", shape=box, fillcolor=white];
-      f0__epic_split__1 [label="read_request\nRead the request lines, the\ndecisions and the accepted tradeoffs\nof a milestone folder.", shape=box, fillcolor=white];
+      f0__epic_split__1 [label="read_request\nRead the request lines, the\ndecisions, its areas' included, and\nthe accepted tradeoffs of a\nmilestone folder.", shape=box, fillcolor=white];
       f0__epic_split__2 [label="handoff → EpicSplit", shape=box, fillcolor=plum];
       f0__epic_split__3 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__epic_split__0 -> f0__epic_split__1 [style=invis];
