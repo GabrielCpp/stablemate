@@ -100,17 +100,13 @@ story comes last.
 ## The story bar
 
 A coder run builds the story with nobody to ask, so a reader who guesses builds something else.
-Each story carries the `id:` ostler minted, covers at least one seed, and has four prose sections:
+Each story carries the `id:` ostler minted, covers at least one seed, and has three prose sections:
 
 - **Context:** the actor's problem in their words, the book node this lands on as a link, the
   mockup as the source of truth, and what Done means.
 - **Acceptance Criteria:** one observable check per line, each one decidable by looking at the
   running system. A state that can load has a criterion for it appearing and one for it
   clearing. A state that can fail says what stays usable, and a retry that succeeds clears it.
-- **Non-Functional Acceptance Criteria:** runtime, security, compatibility and performance
-  invariants the story must preserve, plus cohesive refactoring, deduplication or cleanup
-  obligations in modules the story reshapes so work is not sliced into micro cleanup stories. Write
-  `(none)` only when none apply.
 - **Technical Notes:** backticked `path::symbol` citations with a short clause each, read from
   the source and checked to exist. Each row or figure on a screen names the query, cursor or
   record behind it.
