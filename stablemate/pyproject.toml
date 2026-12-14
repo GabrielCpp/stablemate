@@ -20,7 +20,7 @@ classifiers = [
 dependencies = [
   "workhorse-workflows>=6.0.0,<7",
   "farrier>=9.0.0,<10",
-  "stablemate-groom>=2.5.0,<3",
+  "stablemate-groom>=3.0.0,<4",
   "ostler>=9.0.0,<10",
   "stablemate-saddlebag>=6.0.0,<7",
 ]
