@@ -212,7 +212,7 @@ def test_launch_dir_param_does_not_collide_with_run_in_and_cancel_uses_confirm_d
             cancel_btn = page.get_by_role("button", name=f"Cancel item {rows[0]['item_id']}")
             expect(cancel_btn).to_be_visible()
             cancel_btn.click()
-            confirm = page.get_by_role("dialog", name="Confirm dispatch action")
+            confirm = page.get_by_role("dialog", name="Confirm action")
             expect(confirm).to_be_visible()
             expect(confirm.get_by_role("button", name="Cancel", exact=True)).to_be_focused()
             confirm.get_by_role("button", name="Cancel item", exact=True).click()

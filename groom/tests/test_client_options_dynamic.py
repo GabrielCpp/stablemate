@@ -13,6 +13,7 @@ from test_checkout_selector_dynamic import _connect
 from test_diff_tab_dynamic import _pick, _tab
 from test_gate_strip_dynamic import _open_gate
 
+from groom import attend_ledger
 from groom.options import OPTIONS
 
 PALETTE = "Jump to a run or run a command"
@@ -184,3 +185,23 @@ def test_on_a_screen_with_no_run_a_run_command_says_to_open_one(tmp_path):
             expect(page.locator('.act-btn[data-mode="runs"]')).to_have_attribute("aria-pressed", "true")
         finally:
             page.close()
+
+
+def test_an_attendant_is_stopped_only_after_the_operator_confirms(tmp_path):
+    from playwright.sync_api import expect
+
+    with _page(tmp_path, "opt-stop", pick=False) as page:
+        attend_ledger.attend_start("job-opt-1", run_id="opt-stop", workflow="coder", kind="gate", reason="open gate", session_id="sess-opt-1")
+        stops: list[str] = []
+        page.on("request", lambda request: stops.append(request.url) if request.url.endswith("/stop") else None)
+        _choose(page, "Open Attendant")
+        stop = page.get_by_role("button", name="Stop", exact=True)
+        stop.click()
+        asked = page.get_by_role("dialog").filter(has_text="Stop the attendant on coder?")
+        expect(asked).to_be_visible()
+        asked.get_by_role("button", name="Cancel").click()
+        expect(asked).to_be_hidden()
+        assert stops == []
+        stop.click()
+        with page.expect_request(lambda request: request.url.endswith("/stop"), timeout=30000):
+            asked.get_by_role("button", name="Stop it").click()

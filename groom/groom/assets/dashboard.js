@@ -3412,7 +3412,7 @@ function AttendRow({ row, selected }) {
           type="button"
           class="attend-stop"
           title="Kill this attendant and take the run in your own terminal"
-          onClick=${() => stopAttend(row.job_id)}
+          onClick=${(event) => confirmStop(row, event.currentTarget)}
         >
           Stop
         </button>`
@@ -3532,6 +3532,15 @@ function openAttendSession(sessionId, row) {
       if (store.get().attend.selected !== sessionId) return;
       setIn("attend", { record: { error: true } });
     });
+}
+
+function confirmStop(row, invoker) {
+  openDispatchConfirm(
+    "Stop the attendant on " + row.workflow + "? The run comes back to your terminal.",
+    () => stopAttend(row.job_id),
+    invoker,
+    "Stop it"
+  );
 }
 
 function stopAttend(jobId) {
