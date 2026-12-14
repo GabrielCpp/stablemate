@@ -34,6 +34,7 @@ from groom.tui.widgets.detail import DetailPane
 from groom.tui.widgets.fleet import NO_MATCH_TEXT, row_text, status_text
 from groom.tui.widgets.options import sync_options
 from groom.tui.widgets.palette import FleetProvider
+from groom.tui.widgets.run_pane import RunPane
 from groom.tui.widgets.runfilter import RunFilter
 
 
@@ -226,7 +227,15 @@ class GroomTui(GroomBase):
         return int(self.store.revs.get(name) or 0)
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        return self.screen is self.main or action in ("goto", "quit")
+        reading = isinstance(self.screen, Panel) and action == "command_palette"
+        return self.screen is self.main or reading or action in ("goto", "quit")
+
+    @property
+    def reading_pane(self) -> RunPane:
+        if isinstance(self.screen, HistoryScreen) and self.screen.opened:
+            return self.screen.pane
+        self.action_goto("runs")
+        return self.pane
 
     def _panel(self, name: str) -> Panel:
         if name == "settings":
@@ -242,6 +251,10 @@ class GroomTui(GroomBase):
 
     def action_goto(self, name: str) -> None:
         current = self.screen
+        if name == "runs":
+            if isinstance(current, Panel):
+                self.pop_screen()
+            return
         if isinstance(current, SCREENS[name]) or (current is not self.main and not isinstance(current, Panel)):
             return
         if current is self.main:
@@ -294,6 +307,7 @@ class GroomTui(GroomBase):
             await self.open_run(str(event.option.id))
 
     async def open_run(self, run_id: str) -> None:
+        self.action_goto("runs")
         self.store = client.select(self.store, run_id)
         await self._render_detail()
         if await self.link.send({"cmd": "watch", "run_id": run_id}):

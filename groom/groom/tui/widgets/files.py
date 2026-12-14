@@ -130,6 +130,7 @@ class FilesTab(CheckoutTab):
             self._read(subject, self._path)
         else:
             self._show("", SELECT_TEXT if paths else "")
+        self.finish_read()
 
     def _plant(self, paths: list[str]) -> None:
         open_folders = {folder_of(node) for node in walk(self.file_tree.root) if node.is_expanded}

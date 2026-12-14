@@ -35,6 +35,7 @@ from groom.native import (
     _stamp_revisions,
 )
 from groom.native_attend import _gate_abs_path
+from groom.options import OPTIONS_FILE
 
 logger = logging.getLogger(__name__)
 
@@ -60,9 +61,13 @@ def stamp_assets(html: bytes) -> bytes:
     return _ASSET_URL_RE.sub(stamp, html)
 
 
-_DASHBOARD_HTML = stamp_assets(
+def hold_options(html: bytes) -> bytes:
+    return html.replace(b"__CLIENT_OPTIONS__", OPTIONS_FILE.read_bytes().replace(b"</", b"<\\/"))
+
+
+_DASHBOARD_HTML = hold_options(stamp_assets(
     (Path(__file__).parent.parent / "templates" / "dashboard.html").read_bytes()
-)
+))
 
 
 @get("/", include_in_schema=False)

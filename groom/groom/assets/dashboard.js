@@ -34,6 +34,7 @@
 
 import { html, render, useState, useEffect, useLayoutEffect, useRef } from "/assets/htm-preact.js";
 
+const OPTIONS = JSON.parse(document.getElementById("client-options").textContent);
 const UNCOMMITTED_VIEW = "uncommitted";
 const BRANCH_VIEW = "branch";
 const RETENTION_DAYS = 30;
@@ -2157,6 +2158,13 @@ function resumeFollow() {
   store.set({ activity: { ...held, follow: true, seen: null, hold: null } });
 }
 
+function backToLive() {
+  const held = store.get().activity;
+  const newest = newestKey(held.rows, held.items, held.problems);
+  if (newest && newest !== held.selected) openRow(newest);
+  resumeFollow();
+}
+
 function resetActivity() {
   activitySeq++;
   turnSeq++;
@@ -2799,9 +2807,7 @@ function ActivityTab({ detail }) {
   };
   const toggle = () => (activity.follow ? pauseFollow(alive) : resumeFollow());
   const back = () => {
-    const newest = newestKey(activity.rows, activity.items, activity.problems);
-    if (newest && newest !== activity.selected) openRow(newest);
-    resumeFollow();
+    backToLive();
     if (controlRef.current) controlRef.current.focus();
   };
   const arrived = alive && !activity.follow ? arrivals(activity) : 0;
@@ -2865,10 +2871,9 @@ function ActivityTab({ detail }) {
     </div>`;
 }
 
-const BASE_TABS = [
-  ["overview", "Overview"],
-  ["activity", "Activity"],
-];
+const CHECKOUT_TABS = ["files", "diff"];
+const ALL_TABS = OPTIONS.tabs.map((tab) => [tab.id, tab.label]);
+const BASE_TABS = ALL_TABS.filter(([id]) => !CHECKOUT_TABS.includes(id));
 
 function runDiffSize(runDiff) {
   if (runDiff.status !== "ready") return null;
@@ -2975,7 +2980,7 @@ function DiffViewSwitch({ id, value }) {
 }
 
 function DetailTabs({ id, tab, hasDiff, stale, runDiff, repos, checkout, view, problems }) {
-  const tabs = hasDiff ? BASE_TABS.concat([["files", "Files"], ["diff", "Diff"]]) : BASE_TABS;
+  const tabs = hasDiff ? ALL_TABS : BASE_TABS;
   const size = hasDiff && !stale ? runDiffSize(runDiff) : null;
   const switcher = hasDiff && tab === "diff" ? html`<${DiffViewSwitch} id=${id} value=${view} />` : null;
   const picker = hasDiff && (tab === "diff" || tab === "files") && repos.length > 1
@@ -3076,17 +3081,21 @@ function liveEndedHead(head, ended) {
   return { ...head, ended: true, activity: "ended " + (when ? when + " · " : "") + ended.ending_label };
 }
 
-function DetailBody({ ended }) {
-  const snap = useStore();
-  const { tab: chosen, gatesCollapsed, runs, runDiff, runFiles } = snap;
-  const selected = ended ? snap.history.selected : snap.selected;
-  const detail = ended ? snap.history.detail : snap.detail;
-  useHoldPlace();
-  const row = ended ? null : runs.find((run) => run.id === selected);
+function checkoutRead(snap, selected, ended) {
+  const row = ended ? null : snap.runs.find((run) => run.id === selected);
   const running = !!row && row.state !== "finished";
   const container = running && !row.native && !row.containerless;
   const live = running && (row.checkout || row.sidecar);
-  const stale = container && !row.sidecar && !!snap.diffKept[selected];
+  return { row, live, stale: container && !row.sidecar && !!snap.diffKept[selected] };
+}
+
+function DetailBody({ ended }) {
+  const snap = useStore();
+  const { tab: chosen, gatesCollapsed, runDiff, runFiles } = snap;
+  const selected = ended ? snap.history.selected : snap.selected;
+  const detail = ended ? snap.history.detail : snap.detail;
+  useHoldPlace();
+  const { row, live, stale } = checkoutRead(snap, selected, ended);
   const hasDiff = live || stale;
   const mark = stale
     ? { lostAt: snap.sidecarLost[selected] || Date.now(), still: !!snap.stillDown[selected], anyRead: Object.keys(snap.diffKept[selected].entries).length > 0 }
@@ -4686,9 +4695,152 @@ function paletteHits(runs, query) {
   return q ? runs.filter((r) => rowHaystack(r).indexOf(q) >= 0) : runs;
 }
 
+function openedRun(tab) {
+  if (!["runs", "history"].includes(store.get().mode) || (store.get().mode === "history" && !store.get().history.selected)) setMode("runs");
+  const snap = store.get();
+  const ended = snap.mode === "history";
+  const id = ended ? snap.history.selected : snap.selected;
+  const detail = ended ? snap.history.detail : snap.detail;
+  if (!id || !detail || !detail.found) {
+    pushToast("", "groom", "Open a run first.", 5000);
+    return null;
+  }
+  const { live, stale } = checkoutRead(snap, id, ended);
+  if (CHECKOUT_TABS.includes(tab) && !live && !stale) {
+    pushToast("", "groom", "This run has no " + ALL_TABS.find(([name]) => name === tab)[1] + " to show.", 5000);
+    return null;
+  }
+  if (tab && tab !== snap.tab) store.set({ tab });
+  return { id, detail, runId: detail.run_id, gates: detail.gates || [] };
+}
+
+function whenStore(ready, act) {
+  let done = false;
+  let stop = () => {};
+  const check = () => {
+    if (done) return;
+    const found = ready(store.get());
+    if (found === null) return;
+    done = true;
+    stop();
+    if (found) queueMicrotask(act);
+  };
+  stop = store.subscribe(check);
+  check();
+}
+
+function onActivity(act) {
+  const run = openedRun("activity");
+  if (!run) return;
+  whenStore(({ tab, activity }) => {
+    if (tab !== "activity") return false;
+    return activity.runId === run.runId && activity.status === "ready" ? true : null;
+  }, () => act(run.runId));
+}
+
+function onTimeline(act) {
+  onActivity((runId) => {
+    if (store.get().activity.raw.open) toggleRaw(runId);
+    act(runId);
+  });
+}
+
+function focusSoon(selector) {
+  requestAnimationFrame(() => {
+    const found = document.querySelector(selector);
+    if (found) found.focus();
+  });
+}
+
+function answerGate() {
+  setMode("runs");
+  const run = openedRun();
+  if (!run) return;
+  if (!run.gates.some((gate) => gate.kind !== "machine")) {
+    pushToast("", "groom", "This run has no gate to answer.", 5000);
+    return;
+  }
+  store.set({ gatesCollapsed: false });
+  focusSoon("#detail .gate-blocks textarea");
+}
+
+function foldGates() {
+  setMode("runs");
+  if (openedRun()) store.set({ gatesCollapsed: !store.get().gatesCollapsed });
+}
+
+function readAgain() {
+  const run = openedRun();
+  if (!run) return;
+  const { tab, activity } = store.get();
+  if (tab === "diff") loadRunDiff(run.id);
+  else if (tab === "files") loadRunFiles(run.id, true);
+  else if (tab === "activity") loadActivity(run.runId, run.detail.activity_rev || 0, activity.status === "ready");
+  else loadOverview(run.runId, run.detail.figures_rev || 0, store.get().overview.status === "ready", !!run.detail.archived);
+}
+
+function switchDiff() {
+  const run = openedRun("diff");
+  if (run) selectDiffView(run.id, diffViewFor(run.id) === BRANCH_VIEW ? UNCOMMITTED_VIEW : BRANCH_VIEW);
+}
+
+function pickCheckout() {
+  const run = openedRun(store.get().tab === "files" ? "files" : "diff");
+  if (!run) return;
+  whenStore(({ selected, runDiff }) => {
+    if (selected !== run.id) return false;
+    return runDiff.id === run.id && runDiff.status !== "loading" ? true : null;
+  }, () => {
+    if (checkoutNames(store.get()).length > 1) focusSoon("#detail-checkout");
+    else pushToast("", "groom", "This run has one checkout.", 5000);
+  });
+}
+
+const OPTION_ACTIONS = {
+  rescan: () => doRefresh(document.getElementById("btn-refresh-bar")),
+  answer: answerGate,
+  "fold-gates": foldGates,
+  "read-again": readAgain,
+  problems: () => onTimeline(openProblems),
+  "next-problem": () => onTimeline(nextProblem),
+  search: () => onTimeline(() => focusSoon("#detail-panel .act-search")),
+  "work-item": () => onTimeline(() => focusSoon('#detail-panel select[aria-label="Work item"]')),
+  steps: () => onTimeline(toggleSteps),
+  logs: () => onTimeline(toggleLogs),
+  "clear-filters": () => onTimeline(() => {
+    clearFilters();
+    setProblems(false);
+  }),
+  live: () => onTimeline(backToLive),
+  raw: () => onActivity(toggleRaw),
+  "diff-view": switchDiff,
+  checkout: pickCheckout,
+};
+
+const PALETTE_COMMANDS = [
+  ...OPTIONS.screens.map(({ id, label }) => ({ key: "screen-" + id, text: "Open " + label, hint: "screen", choose: () => setMode(id) })),
+  ...OPTIONS.tabs.map(({ id, label }) => ({ key: "tab-" + id, text: "Show " + label + " tab", hint: "tab", choose: () => openedRun(id) })),
+  ...OPTIONS.actions.map(({ id, label }) => ({ key: "action-" + id, text: label, hint: "action", choose: OPTION_ACTIONS[id] })),
+];
+
+function paletteRows(runs, query) {
+  const q = query.trim().toLowerCase();
+  const found = paletteHits(runs, query).map((run) => ({
+    key: run.id,
+    state: run.state,
+    text: [run.repo, "#" + run.row_id, run.doing].filter(Boolean).join(" "),
+    hint: run.state === "blocked" ? "gate" : run.status || run.state,
+    choose: () => {
+      setMode("runs");
+      select(run.id);
+    },
+  }));
+  return found.concat(PALETTE_COMMANDS.filter((command) => command.text.toLowerCase().includes(q)));
+}
+
 function PaletteResults() {
   const { runs, palette } = useStore();
-  const hits = paletteHits(runs, palette.query);
+  const hits = paletteRows(runs, palette.query);
   const active = Math.max(0, Math.min(hits.length - 1, palette.active));
   useEffect(() => {
     if (!hits.length) {
@@ -4699,22 +4851,18 @@ function PaletteResults() {
     const el = document.getElementById("presult-" + active);
     if (el) el.scrollIntoView({ block: "nearest" });
   });
-  return hits.map((run, i) => {
-    const hint = run.state === "blocked" ? "gate" : run.status || run.state;
-    const text = [run.repo, "#" + run.row_id, run.doing].filter(Boolean).join(" ");
-    return html`<div
+  return hits.map((hit, i) => html`<div
       class=${"presult" + (i === active ? " active" : "")}
       id=${"presult-" + i}
-      key=${run.id}
+      key=${hit.key}
       role="option"
       aria-selected=${i === active ? "true" : "false"}
-      onClick=${() => choosePaletteHit(run.id)}
+      onClick=${() => choosePaletteHit(hit)}
     >
-      <${StateDot} state=${run.state} />
-      <span class="rb">${text}</span>
-      <span class="hint">${hint}</span>
-    </div>`;
-  });
+      ${hit.state ? html`<${StateDot} state=${hit.state} />` : null}
+      <span class="rb">${hit.text}</span>
+      <span class="hint">${hit.hint}</span>
+    </div>`);
 }
 
 function openPalette(invoker) {
@@ -4870,15 +5018,19 @@ function trapModalTab(modal, e) {
 
 function movePaletteActive(delta) {
   const snap = store.get();
-  const hits = paletteHits(snap.runs, snap.palette.query);
+  const hits = paletteRows(snap.runs, snap.palette.query);
   if (!hits.length) return;
-  setIn("palette", { active: Math.max(0, Math.min(hits.length - 1, snap.palette.active + delta)) });
+  const active = Math.max(0, Math.min(hits.length - 1, snap.palette.active + delta));
+  setIn("palette", { active });
+  requestAnimationFrame(() => {
+    const shown = document.getElementById("presult-" + active);
+    if (shown) shown.scrollIntoView({ block: "nearest" });
+  });
 }
 
-function choosePaletteHit(id) {
-  setMode("runs");
-  select(id);
+function choosePaletteHit(hit) {
   closePalette();
+  hit.choose();
 }
 
 // --------------------------------------------------------------------------- //
@@ -5039,9 +5191,12 @@ function wireEvents() {
     }
     if (open === pal && e.key === "Enter") {
       const snap = store.get();
-      const hits = paletteHits(snap.runs, snap.palette.query);
+      const hits = paletteRows(snap.runs, snap.palette.query);
       const hit = hits[Math.max(0, Math.min(hits.length - 1, snap.palette.active))];
-      if (hit) choosePaletteHit(hit.id);
+      if (hit) {
+        e.preventDefault();
+        choosePaletteHit(hit);
+      }
       return;
     }
     if (open) return;

@@ -8,18 +8,16 @@ from textual.command import DiscoveryHit, Hit, Hits, Provider
 
 from groom.tui import store as client
 from groom.tui.clean import clean
+from groom.tui.commands import Command, CommandHost, RunCommands
 from groom.tui.link import Frame
-from groom.tui.tabs import TABS
 
 STATE_STYLE = {"blocked": "bold yellow", "running": "green", "idle": "cyan", "finished": "dim"}
 
 
-class FleetHost(Protocol):
+class FleetHost(CommandHost, Protocol):
     store: client.Store
 
     async def open_run(self, run_id: str) -> None: ...
-    def action_show_tab(self, tab: str) -> None: ...
-    async def action_refresh(self) -> None: ...
 
 
 def clean_row(row: Frame) -> Frame:
@@ -45,10 +43,8 @@ class FleetProvider(Provider):
     def host(self) -> FleetHost:
         return cast(FleetHost, self.app)
 
-    def commands(self) -> list[tuple[str, str, partial]]:
-        host = self.host
-        listed = [(f"Show {label} tab", "open the tab", partial(host.action_show_tab, tab)) for tab, label, _ in TABS]
-        return [*listed, ("Rescan", "rescan the fleet", partial(host.action_refresh))]
+    def commands(self) -> list[tuple[str, str, Command]]:
+        return RunCommands(self.host).listed()
 
     async def discover(self) -> Hits:
         for raw in self.host.store.runs:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 
 from rich.text import Text
 from textual import on
@@ -12,7 +13,7 @@ from textual.timer import Timer
 from textual.widgets import Input, OptionList, Static
 
 from groom.tui import activity_words as words
-from groom.tui.activity import Filters, Timeline, next_problem, read_timeline
+from groom.tui.activity import ITEMS_PAGE, Filters, Timeline, next_problem, read_timeline
 from groom.tui.activity_rows import bar_text, follow_text
 from groom.tui.clean import clean
 from groom.tui.link import Link, LinkError
@@ -24,7 +25,6 @@ from groom.tui.widgets.run_tab import RunTab
 from groom.tui.widgets.search import ActivitySearch
 from groom.tui.widgets.timeline import TimelineList
 
-ITEMS_PAGE = 20
 READ_AFTER_S = 0.12
 SEARCH_AFTER_S = 0.25
 RETRY_S = 5.0
@@ -134,17 +134,17 @@ class ActivityTab(RunTab):
         if self.raw:
             await self.raw_view.load(subject, quiet)
         asked = self.filters
-        await self._read_timeline(subject, asked)
+        read = await self._read_timeline(subject, asked)
         if self.has_focus:
             self.focus_list()
+        if read:
+            self.finish_read()
         if self.timeline is not None and asked.needle and asked == self.filters:
             await self._search_run(subject, asked.needle)
 
     async def _read_timeline(self, subject: Subject, asked: Filters) -> bool:
-        window = {"items": str(ITEMS_PAGE)} if self._skip is None else {"skip": str(self._skip)}
-        query = ({} if asked.whole else window) | ({"logs": "1"} if asked.logs else {})
         try:
-            body = await self.link.get(subject.api("activity", **query))
+            body = await self.link.get(subject.api("activity", **asked.query_from(self._skip)))
         except LinkError as exc:
             if self.timeline is None:
                 self._say(words.GONE if exc.status == GONE_STATUS else words.FAILED)
@@ -168,7 +168,6 @@ class ActivityTab(RunTab):
             self.listing.follow.held = self.listing.keys_held()
             self._draw_note()
         self._refresh_reading()
-        self.post_message(self.Loaded())
         return True
 
     async def _search_run(self, subject: Subject, needle: str) -> None:
@@ -246,7 +245,7 @@ class ActivityTab(RunTab):
     def _open_reading(self) -> None:
         if self.subject is not None:
             turn = self.timeline is not None and self.selected in self.timeline.rows
-            reading = self.reading.read(self.subject, self.selected, turn, self.listing.line(self.selected))
+            reading = partial(self.reading.read, self.subject, self.selected, turn, self.listing.line(self.selected))
             self.run_worker(reading, exclusive=True, group="reading", exit_on_error=False)
 
     @on(OptionList.OptionHighlighted, "#activity-list")
@@ -276,7 +275,7 @@ class ActivityTab(RunTab):
     def _widen(self, skip: int, then: Callable[[], None] | None) -> None:
         if self.subject is not None:
             self.run_worker(
-                self._read_older(self.subject, skip, then), exclusive=True, group="older", exit_on_error=False
+                partial(self._read_older, self.subject, skip, then), exclusive=True, group="older", exit_on_error=False
             )
 
     async def _read_older(self, subject: Subject, skip: int, then: Callable[[], None] | None) -> None:
@@ -286,8 +285,10 @@ class ActivityTab(RunTab):
         if not read:
             self._skip = before
         self._draw_note()
-        if read and then is not None:
-            then()
+        if read:
+            self.finish_read()
+            if then is not None:
+                then()
 
     def _refilter(self, filters: Filters) -> None:
         needs = (filters.whole and not self.filters.whole) or filters.logs != self.filters.logs
@@ -361,8 +362,7 @@ class ActivityTab(RunTab):
         if timeline.older:
             self._widen(0, self.action_pick_item)
             return
-        names = [str(item["work_id"]) for item in reversed(timeline.items) if item["work_id"]]
-        choices = [("", "All work items"), *((name, clean(name)) for name in names)]
+        choices = [("", "All work items"), *((name, clean(name)) for name in timeline.work_ids())]
 
         def chosen(name: str | None) -> None:
             if name is not None:

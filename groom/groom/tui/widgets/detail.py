@@ -54,7 +54,7 @@ class DetailPane(RunPane):
     def pick_checkout(self) -> None:
         tab = self.open_run_tab
         if isinstance(tab, CheckoutTab) and tab.subject is not None:
-            tab.pick()
+            tab.when_read(tab.pick)
 
     def blocks(self) -> list[GateBlock]:
         return self.gates.blocks()

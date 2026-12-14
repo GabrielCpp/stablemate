@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from rich.text import Text
 
+from groom.options import OPTIONS
 from groom.tui.figures import plural
 from groom.tui.subject import Subject
 
-TABS = (("overview", "Overview", "o"), ("activity", "Activity", "t"), ("files", "Files", "f"), ("diff", "Diff", "d"))
+TAB_KEYS = {"overview": "o", "activity": "t", "files": "f", "diff": "d"}
+TABS = tuple((tab.id, tab.label, TAB_KEYS[tab.id]) for tab in OPTIONS.tabs)
 CHECKOUT_TABS = ("files", "diff")
 ENDED_TABS = tuple(name for name, _, _ in TABS if name not in CHECKOUT_TABS)
 

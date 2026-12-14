@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
+
 from textual.containers import Vertical
 from textual.message import Message
 from textual.timer import Timer
@@ -21,6 +24,8 @@ class RunTab(Vertical):
         self.subject: Subject | None = None
         self._rev: object = None
         self._due: Timer | None = None
+        self._settled = False
+        self._wanted: Callable[[], object] | None = None
 
     def rev_of(self, subject: Subject) -> object:
         raise NotImplementedError
@@ -33,6 +38,19 @@ class RunTab(Vertical):
 
     async def load(self, subject: Subject, quiet: bool) -> None:
         raise NotImplementedError
+
+    def when_read(self, act: Callable[[], object]) -> None:
+        if self._settled:
+            act()
+        else:
+            self._wanted = act
+
+    def finish_read(self) -> None:
+        self._settled = True
+        self.post_message(self.Loaded())
+        wanted, self._wanted = self._wanted, None
+        if wanted is not None:
+            wanted()
 
     def tick(self) -> None:
         return None
@@ -47,6 +65,8 @@ class RunTab(Vertical):
         self.app.workers.cancel_group(self, self.kind)
         self.subject = None
         self._rev = None
+        self._settled = False
+        self._wanted = None
         await self.clear_body()
 
     def follow(self, subject: Subject) -> None:
@@ -66,4 +86,4 @@ class RunTab(Vertical):
             return
         self._settle()
         self._rev = self.rev_of(subject)
-        self.run_worker(self.load(subject, quiet), exclusive=True, group=self.kind, exit_on_error=False)
+        self.run_worker(partial(self.load, subject, quiet), exclusive=True, group=self.kind, exit_on_error=False)

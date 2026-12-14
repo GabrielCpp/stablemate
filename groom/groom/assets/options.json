@@ -1,0 +1,32 @@
+{
+  "screens": [
+    {"id": "runs", "label": "Runs"},
+    {"id": "history", "label": "History"},
+    {"id": "attend", "label": "Attendant"},
+    {"id": "dispatch", "label": "Dispatch"},
+    {"id": "settings", "label": "Settings"}
+  ],
+  "tabs": [
+    {"id": "overview", "label": "Overview"},
+    {"id": "activity", "label": "Activity"},
+    {"id": "files", "label": "Files"},
+    {"id": "diff", "label": "Diff"}
+  ],
+  "actions": [
+    {"id": "rescan", "label": "Rescan"},
+    {"id": "answer", "label": "Answer the gate"},
+    {"id": "fold-gates", "label": "Show or hide the gates"},
+    {"id": "read-again", "label": "Read the tab again"},
+    {"id": "problems", "label": "Show the problems"},
+    {"id": "next-problem", "label": "Go to the next problem"},
+    {"id": "search", "label": "Search the activity"},
+    {"id": "work-item", "label": "Choose a work item"},
+    {"id": "steps", "label": "Show or hide the steps"},
+    {"id": "logs", "label": "Show or hide the info logs"},
+    {"id": "clear-filters", "label": "Clear the activity filters"},
+    {"id": "live", "label": "Go back to live"},
+    {"id": "raw", "label": "Show or hide the raw records"},
+    {"id": "diff-view", "label": "Switch the diff view"},
+    {"id": "checkout", "label": "Choose the checkout"}
+  ]
+}

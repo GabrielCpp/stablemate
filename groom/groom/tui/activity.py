@@ -10,6 +10,9 @@ TURNS = ("turn", "running")
 QUIET = ("doing", "log")
 
 
+ITEMS_PAGE = 20
+
+
 @dataclass(frozen=True)
 class Filters:
     query: str = ""
@@ -25,6 +28,10 @@ class Filters:
     @property
     def needle(self) -> str:
         return " ".join(self.query.lower().split())
+
+    def query_from(self, skip: int | None) -> dict[str, str]:
+        window = {"items": str(ITEMS_PAGE)} if skip is None else {"skip": str(skip)}
+        return ({} if self.whole else window) | ({"logs": "1"} if self.logs else {})
 
 
 @dataclass(frozen=True)
@@ -56,6 +63,9 @@ class Timeline:
     steps: int = 0
     older: int = 0
     running: bool = False
+
+    def work_ids(self) -> list[str]:
+        return [str(item["work_id"]) for item in reversed(self.items) if item["work_id"]]
 
     def entries(self) -> Iterator[tuple[Frame, Frame, Frame]]:
         for item in self.items:

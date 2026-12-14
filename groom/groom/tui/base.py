@@ -43,6 +43,7 @@ class GroomBase(App[None]):
             if block.answer_box is not None:
                 block.answer_box.focus()
                 return
+        self.notify("This run has no gate to answer.", title="groom")
 
     def _focused_block(self) -> GateBlock | None:
         node: Any = self.focused

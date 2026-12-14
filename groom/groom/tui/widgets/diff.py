@@ -150,7 +150,7 @@ class DiffTab(CheckoutTab):
         self.read_at = time.time()
         self._fill(body, view)
         self.tick()
-        self.post_message(self.Loaded())
+        self.finish_read()
 
     def _fill(self, body: Frame, view: str) -> None:
         files = split_diff(clean(body.get("diff")))

@@ -108,7 +108,7 @@ class OverviewTab(RunTab):
         self.render_data()
         if self.has_focus:
             self.focus_list()
-        self.post_message(self.Loaded())
+        self.finish_read()
 
     def _retry(self) -> None:
         if self.subject is not None and self.data is not None:
