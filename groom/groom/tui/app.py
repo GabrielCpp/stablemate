@@ -52,6 +52,7 @@ class GroomTui(GroomBase):
         Binding("d", "show_tab('diff')", "Diff"),
         Binding("f", "show_tab('files')", "Files"),
         Binding("p", "pick_repo", "Repository"),
+        Binding("R", "reload_tab", "Read again"),
         Binding("v", "cycle_view", "View"),
         Binding("K", "cycle_kind", "Telemetry kind"),
         Binding("a", "focus_answer", "Answer"),
@@ -299,6 +300,9 @@ class GroomTui(GroomBase):
     async def action_show_tab(self, tab: str) -> None:
         self.pane.tab = tab
         await self._render_detail()
+        self.pane.open_tab(self)
+
+    def action_reload_tab(self) -> None:
         self.pane.open_tab(self)
 
     def action_pick_repo(self) -> None:

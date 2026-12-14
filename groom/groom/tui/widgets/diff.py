@@ -15,8 +15,10 @@ from groom.tui.route import route
 from groom.tui.widgets.code import CodeView, highlight_lines
 from groom.tui.widgets.repo import RepoTab
 
-LOADING_TEXT = "Loading changes…"
-NO_CHANGES_TEXT = "No changes."
+LOADING_TEXT = "Reading the diff…"
+NO_CHANGES_TEXT = "There are no uncommitted changes in this checkout."
+UNREPORTED_TEXT = "This sidecar is too old to report a failed read, so it cannot confirm there are no changes."
+FAILED_TEXT = "This diff could not be read. This does not mean there are no changes. Press R to retry."
 SELECT_TEXT = "Select a changed file to see its diff."
 LOADING_DIFF_TEXT = "Loading…"
 
@@ -91,11 +93,15 @@ class DiffTab(RepoTab):
         self._say(LOADING_TEXT)
         try:
             body = await link.get(route("/diff", str(repo["container"]), repo=str(repo.get("repo") or "")))
-        except LinkError as exc:
-            self._say(f"Could not load the diff: {clean(exc)}")
+        except LinkError:
+            self._say(FAILED_TEXT)
+            return
+        if body.get("failed"):
+            self._say(FAILED_TEXT)
             return
         self._files = split_diff(clean(body.get("diff")))
-        self._say("" if self._files else NO_CHANGES_TEXT)
+        empty = NO_CHANGES_TEXT if body.get("reported", True) else UNREPORTED_TEXT
+        self._say("" if self._files else empty)
         self.query_one("#diff-files", OptionList).add_options(
             [Option(file_text(file), id=str(at)) for at, file in enumerate(self._files)]
         )

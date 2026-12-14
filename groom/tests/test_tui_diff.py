@@ -109,7 +109,7 @@ def test_an_empty_diff_says_there_are_no_changes():
         async with ch.booted(link) as (app, pilot):
             await ch.open_run(app, pilot, link)
             await pilot.press("d")
-            await support.until(lambda: ch.text_of(app, "#diff-note") == "No changes.")
+            await support.until(lambda: ch.text_of(app, "#diff-note") == "There are no uncommitted changes in this checkout.")
             assert ch.diff_rows(app) == []
 
     ch.run(scenario)
@@ -123,7 +123,7 @@ def test_a_failed_diff_says_why():
         async with ch.booted(link) as (app, pilot):
             await ch.open_run(app, pilot, link)
             await pilot.press("d")
-            await support.until(lambda: ch.text_of(app, "#diff-note").startswith("Could not load the diff: "))
+            await support.until(lambda: ch.text_of(app, "#diff-note").startswith("This diff could not be read."))
             assert ch.diff_rows(app) == []
 
     ch.run(scenario)
@@ -138,7 +138,7 @@ def test_the_loading_note_shows_while_the_diff_is_in_flight():
             await ch.open_run(app, pilot, link)
             await pilot.press("d")
             await support.until(lambda: ch.route_diff(support.GLOBEX, ch.API) in link.gets)
-            assert ch.text_of(app, "#diff-note") == "Loading changes…"
+            assert ch.text_of(app, "#diff-note") == "Reading the diff…"
             held.set()
             await support.until(lambda: ch.diff_rows(app))
             assert ch.text_of(app, "#diff-note") == ""
@@ -192,3 +192,34 @@ def test_a_long_diff_shows_five_thousand_lines_and_a_note():
 
 def test_the_route_helper_builds_the_path_the_fake_link_serves():
     assert route("/diff", support.GLOBEX, repo=ch.API) == ch.route_diff(support.GLOBEX, ch.API)
+
+
+def test_a_diff_the_checkout_failed_to_give_is_never_shown_as_no_changes():
+    async def scenario() -> None:
+        link = support.FakeLink()
+        ch.serve(link)
+        asked = ch.route_diff(support.GLOBEX, ch.API)
+        link.get_replies[asked] = {"diff": "", "failed": True, "reported": True}
+        async with ch.booted(link) as (app, pilot):
+            await ch.open_run(app, pilot, link)
+            await pilot.press("d")
+            await support.until(lambda: ch.text_of(app, "#diff-note").startswith("This diff could not be read."))
+            link.get_replies[asked] = {"diff": ch.ADD, "failed": False, "reported": True}
+            await pilot.press("R")
+            await support.until(lambda: ch.diff_rows(app) == ["README.md  +2 -0"])
+            assert ch.text_of(app, "#diff-note") == ""
+
+    ch.run(scenario)
+
+
+def test_an_empty_diff_from_an_old_sidecar_confirms_nothing():
+    async def scenario() -> None:
+        link = support.FakeLink()
+        ch.serve(link)
+        link.get_replies[ch.route_diff(support.GLOBEX, ch.API)] = {"diff": "", "failed": False, "reported": False}
+        async with ch.booted(link) as (app, pilot):
+            await ch.open_run(app, pilot, link)
+            await pilot.press("d")
+            await support.until(lambda: "cannot confirm there are no changes" in ch.text_of(app, "#diff-note"))
+
+    ch.run(scenario)

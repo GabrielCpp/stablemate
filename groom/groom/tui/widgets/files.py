@@ -16,11 +16,15 @@ from groom.tui.route import route
 from groom.tui.widgets.code import CodeView, highlight_lines
 from groom.tui.widgets.repo import RepoTab
 
-LOADING_TEXT = "Loading files…"
-NO_FILES_TEXT = "No files."
-SELECT_TEXT = "Select a file to view it."
-LOADING_FILE_TEXT = "Loading…"
-EMPTY_FILE_TEXT = "Empty or binary file."
+LOADING_TEXT = "Reading the checkout…"
+NO_FILES_TEXT = "This checkout has no files."
+UNREPORTED_FILES_TEXT = "This sidecar is too old to report a failed read, so it cannot confirm this checkout has no files."
+FAILED_FILES_TEXT = "This checkout could not be read. Press R to retry."
+SELECT_TEXT = "Select a file to read it."
+LOADING_FILE_TEXT = "Reading {path}…"
+EMPTY_FILE_TEXT = "This file is empty."
+UNREPORTED_FILE_TEXT = "This sidecar is too old to report a failed read, so it cannot confirm this file is empty."
+FAILED_FILE_TEXT = "{path} could not be read. This does not mean the file is empty. Press R to retry."
 
 
 def lexer_for(lang: str, path: str, content: str) -> str:
@@ -98,11 +102,15 @@ class FilesTab(RepoTab):
         self._say(LOADING_TEXT)
         try:
             body = await link.get(route("/files", str(repo["container"]), repo=str(repo.get("repo") or "")))
-        except LinkError as exc:
-            self._say(f"Could not load files: {clean(exc)}")
+        except LinkError:
+            self._say(FAILED_FILES_TEXT)
+            return
+        if body.get("failed"):
+            self._say(FAILED_FILES_TEXT)
             return
         paths = [str(path) for path in body.get("paths") or []]
-        self._say("" if paths else NO_FILES_TEXT)
+        empty = NO_FILES_TEXT if body.get("reported", True) else UNREPORTED_FILES_TEXT
+        self._say("" if paths else empty)
         grow(self.file_tree.root, path_tree(paths))
         self.file_tree.root.expand()
         self._show("", SELECT_TEXT if paths else "")
@@ -112,7 +120,7 @@ class FilesTab(RepoTab):
         path = event.node.data
         if path is None or self._repo is None or self._link is None:
             return
-        self._show(path, LOADING_FILE_TEXT)
+        self._show(path, LOADING_FILE_TEXT.format(path=clean(path)))
         self.run_worker(self._fetch(self._link, self._repo, path), exclusive=True, group="file", exit_on_error=False)
 
     async def _fetch(self, link: Link, repo: Frame, path: str) -> None:
@@ -120,12 +128,15 @@ class FilesTab(RepoTab):
             body = await link.get(
                 route("/file", str(repo["container"]), repo=str(repo.get("repo") or ""), path=path)
             )
-        except LinkError as exc:
-            self._show(path, f"Could not load the file: {clean(exc)}")
+        except LinkError:
+            self._show(path, FAILED_FILE_TEXT.format(path=clean(path)))
+            return
+        if body.get("failed"):
+            self._show(path, FAILED_FILE_TEXT.format(path=clean(path)))
             return
         content = clean(body.get("content"))
         if not content:
-            self._show(path, EMPTY_FILE_TEXT)
+            self._show(path, EMPTY_FILE_TEXT if body.get("reported", True) else UNREPORTED_FILE_TEXT)
             return
         lines, total = await asyncio.to_thread(build_file, content, str(body.get("lang") or ""), path)
         self._show(path, lines=lines, cap=cap_note(total))

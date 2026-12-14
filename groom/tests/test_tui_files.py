@@ -42,7 +42,7 @@ def test_f_fetches_the_file_list_and_builds_a_tree_with_directories_first():
             assert app.query_one("#files-tree", Tree).has_focus
             assert ch.tree_labels(app) == ["src", "README.md"]
             assert ch.text_of(app, "#file-head") == ""
-            assert ch.text_of(app, "#file-note") == "Select a file to view it."
+            assert ch.text_of(app, "#file-note") == "Select a file to read it."
             assert "author-globex/api-service" in ch.text_of(app, "#files-repo")
 
     ch.run(scenario)
@@ -87,7 +87,7 @@ def test_a_late_reply_for_an_earlier_file_never_replaces_the_later_one():
             tree = app.query_one("#files-tree", Tree)
             tree.select_node(ch.tree_leaf(app, "README.md"))
             await support.until(lambda: README in link.gets)
-            assert ch.text_of(app, "#file-note") == "Loading…"
+            assert ch.text_of(app, "#file-note") == "Reading README.md…"
             tree.select_node(ch.tree_leaf(app, "src", "app.py"))
             await support.until(lambda: ch.text_of(app, "#file-head") == "src/app.py" and ch.code_of(app, "#file-view") == "print('a')")
             release.set()
@@ -109,9 +109,9 @@ def test_an_empty_file_says_so_and_a_failed_file_says_why():
             await open_files(app, pilot, link)
             tree = app.query_one("#files-tree", Tree)
             tree.select_node(ch.tree_leaf(app, "README.md"))
-            await support.until(lambda: ch.text_of(app, "#file-note") == "Empty or binary file.")
+            await support.until(lambda: ch.text_of(app, "#file-note") == "This file is empty.")
             tree.select_node(ch.tree_leaf(app, "src", "app.py"))
-            await support.until(lambda: ch.text_of(app, "#file-note").startswith("Could not load the file: "))
+            await support.until(lambda: ch.text_of(app, "#file-note").startswith("src/app.py could not be read."))
 
     ch.run(scenario)
 
@@ -124,10 +124,10 @@ def test_the_file_list_states_empty_and_failed():
         async with ch.booted(link) as (app, pilot):
             await ch.open_run(app, pilot, link)
             await pilot.press("f")
-            await support.until(lambda: ch.text_of(app, "#files-note") == "No files.")
+            await support.until(lambda: ch.text_of(app, "#files-note") == "This checkout has no files.")
             del link.get_replies[ch.route_files(support.GLOBEX, ch.API)]
             await pilot.press("t", "f")
-            await support.until(lambda: ch.text_of(app, "#files-note").startswith("Could not load files: "))
+            await support.until(lambda: ch.text_of(app, "#files-note").startswith("This checkout could not be read."))
 
     ch.run(scenario)
 
@@ -142,7 +142,7 @@ def test_the_loading_note_shows_while_the_file_list_is_in_flight():
             await ch.open_run(app, pilot, link)
             await pilot.press("f")
             await support.until(lambda: route_path in link.gets)
-            assert ch.text_of(app, "#files-note") == "Loading files…"
+            assert ch.text_of(app, "#files-note") == "Reading the checkout…"
             held.set()
             await support.until(lambda: ch.tree_labels(app))
 
@@ -220,5 +220,49 @@ def test_a_long_file_shows_five_thousand_lines_and_a_note():
             await support.until(lambda: ch.code_of(app, "#file-view"))
             assert len(app.query_one("#file-view", CodeView).lines) == 3000
             assert ch.text_of(app, "#file-cap") == "Showing the first 3000 of 6000 lines."
+
+    ch.run(scenario)
+
+
+@pytest.mark.parametrize(
+    ("reply", "said"),
+    [
+        ({"paths": [], "failed": True, "reported": True}, "This checkout could not be read."),
+        ({"paths": [], "failed": False, "reported": False}, "cannot confirm this checkout has no files"),
+    ],
+)
+def test_a_list_the_checkout_did_not_give_is_never_shown_as_no_files(reply: dict, said: str):
+    async def scenario() -> None:
+        link = support.FakeLink()
+        ch.serve(link)
+        asked = ch.route_files(support.GLOBEX, ch.API)
+        link.get_replies[asked] = reply
+        async with ch.booted(link) as (app, pilot):
+            await ch.open_run(app, pilot, link)
+            await pilot.press("f")
+            await support.until(lambda: said in ch.text_of(app, "#files-note"))
+            link.get_replies[asked] = {"paths": ["README.md"], "failed": False, "reported": True}
+            await pilot.press("R")
+            await support.until(lambda: ch.tree_labels(app) == ["README.md"])
+
+    ch.run(scenario)
+
+
+@pytest.mark.parametrize(
+    ("reply", "said"),
+    [
+        ({"content": "", "lang": "", "failed": True, "reported": True}, "README.md could not be read."),
+        ({"content": "", "lang": "", "failed": False, "reported": False}, "cannot confirm this file is empty"),
+    ],
+)
+def test_a_file_the_checkout_did_not_give_is_never_shown_as_empty(reply: dict, said: str):
+    async def scenario() -> None:
+        link = support.FakeLink()
+        ch.serve(link)
+        link.get_replies[README] = reply
+        async with ch.booted(link) as (app, pilot):
+            await open_files(app, pilot, link)
+            app.query_one("#files-tree", Tree).select_node(ch.tree_leaf(app, "README.md"))
+            await support.until(lambda: said in ch.text_of(app, "#file-note"))
 
     ch.run(scenario)
