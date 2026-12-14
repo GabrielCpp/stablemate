@@ -10,9 +10,10 @@ tab. The operator already lives in a terminal beside their runs, where `groom wa
 **Done**, as the operator sees it: they run `groom tui` in a terminal pane. They see every
 run with its liveness and its current node. When a run blocks, the terminal rings and a toast
 names the run. They open the run, read the gate question as formatted Markdown, type an
-answer and send it. The run wakes. They can read the run's trail and transcript, its
-working-tree diff and its files, and drive the attendant and the dispatch queues, without a
-browser. Idle with a full fleet, the process stays under 80 MB resident.
+answer and send it. The run wakes. They can read the run's figures, its
+activity and transcripts, its working-tree diff and its files, look up an ended run, and
+drive the attendant and the dispatch queues, without a browser. Idle with a full fleet, the
+process stays under 80 MB resident.
 
 ## 2. Decisions
 
@@ -23,6 +24,10 @@ browser. Idle with a full fleet, the process stays under 80 MB resident.
   gap to bring back, not a quiet addition.
 - **The browser dashboard stays.** Retiring it is a separate decision, taken after the TUI
   has carried real use. See section 7.
+- **Both clients offer the same options.** `groom/assets/options.json` lists the screens, the
+  run tabs and the actions on a run. Each client builds its tabs and its command palette from
+  that list. A test per client chooses every option and fails when one has no effect there.
+  Filters that live inside History, Dispatch or Settings stay outside the list.
 - **Textual is the framework.** It gives widgets, a stylesheet, mouse support, a Markdown
   widget on markdown-it-py (already a groom dependency), a built-in command palette, toasts
   and a headless test pilot. It is pure Python, which keeps groom's Python-only constraint.
@@ -32,7 +37,7 @@ browser. Idle with a full fleet, the process stays under 80 MB resident.
   buy a command that exists but cannot start.
 - **One sanitizer guards the terminal.** Rich passes escape sequences through: a gate
   question holding `ESC ] 52` writes the operator's clipboard, and `ESC [ 2J` clears the
-  screen. Every agent-authored string (gate questions, trail lines, transcripts, diffs, file
+  screen. Every agent-authored string (gate questions, activity lines, transcripts, diffs, file
   contents, attendant records) passes one function that strips C0 and C1 control characters
   except newline and tab, before it reaches any widget. It is the terminal's DOMPurify, and
   its test is the twin of `tests/test_dashboard_client.py`.
@@ -51,27 +56,38 @@ One screen, two columns, a status line and a footer of key bindings.
 | Region      | Holds                                                                                    |
 | ----------- | ---------------------------------------------------------------------------------------- |
 | status line | connection phase as a word with its dot, fleet counts, discovery state                    |
-| left        | the run list: status word, name, activity, `in node 12m`, a gate marker   |
-| right       | the selected run, as tabs: Gate, Trail, Diff, Files                                       |
+| left        | the run list: status word, name, figures, activity, `in node 12m`, a gate marker          |
+| right       | the selected run: its head, its open gates, then the tabs Overview, Activity, Files, Diff |
 | footer      | the bindings that apply to the focused region                                            |
 
-The browser's global Files and Diff modes become tabs of the selected run, with the
-repository picker kept inside each tab and defaulting to the run's own container. Opening a
-run is how the operator reaches its files today anyway. The attendant, dispatch and settings
-panes become their own screens, reached by key.
+The gates sit above the tabs and fold, so a question stays in sight on every tab. Files and
+Diff share one checkout picker, which offers the checkouts of the open run. History,
+Attendant, Dispatch and Settings are their own screens, reached by key. An ended run opens in
+History with the same Overview and Activity tabs.
 
-| Key             | Action                                       |
-| --------------- | -------------------------------------------- |
-| `j` / `k`       | move through the run list                    |
-| `enter`         | open the run                                 |
-| `a`             | focus the answer box on the Gate tab         |
-| `ctrl+s`        | send the answer                              |
-| `g` `t` `d` `f` | Gate, Trail, Diff, Files tab                 |
-| `/`             | filter the run list                          |
-| `ctrl+p`        | command palette over the fleet               |
-| `A` `D` `S`     | attendant, dispatch, settings screens        |
-| `r`             | rescan containers (`POST /refresh`)          |
-| `q`             | quit                                         |
+| Key             | Action                                                       |
+| --------------- | ------------------------------------------------------------ |
+| `j` / `k`       | move through the run list                                    |
+| `enter`         | open the run                                                 |
+| `a`             | focus the answer box of the open gate                        |
+| `ctrl+s`        | send the answer                                              |
+| `o` `t` `f` `d` | Overview, Activity, Files, Diff tab                          |
+| `R`             | read the open tab again                                      |
+| `x`             | show the problems of the run, on the Activity tab            |
+| `p`             | choose the checkout, on Files and Diff                       |
+| `g`             | show or hide the gates                                       |
+| `/`             | filter the run list                                          |
+| `ctrl+p`        | command palette on every screen: runs, screens, tabs, actions |
+| `H` `A` `D` `S` | History, Attendant, Dispatch, Settings screens               |
+| `r`             | rescan containers (`POST /refresh`)                          |
+| `q`             | quit                                                         |
+
+In History, `/` searches, `w` `p` `e` `u` set the filters, `c` clears them, and `escape` steps
+back from the run to the list, then out of the screen. The footer names the keys of the
+region that holds the focus.
+
+A palette command that needs a run says so when none is open. On History it acts on the ended
+run open there. Anywhere else it returns to Runs first.
 
 ## 4. Code
 
@@ -85,7 +101,11 @@ A package under groom, a sibling of `assets/`, listed in groom's map.
 | `tui/store.py`  | client state: runs, selection, detail, per-pane loading; `apply_state`, `apply_run`, `apply_detail` as pure functions |
 | `tui/clean.py`  | the sanitizer                                                                           |
 | `tui/app.py`    | the Textual app, its screens and bindings                                               |
-| `tui/widgets/`  | one module per region: fleet, gate, trail, diff, files, attendant, dispatch, settings    |
+| `tui/commands.py` | what each option of the shared list does in the terminal                              |
+| `tui/subject.py` | the run a tab reads, live or ended, and its paths on the server                         |
+| `tui/screens/`  | History, Attendant, Dispatch and Settings                                               |
+| `tui/widgets/`  | one module per region. `run_pane.py` holds the tabs of a run, and the Runs pane and the History pane build on it |
+| `options.py`    | the shared list, read from `assets/options.json`                                        |
 
 `cli.py` gains `groom tui [--url]`. The store's appliers mirror `applyState` and `applyRun` in
 `dashboard.js`, so a frame means the same thing to both clients.
@@ -104,6 +124,8 @@ Diffs render as coloured unified diffs through Rich's diff lexer. Files render t
   real adapter and answers a gate end to end.
 - **The sanitizer** is tested with the payloads that pass Rich today: an OSC 52 clipboard
   write, a screen clear, a C1 CSI. Each must arrive at the widget without its control bytes.
+- **The shared list** has one table of effects per client, keyed by option. A test compares
+  the keys with the list, then chooses each option from the palette and checks what changed.
 - **Memory** is measured, not asserted in the suite: RSS of an idle `groom tui` against a
   fleet of 20 runs, recorded in the slice that claims the bar.
 
@@ -122,13 +144,18 @@ Each slice ships a TUI an operator can use for something.
 5. **Attendant and settings.** The attendant screen, its sessions and stop, and the attend
    setting.
 6. **Dispatch.** The queues, their items, enqueue, cancel and stop.
+7. **Trust an empty pane.** A failed or unreported read says so, with a retry.
+8. **Same Diff, Files and gates.** The checkout picker, the branch view and the gate strip.
+9. **Overview and Activity.** The figures and the timeline of the browser replace the Trail.
+10. **History.** Ended runs, with the filters and figures of the browser.
+11. **One list of options.** Both palettes read it, and a test per client holds it.
 
 Each slice adds its part of the book under `docs/features/groom/` in the same change.
 
 ## 7. Open
 
-- **Retiring the browser dashboard.** Two clients mean every new pane is built twice. The
-  recommendation is to decide after slice 6 has carried a week of real use. Retiring it
+- **Retiring the browser dashboard.** Two clients mean every new pane is drawn twice. The
+  shared list makes a client that lacks one fail a test. The recommendation is to decide after slice 6 has carried a week of real use. Retiring it
   deletes `assets/`, the shell template, the Playwright accessibility suite and the screen
   page of the book.
 - **How the book verifies a terminal screen.** ostler's QA drives web screens through a
