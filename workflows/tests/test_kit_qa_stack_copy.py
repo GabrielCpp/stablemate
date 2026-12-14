@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from _workspace import cut_run_worktrees, lay_out, run_git
+from _workspace import cut_run_worktrees, lay_out, run_git, write_book
 from ostler.environments import leases, runtime
 from ostler.qa import addresses, devices as qa_devices
 from ostler.qa.outcome import QaOutcome
@@ -89,7 +89,7 @@ def test_a_namespaced_package_looks_for_the_stack_under_its_repository_folder(tm
     stack.write_text("services: {}\n", encoding="utf-8")
 
     assert runner.story_near(tmp_path, ["api"], "services.acme") == str(tmp_path / "services" / "acme" / "api")
-    assert runner.story_near(tmp_path, ["api"]) == ""
+    assert runner.story_near(tmp_path, ["api"]) == str(tmp_path / "services" / "acme" / "api")
 
 
 def test_services_under_a_shared_repository_stack_file_pick_that_repository_folder(tmp_path: Path) -> None:
@@ -107,6 +107,20 @@ def test_a_repo_qualified_service_picks_its_own_repository_stack(tmp_path: Path)
 
     assert runner.story_near(tmp_path, ["web/discover"], "services.api") == str(tmp_path / "services" / "web" / "discover")
 
+
+
+def test_a_bare_service_name_resolves_inside_the_one_repo_folder_that_holds_it(tmp_path: Path) -> None:
+    write_book(tmp_path, "acme/alert")
+    write_book(tmp_path, "globex/mobile")
+
+    assert runner._service_stack_dir(tmp_path, "services", "alert") == tmp_path / "services" / "acme" / "alert"
+
+
+def test_a_bare_service_name_held_by_two_repo_folders_resolves_to_none(tmp_path: Path) -> None:
+    write_book(tmp_path, "acme/alert")
+    write_book(tmp_path, "globex/alert")
+
+    assert runner._service_stack_dir(tmp_path, "services", "alert") is None
 
 
 def test_two_named_services_with_stack_files_pick_no_book(tmp_path: Path) -> None:

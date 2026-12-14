@@ -26,6 +26,16 @@ plan.
    the story and read the hits. They are the earlier stories and specs that state the same
    behaviour. Cite in the plan each one it builds on, keeps or overturns. They are records to
    read, not other stories to work.
+
+   The story's criteria outrank its epic. The epic states the whole feature, and the story
+   is the slice someone already cut from it, so an epic line about this story's behaviour
+   holds only where the story agrees. A rollout flag, a mode, a kept fallback path or a
+   second way to reach the same outcome is a product call, never a design call the story
+   leaves open. Plan one only when the story's criteria, a recorded decision or the review
+   notes ask for it. When the epic asks for one and the story neither asks for it nor rules
+   it out, and nothing recorded settles it, return `blocked` with that one question. When the
+   story's criteria contradict the epic, as "instead of" against "keep", build the story and
+   name the epic line it overrides in the Approach.
 2. **Check what exists.** Look in the spec dir first. A story comes back here after an
    interruption, a compaction or a later lane, so a `plan.md` may already be there. When it
    still covers every criterion, keep it as it is. When the

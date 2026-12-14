@@ -167,6 +167,19 @@ def test_new_session_heartbeat_replaces_old_live_state_and_rejects_old_session()
     assert tel.last_telemetry_ts == 100
 
 
+def test_a_relaunch_under_the_same_run_id_and_generation_replaces_the_process_that_ended():
+    refused = {"run_id": "r", "pid": 11, "resume_generation": 1}
+    alerts.ingest_metrics([{**refused, "name": "workhorse.run.heartbeat", "value": 1, "ts": 100}], now=100)
+    relaunched = {"run_id": "r", "pid": 12, "resume_generation": 1}
+    alerts.ingest_metrics([{**relaunched, "name": "workhorse.run.heartbeat", "value": 1, "ts": 200,
+                            "attrs": {"node": "dev-build"}}], now=200)
+    tel = state.RUNS["r"]
+    assert tel.pid == 12 and tel.last_beat_ts == 200
+    assert [row["run_id"] for row in alerts.live_status(run="r", now=200)] == ["r"]
+    alerts.ingest_metrics([{**refused, "name": "workhorse.run.heartbeat", "value": 1, "ts": 150}], now=201)
+    assert tel.pid == 12 and tel.last_session == (12, "1")
+
+
 @pytest.mark.parametrize("old_first", [False, True])
 @pytest.mark.parametrize("same_path", [False, True])
 def test_retained_closed_wait_series_cannot_clear_a_reopened_gate(old_first, same_path):

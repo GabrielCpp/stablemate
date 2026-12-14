@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+import yaml
 from workhorse._vendor.stablemate_core import config as core_config
 
 Git = Callable[..., subprocess.CompletedProcess[str]]
@@ -19,6 +20,12 @@ class Workspace:
     artifacts: Path
     api: Path
     web: Path
+
+
+def write_book(root: Path, folder: str, **stack: object) -> None:
+    file = root / "services" / folder / "ops" / "stack.yml"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(yaml.safe_dump({"services": {}, **stack}), encoding="utf-8")
 
 
 def run_git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:

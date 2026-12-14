@@ -119,6 +119,7 @@ class RunTelemetry:
     wait_gate_question: str = ""
     last_telemetry_ts: float = 0.0
     last_session: tuple[int, str] | None = None
+    last_session_ts: float = 0.0
     gas: float | None = None
     terminal: str = ""
     terminal_ts: float = 0.0

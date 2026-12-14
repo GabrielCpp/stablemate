@@ -31,7 +31,7 @@ def _service_stack_dir(root: Path, package: str, service: str) -> Path | None:
         return _stack_beside_or_above(base, base / leaf, books_root)
     base = root / books.package_folder(package)
     target = base / service
-    if not target.is_dir() and base != books_root and books_root.is_dir():
+    if not target.is_dir() and books_root.is_dir():
         holders = [
             child
             for child in sorted(books_root.iterdir())
@@ -42,6 +42,23 @@ def _service_stack_dir(root: Path, package: str, service: str) -> Path | None:
     return _stack_beside_or_above(base, target, books_root)
 
 
+def _covering_folder(root: Path, folders: Sequence[Path]) -> Path | None:
+    catalog = spec.load(root)
+    by_directory = {book.directory: book for book in catalog.books.values()}
+
+    def covers(folder: Path, other: Path) -> bool:
+        if folder == other:
+            return True
+        book = by_directory.get(folder)
+        if book is None:
+            return False
+        reached = (catalog.books.get(name) for name in book.reaches if ":" not in name)
+        return any(target is not None and other.is_relative_to(target.directory) for target in reached)
+
+    covering = [folder for folder in folders if all(covers(folder, other) for other in folders)]
+    return covering[0] if len(covering) == 1 else None
+
+
 def story_near(root: Path, services: Sequence[str] = (), package: str = spec.BOOKS_DIR) -> str:
     """The one stack book folder covering the named services, else nothing."""
     beside = list(dict.fromkeys(
@@ -49,7 +66,10 @@ def story_near(root: Path, services: Sequence[str] = (), package: str = spec.BOO
         for name in dict.fromkeys(services)
         if (found := _service_stack_dir(root, package, name)) is not None
     ))
-    return str(beside[0]) if len(beside) == 1 else ""
+    if len(beside) == 1:
+        return str(beside[0])
+    picked = _covering_folder(root, beside) if beside else None
+    return str(picked) if picked is not None else ""
 
 
 def stack_build_problems(repo_dir: str = "") -> list[str]:

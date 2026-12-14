@@ -74,6 +74,17 @@ Check the execution frequency of every added datastore read, network call or syn
 
 Search the repository by identifier, domain terms and function shape whenever the diff adds a helper, constant, validator, mapper or UI primitive. Flag duplicated logic or parallel state representations and name the existing symbol the change should reuse. Two derivations of the same displayed value, such as a label built one way on a list and another way on a detail view, are a defect as well as a duplicate when an input exists where they disagree.
 
+### Shapes that break on the next edit
+
+Read each function, branch and literal the diff adds for code that works today and fails silently when a neighbour changes. Each of these is a finding even though no input breaks it now:
+
+- Control flow that reads text built for people, such as a switch or comparison over a log line, a display string or a formatted message. Rewording the text skips the branch with no error. Require typed values or flags, and a default branch that fails loudly.
+- A value that differs between environments written as a literal: a host, domain, URL, port, account or bucket. A run in another environment prints or reaches the wrong place. Require deriving it from the environment setting the program already reads, with the fixed part as a named constant.
+- An error message that formats an error under a condition where it can be nil, such as `err != nil || other`. The second cause prints a nil error and hides what failed. Require one message per cause.
+- A call whose effect another mechanism already provides, such as a binding the configuration library already derives, and a returned error the call site drops. Name the mechanism.
+- One key, environment variable name or table entry spelled as a literal in several places, or the names of one table split across modules. Require one named constant or one accessor in the owning module.
+- A boolean parameter that switches what a function does, or a result list that callers routinely discard parts of. Require passing in what differs and returning what callers use.
+
 ## Tests
 
 ### Test strength and portability

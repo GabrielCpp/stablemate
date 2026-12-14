@@ -88,11 +88,8 @@ def _note_alive(run: RunTelemetry) -> None:
 
 def _close_wait(run: RunTelemetry) -> None:
     """Clear current block state and retire the pages it raised."""
-    run.wait_kind = ""
-    run.wait_id = ""
+    run.wait_kind = run.wait_id = run.wait_gate_path = run.wait_gate_question = ""
     run.wait_elapsed_s = 0.0
-    run.wait_gate_path = ""
-    run.wait_gate_question = ""
     run.fired.discard("BLOCKED")
     run.fired.discard("WAITING")
 
@@ -170,22 +167,22 @@ def _accept_session(run: RunTelemetry, record: dict[str, Any], now: float) -> bo
     if generation is None:
         return True
     session = (int(record.get("pid") or 0), str(generation))
+    ts = float(record.get("ts") or record.get("end_ts") or 0.0)
     if run.last_session == session:
+        run.last_session_ts = max(run.last_session_ts, ts)
         return True
-    if run.last_session is not None and int(generation) <= int(run.last_session[1]):
+    if run.last_session is not None and (int(generation), ts) <= (int(run.last_session[1]), run.last_session_ts):
         return False
     run.last_session = session
+    run.last_session_ts = ts
     _place(run, "")
     run.activity = ""
     run.node_elapsed_s = 0.0
     run.turn_active = None
     run.turn_idle_s = 0.0
     run.turn_elapsed_s = 0.0
-    run.wait_kind = ""
-    run.wait_id = ""
+    run.wait_kind = run.wait_id = run.wait_gate_path = run.wait_gate_question = ""
     run.wait_elapsed_s = 0.0
-    run.wait_gate_path = ""
-    run.wait_gate_question = ""
     run.terminal = ""
     run.terminal_ts = 0.0
     run.error_kind = run.error_class = run.interrupt_cause = ""
