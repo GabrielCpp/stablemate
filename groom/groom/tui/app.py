@@ -51,6 +51,7 @@ class GroomTui(GroomBase):
         Binding("enter", "open_run", "Open"),
         Binding("slash", "filter", "Filter"),
         Binding("g", "fold_gates", "Gates"),
+        Binding("o", "show_tab('overview')", "Overview"),
         Binding("t", "show_tab('trail')", "Trail"),
         Binding("d", "show_tab('diff')", "Diff"),
         Binding("f", "show_tab('files')", "Files"),
@@ -191,6 +192,8 @@ class GroomTui(GroomBase):
             self.store = client.apply_detail(self.store, frame)
             if self.store is not before:
                 await self._render_detail()
+        elif kind == "summary":
+            self.pane.summary_changed(str(frame.get("run_id")))
         elif kind == "notify":
             self.notify(clean(frame.get("message") or "A workflow needs your input."), title="groom: blocked", severity="warning")
             self.bell()

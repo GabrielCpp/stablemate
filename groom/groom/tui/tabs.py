@@ -4,7 +4,7 @@ from rich.text import Text
 
 from groom.tui.subject import Subject
 
-TABS = (("trail", "Trail", "t"), ("files", "Files", "f"), ("diff", "Diff", "d"))
+TABS = (("overview", "Overview", "o"), ("trail", "Trail", "t"), ("files", "Files", "f"), ("diff", "Diff", "d"))
 CHECKOUT_TABS = ("files", "diff")
 
 

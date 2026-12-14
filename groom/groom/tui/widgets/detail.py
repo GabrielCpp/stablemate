@@ -17,6 +17,7 @@ from groom.tui.widgets.checkout_tab import CheckoutTab
 from groom.tui.widgets.diff import DiffTab
 from groom.tui.widgets.files import FilesTab
 from groom.tui.widgets.gate import GateBlock, GateStrip
+from groom.tui.widgets.overview import OverviewTab
 from groom.tui.widgets.run_tab import RunTab
 from groom.tui.widgets.trail import TrailTab, activity_text, head_text
 
@@ -38,6 +39,7 @@ class DetailPane(VerticalScroll):
         yield Static(id="note")
         yield GateStrip()
         yield Static(id="tabs")
+        yield OverviewTab(self.link)
         yield TrailTab()
         yield DiffTab(self.link, self.checkout)
         yield FilesTab(self.link, self.checkout)
@@ -61,6 +63,11 @@ class DetailPane(VerticalScroll):
     @property
     def open_run_tab(self) -> RunTab | None:
         return self.run_tabs.get(self.tab)
+
+    def summary_changed(self, run_id: str) -> None:
+        tab = self.query_one(OverviewTab)
+        if tab.subject is not None and tab.subject.run_id == run_id:
+            tab.open(quiet=True)
 
     def read_again(self) -> None:
         tab = self.open_run_tab
