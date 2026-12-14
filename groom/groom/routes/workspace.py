@@ -210,7 +210,7 @@ async def _store_history_batch(
             if kind == "logs":
                 history.update_logs(batch)
             elif kind == "metrics":
-                history.update_metrics(batch)
+                history.update_metrics()
             else:
                 history.update_spans(batch)
 
@@ -229,11 +229,11 @@ async def worker_detail(container_id: Annotated[str, PathParameter()]) -> dict:
     wf = state.WORKFLOWS.get(container_id)
     if wf is None:
         return {"found": False, "id": container_id}
-    tel, facts, logs, history = await _run_facts(wf)
+    tel, facts, logs = await _run_facts(wf)
     _queue_norms(wf, tel)
     blocks = await gates.probe_sidecar_blocks([wf])
     with gates.bind_sidecar_blocks(blocks):
-        detail = projection.run_detail(wf, tel, facts, logs, history=history)
+        detail = projection.run_detail(wf, tel, facts, logs)
     _stamp_revisions(detail, wf)
     return detail
 

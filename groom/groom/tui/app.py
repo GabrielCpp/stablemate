@@ -31,6 +31,7 @@ from groom.tui.styles import CSS
 from groom.tui.widgets.detail import DetailPane
 from groom.tui.widgets.fleet import NO_MATCH_TEXT, row_text, status_text
 from groom.tui.widgets.options import sync_options
+from groom.tui.widgets.overview import OverviewTab
 from groom.tui.widgets.palette import FleetProvider
 from groom.tui.widgets.runfilter import RunFilter
 
@@ -52,13 +53,12 @@ class GroomTui(GroomBase):
         Binding("slash", "filter", "Filter"),
         Binding("g", "fold_gates", "Gates"),
         Binding("o", "show_tab('overview')", "Overview"),
-        Binding("t", "show_tab('trail')", "Trail"),
+        Binding("t", "show_tab('activity')", "Activity"),
         Binding("d", "show_tab('diff')", "Diff"),
         Binding("f", "show_tab('files')", "Files"),
         Binding("p", "pick_checkout", "Checkout"),
         Binding("R", "reload_tab", "Read again"),
-        Binding("v", "cycle_view", "View"),
-        Binding("K", "cycle_kind", "Telemetry kind"),
+        Binding("x", "problems", "Problems"),
         Binding("a", "focus_answer", "Answer"),
         Binding("ctrl+s", "send_answer", "Send"),
         Binding("r", "refresh", "Rescan"),
@@ -323,15 +323,18 @@ class GroomTui(GroomBase):
     def action_pick_checkout(self) -> None:
         self.pane.pick_checkout()
 
-    async def action_cycle_view(self) -> None:
-        if self.pane.tab == "trail":
-            self.store = client.cycle_view(self.store)
-            await self._render_detail()
+    async def action_problems(self) -> None:
+        tab = self.pane.activity_tab
+        on = not (self.pane.tab == tab.kind and tab.filters.problems)
+        if self.pane.tab != tab.kind:
+            await self.action_show_tab(tab.kind)
+        if self.pane.tab == tab.kind:
+            tab.problems(on)
 
-    async def action_cycle_kind(self) -> None:
-        if self.pane.tab == "trail" and self.store.trail_view != "transcript":
-            self.store = client.cycle_kind(self.store)
-            await self._render_detail()
+    @on(OverviewTab.Moment)
+    async def _open_moment(self, event: OverviewTab.Moment) -> None:
+        await self.action_show_tab("activity")
+        self.pane.activity_tab.aim(event.key)
 
     async def action_refresh(self) -> None:
         try:

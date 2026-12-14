@@ -11,7 +11,6 @@ from collections.abc import Iterator
 from unittest.mock import patch
 
 import pytest
-import _tui_support as support
 from _native_support import node_active_export
 from _settle import settled, until, watch_started
 
@@ -571,12 +570,8 @@ def test_a_detail_built_twice_apart_is_the_same_but_for_its_timestamp():
     tel = RunTelemetry(run_id="run-a", native=True, current_node="review", node_elapsed_s=30.0,
                        first_seen_ts=100.0, last_telemetry_ts=100.0)
     state.RUNS["run-a"] = tel
-    history = [
-        support.log_row(100.0, "compiled"),
-        support.transcript_row(140.0, support.message_update("agent_message_chunk", "done"), "001-implement"),
-    ]
-    first = projection.run_detail(wf, tel, now=200.0, history=history)
-    second = projection.run_detail(wf, tel, now=210.0, history=history)
+    first = projection.run_detail(wf, tel, now=200.0)
+    second = projection.run_detail(wf, tel, now=210.0)
     for detail in (first, second):
         detail.pop("ts", None)
     assert first == second

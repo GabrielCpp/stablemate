@@ -27,7 +27,7 @@ def test_d_reads_the_diff_of_the_runs_first_checkout_and_lists_the_files_with_co
         link = support.FakeLink()
         ch.serve(link)
         async with ch.on_diff(link) as (app, pilot):
-            assert link.gets == [ch.route_diff(support.GLOBEX, ""), ch.route_diff(support.GLOBEX, ch.API)]
+            assert link.gets[-2:] == [ch.route_diff(support.GLOBEX, ""), ch.route_diff(support.GLOBEX, ch.API)]
             assert app.pane.tab == "diff"
             assert ch.diff_tab(app).display
             assert ch.diff_rows(app) == ["src/app.py  +1 -1", "README.md  +2 -0"]
@@ -67,7 +67,7 @@ def test_a_detail_push_keeps_the_diff_the_highlight_and_the_requests():
             before = ch.code_of(app, "#diff-view")
             asked = list(link.gets)
             seen = app.store.detail
-            link.push(support.history_frame(support.GLOBEX, [support.log_row(100.0, "tick")]))
+            link.push(support.detail_frame(support.GLOBEX))
             await support.until(lambda: app.store.detail is not seen)
             await pilot.pause()
             assert link.gets == asked
@@ -255,7 +255,7 @@ def test_the_open_diff_is_read_again_when_the_workspace_changes():
         ch.serve(link)
         async with ch.on_diff(link) as (app, pilot):
             link.get_replies[ch.route_diff(support.GLOBEX, ch.API)] = ch.diff_reply(ch.ADD)
-            frame = support.history_frame(support.GLOBEX, [])
+            frame = support.detail_frame(support.GLOBEX)
             frame["detail"]["workspace_rev"] = 99
             link.push(frame)
             await support.until(lambda: ch.diff_rows(app) == ["README.md  +2 -0"])
@@ -298,6 +298,6 @@ def test_a_finished_run_offers_no_diff():
             assert "Diff" not in ch.text_of(app, "#tabs")
             await pilot.press("d")
             await support.until(lambda: any("no Diff" in n.message for n in app._notifications))
-            assert link.gets == []
+            assert not any(one.startswith("/diff") for one in link.gets)
 
     ch.run(scenario)

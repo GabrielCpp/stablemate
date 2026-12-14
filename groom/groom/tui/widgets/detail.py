@@ -12,14 +12,15 @@ from groom.tui import store as client
 from groom.tui.checkout import Checkout
 from groom.tui.link import Link
 from groom.tui.subject import Subject
-from groom.tui.tabs import diff_count, tabs_for, tabs_text
+from groom.tui.tabs import diff_count, problem_count, tabs_for, tabs_text
+from groom.tui.widgets.activity import ActivityTab
 from groom.tui.widgets.checkout_tab import CheckoutTab
 from groom.tui.widgets.diff import DiffTab
 from groom.tui.widgets.files import FilesTab
 from groom.tui.widgets.gate import GateBlock, GateStrip
+from groom.tui.widgets.head import activity_text, head_text
 from groom.tui.widgets.overview import OverviewTab
 from groom.tui.widgets.run_tab import RunTab
-from groom.tui.widgets.trail import TrailTab, activity_text, head_text
 
 
 class DetailPane(VerticalScroll):
@@ -40,7 +41,7 @@ class DetailPane(VerticalScroll):
         yield GateStrip()
         yield Static(id="tabs")
         yield OverviewTab(self.link)
-        yield TrailTab()
+        yield ActivityTab(self.link)
         yield DiffTab(self.link, self.checkout)
         yield FilesTab(self.link, self.checkout)
 
@@ -49,8 +50,8 @@ class DetailPane(VerticalScroll):
         return self.query_one(GateStrip)
 
     @property
-    def trail_tab(self) -> TrailTab:
-        return self.query_one(TrailTab)
+    def activity_tab(self) -> ActivityTab:
+        return self.query_one(ActivityTab)
 
     @property
     def diff_tab(self) -> DiffTab:
@@ -88,14 +89,17 @@ class DetailPane(VerticalScroll):
         return self.gates.blocks()
 
     def _apply(self, tab: str) -> None:
-        self.trail_tab.display = tab == "trail"
         for name, held in self.run_tabs.items():
             held.display = tab == name
         if not tab:
             self.query_one("#tabs", Static).update("")
 
+    def _problems(self) -> int:
+        timeline = self.activity_tab.timeline
+        return timeline.problems if timeline is not None else self.query_one(OverviewTab).problems
+
     def _retab(self, subject: Subject) -> None:
-        counts = diff_count(subject, self.diff_tab.totals)
+        counts = problem_count(self._problems()) | diff_count(subject, self.diff_tab.totals)
         self.query_one("#tabs", Static).update(tabs_text(self.tab, self._offered, counts))
 
     @on(RunTab.Loaded)
@@ -116,8 +120,6 @@ class DetailPane(VerticalScroll):
         if subject is None or self._run != subject.key:
             return
         self.query_one("#head", Static).update(head_text(subject.row, subject.detail))
-        self.trail_tab.redraw_metrics(subject.detail)
-        self.trail_tab.redraw_turns()
         self.gates.retitle()
         self._retab(subject)
         tab = self.open_run_tab
@@ -134,7 +136,6 @@ class DetailPane(VerticalScroll):
         self.checkout.chosen = ""
         self.checkout.names = []
         self._apply("")
-        await self.trail_tab.forget()
         for tab in self.run_tabs.values():
             await tab.forget()
         await self.gates.clear()
@@ -164,10 +165,9 @@ class DetailPane(VerticalScroll):
         await self.gates.show(subject.key, subject.detail)
         self._offered = tabs_for(subject, bool(self.diff_tab.read_at))
         if self.tab not in self._offered:
-            self.tab = "trail"
+            self.tab = "overview"
         self._apply(self.tab)
         self._retab(subject)
-        await self.trail_tab.show(subject.detail, store.trail_view, store.trail_kind)
         tab = self.open_run_tab
         if tab is not None:
             tab.follow(subject)

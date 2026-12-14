@@ -4,51 +4,18 @@ import time
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.binding import Binding
-from textual.containers import Vertical
-from textual.screen import ModalScreen
-from textual.widgets import OptionList, Static
-from textual.widgets.option_list import Option
+from textual.widgets import Static
 
 from groom.tui.checkout import Checkout, checkout_label, unread
 from groom.tui.figures import clock, span
 from groom.tui.link import Frame, Link, LinkError
 from groom.tui.route import route
 from groom.tui.subject import Subject
+from groom.tui.widgets.picker import Picker
 from groom.tui.widgets.run_tab import RunTab
 
 LOST_TEXT = "The sidecar stopped answering {ago} ago. The run may still be working. This is the {what} from {at}."
 LOST_UNREAD_TEXT = "The sidecar stopped answering before a {what} was read."
-
-
-class CheckoutPicker(ModalScreen["str | None"]):
-    DEFAULT_CSS = """
-    CheckoutPicker { align: center middle; }
-    CheckoutPicker > Vertical { width: 60%; height: auto; max-height: 80%; border: round $primary; padding: 0 1; background: $surface; }
-    CheckoutPicker OptionList { height: auto; max-height: 16; }
-    """
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
-
-    def __init__(self, checkout: Checkout) -> None:
-        super().__init__()
-        self._checkout = checkout
-
-    def compose(self) -> ComposeResult:
-        names = self._checkout.names
-        with Vertical():
-            yield Static("Checkouts of this run")
-            yield OptionList(*(Option(Text(checkout_label(name)), id=str(at)) for at, name in enumerate(names)))
-
-    def on_mount(self) -> None:
-        listing = self.query_one(OptionList)
-        listing.highlighted = self._checkout.names.index(self._checkout.chosen)
-        listing.focus()
-
-    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        self.dismiss(self._checkout.names[event.option_index])
-
-    def action_cancel(self) -> None:
-        self.dismiss(None)
 
 
 class CheckoutTab(RunTab):
@@ -104,7 +71,8 @@ class CheckoutTab(RunTab):
                 self.checkout.chosen = name
                 self.open(quiet=False)
 
-        self.app.push_screen(CheckoutPicker(self.checkout), chosen)
+        names = [(name, checkout_label(name)) for name in self.checkout.names]
+        self.app.push_screen(Picker("Checkouts of this run", names, self.checkout.chosen), chosen)
 
     def tick(self) -> None:
         subject = self.subject

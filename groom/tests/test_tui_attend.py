@@ -5,7 +5,7 @@ import time
 import _attend_support as at
 import _attend_ui as ui
 import _tui_support as support
-import _trail_support as tr
+import _pane_support as tr
 import pytest
 from textual.widgets import Collapsible, OptionList
 

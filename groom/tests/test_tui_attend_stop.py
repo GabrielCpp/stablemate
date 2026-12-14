@@ -5,7 +5,7 @@ import time
 import _attend_support as at
 import _attend_ui as ui
 import _tui_support as support
-import _trail_support as tr
+import _pane_support as tr
 import pytest
 from textual.widgets import OptionList
 
@@ -138,7 +138,7 @@ def test_the_run_detail_names_its_attendant_and_a_opens_that_session():
         link = support.FakeLink()
         await ui.stock(link)
         async with tr.booted(link) as (app, pilot):
-            await tr.open_run(app, pilot, link, support.ACME, [])
+            await tr.open_run(app, pilot, link, support.ACME)
             line = at.static(app.main, "#attendant")
             assert line == "an attendant is on this run · credential wall  (A)"
             await pilot.press("A")
@@ -155,11 +155,11 @@ def test_a_finished_attendant_reads_last_attendant_and_a_run_without_one_shows_n
         link = support.FakeLink()
         await ui.stock(link)
         async with tr.booted(link) as (app, pilot):
-            await tr.open_run(app, pilot, link, support.GLOBEX, [])
+            await tr.open_run(app, pilot, link, support.GLOBEX)
             line = at.static(app.main, "#attendant")
             assert line == "last attendant · stuck on a gate  (A)"
             await app.open_run(support.WEBAPP)
-            link.push(support.history_frame(support.WEBAPP, []))
+            link.push(support.detail_frame(support.WEBAPP))
             await support.until(lambda: app.store.detail is not None)
             assert at.static(app.main, "#attendant") == "last attendant  (A)"
             at.release()

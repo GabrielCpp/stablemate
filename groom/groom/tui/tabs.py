@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from rich.text import Text
 
+from groom.tui.figures import plural
 from groom.tui.subject import Subject
 
-TABS = (("overview", "Overview", "o"), ("trail", "Trail", "t"), ("files", "Files", "f"), ("diff", "Diff", "d"))
+TABS = (("overview", "Overview", "o"), ("activity", "Activity", "t"), ("files", "Files", "f"), ("diff", "Diff", "d"))
 CHECKOUT_TABS = ("files", "diff")
 
 
@@ -25,6 +26,10 @@ def tabs_text(active: str, offered: tuple[str, ...], counts: dict[str, Text]) ->
             text.append_text(counts[name])
         text.append(f" ({key})  ", style="dim")
     return text
+
+
+def problem_count(problems: int) -> dict[str, Text]:
+    return {"activity": Text(plural(problems, "problem", "problems"), style="yellow")} if problems else {}
 
 
 def diff_count(subject: Subject, size: tuple[int, int] | None) -> dict[str, Text]:

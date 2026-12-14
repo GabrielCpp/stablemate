@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import _attend_support as at
 import _tui_support as support
-import _trail_support as tr
+import _pane_support as tr
 import pytest
 from textual.widgets import Static, Switch
 

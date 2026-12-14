@@ -374,12 +374,8 @@ def _transcript_line(text: str, ts: float) -> str:
     return json.dumps(record) + "\n"
 
 
-def _transcript_bodies(message: dict) -> list[str]:
-    return [
-        entry["text"]
-        for line in message["detail"]["history"] if line["kind"] == "turn"
-        for entry in line["entries"]
-    ]
+def _transcript_bodies(run_id: str) -> list[str]:
+    return [row["update"]["content"]["text"] for row in state.HISTORIES[run_id].transcript]
 
 
 def test_a_watched_native_run_pushes_its_transcript_seeded_then_tailed_on_file_events(tmp_path):
@@ -401,12 +397,13 @@ def test_a_watched_native_run_pushes_its_transcript_seeded_then_tailed_on_file_e
         with path.open("a") as handle:
             handle.write(_transcript_line("second", 11.0))
         ticked = await _next_detail(queue)
+        held = _transcript_bodies("run-1")
         state.remove_client(queue)
-        return seeded, ticked
+        return seeded, ticked, held
 
-    seeded, ticked = asyncio.run(drive())
-    assert _transcript_bodies(seeded) == ["first"]
-    assert _transcript_bodies(ticked) == ["first", "second"]
+    seeded, ticked, held = asyncio.run(drive())
+    assert held == ["first", "second"]
+    assert ticked["detail"]["activity_rev"] == seeded["detail"]["activity_rev"] + 1
 
 
 def test_a_container_run_is_not_tailed_from_the_host_filesystem(tmp_path):
@@ -422,11 +419,11 @@ def test_a_container_run_is_not_tailed_from_the_host_filesystem(tmp_path):
         queue = asyncio.Queue()
         state.add_client(queue)
         await groom_app._handle_command({"cmd": "watch", "run_id": "run-1"}, queue)
-        message = queue.get_nowait()
+        held = _transcript_bodies("run-1")
         state.remove_client(queue)
-        return message
+        return held
 
-    assert _transcript_bodies(asyncio.run(drive())) == []
+    assert asyncio.run(drive()) == []
 
 
 class _TranscriptConn(_FakeConn):
@@ -487,12 +484,13 @@ def test_watching_a_container_run_seeds_its_transcript_from_offset_zero():
         await _quiet()
         await _settle()
         messages = [queue.get_nowait() for _ in range(queue.qsize())]
+        held = _transcript_bodies("run-1")
         state.remove_client(queue)
-        return messages
+        return messages, held
 
-    messages = asyncio.run(drive())
+    messages, held = asyncio.run(drive())
     assert conn.read_offsets() == [0]
-    assert _transcript_bodies(messages[-1]) == ["first", "second"]
+    assert held == ["first", "second"]
 
 
 def test_a_turn_frame_for_a_watched_container_pushes_the_new_transcript_entry():
@@ -515,14 +513,15 @@ def test_a_turn_frame_for_a_watched_container_pushes_the_new_transcript_entry():
         await _quiet()
         await _settle()
         messages = [queue.get_nowait() for _ in range(queue.qsize())]
+        held = _transcript_bodies("run-1")
         state.remove_client(queue)
-        return messages
+        return messages, held
 
-    messages = asyncio.run(drive())
+    messages, held = asyncio.run(drive())
     assert conn.calls[0] == ("listTurns", {"run": "run-1"})
     assert conn.read_offsets() == [len(first)]
     assert messages[-1]["type"] == "detail"
-    assert _transcript_bodies(messages[-1]) == ["first", "second"]
+    assert held == ["first", "second"]
 
 
 def test_an_unwatched_container_is_not_tailed():

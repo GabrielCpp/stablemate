@@ -73,6 +73,10 @@ class OverviewTab(RunTab):
         yield OptionList(id="overview-breakdown")
         yield Static(id="overview-rest")
 
+    @property
+    def problems(self) -> int:
+        return int(((self.data or {}).get("standing") or {}).get("problems") or 0)
+
     def rev_of(self, subject: Subject) -> object:
         return (subject.run_id, subject.detail.get("figures_rev"))
 

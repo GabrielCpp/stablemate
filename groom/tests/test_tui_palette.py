@@ -113,7 +113,7 @@ def test_the_palette_offers_the_tabs_and_rescan():
             await _loaded(link, app)
             provider = FleetProvider(app.screen, None)
             names = [hit.text async for hit in provider.discover() if isinstance(hit, DiscoveryHit)]
-            for expected in ("Show Trail tab", "Show Diff tab", "Show Files tab", "Rescan"):
+            for expected in ("Show Activity tab", "Show Diff tab", "Show Files tab", "Rescan"):
                 assert expected in names
             await pilot.press("ctrl+p")
             await support.until(lambda: isinstance(app.screen, CommandPalette))
@@ -137,10 +137,10 @@ def test_a_tab_command_switches_the_open_runs_tab():
             await support.until(lambda: app.store.detail is not None)
             await pilot.press("ctrl+p")
             await support.until(lambda: isinstance(app.screen, CommandPalette))
-            await pilot.press(*"show trail")
-            await support.until(lambda: any("Show Trail tab" in line for line in _shown(app)))
+            await pilot.press(*"show activity")
+            await support.until(lambda: any("Show Activity tab" in line for line in _shown(app)))
             await pilot.press("enter")
-            await support.until(lambda: app.pane.tab == "trail")
+            await support.until(lambda: app.pane.tab == "activity")
 
     _run(scenario)
 

@@ -36,15 +36,6 @@ def status_text(connection: Connection, store: client.Store) -> Text:
     return text
 
 
-def span_label(since: float, now: float | None = None) -> str:
-    secs = max(0, round((time.time() if now is None else now) - since))
-    if secs < 60:
-        return f"{secs}s"
-    if secs < 3600:
-        return f"{secs // 60}m"
-    return f"{secs // 3600}h"
-
-
 def status_label(row: Frame) -> str:
     return clean(row.get("status_label"))
 

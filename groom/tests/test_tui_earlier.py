@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import _attend_support as at
 import _attend_ui as ui
-import _trail_support as tr
+import _pane_support as tr
 import _tui_support as support
 import pytest
 from textual.containers import Vertical
@@ -143,50 +143,3 @@ def test_opening_another_session_resets_the_window():
 
     tr.run(scenario)
 
-
-def live_rows(count: int) -> list[dict]:
-    return [
-        support.transcript_row(200.0 + n, support.tool_update(f"tool{n}", ""), tr.LIVE, "review") for n in range(count)
-    ]
-
-
-def turn_texts(app) -> list[str]:
-    group = tr.turns(app)[tr.LIVE]
-    return [at.widget_text(child) for child in group.query(".entry-tool")]
-
-
-def turn_button(app):
-    found = tr.turns(app)[tr.LIVE].query(EarlierEntries)
-    return found.first() if found else None
-
-
-def test_a_running_turn_keeps_its_newest_entries_as_it_grows_and_remembers_its_window():
-    async def scenario() -> None:
-        link = support.FakeLink()
-        async with tr.booted(link) as (app, pilot):
-            await tr.open_run(app, pilot, link, support.GLOBEX, live_rows(100))
-            assert len(turn_texts(app)) == ENTRY_PAGE
-            assert "tool99" in turn_texts(app)[-1]
-            assert label_of(turn_button(app)) == "Show 40 earlier entries (60 hidden)"
-            await tr.push_detail(app, pilot, link, support.GLOBEX, live_rows(101))
-            await support.until(lambda: "tool100" in turn_texts(app)[-1])
-            assert len(turn_texts(app)) == ENTRY_PAGE
-            assert label_of(turn_button(app)) == "Show 40 earlier entries (61 hidden)"
-            await pilot.click(EarlierEntries)
-            await support.until(lambda: len(turn_texts(app)) == 80)
-            await tr.push_detail(app, pilot, link, support.GLOBEX, live_rows(102))
-            await support.until(lambda: "tool101" in turn_texts(app)[-1])
-            assert len(turn_texts(app)) == 80
-            assert label_of(turn_button(app)) == "Show 22 earlier entries (22 hidden)"
-
-    tr.run(scenario)
-
-
-def test_a_turn_at_the_page_size_has_no_button():
-    async def scenario() -> None:
-        link = support.FakeLink()
-        async with tr.booted(link) as (app, pilot):
-            await tr.open_run(app, pilot, link, support.GLOBEX, live_rows(ENTRY_PAGE))
-            assert turn_button(app) is None
-
-    tr.run(scenario)

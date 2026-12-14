@@ -47,7 +47,9 @@ def _request(base: str, method: str, path: str, body: Frame | None = None) -> An
         raw = response.read()
         if response.status >= 400:
             reason = _reason(raw)
-            raise LinkError(f"{method} {path}: HTTP {response.status}" + (f": {reason}" if reason else ""))
+            raise LinkError(
+                f"{method} {path}: HTTP {response.status}" + (f": {reason}" if reason else ""), response.status
+            )
         decoded = json.loads(raw)
     except (OSError, http.client.HTTPException, ValueError) as exc:
         raise LinkError(f"{method} {path}: {exc}") from exc

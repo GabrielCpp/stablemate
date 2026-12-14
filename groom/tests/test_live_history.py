@@ -26,20 +26,6 @@ def test_replaced_span_updates_errors_without_counting_another_span():
     assert history.facts()["error_count"] == 0
 
 
-def test_metric_samples_cannot_evict_older_completed_span_history():
-    history = LiveHistory(log_limit=3)
-    history.update_spans([{
-        "span_id": "old", "start_ts": 1, "end_ts": 2, "status": "OK", "name": "plan"
-    }])
-    history.update_metrics([
-        {"name": "workhorse.node.elapsed_s", "ts": ts, "value": ts, "attrs": {}}
-        for ts in range(100, 110)
-    ])
-    rows = history.recent()
-    assert len([row for row in rows if row["kind"] == "metric"]) == 3
-    assert [row["name"] for row in rows if row["kind"] == "span"] == ["plan"]
-
-
 def _line(update: dict, ts: float = 1.0, node: str = "implement") -> bytes:
     record = {"sessionId": "s", "update": update, "_meta": {"ts": ts, "node": node}}
     return (json.dumps(record) + "\n").encode()
@@ -65,7 +51,7 @@ def _done(call_id: str, ts: float = 2.0, status: str = "completed") -> bytes:
 def test_a_tool_call_update_merges_into_its_call_by_tool_call_id():
     history = LiveHistory(log_limit=3)
     history.feed_transcript("001-00001-implement", _call("t1") + _done("t1"))
-    rows = [row for row in history.recent() if row["kind"] == "transcript"]
+    rows = history.transcript
     assert len(rows) == 1
     update = rows[0]["update"]
     assert update["sessionUpdate"] == "tool_call"
@@ -78,7 +64,7 @@ def test_a_tool_call_update_merges_into_its_call_by_tool_call_id():
 def test_an_update_whose_call_was_never_seen_is_kept_as_its_own_entry():
     history = LiveHistory(log_limit=3)
     history.feed_transcript("001-00001-implement", _done("lost", status="failed"))
-    rows = [row for row in history.recent() if row["kind"] == "transcript"]
+    rows = history.transcript
     assert [row["update"]["status"] for row in rows] == ["failed"]
 
 
@@ -86,7 +72,7 @@ def test_a_call_and_its_update_merge_across_two_feeds():
     history = LiveHistory(log_limit=3)
     history.feed_transcript("001-00001-implement", _call("t1"))
     history.feed_transcript("001-00001-implement", _done("t1"))
-    rows = [row for row in history.recent() if row["kind"] == "transcript"]
+    rows = history.transcript
     assert [row["update"]["status"] for row in rows] == ["completed"]
 
 
@@ -96,7 +82,7 @@ def test_an_entry_keeps_its_key_when_later_lines_and_split_reads_arrive():
     history = LiveHistory(log_limit=3)
     history.feed_transcript(slug, first + second[:10])
     history.feed_transcript(slug, second[10:])
-    keys = [row["key"] for row in reversed(history.recent()) if row["kind"] == "transcript"]
+    keys = [row["key"] for row in history.transcript]
     assert keys == [f"{slug}:0", f"{slug}:{len(first)}"]
 
 
@@ -111,34 +97,17 @@ def test_transcript_entries_have_their_own_limit_and_cannot_push_spans_out():
         for n in range(5)
     )
     history.feed_transcript("001-00001-implement", chunk)
-    rows = history.recent()
-    texts = [row["update"]["content"]["text"] for row in rows if row["kind"] == "transcript"]
-    assert texts == ["m4", "m3"]
-    assert [row["name"] for row in rows if row["kind"] == "span"] == ["plan"]
-
-
-def test_recent_orders_transcript_entries_with_the_other_families_by_timestamp():
-    history = LiveHistory(log_limit=5)
-    history.update_logs([{"body": "log", "ts": 15.0}])
-    history.update_spans([{
-        "span_id": "s", "start_ts": 1, "end_ts": 25.0, "status": "OK", "name": "turn"
-    }])
-    history.feed_transcript(
-        "001-00001-implement",
-        _line({"sessionUpdate": "agent_message_chunk",
-               "content": {"type": "text", "text": "hi"}}, 20.0),
-    )
-    assert [row["kind"] for row in history.recent()] == ["span", "transcript", "log"]
-    assert history.recent()[1]["ts"] == 20.0
+    assert [row["update"]["content"]["text"] for row in history.transcript] == ["m3", "m4"]
+    assert list(history.spans) == ["s"]
 
 
 def test_a_partial_trailing_line_is_held_until_its_newline_arrives():
     history = LiveHistory(log_limit=3)
     whole = _call("t1")
     history.feed_transcript("001-00001-implement", whole[:20])
-    assert [row for row in history.recent() if row["kind"] == "transcript"] == []
+    assert history.transcript == []
     history.feed_transcript("001-00001-implement", whole[20:])
-    assert len([row for row in history.recent() if row["kind"] == "transcript"]) == 1
+    assert len(history.transcript) == 1
     assert history.offsets["001-00001-implement"] == len(whole)
 
 
@@ -147,14 +116,14 @@ def test_a_truncation_marker_becomes_a_visible_entry():
     history.feed_transcript(
         "001-00001-implement", _call("t1", 5.0) + b'{"truncated": true, "bytes": 99}\n'
     )
-    kinds = [row["update"]["sessionUpdate"] for row in history.recent()]
+    kinds = [row["update"]["sessionUpdate"] for row in history.transcript]
     assert "truncated" in kinds
 
 
 def test_a_line_that_is_not_json_is_skipped():
     history = LiveHistory(log_limit=3)
     history.feed_transcript("001-00001-implement", b"not json\n" + _call("t1"))
-    assert len([row for row in history.recent() if row["kind"] == "transcript"]) == 1
+    assert len(history.transcript) == 1
 
 
 def test_a_span_keeps_the_visit_slug_from_a_column_or_its_attributes():
@@ -174,7 +143,7 @@ def test_only_a_span_batch_advances_the_figures_revision():
     history = LiveHistory(log_limit=3)
     start = history.revision
     history.update_logs([{"body": "x", "ts": 1}])
-    history.update_metrics([{"name": "workhorse.tokens", "ts": 1, "value": 1}])
+    history.update_metrics()
     assert history.revision == start
     history.update_spans([{"span_id": "a", "start_ts": 1, "end_ts": 2, "status": "OK"}])
     assert history.revision == start + 1

@@ -6,7 +6,7 @@ import pytest
 from textual.widgets import OptionList
 
 from groom import state
-from groom.tui.widgets.checkout_tab import CheckoutPicker
+from groom.tui.widgets.picker import Picker
 
 
 @pytest.fixture(autouse=True)
@@ -23,13 +23,13 @@ def options(app) -> list[str]:
 
 async def open_picker(app, pilot) -> None:
     await pilot.press("p")
-    await support.until(lambda: isinstance(app.screen, CheckoutPicker))
+    await support.until(lambda: isinstance(app.screen, Picker))
 
 
 async def choose_web(app, pilot) -> None:
     await open_picker(app, pilot)
     await pilot.press("down", "enter")
-    await support.until(lambda: not isinstance(app.screen, CheckoutPicker))
+    await support.until(lambda: not isinstance(app.screen, Picker))
 
 
 def test_the_picker_lists_only_the_checkouts_of_the_open_run():
@@ -70,7 +70,7 @@ def test_escape_leaves_the_checkout_unchanged():
             asked = list(link.gets)
             await open_picker(app, pilot)
             await pilot.press("down", "escape")
-            await support.until(lambda: not isinstance(app.screen, CheckoutPicker))
+            await support.until(lambda: not isinstance(app.screen, Picker))
             await pilot.pause()
             assert link.gets == asked
 
@@ -86,7 +86,7 @@ def test_a_run_with_one_checkout_offers_no_choice(repos: tuple[str, ...]):
             assert ch.text_of(app, "#diff-repo") == ""
             await pilot.press("p")
             await support.until(lambda: any("one checkout" in n.message for n in app._notifications))
-            assert not isinstance(app.screen, CheckoutPicker)
+            assert not isinstance(app.screen, Picker)
 
     ch.run(scenario)
 

@@ -281,7 +281,7 @@ def test_a_failed_watch_falls_back_to_the_worker_endpoint():
             await support.until(lambda: app.query_one("#runs", OptionList).option_count == 3)
             await pilot.press("enter")
             await support.until(lambda: _blocks(app))
-            assert link.gets == [f"/worker/{support.ACME}"]
+            assert link.gets[0] == f"/worker/{support.ACME}"
 
     _run(scenario)
 

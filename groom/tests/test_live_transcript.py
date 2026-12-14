@@ -24,8 +24,7 @@ def _line(text: str, ts: float = 1.0) -> str:
 def _texts(history: LiveHistory) -> list[str]:
     return [
         row["update"]["content"]["text"]
-        for row in history.recent()
-        if row["kind"] == "transcript"
+        for row in reversed(history.transcript)
     ]
 
 
@@ -91,7 +90,7 @@ def test_only_the_newest_two_turns_are_read(tmp_path):
 def test_poll_on_a_run_without_transcripts_is_a_no_op(tmp_path: Path):
     history = LiveHistory(log_limit=5)
     live_transcript.poll(history, str(tmp_path))
-    assert history.recent() == []
+    assert history.transcript == []
 
 
 def test_the_picker_prefers_the_captured_name_and_ignores_other_files():
@@ -197,4 +196,4 @@ def test_a_failing_container_tail_is_swallowed():
 
     history = LiveHistory(log_limit=5)
     _tail(_Broken(), history)
-    assert history.recent() == []
+    assert history.transcript == []

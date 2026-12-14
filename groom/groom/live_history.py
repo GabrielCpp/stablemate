@@ -5,8 +5,6 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from groom.models import LIVENESS_METRICS
-
 
 @dataclass
 class LiveHistory:
@@ -20,7 +18,6 @@ class LiveHistory:
     metrics_rev: int = 0
     spans: dict[str, dict[str, Any]] = field(default_factory=dict)
     logs: list[dict[str, Any]] = field(default_factory=list)
-    metrics: list[dict[str, Any]] = field(default_factory=list)
     transcript: list[dict[str, Any]] = field(default_factory=list)
     offsets: dict[str, int] = field(default_factory=dict)
     partial: dict[str, bytes] = field(default_factory=dict)
@@ -47,12 +44,8 @@ class LiveHistory:
             [*reversed(rows), *self.logs], key=lambda row: row["ts"], reverse=True
         )[:self.log_limit]
 
-    def update_metrics(self, rows: list[dict[str, Any]]) -> None:
+    def update_metrics(self) -> None:
         self.metrics_rev += 1
-        retained = [row for row in rows if row["name"] not in LIVENESS_METRICS]
-        self.metrics = sorted(
-            [*reversed(retained), *self.metrics], key=lambda row: row["ts"], reverse=True
-        )[:self.log_limit]
 
     def feed_transcript(self, slug: str, data: bytes) -> None:
         """Take the next bytes of one turn's transcript, keyed by its slug so a file renamed after capture continues where its live twin stopped."""
@@ -110,17 +103,6 @@ class LiveHistory:
         self.transcript.append(row)
         if call_id:
             self.calls[call_id] = row
-
-    def recent(self) -> list[dict[str, Any]]:
-        """Time-ordered evidence from every persisted telemetry family."""
-        spans = sorted(self.spans.values(), key=lambda row: row["end_ts"], reverse=True)
-        rows = [
-            *({**row, "kind": "log"} for row in self.logs),
-            *({**row, "kind": "metric"} for row in self.metrics),
-            *({**row, "kind": "transcript"} for row in reversed(self.transcript)),
-            *({**row, "kind": "span", "ts": row["end_ts"]} for row in spans[:self.log_limit]),
-        ]
-        return sorted(rows, key=lambda row: row["ts"], reverse=True)
 
     def facts(self) -> dict[str, Any]:
         if not self.spans:

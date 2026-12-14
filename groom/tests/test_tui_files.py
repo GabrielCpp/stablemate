@@ -36,7 +36,7 @@ def test_f_fetches_the_file_list_and_builds_a_tree_with_directories_first():
         ch.serve(link)
         async with ch.booted(link) as (app, pilot):
             await open_files(app, pilot, link)
-            assert link.gets == [ch.route_files(support.GLOBEX, ""), ch.route_files(support.GLOBEX, ch.API)]
+            assert link.gets[-2:] == [ch.route_files(support.GLOBEX, ""), ch.route_files(support.GLOBEX, ch.API)]
             assert app.pane.tab == "files"
             assert ch.files_tab(app).display
             assert app.query_one("#files-tree", Tree).has_focus
@@ -160,7 +160,7 @@ def test_a_detail_push_leaves_the_tree_and_the_open_file_alone():
             asked = list(link.gets)
             cursor = app.query_one("#files-tree", Tree).cursor_line
             seen = app.store.detail
-            link.push(support.history_frame(support.GLOBEX, [support.log_row(100.0, "tick")]))
+            link.push(support.detail_frame(support.GLOBEX))
             await support.until(lambda: app.store.detail is not seen)
             await pilot.pause()
             assert link.gets == asked

@@ -5,7 +5,7 @@ from typing import Any
 
 import _attend_support as at
 import _catalog_support as cat
-import _trail_support as tr
+import _pane_support as tr
 import _tui_support as support
 import pytest
 from textual.widgets import OptionList, Static

@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import _tui_support as support
-from _trail_support import booted, run
+from _pane_support import booted, open_run, run
 from textual.pilot import Pilot
 from textual.screen import Screen
 from textual.widgets import OptionList, Static, Tree
@@ -14,7 +14,7 @@ from groom.tui.widgets.code import CodeView
 from groom.tui.widgets.diff import DiffTab
 from groom.tui.widgets.files import FilesTab
 
-__all__ = ["booted", "run"]
+__all__ = ["booted", "open_run", "run"]
 
 API = "api-service"
 WEB = "web-app"
@@ -74,15 +74,6 @@ def serve(link: support.FakeLink, container: str = support.GLOBEX) -> None:
     link.get_replies[route_file(container, API, "README.md")] = {
         "path": "README.md", "content": "# Title\n", "lang": "markdown",
     }
-
-
-async def open_run(app: GroomTui, pilot: Pilot, link: support.FakeLink, container: str = support.GLOBEX) -> None:
-    link.push(support.state_frame())
-    await support.until(lambda: app.query_one("#runs", OptionList).option_count == 3)
-    await app.open_run(container)
-    link.push(support.history_frame(container, []))
-    await support.until(lambda: app.store.detail is not None)
-    await pilot.pause()
 
 
 def diff_tab(app: GroomTui) -> DiffTab:

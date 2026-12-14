@@ -82,11 +82,11 @@ def _stamp_revisions(detail: dict, wf: WorkflowContainer) -> None:
 
 async def _detail_message(wf: WorkflowContainer) -> dict:
     """One run's detail pane, addressed to the tabs watching that run."""
-    tel, facts, logs, history = await _run_facts(wf)
+    tel, facts, logs = await _run_facts(wf)
     _queue_norms(wf, tel)
     blocks = await gates.probe_sidecar_blocks([wf])
     with gates.bind_sidecar_blocks(blocks):
-        message = projection.detail_message(wf, tel, facts, logs, history=history)
+        message = projection.detail_message(wf, tel, facts, logs)
     _stamp_revisions(message["detail"], wf)
     return message
 
@@ -340,12 +340,8 @@ async def _run_facts(wf: WorkflowContainer) -> tuple:
                 logs = await pools.QUERY.run(
                     store.query_logs, run=run_id, limit=projection.LOG_TRAIL_LIMIT
                 )
-                metric_rows = await pools.QUERY.run(
-                    store.detail_metrics, run_id, projection.LOG_TRAIL_LIMIT
-                )
                 history.update_spans(spans)
                 history.logs = logs
-                history.metrics = metric_rows
                 if run_dir := _native_run_dir(wf):
                     await asyncio.to_thread(live_transcript.poll, history, run_dir)
                 history.loaded = True
@@ -356,7 +352,7 @@ async def _run_facts(wf: WorkflowContainer) -> tuple:
         _schedule_tail(wf.container_id)
     facts = next(iter(alerts.live_status(run=run_id)), {}) if run_id else {}
     facts.update(history.facts())
-    return state.RUNS.get(run_id), facts, history.logs, history.recent()
+    return state.RUNS.get(run_id), facts, history.logs
 
 
 async def _reconcile() -> int:

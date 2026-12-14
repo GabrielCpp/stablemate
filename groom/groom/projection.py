@@ -665,33 +665,6 @@ def transcript_entry(update: dict[str, Any]) -> dict[str, Any]:
 TURN_SPAN = "agent_turn"
 
 
-def _turn_line(
-    slug: str, rows: list[dict[str, Any]], spans: list[dict[str, Any]]
-) -> tuple[float, dict[str, Any]]:
-    """One turn's group: its entries oldest first, with the status of its last ``agent_turn`` span and the time its attempts took, or the moment it started while it runs."""
-    ordered = sorted(rows, key=lambda row: float(row["ts"]))
-    started_ts: float | None = None
-    if spans:
-        last = max(spans, key=lambda span: float(span["end_ts"]))
-        failed = last["status"] == "ERROR"
-        status = "failed" if failed else "done"
-        ts = float(last["end_ts"])
-        duration: str | None = fmt_duration(ts - min(float(span["start_ts"]) for span in spans))
-    else:
-        failed = False
-        status = "running"
-        duration = None
-        started_ts = float(ordered[0]["ts"])
-        ts = float(ordered[-1]["ts"])
-    line = {
-        "ts": fmt_ts(ts), "kind": "turn", "level": "TURN", "node": str(ordered[0].get("node") or ""),
-        "body": "", "cls": "bad" if failed else "", "severity": "", "key": slug, "slug": slug,
-        "status": status, "duration": duration, "started_ts": started_ts,
-        "entries": [{**transcript_entry(row["update"]), "key": row.get("key")} for row in ordered],
-    }
-    return ts, line
-
-
 def metric_text(row: dict[str, Any]) -> str:
     name = str(row["name"]).removeprefix("workhorse.")
     value = float(row["value"])
@@ -703,51 +676,12 @@ def metric_text(row: dict[str, Any]) -> str:
     return f"{label}: {amount}"
 
 
-def history_lines(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """History describes timestamped observations, never the run's current state."""
-    turns: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
-        if row["kind"] == "transcript" and row.get("slug"):
-            turns.setdefault(str(row["slug"]), []).append(row)
-    spans: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
-        if row["kind"] == "span" and row.get("name") == TURN_SPAN and row.get("slug") in turns:
-            spans.setdefault(str(row["slug"]), []).append(row)
-    placed: list[tuple[float, dict[str, Any]]] = []
-    for slug, entries in turns.items():
-        placed.append(_turn_line(slug, entries, spans.get(slug, [])))
-    for row in rows:
-        kind = row["kind"]
-        node = str(row.get("node") or "")
-        if kind == "transcript":
-            continue
-        if kind == "metric":
-            node = str((row.get("attrs") or {}).get("node") or "")
-            body = metric_text(row)
-        elif kind == "span":
-            duration = fmt_duration(float(row["end_ts"]) - float(row["start_ts"]))
-            body = f"{row['name']} · {row['status']} · {duration}"
-        else:
-            body = str(row.get("body") or "")
-        line = {
-            "ts": fmt_ts(float(row["ts"])), "kind": kind, "level": kind.upper(), "node": node,
-            "body": body, "cls": SEVERITY_CLASS.get(str(row.get("severity") or ""), ""),
-            "severity": str(row.get("severity") or ""),
-        }
-        if kind == "span" and any(span is row for span in spans.get(str(row.get("slug")), [])):
-            line["absorbed"] = True
-        placed.append((float(row["ts"]), line))
-    placed.sort(key=lambda item: item[0], reverse=True)
-    return [line for _, line in placed]
-
-
 def run_live(
     wf: WorkflowContainer,
     tel: RunTelemetry | None = None,
     facts: dict[str, Any] | None = None,
     logs: list[dict[str, Any]] | None = None,
     now: float | None = None,
-    *, history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The clock-refreshable half of a detail pane: what changes while you watch it."""
     now = now if now is not None else time.time()
@@ -755,7 +689,6 @@ def run_live(
         "head": head(wf, tel, now),
         "metrics": metrics(wf, tel, facts, now),
         "logs": log_lines(logs),
-        "history": history_lines(history or []),
     }
 
 
@@ -867,7 +800,6 @@ def run_detail(
     facts: dict[str, Any] | None = None,
     logs: list[dict[str, Any]] | None = None,
     now: float | None = None,
-    *, history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """One run, top to bottom: what it is doing, the gates you can answer, its live metrics, its log trail."""
     now = now if now is not None else time.time()
@@ -882,7 +814,7 @@ def run_detail(
         "running": running_node(wf, tel, facts, now),
         "strip": running_strip(wf, tel, facts, now),
         "ended": ended_of(tel),
-        **run_live(wf, tel, facts, logs, now, history=history),
+        **run_live(wf, tel, facts, logs, now),
     }
 
 
@@ -892,7 +824,6 @@ def detail_message(
     facts: dict[str, Any] | None = None,
     logs: list[dict[str, Any]] | None = None,
     now: float | None = None,
-    *, history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """A pushed detail refresh, addressed to the tabs watching this one run."""
     now = now if now is not None else time.time()
@@ -900,7 +831,7 @@ def detail_message(
         "type": "detail",
         "ts": now,
         "id": wf.container_id,
-        "detail": run_detail(wf, tel, facts, logs, now, history=history),
+        "detail": run_detail(wf, tel, facts, logs, now),
     }
 
 

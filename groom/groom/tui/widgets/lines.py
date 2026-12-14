@@ -1,17 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from rich.console import Group, RenderableType
 from rich.markdown import Markdown
 from rich.text import Text
-from textual import on
 from textual.markup import escape
 from textual.widgets import Button, Collapsible, Static
-from textual.widgets.collapsible import CollapsibleTitle
 
+from groom.tui.activity_rows import LOG_STYLE
 from groom.tui.clean import clean
+from groom.tui.figures import clock
 from groom.tui.link import Frame
-from groom.tui.widgets.fleet import span_label
-from groom.tui.widgets.reconcile import Reconcilable, reconcile
+from groom.tui.widgets.reconcile import Reconcilable
 
 
 ENTRY_PAGE = 40
@@ -65,17 +66,54 @@ class ToolEntry(Reconcilable, Collapsible):
             self,
             Static(Text(body)),
             title=_title(_tool_title(entry), bool(entry.get("failed"))),
-            collapsed=True,
+            collapsed=not entry.get("open"),
             classes="entry-tool",
         )
 
 
 def _tool_title(entry: Frame) -> str:
-    return f"{clean(entry.get('name'))} {clean(entry.get('summary'))}".strip()
+    parts = [clean(entry.get(name)) for name in ("name", "summary", "time")]
+    return " ".join(part for part in parts if part) + ("  failed" if entry.get("open") else "")
 
 
 def _tool_head(entry: Frame) -> Text:
     return Text(_tool_title(entry), style="red" if entry.get("failed") else "")
+
+
+class PlainEntry(Reconcilable, Static):
+    def __init__(self, key: str, entry: Frame) -> None:
+        Reconcilable.__init__(self, key, entry)
+        role = Text(clean(entry["role"]), style="bold dim")
+        Static.__init__(self, Group(role, Text(clean(entry["text"]), style=entry["style"])), classes="entry-message")
+
+
+class LogsEntry(Reconcilable, Static):
+    def __init__(self, key: str, entry: Frame) -> None:
+        Reconcilable.__init__(self, key, entry)
+        text = Text("Logs from this step", style="bold dim")
+        if entry["cut"]:
+            text.append("\nEarlier lines of this step are not shown.", style="not bold")
+        for row in entry["rows"]:
+            text.append(f"\n{clock(row['ts'])} {clean(row['level']):<7} ", style="not bold")
+            text.append(clean(row["body"]), style=LOG_STYLE.get(str(row["level"]), "not bold not dim"))
+        Static.__init__(self, text, classes="entry-message")
+
+
+class ToolRunEntry(Reconcilable, Collapsible):
+    def __init__(self, key: str, entry: Frame) -> None:
+        Reconcilable.__init__(self, key, entry)
+        self._calls = Static(self._text(entry))
+        Collapsible.__init__(self, self._calls, title=_title(entry["label"]), collapsed=True, classes="entry-tool")
+
+    @staticmethod
+    def _text(entry: Frame) -> Text:
+        return Text("\n".join(_tool_title(call) for call in entry["calls"]))
+
+    async def update_data(self, data: Frame) -> bool:
+        self.data = data
+        self.title = _title(data["label"])
+        self._calls.update(self._text(data))
+        return True
 
 
 class EarlierEntries(Reconcilable, Button):
@@ -111,12 +149,17 @@ def windowed(keyed: list[tuple[str, Frame]], limit: int) -> list[tuple[str, Fram
     return [(EARLIER_KEY, marker), *shown]
 
 
+BUILDERS: dict[object, Callable[[str, Frame], Static | Collapsible]] = {
+    "divider": DividerEntry, "plain": PlainEntry, "logs": LogsEntry, "run": ToolRunEntry,
+}
+
+
 def build_entry(key: str, entry: Frame) -> Static | Collapsible | Button:
     kind = entry.get("kind")
     if kind == "earlier":
         return EarlierEntries(key, entry)
-    if kind == "divider":
-        return DividerEntry(key, entry)
+    if kind in BUILDERS:
+        return BUILDERS[kind](key, entry)
     if kind == "tool":
         body = "\n\n".join(clean(entry.get(name)) for name in ("detail", "result") if entry.get(name))
         return ToolEntry(key, entry, body) if body else PlainToolEntry(key, entry)
@@ -127,91 +170,3 @@ def build_entry(key: str, entry: Frame) -> Static | Collapsible | Button:
 
 def entry_keys(entries: list[Frame]) -> list[tuple[str, Frame]]:
     return [(str(entry.get("key") or f"#{index}"), entry) for index, entry in enumerate(entries)]
-
-
-class PlainLine(Reconcilable, Static):
-    def __init__(self, key: str, line: Frame) -> None:
-        Reconcilable.__init__(self, key, line)
-        text = Text(style="red" if line.get("cls") == "bad" else "")
-        text.append(clean(line.get("ts")) + " ", style="dim")
-        text.append(f"{clean(line.get('level')):<5}")
-        node = clean(line.get("node"))
-        if node:
-            text.append(node + " ", style="dim")
-        text.append(clean(line.get("body")))
-        Static.__init__(self, text, classes="trail-line")
-
-
-class TurnGroup(Reconcilable, Collapsible):
-    def __init__(self, key: str, line: Frame, opened: dict[str, bool], limits: dict[str, int]) -> None:
-        Reconcilable.__init__(self, key, line)
-        self.slug = clean(line.get("slug"))
-        self.opened = opened
-        self.limits = limits
-        Collapsible.__init__(
-            self,
-            *(build_entry(entry_key, entry) for entry_key, entry in self._window(line)),
-            title=self._heading(line),
-            collapsed=not self._wants_open(line),
-            classes="trail-turn",
-        )
-
-    def _window(self, line: Frame) -> list[tuple[str, Frame]]:
-        return windowed(entry_keys(line.get("entries") or []), self.limits.get(self.slug, ENTRY_PAGE))
-
-    def _wants_open(self, line: Frame) -> bool:
-        return bool(self.opened.get(self.slug, line.get("status") == "running"))
-
-    @staticmethod
-    def _heading(line: Frame) -> str:
-        duration = line.get("duration") or (span_label(float(line["started_ts"])) if line.get("started_ts") else "")
-        parts = (*(line.get(name) for name in ("ts", "node", "slug", "status")), duration)
-        return _title(" ".join(clean(part) for part in parts if part), line.get("cls") == "bad")
-
-    def retitle(self) -> None:
-        if self.data.get("started_ts") and not self.data.get("duration"):
-            self.title = self._heading(self.data)
-
-    @on(CollapsibleTitle.Toggle)
-    def _remember_toggle(self) -> None:
-        self.call_after_refresh(self._record_choice)
-
-    def _record_choice(self) -> None:
-        self.opened[self.slug] = not self.collapsed
-
-    @on(Button.Pressed)
-    async def _show_earlier(self, event: Button.Pressed) -> None:
-        if isinstance(event.button, EarlierEntries):
-            event.stop()
-            self.limits[self.slug] = self.limits.get(self.slug, ENTRY_PAGE) + ENTRY_PAGE
-            await self._render_entries(self.data)
-
-    async def _render_entries(self, data: Frame) -> None:
-        await reconcile(self.query_one(Collapsible.Contents), self._window(data), build_entry)
-
-    async def update_data(self, data: Frame) -> bool:
-        self.data = data
-        self.title = self._heading(data)
-        self.collapsed = not self._wants_open(data)
-        await self._render_entries(data)
-        return True
-
-
-def build_line(key: str, line: Frame, opened: dict[str, bool], limits: dict[str, int]) -> Static | Collapsible:
-    if line.get("kind") == "turn":
-        return TurnGroup(key, line, opened, limits)
-    return PlainLine(key, line)
-
-
-def line_keys(lines: list[Frame]) -> list[tuple[str, Frame]]:
-    seen: dict[str, int] = {}
-    keyed = []
-    for line in lines:
-        if line.get("kind") == "turn":
-            key = f"turn:{line.get('key') or line.get('slug')}"
-        else:
-            base = f"{line.get('kind')}|{line.get('ts')}|{line.get('node')}|{line.get('body')}"
-            seen[base] = seen.get(base, 0) + 1
-            key = f"{base}#{seen[base]}"
-        keyed.append((key, line))
-    return keyed
