@@ -444,14 +444,14 @@ def test_the_run_shows_loading_then_its_tabs_without_a_telemetry_feed():
     assert live is not None, _UNAVAILABLE
     page = _open(live)
     release = threading.Event()
-    original = store.detail_metrics
+    original = store.detail_spans
 
-    def held(run: str, limit: int = 60) -> list[dict]:
+    def held(run: str) -> list[dict]:
         assert release.wait(timeout=30)
-        return original(run, limit)
+        return original(run)
 
     try:
-        with patch.object(store, "detail_metrics", held):
+        with patch.object(store, "detail_spans", held):
             page.get_by_role("button", name=re.compile("author")).click()
             expect(page.get_by_role("status", name="Loading the run")).to_be_visible()
             release.set()

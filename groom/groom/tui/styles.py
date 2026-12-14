@@ -6,7 +6,7 @@ CSS = """
 #runs-note { height: auto; padding: 0 1; color: $text-muted; }
 #detail { width: 1fr; padding: 0 1; }
 #head { text-style: bold; }
-#note, #gate-lead, #activity, #attendant, #tabs { height: auto; }
+#note, #ended-strip, #gate-lead, #activity, #attendant, #tabs { height: auto; }
 #gate-strip { height: auto; }
 .entry-message, .entry-tool, .entry-divider { height: auto; }
 .gate-path { color: $text-muted; margin-top: 1; }

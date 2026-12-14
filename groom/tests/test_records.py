@@ -228,7 +228,7 @@ def test_the_running_strip_carries_the_time_the_node_began() -> None:
     assert strip["node_since_ts"] == 5000.0 - 900.0
 
 
-def test_the_worker_endpoint_still_answers_with_history_and_metrics_for_the_terminal_client() -> None:
+def test_the_worker_endpoint_answers_with_the_metrics_of_the_run() -> None:
     _reset()
     state.WORKFLOWS["abc123"] = WorkflowContainer(container_id="abc123", name="w", state=WorkflowState.RUNNING, current_node="write_epic", run_id="run-1")
     client: TestClient = _hermetic_client()
@@ -236,5 +236,4 @@ def test_the_worker_endpoint_still_answers_with_history_and_metrics_for_the_term
         detail = client.get("/worker/abc123").json()
     finally:
         client.__exit__(None, None, None)
-    assert "history" in detail and "metrics" in detail
     assert detail["metrics"]["cells"] is not None

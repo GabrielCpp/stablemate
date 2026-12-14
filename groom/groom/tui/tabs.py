@@ -7,6 +7,11 @@ from groom.tui.subject import Subject
 
 TABS = (("overview", "Overview", "o"), ("activity", "Activity", "t"), ("files", "Files", "f"), ("diff", "Diff", "d"))
 CHECKOUT_TABS = ("files", "diff")
+ENDED_TABS = tuple(name for name, _, _ in TABS if name not in CHECKOUT_TABS)
+
+
+def label_of(tab: str) -> str:
+    return next(label for name, label, _ in TABS if name == tab)
 
 
 def tabs_for(subject: Subject, kept: bool) -> tuple[str, ...]:

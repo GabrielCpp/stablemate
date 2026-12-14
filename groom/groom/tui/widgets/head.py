@@ -22,6 +22,8 @@ def head_text(row: Frame, detail: Frame | None) -> Text:
     for prefix, name in (("node ", "node"), ("", "cli"), ("pid ", "pid")):
         if head.get(name):
             header.append("  " + prefix + clean(head[name]), style="dim" if name == "cli" else "")
+    if head.get("repo"):
+        header.append("  " + clean(head["repo"]))
     header.append("  " + clean(head.get("handle")), style="dim")
     if head.get("status_label"):
         header.append("  " + status_label(head), style=STATUS_STYLE.get(str(head.get("status")), ""))

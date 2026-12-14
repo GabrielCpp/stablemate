@@ -22,20 +22,24 @@ from groom.tui.connection import (
     backoff_delay,
     derive_connection,
 )
+from groom.tui.history import HistoryView, badge_text, failed_since
 from groom.tui.link import Frame, Link, LinkError
 from groom.tui.screens.attend import AttendScreen
 from groom.tui.screens.dispatch import DispatchScreen
+from groom.tui.screens.history import HistoryScreen
 from groom.tui.screens.panel import Panel
 from groom.tui.screens.settings import SettingsScreen
 from groom.tui.styles import CSS
 from groom.tui.widgets.detail import DetailPane
 from groom.tui.widgets.fleet import NO_MATCH_TEXT, row_text, status_text
 from groom.tui.widgets.options import sync_options
-from groom.tui.widgets.overview import OverviewTab
 from groom.tui.widgets.palette import FleetProvider
 from groom.tui.widgets.runfilter import RunFilter
 
-TAB_MISSING_TEXT = "This run has no {tab} to show."
+
+SCREENS: dict[str, type[Panel]] = {
+    "history": HistoryScreen, "attend": AttendScreen, "dispatch": DispatchScreen, "settings": SettingsScreen,
+}
 
 
 def _now_ms() -> float:
@@ -62,6 +66,7 @@ class GroomTui(GroomBase):
         Binding("a", "focus_answer", "Answer"),
         Binding("ctrl+s", "send_answer", "Send"),
         Binding("r", "refresh", "Rescan"),
+        Binding("H", "goto('history')", "History"),
         Binding("A", "goto('attend')", "Attendant"),
         Binding("D", "goto('dispatch')", "Dispatch"),
         Binding("S", "goto('settings')", "Settings"),
@@ -80,12 +85,13 @@ class GroomTui(GroomBase):
         self._last_resync = 0.0
         self._resync_running = False
         self._row_cache: dict[str, Text] = {}
+        self.history = HistoryView(seen=time.time())
 
     def compose(self) -> ComposeResult:
         yield Static(id="status")
         with Horizontal():
             with Vertical(id="left"):
-                yield RunFilter()
+                yield RunFilter("Filter runs", "#runs")
                 yield OptionList(id="runs")
                 yield Static(id="runs-note")
             yield DetailPane(self.link)
@@ -168,8 +174,7 @@ class GroomTui(GroomBase):
         kind = frame.get("type")
         if kind == "state":
             self.store = client.apply_state(self.store, frame)
-            self._follow_attend()
-            self._follow_dispatch()
+            self._follow_revs()
             self._render_fleet()
             await self._render_detail()
         elif kind == "run":
@@ -184,8 +189,7 @@ class GroomTui(GroomBase):
                 await self._render_detail()
         elif kind == "fleet_meta":
             self.store = client.apply_meta(self.store, frame)
-            self._follow_attend()
-            self._follow_dispatch()
+            self._follow_revs()
             self._render_status()
         elif kind == "detail":
             before = self.store
@@ -193,7 +197,7 @@ class GroomTui(GroomBase):
             if self.store is not before:
                 await self._render_detail()
         elif kind == "summary":
-            self.pane.summary_changed(str(frame.get("run_id")))
+            self._summary_changed(str(frame.get("run_id")))
         elif kind == "notify":
             self.notify(clean(frame.get("message") or "A workflow needs your input."), title="groom: blocked", severity="warning")
             self.bell()
@@ -203,17 +207,23 @@ class GroomTui(GroomBase):
             reason = clean(frame.get("reason")) or "groom refused it"
             self.notify(f"Answer not taken: {reason}.", title="groom", severity="error", markup=False)
 
-    def _follow_attend(self) -> None:
-        rev = float(self.store.attend.get("rev") or 0.0)
+    def _follow_revs(self) -> None:
         for screen in self.screen_stack:
             if isinstance(screen, AttendScreen):
-                screen.rev_changed(rev)
+                screen.rev_changed(float(self.store.attend.get("rev") or 0.0))
+            elif isinstance(screen, DispatchScreen):
+                screen.rev_changed(self._rev("dispatch"))
+            elif isinstance(screen, HistoryScreen):
+                screen.rev_changed(self._rev("history"))
 
-    def _follow_dispatch(self) -> None:
-        rev = int(self.store.revs.get("dispatch") or 0)
+    def _summary_changed(self, run_id: str) -> None:
+        self.pane.summary_changed(run_id)
         for screen in self.screen_stack:
-            if isinstance(screen, DispatchScreen):
-                screen.rev_changed(rev)
+            if isinstance(screen, HistoryScreen):
+                screen.pane.summary_changed(run_id)
+
+    def _rev(self, name: str) -> int:
+        return int(self.store.revs.get(name) or 0)
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         return self.screen is self.main or action in ("goto", "quit")
@@ -222,7 +232,9 @@ class GroomTui(GroomBase):
         if name == "settings":
             return SettingsScreen(self.link)
         if name == "dispatch":
-            return DispatchScreen(self.link, int(self.store.revs.get("dispatch") or 0))
+            return DispatchScreen(self.link, self._rev("dispatch"))
+        if name == "history":
+            return HistoryScreen(self.link, self.history, self._rev("history"), self._ended_open())
         entry = client.selected_attendant(self.store) if self.screen is self.main else None
         return AttendScreen(
             self.link, float(self.store.attend.get("rev") or 0.0), str((entry or {}).get("session_id") or "")
@@ -230,16 +242,21 @@ class GroomTui(GroomBase):
 
     def action_goto(self, name: str) -> None:
         current = self.screen
-        wanted = {"settings": SettingsScreen, "dispatch": DispatchScreen}.get(name, AttendScreen)
-        if isinstance(current, wanted) or (current is not self.main and not isinstance(current, Panel)):
+        if isinstance(current, SCREENS[name]) or (current is not self.main and not isinstance(current, Panel)):
             return
         if current is self.main:
             self.push_screen(self._panel(name))
         else:
             self.switch_screen(self._panel(name))
 
+    def _ended_open(self) -> str:
+        subject = self.pane.subject if self.screen is self.main else None
+        return subject.run_id if subject is not None and subject.ended else ""
+
     def _render_status(self) -> None:
-        self.main.query_one("#status", Static).update(status_text(self.connection, self.store))
+        self.main.query_one("#status", Static).update(
+            status_text(self.connection, self.store).append_text(badge_text(failed_since(self.store.runs, self.history.seen)))
+        )
 
     def _render_fleet(self) -> None:
         self._render_status()
@@ -303,16 +320,8 @@ class GroomTui(GroomBase):
     def action_focus_runs(self) -> None:
         self.main.query_one("#runs", OptionList).focus()
 
-    async def action_show_tab(self, tab: str) -> None:
-        again = self.pane.tab == tab
-        self.pane.tab = tab
-        await self._render_detail()
-        if self.pane.tab != tab:
-            self.notify(TAB_MISSING_TEXT.format(tab=tab.capitalize()), title="groom", severity="warning")
-            return
-        if again:
-            self.pane.read_again()
-        self.pane.focus_tab()
+    def action_show_tab(self, tab: str) -> None:
+        self.pane.show_tab(tab)
 
     def action_fold_gates(self) -> None:
         self.pane.gates.fold(not self.pane.gates.folded)
@@ -323,18 +332,8 @@ class GroomTui(GroomBase):
     def action_pick_checkout(self) -> None:
         self.pane.pick_checkout()
 
-    async def action_problems(self) -> None:
-        tab = self.pane.activity_tab
-        on = not (self.pane.tab == tab.kind and tab.filters.problems)
-        if self.pane.tab != tab.kind:
-            await self.action_show_tab(tab.kind)
-        if self.pane.tab == tab.kind:
-            tab.problems(on)
-
-    @on(OverviewTab.Moment)
-    async def _open_moment(self, event: OverviewTab.Moment) -> None:
-        await self.action_show_tab("activity")
-        self.pane.activity_tab.aim(event.key)
+    def action_problems(self) -> None:
+        self.pane.toggle_problems()
 
     async def action_refresh(self) -> None:
         try:
