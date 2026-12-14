@@ -2,41 +2,33 @@ from __future__ import annotations
 
 import asyncio
 
-from rich.text import Text
+from textual import on
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
 from textual.widgets import Static
 
 from groom.tui import attend
 from groom.tui import store as client
-from groom.tui.clean import clean
+from groom.tui.checkout import Checkout
+from groom.tui.link import Link
+from groom.tui.subject import Subject
+from groom.tui.tabs import diff_count, tabs_for, tabs_text
+from groom.tui.widgets.checkout_tab import CheckoutTab
 from groom.tui.widgets.diff import DiffTab
 from groom.tui.widgets.files import FilesTab
-from groom.tui.widgets.gate import GateBlock, GateTab
-from groom.tui.widgets.repo import RepoHost, RepoTab
+from groom.tui.widgets.gate import GateBlock, GateStrip
+from groom.tui.widgets.run_tab import RunTab
 from groom.tui.widgets.trail import TrailTab, activity_text, head_text
-
-TABS = ("gate", "trail", "diff", "files")
-TAB_LABELS = {"gate": "Gate", "trail": "Trail", "diff": "Diff", "files": "Files"}
-
-
-def tabs_text(active: str) -> Text:
-    text = Text()
-    for name in TABS:
-        label = TAB_LABELS[name]
-        if name == active:
-            text.append(f"[{label}]", style="bold reverse")
-        else:
-            text.append(f" {label} ", style="dim")
-        text.append(f" ({name[0]})  ", style="dim")
-    return text
 
 
 class DetailPane(VerticalScroll):
-    def __init__(self) -> None:
+    def __init__(self, link: Link) -> None:
         super().__init__(id="detail")
         self._lock = asyncio.Lock()
         self._run = ""
+        self._offered: tuple[str, ...] = ()
+        self.link = link
+        self.checkout = Checkout()
         self.tab = ""
 
     def compose(self) -> ComposeResult:
@@ -44,15 +36,15 @@ class DetailPane(VerticalScroll):
         yield Static(id="activity")
         yield Static(id="attendant")
         yield Static(id="note")
+        yield GateStrip()
         yield Static(id="tabs")
-        yield GateTab(id="gate-tab")
         yield TrailTab()
-        yield DiffTab()
-        yield FilesTab()
+        yield DiffTab(self.link, self.checkout)
+        yield FilesTab(self.link, self.checkout)
 
     @property
-    def gate_tab(self) -> GateTab:
-        return self.query_one(GateTab)
+    def gates(self) -> GateStrip:
+        return self.query_one(GateStrip)
 
     @property
     def trail_tab(self) -> TrailTab:
@@ -63,83 +55,113 @@ class DetailPane(VerticalScroll):
         return self.query_one(DiffTab)
 
     @property
-    def files_tab(self) -> FilesTab:
-        return self.query_one(FilesTab)
+    def run_tabs(self) -> dict[str, RunTab]:
+        return {tab.kind: tab for tab in self.query(RunTab)}
 
-    def repo_tab(self) -> RepoTab | None:
-        return {"diff": self.diff_tab, "files": self.files_tab}.get(self.tab)
+    @property
+    def open_run_tab(self) -> RunTab | None:
+        return self.run_tabs.get(self.tab)
 
-    def open_tab(self, host: RepoHost) -> None:
-        tab = self.repo_tab()
-        if tab is not None and host.store.selected:
-            tab.open(host)
+    def read_again(self) -> None:
+        tab = self.open_run_tab
+        if tab is not None:
+            tab.open(quiet=True)
+
+    def focus_tab(self) -> None:
+        tab = self.open_run_tab
+        if tab is not None:
             tab.focus_list()
 
-    def pick_repo(self, host: RepoHost) -> None:
-        tab = self.repo_tab()
-        if tab is not None and host.store.selected:
-            tab.pick(host)
+    def pick_checkout(self) -> None:
+        tab = self.open_run_tab
+        if isinstance(tab, CheckoutTab) and tab.subject is not None:
+            tab.pick()
 
     def blocks(self) -> list[GateBlock]:
-        return self.gate_tab.blocks()
+        return self.gates.blocks()
 
     def _apply(self, tab: str) -> None:
-        self.query_one("#tabs", Static).update(tabs_text(tab) if tab else "")
-        self.gate_tab.display = tab == "gate"
         self.trail_tab.display = tab == "trail"
-        self.diff_tab.display = tab == "diff"
-        self.files_tab.display = tab == "files"
+        for name, held in self.run_tabs.items():
+            held.display = tab == name
+        if not tab:
+            self.query_one("#tabs", Static).update("")
 
-    def tick(self, store: client.Store) -> None:
+    def _retab(self, subject: Subject) -> None:
+        counts = diff_count(subject, self.diff_tab.totals)
+        self.query_one("#tabs", Static).update(tabs_text(self.tab, self._offered, counts))
+
+    @on(RunTab.Loaded)
+    def _loaded(self) -> None:
+        tab = self.open_run_tab
+        if tab is not None and tab.subject is not None:
+            self._retab(tab.subject)
+
+    def _subject(self, store: client.Store) -> Subject | None:
         row = client.run_by_id(store, store.selected)
         detail = store.detail
         if row is None or detail is None or not detail.get("found", True):
+            return None
+        return Subject(store.selected, row, detail)
+
+    def tick(self, store: client.Store) -> None:
+        subject = self._subject(store)
+        if subject is None or self._run != subject.key:
             return
-        self.query_one("#head", Static).update(head_text(row, detail))
-        self.trail_tab.redraw_metrics(detail)
+        self.query_one("#head", Static).update(head_text(subject.row, subject.detail))
+        self.trail_tab.redraw_metrics(subject.detail)
         self.trail_tab.redraw_turns()
+        self.gates.retitle()
+        self._retab(subject)
+        tab = self.open_run_tab
+        if tab is not None:
+            tab.tick()
 
     async def show(self, store: client.Store) -> None:
         async with self._lock:
             await self._show(store)
 
+    async def _forget(self, run: str) -> None:
+        self._run = run
+        self.tab = ""
+        self.checkout.chosen = ""
+        self.checkout.names = []
+        self._apply("")
+        await self.trail_tab.forget()
+        for tab in self.run_tabs.values():
+            await tab.forget()
+        await self.gates.clear()
+
     async def _show(self, store: client.Store) -> None:
         head = self.query_one("#head", Static)
         note = self.query_one("#note", Static)
         row = client.run_by_id(store, store.selected)
-        detail = store.detail
         if store.selected != self._run:
-            self._run = store.selected
-            self.tab = ""
-            self._apply("")
-            await self.trail_tab.forget()
-            await self.diff_tab.forget()
-            await self.files_tab.forget()
-            await self.gate_tab.clear()
+            await self._forget(store.selected)
         if not store.selected or row is None:
             head.update("")
             self.query_one("#activity", Static).update("")
             self.query_one("#attendant", Static).update("")
-            note.update("Select a run and press enter to read its gates and trail.")
+            note.update("Select a run and press enter to read it.")
             self._apply("")
             return
-        head.update(head_text(row, detail))
-        self.query_one("#activity", Static).update(activity_text(detail))
+        head.update(head_text(row, store.detail))
+        self.query_one("#activity", Static).update(activity_text(store.detail))
         self.query_one("#attendant", Static).update(attend.attendant_line(client.attendant_of(store, str(row.get("run_id") or ""))))
-        if detail is None:
-            note.update("Loading…")
-            self._apply("")
-            return
-        if not detail.get("found", True):
-            note.update("Run not found.")
+        subject = self._subject(store)
+        if subject is None:
+            note.update("Loading…" if store.detail is None else "Run not found.")
             self._apply("")
             return
         note.update("")
-        wanted = detail.get("gates") or []
-        self.tab = self.tab or ("gate" if wanted else "trail")
+        await self.gates.show(subject.key, subject.detail)
+        self._offered = tabs_for(subject, bool(self.diff_tab.read_at))
+        if self.tab not in self._offered:
+            self.tab = "trail"
         self._apply(self.tab)
-        state = clean(detail.get("state") or row.get("state"))
-        node = clean(detail.get("node") or row.get("node"))
-        idle = f"Nothing to answer — this run is {state}" + (f" at node {node}." if node else ".")
-        await self.gate_tab.show(wanted, idle)
-        await self.trail_tab.show(detail, store.trail_view, store.trail_kind)
+        self._retab(subject)
+        await self.trail_tab.show(subject.detail, store.trail_view, store.trail_kind)
+        tab = self.open_run_tab
+        if tab is not None:
+            tab.follow(subject)
+            tab.tick()

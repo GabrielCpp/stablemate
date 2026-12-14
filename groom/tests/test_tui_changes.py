@@ -5,7 +5,7 @@ import _tui_support as support
 import pytest
 
 from groom import state
-from groom.tui.changes import PathNode, capped, cap_note, default_repo, path_tree, repo_items, split_diff
+from groom.tui.changes import PathNode, capped, cap_note, path_tree, split_diff
 from groom.tui.route import route
 
 
@@ -14,36 +14,6 @@ def _fleet():
     support.seed()
     yield
     state.WORKFLOWS.clear()
-
-
-def test_repo_items_flatten_every_group_with_its_state_and_type():
-    items = repo_items(ch.repos_reply(), "")
-    assert [(item["label"], item["state"], item["type"]) for item in items] == [
-        ("author-globex/api-service", "running", "author"),
-        ("author-globex/web-app", "running", "author"),
-        ("coder-web-app/web-app", "finished", "coder"),
-    ]
-    assert items[0]["container"] == support.GLOBEX
-    assert items[0]["repo"] == ch.API
-
-
-def test_repo_items_filter_by_a_case_insensitive_substring_of_the_label():
-    assert [item["label"] for item in repo_items(ch.repos_reply(), "  WEB ")] == [
-        "author-globex/web-app",
-        "coder-web-app/web-app",
-    ]
-    assert repo_items(ch.repos_reply(), "nothing") == []
-
-
-def test_default_repo_takes_the_first_item_of_the_runs_own_container():
-    chosen = default_repo(ch.repos_reply(), support.WEBAPP, "coder-web-app")
-    assert chosen == {"container": support.WEBAPP, "repo": ch.WEB, "label": "coder-web-app/web-app"}
-
-
-def test_default_repo_without_a_match_falls_back_to_the_container_and_run_name():
-    assert default_repo(ch.repos_reply(), support.ACME, "coder-acme") == {
-        "container": support.ACME, "repo": "", "label": "coder-acme",
-    }
 
 
 def test_split_diff_reads_a_modified_file():

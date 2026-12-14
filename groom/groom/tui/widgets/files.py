@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 
 from rich.syntax import Syntax
 from rich.text import Text
@@ -10,16 +11,20 @@ from textual.widgets import Static, Tree
 from textual.widgets.tree import TreeNode
 
 from groom.tui.changes import PathNode, cap_note, capped, path_tree
+from groom.tui.checkout import Checkout, unread
 from groom.tui.clean import clean
-from groom.tui.link import Frame, Link, LinkError
+from groom.tui.figures import plural
+from groom.tui.link import Link, LinkError
 from groom.tui.route import route
+from groom.tui.subject import Subject
+from groom.tui.widgets.checkout_tab import CheckoutTab
 from groom.tui.widgets.code import CodeView, highlight_lines
-from groom.tui.widgets.repo import RepoTab
 
 LOADING_TEXT = "Reading the checkout…"
 NO_FILES_TEXT = "This checkout has no files."
 UNREPORTED_FILES_TEXT = "This sidecar is too old to report a failed read, so it cannot confirm this checkout has no files."
 FAILED_FILES_TEXT = "This checkout could not be read. Press R to retry."
+STALE_FILES_TEXT = "The last read failed, so this is the list from before it. Press R to retry."
 SELECT_TEXT = "Select a file to read it."
 LOADING_FILE_TEXT = "Reading {path}…"
 EMPTY_FILE_TEXT = "This file is empty."
@@ -47,18 +52,28 @@ def grow(parent: TreeNode[str], nodes: list[PathNode]) -> None:
             grow(parent.add(label), node.children)
 
 
-class FilesTab(RepoTab):
+def walk(node: TreeNode[str]) -> list[TreeNode[str]]:
+    return [found for child in node.children for found in (child, *walk(child))]
+
+
+def folder_of(node: TreeNode[str]) -> tuple[str, ...]:
+    parent = node.parent
+    return (*(folder_of(parent) if parent is not None else ()), str(node.label))
+
+
+class FilesTab(CheckoutTab):
     kind = "files"
+    what = "file list"
     DEFAULT_CSS = """
     FilesTab { height: auto; }
     FilesTab Tree { height: auto; max-height: 12; }
     FilesTab Static { height: auto; }
     """
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._repo: Frame | None = None
-        self._link: Link | None = None
+    def __init__(self, link: Link, checkout: Checkout) -> None:
+        super().__init__(link, checkout)
+        self._paths: list[str] = []
+        self._path = ""
 
     def compose_body(self) -> ComposeResult:
         yield Static(id="files-note")
@@ -87,56 +102,70 @@ class FilesTab(RepoTab):
             code.set_lines(lines)
         self.query_one("#file-cap", Static).update(Text(cap, style="dim"))
 
-    async def clear_body(self) -> None:
+    async def clear_reading(self) -> None:
         self.app.workers.cancel_group(self, "file")
-        self._repo = None
+        self._paths = []
+        self._path = ""
         self.file_tree.clear()
         self.file_tree.show_root = False
         self._say("")
         self._show("")
 
-    async def load(self, link: Link, repo: Frame) -> None:
-        await self.clear_body()
-        self._repo = repo
-        self._link = link
-        self._say(LOADING_TEXT)
-        try:
-            body = await link.get(route("/files", str(repo["container"]), repo=str(repo.get("repo") or "")))
-        except LinkError:
-            self._say(FAILED_FILES_TEXT)
+    async def load(self, subject: Subject, quiet: bool) -> None:
+        if not quiet:
+            await self.clear_body()
+            self._say(LOADING_TEXT)
+        body = await self.ask(subject)
+        if body is None:
+            self._say(STALE_FILES_TEXT if self.read_at else FAILED_FILES_TEXT)
             return
-        if body.get("failed"):
-            self._say(FAILED_FILES_TEXT)
-            return
+        self.read_at = time.time()
+        self.tick()
         paths = [str(path) for path in body.get("paths") or []]
         empty = NO_FILES_TEXT if body.get("reported", True) else UNREPORTED_FILES_TEXT
         self._say("" if paths else empty)
+        if paths != self._paths:
+            self._plant(paths)
+        if self._path:
+            self._read(subject, self._path)
+        else:
+            self._show("", SELECT_TEXT if paths else "")
+
+    def _plant(self, paths: list[str]) -> None:
+        open_folders = {folder_of(node) for node in walk(self.file_tree.root) if node.is_expanded}
+        self._paths = paths
+        self.file_tree.clear()
         grow(self.file_tree.root, path_tree(paths))
         self.file_tree.root.expand()
-        self._show("", SELECT_TEXT if paths else "")
+        for node in walk(self.file_tree.root):
+            if node.allow_expand and folder_of(node) in open_folders:
+                node.expand()
 
     @on(Tree.NodeSelected)
     def _selected(self, event: Tree.NodeSelected[str]) -> None:
         path = event.node.data
-        if path is None or self._repo is None or self._link is None:
+        if path is None or self.subject is None:
             return
+        self._path = path
         self._show(path, LOADING_FILE_TEXT.format(path=clean(path)))
-        self.run_worker(self._fetch(self._link, self._repo, path), exclusive=True, group="file", exit_on_error=False)
+        self._read(self.subject, path)
 
-    async def _fetch(self, link: Link, repo: Frame, path: str) -> None:
+    def _read(self, subject: Subject, path: str) -> None:
+        self.run_worker(self._fetch(subject, path), exclusive=True, group="file", exit_on_error=False)
+
+    async def _fetch(self, subject: Subject, path: str) -> None:
         try:
-            body = await link.get(
-                route("/file", str(repo["container"]), repo=str(repo.get("repo") or ""), path=path)
-            )
+            body = await self.link.get(route("/file", subject.key, repo=self.checkout.chosen, path=path))
         except LinkError:
-            self._show(path, FAILED_FILE_TEXT.format(path=clean(path)))
-            return
-        if body.get("failed"):
+            body = {"failed": True}
+        if unread(body):
             self._show(path, FAILED_FILE_TEXT.format(path=clean(path)))
             return
         content = clean(body.get("content"))
         if not content:
             self._show(path, EMPTY_FILE_TEXT if body.get("reported", True) else UNREPORTED_FILE_TEXT)
             return
-        lines, total = await asyncio.to_thread(build_file, content, str(body.get("lang") or ""), path)
-        self._show(path, lines=lines, cap=cap_note(total))
+        lang = str(body.get("lang") or "")
+        lines, total = await asyncio.to_thread(build_file, content, lang, path)
+        head = " · ".join(part for part in (path, plural(total, "line", "lines"), lang) if part)
+        self._show(head, lines=lines, cap=cap_note(total))

@@ -34,6 +34,9 @@ from groom.tui.widgets.options import sync_options
 from groom.tui.widgets.palette import FleetProvider
 from groom.tui.widgets.runfilter import RunFilter
 
+TAB_MISSING_TEXT = "This run has no {tab} to show."
+
+
 def _now_ms() -> float:
     return time.monotonic() * 1000
 
@@ -47,11 +50,11 @@ class GroomTui(GroomBase):
         Binding("k", "cursor_up", "Up"),
         Binding("enter", "open_run", "Open"),
         Binding("slash", "filter", "Filter"),
-        Binding("g", "show_tab('gate')", "Gate"),
+        Binding("g", "fold_gates", "Gates"),
         Binding("t", "show_tab('trail')", "Trail"),
         Binding("d", "show_tab('diff')", "Diff"),
         Binding("f", "show_tab('files')", "Files"),
-        Binding("p", "pick_repo", "Repository"),
+        Binding("p", "pick_checkout", "Checkout"),
         Binding("R", "reload_tab", "Read again"),
         Binding("v", "cycle_view", "View"),
         Binding("K", "cycle_kind", "Telemetry kind"),
@@ -84,7 +87,7 @@ class GroomTui(GroomBase):
                 yield RunFilter()
                 yield OptionList(id="runs")
                 yield Static(id="runs-note")
-            yield DetailPane()
+            yield DetailPane(self.link)
         yield Footer()
 
     def on_mount(self) -> None:
@@ -298,15 +301,24 @@ class GroomTui(GroomBase):
         self.main.query_one("#runs", OptionList).focus()
 
     async def action_show_tab(self, tab: str) -> None:
+        again = self.pane.tab == tab
         self.pane.tab = tab
         await self._render_detail()
-        self.pane.open_tab(self)
+        if self.pane.tab != tab:
+            self.notify(TAB_MISSING_TEXT.format(tab=tab.capitalize()), title="groom", severity="warning")
+            return
+        if again:
+            self.pane.read_again()
+        self.pane.focus_tab()
+
+    def action_fold_gates(self) -> None:
+        self.pane.gates.fold(not self.pane.gates.folded)
 
     def action_reload_tab(self) -> None:
-        self.pane.open_tab(self)
+        self.pane.read_again()
 
-    def action_pick_repo(self) -> None:
-        self.pane.pick_repo(self)
+    def action_pick_checkout(self) -> None:
+        self.pane.pick_checkout()
 
     async def action_cycle_view(self) -> None:
         if self.pane.tab == "trail":

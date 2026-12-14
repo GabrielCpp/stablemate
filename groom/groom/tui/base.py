@@ -38,8 +38,7 @@ class GroomBase(App[None]):
         self.notify("Answer sent.", title="groom")
 
     async def action_focus_answer(self) -> None:
-        self.pane.tab = "gate"
-        await self._render_detail()
+        self.pane.gates.fold(False)
         for block in self.pane.blocks():
             if block.answer_box is not None:
                 block.answer_box.focus()

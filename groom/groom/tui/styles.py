@@ -6,9 +6,9 @@ CSS = """
 #runs-note { height: auto; padding: 0 1; color: $text-muted; }
 #detail { width: 1fr; padding: 0 1; }
 #head { text-style: bold; }
-#note, #notice, #trail-empty, #activity, #attendant, #tabs { height: auto; }
+#note, #gate-lead, #trail-empty, #activity, #attendant, #tabs { height: auto; }
 #metrics, #trail-bar { height: auto; margin-top: 1; }
-#trail-tab, #trail-lines, #gate-tab { height: auto; }
+#trail-tab, #trail-lines, #gate-strip { height: auto; }
 .trail-line { height: auto; }
 .trail-turn { height: auto; padding-left: 0; }
 .entry-message, .entry-tool, .entry-divider { height: auto; }

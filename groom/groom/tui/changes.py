@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from groom.tui.link import Frame
-
 LINE_CAP = 3000
 
 
@@ -21,31 +19,6 @@ class PathNode:
     path: str = ""
     is_file: bool = False
     children: list[PathNode] = field(default_factory=list)
-
-
-def repo_items(groups: list[Frame], query: str) -> list[Frame]:
-    needle = query.strip().lower()
-    items: list[Frame] = []
-    for group in groups:
-        for entry in group.get("repos") or []:
-            label = str(entry.get("label") or "")
-            if needle and needle not in label.lower():
-                continue
-            items.append({
-                "container": group.get("container"),
-                "repo": entry.get("repo") or "",
-                "label": label,
-                "state": group.get("state"),
-                "type": group.get("type"),
-            })
-    return items
-
-
-def default_repo(groups: list[Frame], run_id: str, run_name: str) -> Frame:
-    for item in repo_items(groups, ""):
-        if item["container"] == run_id:
-            return {"container": item["container"], "repo": item["repo"], "label": item["label"]}
-    return {"container": run_id, "repo": "", "label": run_name}
 
 
 def _header_path(header: str) -> str:

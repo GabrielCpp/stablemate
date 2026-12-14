@@ -43,10 +43,9 @@ def base() -> Iterator[str]:
     server.server_close()
 
 
-def test_get_returns_an_object_and_get_list_returns_a_list(base):
+def test_get_returns_an_object(base):
     link = WsLink(base)
     assert asyncio.run(link.get("/object")) == {"ok": True}
-    assert asyncio.run(link.get_list("/list")) == [{"a": 1}]
 
 
 def test_an_error_status_raises_even_when_the_body_is_json(base):
@@ -54,14 +53,9 @@ def test_an_error_status_raises_even_when_the_body_is_json(base):
     with pytest.raises(LinkError, match="HTTP 500"):
         asyncio.run(link.get("/broken"))
     with pytest.raises(LinkError, match="HTTP 404"):
-        asyncio.run(link.get_list("/missing"))
+        asyncio.run(link.get("/missing"))
 
 
 def test_get_raises_on_a_list_body(base):
     with pytest.raises(LinkError, match="JSON object"):
         asyncio.run(WsLink(base).get("/list"))
-
-
-def test_get_list_raises_on_an_object_body(base):
-    with pytest.raises(LinkError, match="JSON list"):
-        asyncio.run(WsLink(base).get_list("/object"))

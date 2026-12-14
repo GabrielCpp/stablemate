@@ -113,7 +113,7 @@ def test_the_palette_offers_the_tabs_and_rescan():
             await _loaded(link, app)
             provider = FleetProvider(app.screen, None)
             names = [hit.text async for hit in provider.discover() if isinstance(hit, DiscoveryHit)]
-            for expected in ("Show Gate tab", "Show Trail tab", "Show Diff tab", "Show Files tab", "Rescan"):
+            for expected in ("Show Trail tab", "Show Diff tab", "Show Files tab", "Rescan"):
                 assert expected in names
             await pilot.press("ctrl+p")
             await support.until(lambda: isinstance(app.screen, CommandPalette))

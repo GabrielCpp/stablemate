@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+from rich.text import Text
+
+from groom.tui.subject import Subject
+
+TABS = (("trail", "Trail", "t"), ("files", "Files", "f"), ("diff", "Diff", "d"))
+CHECKOUT_TABS = ("files", "diff")
+
+
+def tabs_for(subject: Subject, kept: bool) -> tuple[str, ...]:
+    reads = subject.live or (subject.lost and kept)
+    return tuple(name for name, _, _ in TABS if reads or name not in CHECKOUT_TABS)
+
+
+def tabs_text(active: str, offered: tuple[str, ...], counts: dict[str, Text]) -> Text:
+    text = Text()
+    for name, label, key in TABS:
+        if name not in offered:
+            continue
+        chosen = name == active
+        text.append(f"[{label}]" if chosen else f" {label} ", style="bold reverse" if chosen else "dim")
+        if name in counts:
+            text.append(" ")
+            text.append_text(counts[name])
+        text.append(f" ({key})  ", style="dim")
+    return text
+
+
+def diff_count(subject: Subject, size: tuple[int, int] | None) -> dict[str, Text]:
+    if size is None:
+        return {}
+    if subject.lost:
+        return {"diff": Text("stale", style="yellow")}
+    added, deleted = size
+    return {"diff": Text.assemble((f"+{added}", "green"), " ", (f"-{deleted}", "red"))}

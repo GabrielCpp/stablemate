@@ -36,14 +36,14 @@ def test_f_fetches_the_file_list_and_builds_a_tree_with_directories_first():
         ch.serve(link)
         async with ch.booted(link) as (app, pilot):
             await open_files(app, pilot, link)
-            assert link.gets == ["/repos", ch.route_files(support.GLOBEX, ch.API)]
+            assert link.gets == [ch.route_files(support.GLOBEX, ""), ch.route_files(support.GLOBEX, ch.API)]
             assert app.pane.tab == "files"
             assert ch.files_tab(app).display
             assert app.query_one("#files-tree", Tree).has_focus
             assert ch.tree_labels(app) == ["src", "README.md"]
             assert ch.text_of(app, "#file-head") == ""
             assert ch.text_of(app, "#file-note") == "Select a file to read it."
-            assert "author-globex/api-service" in ch.text_of(app, "#files-repo")
+            assert "api-service" in ch.text_of(app, "#files-repo")
 
     ch.run(scenario)
 
@@ -59,7 +59,7 @@ def test_selecting_a_leaf_fetches_the_file_and_shows_its_content():
             assert APP_PY in link.gets
             assert app.query_one("#file-view", CodeView).display
             assert ch.text_of(app, "#file-note") == ""
-            assert ch.text_of(app, "#file-head") == "src/app.py"
+            assert ch.text_of(app, "#file-head") == "src/app.py · 1 line · python"
 
     ch.run(scenario)
 
@@ -72,7 +72,7 @@ def test_the_keyboard_walks_the_tree_and_opens_a_file():
             await open_files(app, pilot, link)
             await pilot.press("down", "down", "enter")
             await support.until(lambda: README in link.gets)
-            await support.until(lambda: ch.text_of(app, "#file-head") == "README.md")
+            await support.until(lambda: ch.text_of(app, "#file-head") == "README.md · 1 line · markdown")
 
     ch.run(scenario)
 
@@ -89,11 +89,11 @@ def test_a_late_reply_for_an_earlier_file_never_replaces_the_later_one():
             await support.until(lambda: README in link.gets)
             assert ch.text_of(app, "#file-note") == "Reading README.md…"
             tree.select_node(ch.tree_leaf(app, "src", "app.py"))
-            await support.until(lambda: ch.text_of(app, "#file-head") == "src/app.py" and ch.code_of(app, "#file-view") == "print('a')")
+            await support.until(lambda: ch.text_of(app, "#file-head") == "src/app.py · 1 line · python" and ch.code_of(app, "#file-view") == "print('a')")
             release.set()
             await support.until(lambda: not release._waiters)
             await pilot.pause()
-            assert ch.text_of(app, "#file-head") == "src/app.py"
+            assert ch.text_of(app, "#file-head") == "src/app.py · 1 line · python"
             assert ch.code_of(app, "#file-view") == "print('a')"
 
     ch.run(scenario)
@@ -120,14 +120,14 @@ def test_the_file_list_states_empty_and_failed():
     async def scenario() -> None:
         link = support.FakeLink()
         ch.serve(link)
-        link.get_replies[ch.route_files(support.GLOBEX, ch.API)] = {"paths": []}
+        link.get_replies[ch.route_files(support.GLOBEX, ch.API)] = ch.files_reply([])
         async with ch.booted(link) as (app, pilot):
             await ch.open_run(app, pilot, link)
             await pilot.press("f")
             await support.until(lambda: ch.text_of(app, "#files-note") == "This checkout has no files.")
             del link.get_replies[ch.route_files(support.GLOBEX, ch.API)]
-            await pilot.press("t", "f")
-            await support.until(lambda: ch.text_of(app, "#files-note").startswith("This checkout could not be read."))
+            await pilot.press("f")
+            await support.until(lambda: "The last read failed" in ch.text_of(app, "#files-note"))
 
     ch.run(scenario)
 
@@ -190,7 +190,7 @@ def test_a_hostile_path_and_file_reach_the_widgets_without_control_bytes():
         link = support.FakeLink()
         ch.serve(link)
         evil = "bad\x9b31m.txt"
-        link.get_replies[ch.route_files(support.GLOBEX, ch.API)] = {"paths": [evil]}
+        link.get_replies[ch.route_files(support.GLOBEX, ch.API)] = ch.files_reply([evil])
         link.get_replies[route("/file", support.GLOBEX, repo=ch.API, path=evil)] = {
             "path": evil, "content": "top\x1b[2Jbottom\x1b]52;c;aGk=\x07\n", "lang": "",
         }
@@ -227,8 +227,8 @@ def test_a_long_file_shows_five_thousand_lines_and_a_note():
 @pytest.mark.parametrize(
     ("reply", "said"),
     [
-        ({"paths": [], "failed": True, "reported": True}, "This checkout could not be read."),
-        ({"paths": [], "failed": False, "reported": False}, "cannot confirm this checkout has no files"),
+        (ch.files_reply([], failed=True), "This checkout could not be read."),
+        (ch.files_reply([], reported=False), "cannot confirm this checkout has no files"),
     ],
 )
 def test_a_list_the_checkout_did_not_give_is_never_shown_as_no_files(reply: dict, said: str):
@@ -241,7 +241,7 @@ def test_a_list_the_checkout_did_not_give_is_never_shown_as_no_files(reply: dict
             await ch.open_run(app, pilot, link)
             await pilot.press("f")
             await support.until(lambda: said in ch.text_of(app, "#files-note"))
-            link.get_replies[asked] = {"paths": ["README.md"], "failed": False, "reported": True}
+            link.get_replies[asked] = ch.files_reply(["README.md"])
             await pilot.press("R")
             await support.until(lambda: ch.tree_labels(app) == ["README.md"])
 

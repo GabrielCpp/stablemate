@@ -229,7 +229,7 @@ def test_a_machine_gate_shows_no_answer_form():
     _run(scenario)
 
 
-def test_a_run_with_no_gate_says_nothing_to_answer():
+def test_a_run_with_no_gate_shows_no_gate_strip():
     async def scenario() -> None:
         link = support.FakeLink()
         async with _booted(link) as (app, _pilot):
@@ -237,9 +237,8 @@ def test_a_run_with_no_gate_says_nothing_to_answer():
             await support.until(lambda: app.query_one("#runs", OptionList).option_count == 3)
             await app.open_run(support.GLOBEX)
             link.push(support.detail_frame(support.GLOBEX))
-            await support.until(lambda: "Nothing to answer" in str(app.query_one("#notice", Static).content))
-            notice = str(app.query_one("#notice", Static).content)
-            assert notice == "Nothing to answer — this run is running at node split_stories."
+            await support.until(lambda: app.pane.tab)
+            assert not app.pane.gates.display
             assert not _blocks(app)
 
     _run(scenario)

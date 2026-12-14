@@ -9,9 +9,9 @@ from textual.command import DiscoveryHit, Hit, Hits, Provider
 from groom.tui import store as client
 from groom.tui.clean import clean
 from groom.tui.link import Frame
+from groom.tui.tabs import TABS
 
 STATE_STYLE = {"blocked": "bold yellow", "running": "green", "idle": "cyan", "finished": "dim"}
-TABS = (("gate", "Gate"), ("trail", "Trail"), ("diff", "Diff"), ("files", "Files"))
 
 
 class FleetHost(Protocol):
@@ -47,7 +47,7 @@ class FleetProvider(Provider):
 
     def commands(self) -> list[tuple[str, str, partial]]:
         host = self.host
-        listed = [(f"Show {label} tab", "open the tab", partial(host.action_show_tab, tab)) for tab, label in TABS]
+        listed = [(f"Show {label} tab", "open the tab", partial(host.action_show_tab, tab)) for tab, label, _ in TABS]
         return [*listed, ("Rescan", "rescan the fleet", partial(host.action_refresh))]
 
     async def discover(self) -> Hits:

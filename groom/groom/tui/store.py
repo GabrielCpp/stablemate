@@ -15,7 +15,6 @@ class Store:
     detail: Frame | None = None
     trail_view: str = "all"
     trail_kind: str = ""
-    repo: Frame | None = None
     query: str = ""
     attend: Frame = field(default_factory=dict)
     fleet_v: int = 0
@@ -100,12 +99,7 @@ def apply_detail(store: Store, msg: Frame) -> Store:
 
 
 def select(store: Store, run_id: str) -> Store:
-    return replace(store, selected=run_id, detail=None, repo=store.repo if run_id == store.selected else None)
-
-
-def choose_repo(store: Store, item: Frame) -> Store:
-    chosen = {"container": item["container"], "repo": item.get("repo") or "", "label": item.get("label") or ""}
-    return replace(store, repo=chosen)
+    return replace(store, selected=run_id, detail=None)
 
 
 def answered_gate(store: Store, msg: Frame) -> str:

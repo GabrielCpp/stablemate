@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 import _tui_support as support
 from _trail_support import booted, run
 from textual.pilot import Pilot
 from textual.screen import Screen
 from textual.widgets import OptionList, Static, Tree
 
-from groom import projection, state
 from groom.tui.app import GroomTui
 from groom.tui.widgets.code import CodeView
 from groom.tui.widgets.diff import DiffTab
@@ -37,10 +39,14 @@ new file mode 100644
 TWO_FILES = MODIFY + ADD
 
 
-def repos_reply(container: str = support.GLOBEX) -> list[dict]:
-    wf = state.WORKFLOWS[container]
-    other = state.WORKFLOWS[support.WEBAPP]
-    return projection.repo_entries([(wf, [API, WEB]), (other, [WEB])])
+def diff_reply(diff: str = "", repos: tuple[str, ...] = (API, WEB), **fields: object) -> dict:
+    reply = {"diff": diff, "untracked": [], "failed": False, "reported": True, "served": "sidecar", "repos": list(repos)}
+    return {**reply, **fields}
+
+
+def files_reply(paths: list[str], repos: tuple[str, ...] = (API, WEB), **fields: object) -> dict:
+    reply = {"paths": paths, "failed": False, "reported": True, "served": "sidecar", "repos": list(repos)}
+    return {**reply, **fields}
 
 
 def route_diff(container: str, repo: str) -> str:
@@ -56,11 +62,12 @@ def route_file(container: str, repo: str, path: str) -> str:
 
 
 def serve(link: support.FakeLink, container: str = support.GLOBEX) -> None:
-    link.list_replies["/repos"] = repos_reply(container)
-    link.get_replies[route_diff(container, API)] = {"diff": TWO_FILES}
-    link.get_replies[route_diff(container, WEB)] = {"diff": ADD}
-    link.get_replies[route_files(container, API)] = {"paths": ["src/app.py", "README.md", "src/lib/util.py"]}
-    link.get_replies[route_files(container, WEB)] = {"paths": ["index.html"]}
+    link.get_replies[route_diff(container, "")] = diff_reply()
+    link.get_replies[route_files(container, "")] = files_reply([])
+    link.get_replies[route_diff(container, API)] = diff_reply(TWO_FILES)
+    link.get_replies[route_diff(container, WEB)] = diff_reply(ADD)
+    link.get_replies[route_files(container, API)] = files_reply(["src/app.py", "README.md", "src/lib/util.py"])
+    link.get_replies[route_files(container, WEB)] = files_reply(["index.html"])
     link.get_replies[route_file(container, API, "src/app.py")] = {
         "path": "src/app.py", "content": "print('a')\n", "lang": "python",
     }
@@ -114,3 +121,12 @@ def tree_leaf(app: GroomTui, *names: str):
     for name in names:
         node = next(child for child in node.children if str(child.label) == name)
     return node
+
+
+@asynccontextmanager
+async def on_diff(link: support.FakeLink) -> AsyncIterator[tuple[GroomTui, Pilot]]:
+    async with booted(link) as (app, pilot):
+        await open_run(app, pilot, link)
+        await pilot.press("d")
+        await support.until(lambda: diff_rows(app))
+        yield app, pilot

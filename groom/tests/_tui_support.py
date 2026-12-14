@@ -52,8 +52,11 @@ def seed(question: str = HOSTILE) -> None:
     )
 
 
-def state_frame() -> Frame:
-    return projection.state_message(list(state.WORKFLOWS.values()))
+def state_frame(sidecars: tuple[str, ...] = (ACME, GLOBEX)) -> Frame:
+    frame = projection.state_message(list(state.WORKFLOWS.values()))
+    for row in frame["runs"]:
+        row["sidecar"] = row["id"] in sidecars
+    return frame
 
 
 def run_frame(container_id: str) -> Frame:
@@ -118,7 +121,6 @@ class FakeLink:
         self.fail_open = False
         self.opens = 0
         self.get_replies: dict[str, Frame] = {}
-        self.list_replies: dict[str, list[Frame]] = {}
         self.holds: dict[str, asyncio.Event] = {}
         self._queue: asyncio.Queue[Frame | None] = asyncio.Queue()
 
@@ -153,12 +155,6 @@ class FakeLink:
         if path not in self.get_replies:
             raise LinkError(path)
         return self.get_replies[path]
-
-    async def get_list(self, path: str) -> list[Frame]:
-        await self._arrive(path)
-        if path not in self.list_replies:
-            raise LinkError(path)
-        return self.list_replies[path]
 
     async def post(self, path: str, body: Frame | None = None) -> Frame:
         self.posts.append(path)

@@ -153,8 +153,6 @@ def test_the_highlight_runs_off_the_event_loop(monkeypatch):
         async with ch.booted(link) as (app, pilot):
             await open_big(app, pilot, link, "x = 1\n")
             await pilot.press("t", "d")
-            await support.until(lambda: ch.diff_rows(app))
-            await pilot.press("down")
             await support.until(lambda: ch.code_of(app, "#diff-view"))
             assert len(threads) == 2
             assert threading.main_thread().name not in threads
@@ -174,10 +172,7 @@ def test_loading_shows_while_the_highlight_is_pending(monkeypatch):
         monkeypatch.setattr("groom.tui.widgets.diff.highlight_lines", held)
         link = support.FakeLink()
         ch.serve(link)
-        async with ch.booted(link) as (app, pilot):
-            await ch.open_run(app, pilot, link)
-            await pilot.press("d")
-            await support.until(lambda: ch.diff_rows(app))
+        async with ch.on_diff(link) as (app, pilot):
             await pilot.press("down")
             assert ch.text_of(app, "#diff-view-note") == "Loading…"
             assert not app.query_one("#diff-view", CodeView).display
@@ -201,11 +196,8 @@ def test_arrowing_past_a_file_drops_its_stale_highlight(monkeypatch):
         monkeypatch.setattr("groom.tui.widgets.diff.highlight_lines", slow)
         link = support.FakeLink()
         ch.serve(link)
-        async with ch.booted(link) as (app, pilot):
-            await ch.open_run(app, pilot, link)
-            await pilot.press("d")
-            await support.until(lambda: ch.diff_rows(app))
-            await pilot.press("down", "down")
+        async with ch.on_diff(link) as (app, pilot):
+            await pilot.press("down")
             await support.until(lambda: "+# Title" in ch.code_of(app, "#diff-view"))
             release.set()
             await pilot.pause()

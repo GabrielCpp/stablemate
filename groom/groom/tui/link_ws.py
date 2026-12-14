@@ -105,12 +105,6 @@ class WsLink:
     async def get(self, path: str) -> Frame:
         return _object(await asyncio.to_thread(_request, self._base, "GET", path), "GET", path)
 
-    async def get_list(self, path: str) -> list[Frame]:
-        body = await asyncio.to_thread(_request, self._base, "GET", path)
-        if not isinstance(body, list):
-            raise LinkError(f"GET {path}: expected a JSON list")
-        return body
-
     async def post(self, path: str, body: Frame | None = None) -> Frame:
         reply = await asyncio.to_thread(_request, self._base, "POST", path, body)
         return _object(reply, "POST", path)
