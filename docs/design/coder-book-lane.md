@@ -40,8 +40,8 @@ planted defect each, one on a whole unfinished story with the installed tool):
 3. The base must be green before the seat starts. A red base cost one attended pass 107
    minutes on failures it could not explain.
 4. The pass ends in a targeted run of the calls the story touches, not the whole book.
-5. A claim the app does not meet stays in the model as the intent, with the app's answer
-   declared as a known defect. It is never written into the model as the truth.
+5. A claim the app does not meet stays in the model as the intent and its play stays red. The
+   seat reports it as a finding, and the developer fixes the app.
 6. The run's exit code tells four outcomes apart: agrees, disagrees, misuse, could not
    judge.
 

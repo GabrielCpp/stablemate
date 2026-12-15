@@ -7,7 +7,7 @@ agent: agent
 You own the service-book pass of one story, in this one turn. You read the story, play the
 calls its claims bear on, bring each covered service's book up to the claims, and play the
 calls again. The workflow, not you, selects what it plays afterwards. The turn ends with the book edited under `{{ workhorse_var('service_books') }}/<name>/`, a targeted run
-that exits 0 for every covered service, and the JSON result below. You spawn no subagent.
+of every covered service that is green or red only where you report a finding, and the JSON result below. You spawn no subagent.
 
 QA never fixes the product. A claim the app does not meet is a finding you return, and the
 dev owner fixes it. Your session is resumable. A later turn in it carries a report from the
@@ -63,7 +63,7 @@ against the story's app. These plays went red:
 {% endfor %}
 Each red step is something a user could do before this story and cannot do now. Read each report. Keep the step's
 actor, input and expected answer unless an acceptance criterion of the story changes that behaviour. When no criterion
-changes it, keep the step, declare the app's answer as a known defect the way the skill says, and report a finding:
+changes it, keep the step, leave it red, and report a finding:
 the user who lost what, the call, the answer the app gives now. Never hand the step to another actor or change its
 input so it passes. The end review judges each red play against the criteria.
 {% endif %}
@@ -95,9 +95,9 @@ input so it passes. The end review judges each red play against the criteria.
 5. **Walk the behaviour model.** {% if has_skill("behaviour-model") %}Load the skill: {{ skill_command("behaviour-model") }}. {% endif %}Read `{{ workhorse_var('spec_dir') }}/model.md` when it exists. It lists the story's records, actions and inputs, such as each feature flag value, and a state by action matrix. For each cell and each input value the story names, find the journey or call that plays it and write the pair in the coverage plan. A cell no journey or call plays is an unreached state. Add the coverage for it in a journey or call class the story adds or edits. A flag value is a state: set it with a step of the book before the calls that need it, and never rely on the default. List a cell only in `unreached` when no call or backstage step can arrange it, with the reason. When `model.md` is missing, derive the states from the story's scenarios and say so in the plan.
    Two states belong to every story that changes a list of options, a choice or a setting, whether or not the model names them. One is a record that already holds a value the new options leave out. The other is a load of the options that fails. Arrange each and play it. The expected result for each is what the user saw at the story base: read it from the book or the app at `{{ workhorse_var('story_base') }}`, never from the story's changed code.
 6. **Keep the intent.** Where the app does not do what the story says, keep the story's
-   intent in the model, declare the app's answer as a known defect the way the skill says,
-   and report one finding per claim: the claim in the story's words, the call, the observed
-   answer.
+   intent in the model, leave the play red, and report one finding per claim: the claim in
+   the story's words, the call, the observed answer. The developer fixes the app and the
+   same play then goes green. The book holds no record of the defect.
 7. **Restructure when the book's shape is in the way.** When a call can show a claim but the
    book cannot arrange the world it needs, change the book until it can. A fact every journey
    shares may be one the claim needs absent, so give the journeys that need it their own records,
@@ -118,8 +118,8 @@ input so it passes. The end review judges each red play against the criteria.
    example "no request reaches the report service". After the plays pass,
    an end review judges each acceptance criterion of the story. It reads `unreached` to know
    which claims no play observes. A claim you stated in the book and played is not listed.
-9. **Run until green.** Run `ostler book check`, then the targeted run, until the run exits
-   0. Never run the whole book yourself: the workflow plays only what the diff selects. Run one at a time. Exit 3 means the environment is not
+9. **Run until only findings are red.** Run `ostler book check` until it exits 0, then the targeted
+   run until every red step is one you report as a finding. Never run the whole book yourself: the workflow plays only what the diff selects. Run one at a time. Exit 3 means the environment is not
    healthy. Report `blocked` and repair nothing.
 10. **Stay in the book.** Edit only under `{{ workhorse_var('service_books') }}/<name>/` of the covered services. Put no
    sleep, timer or retry loop in the book, except the wire retry on a signal the app documents as "send it again",
@@ -130,12 +130,13 @@ input so it passes. The end review judges each red play against the criteria.
     outside the calls the story's diff selects, and reports it as known. A finding on a call it selects is yours:
     model the dimension or return a finding. Never edit or delete an entry, and never declare
     `ignores=` on a field outside the story's calls.
-12. **Write the coverage plan.** Write `{{ workhorse_var('spec_dir') }}/qa-coverage.md` the way a manual QA plan reads: a title, the fixed context (services, environment, story base), then a table with one row per state or scenario the story names. The columns are the state (flag values and inputs), the action, the expected result, the journey or call that plays it, and whether it was `covered` before your turn, `added` by you, or `unreached` with the reason. Close with two short lists, what you added and what stays unreached. Write it after the targeted run is green, so it states what the run played.
+12. **Write the coverage plan.** Write `{{ workhorse_var('spec_dir') }}/qa-coverage.md` the way a manual QA plan reads: a title, the fixed context (services, environment, story base), then a table with one row per state or scenario the story names. The columns are the state (flag values and inputs), the action, the expected result, the journey or call that plays it, and whether it was `covered` before your turn, `added` by you, or `unreached` with the reason. Close with two short lists, what you added and what stays unreached. Write it after the last targeted run, so it states what the run played.
 13. **Report.** Return the findings and the notes. The workflow selects the plays, so name no call for it.
 
 ## The checks after this turn
 
-The workflow runs `ostler book check` on each covered service. It then selects the plays from the story's diff of the code and of the book with `ostler book affected`. It plays them one service at a time on freshly loaded data. It plays only the journey and call classes the story added or edited, and the calls whose `source=` names a changed file or function. After a service's play goes green, it plays the books that reach a call the story changed, in this product or another: the screens that ask it, the services that call it, and the interactions that lead to them, against the same copy. Their code did not change, so a red step there is a behaviour their users lose. Return it as a finding of the story, with the step, the call and the answer. Edit such a book only when the story changes the contract on purpose and a criterion says so. A book no play reaches, a play there the copy cannot judge, and a book that was red before the story too, are owed and do not stop the story. The journeys play first, and the workflow never plays the whole book. A shared part the selection could not narrow is listed as owed to a scheduled whole play, and a story whose change could not be narrowed to any play comes back to you so that you state the change in an element a play reaches. It sends back to you a changed file or function that no element names and no ignore pattern covers, because it cannot select plays for it. Exit 0 on every service, with no finding, then runs `ostler book verified` on each book that was current when the story started, and on no other. It refuses while a changed file or function of the app is named by no element or ignore pattern, and the refusal comes back to you. Exit 0 on every service ends the pass. When every play passes and you report no finding, an end review then judges each acceptance criterion. A criterion it finds unmet goes to the developer, not to you. Exit 1 or 2
+The workflow runs `ostler book check` on each covered service. It then selects the plays from the story's diff of the code and of the book with `ostler book affected`. It plays them one service at a time on freshly loaded data. It plays only the journey and call classes the story added or edited, and the calls whose `source=` names a changed file or function. After a service's play goes green, it plays the books that reach a call the story changed, in this product or another: the screens that ask it, the services that call it, and the interactions that lead to them, against the same copy. Their code did not change, so a red step there is a behaviour their users lose. Return it as a finding of the story, with the step, the call and the answer. Edit such a book only when the story changes the contract on purpose and a criterion says so. A book no play reaches, a play there the copy cannot judge, and a book that was red before the story too, are owed and do not stop the story. The journeys play first, and the workflow never plays the whole book. A shared part the selection could not narrow is listed as owed to a scheduled whole play, and a story whose change could not be narrowed to any play comes back to you so that you state the change in an element a play reaches. It sends back to you a changed file or function that no element names and no ignore pattern covers, because it cannot select plays for it. Exit 0 on every service, with no finding, then runs `ostler book verified` on each book that was current when the story started, and on no other. It refuses while a changed file or function of the app is named by no element or ignore pattern, and the refusal comes back to you. Exit 0 on every service ends the pass. When every play passes and you report no finding, an end review then judges each acceptance criterion. A criterion it finds unmet goes to the developer, not to you. Exit 1 with a finding in your
+result goes on to the end review, and your findings then go to the developer. Exit 1 with no finding, or exit 2,
 comes back to you in this session with the output. A journey that outlives its own limit prints a `TIMEOUT` line and
 has not passed. It comes back to you once: find what it waited on before you act. Then replay it with more time by
 `--journey-minutes <n>` when the work is that long, fix the journey when it waits for something that never comes, or return a

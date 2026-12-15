@@ -29,7 +29,7 @@ from workhorse_workflows.coder.qa.nodes import (
     story_base_of,
     write_qa_plan,
 )
-from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overran_text, uncovered_text, unnarrowed_text, unselected_text
+from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overran_text, reported_red, uncovered_text, unnarrowed_text, unselected_text
 from workhorse_workflows.coder.qa.review import (
     flag_findings,
     regression_findings,
@@ -210,7 +210,7 @@ class Qa(Workflow):
     def play(
         self, work: Work, findings: list[dict[str, Any]], unreached: list[str], overran: list[str] | None = None
     ) -> Continue:
-        """Check each covered service's book, let `ostler book affected` select what to play from the story's diff, play it, and send what failed to the seat or the operator, then hand a green pass to the judge. A journey that outlives its own limit goes to the seat the first time and to the operator the next, and an operator's answer starts that count again."""
+        """Check each covered service's book, let `ostler book affected` select what to play from the story's diff, play it, and send what failed to the seat or the operator, then hand a green pass, or a red one whose defect the seat reported, to the judge. A journey that outlives its own limit goes to the seat the first time and to the operator the next, and an operator's answer starts that count again."""
         services = self.output(covered_services).services
         target = self.output(stack_target)
         self.call(hold_copy, lease=target.lease)
@@ -268,7 +268,7 @@ class Qa(Workflow):
             if play.exit_code == ENVIRONMENT_EXIT:
                 question = gate(f"ostler book run {label}", play.output)
                 return Continue(play, self.operator, question=question, state="play", value=work, carry=carry)
-            if play.exit_code:
+            if play.exit_code and not reported_red(play, findings):
                 stopped = [f"{name}: {title}" for title in play.timeouts]
                 again = [title for title in stopped if title in late]
                 if again:
@@ -279,7 +279,7 @@ class Qa(Workflow):
             calling = self.call(play_dependents, name, plan.dependents, target.lease, out_dir, list(services), self.ctx.spec_dir)
             if calling.owed:
                 plans[-1] = plan = plan.model_copy(update={"owed_reasons": [*plan.owed_reasons, *calling.owed], "owed": owed_summary([*plan.owed_reasons, *calling.owed])})
-            if calling.exit_code:
+            if calling.exit_code and not reported_red(calling, findings):
                 again = [title for title in calling.timeouts if title in late]
                 if again:
                     question = gate(f"the books that reach {label}", overran_again_text(again, calling.output))

@@ -1,12 +1,21 @@
 """The reports a later turn of the seat or of the review reads."""
 from __future__ import annotations
 
-from workhorse_workflows.coder.qa.value import BookPlan
+from typing import Any
+
+from workhorse_workflows.coder.qa.value import BookPlan, BookPlay, DependentPlays
+
+DISAGREES_EXIT = 1
 
 
 def gate(name: str, notes: str) -> str:
     """One failed check, as the seat's next turn reads it."""
     return f"Check: {name}\n\n{notes.strip() or 'the check reported no detail.'}"
+
+
+def reported_red(play: BookPlay | DependentPlays, findings: list[dict[str, Any]]) -> bool:
+    """Whether a red play is the developer's to answer, because the seat reported a claim the app does not meet."""
+    return play.exit_code == DISAGREES_EXIT and bool(findings) and not play.timeouts
 
 
 def overran_text(titles: list[str], output: str) -> str:

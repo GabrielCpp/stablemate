@@ -652,25 +652,25 @@ def stack_lease(argv: list[str]) -> str:
     return argv[argv.index("--copy") + 1]
 
 
-def test_a_finding_beside_a_green_run_goes_back_to_the_developer_and_the_book_still_lands(
-    lane: Path,
+@pytest.mark.parametrize("play_exit", [0, 1])
+def test_a_finding_goes_back_to_the_developer_whatever_the_play_and_the_book_still_lands(
+    play_exit: int, lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """A declared defect makes the run green by design, so only the finding can stop the story passing."""
-    book()
+    """The book keeps the intent, so a red play beside a finding is the developer's and never the seat's."""
+    book(run=(play_exit,))
     agent = _Agent(lane, {"status": "findings", "findings": [FINDING], "calls": CALLS})
 
     result = drive_flow(_flow(), env(), agent)
 
-    assert result.status == "refix", result
+    assert (result.status, agent.counts()["qa-book"]) == ("refix", 1), result
     [filed] = result.defects
     assert filed.payload["summary"].endswith(FINDING["issue"]), filed
-    assert "Story: STORY-1" in _commits(lane, git)[0]
-    assert stack.released == 1
+    assert "Story: STORY-1" in _commits(lane, git)[0] and stack.released == 1
 
 
 def test_a_findings_verdict_that_lists_no_finding_goes_back_to_the_seat(

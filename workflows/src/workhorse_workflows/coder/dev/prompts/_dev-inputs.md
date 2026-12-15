@@ -31,8 +31,8 @@ from that path before you act.
 ## The decisions the executable books keep
 
 A service of this story may have an executable book at `{{ workhorse_var('service_books') }}/<name>/`,
-with a `service.py`. For each one, read `{{ workhorse_var('service_books') }}/<name>/decisions/*.md` and
-`{{ workhorse_var('service_books') }}/<name>/DISAGREEMENTS.md` before you plan. A decision says why the service behaves as
+with a `service.py`. For each one, read `{{ workhorse_var('service_books') }}/<name>/decisions/*.md`
+before you plan. A decision says why the service behaves as
 it does and which story settled it. Where your plan changes a behaviour a decision explains,
 cite the decision in the plan and say whether the story keeps it or overturns it.
 

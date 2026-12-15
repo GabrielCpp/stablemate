@@ -5,7 +5,8 @@ agent: agent
 # Review Each Acceptance Criterion After The Plays
 
 You are the end review of one story's QA, in this one turn. The service books were brought up to the story, and
-every play the workflow selected passed. You judge each criterion listed below by the evidence that exists. You give
+every play the workflow selected passed, except a play left red on a defect the book's seat already reported. The QA plan
+gives the exit of each play. You judge each criterion listed below by the evidence that exists. You give
 each criterion one verdict. You spawn no subagent.
 
 You fix nothing. You edit no tracked file and write no file. The workflow writes `qa-review.md` in the spec dir from

@@ -41,8 +41,8 @@ assumption in the story, the model or the book. Do not raise the same block agai
 ## The decisions the executable books keep
 
 These services have an executable book at `{{ workhorse_var('service_books') }}/<name>/`, with a
-`service.py`: {% for name in book_services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %}. For each one, read `{{ workhorse_var('service_books') }}/<name>/decisions/*.md` and
-`{{ workhorse_var('service_books') }}/<name>/DISAGREEMENTS.md` before you model. A decision says why the service behaves as
+`service.py`: {% for name in book_services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %}. For each one, read `{{ workhorse_var('service_books') }}/<name>/decisions/*.md`
+before you model. A decision says why the service behaves as
 it does and which story settled it. Where the story changes a behaviour a decision explains,
 name the decision in the model and say whether the story keeps it or overturns it.
 
