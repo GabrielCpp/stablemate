@@ -356,18 +356,53 @@ collapsed together.
 
 ## The schema, and one footgun
 
-Four tables — `spans`, `metrics`, `logs` and `turns` — the first three with an
+Four tables hold the history, `spans`, `metrics`, `logs` and `turns`, the first three with an
 `attrs_json` holding whatever OpenTelemetry attributes the producer set. `turns`
 carries no bodies: it is the index over the archive above, keyed by
 `(run_id, generation, seq, session_id)`.
 
 `metrics` carries the diagnostic gauges (`*.elapsed_s`, `*.idle_s`, `workhorse.gas`,
 `node.active`) but **not** the liveness tick counters (`workhorse.run.heartbeat` and
-friends): those used to be ~80% of the table's rows with nothing ever reading their
-history, so `insert_metrics` drops them at the door and liveness lives only in the
-serving process's memory. That is why `groom status` asks the running `groom serve`
-over HTTP rather than opening this file — a stopped server has no liveness to report,
-and for up to a minute after a restart neither does a running one.
+friends). Nothing reads their history, so `insert_metrics` keeps only the newest one per
+run, in `run_beats`.
+
+### What a run sends every 10 seconds
+
+A run restates its open state on every heartbeat: the node, the turn, the wait and the
+transitions left. Groom keeps its live picture in memory and rebuilds it from what
+arrives next, so these repeats are what make a restart of `groom serve` harmless.
+
+| Restated | What groom loses without it |
+|---|---|
+| the heartbeat | it cannot tell a quiet run from a dead one |
+| the open node and its activity | after a restart, the run shows no step until the next one starts |
+| the open turn, its time and its idle time | the stuck alert has no idle time to judge |
+| the open wait | a run blocked on an operator gate stops showing as blocked after a restart, for as long as the gate waits |
+| the transitions left | after a restart, the figure stays empty until the next transition, which a blocked run never reaches |
+
+The run reads its state at the moment it sends, so a message holds one value per name and
+says nothing of a step, turn or wait that closed. With none open, `node.active`,
+`turn.active` and `wait.active` each read `0` with an empty node. The heartbeats in the
+same message are events since the last one and can name the step before, so groom folds
+them first and the current state last.
+
+A workhorse older than this change recorded each state as it changed, and its telemetry
+library could send every closed step again in every message. One run of 58 hours stored
+21.7 million samples that way. Of these, about 20 thousand per series name said anything
+new.
+
+### What the store keeps of it
+
+`insert_metrics` stores a level only when it differs from the last value of the same run,
+name and attributes. `metric_levels` holds that last value, so the rule survives a
+restart and holds for any producer that repeats itself. Three things follow:
+
+- A gap between two rows of one series means the value did not change. It does not mean
+  the run was silent. `run_beats` says when the run was last heard.
+- A timer such as `*.elapsed_s` changes on every beat while its step is open, so it still
+  adds a row each time.
+- A count such as `workhorse.gas.refuels` is always stored, because two equal counts are
+  two events.
 
 Repo state is recorded as **observation, not assertion**. A span carries
 `head_start` and `head_end`, a log record carries the `head` current when it was

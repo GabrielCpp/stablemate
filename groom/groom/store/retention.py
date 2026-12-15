@@ -81,6 +81,8 @@ def prune(
         (cutoff, *_NEVER_ARCHIVED_METRICS),
     )
 
+    _chunked_delete("metric_levels", "ts < ?", (cutoff,))
+
     expired = _expired_run_ids(cutoff)
     deletable = (set(archived) if archived else set()) | {""}
     if expired:

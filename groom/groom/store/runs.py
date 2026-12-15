@@ -250,6 +250,7 @@ def delete_run_telemetry(run_id: str) -> int:
     removed = 0
     for table in ("spans", "logs", "metrics", "run_beats"):
         removed += _chunked_delete(table, "run_id = ?", (run_id,))
+    _chunked_delete("metric_levels", "run_id = ?", (run_id,))
     return removed
 
 

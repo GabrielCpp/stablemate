@@ -282,8 +282,9 @@ diagnosed and fixed is a bug closed. One that is narrated comes back on the next
   outgrow everything else combined — in one real store the run heartbeat alone was 1.77M
   of 2.21M metric rows — so `insert_metrics` drops them at the door. The liveness *gauges*
   (`turn.active`, `turn.idle_s`, `turn.elapsed_s`, `wait.active`, `wait.elapsed_s`,
-  `node.active`, `node.elapsed_s`) are stored and answer live questions, but are **not
-  archived**: they expire on age alone with no copy behind them. What survives a run's
+  `node.active`, `node.elapsed_s`) are stored once per change of value, so a gap between two
+  rows means nothing changed, not that the run was silent. They are **not archived**: they
+  expire on age alone with no copy behind them. What survives a run's
   retention window is the spans, the logs, and the four budget series (`workhorse.gas`,
   `gas.capacity`, `gas.refuels`, `cap_wait.remaining_s`). Ask an idle-gauge question
   inside the window or not at all.

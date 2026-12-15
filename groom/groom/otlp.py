@@ -221,6 +221,7 @@ def parse_metrics(body: bytes) -> list[dict[str, Any]]:
                             "pid": pid,
                             "resume_generation": _int_or_none(resource.get("workhorse.resume_generation")),
                             "name": metric.name,
+                            "level": metric.WhichOneof("data") == "gauge",
                             "ts": point.time_unix_nano / _NANOS,
                             "value": float(value),
                             "attrs": _attrs(point.attributes),

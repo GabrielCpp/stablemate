@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from typing import Any
 
 from groom.models import (
@@ -95,22 +96,33 @@ def _write_beats(beats: dict[str, float]) -> None:
         )
 
 
+def _level_changed(conn: sqlite3.Connection, row: tuple[str, str, float, float, str]) -> bool:
+    """Record a level's value, and say whether it differs from the one the store held."""
+    return conn.execute(
+        "INSERT INTO metric_levels (run_id, name, ts, value, attrs_json) VALUES (?, ?, ?, ?, ?)"
+        " ON CONFLICT (run_id, name, attrs_json) DO UPDATE SET value = excluded.value, ts = excluded.ts"
+        " WHERE value != excluded.value",
+        row,
+    ).rowcount > 0
+
+
 @resilient
 def _write_metrics(points: list[dict[str, Any]]) -> None:
-    """Store already-filtered, non-empty metric points."""
+    """Store each count, and each level that changed: a run restates its levels every few seconds."""
     with STORE.writing() as conn:
+        rows = []
+        for p in points:
+            row = (
+                p.get("run_id", ""),
+                p["name"],
+                p.get("ts", 0.0),
+                float(p.get("value", 0.0)),
+                json.dumps(p.get("attrs") or {}, sort_keys=True),
+            )
+            if not p.get("level") or _level_changed(conn, row):
+                rows.append(row)
         conn.executemany(
-            "INSERT INTO metrics (run_id, name, ts, value, attrs_json) VALUES (?, ?, ?, ?, ?)",
-            [
-                (
-                    p.get("run_id", ""),
-                    p["name"],
-                    p.get("ts", 0.0),
-                    float(p.get("value", 0.0)),
-                    json.dumps(p.get("attrs") or {}),
-                )
-                for p in points
-            ],
+            "INSERT INTO metrics (run_id, name, ts, value, attrs_json) VALUES (?, ?, ?, ?, ?)", rows
         )
 
 

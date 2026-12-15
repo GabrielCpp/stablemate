@@ -91,6 +91,8 @@ def purge_test_runs(dry_run: bool = False, vacuum: bool = True) -> dict[str, int
                     f"{verb} {table} WHERE run_id IN ({marks})", chunk
                 )  # noqa: S608 - literal table name, bound values
                 counts[table] += cursor.fetchone()["n"] if dry_run else cursor.rowcount
+            if not dry_run:
+                conn.execute(f"DELETE FROM metric_levels WHERE run_id IN ({marks})", chunk)  # noqa: S608 - bound values
 
     if dry_run:
         sweep(_connection())

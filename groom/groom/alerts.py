@@ -330,6 +330,7 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
     """Fold decoded metric points into run telemetry, reading block state per heartbeat without a wait cache."""
     now = now if now is not None else time.time()
     alerts: list[Alert] = []
+    points = sorted(points, key=lambda point: bool(point.get("level")))
     batch_has_active_wait: set[str] = set()
     for point in points:
         run_id = point.get("run_id") or ""
@@ -389,7 +390,7 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
                 if run.current_node != node:
                     run.fired.discard("STUCK")
                 _place(run, node, attrs)
-            elif run.current_node == node:
+            elif not node or run.current_node == node:
                 _place(run, "")
                 run.node_elapsed_s = 0.0
                 run.fired.discard("STUCK")

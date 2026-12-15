@@ -75,6 +75,14 @@ CREATE TABLE IF NOT EXISTS run_beats (
     run_id TEXT PRIMARY KEY,
     ts     REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS metric_levels (
+    run_id TEXT NOT NULL,
+    name   TEXT NOT NULL,
+    attrs_json TEXT NOT NULL,
+    value  REAL NOT NULL,
+    ts     REAL NOT NULL,
+    PRIMARY KEY (run_id, name, attrs_json)
+);
 CREATE TABLE IF NOT EXISTS logs (
     run_id   TEXT NOT NULL DEFAULT '',
     workflow TEXT NOT NULL DEFAULT '',
