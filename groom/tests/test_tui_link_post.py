@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import threading
 from collections.abc import Iterator
@@ -8,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
+from groom.tui import link_ws
 from groom.tui.link import LinkError
 from groom.tui.link_ws import WsLink
 
@@ -31,6 +33,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
+
+    def do_GET(self) -> None:
+        threading.Event().wait(1.0)
+        payload = json.dumps({"ok": True}).encode()
+        with contextlib.suppress(OSError):
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
 
     def log_message(self, format: str, *args: object) -> None:
         return None
@@ -74,3 +85,14 @@ def test_an_error_status_without_a_string_reason_keeps_the_bare_message(base, pa
     with pytest.raises(LinkError) as caught:
         asyncio.run(WsLink(base).post(path))
     assert str(caught.value) == f"POST {path}: HTTP {status}"
+
+
+def test_an_answer_slower_than_the_connection_limit_is_still_read(base, monkeypatch):
+    monkeypatch.setattr(link_ws, "OPEN_TIMEOUT_S", 0.5)
+    assert asyncio.run(WsLink(base).get("/large")) == {"ok": True}
+
+
+def test_a_server_that_never_answers_is_reported(base, monkeypatch):
+    monkeypatch.setattr(link_ws, "ANSWER_TIMEOUT_S", 0.2)
+    with pytest.raises(LinkError, match="timed out"):
+        asyncio.run(WsLink(base).get("/large"))

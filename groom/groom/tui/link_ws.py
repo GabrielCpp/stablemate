@@ -14,8 +14,8 @@ from groom.tui.link import Frame, LinkError
 from groom.ws_url import ws_url
 
 MAX_FRAME_BYTES = 16 * 2**20
-HTTP_TIMEOUT_S = 5.0
 OPEN_TIMEOUT_S = 5.0
+ANSWER_TIMEOUT_S = 30.0
 
 
 def _reason(raw: bytes) -> str:
@@ -35,13 +35,15 @@ def _request(base: str, method: str, path: str, body: Frame | None = None) -> An
     parts = urlsplit(base)
     factory = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
     target = parts.path.rstrip("/") + path
-    connection = factory(parts.netloc, timeout=HTTP_TIMEOUT_S)
+    connection = factory(parts.netloc, timeout=OPEN_TIMEOUT_S)
     try:
         payload = b"" if method == "POST" else None
         headers = {}
         if body is not None:
             payload = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
+        connection.connect()
+        connection.sock.settimeout(ANSWER_TIMEOUT_S)
         connection.request(method, target, body=payload, headers=headers)
         response = connection.getresponse()
         raw = response.read()
