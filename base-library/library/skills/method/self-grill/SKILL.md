@@ -1,117 +1,141 @@
 ---
 name: self-grill
-description: "Load before a milestone or a design goes to its owner, or when asked to self-grill a design or find where an app's screens, fields, rules and journeys disagree. Runs a swarm of fresh agents: one challenges each link between connected items, another answers from the pages, a stronger model settles each conflict, and three small models travel each changed flow, round after round until no link is open."
+description: "Load before a milestone or a design goes to its owner, or when asked to self-grill a design, challenge its mockups, or find features nobody asked for. Divides the design into components and grills each one: one agent asks, a stronger agent answers, the surviving features become use cases and manuals, three small models say back each manual and how the design carries it, and a product manager challenges the mockups against similar software."
 tags: [design, planning, review, grill]
 ---
 
 # Self-grill
 
-A designer reads the gaps in their own design as filled. A screen offers a control no rule asks
-for. A value on it has no stored field. Two pages give one field two names. The owner finds
-these only if the owner grills every link, and the owner has no time to. This skill runs the
-[[grill]] without the owner. Fresh agents take both seats, a stronger model settles the
-conflicts, and small models prove each flow can be followed from the manual alone.
+A designer reads the gaps in their own design as filled, and a design read whole hides them
+better still. This skill divides the design into components and conquers each one with the
+[[grill]], with agents in both seats. Each component then proves itself twice. Its manuals are
+understood by readers who never saw it, and its screens survive a product manager who knows
+what similar software does.
 
-## The swarm
+## The seats
 
-The session that loads this skill is the **conductor**. It dispatches every agent, because a
-subagent starts no agent of its own. Each agent is fresh, started from a written brief, and is
-never reused across rounds, because an agent that saw the answers checks the answers.
+The session that loads this skill is the **conductor**. It starts every agent, applies every
+answer to the pages and writes the manuals. Each agent is fresh and reads one brief, filled from
+[references/briefs.md](references/briefs.md).
 
-| Seat | Model | Reads | Returns |
-| --- | --- | --- | --- |
-| **Tracer** | smallest | the pages and the changed mockups | the item graph and every untraced link |
-| **Challenger** | middle | the item graph and the pages | the round's questions, one per open link |
-| **Answerer** | middle | the questions and the pages | a quoted answer, a conflict, or silence |
-| **Arbiter** | strongest | one conflict, its quotes and the person | which side holds, and why |
-| **Travellers** | smallest, three | the manual and one use case | the route, or the question that stopped it |
+| Seat | Model | Job |
+| --- | --- | --- |
+| **Griller** | middle | asks every open question of one component |
+| **Answerer** | strong, above the griller | answers each question and decides what no page settles |
+| **Readers**, three per manual | smallest | say back the manual and how the design carries it |
+| **Product manager** | strongest | challenges the mockups through [[design-lenses]] |
 
-In Claude Code the models are `haiku`, `sonnet` and `opus` on the Agent tool. The briefs are in
-[references/briefs.md](references/briefs.md). Write each filled brief to one file in the
-scratchpad and send its path.
+In Claude Code these are `sonnet`, `opus`, `haiku` and `fable` on the Agent tool. When one is
+missing, take the next one up, and keep the answerer stronger than the griller.
 
-## 1. Bound the items
+## 1. Divide
 
-The **delta** from [[design-lenses]] step 1, or the request's own list of what changes, bounds
-the swarm. The **items** are every screen, control, shown or entered value, record, field,
-action, manual rule, use case and journey the delta adds or changes. An item the delta leaves
-alone is inherited. It answers questions and is never challenged.
+Take the whole scope: the request or milestone, and the system design it rests on. Draw it as a
+tree. The root is the scope itself. Each child is one **component**: a part with its own
+records, person and pages, small enough that one agent reads all of it in one brief. Split a
+component again when its grill returns questions about two separate jobs.
 
-Done when: the items are listed, each with the page that holds it.
+Give each component one line: its job, its person, its pages, its screens, and the components it
+gives to or takes from.
 
-## 2. Trace the graph
+Done when: every page, screen and record in the scope belongs to one component.
 
-Send the tracer the brief in [screen-trace.md](../design-lenses/references/screen-trace.md),
-widened by the graph section of the briefs. A **link** joins two connected items: a control and
-its rule, a value and its field, a field and the action that writes it, a rule and the use case
-that cites it, a journey and the screens it crosses, and one field and each screen that shows
-it. A NONE is an **open link**. So is a field two screens show in two ways.
+## 2. Grill from the root down
 
-Done when: every item has its links written, and every open link is in the frontier.
+Grill the root first: is each component needed for what was asked, and is any missing? An answer
+that cuts a component saves its whole grill. Then grill the components in parallel.
 
-## 3. Grill the frontier
+For each one, send the griller, then send its questions to the answerer without the griller's
+recommendations. The answerer returns one verdict per question:
 
-The **frontier** is every open link whose items are settled. Drop each link whose items are all
-inherited, then send the rest to the challenger. The
-challenger asks one question per link, in the grill's form, each with its recommendation.
-Then send the questions, without the recommendations, to a separate answerer. The answerer
-returns one verdict per question:
+- **Stated.** It quotes the page. Grep the quote.
+- **Decided.** No page says, or two pages disagree. It takes the smallest answer that serves the
+  person and the request.
+- **Cut.** The item serves nothing that was asked.
+- **Owner.** The answer turns on a preference or a purpose no page states. It recommends one.
 
-- **Answered.** A quote from a page settles it. Grep the quote. A quote the page lacks is
-  silence.
-- **Conflict.** Two quotes disagree.
-- **Silent.** No page says.
+Two components often ask the same question from their own side, and each answerer sees only one.
+Lay the answers of a round side by side, and give each shared question one answer. When a later
+round is short enough for one brief, send every component's questions to one answerer instead.
 
-Done when: every frontier question has a verdict.
+Apply each answer to its page before the next round. File a decision where [[grill]] files them.
+Put an owner question aside with its recommendation and go on. Send the next griller the changed
+pages and the settled questions, so it goes deeper and asks nothing twice. An answer that
+changes what another component gives or takes joins that component's next round.
 
-## 4. Settle each verdict
+Done when: each component's griller returns no question whose answer would change what the person
+sees or what is stored. After three rounds, its remaining questions go to the owner.
 
-- **Answered** closes the link.
-- **Conflict** between a mockup and a rule a page states goes to the rule, and the mockup is
-  redrawn. Any other conflict goes to the arbiter, one conflict per brief, so no ruling leans on
-  another. One question asked of two records, such as a label both lack, is one conflict. The
-  arbiter rules for the person in the frame, and the losing page changes to match.
-- **Silent** takes the challenger's recommendation when it stays inside the delta. File it
-  as an assumption under `grills/design.md` of the milestone, or where [[grill]] files
-  decisions. A recommendation that widens the delta goes to Found, not taken.
+## 3. List the features and write their manuals
 
-The arbiter may return **owner**: the conflict turns on a preference or a purpose no page
-states. Hold that link for the owner as one question with the arbiter's recommendation, and
-keep grilling the rest.
+List what each component offers now, one line per feature: who uses it, the request line it
+serves, and the record it reads or changes. A feature with no request line is unasked. Cut it,
+or name today's behaviour it keeps.
 
-Done when: every verdict is closed, filed, or held for the owner.
+Turn the features into use cases and write one manual per flow with [[manual-first]]. Each step
+says what the person does, what they see, and links the design item that does it.
 
-## 5. Travel each changed flow
+Done when: every feature is used by a flow, and every step links a design item.
 
-For each use case whose route the round changed, or that failed the round before, send three
-travellers the brief of [[manual-first]] step 5, filled as the briefs say, in parallel, each
-fresh. The flow **passes** when all three reach the
-use case's result with no question. A gap one traveller hits is the manual's. The person reads
-the manual as that traveller did. Before
-you change a page, check that the brief held the page with the answer. When it did not, the brief
-failed and the manual did not. Each other failure becomes an open link between the use case and
-the rule that misled it.
+## 4. Ask three readers about each manual
 
-Done when: every changed use case passes with three travellers.
+Send three readers the manual of one flow, its routes included, and the design pages it links.
+Each says in its own words what the flow is for, what each step does, and which design item and
+which stored record carry it. Compare the three with the design and with each other. The manual
+**passes** when all three say the same correct thing with no question.
 
-## 6. Fix and go again
+- **A question, or a wrong telling.** The manual is unclear. Rewrite the step.
+- **A step no reader can tie to the design.** The design misses a part. It goes back to step 2
+  as a question on that component.
+- **Three different tellings.** The design offers too much at that step. Simplify the design
+  before the words.
 
-Apply every ruling and assumption to its page. Then start the next round at step 2 with new
-agents on every seat, because a fix on one link can open another.
+Check that the brief held the page with the answer before you blame the manual. Then send fresh
+readers.
 
-The grill ends when one round traces nothing open, the challenger asks nothing the pages leave
-silent, and every changed flow passes with three travellers. Write the round log to the
-milestone's `artifacts/self-grill.md`, or to the session's result: per round, the links opened,
-closed, ruled and held.
+Done when: every manual passes. One that fails three rounds goes to the owner with a simpler
+design beside it.
 
-A link that stays open three rounds is a design the pages cannot carry. Stop grilling it, and
-bring it to the owner with the cut the arbiter recommends.
+## 5. Have a product manager challenge the mockups
+
+Screens come last, because they draw the features that survived. First gather the evidence. Name
+three to five products whose people do the same job, and find each one's own documentation of
+the screen that does it. Write what it offers, where it sits and what it calls it, with the
+link. An agent's memory of a product is no evidence.
+
+Then send the product manager every state of each mockup as an image, its controls by name, the
+features with their request lines, the evidence, and the lens questions of [[design-lenses]].
+It walks each flow on the screens and returns one verdict per control: keep, rename, move,
+merge or cut. It also names what is missing and the one thing it would change first.
+
+Apply a verdict that stays inside the request. One that adds a feature is found and not taken.
+A habit of similar software justifies the shape of a control that a feature needs. It never
+justifies a feature. Redraw, open every state, and look at it.
+
+Then trace the redrawn screens with
+[screen-trace.md](../design-lenses/references/screen-trace.md): each control to its rule, and
+each value to its stored field.
+
+Done when: a fresh product manager returns no cut and no flow it could not finish, and the trace
+has no NONE.
+
+## 6. Join the parts
+
+Each component now holds alone. Grill the joins once: every record one component writes and
+another reads, every word two components use, every flow that crosses them. A join that fails
+goes back to step 2 on both sides.
+
+Write `artifacts/self-grill.md` in the milestone, or the session's result: the tree, then per
+component the questions asked, what was decided and cut, the rounds its manuals took, the mockup
+verdicts with their evidence, and what waits for the owner.
 
 ## Smells
 
-- An agent that sat in one round sits in the next.
-- The challenger's recommendation reaches the answerer.
-- One arbiter brief carries two conflicts.
-- A flow passes on one traveller.
-- A ruling changes the trace, and nobody fixed the page the trace read.
-- An inherited item is challenged.
+- The whole design went to one griller.
+- The griller's recommendation reached the answerer.
+- The answerer is no stronger than the griller.
+- A grill round returned only wording questions and was followed by another.
+- A manual was written for a feature nobody grilled.
+- The readers were asked whether they understand, and not to say it back.
+- The product manager judged the page's source instead of its picture.
+- A control stayed because another product has it, and no feature needs it.

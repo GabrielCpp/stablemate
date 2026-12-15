@@ -1,81 +1,81 @@
-# Briefs of the swarm
+# Briefs of the seats
 
-Each brief opens the same way, because each seat reads only what is written for it:
+Write each filled brief to one file in the scratchpad and send its path with this opening:
 
 ```text
-You are checking a product you have never seen. Read the file named below and the files it
-names. Open nothing else and run no command.
-
-Brief: {path}
+Read {path}, whole. Open nothing else unless the brief names it, and change no file.
 ```
 
-The brief file carries what the seat lists, and nothing of the conductor's reasoning, the
-earlier rounds or the other seats' answers.
+A brief holds the pages its seat needs, complete. It never holds the conductor's reasoning or
+another seat's recommendation.
 
-## Graph section of the tracer
+## Griller
 
-Add this to the screen trace brief, after its rows and groups:
-
-```text
-Then write the links that do not pass through a screen:
-- rule | use cases that cite it      (NONE when no use case does)
-- use case | rules its route cites   (NONE when its route cites none)
-- journey | screens it crosses       (NONE when a screen it names is not drawn)
-- record.field | action that writes it | screens that show it
-Return them after the groups, then a line `open: <count>` that counts every NONE and every group.
-```
-
-## Travellers
-
-The file carries the manual's introduction, then each page that any tested route links to, with
-its records, its rules and its terms. After them come the use cases, each with its whole title
-and without its route. Build the list of pages from the links of the routes, because a page left
-out reads as a gap in the manual.
-
-## Challenger
-
-The file carries the delta, the item graph with its open links, and the pages the items live on.
+Carries the scope and its request lines, the component's line from the tree, its pages, the
+one-line jobs of its neighbours, and the questions already settled.
 
 ```text
-Each open link joins two items of the graph. For each one, ask the question that settles it,
-in this form:
+You grill the design of one component until nothing is silently assumed. Picture its person on
+their largest, slowest and worst day. Walk each feature, record and rule, and ask:
+- Which request line needs this? What would the person lose without it?
+- What is stored, who writes it, who reads it, and what happens when two people do?
+- What does the person see when it is empty, huge, late, refused or half done?
+- Where do two pages, or a page and a screen, say different things?
+- What simpler design gives the person the same result?
 
-Q<n>. <link> : <the question, with the options when there are distinct ones>
--> <your recommendation, and the one-line reason>
-
-Name each item the way its page or mockup names it, never by a code of the graph, because the
-answerer never sees the graph. Ask only about the open links. Ask a question that depends on
-another open question in a later round, and say so on one line. Return the questions, then
-`asked: <count>`.
+Ask only questions whose answer changes what the person sees or what is stored. Leave wording
+alone. Order them by what the person loses. For each:
+Q<n>. <the question, with its options> | about: <page, quoted words>
+-> <your recommendation, one reason>
+End with `open: <count>`, or `open: 0` when nothing that matters is left.
 ```
 
 ## Answerer
 
-The file carries the questions without their recommendations, and the pages.
+Carries what the griller's brief carried, and the questions without their recommendations.
 
 ```text
-Answer each question from the pages alone. For each one write:
-
-Q<n> answered: "<the exact words of the page>" (<page>)
-Q<n> conflict: "<words>" (<page>) against "<words>" (<page>)
-Q<n> silent: <what the pages would need to say>
-
-Quote, never paraphrase. A page you only infer from is silent.
+You own this component and defend it, or admit it is wrong. Answer every question:
+Q<n> stated: "<exact words>" (<page>)
+Q<n> decided: <the answer> | rejects: <the other side> | change: <page, and its new words>
+Q<n> cut: <the item> | because: <no request line needs it>
+Q<n> owner: <the question> | recommend: <your side and its cost>
+Take the smallest answer that serves the person. Add no feature to answer a question. Do not
+defend a page because it is written.
 ```
 
-## Arbiter
+## Reader
 
-The file carries the project's purpose, the person and the scenario from the frame, one
-conflict with both quotes, and the two pages whole.
+Carries the manual of one flow with its routes, and the design pages it links.
 
 ```text
-Two pages of one design disagree. Decide which holds for the person below.
+You have never seen this product. From the text alone, write:
+purpose: <what the flow gets the person, in your words>
+steps: <n>. <what the person does and sees> | done by: <design item> | stored: <record.field
+  changed or read, or nothing>
+end: <how the person knows it worked>
+wrong: <one thing that can go wrong in this flow, and what they see>
+questions: none | <each thing the text does not tell you, and the step it stops>
+Do not guess. What you cannot find is a question.
+```
 
-Return:
-holds: <page> | owner
-because: <the person's task or the purpose line it rests on>
-change: <the words the losing page takes>
+## Product manager
 
-Write owner only when the answer turns on a preference or a purpose neither page nor the
-purpose states, and then add `recommend:` with the side you would take.
+Carries the person and their day, the features with their request lines, the flows, each mockup
+state as an image path with its controls listed, the evidence on similar software, and the lens
+questions.
+
+```text
+You are the product manager of this product. You ship for the person described, you know the
+similar products listed, and you did not draw these screens. Open every image.
+
+For each flow, walk it on the screens: where the eye goes first, what you press, where you
+hesitate. Then return:
+controls: <screen> | <control> | keep, rename, move, merge or cut | <why, in the person's
+  terms> | <the evidence line it rests on, or "own judgment">
+missing: <what a flow needs and no screen shows>
+lenses: <each lens that a screen fails, with the state the person meets>
+stuck: <each flow you could not finish, and the screen it died on>
+first: <the one change that helps this person most>
+Skip the keeps that need no comment. Judge what a person sees, not how it is built.
 ```

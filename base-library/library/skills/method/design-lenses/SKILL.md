@@ -97,15 +97,16 @@ every rule that failed them is cut, changed or found and not taken.
 
 ## 5. Travel and judge
 
-Run [[self-grill]] on the delta. Its swarm traces every control to a rule and every value to a
-stored field with [screen-trace.md](references/screen-trace.md), grills each open link, and has
-three small models travel every changed use case. Then run [[whole-first]] question 3, so a fresh
+Run [[self-grill]] on the delta. It grills each component, has three small models say back each
+manual, and has a product manager challenge the mockups with the lens questions. It traces every
+control to a rule and every value to a stored field with
+[screen-trace.md](references/screen-trace.md). Then run [[whole-first]] question 3, so a fresh
 judge walks the scenario through the design and its mockups. No brief carries the grid or the
 reflections. Every brief carries the delta.
 
 A reshape the judge returns outside the delta goes to Found, not taken.
 
-Done when: the self-grill ends with no open link, and every reshape inside the delta is applied
+Done when: every component and manual of the self-grill passes, and every reshape inside the delta is applied
 or sent to the owner as one question.
 
 ## 6. Put each answer where its reader looks
