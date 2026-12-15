@@ -97,17 +97,16 @@ every rule that failed them is cut, changed or found and not taken.
 
 ## 5. Travel and judge
 
-Run [[manual-first]] step 5, so a fresh small model travels every use case through the manual.
-When the delta changes a screen, run [screen-trace.md](references/screen-trace.md), so a fresh
-reader ties every control to a rule and every value to a stored field. Then run [[whole-first]]
-question 3, so a fresh judge walks the scenario through the design and its mockups. No brief
-carries the grid or the reflections. Every brief carries the delta.
+Run [[self-grill]] on the delta. Its swarm traces every control to a rule and every value to a
+stored field with [screen-trace.md](references/screen-trace.md), grills each open link, and has
+three small models travel every changed use case. Then run [[whole-first]] question 3, so a fresh
+judge walks the scenario through the design and its mockups. No brief carries the grid or the
+reflections. Every brief carries the delta.
 
 A reshape the judge returns outside the delta goes to Found, not taken.
 
-Done when: the small model travels every use case with no question, the screen trace returns
-nothing untraced, and every reshape inside the delta is applied or sent to the owner as one
-question.
+Done when: the self-grill ends with no open link, and every reshape inside the delta is applied
+or sent to the owner as one question.
 
 ## 6. Put each answer where its reader looks
 

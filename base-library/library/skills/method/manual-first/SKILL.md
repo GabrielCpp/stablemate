@@ -139,8 +139,9 @@ the change, or each rule above it names the use case it serves.
 You wrote the manual and you know the design, so you read the gaps as filled. A small model
 with fresh context reads only what is on the page, as the person will.
 
-Start one fresh subagent on the smallest model available. In Claude Code that is the Agent
-tool with `model: haiku`. Give it the manual's purpose, any example line its routes share, the
+Start three fresh subagents on the smallest model available, in parallel, each with the same
+brief. In Claude Code that is the Agent tool with `model: haiku`. A gap one of the three hits
+is a gap the person can hit. Give it the manual's purpose, any example line its routes share, the
 `## Contract` sections of the pages its routes link and, for each use case, only its who,
 goal and start. When the brief is long,
 write it to one file in the scratchpad and tell the reader to read that file and open no
@@ -177,7 +178,7 @@ result: <what the person sees at the end>
 questions: none | <each question>
 ```
 
-Compare each returned route with yours. A use case **passes** when the small model reaches
+Compare each returned route with yours. A use case **passes** when all three small models reach
 the same result with no question, by your route or by another route the manual and the
 design both support. Anything else **fails**:
 
@@ -191,10 +192,10 @@ Every failure is the manual's. The small model is the reader the manual is writt
 arguing that it misread is arguing that the person will misread too. Fix the manual. When the
 fix adds a rule, run step 4 on it, and ask whether the design should change instead so the
 rule is not needed. Check each fix against the code before you write it, as step 2 asks:
-a fix written from memory teaches the next reader a wrong step. Then start a new subagent, never the same one, because the first one
-learned the answers. Send every use case again, because a fix for one can break another.
+a fix written from memory teaches the next reader a wrong step. Then start three new subagents, never the same ones, because the first
+ones learned the answers. Send every use case again, because a fix for one can break another.
 
-Done when: one fresh small model travels every use case to its result with no question.
+Done when: three fresh small models travel every use case to its result with no question.
 
 A use case that fails three rounds on the same gap is a design too complex for a manual its
 person can follow. Stop fixing the wording, and report it under step 6 with a simpler design.
