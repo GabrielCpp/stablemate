@@ -191,24 +191,11 @@ The coder workflows give every agent turn, work and review alike, one `deadline`
 
 A config that still sets `timeout_scale`, or `review_minutes`, is refused at load with the file and line to delete.
 
-### The compaction window a run states (`compact_window`)
+### The compaction window a claude turn inherits
 
-An unattended claude turn would otherwise inherit the operator's interactive `autoCompactWindow`. A turn that reads a lot
-then compacts every few tool calls and writes nothing. A run's configuration is not the home configuration, so every
-claude turn passes `--autocompact` itself. The default is 400000 tokens.
-
-A power tier overrides it, and the profile's `default` supplies it to a node that names no tier:
-
-```toml
-[profiles.claude.powers.high]
-compact_window = 500000   # tokens; at least 100000
-```
-
-The value `"auto"` passes `--autocompact auto`, the window the CLI tunes per model. Any other value that is not an integer of
-at least 100000 reads as unset, so the engine default applies. Other CLIs ignore the setting.
-
-An inherited `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, whether it comes from `[cli.claude].env` or the shell, still wins over the
-flag. The run does not strip it.
+A claude turn reads the operator's Claude settings, so it compacts at the `autoCompactWindow` set there. A run passes no
+`--autocompact`, and its profile sets only the model and effort of each power tier. A config that still sets
+`compact_window` is refused at load with the line to delete.
 
 ### Driver-level guards (workhorse/pyflow)
 
