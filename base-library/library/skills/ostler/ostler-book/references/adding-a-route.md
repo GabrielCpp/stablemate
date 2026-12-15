@@ -17,7 +17,7 @@ Do these in order. Each ends on a check you can run.
 3. **Write the refusals and the action.** One `Rule` per refusal, the action's `rules` in the
    order the app checks them, `reduce` returning what the call does. Details in
    [model.md](model.md), which covers `State`, `Collection`, `Action`,
-   the reduce primitives, `Rule`, `Defect` and the cast.
+   the reduce primitives, `Rule` and the cast.
 4. **Declare the endpoint.** Method, path, auth, params, query, body, every answer with its
    shape, `does`, `source` pointing at the handler and the code it reaches, `carries`.
    Shapes go in `endpoints/shapes.py`. Details in
@@ -37,8 +37,8 @@ Do these in order. Each ends on a check you can run.
 7. **Replay it and settle every finding.** The targeted replay of your endpoints, then the
    targeted run of the same endpoints, which adds the journeys that call them and their input
    classes. Your endpoints are the new ones and every existing endpoint whose action, rule or
-   record your change touched: `git diff` over `model/` names them. Fix each `FAIL` as book
-   wrong or record it as app wrong. Done when both are at 0 fail.
+   record your change touched: `git diff` over `model/` names them. Settle each `FAIL`
+   by [which side is true](../SKILL.md#which-side-is-true). Done when both are at 0 fail.
    [findings.md](findings.md) says what each finding means and how to
    record what the book cannot see.
 
@@ -88,11 +88,13 @@ request runs it. A call that streams its request or its answer is declared like 
 with `streams = "answer"`, `"request"` or `"both"`: `search` and `explain` say it streams, and a run
 never plays it.
 
-When the commit answers a story, the story is the intent: read its model, plan and review
-answers before the diff, and write the delta from them. The latest decision wins. A review
-answer or the commit message that changes what the model said is the intent now, and the
-older line is recorded as settled, never as an app defect.
+When you are building the story the commit answers, the story is the intent: read its model, plan
+and review answers before the diff, and write the delta from them. The latest decision wins. A
+review answer or the commit message that changes what the model said is the intent now.
 
-A check that shows the app breaking the intent stays in the book. A red journey is the right
-result until the defect is declared known; a journey or probe removed to get green leaves the
-defect where no run will notice it being fixed or growing.
+When you backfill commits the book missed, the code at the head is true. Remove each claim the
+commits made false and state each behaviour they added. The story and the commit messages tell
+you why, and a why goes in `decisions/`.
+
+While a story is built, a check that shows the app breaking the intent stays in the book, and its
+journey stays red until the app is fixed.

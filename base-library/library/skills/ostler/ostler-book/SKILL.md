@@ -25,7 +25,7 @@ This release covers HTTP, gRPC, web, mobile and command-line books.
 
 ## The bar
 
-A book is held to four properties at once. Fall back on them when no rule below covers the
+A book is held to these properties at once. Fall back on them when no rule below covers the
 case in front of you.
 
 - **True.** Every claim is one the running app is asked to show. A claim no call and no
@@ -38,9 +38,27 @@ case in front of you.
   `decisions/` that names the elements it explains. The Python holds what runs and a decision
   holds only the why, so a decision links to the element by name and never restates a shape or
   a status the Python declares.
+- **Technology agnostic.** A book tracks the state a service keeps, and not where it is stored.
+  The model, the endpoints, the journeys and the sentences they carry name the product's own
+  things, and stay true when the service changes its database, its queue or its cache.
 - **About the product.** A book covers what the product does. Concurrency and restart belong to
   the app's own tests, and a driver waits on an event the app emits, never on a timer. The one
   concurrency the book meets is a call the app asks to send again, below.
+
+## Which side is true
+
+The work that touches a book settles which side is true, before any cell is judged.
+
+- **Building a story: the written intent is true.** Intent is the story, its review answers, the
+  decisions and the pages. What contradicts it is false, whether it sits in the book or in the
+  app, and the false side gets fixed. A seat that may not edit the app keeps the intent in the
+  book, leaves the play red and reports the claim, the call and the answer to whoever fixes the
+  app.
+- **Any other pass, such as writing, backfilling or catching up a book: the code is true.** The
+  book states what the app does, a bug included.
+
+A book states one behaviour and holds no record of a defect. What the pass cannot resolve goes
+to the operator.
 
 ## A call the app asks to send again
 
@@ -55,13 +73,13 @@ status whose message says the record changed, a 409 that names a stale version, 
 - It never sleeps. A `Retry-After` is the one wait allowed, for the time the app names, and
   only where the client can read it: `transport` sees the status and body, not headers.
 - A file under `decisions/` names the race and the signal, with `elements:` listing the client.
-- A refusal the app does not document as retryable is never retried. It is an app finding for the
-  report, like any other divergence.
+- A refusal the app does not document as retryable is never retried. [Which side is true](#which-side-is-true)
+  says what becomes of it.
 
 A play that passes only some of the time points to a race. Before the book's final commit, play it
 three times, reseeding between plays when the book has a reseed. When a result changes between
 plays, find the call that differs. The app's documented signal on it means the rule above applies.
-No such signal means an app finding, reported and never masked.
+No such signal means the app gives two answers to one call, which no book can state: report it, to the developer while a story is built and to the operator otherwise.
 
 ## The package
 
@@ -99,7 +117,6 @@ The layout:
 | `endpoints/*.py`, `endpoints/shapes.py` | one `Endpoint` per route, every answer it may give, each body shape declared once |
 | `fixtures/*.py` | what a caller sends: one base factory per fixture and variants that fill one thing in |
 | `journeys/*.py` | stories a user lives through, one class per file |
-| `DISAGREEMENTS.md` | numbered entries where the source, the openapi and the app disagree |
 | `decisions/<slug>.md` | why one behaviour is so: three header lines, `story:`, `date:` and `elements:` with the class names it explains, a blank line, then prose. A decision no story settled, as in a backfill, writes `story: none`. The header may add `sources:`, a comma separated list of what the project wrote down, each one a commit sha, `<sha>:<path>` for a file as that commit held it, or an element's source pointer (`path`, `path::symbol`, `repo://<member>/<path>`), and `check --app` opens each |
 | `<artifacts dir>/products/<product>/<slug>.md`, or `product/<slug>.md` beside `services/` with `book.home: repo` | a rule above one service, beside `services/` and not inside a book: the product's words, a constraint no story may break, where the truth for a calculation lives. Header lines `date:` (required), `sources:` and `status:` (optional, who said it or where it is written, and a free text such as `accepted` or `superseded by <slug>`), a blank line, then prose whose first line is the page's statement. It names no story and no element. A page sits at the root of its book or under `features/<feature>/<slug>.md`, at any depth, and its slug is then that path. Sort a page by feature when the book already holds pages of that feature. No other folder of the book is read as pages. `ostler book search` reads it with every query and `--kind product` shows only it. A why that explains one element stays a decision |
 | `QUESTIONS.md` | one line per why nothing written settles, `- <Element>: <question>`; an answered question becomes a decision and its line is removed |
@@ -171,7 +188,8 @@ The model lives once, in `services/<name>/model/`, because a record does not cha
 surface that reaches it. Each surface gets its own `services/<name>/<surface>/service.py`, with
 its own surface, endpoints or screens, journeys, and ostler loads it as
 `services.<name>.<surface>`. In the artifacts folder these paths and modules sit under `<repo>`. A rule two surfaces enforce is one `Rule`, and each surface shows
-its refusal in its own words. Each surface reads `decisions/` and `QUESTIONS.md` from its own
+its refusal in its own words. A command-line client that keeps no state of its own is one more
+surface of the service it calls. Each surface reads `decisions/` and `QUESTIONS.md` from its own
 folder and from `services/<name>/`, beside the model. A decision there may name the elements of
 every surface, and a decision in a surface's folder names only that surface's. A service deployed as two pods, such as an API and a queue
 handler built from the same code, is one service and keeps one book. The events the handler

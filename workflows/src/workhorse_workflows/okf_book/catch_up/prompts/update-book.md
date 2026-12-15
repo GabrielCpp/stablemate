@@ -33,8 +33,9 @@ names nowhere. Reread each, and bring the book to what the diff says:
   however pure, such as arithmetic, parsing or a query file. Only a file no served request runs
   goes in the service's `App(ignore=...)`: build and tool configuration, generated code whose
   source is named, command-line tools that are not the service, test support.
-- Write the decisions the change settles, and the entries of `DISAGREEMENTS.md` where the app
-  breaks what the book intends. An entry in `UNDERSPECIFIED.md` is for a cell no source settles.
+- Remove each claim the change made false. The code is the source of truth of this pass, a bug
+  included, so the book states what the app does now.
+- Write the decisions the change settles. An entry in `UNDERSPECIFIED.md` is for a cell no source settles.
 - A pointer to a file that no longer exists is fixed or dropped with the element it belongs to.
 
 {% for section in sections %}
@@ -183,10 +184,8 @@ repair the book until it reads 0 fail:
 python -m ostler.book run <module> --only <names> --copy {{ stack_copy }} --out <a scratch folder>
 ```
 
-A run that fails names the cell the app answered differently. Decide, from the source, whether
-the book or the app is wrong. A wrong book gets fixed. A wrong app gets an entry in the book's
-`DISAGREEMENTS.md` and the cell keeps what the source intends. A cell whose intent no source
-settles gets an entry in `UNDERSPECIFIED.md`. A run that exits 3 could not judge the environment.
+A run that fails names the cell the app answered differently. The code is the source of truth of
+this pass, a bug included. Read the source and correct the book until it states what the app does. A run that exits 3 could not judge the environment.
 Do not repair the book for it. Say so in `blocked`.
 
 {% endif %}

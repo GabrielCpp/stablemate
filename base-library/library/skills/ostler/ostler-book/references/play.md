@@ -74,7 +74,7 @@ A screen book's `Needs` makes the owner's model with the owner surface's day, ta
 
 ## Cells
 
-A cell is one action in one scene. The first cell of a scene resets, makes a new model and plays the scene's steps. The next cell of the scene plays on that arrangement when the cell before passed, met no known defect and left the model's state as it was. Any other outcome ends the arrangement, and the next cell resets.
+A cell is one action in one scene. The first cell of a scene resets, makes a new model and plays the scene's steps. The next cell of the scene plays on that arrangement when the cell before passed and left the model's state as it was. Any other outcome ends the arrangement, and the next cell resets.
 
 ## Input classes and their base
 
@@ -88,7 +88,7 @@ The finding "no journey step or matrix cell makes a call the model accepts, so i
 
 A pair of twins plays from the same base, each value on a world of its own. The run skips a pair the model predicts differently, since the model already reasons on that dimension, and a pair the field declares `ignores`. It plays a pair the model predicts alike, and compares the app's two answers and the rows each call made, changed or removed.
 
-`Underspecified` means the app answered the two values apart where the model said they are alike. The run exits 1. Decide with the story whether the intent ignores the dimension: then the app is wrong, or the field declares `ignores=` with a `why`. If the intent cares, the model gets a rule or a read of that dimension. [inputs.md](inputs.md#twins-and-underspecified) holds the dimensions and the register for a field outside your story.
+`Underspecified` means the app answered the two values apart where the model said they are alike. The run exits 1. While a story is built, its intent answers: where it ignores the dimension, the app is fixed or the field declares `ignores=` with a `why`, and where it cares, the model gets a rule or a read of that dimension. In any other pass the model gets the difference the app makes. [inputs.md](inputs.md#twins-and-underspecified) holds the dimensions and the register for a field outside your story.
 
 ## Running a long play
 

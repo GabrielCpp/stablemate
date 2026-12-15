@@ -20,6 +20,27 @@ class Install(Command):
 A step is `Install(InstallArgs(repo="."))`, a fixture whose fields are the `args` names. Leave a flag out by
 leaving its field None.
 
+## Cover the whole program
+
+The book covers every command the program's own parser knows, found by reading the entry point and
+not the help text alone. A command is complete when a reader could use it without the source:
+
+- **Every argument and flag** is a field of `args`, with its default in `does` when it has one.
+- **Every setting the command reads**, from the environment or a configuration file, is named in
+  `does` with its default and what it changes.
+- **What it reads on stdin, what it prints and which files it writes** are its `stdin`, the shape
+  of its answer and a `Files` read in the watch.
+- **Every exit** is an `Exit`, and every refusal is a `Rule` with its message word for word.
+- **A cell or a journey compares what it prints.** A line left `opaque` carries a value no run can
+  predict, such as a time.
+
+The program itself refuses two calls that belong to no command. Each is a `Command` of its own: the
+bare call, with `argv = ()`, and an unknown command, with `argv = (Positional("word"),)`.
+
+A `CommandSurface` plays one environment. An exit only another environment draws, such as a required
+setting left unset, is still declared, with `Unseen(Command, "2", Because.RUNTIME, "<why>")` when no
+play draws that exit and `Unseen(rule, Because.RUNTIME, "<why>")` for its rule.
+
 ## The argv template
 
 A plain string is a word sent as written. The other tokens read an argument by name.
@@ -88,5 +109,6 @@ as a library found on the machine, is declared optional and always sent, with a 
 
 ## Settle behaviour the pages leave out
 
-Read the tool's source for it, write a `decisions/*.md` file citing the file and line, and list each place the
-pages and the tool disagree in `DISAGREEMENTS.md` beside the book.
+Read the tool's source for it and state what it does. A why the source or its history gives is a `decisions/*.md`
+file citing the file and line. Where the tool's pages and the tool differ,
+[which side is true](../SKILL.md#which-side-is-true) settles it.

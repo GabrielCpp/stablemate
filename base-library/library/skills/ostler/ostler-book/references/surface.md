@@ -176,8 +176,7 @@ Declare each body once in `endpoints/shapes.py` and reuse it.
   learned, so it sees what the comparison hides. `has(key)` takes a dotted path and breaks on a
   missing, null or empty value. Each rule needs a docstring: its first line is what `explain`
   and `search` show. State one only where the app holds it for every entry. A list that breaks
-  it fails the step, naming the endpoint, the path (`assets[]`) and the entry, unless a
-  `Defect(..., breaks=<rule>)` covers it.
+  it fails the step, naming the endpoint, the path (`assets[]`) and the entry.
 
 ### Twins and `ignores=`
 
@@ -185,9 +184,8 @@ The run also sends twins: two valid values that differ along one dimension of th
 A date-time varies in `time of day` and `offset`, text in `surrounding spaces` and `case`, a
 `Num` in `trailing zeros`, a `List` in `order` and `duplicate` (not for ids). Other shapes have
 none. A pair is sent only where the model predicts the same outcome for both. If the app answers
-them apart, in the answer or the watch list, the run reports `underspecified` and exits 1. It
-asks the story: the intent ignores that dimension and the app is wrong, or the book must model
-it. Model it, or declare the field indifferent:
+them apart, in the answer or the watch list, the run reports `underspecified` and exits 1. [inputs.md](inputs.md#twins-and-underspecified) says who
+answers it. Model the dimension, or declare the field indifferent:
 `Field(Str(format="date-time"), ignores=("time of day",), why="the product keeps one day")`.
 
 A pair is judged on the two answers and on the rows the call made, changed or removed. A record

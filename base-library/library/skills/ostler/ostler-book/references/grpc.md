@@ -34,7 +34,7 @@ class GetUser(Rpc):
 - `rpc` is `package.Service/Method`, as the proto file names it.
 - `host` names the entry of the environment's `hosts` the call goes to, one per service.
 - A status is a `Code` by name: `Code.OK`, `Code.NOT_FOUND`, `Code.FAILED_PRECONDITION`.
-  Never a number. A `Rule`, a `Defect` and a `Refusal` take the same `Code`.
+  Never a number. A `Rule` and a `Refusal` take the same `Code`.
 - Every answer that is not `Code.OK` has the shape `STATUS`, which is the message the service
   gave. A call that accepts a credential declares `Code.UNAUTHENTICATED`.
 - A call: `GetUser(Lookup("casey"), by=ALEX)`. The fixture is the request message.

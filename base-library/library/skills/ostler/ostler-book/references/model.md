@@ -57,11 +57,12 @@ due_not_in_the_past = Rule[Todo, TodoApp]("Due date cannot be in the past", _due
   credential). It returns True when the rule is broken.
 - The status defaults to 400.
 - `why` is the product's reason, in the product's words. A rule whose reason is not obvious
-  from its message carries one. It is where a decision lives; there are no decision files.
+  from its message carries one, in a sentence. A decision with a story or an alternative behind it
+  is a file under `decisions/`.
 - `does=` is the change the service keeps when it refuses, read like a `reduce`. A batch the
   service stops at its first failing item keeps the items it finished before it:
   `does=lambda a, s, by: mark_sent(s, delivered_before(s, a))`. Without it a refusal changes
-  nothing. The app is right here, so this is a rule and never a `Defect`.
+  nothing.
 
 ## Actions
 
@@ -89,51 +90,6 @@ class AddTodo(StoreAction[Todo]):
 - Several endpoints may carry one action when they do the same thing to the state.
 - When the target and the body are different things, the action accepts an `On` subclass
   (`target`, `body`). When the action reads request headers, it accepts a `Heard`.
-
-## Known app defects
-
-When the app gets a call wrong and the book keeps the intended behaviour, the action lists a
-`Defect`:
-
-```python
-defects = (Defect[Handover, Serving]("An unexpected error occurred", lambda a, s, by: ..., 500,
-                                     why="the service copies into an account it never looks up"),)
-```
-
-The status is whatever the app wrongly answers, 204 as much as 500. The runtime expects the
-defect's answer when the predicate holds and reports it as KNOWN, not FAIL. A defect also gets
-its `DISAGREEMENTS.md` entry.
-
-When the intent is a refusal, the rule stays and the defect names it with `over=`. The model
-keeps refusing, and the run expects the app's wrong answer instead:
-
-```python
-defects = (Defect[Sending, Serving](rules.DELIVERY_REFUSED, lambda a, s, by: True, 503, over=rules.delivery_refused,
-                                    why="a refused delivery answers 503 where 424 is meant"),)
-```
-
-When the app answers what the model says except that a list in the answer breaks an entry rule,
-the defect names the rule with `breaks=`, on the action whose answer holds the list. Share one
-rule object between the `List(entries=...)` and the defect. `breaks=` takes no `over`, `does` or
-status:
-
-```python
-defects = (Defect[Listing, Serving]("a blank asset heads the inventory", lambda a, s, by: a.kind is None,
-                                    breaks=rules.HAS_TAG, why="the list scans rows of every kind"),)
-```
-
-The run reports KNOWN while the rule breaks where the predicate holds. When the app is fixed
-the defect is never met and the run fails, naming it. An entry that alone breaks the rule is the
-defect's: the run judges nothing else of it, not even its shape, so the book's shape stays what
-the product intends. `check` refuses a defect whose rule no list of its action's answers states.
-
-A status under 400 is a success the app should not give, and the message is then the defect's
-name only. When the wrong answer also changes state, `does=` returns that change the way a
-`reduce` does, so later steps compare against what the app holds. `does=lambda a, s, by:
-SendCommandOrders.reduce(a, s, by)` says the app marked the orders sent anyway. In a class
-body, list `defects` before `rules`, since `rules` there names the action's own tuple once it is
-assigned. When the app is fixed, the run fails with "the defect no longer shows, delete its
-declaration".
 
 ## The cast
 

@@ -88,8 +88,9 @@ and `midnight`. A pair is dropped when either value fails the shape's own check,
 - The model predicts it alike: the run arranges the base twice, sends one value each time and
   compares the two app answers and the rows each call made, changed or removed.
   A list the response shape declares `unordered` is compared without order.
-- The two answers differ: the pair is `underspecified`, and the run exits 1. The story answers it.
-  The intent ignores the dimension and the app is wrong, or the book models it.
+- The two answers differ: the pair is `underspecified`, and the run exits 1. While a story
+  is built its intent answers: the app is fixed to ignore the dimension, or the book models it.
+  In any other pass the book models the difference the app makes.
 - A field says the dimension does not matter with
   `Field(shape, ignores=("case",), why="...")`. `ignores` takes a dimension above, and `why` is
   required. The pair is then counted "skipped as declared indifferent".
@@ -126,7 +127,6 @@ does not declare is a `check` finding.
 | `CannotReach(reason)`, raised | the run reads it as `Unreachable`. It agrees with a model refusal, and the class passes. Against a model `Done` it fails |
 | an input that keeps only the first N characters typed | `fill` raises `CannotReach` "keeps only its first N characters of M typed", on a browser and on a device. A `too long` class there passes with the model's refusal, by a rule or by the default key, and the book declares no `Diverges` for it: one would be listed as never met. A reformatted value is not this case, and a browser component that cannot be read back is left alone |
 
-A surface never returns `Flawed`: the model makes it, where a `Defect` shows.
 A class the model has no rule for is read the same way: a `CannotReach` there is `Unreachable`.
 It agrees with the refusal the book expects, by a rule or by a default key, and the class passes.
 It fails where the book expects the input to save, as a `Diverges` does.

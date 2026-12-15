@@ -109,18 +109,17 @@ wait from a shell instead, keep the play's pid from `$!` in the same command and
 Never find the play with `pgrep` on its command line: the pattern matches the shell that runs
 the search, and the wait then sits on itself until it times out.
 
-A run that fails names the cell the app answered differently. Decide, from the source, whether
-the book or the app is wrong. A wrong book gets fixed. A wrong app gets an entry in the book's
-`DISAGREEMENTS.md` and the cell keeps what the source intends. A cell whose intent no source
-settles gets an entry in `UNDERSPECIFIED.md`.
+A run that fails names the cell the app answered differently. The code is the source of truth of
+this pass, a bug included. Read the source and correct the book until it states what the app does.
 
 A play that passes on one run and fails on the next is a race. Play the book three times before you
 finish and apply the skill's rule on a call the app asks to send again.
 
 Do not commit. Reply with one JSON object and nothing else. `done` says what the book now
 covers. `blocked` says, only when you could not finish, what an operator must decide or fix. Any
-text in it stops the run for the operator, so a finished book leaves it empty. A defect of the
-app is found in the book's own files, which the run reports, and never in `blocked`:
+text in it stops the run for the operator, so a finished book leaves it empty. A bug of the
+app blocks nothing, because the book states what the app does. An app that answers one call two
+ways, with no signal it documents to send it again, is for the operator, so it goes in `blocked`:
 
 ```json
 {"done": "", "blocked": ""}
