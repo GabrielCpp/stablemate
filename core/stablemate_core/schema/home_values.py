@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Literal
+from typing import Any
 
 BUILTIN_DEFAULT_CLI = "claude"
 
@@ -29,16 +29,3 @@ def cli_name(raw: Any) -> str:
         return raw.strip().lower()
     return BUILTIN_DEFAULT_CLI
 
-
-MIN_COMPACT_WINDOW = 100000
-
-
-def compact_window_or_none(raw: Any) -> int | Literal["auto"] | None:
-    """A token count of at least 100000, or ``"auto"``; anything else reads as unset."""
-    if isinstance(raw, bool):
-        return None
-    if isinstance(raw, int):
-        return raw if raw >= MIN_COMPACT_WINDOW else None
-    if isinstance(raw, str) and raw.strip().lower() == "auto":
-        return "auto"
-    return None

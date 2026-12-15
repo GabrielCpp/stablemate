@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import re
 
-RETIRED_KEYS = ("timeout_scale", "review_minutes")
+_FLAT_TURN_LIMIT = "Every agent turn now has one flat 3 h limit."
+
+RETIRED_KEYS = {
+    "timeout_scale": _FLAT_TURN_LIMIT,
+    "review_minutes": _FLAT_TURN_LIMIT,
+    "compact_window": "A claude turn now compacts at the autoCompactWindow of the operator's Claude settings.",
+}
 
 RETIRED_DISPATCH_KEYS = ("command", "worktree", "params")
 
@@ -57,6 +63,6 @@ def checked(text: str, *, strict: bool) -> str:
         if found:
             raise RetiredKeyError(
                 f"line {number} sets `{found.group(1)}`, which no tool reads any more. "
-                "Every agent turn now has one flat 3 h limit. Delete that line."
+                f"{RETIRED_KEYS[found.group(1)]} Delete that line."
             )
     return text

@@ -14,7 +14,6 @@ from .schema import HomeConfig, PowerTier, Profile
 class PowerMapping:
     model: str | None = None
     effort: str | None = None
-    compact_window: int | str | None = None
 
 
 class UnknownProfileError(LookupError):
@@ -91,7 +90,6 @@ def _mapping(tier: PowerTier | None) -> PowerMapping:
     return PowerMapping(
         model=tier.model or None,
         effort=tier.effort or None,
-        compact_window=tier.compact_window,
     )
 
 

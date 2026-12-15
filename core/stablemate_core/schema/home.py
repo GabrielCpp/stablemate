@@ -10,7 +10,6 @@ from .base import Section, setting
 from .home_values import (
     BUILTIN_DEFAULT_CLI,
     cli_name,
-    compact_window_or_none,
     expanded_path,
     path_or_none,
 )
@@ -38,14 +37,6 @@ class PowerTier(Section):
         description="The reasoning effort passed to the agent CLI, in the CLI's own vocabulary.",
         examples=["high", "medium"],
         default_text="unset",
-    )
-    compact_window: Annotated[
-        int | Literal["auto"] | None, BeforeValidator(compact_window_or_none)
-    ] = setting(
-        None,
-        description="The token count at which a claude turn compacts its context, or auto for the window the CLI tunes per model. Other CLIs ignore it. A value that is neither auto nor at least 100000 reads as unset.",
-        examples=["auto", 400000],
-        default_text="400000, from the claude backend",
     )
 
 
