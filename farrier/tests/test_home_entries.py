@@ -207,10 +207,37 @@ def test_an_unknown_server_is_refused_with_what_exists(
 def test_a_record_with_an_unknown_key_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home: Path, library: Path
 ) -> None:
+    (library / "library" / "mcp" / "bad.yml").write_text("command: x\nport: 1\n", encoding="utf-8")
+    configure(tmp_path, monkeypatch, '[user_library.codex]\nmcp = ["bad"]\n')
+    with pytest.raises(SystemExit, match="unknown keys: port"):
+        run(home, library)
+
+
+def test_a_record_with_a_command_and_a_url_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home: Path, library: Path
+) -> None:
     (library / "library" / "mcp" / "bad.yml").write_text("command: x\nurl: y\n", encoding="utf-8")
     configure(tmp_path, monkeypatch, '[user_library.codex]\nmcp = ["bad"]\n')
-    with pytest.raises(SystemExit, match="unknown keys: url"):
+    with pytest.raises(SystemExit, match="both `command` and `url`"):
         run(home, library)
+
+
+def test_an_http_server_is_spelled_per_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home: Path, library: Path
+) -> None:
+    (library / "library" / "mcp" / "remote.yml").write_text(
+        "type: http\nurl: https://example.test/mcp\n", encoding="utf-8"
+    )
+    configure(
+        tmp_path,
+        monkeypatch,
+        '[user_library.claude]\nmcp = ["remote"]\n\n[user_library.codex]\nmcp = ["remote"]\n',
+    )
+
+    assert run(home, library) == 0
+
+    assert claude_servers(home)["remote"] == {"type": "http", "url": "https://example.test/mcp"}
+    assert codex_servers(home)["remote"] == {"url": "https://example.test/mcp"}
 
 
 def test_an_unparseable_config_stops_the_install(

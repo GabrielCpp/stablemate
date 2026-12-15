@@ -10,7 +10,7 @@ from farrier._vendor.stablemate_core.schema import Selection
 from farrier.layers import available_names, find_in_layers, searched_layers
 from farrier.sources import load_pack, read_yaml
 
-SERVER_KEYS = {"command", "args", "env"}
+SERVER_KEYS = {"command", "args", "env", "type", "url"}
 OPENCODE_CONFIG = ".config/opencode/opencode.json"
 
 
@@ -19,12 +19,15 @@ class ToolServer:
     """One MCP server as the library declares it, in no harness's spelling."""
 
     name: str
-    command: str
+    command: str = ""
     args: list[str] = field(default_factory=list)
     env: dict[str, str] = field(default_factory=dict)
+    url: str = ""
 
 
 def claude_server(server: ToolServer) -> dict[str, Any]:
+    if server.url:
+        return {"type": "http", "url": server.url}
     return {
         "type": "stdio",
         "command": server.command,
@@ -34,6 +37,8 @@ def claude_server(server: ToolServer) -> dict[str, Any]:
 
 
 def codex_server(server: ToolServer) -> dict[str, Any]:
+    if server.url:
+        return {"url": server.url}
     spelled: dict[str, Any] = {"command": server.command, "args": server.args}
     if server.env:
         spelled["env"] = server.env
@@ -41,6 +46,8 @@ def codex_server(server: ToolServer) -> dict[str, Any]:
 
 
 def copilot_server(server: ToolServer) -> dict[str, Any]:
+    if server.url:
+        return {"type": "http", "url": server.url, "tools": ["*"]}
     spelled: dict[str, Any] = {
         "type": "local",
         "command": server.command,
@@ -53,6 +60,8 @@ def copilot_server(server: ToolServer) -> dict[str, Any]:
 
 
 def opencode_server(server: ToolServer) -> dict[str, Any]:
+    if server.url:
+        return {"type": "remote", "url": server.url}
     spelled: dict[str, Any] = {
         "type": "local",
         "command": [server.command, *server.args],
@@ -100,8 +109,19 @@ def load_tool_server(name: str) -> ToolServer:
     if unknown:
         raise SystemExit(f"error: {path} has unknown keys: {', '.join(unknown)}.")
     command = data.get("command")
+    url = data.get("url")
+    if command and url:
+        raise SystemExit(f"error: {path} sets both `command` and `url`.")
+    if url:
+        if not isinstance(url, str) or data.get("type", "http") != "http":
+            raise SystemExit(f"error: {path} needs a string `url` and `type: http`.")
+        if data.get("args") or data.get("env"):
+            raise SystemExit(f"error: {path} sets `args` or `env` on a `url` server.")
+        return ToolServer(name, url=url)
+    if data.get("type") is not None:
+        raise SystemExit(f"error: {path} sets `type` without a `url`.")
     if not isinstance(command, str) or not command:
-        raise SystemExit(f"error: {path} needs a `command`.")
+        raise SystemExit(f"error: {path} needs a `command` or a `url`.")
     return ToolServer(
         name,
         command,
