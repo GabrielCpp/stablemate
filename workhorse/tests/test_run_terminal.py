@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 from workhorse import otel
 from workhorse.pyflow import run as run_mod
 from workhorse.pyflow.errors import WorkflowFailed
@@ -133,3 +135,33 @@ if __name__ == "__main__":
     test_the_crash_backstop_still_fires_when_nothing_finalized()
     test_a_workflow_failure_still_reports_fail_first()
     print("ok")
+
+
+@pytest.mark.parametrize(
+    ("dry_run", "forced", "opened"),
+    [(False, None, ["t"]), (True, None, []), (True, True, ["dry-run"])],
+)
+def test_a_dry_run_reports_only_when_the_operator_asks(tmp_path, dry_run, forced, opened):
+    """Every dry run carries the id `dry-run`, so a watcher folded thousands of them into one run too big to open."""
+    built: list[str] = []
+
+    def build(
+        workflow: str, run_id: str, run_dir: str | None, settings: otel.OtelSettings, workspace: str
+    ) -> otel.Telemetry:
+        built.append(run_id)
+        return Recorder()
+
+    host = otel.TelemetryHost(
+        settings=dataclasses.replace(otel.OtelSettings(), forced=forced),
+        probe=lambda endpoint, timeout_s: True,
+        build=build,
+        under_test=lambda: False,
+    )
+    previous = otel.install(otel.TelemetryHost())
+    try:
+        code = run_pyflow(RunInvocation(
+            registry=REGISTRY, runs_dir=tmp_path / "runs", flow="main", run_id="t", dry_run=dry_run, telemetry=host,
+        ))
+    finally:
+        otel.install(previous)
+    assert (code, built) == (0, opened)
