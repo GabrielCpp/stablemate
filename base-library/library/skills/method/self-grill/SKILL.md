@@ -67,7 +67,9 @@ Done when: every frontier question has a verdict.
 ## 4. Settle each verdict
 
 - **Answered** closes the link.
-- **Conflict** goes to the arbiter, one conflict per brief, so no ruling leans on another. The
+- **Conflict** between a mockup and a rule a page states goes to the rule, and the mockup is
+  redrawn. Any other conflict goes to the arbiter, one conflict per brief, so no ruling leans on
+  another. One question asked of two records, such as a label both lack, is one conflict. The
   arbiter rules for the person in the frame, and the losing page changes to match.
 - **Silent** takes the challenger's recommendation when it stays inside the delta. File it
   as an assumption under `grills/design.md` of the milestone, or where [[grill]] files
@@ -81,10 +83,13 @@ Done when: every verdict is closed, filed, or held for the owner.
 
 ## 5. Travel each changed flow
 
-For each use case whose route the round changed, send three travellers the brief of
-[[manual-first]] step 5, in parallel, each fresh. The flow **passes** when all three reach the
+For each use case whose route the round changed, or that failed the round before, send three
+travellers the brief of [[manual-first]] step 5, filled as the briefs say, in parallel, each
+fresh. The flow **passes** when all three reach the
 use case's result with no question. A gap one traveller hits is the manual's. The person reads
-the manual as that traveller did. Each failure becomes an open link between the use case and
+the manual as that traveller did. Before
+you change a page, check that the brief held the page with the answer. When it did not, the brief
+failed and the manual did not. Each other failure becomes an open link between the use case and
 the rule that misled it.
 
 Done when: every changed use case passes with three travellers.

@@ -20,6 +20,11 @@ that file and the mockups it names, and open nothing else. The brief carries:
   from the system design pages or the [[behaviour-model]] the design keeps,
 - the path of each mockup the delta changes.
 
+Send one mockup per reader. A reader that runs out of room fills its last rows from memory,
+and those rows read like the true ones. When several mockups share a shell, diff them first and
+send the shell once, with the parts that differ. Discard every row of a reader that did not read
+the whole mockup, and start a new one on a smaller part.
+
 Keep the routes, the use cases, the grid, the code and your reasoning out. Send this, filled in:
 
 ```text
@@ -29,8 +34,9 @@ mockups it names. Open nothing else and run no command.
 Brief: {path}
 
 For each screen, list every element a person sees or uses: each button, link, menu item,
-input, toggle, column, label with a value, count, badge and message. For each element write one
-row:
+input, toggle, column, label with a value, badge and message. Leave out the controls every
+dialog and grid has: close, cancel, select, sort and filter. Write a row only for what you read.
+When you could not read a part, name the part instead. For each element write one row:
 
 screen | element | kind (control, shown, entered) | rule | record.field | action
 

@@ -25,6 +25,13 @@ Then write the links that do not pass through a screen:
 Return them after the groups, then a line `open: <count>` that counts every NONE and every group.
 ```
 
+## Travellers
+
+The file carries the manual's introduction, then each page that any tested route links to, with
+its records, its rules and its terms. After them come the use cases, each with its whole title
+and without its route. Build the list of pages from the links of the routes, because a page left
+out reads as a gap in the manual.
+
 ## Challenger
 
 The file carries the delta, the item graph with its open links, and the pages the items live on.
