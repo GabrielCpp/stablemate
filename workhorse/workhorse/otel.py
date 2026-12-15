@@ -397,7 +397,7 @@ def _build(
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
             OTLPSpanExporter,
         )
-        from opentelemetry.sdk.metrics import Counter, MeterProvider
+        from opentelemetry.sdk.metrics import Counter, MeterProvider, _Gauge
         from opentelemetry.sdk.metrics.export import (
             AggregationTemporality,
             PeriodicExportingMetricReader,
@@ -422,7 +422,7 @@ def _build(
     reader = PeriodicExportingMetricReader(
         OTLPMetricExporter(
             endpoint=f"{settings.endpoint}/v1/metrics",
-            preferred_temporality={Counter: AggregationTemporality.DELTA},
+            preferred_temporality=dict.fromkeys((Counter, _Gauge), AggregationTemporality.DELTA),
         ),
         export_interval_millis=settings.metric_export_every_s * 1000.0,
     )
