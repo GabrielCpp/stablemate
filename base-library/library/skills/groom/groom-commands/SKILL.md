@@ -1,5 +1,5 @@
 ---
-name: groom
+name: groom-commands
 description: "groom, the operator-gate dashboard and push service for workhorse runs. Load when integrating a workflow or script with groom: gate files, the sidecar, backstop pushes, or the signal model."
 tags: [python, backend, standards]
 ---
