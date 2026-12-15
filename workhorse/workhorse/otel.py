@@ -19,6 +19,8 @@ from urllib.parse import urlparse
 from workhorse import turnkey
 
 if TYPE_CHECKING:
+    from opentelemetry.metrics import Observation
+
     from workhorse.records import NodeEvent
     from workhorse.runner.usage import TurnUsage
 
@@ -123,6 +125,7 @@ _NO_OPEN_NODE = str()
 _NO_WAIT_TOKEN = int()
 _NO_OPEN_DEPTH = int()
 _NO_REPOSITORY: dict[str, str] = {}
+_NOT_STATED: list[Observation] = []
 
 CONTROL_UNWIND_MARKER = "workhorse_control_unwind"
 
@@ -397,7 +400,7 @@ def _build(
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
             OTLPSpanExporter,
         )
-        from opentelemetry.sdk.metrics import Counter, MeterProvider, _Gauge
+        from opentelemetry.sdk.metrics import Counter, MeterProvider
         from opentelemetry.sdk.metrics.export import (
             AggregationTemporality,
             PeriodicExportingMetricReader,
@@ -422,7 +425,7 @@ def _build(
     reader = PeriodicExportingMetricReader(
         OTLPMetricExporter(
             endpoint=f"{settings.endpoint}/v1/metrics",
-            preferred_temporality=dict.fromkeys((Counter, _Gauge), AggregationTemporality.DELTA),
+            preferred_temporality={Counter: AggregationTemporality.DELTA},
         ),
         export_interval_millis=settings.metric_export_every_s * 1000.0,
     )
@@ -672,6 +675,21 @@ def current_repository() -> dict[str, str]:
     return _host.active.current_repository()
 
 
+_LEVELS = {
+    "workhorse.gas": "Gas remaining in the progress-metered tank",
+    "workhorse.gas.capacity": "Configured gas tank capacity",
+    "workhorse.cap_wait.remaining_s": "Seconds left in the current cap-wait sleep",
+    "workhorse.node.active": "1 while a node visit is open, 0 while none is",
+    "workhorse.node.elapsed_s": "Seconds the currently open node visit has been running",
+    "workhorse.wait.active": "1 while an explicit runtime wait is open, 0 while none is",
+    "workhorse.wait.elapsed_s": "Seconds the current explicit runtime wait has been open",
+    "workhorse.turn.active": "1 while an agent turn is open, 0 while none is",
+    "workhorse.turn.idle_s": "Seconds since the streaming agent last emitted a line",
+    "workhorse.turn.compactions": "Auto-compactions the current agent turn has made",
+    "workhorse.turn.elapsed_s": "Seconds the current agent turn has been running",
+}
+
+
 class _Telemetry(Telemetry):
     """The per-run span/metric state behind the module-level facade."""
 
@@ -709,18 +727,14 @@ class _Telemetry(Telemetry):
         self._turn_started: float | None = None
         self._turn_node = ""
         self._turn_has_duration = False
-        self._active_node_attrs: dict[str, str] | None = None
-        self._active_turn_attrs: dict[str, str] | None = None
+        self._turn_idle_s = 0.0
+        self._turn_compacted = 0
+        self._cap_left: tuple[str, float] | None = None
         self._labels: dict[str, str] = {}
+        self._gas_left: tuple[int, int] | None = None
         self._stop = threading.Event()
         self._beat_thread: threading.Thread | None = None
         try:
-            self._gas = meter.create_gauge(
-                "workhorse.gas", description="Gas remaining in the progress-metered tank"
-            )
-            self._gas_capacity = meter.create_gauge(
-                "workhorse.gas.capacity", description="Configured gas tank capacity"
-            )
             self._refuels = meter.create_counter(
                 "workhorse.gas.refuels", description="Tank refills on forward progress"
             )
@@ -728,59 +742,20 @@ class _Telemetry(Telemetry):
                 "workhorse.cap_wait.heartbeat",
                 description="Cap-wait liveness ticks (a heartbeating run is not hung)",
             )
-            self._cap_remaining = meter.create_gauge(
-                "workhorse.cap_wait.remaining_s",
-                description="Seconds left in the current cap-wait sleep",
-            )
-            self._node_active = meter.create_gauge(
-                "workhorse.node.active",
-                description="1 while a node visit is open, 0 once it completes",
-            )
-            self._wait_active = meter.create_gauge(
-                "workhorse.wait.active",
-                description="1 while an explicit runtime wait is open, 0 once it closes",
-            )
-            self._wait_elapsed = meter.create_gauge(
-                "workhorse.wait.elapsed_s",
-                description="Seconds the current explicit runtime wait has been open",
-            )
             self._turn_beats = meter.create_counter(
                 "workhorse.turn.heartbeat",
                 description="Agent-turn liveness ticks (a streaming turn is not hung)",
-            )
-            self._turn_active = meter.create_gauge(
-                "workhorse.turn.active",
-                description="1 while an agent turn is open, 0 once it closes",
-            )
-            self._turn_idle = meter.create_gauge(
-                "workhorse.turn.idle_s",
-                description="Seconds since the streaming agent last emitted a line",
-            )
-            self._turn_compactions = meter.create_gauge(
-                "workhorse.turn.compactions",
-                description="Auto-compactions the current agent turn has made",
-            )
-            self._turn_elapsed = meter.create_gauge(
-                "workhorse.turn.elapsed_s",
-                description="Seconds the current agent turn has been running",
             )
             self._run_beats = meter.create_counter(
                 "workhorse.run.heartbeat",
                 description="Run-process liveness ticks, emitted for any node type",
             )
-            self._node_elapsed = meter.create_gauge(
-                "workhorse.node.elapsed_s",
-                description="Seconds the currently open node visit has been running",
-            )
+            for name, description in _LEVELS.items():
+                meter.create_observable_gauge(
+                    name, callbacks=[functools.partial(self._observe, name)], description=description
+                )
         except Exception:
-            self._gas = self._gas_capacity = self._refuels = None
-            self._heartbeats = self._cap_remaining = None
-            self._node_active = None
-            self._wait_active = self._wait_elapsed = None
-            self._turn_beats = self._turn_active = None
-            self._turn_idle = self._turn_elapsed = None
-            self._turn_compactions = None
-            self._run_beats = self._node_elapsed = None
+            self._refuels = self._heartbeats = self._turn_beats = self._run_beats = None
 
     def enabled(self) -> bool:
         """True: an SDK was built, so these calls really export something."""
@@ -806,9 +781,7 @@ class _Telemetry(Telemetry):
         """Begin proving the run's process is alive, independent of node type."""
         if self._run_beats is None:
             return
-        self._beat_thread = threading.Thread(
-            target=self._beat_loop, name="workhorse-otel-heartbeat", daemon=True
-        )
+        self._beat_thread = threading.Thread(target=self._beat_loop, name="workhorse-otel-heartbeat", daemon=True)
         self._beat_thread.start()
 
     def _beat_loop(self) -> None:
@@ -836,31 +809,56 @@ class _Telemetry(Telemetry):
 
     @_failsoft(None)
     def _beat_once(self) -> None:
-        """Repeat active state so a collector can join after the opening edge."""
+        """Prove the process alive, naming where it is and what blocks it."""
         with self._lock:
-            top = self._stack[-1] if self._stack else None
+            attrs = self._open_node_attrs(self._stack[-1][0][1] if self._stack else "")
             wait = next(reversed(self._wait_live.values()), None)
-            node = top[0][1] if top else ""
-            attrs = self._open_node_attrs(node)
-            beat_attrs = dict(attrs)
             if wait is not None:
                 for key in ("wait_kind", "wait_id", "gate_path", "gate_question"):
                     if key in wait.attributes:
-                        beat_attrs[key] = wait.attributes[key]
+                        attrs[key] = wait.attributes[key]
             if self._run_beats is not None:
-                self._run_beats.add(1, beat_attrs)
-            if top is not None:
-                self._activate_node(attrs)
-            if top is not None and self._node_elapsed is not None:
-                self._node_elapsed.set(time.monotonic() - top[2], attrs)
-            if wait is not None and self._wait_active is not None:
-                self._wait_active.set(1, wait.attributes)
-            if wait is not None and self._wait_elapsed is not None:
-                self._wait_elapsed.set(
-                    time.monotonic() - wait.started,
-                    wait.attributes,
-                )
+                self._run_beats.add(1, attrs)
 
+    def _levels(self) -> dict[str, tuple[float, dict[str, str]]]:
+        """The run's whole current state, one value per name."""
+        with self._lock:
+            now = time.monotonic()
+            idle: dict[str, str] = {"node": ""}
+            levels: dict[str, tuple[float, dict[str, str]]] = {
+                "workhorse.node.active": (0, idle),
+                "workhorse.wait.active": (0, idle),
+                "workhorse.turn.active": (0, idle),
+            }
+            if self._stack:
+                (_, node, _), _, started = self._stack[-1]
+                attrs = self._open_node_attrs(node)
+                levels["workhorse.node.active"] = (1, attrs)
+                levels["workhorse.node.elapsed_s"] = (now - started, attrs)
+            if self._wait_live:
+                wait = next(reversed(self._wait_live.values()))
+                levels["workhorse.wait.active"] = (1, wait.attributes)
+                levels["workhorse.wait.elapsed_s"] = (now - wait.started, wait.attributes)
+            if self._turn is not None and self._turn_started is not None:
+                attrs = self._live_attrs(self._turn_node)
+                levels["workhorse.turn.active"] = (1, attrs)
+                levels["workhorse.turn.idle_s"] = (self._turn_idle_s, attrs)
+                levels["workhorse.turn.compactions"] = (self._turn_compacted, attrs)
+                levels["workhorse.turn.elapsed_s"] = (now - self._turn_started, attrs)
+            if self._cap_left is not None:
+                node, remaining = self._cap_left
+                levels["workhorse.cap_wait.remaining_s"] = (remaining, {"node": node})
+            if self._gas_left is not None:
+                levels["workhorse.gas"] = (self._gas_left[0], {})
+                levels["workhorse.gas.capacity"] = (self._gas_left[1], {})
+            return levels
+
+    @_failsoft(_NOT_STATED)
+    def _observe(self, name: str, _options: object) -> list[Observation]:
+        from opentelemetry.metrics import Observation
+
+        level = self._levels().get(name)
+        return _NOT_STATED if level is None else [Observation(*level)]
     def _parent_ctx(self) -> Any:
         parent = self._stack[-1][1] if self._stack else self._root
         if parent is None:
@@ -900,7 +898,6 @@ class _Telemetry(Telemetry):
                 )
             elif phase == "done":
                 self._end_execution(("node", node_id, seq), next_name=extra.get("next"))
-                self._set_node_active(node_id, 0)
             elif phase in ("error", "interrupted"):
                 target = self._stack[-1][1] if self._stack else self._root
                 if target is not None:
@@ -948,7 +945,6 @@ class _Telemetry(Telemetry):
     ) -> None:
         with self._lock:
             self._end_execution(("state", state, seq), next_name=next_state, cut=cut)
-            self._set_node_active(state, 0)
 
     @_failsoft(_NO_WAIT_TOKEN)
     def wait_start(
@@ -978,19 +974,16 @@ class _Telemetry(Telemetry):
                     "workhorse.gate_path": gate_path,
                     "workhorse.gate_question": gate_question,
                 },
-                mark_active=False,
             )
-            if self._wait_active is not None:
-                self._wait_active.set(1, attrs)
-            if self._wait_elapsed is not None:
-                self._wait_elapsed.set(0.0, attrs)
             return token
 
     @_failsoft(None)
     def wait_end(self, token: int, outcome: str = "completed") -> None:
         with self._lock:
             key = self._wait_keys.pop(token, None)
-            live = self._wait_live.pop(token, None)
+            self._wait_live.pop(token, None)
+            if not self._wait_live:
+                self._cap_left = None
             if key is None:
                 return
             self._end_execution(
@@ -998,11 +991,6 @@ class _Telemetry(Telemetry):
                 next_name=None,
                 end_attributes={"workhorse.wait_outcome": outcome},
             )
-            if live is not None:
-                if self._wait_elapsed is not None:
-                    self._wait_elapsed.set(0.0, live.attributes)
-                if self._wait_active is not None:
-                    self._wait_active.set(0, live.attributes)
 
     def _wait_attrs(
         self,
@@ -1044,7 +1032,6 @@ class _Telemetry(Telemetry):
         node_id: str,
         attributes: dict[str, Any],
         *,
-        mark_active: bool = True,
         cwd: str | None = None,
         add_dirs: tuple[str, ...] = (),
     ) -> None:
@@ -1070,8 +1057,6 @@ class _Telemetry(Telemetry):
         self._stack.append((key, span, time.monotonic()))
         self._span_roles[id(span)] = role
         self._span_repositories[id(span)] = (cwd, add_dirs, snapshot)
-        if mark_active:
-            self._set_node_active(node_id, 1)
 
     def _stamp_span_end(self, span: Any) -> None:
         cwd, add_dirs, _ = self._span_repositories.pop(id(span), (None, (), {}))
@@ -1136,7 +1121,6 @@ class _Telemetry(Telemetry):
         control = _is_control_unwind(error)
         interrupted = isinstance(error, KeyboardInterrupt)
         with self._lock:
-            unwound = len(self._stack) > depth
             innermost = True
             while len(self._stack) > depth:
                 _, span, _ = self._stack.pop()
@@ -1159,8 +1143,6 @@ class _Telemetry(Telemetry):
                     )
                 innermost = False
                 span.end()
-            if unwound:
-                self._deactivate_node()
 
     @_failsoft(None)
     def end_run(
@@ -1183,7 +1165,6 @@ class _Telemetry(Telemetry):
             for token in list(self._wait_live):
                 self.wait_end(token, "interrupted")
             self.turn_end(error if failed else None)
-            self._deactivate_node()
             while self._stack:
                 _, span, _ = self._stack.pop()
                 span.set_attribute("workhorse.outcome", "abandoned")
@@ -1251,14 +1232,8 @@ class _Telemetry(Telemetry):
                 },
             )
             self._turn_repository = (cwd, add_dirs, snapshot)
-            attrs = self._live_attrs(node_id)
-            self._activate_turn(attrs)
-            if self._turn_idle is not None:
-                self._turn_idle.set(0.0, attrs)
-            if self._turn_compactions is not None:
-                self._turn_compactions.set(0, attrs)
-            if self._turn_elapsed is not None:
-                self._turn_elapsed.set(0.0, attrs)
+            self._turn_idle_s = 0.0
+            self._turn_compacted = 0
 
     @_failsoft(None)
     def turn_end(
@@ -1266,7 +1241,7 @@ class _Telemetry(Telemetry):
     ) -> None:
         with self._lock:
             turn, self._turn = self._turn, None
-            node_id, self._turn_node = self._turn_node, ""
+            self._turn_node = ""
             repository, self._turn_repository = self._turn_repository, None
             if turn is None:
                 return
@@ -1286,7 +1261,6 @@ class _Telemetry(Telemetry):
                     turn.set_attribute("error.kind", error_kind)
                 turn.set_status(self._trace.Status(self._trace.StatusCode.ERROR, error))
             turn.end()
-            self._deactivate_turn(self._live_attrs(node_id))
 
     @_failsoft(None)
     def turn_result(self, usage: TurnUsage) -> None:
@@ -1328,10 +1302,7 @@ class _Telemetry(Telemetry):
 
     @_failsoft(None)
     def gas_level(self, gas: int, capacity: int) -> None:
-        if self._gas is not None and self._gas_capacity is not None:
-            self._gas.set(gas)
-            self._gas_capacity.set(capacity)
-
+        self._gas_left = (gas, capacity)
     @_failsoft(None)
     def gas_refuel(self, node_id: str) -> None:
         if self._refuels is not None:
@@ -1339,70 +1310,15 @@ class _Telemetry(Telemetry):
 
     @_failsoft(None)
     def heartbeat(self, node_id: str, remaining_s: float) -> None:
-        if self._heartbeats is not None and self._cap_remaining is not None:
+        self._cap_left = (node_id, max(0.0, remaining_s))
+        if self._heartbeats is not None:
             self._heartbeats.add(1, {"node": node_id})
-            self._cap_remaining.set(max(0.0, remaining_s), {"node": node_id})
-
-    def _activate_node(self, attrs: dict[str, str]) -> None:
-        if self._node_active is None:
-            return
-        if self._active_node_attrs is not None and self._active_node_attrs != attrs:
-            self._node_active.set(0, self._active_node_attrs)
-        self._active_node_attrs = dict(attrs)
-        self._node_active.set(1, attrs)
-
-    def _deactivate_node(self, node_id: str | None = None) -> None:
-        if self._node_active is None:
-            return
-        prev, self._active_node_attrs = self._active_node_attrs, None
-        if prev is not None:
-            self._node_active.set(0, prev)
-        elif node_id is not None:
-            self._node_active.set(0, self._live_attrs(node_id))
-
-    def _activate_turn(self, attrs: dict[str, str]) -> None:
-        if self._active_turn_attrs is not None and self._active_turn_attrs != attrs:
-            self._zero_turn_attrs(self._active_turn_attrs)
-        self._active_turn_attrs = dict(attrs)
-        if self._turn_active is not None:
-            self._turn_active.set(1, attrs)
-
-    def _deactivate_turn(self, fallback_attrs: dict[str, str]) -> None:
-        prev, self._active_turn_attrs = self._active_turn_attrs, None
-        if prev is not None and prev != fallback_attrs:
-            self._zero_turn_attrs(prev)
-        self._zero_turn_attrs(fallback_attrs)
-
-    def _zero_turn_attrs(self, attrs: dict[str, str]) -> None:
-        if self._turn_active is not None:
-            self._turn_active.set(0, attrs)
-        if self._turn_idle is not None:
-            self._turn_idle.set(0.0, attrs)
-        if self._turn_compactions is not None:
-            self._turn_compactions.set(0, attrs)
-        if self._turn_elapsed is not None:
-            self._turn_elapsed.set(0.0, attrs)
-
-    def _set_node_active(self, node_id: str, value: int) -> None:
-        if value:
-            self._activate_node(self._open_node_attrs(node_id))
-        else:
-            self._deactivate_node(node_id)
 
     @_failsoft(None)
     def turn_compactions(self, node_id: str, count: int) -> None:
-        if self._turn_compactions is not None:
-            self._turn_compactions.set(count, self._live_attrs(node_id))
-
+        self._turn_compacted = count
     @_failsoft(None)
     def turn_heartbeat(self, node_id: str, idle_s: float, elapsed_s: float) -> None:
-        if (
-            self._turn_beats is not None
-            and self._turn_idle is not None
-            and self._turn_elapsed is not None
-        ):
-            attrs = self._live_attrs(node_id)
-            self._turn_beats.add(1, attrs)
-            self._activate_turn(attrs)
-            self._turn_idle.set(max(0.0, idle_s), attrs)
-            self._turn_elapsed.set(max(0.0, elapsed_s), attrs)
+        self._turn_idle_s = max(0.0, idle_s)
+        if self._turn_beats is not None:
+            self._turn_beats.add(1, self._live_attrs(node_id))

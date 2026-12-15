@@ -247,7 +247,7 @@ class _FakeTraceApi:
 
 
 class _FakeMeter:
-    def create_gauge(self, name, **_):
+    def create_observable_gauge(self, name, **_):
         return None
 
     def create_counter(self, name, **_):

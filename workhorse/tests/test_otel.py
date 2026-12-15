@@ -97,9 +97,15 @@ class FakeInstrument:
 class FakeMeter:
     def __init__(self) -> None:
         self.instruments: dict[str, FakeInstrument] = {}
+        self.callbacks: dict[str, list] = {}
 
-    def create_gauge(self, name, **_):
-        return self.instruments.setdefault(name, FakeInstrument())
+    def create_observable_gauge(self, name, callbacks, **_):
+        self.callbacks[name] = callbacks
+
+    def level(self, name):
+        read = [(o.value, o.attributes) for observe in self.callbacks[name] for o in observe(None)]
+        assert len(read) <= 1, read
+        return read[0] if read else None
 
     def create_counter(self, name, **_):
         return self.instruments.setdefault(name, FakeInstrument())
@@ -486,40 +492,28 @@ def test_wait_span_records_kind_node_and_outcome_without_replacing_the_node():
     assert wait_span.attrs["workhorse.span_kind"] == "wait"
     assert wait_span.attrs["workhorse.wait_kind"] == "cap"
     assert wait_span.attrs["workhorse.node"] == "review-qa-plan"
-    assert meter.instruments["workhorse.node.active"].records == [
-        ("set", 1, {"node": "review"})
-    ]
     wait_attrs = {"node": "review-qa-plan", "wait_kind": "cap", "wait_id": str(token)}
-    assert meter.instruments["workhorse.wait.active"].records == [
-        ("set", 1, wait_attrs)
-    ]
-    assert meter.instruments["workhorse.wait.elapsed_s"].records == [
-        ("set", 0.0, wait_attrs)
-    ]
-    t._beat_once()
-    assert meter.instruments["workhorse.wait.elapsed_s"].records[-1][0] == "set"
-    assert meter.instruments["workhorse.wait.elapsed_s"].records[-1][2] == wait_attrs
+    assert meter.level("workhorse.wait.active") == (1, wait_attrs)
+    elapsed = meter.level("workhorse.wait.elapsed_s")
+    assert elapsed is not None and elapsed[0] >= 0.0 and elapsed[1] == wait_attrs
     t.wait_end(token)
     assert wait_span.ended
     assert wait_span.attrs["workhorse.wait_outcome"] == "completed"
-    assert meter.instruments["workhorse.wait.active"].records[-1] == (
-        "set",
-        0,
-        wait_attrs,
-    )
+    assert meter.level("workhorse.wait.active") == (0, {"node": ""})
+    assert meter.level("workhorse.wait.elapsed_s") is None
+    assert meter.level("workhorse.node.active") == (1, {"node": "review"})
 
 
 def test_two_waits_with_identical_gate_text_carry_distinct_wait_ids():
     t, _, meter, _ = _telemetry()
     first = t.wait_start("operator", "resume", "/run/question.md", "Which branch?")
+    opened_first = meter.level("workhorse.wait.active")
     t.wait_end(first)
     second = t.wait_start("operator", "resume", "/run/question.md", "Which branch?")
-    records = meter.instruments["workhorse.wait.active"].records
-    opened_first, closed_first, opened_second = records[0], records[1], records[2]
-    assert opened_first[1] == 1 and closed_first[1] == 0 and opened_second[1] == 1
-    assert closed_first[2]["wait_id"] == opened_first[2]["wait_id"] == str(first)
-    assert opened_second[2]["wait_id"] == str(second)
-    assert opened_first[2]["wait_id"] != opened_second[2]["wait_id"]
+    opened_second = meter.level("workhorse.wait.active")
+    assert opened_first[1]["wait_id"] == str(first)
+    assert opened_second[1]["wait_id"] == str(second)
+    assert first != second
 
 
 def test_an_interrupted_node_records_why_on_its_span():
@@ -531,24 +525,22 @@ def test_an_interrupted_node_records_why_on_its_span():
     assert span.events[-1] == ("error", {"error": "KeyboardInterrupt"})
 
 
-def test_operator_wait_keeps_gate_attributes_until_its_metric_series_closes():
+def test_operator_wait_keeps_gate_attributes_until_it_closes():
     t, tracer, meter, _ = _telemetry()
     t.set_labels({"activity": "review"})
     token = t.wait_start("operator", "review", "/run/question.md", "Which branch?")
-    attrs = meter.instruments["workhorse.wait.active"].records[-1][2]
+    _, attrs = meter.level("workhorse.wait.active")
     assert attrs["gate_path"] == "/run/question.md"
     assert attrs["gate_question"] == "Which branch?"
     t.set_labels({"activity": "answer"})
-    t._beat_once()
-    assert meter.instruments["workhorse.wait.elapsed_s"].records[-1][2] == attrs
+    assert meter.level("workhorse.wait.active") == (1, attrs)
     t.wait_end(token)
-    assert meter.instruments["workhorse.wait.active"].records[-1] == ("set", 0, attrs)
-    assert meter.instruments["workhorse.wait.elapsed_s"].records[-1][2] == attrs
+    assert meter.level("workhorse.wait.active") == (0, {"node": ""})
     span = tracer.by_name("wait:operator")
     assert span.attrs["workhorse.gate_question"] == "Which branch?"
 
 
-def test_heartbeat_republishes_active_state_for_a_reconnected_collector():
+def test_every_export_states_the_active_state_for_a_reconnected_collector():
     reader = InMemoryMetricReader()
     meters = MeterProvider(metric_readers=[reader])
     traces = TracerProvider()
@@ -558,7 +550,6 @@ def test_heartbeat_republishes_active_state_for_a_reconnected_collector():
         telemetry.state_start("review", 1)
         token = telemetry.wait_start("operator", "review", "/run/gate.md", "Proceed?")
         assert reader.get_metrics_data() is not None
-        telemetry._beat_once()
         data = reader.get_metrics_data()
         assert data is not None
         exported = encode_metrics(data)
@@ -598,9 +589,6 @@ def test_exported_operator_wait_has_no_active_series_after_answer():
                   if metric.name == "workhorse.wait.active" for point in metric.gauge.data_points]
         assert len(points) == 1
         assert points[0].as_int == 0
-        attrs = {attr.key: attr.value.string_value for attr in points[0].attributes}
-        assert attrs["gate_path"] == "/run/gate.md"
-        assert attrs["gate_question"] == "Proceed?"
     finally:
         telemetry.end_run("terminal")
         meters.shutdown()
@@ -985,16 +973,23 @@ def test_gas_and_heartbeat_metrics_record():
     t.gas_level(4999, 5000)
     t.gas_refuel("select_story")
     t.heartbeat("impl", 540.0)
-    assert ("set", 4999, None) in meter.instruments["workhorse.gas"].records
+    assert meter.level("workhorse.gas") == (4999, {})
+    assert meter.level("workhorse.gas.capacity") == (5000, {})
     assert meter.instruments["workhorse.gas.refuels"].records == [
         ("add", 1, {"node": "select_story"})
     ]
     assert meter.instruments["workhorse.cap_wait.heartbeat"].records == [
         ("add", 1, {"node": "impl"})
     ]
-    assert meter.instruments["workhorse.cap_wait.remaining_s"].records == [
-        ("set", 540.0, {"node": "impl"})
-    ]
+    assert meter.level("workhorse.cap_wait.remaining_s") == (540.0, {"node": "impl"})
+
+
+def test_an_interrupted_limit_wait_stops_stating_the_seconds_left():
+    t, _, meter, _ = _telemetry()
+    token = t.wait_start("cap", "impl")
+    t.heartbeat("impl", 540.0)
+    t.wait_end(token)
+    assert meter.level("workhorse.cap_wait.remaining_s") is None
 
 
 def test_record_event_via_writer_reaches_active_telemetry(tmp_path=None):
@@ -1013,62 +1008,44 @@ def test_node_active_gauge_marks_the_open_node_and_clears_on_done():
     """The node-active gauge is the only thing that can answer 'where is the run right now': the node's span will not export until it ends, which is exactly what a hung node never does."""
     t, _, meter, _ = _telemetry()
     t.record_event(_event("select_item", 1, "enter"))
-    gauge = meter.instruments["workhorse.node.active"]
-    assert gauge.records == [("set", 1, {"node": "select_item"})]
+    assert meter.level("workhorse.node.active") == (1, {"node": "select_item"})
     t.record_event(_event("select_item", 1, "done", next="guard"))
-    assert gauge.records[-1] == ("set", 0, {"node": "select_item"})
+    assert meter.level("workhorse.node.active") == (0, {"node": ""})
+    assert meter.level("workhorse.node.elapsed_s") is None
 
 
 def test_turn_heartbeat_reports_idleness_not_just_liveness():
     """idle_s is what separates a healthy long turn (streaming, so idle stays small) from a wedged one (silent, so idle climbs) — both of which look identical to a span that has not ended."""
     t, _, meter, _ = _telemetry()
+    t.turn_start("investigate", "sonnet", "high", 300.0)
     t.turn_heartbeat("investigate", 42.0, 300.0)
     assert meter.instruments["workhorse.turn.heartbeat"].records == [
         ("add", 1, {"node": "investigate"})
     ]
-    assert meter.instruments["workhorse.turn.idle_s"].records == [
-        ("set", 42.0, {"node": "investigate"})
-    ]
-    assert meter.instruments["workhorse.turn.elapsed_s"].records == [
-        ("set", 300.0, {"node": "investigate"})
-    ]
+    assert meter.level("workhorse.turn.active") == (1, {"node": "investigate"})
+    assert meter.level("workhorse.turn.idle_s") == (42.0, {"node": "investigate"})
+    elapsed = meter.level("workhorse.turn.elapsed_s")
+    assert elapsed is not None and elapsed[0] >= 0.0
 
 
-def test_turn_lifecycle_clears_stale_idle_when_the_turn_ends():
+def test_a_finished_turn_states_no_idle_time_and_no_age():
     t, _, meter, _ = _telemetry()
-
     t.turn_start("investigate", "sonnet", "high", 300.0)
     t.turn_heartbeat("investigate", 42.0, 120.0)
     t.turn_end()
-
-    assert meter.instruments["workhorse.turn.active"].records == [
-        ("set", 1, {"node": "investigate"}),
-        ("set", 1, {"node": "investigate"}),
-        ("set", 0, {"node": "investigate"}),
-    ]
-    assert meter.instruments["workhorse.turn.idle_s"].records[-1] == (
-        "set",
-        0.0,
-        {"node": "investigate"},
-    )
-    assert meter.instruments["workhorse.turn.elapsed_s"].records[-1] == (
-        "set",
-        0.0,
-        {"node": "investigate"},
-    )
+    assert meter.level("workhorse.turn.active") == (0, {"node": ""})
+    assert meter.level("workhorse.turn.idle_s") is None
+    assert meter.level("workhorse.turn.elapsed_s") is None
 
 
 def test_turn_start_zeroes_the_compaction_count_of_the_previous_turn():
     t, _, meter, _ = _telemetry()
-
     t.turn_start("investigate", "sonnet", "high", 300.0)
     t.turn_compactions("investigate", 3)
+    assert meter.level("workhorse.turn.compactions") == (3, {"node": "investigate"})
     t.turn_end()
     t.turn_start("investigate", "sonnet", "high", 300.0)
-
-    records = meter.instruments["workhorse.turn.compactions"].records
-    assert records[-1] == ("set", 0, {"node": "investigate"})
-    assert ("set", 3, {"node": "investigate"}) in records
+    assert meter.level("workhorse.turn.compactions") == (0, {"node": "investigate"})
 
 
 def test_run_heartbeat_tick_reports_the_open_node_and_its_age():
@@ -1079,8 +1056,8 @@ def test_run_heartbeat_tick_reports_the_open_node_and_its_age():
     assert meter.instruments["workhorse.run.heartbeat"].records == [
         ("add", 1, {"node": "compute_coverage"})
     ]
-    kind, value, attrs = meter.instruments["workhorse.node.elapsed_s"].records[-1]
-    assert (kind, attrs) == ("set", {"node": "compute_coverage"})
+    value, attrs = meter.level("workhorse.node.elapsed_s")
+    assert attrs == {"node": "compute_coverage"}
     assert value >= 0.0
 
 
@@ -1092,8 +1069,8 @@ def test_run_heartbeat_names_the_flow_and_state_the_open_step_runs_in():
     t._beat_once()
     where = {"node": "ensure_stack", "flow": "qa", "state": "start"}
     assert meter.instruments["workhorse.run.heartbeat"].records == [("add", 1, where)]
-    assert meter.instruments["workhorse.node.active"].records[-1] == ("set", 1, where)
-    assert meter.instruments["workhorse.node.elapsed_s"].records[-1][2] == where
+    assert meter.level("workhorse.node.active") == (1, where)
+    assert meter.level("workhorse.node.elapsed_s")[1] == where
 
 
 def test_run_heartbeat_beats_between_nodes_with_an_empty_stack():
@@ -1101,7 +1078,7 @@ def test_run_heartbeat_beats_between_nodes_with_an_empty_stack():
     t, _, meter, _ = _telemetry()
     t._beat_once()
     assert meter.instruments["workhorse.run.heartbeat"].records == [("add", 1, {"node": ""})]
-    assert meter.instruments["workhorse.node.elapsed_s"].records == []
+    assert meter.level("workhorse.node.elapsed_s") is None
 
 
 def test_run_heartbeat_carries_the_current_block_state_and_drops_it_when_answered():
@@ -1127,7 +1104,7 @@ def test_run_heartbeat_carries_the_current_block_state_and_drops_it_when_answere
         1,
         {"node": "review"},
     )
-    assert meter.instruments["workhorse.wait.elapsed_s"].records[-1][1] == 0.0
+    assert meter.level("workhorse.wait.elapsed_s") is None
 
 
 def test_exported_node_active_leaves_no_stale_series_after_label_change_or_unwind():

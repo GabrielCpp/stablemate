@@ -263,15 +263,17 @@ promote both. See the README's "Labels, and saying what the run is doing".
 Spans export **when they end**, so the node a run is currently sitting in — the
 one that matters when it hangs — is precisely the one no trace can show. The
 live signals are therefore metrics, which ship on a periodic timer regardless of
-span state:
+span state. Each gauge is read from the run when the message is sent, so a message holds
+one value per name and never mentions a closed step. A collector that joins late has the
+whole state at the next message:
 
 | Metric | Answers |
 |---|---|
-| `workhorse.node.active` {node} | 1 while a node visit is open, 0 when it completes — **where** the run is |
+| `workhorse.node.active` {node} | 1 while a node visit is open, 0 while none is — **where** the run is |
 | `workhorse.node.elapsed_s` {node} | how long it has been there |
 | `workhorse.run.heartbeat` {node} | the process is alive, whatever node type it is in |
 | `workhorse.turn.heartbeat` {node} | the agent CLI turn is alive |
-| `workhorse.turn.active` {node} | whether an agent turn is open; closing it clears stale idle and elapsed values |
+| `workhorse.turn.active` {node} | whether an agent turn is open; while none is, no idle or elapsed value is sent |
 | `workhorse.turn.idle_s` {node} | seconds since the agent last wrote a line — **small = streaming, climbing = wedged** |
 | `workhorse.turn.compactions` {node} | auto-compactions the open agent turn has made so far; a climbing count means the turn rereads its own context instead of working |
 | `workhorse.wait.active` {node, wait_kind} | whether an explicit operator/cap/retry/reframe wait is open |

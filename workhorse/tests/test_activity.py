@@ -33,9 +33,8 @@ def test_activity_rides_the_node_active_gauge():
                   "wf.phase": "qa"})
     t.record_event(test_otel._event("impl", 1, "enter"))
 
-    gauge = meter.instruments["workhorse.node.active"]
-    _kind, value, attrs = gauge.records[-1]
-    assert value == 1, gauge.records
+    value, attrs = meter.level("workhorse.node.active")
+    assert value == 1
     assert attrs["node"] == "impl", attrs
     assert attrs["wf.activity"] == "reviewing X", attrs
     assert attrs["wf.work_id"] == "ACME-1", attrs
@@ -58,8 +57,7 @@ def test_activity_rides_the_run_heartbeat():
 def test_live_attrs_omit_absent_labels():
     t, _tracer, meter, _sd = test_otel._telemetry()
     t.record_event(test_otel._event("plan", 1, "enter"))
-    gauge = meter.instruments["workhorse.node.active"]
-    _kind, _value, attrs = gauge.records[-1]
+    _value, attrs = meter.level("workhorse.node.active")
     assert attrs == {"node": "plan"}, attrs
 
 
@@ -68,9 +66,8 @@ def test_unprefixed_labels_ride_the_gauge_too():
     t.set_labels({"activity": "assessing legacy/report/list", "work_id": "ACME-3",
                   "phase": "survey"})
     t.record_event(test_otel._event("assess", 1, "enter"))
-    gauge = meter.instruments["workhorse.node.active"]
-    _kind, value, attrs = gauge.records[-1]
-    assert value == 1, gauge.records
+    value, attrs = meter.level("workhorse.node.active")
+    assert value == 1
     assert attrs == {"node": "assess", "activity": "assessing legacy/report/list",
                      "work_id": "ACME-3"}, attrs
 
