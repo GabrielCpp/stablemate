@@ -24,11 +24,35 @@ the last one is set.
 - **B4.** One builder builds one product. A second product starts from a new builder. Check:
   judged, per class.
 
+## Example
+
+A trip is planned stop by stop, and it needs a start and an end.
+
+```mermaid
+classDiagram
+    class TripBuilder {
+        +startAt(place)
+        +addStop(place)
+        +endAt(place)
+        +build() Trip or Missing
+    }
+    class Trip {
+        <<immutable>>
+        +stops
+    }
+    TripPlanner ..> TripBuilder : feeds
+    TripBuilder ..> Trip : creates
+    TripPlanner ..> Trip : takes
+```
+
+Only `build` returns a trip, and the trip never changes (B1). `Missing` names the piece that is
+absent (B2). The builder shows no half-built trip (B3).
+
 ## Claim
 
 ```markdown
 - **Creation**: builder, per `design-patterns` "Builder".
-  - Builder: ...
-  - Product: ...
-  - Client: ...
+  - Builder: Trip Builder
+  - Product: Trip
+  - Client: Trip Planner
 ```

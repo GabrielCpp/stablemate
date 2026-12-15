@@ -23,11 +23,32 @@ as it is.
 - **IT4.** A collection that can be large yields its items as they are asked for. Check: judged,
   per method.
 
+## Example
+
+A mailbox on a server is walked message by message.
+
+```mermaid
+classDiagram
+    class Mailbox {
+        +iterate() MessageWalk
+    }
+    class MessageWalk {
+        +next() Message or End
+    }
+    Mailbox ..> MessageWalk : creates
+    Search ..> Mailbox : walks
+    Search ..> MessageWalk : takes the next
+```
+
+`iterate` and `next` stand for the iteration protocol of the language, under its own names (IT1).
+The mailbox shows no page and no connection (IT2). A walk offers no write (IT3). `next` fetches a
+message when it is asked for (IT4).
+
 ## Claim
 
 ```markdown
 - **Behaviour**: iterator, per `design-patterns` "Iterator".
-  - Collection: ...
-  - Iterator: ...
-  - Client: ...
+  - Collection: Mailbox
+  - Iterator: Message Walk
+  - Client: Search
 ```

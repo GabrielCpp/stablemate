@@ -25,11 +25,38 @@ code.
 - **CR4.** A table from a name to a variant lives in the root or in a module only the root
   imports, per `hexagonal-architecture` "Layout". Check: mechanical, over the table's importers.
 
+## Example
+
+A reminder program chooses its clock and its mail service at start.
+
+```mermaid
+classDiagram
+    class Clock {
+        <<interface>>
+    }
+    class Mailer {
+        <<interface>>
+    }
+    class Reminders {
+        +run(clock, mailer)
+    }
+    Clock <|.. SystemClock
+    Mailer <|.. AcmeMailer
+    Main ..> SystemClock : creates
+    Main ..> AcmeMailer : creates
+    Main ..> Reminders : calls
+    Reminders ..> Clock : uses
+    Reminders ..> Mailer : uses
+```
+
+Every arrow to a concrete part leaves from Main (CR1). Reminders receives both parts by their roles
+(CR2). Main builds two parts and makes one call (CR3).
+
 ## Claim
 
 ```markdown
 - **Creation**: composition root, per `design-patterns` "Composition root".
-  - Root: ...
-  - Built part: ...
-  - Entry: ...
+  - Root: Main
+  - Built part: System Clock, Acme Mailer
+  - Entry: Reminders
 ```

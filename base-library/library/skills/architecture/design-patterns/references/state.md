@@ -27,11 +27,34 @@ it.
 - **SM5.** Every state can reach the end of the machine. Check: mechanical, over the graph of
   transitions.
 
+## Example
+
+A download can be paused and resumed, and it can fail.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting
+    Waiting --> Fetching : slot free
+    Waiting --> Cancelled : cancel
+    Fetching --> Paused : pause
+    Fetching --> Done : last byte
+    Fetching --> Failed : connection lost
+    Paused --> Fetching : resume
+    Paused --> Cancelled : cancel
+    Done --> [*]
+    Failed --> [*]
+    Cancelled --> [*]
+```
+
+Each box is one unit of code (SM1). Each arrow ends on a box or on the end (SM2), and the box it
+leaves from names the next one (SM3). A caller sends `pause` and never asks which box is current
+(SM4). Every box has a path to the end (SM5).
+
 ## Claim
 
 ```markdown
 - **Behaviour**: state, per `design-patterns` "State".
-  - Machine: ...
-  - State: ...
-  - Transition: ...
+  - Machine: Download
+  - State: Waiting, Fetching, Paused, Done, Failed, Cancelled
+  - Transition: slot free, pause, resume, last byte, connection lost, cancel
 ```

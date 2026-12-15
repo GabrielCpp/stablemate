@@ -71,7 +71,11 @@ reference names is claimed only after its file is added here.
 - **Applies when**, and **use the cheaper thing when**.
 - **Roles.** Each one is filled by a page title or a name from a page's contract.
 - **Rules.** Each has a stable id, a statement and a check.
-- **Claim.** The lines a page writes.
+- **Example.** One small case as a UML diagram in Mermaid, with the rules it shows. An arrow with
+  `creates` is a construction site, and a missing arrow is a missing import. It shows structure.
+  The language skills say how the code is written.
+- **Claim.** The lines a page writes, filled for the example. Each value is a name and not a
+  sentence.
 
 ## How a design page claims a pattern
 

@@ -21,11 +21,41 @@ dataclass `replace`.
   the client's imports.
 - **PT3.** An exemplar does not change once a client can copy it. Check: judged, per class.
 
+## Example
+
+A level editor places copies of monsters that a designer tuned.
+
+```mermaid
+classDiagram
+    class Placeable {
+        <<interface>>
+        +copyAt(position) Placeable
+    }
+    class Monster {
+        +health
+        +position
+        +copyAt(position) Placeable
+    }
+    class TunedOgre {
+        <<instance of Monster>>
+    }
+    class TunedBat {
+        <<instance of Monster>>
+    }
+    Placeable <|.. Monster
+    Monster <.. TunedOgre
+    Monster <.. TunedBat
+    LevelEditor ..> Placeable : copies
+```
+
+`copyAt` gives a new monster that shares no mutable part with the first (PT1). The editor points at
+the role and not at Monster (PT2). The tuned ogre and bat are fixed before the editor opens (PT3).
+
 ## Claim
 
 ```markdown
 - **Creation**: prototype, per `design-patterns` "Prototype".
-  - Prototype: ...
-  - Exemplar: ...
-  - Client: ...
+  - Prototype: Placeable
+  - Exemplar: Tuned Ogre, Tuned Bat
+  - Client: Level Editor
 ```

@@ -24,12 +24,46 @@ undone.
   class.
 - **CM4.** A command names its receiver by role. Check: mechanical, over the command's fields.
 
+## Example
+
+A drawing program can undo each edit.
+
+```mermaid
+classDiagram
+    class Edit {
+        <<interface>>
+        +run()
+        +undo()
+    }
+    class MoveShape {
+        <<immutable>>
+        +shape
+        +offset
+    }
+    class AddShape {
+        <<immutable>>
+        +shape
+    }
+    class Canvas {
+        <<interface>>
+    }
+    History o-- "many" Edit
+    Edit <|.. MoveShape
+    Edit <|.. AddShape
+    MoveShape ..> Canvas : acts on
+    AddShape ..> Canvas : acts on
+```
+
+Each edit carries all it needs and never changes (CM1). History points at the role and at no
+variant (CM2). `undo` sits beside `run`, so one class holds both directions (CM3). An edit knows
+the canvas by its role (CM4).
+
 ## Claim
 
 ```markdown
 - **Behaviour**: command, per `design-patterns` "Command".
-  - Command: ...
-  - Command variant: ...
-  - Invoker: ...
-  - Receiver: ...
+  - Command: Edit
+  - Command variant: Move Shape, Add Shape
+  - Invoker: History
+  - Receiver: Canvas
 ```

@@ -25,11 +25,37 @@ root](composition-root.md) and pass it.
 - **SG4.** A test can build its own instance without touching the real resource. Check: judged,
   per class.
 
+## Example
+
+A kiosk has one receipt printer.
+
+```mermaid
+classDiagram
+    class Printer {
+        <<interface>>
+        +print(text)
+    }
+    class ReceiptPrinter {
+        <<one per kiosk>>
+        +ReceiptPrinter(port)
+    }
+    Printer <|.. ReceiptPrinter
+    KioskStart ..> ReceiptPrinter : creates
+    KioskStart ..> Sales : hands the printer to
+    KioskStart ..> Refunds : hands the printer to
+    Sales ..> Printer : uses
+    Refunds ..> Printer : uses
+```
+
+One `creates` arrow reaches the printer (SG1). Sales and Refunds receive it by its role, and no
+operation anywhere fetches it (SG2). The port is an argument, so a test builds a printer on a fake
+port (SG4).
+
 ## Claim
 
 ```markdown
 - **Creation**: singleton, per `design-patterns` "Singleton".
-  - Instance: ...
-  - Holder: ...
-  - Client: ...
+  - Instance: Receipt Printer
+  - Holder: Kiosk Start
+  - Client: Sales, Refunds
 ```

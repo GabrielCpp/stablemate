@@ -29,13 +29,51 @@
 - **AF6.** Two family variants that return the same products are one variant. Check: mechanical,
   over the returned types.
 
+## Example
+
+A shop dresses its whole site for a season.
+
+```mermaid
+classDiagram
+    class Season {
+        <<interface>>
+        +banner() Banner
+        +wrapping() Wrapping
+    }
+    class Banner {
+        <<interface>>
+    }
+    class Wrapping {
+        <<interface>>
+    }
+    Season <|.. Winter
+    Season <|.. Summer
+    Banner <|.. SnowBanner
+    Banner <|.. SunBanner
+    Wrapping <|.. RedPaper
+    Wrapping <|.. PlainPaper
+    Winter ..> SnowBanner : creates
+    Winter ..> RedPaper : creates
+    Summer ..> SunBanner : creates
+    Summer ..> PlainPaper : creates
+    Storefront ..> Season : uses
+    Storefront ..> Banner : uses
+    Storefront ..> Wrapping : uses
+    ShopSetup ..> Winter : creates
+    ShopSetup ..> Summer : creates
+```
+
+Both operations return a role (AF1). Storefront points at roles only (AF2). Arrows to a season
+leave from Shop Setup, and arrows to a product variant leave from a season (AF3). Each season
+builds its own banner and paper (AF6).
+
 ## Claim
 
 ```markdown
 - **Creation**: abstract factory, per `design-patterns` "Abstract factory".
-  - Family: ...
-  - Family variant: ...
-  - Product: ...
-  - Client: ...
-  - Chooser: ...
+  - Family: Season
+  - Family variant: Winter, Summer
+  - Product: Banner, Wrapping
+  - Client: Storefront
+  - Chooser: Shop Setup
 ```

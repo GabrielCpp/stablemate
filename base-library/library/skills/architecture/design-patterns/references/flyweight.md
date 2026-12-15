@@ -22,11 +22,33 @@ never change.
 - **FW3.** What differs from one use to the next is passed to the operation and never stored on
   the flyweight. Check: judged, per class.
 
+## Example
+
+A map draws a million trees of twelve species.
+
+```mermaid
+classDiagram
+    class SpeciesPool {
+        +species(name) Species
+    }
+    class Species {
+        <<immutable>>
+        +picture
+        +draw(position, height)
+    }
+    SpeciesPool o-- "12" Species
+    ForestMap ..> SpeciesPool : asks
+    ForestMap ..> Species : draws
+```
+
+A species never changes (FW1). The map asks the pool and creates no species (FW2). Position and
+height differ per tree, so they arrive with `draw` and are not fields (FW3).
+
 ## Claim
 
 ```markdown
 - **Structure**: flyweight, per `design-patterns` "Flyweight".
-  - Flyweight: ...
-  - Pool: ...
-  - Client: ...
+  - Flyweight: Species
+  - Pool: Species Pool
+  - Client: Forest Map
 ```

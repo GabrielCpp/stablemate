@@ -25,12 +25,36 @@ class per combination would multiply.
 - **BR4.** A new variant on one side needs no edit on the other. Check: judged, per pair of
   classes.
 
+## Example
+
+Alerts differ by urgency, and they leave by different channels.
+
+```mermaid
+classDiagram
+    class Alert {
+        +raise(message)
+    }
+    class Channel {
+        <<interface>>
+        +send(text)
+    }
+    Alert o-- Channel
+    Alert <|-- ReminderAlert
+    Alert <|-- UrgentAlert
+    Channel <|.. EmailChannel
+    Channel <|.. TextChannel
+```
+
+An alert holds a channel by its role (BR1). No box is an urgent email, because each box belongs to
+one side (BR2). `send` is the primitive, and an urgent alert may call it several times (BR3). A
+new channel adds one box on the right (BR4).
+
 ## Claim
 
 ```markdown
 - **Structure**: bridge, per `design-patterns` "Bridge".
-  - Abstraction: ...
-  - Refined abstraction: ...
-  - Implementor: ...
-  - Implementor variant: ...
+  - Abstraction: Alert
+  - Refined abstraction: Reminder Alert, Urgent Alert
+  - Implementor: Channel
+  - Implementor variant: Email Channel, Text Channel
 ```

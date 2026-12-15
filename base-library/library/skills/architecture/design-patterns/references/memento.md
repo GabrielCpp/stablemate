@@ -23,11 +23,38 @@ it.
   judged, per method.
 - **MM4.** The caretaker states how many mementos it keeps. Check: judged, per class.
 
+## Example
+
+A puzzle can go back to an earlier position.
+
+```mermaid
+classDiagram
+    class Puzzle {
+        +move(piece)
+        +save() SavedPosition
+        +restore(saved)
+    }
+    class SavedPosition {
+        <<immutable>>
+        -pieces
+    }
+    class UndoList {
+        +limit = 50
+        +push(saved)
+        +pop() SavedPosition
+    }
+    Puzzle ..> SavedPosition : creates and reads
+    UndoList o-- "0..50" SavedPosition
+```
+
+A saved position never changes (MM1). Its content is private, and the undo list holds it without
+reading it (MM2). `restore` takes back what `save` gave (MM3). The list states its limit (MM4).
+
 ## Claim
 
 ```markdown
 - **Behaviour**: memento, per `design-patterns` "Memento".
-  - Originator: ...
-  - Memento: ...
-  - Caretaker: ...
+  - Originator: Puzzle
+  - Memento: Saved Position
+  - Caretaker: Undo List
 ```

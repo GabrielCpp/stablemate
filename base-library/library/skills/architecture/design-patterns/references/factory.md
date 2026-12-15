@@ -25,12 +25,34 @@ that rule has more than one variant or is chosen at run time.
 - **F4.** The factory takes what the choice depends on as arguments of the operation. It holds
   no state that changes between calls. Check: judged, per class.
 
+## Example
+
+A parcel gets a delivery route that depends on its weight and its address.
+
+```mermaid
+classDiagram
+    class RoutePlanner {
+        <<interface>>
+        +route(parcel) Route
+    }
+    RoutePlanner <|.. CheapestRoute
+    RoutePlanner <|.. FastestRoute
+    Dispatch ..> RoutePlanner : calls
+    Dispatch ..> Route : uses
+    CheapestRoute ..> Route : creates
+    FastestRoute ..> Route : creates
+```
+
+The one operation returns a Route (F1). Dispatch points at the role and at no variant (F2). Each
+variant searches in its own way, so they differ in logic (F3). The parcel arrives with the call
+(F4).
+
 ## Claim
 
 ```markdown
 - **Creation**: factory, per `design-patterns` "Factory".
-  - Factory: ...
-  - Factory variant: ...
-  - Product: ...
-  - Client: ...
+  - Factory: Route Planner
+  - Factory variant: Cheapest Route, Fastest Route
+  - Product: Route
+  - Client: Dispatch
 ```

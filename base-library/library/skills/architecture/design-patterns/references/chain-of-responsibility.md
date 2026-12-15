@@ -25,12 +25,34 @@ is easier to read.
   the handlers.
 - **CH4.** A request no handler takes has one stated answer. Check: judged, per function.
 
+## Example
+
+A customer question goes to the first desk that can answer it.
+
+```mermaid
+sequenceDiagram
+    participant HelpForm
+    participant FaqDesk
+    participant OrderDesk
+    participant PersonDesk
+    HelpForm->>FaqDesk: handle(question)
+    FaqDesk->>OrderDesk: handle(question)
+    OrderDesk->>PersonDesk: handle(question)
+    PersonDesk-->>OrderDesk: answer
+    OrderDesk-->>FaqDesk: answer
+    FaqDesk-->>HelpForm: answer
+```
+
+Every desk takes the same call and either answers or passes it on (CH1). Each desk holds the next
+one as a Desk, not by its own type (CH2). Desk Setup puts them in this order before the first
+question (CH3). The last desk always answers, so no question is lost (CH4).
+
 ## Claim
 
 ```markdown
 - **Behaviour**: chain of responsibility, per `design-patterns` "Chain of responsibility".
-  - Handler: ...
-  - Handler variant: ...
-  - Chain builder: ...
-  - Client: ...
+  - Handler: Desk
+  - Handler variant: Faq Desk, Order Desk, Person Desk
+  - Chain builder: Desk Setup
+  - Client: Help Form
 ```

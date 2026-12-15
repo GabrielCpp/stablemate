@@ -24,12 +24,38 @@ use, across a network, or after a permission check.
 - **PX4.** A refusal or a failure of that control is an answer the subject role states. Check:
   judged, per method.
 
+## Example
+
+A medical record opens only for staff on the patient's ward.
+
+```mermaid
+classDiagram
+    class Records {
+        <<interface>>
+        +open(patient, reader) Record or Denied
+    }
+    class WardCheckedRecords {
+        +open(patient, reader) Record or Denied
+    }
+    class StoredRecords {
+        +open(patient, reader) Record or Denied
+    }
+    Records <|.. WardCheckedRecords
+    Records <|.. StoredRecords
+    WardCheckedRecords o-- Records : guards
+    ChartScreen ..> Records : opens
+```
+
+The proxy fills the same role as the real part (PX1). The screen points at the role (PX2). The
+proxy checks the ward and does nothing else (PX3). `Denied` is an answer of the role, so the screen
+expects it (PX4).
+
 ## Claim
 
 ```markdown
 - **Structure**: proxy, per `design-patterns` "Proxy".
-  - Subject: ...
-  - Proxy: ...
-  - Real subject: ...
-  - Client: ...
+  - Subject: Records
+  - Proxy: Ward Checked Records
+  - Real subject: Stored Records
+  - Client: Chart Screen
 ```

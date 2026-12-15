@@ -25,12 +25,38 @@ implementation or test double is needed.
   mechanical, over the port's signatures and the adapter's raises.
 - **AD4.** The adapter holds no rule of the domain. Check: judged, per class.
 
+## Example
+
+A checkout charges cards through a payment library it does not own.
+
+```mermaid
+classDiagram
+    class CardPayment {
+        <<interface>>
+        +charge(card, amount) Receipt or Refused
+    }
+    class AcmePayment {
+        +charge(card, amount) Receipt or Refused
+    }
+    class AcmeLibrary {
+        <<library>>
+        +createCharge(request) AcmeResponse
+    }
+    Checkout ..> CardPayment : calls
+    CardPayment <|.. AcmePayment
+    AcmePayment ..> AcmeLibrary : calls
+```
+
+The adapter offers `charge` and nothing else (AD1). One arrow reaches the library, and it leaves
+from the adapter (AD2). `AcmeResponse` stops at the adapter, and the port answers in the core's
+own words (AD3).
+
 ## Claim
 
 ```markdown
 - **Structure**: adapter, per `design-patterns` "Adapter".
-  - Port: ...
-  - Adapter: ...
-  - Adaptee: ...
-  - Client: ...
+  - Port: Card Payment
+  - Adapter: Acme Payment
+  - Adaptee: Acme Library
+  - Client: Checkout
 ```

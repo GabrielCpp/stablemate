@@ -26,12 +26,38 @@ A strategy does the work. A [Factory](factory.md) returns the thing that will.
 - **ST4.** The strategy role has one operation. A second one is a second role. Check:
   mechanical, over the role's members.
 
+## Example
+
+A game opponent picks its move in one of several ways.
+
+```mermaid
+classDiagram
+    class MoveChoice {
+        <<interface>>
+        +choose(board) Move
+    }
+    class Opponent {
+        +Opponent(choice)
+        +play(board)
+    }
+    Opponent o-- MoveChoice
+    MoveChoice <|.. SearchAhead
+    MoveChoice <|.. CopyPlayer
+    GameSetup ..> SearchAhead : creates
+    GameSetup ..> CopyPlayer : creates
+    GameSetup ..> Opponent : creates
+```
+
+The opponent receives its choice by the role (ST1) and points at no variant (ST2). Searching ahead
+and copying the player are two algorithms, not two settings (ST3). The role has one operation
+(ST4).
+
 ## Claim
 
 ```markdown
 - **Behaviour**: strategy, per `design-patterns` "Strategy".
-  - Strategy: ...
-  - Strategy variant: ...
-  - Context: ...
-  - Chooser: ...
+  - Strategy: Move Choice
+  - Strategy variant: Search Ahead, Copy Player
+  - Context: Opponent
+  - Chooser: Game Setup
 ```

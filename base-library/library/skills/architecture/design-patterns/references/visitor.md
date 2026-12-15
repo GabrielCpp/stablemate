@@ -24,12 +24,44 @@ one case each is a visitor already.
 - **VS3.** A node holds no logic of an operation. Check: judged, per class.
 - **VS4.** The order of the visit is decided in one place. Check: judged, per function.
 
+## Example
+
+A document is made of three kinds of block, and new outputs keep arriving.
+
+```mermaid
+classDiagram
+    class Block {
+        <<closed set>>
+    }
+    class BlockVisitor {
+        <<interface>>
+        +heading(block)
+        +paragraph(block)
+        +picture(block)
+    }
+    class DocumentWalk {
+        +walk(document, visitor)
+    }
+    Block <|-- Heading
+    Block <|-- Paragraph
+    Block <|-- Picture
+    BlockVisitor <|.. HtmlOutput
+    BlockVisitor <|.. WordCount
+    BlockVisitor ..> Block : reads
+    DocumentWalk ..> Block : orders
+    DocumentWalk ..> BlockVisitor : calls
+```
+
+The set under Block is complete (VS1). The visitor has one operation per kind, so an output that
+skips one does not fill the role (VS2). A block lists no operation (VS3). Only the walk decides the
+order (VS4).
+
 ## Claim
 
 ```markdown
 - **Behaviour**: visitor, per `design-patterns` "Visitor".
-  - Element: ...
-  - Visitor: ...
-  - Visitor variant: ...
-  - Traversal: ...
+  - Element: Block, as Heading, Paragraph, Picture
+  - Visitor: Block Visitor
+  - Visitor variant: Html Output, Word Count
+  - Traversal: Document Walk
 ```

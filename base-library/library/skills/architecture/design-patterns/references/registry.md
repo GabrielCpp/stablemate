@@ -26,12 +26,38 @@ in the [Composition root](composition-root.md).
 - **RG5.** The client receives an entry typed as the role, never as a variant. Check:
   mechanical, over the lookup's return type.
 
+## Example
+
+An editor finds the exporter for a format by its name.
+
+```mermaid
+classDiagram
+    class ExporterRegistry {
+        +add(name, exporter) Added or Taken
+        +find(name) Exporter or Unknown
+    }
+    class Exporter {
+        <<interface>>
+        +export(document) Bytes
+    }
+    ExporterRegistry o-- "many" Exporter
+    Exporter <|.. PdfExporter
+    Exporter <|.. HtmlExporter
+    PluginLoader ..> ExporterRegistry : adds
+    PluginLoader ..> Exporter : loads
+    ExportMenu ..> ExporterRegistry : finds
+    ExportMenu ..> Exporter : calls
+```
+
+Only the loader adds (RG1). `Unknown` carries the known names (RG2). `Taken` refuses a second use of
+a name (RG3). The loader runs once, at start-up (RG4). `find` returns the role (RG5).
+
 ## Claim
 
 ```markdown
 - **Creation**: registry, per `design-patterns` "Registry".
-  - Registry: ...
-  - Entry: ...
-  - Registrar: ...
-  - Client: ...
+  - Registry: Exporter Registry
+  - Entry: Pdf Exporter, Html Exporter
+  - Registrar: Plugin Loader
+  - Client: Export Menu
 ```

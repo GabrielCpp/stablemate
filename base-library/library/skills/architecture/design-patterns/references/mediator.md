@@ -20,10 +20,30 @@
 - **MD3.** The mediator holds coordination and no rule that belongs to one colleague. Check:
   judged, per class.
 
+## Example
+
+Planes share one runway, and none of them talks to another.
+
+```mermaid
+classDiagram
+    class Tower {
+        <<interface>>
+        +requestLanding(plane) Cleared or Wait
+        +leftRunway(plane)
+    }
+    Tower <|.. AirportTower
+    Airliner ..> Tower : asks
+    Glider ..> Tower : asks
+    Helicopter ..> Tower : asks
+```
+
+No arrow joins two aircraft (MD1). Each one knows the tower by its role (MD2). The tower decides
+who lands next, and how to land stays with the aircraft (MD3).
+
 ## Claim
 
 ```markdown
 - **Behaviour**: mediator, per `design-patterns` "Mediator".
-  - Mediator: ...
-  - Colleague: ...
+  - Mediator: Tower
+  - Colleague: Airliner, Glider, Helicopter
 ```

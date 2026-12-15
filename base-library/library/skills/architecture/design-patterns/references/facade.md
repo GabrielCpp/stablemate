@@ -21,11 +21,31 @@
 - **FC3.** Every operation of the facade has a client. Check: mechanical, over the callers of
   each operation.
 
+## Example
+
+Two screens book a stay, which touches rooms, payment and mail.
+
+```mermaid
+classDiagram
+    class Booking {
+        +book(guest, dates) Confirmation
+        +cancel(confirmation)
+    }
+    WebDesk ..> Booking : book
+    PhoneDesk ..> Booking : book, cancel
+    Booking ..> Rooms : calls
+    Booking ..> Payments : calls
+    Booking ..> Letters : calls
+```
+
+No arrow goes from a desk to a part behind the facade (FC1). Booking orders the three calls and
+passes the results on (FC2). Each operation appears on an arrow from a desk (FC3).
+
 ## Claim
 
 ```markdown
 - **Structure**: facade, per `design-patterns` "Facade".
-  - Facade: ...
-  - Subsystem part: ...
-  - Client: ...
+  - Facade: Booking
+  - Subsystem part: Rooms, Payments, Letters
+  - Client: Web Desk, Phone Desk
 ```

@@ -26,11 +26,40 @@ steps by inheriting from the framework's base.
 - **TM5.** A variant inherits from the template directly. No variant inherits from a variant.
   Check: mechanical, over the bases of every variant.
 
+## Example
+
+A test framework runs every check in the same order.
+
+```mermaid
+classDiagram
+    class Check {
+        <<abstract>>
+        +run()
+        #prepare()
+        #verify()* Result
+        #cleanUp()
+    }
+    class DiskCheck {
+        #prepare()
+        #verify() Result
+        #cleanUp()
+    }
+    class NetworkCheck {
+        #verify() Result
+    }
+    Check <|-- DiskCheck
+    Check <|-- NetworkCheck
+```
+
+`run` calls the three hooks in order, and no variant lists it (TM1). A variant lists hooks and
+nothing else (TM2). `verify` is abstract, and the other two do nothing by default (TM3). Both
+variants inherit from Check directly (TM5).
+
 ## Claim
 
 ```markdown
 - **Behaviour**: template method, per `design-patterns` "Template method".
-  - Template: ...
-  - Hook: ...
-  - Variant: ...
+  - Template: Check
+  - Hook: `prepare`, `verify`, `cleanUp`
+  - Variant: Disk Check, Network Check
 ```
