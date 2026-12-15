@@ -129,6 +129,27 @@ Write `artifacts/self-grill.md` in the milestone, or the session's result: the t
 component the questions asked, what was decided and cut, the rounds its manuals took, the mockup
 verdicts with their evidence, and what waits for the owner.
 
+## 7. Brief the owner on why
+
+Make every change on a branch, so the owner's design stays as it was until they approve the
+merge. Then write `artifacts/why-the-design-changed.md`, the one page they read to decide. Write
+it with [[contract-writing]], in the language of the business: the person, what they meet today,
+what it costs them, and what they get. The grill, the agents, the rounds and the file names stay
+in `artifacts/self-grill.md`.
+
+Give each subject the owner would name one part, such as merging or sharing a price list. Its
+opening says what went wrong for the person and links the design page that now answers it. Each
+point is one change and the reason it was needed. A changed screen links its picture before and
+after.
+
+Order the parts by what the owner most needs to judge. First comes each change that reverses a
+decision of theirs, with that decision named. Then come the features cut, the features added and
+the screens redrawn. Group small changes that share one reason under one point.
+
+Done when: the check of [[contract-writing]] passes, its cold reader can say what changes and
+why, and each difference between the branch and the owner's design falls under one point. Give
+the page's opening and its path in the closing message.
+
 ## Smells
 
 - The whole design went to one griller.
@@ -139,3 +160,5 @@ verdicts with their evidence, and what waits for the owner.
 - The readers were asked whether they understand, and not to say it back.
 - The product manager judged the page's source instead of its picture.
 - A control stayed because another product has it, and no feature needs it.
+- The owner learns what changed from the diff, or the brief says what changed and never why.
+- The brief names an agent, a round or a file.
