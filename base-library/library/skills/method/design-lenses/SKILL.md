@@ -98,13 +98,16 @@ every rule that failed them is cut, changed or found and not taken.
 ## 5. Travel and judge
 
 Run [[manual-first]] step 5, so a fresh small model travels every use case through the manual.
-Then run [[whole-first]] question 3, so a fresh judge walks the scenario through the design and
-its mockups. Neither brief carries the grid or the reflections. Both briefs carry the delta.
+When the delta changes a screen, run [screen-trace.md](references/screen-trace.md), so a fresh
+reader ties every control to a rule and every value to a stored field. Then run [[whole-first]]
+question 3, so a fresh judge walks the scenario through the design and its mockups. No brief
+carries the grid or the reflections. Every brief carries the delta.
 
 A reshape the judge returns outside the delta goes to Found, not taken.
 
-Done when: the small model travels every use case with no question, and every reshape inside the
-delta is applied or sent to the owner as one question.
+Done when: the small model travels every use case with no question, the screen trace returns
+nothing untraced, and every reshape inside the delta is applied or sent to the owner as one
+question.
 
 ## 6. Put each answer where its reader looks
 
@@ -137,6 +140,8 @@ Done when: every answer sits in its section, and the design links the grid.
 - A local operation returns a result the person reads as the remote truth.
 - A delta line is answered for one screen and not for the sibling screens that hold the same data.
 - A setting exists so that both answers can ship.
+- A control on a mockup serves no rule, or a value on it has no stored field.
+- One stored field shows under two labels or two formats across screens.
 - A proof tests the mechanism, such as a page size, and not what the person sees.
 - An error state reads "Something went wrong": it names neither what failed nor what is kept.
 - A failure loses the person's input, or a retry repeats a write that may have landed.

@@ -61,8 +61,9 @@ Whether the person can use what the design draws.
 - Walk the route at the screen: where focus goes after each step, and where each message appears.
 - Every control has a visible label, an accessible name and a keyboard path. Run
   [[ui-accessibility]].
-- Every control in the mockup traces to a rule of the manual. Every state in the grid has a
-  state in the mockup.
+- Every control in the mockup traces to a rule of the manual, and every value to a stored
+  field. Step 5 proves it with [screen-trace.md](screen-trace.md). Every state in the grid has
+  a state in the mockup.
 
 ## Interface
 

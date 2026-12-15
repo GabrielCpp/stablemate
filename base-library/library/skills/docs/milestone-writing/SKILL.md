@@ -206,8 +206,10 @@ only on the owner's explicit word. The workflow sets `authored`, and the release
    goes to the release boundary. What it lets go or rejects goes to the non-goals. Its
    assumptions go to `grills/design.md`.
 5. Write one page per journey, then the mockup of each journey that changes a screen.
-6. Run the checks of the ready gate.
-7. Present `milestone.md` to the owner. Silence is not approval.
+6. Run [[design-lenses]] on the milestone. Its screen trace cuts each control no rule asks for
+   and ties each value on a mockup to a stored field.
+7. Run the checks of the ready gate.
+8. Present `milestone.md` to the owner. Silence is not approval.
 
 ## Ready gate
 
