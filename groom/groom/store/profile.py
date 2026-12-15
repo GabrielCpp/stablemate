@@ -170,6 +170,20 @@ def _latest(spans: list[dict[str, Any]], *keys: str) -> str:
     return ""
 
 
+_METRIC_BOUNDS = """
+WITH RECURSIVE names(name) AS (
+    SELECT MIN(name) FROM metrics WHERE run_id = :run
+    UNION ALL
+    SELECT (SELECT MIN(name) FROM metrics WHERE run_id = :run AND name > names.name)
+    FROM names WHERE names.name IS NOT NULL
+)
+SELECT
+    MIN((SELECT MIN(ts) FROM metrics WHERE run_id = :run AND name = names.name)) AS first_ts,
+    MAX((SELECT MAX(ts) FROM metrics WHERE run_id = :run AND name = names.name)) AS last_ts
+FROM names WHERE name IS NOT NULL
+"""
+
+
 def _observed_bounds(
     run: str, spans: list[dict[str, Any]]
 ) -> tuple[float, float] | None:
@@ -177,8 +191,8 @@ def _observed_bounds(
     metric_bounds = (
         read_connection()
         .execute(
-            "SELECT MIN(ts) AS first_ts, MAX(ts) AS last_ts FROM metrics WHERE run_id = ?",
-            (run,),
+            _METRIC_BOUNDS,
+            {"run": run},
         )
         .fetchone()
     )
