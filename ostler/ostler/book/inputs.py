@@ -25,6 +25,7 @@ from ostler.book.domain import Fixture
 from ostler.book.errors import BookError, Unhealthy
 from ostler.book.http import (Bool, Client, Endpoint, Enum, Field, Id, Identities, Int, List, Num, Object, OffShape, Str, Token, Undeclared,
                               blind, twins, unknown_value)
+from ostler.book.inputclass import ARGV, InputClass, flag_classes
 from ostler.book.journey import Given, StepResult, difference
 from ostler.book.model import Defect, Model
 from ostler.book.outcome import CannotReach, Done, Flawed, Outcome, Refusal, Refusals, Unreachable
@@ -57,21 +58,6 @@ class Diverges:
 
     def __str__(self) -> str:
         return f"{self.endpoint.__name__} {self.label}"
-
-
-@dataclass(frozen=True)
-class InputClass:
-    place: str
-    name: str
-    kind: str
-    value: Any
-    valid: bool
-    default: str = ""
-    edits: tuple[tuple[str, Any], ...] = ()
-
-    @property
-    def label(self) -> str:
-        return f"{self.name} {self.kind}"
 
 
 def passed_on(kind: Any) -> bool:
@@ -279,6 +265,7 @@ def classes(call: Any, model: Model, ids: Identities | None) -> list[InputClass]
         out += relation_classes(cls.body, cls.body.pack(call.body_value))
     if cls.typed_wire:
         out = [c for c in out if c.kind not in cls.typed_away]
+    out += flag_classes(cls.refusals)
     return out
 
 
@@ -294,6 +281,9 @@ def vary(call: Any, c: InputClass) -> Any:
     cls = type(call)
     if isinstance(call, Interaction):
         return cls(call.of.but(**{c.name: None if c.value is GONE else c.value}), by=call.by)
+
+    if c.place == ARGV:
+        return call.typing(c.value)
 
     def edited(values: Mapping[str, Any]) -> dict[str, Any]:
         out = dict(values)

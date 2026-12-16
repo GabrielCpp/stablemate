@@ -22,6 +22,7 @@ in every world.
 
 from __future__ import annotations
 
+import copy
 import fnmatch
 import json
 import os
@@ -33,6 +34,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, Self, cast
 
+from ostler.book import argv as template
+from ostler.book.argv import Flag as Flag, Positional as Positional, Switch as Switch, Token
 from ostler.book.arrange import Arrange
 from ostler.book.command_output import STDERR, Columns, Exit, Lines
 from ostler.book.errors import BookError
@@ -43,59 +46,6 @@ from ostler.book.outcome import Done, Outcome
 from ostler.book.status import Exited, Status
 
 SANDBOX = "<sandbox>"
-
-
-@dataclass(frozen=True)
-class Flag:
-    """`--name value` when the argument is set. A list argument repeats the flag
-    once per item. `fmt` shapes the value, such as `dir={}` for `--param dir=x`."""
-
-    flag: str
-    arg: str
-    fmt: str = "{}"
-
-    def render(self, value: object) -> list[str]:
-        if value is None:
-            return []
-        items = value if isinstance(value, (list, tuple)) else [value]
-        return [word for item in cast("list[object]", items) for word in (self.flag, self.fmt.format(_text(item)))]
-
-    def describe(self) -> str:
-        return f"{self.flag} {self.fmt.format('{' + self.arg + '}')}"
-
-
-@dataclass(frozen=True)
-class Switch:
-    """`--name` when the argument is true."""
-
-    flag: str
-    arg: str
-
-    def render(self, value: object) -> list[str]:
-        return [self.flag] if value is True else []
-
-    def describe(self) -> str:
-        return f"[{self.flag}]"
-
-
-@dataclass(frozen=True)
-class Positional:
-    """The argument's value as a word of its own."""
-
-    arg: str
-
-    def render(self, value: object) -> list[str]:
-        return [] if value is None else [_text(value)]
-
-    def describe(self) -> str:
-        return "{" + self.arg + "}"
-
-
-Token = str | Flag | Switch | Positional
-
-
-def _text(value: object) -> str:
-    return str(value).lower() if isinstance(value, bool) else str(value)
 
 
 class Command(Endpoint, abstract=True):
@@ -110,6 +60,7 @@ class Command(Endpoint, abstract=True):
     method: ClassVar[str] = "POST"
     typed_wire: ClassVar[bool] = True
     typed_away: ClassVar[tuple[str, ...]] = ("wrong type", "null")
+    typed: str = ""
 
     def __init_subclass__(cls, abstract: bool = False) -> None:
         if abstract:
@@ -151,10 +102,13 @@ class Command(Endpoint, abstract=True):
 
     def words(self, values: Mapping[str, Any]) -> list[str]:
         """The argv after the program, as the template builds it from the arguments."""
-        out: list[str] = []
-        for token in type(self).argv:
-            out += [token] if isinstance(token, str) else token.render(values.get(token.arg))
-        return out
+        return template.words(type(self).argv, values, self.typed)
+
+    def typing(self, flag: str) -> Self:
+        """The same call with a flag the program does not know typed before its arguments."""
+        made = copy.copy(self)
+        made.typed = flag
+        return made
 
     def exchange(self, client: Client) -> tuple[Status, bytes]:
         cls = type(self)

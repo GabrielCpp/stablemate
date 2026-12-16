@@ -38,19 +38,21 @@ class Refusals:
     has no rule of its own for the input: an id that is not an id, one that
     names nothing, one that names a record of another kind, a field left out,
     a body field of the wrong type. A wrong type falls back to the malformed
-    refusal when none is declared for it."""
+    refusal when none is declared for it. `unknown_flag` is what a command says
+    to a flag it does not know, and only a `Command` declares it."""
 
     malformed: Refusal | None = None
     unknown_id: Refusal | None = None
     wrong_kind: Refusal | None = None
     missing: Refusal | None = None
     wrong_type: Refusal | None = None
+    unknown_flag: Refusal | None = None
 
     def over(self, base: "Refusals") -> "Refusals":
         """These refusals, and the base's where these name none."""
         return Refusals(self.malformed or base.malformed, self.unknown_id or base.unknown_id,
                         self.wrong_kind or base.wrong_kind, self.missing or base.missing,
-                        self.wrong_type or base.wrong_type)
+                        self.wrong_type or base.wrong_type, self.unknown_flag or base.unknown_flag)
 
     def of(self, kind: str) -> Refusal | None:
         if kind == "wrong_type":

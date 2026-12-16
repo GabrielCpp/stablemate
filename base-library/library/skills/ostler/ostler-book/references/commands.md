@@ -31,6 +31,9 @@ not the help text alone. A command is complete when a reader could use it withou
 - **What it reads on stdin, what it prints and which files it writes** are its `stdin`, the shape
   of its answer and a `Files` read in the watch.
 - **Every exit** is an `Exit`, and every refusal is a `Rule` with its message word for word.
+- **The answer to a flag it does not know** is `refusals = Refusals(unknown_flag=Refusal("<message>", 2))` on the
+  command. The run then types such a flag and compares. The program's parser gives this answer before the command does
+  anything, so it is never an argument of `args` and never a `Rule` of the model.
 - **A cell or a journey compares what it prints.** A line left `opaque` carries a value no run can
   predict, such as a time.
 

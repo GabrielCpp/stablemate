@@ -10,10 +10,10 @@ from typing import Any, cast
 import pytest
 
 from ostler.book import (STDERR, Action, Actor, BookError, Collection, Command, CommandSurface, Create, Done, Enum, Exit,
-                         Exited, Field, Files, Fixture, Flag, Lines, Mark, Object, Refusal, Rule, Sandbox, Seed, Select,
+                         Exited, Field, Files, Fixture, Flag, Lines, Mark, Object, Refusal, Refusals, Rule, Sandbox, Seed, Select, Service,
                          State, Str, Switch, Transaction, Undeclared, Unique, Watched)
 from ostler.book.command import Positional
-from ostler.book.inputs import classes, has_inputs, twin_classes, vary
+from ostler.book.inputs import classes, has_inputs, judge, twin_classes, vary
 from ostler.book.runner import attempt
 
 DAY = date(2026, 11, 4)
@@ -233,6 +233,41 @@ def test_a_command_that_only_refuses_owes_no_input_classes():
         answers = (Exit(2, STDERR, "no such command"),)
 
     assert not has_inputs(Unknown) and has_inputs(Greet)
+
+
+class Strict(Greet):
+    argv = ("-c", "import sys; sys.exit('usage: greet') if sys.argv[1].startswith('--a-flag') else print('hello Ann')", Flag("--name", "name"))
+    args = Object("Hello", name=Field(Str(), required=False))
+    answers = (Exit(0, Lines(), "greeted"), Exit(1, STDERR, "the usage line"))
+    refusals = Refusals(unknown_flag=Refusal("usage: greet", 1))
+
+
+def _unknown_flag(kind: type[Command], surface: CommandSurface) -> Any:
+    service = Service("greet", Tree, lambda environment: surface, endpoints=(Strict,))
+    call, model = kind(Hello(name="Ann")), Tree(DAY)
+    flag = next(c for c in classes(call, model, None) if c.label == "flag unknown")
+    return judge(service, vary(call, flag), flag, model, surface)
+
+
+def test_a_command_that_declares_its_answer_to_an_unknown_flag_is_sent_one(surface: CommandSurface):
+    assert _unknown_flag(Strict, surface).verdict == "PASS"
+
+
+def test_a_command_that_swallows_an_unknown_flag_its_book_refuses_is_a_failure(surface: CommandSurface):
+    class Lax(Strict):
+        argv = ("-c", "print('hello Ann')", Flag("--name", "name"))
+
+    assert _unknown_flag(Lax, surface).verdict == "FAIL"
+
+
+def test_a_command_that_declares_no_answer_to_an_unknown_flag_is_sent_none():
+    assert "flag unknown" not in {c.label for c in classes(Greet(Hello(name="Ann")), Tree(DAY), None)}
+
+
+def test_an_unknown_flag_declared_for_a_whole_service_is_refused():
+    with pytest.raises(BookError, match="on each Command"):
+        Service("greet", Tree, lambda environment: CommandSurface(Seed({})), endpoints=(Strict,),
+                refusals=Refusals(unknown_flag=Refusal("usage: greet", 1)))
 
 
 def test_an_argument_with_a_missing_value_leaves_its_flag_out():

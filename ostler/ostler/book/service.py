@@ -93,6 +93,8 @@ class Service(Generic[S]):
     def declared(self) -> None:
         if self.app is not None and self.documentation is not None:
             raise BookError(f"{self.name} declares both app and documentation: a book describes code in the repository or a system outside it, not both")
+        if self.refusals.unknown_flag is not None:
+            raise BookError(f"{self.name} declares unknown_flag for every endpoint: declare it on each Command, which prints its own usage")
 
     @property
     def language(self) -> str:
