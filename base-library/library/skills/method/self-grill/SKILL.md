@@ -28,6 +28,11 @@ answer to the pages and writes the manuals. Each agent is fresh and reads one br
 In Claude Code these are `sonnet`, `opus`, `haiku` and `fable` on the Agent tool. When one is
 missing, take the next one up, and keep the answerer stronger than the griller.
 
+The griller and the answerer reason as the business and read no code. Each runs as an agent
+whose only tool is groom's `search`, which returns the books, the product, team and company
+pages, the decisions and the milestones, each hit whole. A seat that can open the source asks
+how the design is built, and its questions crowd out why the business wants it.
+
 ## 1. Divide
 
 Start from the **goal**: the sentence of the request that says whose day changes and how, such
@@ -45,7 +50,9 @@ gives to or takes from.
 Then gather each component's **today**: what the app does now and the rules above it. Run
 `ostler book pages` for the company, team and product pages, and `ostler search` with terms
 from the goal and the component's records and screens, `--kind` rule, journey, decision and
-screen. Keep the hits the goal or a component's records touch, and quote them whole.
+screen. Keep the hits the goal or a component's records touch, and quote them whole. Today
+comes from the books and the pages. A gap there is a question for the owner, not a reason to
+read the code.
 
 Done when: every page, screen and record in the scope belongs to one component, and each
 component carries its today.
@@ -190,3 +197,4 @@ the page's opening and its path in the closing message.
 - A control stayed because another product has it, and no feature needs it.
 - The owner learns what changed from the diff, or the brief says what changed and never why.
 - The brief names an agent, a round or a file.
+- The brief gives each change a reason about storage or failure, and never what the business gains.
