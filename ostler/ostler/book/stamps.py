@@ -1,4 +1,5 @@
-"""The watermark of each claim: how far the code was read for it, as the digest of the code its pointer reaches."""
+"""The watermark of each claim: how far the code was read for it, as the digest of the code its pointer reaches. A claim that
+shows the answer of another book's call has a watermark on the code of that call too."""
 
 from __future__ import annotations
 
@@ -9,9 +10,11 @@ from pathlib import Path
 from typing import Any
 
 from ostler._vendor.stablemate_core import config as core_config
+from ostler.book.asked import Asked
+from ostler.book.check import passed_on
 from ostler.book.codereach import CodeReach, Reached
 from ostler.book.service import Service
-from ostler.book.sources import file_of, git, is_web, raw, traced_in
+from ostler.book.sources import file_of, git, is_web, pointers_of, raw, traced_in
 
 STAMPS = "STAMPS"
 LISTED = 12
@@ -123,10 +126,25 @@ def commits_between(root: str, commit: str, files: set[str]) -> tuple[str, ...]:
     return tuple(git(root, "log", "--format=%h", f"{commit}..HEAD", "--", *sorted(files)).split())
 
 
+def answering(service: Service[Any]) -> dict[str, dict[str, None]]:
+    """Per element that shows the answer of another book's call, what that call names of the code."""
+    found: dict[str, dict[str, None]] = {}
+    for endpoint, call in passed_on(service):
+        found.setdefault(endpoint.__name__, {}).update(dict.fromkeys(pointers_of(type(call))))
+    for screen in service.screens:
+        for _, part in screen.attributes():
+            if part.lists is not None and isinstance(part.lists.given, Asked):
+                found.setdefault(screen.__name__, {}).update(dict.fromkeys(pointers_of(part.lists.given.call)))
+    return found
+
+
 def read_claims(service: Service[Any], app_root: str, stamps: dict[Key, Stamp]) -> Claims:
     assert service.app is not None
     member = core_config.repository_name(Path(app_root))
-    pointed = [(element, pointer, traced) for element, pointers in raw(service).items() for pointer in pointers
+    own = raw(service)
+    named = [(element, pointer) for element, pointers in own.items() for pointer in pointers]
+    beyond = {(element, pointer) for element, pointers in answering(service).items() for pointer in pointers if pointer not in own.get(element, ())}
+    pointed = [(element, pointer, traced) for element, pointer in (*named, *sorted(beyond))
                if not is_web(pointer) and (traced := traced_in(pointer, member)) is not None]
     kept = frozenset(file_of(traced) for _, _, traced in pointed)
     code = CodeReach(app_root, "HEAD", service.app.ignore, kept)
@@ -136,10 +154,12 @@ def read_claims(service: Service[Any], app_root: str, stamps: dict[Key, Stamp]) 
     for element, pointer, traced in pointed:
         now = read_pointer(code, traced)
         if not now.found:
-            found.gone.append((element, pointer))
+            if (element, pointer) not in beyond:
+                found.gone.append((element, pointer))
             continue
-        everything |= now.symbols.keys()
-        found.whole |= now.whole
+        if (element, pointer) not in beyond:
+            everything |= now.symbols.keys()
+            found.whole |= now.whole
         stamp = stamps.get((element, pointer))
         if stamp is None or stamp.digest == now.digest:
             found.listed.append(Claim(element, pointer, now.digest, stamp))
