@@ -15,11 +15,14 @@ PATIENCE = 50
 
 
 def ownership(shape: Shape | None, value: object, ids: Identities) -> tuple[int, int]:
-    """How many ids of a detail the run made, and how many it did not."""
+    """How many ids of a detail the run made, and how many it did not. An id the service takes from strangers is
+    compared as written, so one the run never made counts as neither."""
     if isinstance(shape, Id):
         if value is None:
             return 0, 0
-        return (1, 0) if ids.model_of(shape.kind, str(value)) is not None else (0, 1)
+        if ids.model_of(shape.kind, str(value)) is not None:
+            return 1, 0
+        return (0, 0) if shape.strangers else (0, 1)
     if isinstance(shape, List) and isinstance(value, list):
         counts = [ownership(shape.of, item, ids) for item in value]
         return sum(c[0] for c in counts), sum(c[1] for c in counts)

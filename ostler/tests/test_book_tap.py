@@ -361,3 +361,27 @@ def test_emits_when_is_not_called_when_action_rules_refuse_the_call():
 
 
 
+
+
+def test_an_event_about_an_id_a_stranger_chose_is_compared_as_written(monkeypatch: pytest.MonkeyPatch):
+    from ostler.book import Event, Field, Id, Object, Str
+    from ostler.book.http_identities import Identities
+
+    from book_desk import Ticket
+
+    class Ordered(Event):
+        """A person named an order."""
+
+        name = "order.placed"
+        source = "zeta.orders"
+        detail = Object(order=Field(Id(Ticket, of=Str(), strangers="the caller chooses it")))
+
+    class Heard(Tap):
+        def tapped(self) -> list[tuple[str, dict[str, Any]]]:
+            return [("order.placed", {"order": "o-other"}), ("order.placed", {"order": "o-1"})]
+
+    monkeypatch.setattr(Landings, "longest", 0)
+    monkeypatch.setattr(Landings, "missed", True)
+    Deliveries.begin(Heard())
+    assert Deliveries.prove(Ordered, {"order": "o-1"}, Identities(), "Send") == ""
+    assert "the book says 'o-2'" in Deliveries.prove(Ordered, {"order": "o-2"}, Identities(), "Send")
