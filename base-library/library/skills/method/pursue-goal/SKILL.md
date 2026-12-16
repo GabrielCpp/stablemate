@@ -78,8 +78,13 @@ planner makes every decision", "no reading past the fog", "no copy of the oppone
 when the operator gave none, ask once with the draft as the recommendation, and run on the
 draft until they answer. A use case met by a forbidden means is not met, however it scores.
 
-Done when `GOAL.md` quotes the operator's problem, holds their numbered use cases and the
-means, and names the benchmark and the record.
+Under the means, keep `## Operator's words`: every later remark the operator makes about the
+goal or the approach, word for word with its date, written before the next call acts on it.
+Reread the whole section before a bet is written and when a session resumes. On a resumed
+folder, gather the remarks already scattered through the files into it first.
+
+Done when `GOAL.md` quotes the operator's problem, holds their numbered use cases, the means
+and their later words in one section, and names the benchmark and the record.
 
 ## 2. The dimensions
 
@@ -143,6 +148,17 @@ written first, under `## Bet` in `TRACKS.md`, and every result is charged to it:
 - **What it is.** List the tracks you would open. Then write what every one of them leaves as
   it stands: the mechanism, its form, what it reads. That is the bet. Its size is read off
   the tracks and is never chosen.
+- **Its ground.** The ground is the design choice that the most ended bets left standing, as
+  one sentence a change of design would make false: "one process answers every request",
+  never a topic such as "the server". From the third ended bet on, copy it from the fresh
+  reader's answer that step 8 keeps under `## Spent bets`, because the writer of a bet finds
+  the ground that suits the idea in hand. With no such answer, run that review first. Write
+  `Ground: <the sentence>`. When the reader names three ended bets on it, the ground is
+  **spent**: the next bet makes the sentence false, and the line `Changes: <what replaces it>`
+  says how. A new name, weight, measure, part or fix that leaves the sentence true is the old
+  bet again.
+- **The remark it answers.** Quote the line of `## Operator's words` about the approach that
+  this bet acts on. A remark no bet has answered goes ahead of the agent's own ideas.
 - **Its reach.** The case, on paper, that this approach meets the first use case when every
   track under it succeeds in full. An approach whose best case leaves the use case unmet is
   no bet, however cheap its tracks are.
@@ -170,11 +186,13 @@ Then hand the bet, the question, the profile and the dimension list to brainstor
 for the tracks under the bet. Each track names the figure of the bet it moves, and its check
 reads that figure, from the record where the record can. A track that needs a mark of its
 own moves nothing the bet counts, so it leaves the list. A check that splits a cause between
-producers goes ahead of any fix, because it decides which fixes are worth running. A reading
+producers goes ahead of any fix, because it decides which fixes are worth running. A bet that changes
+the ground is judged by the benchmark or a figure of the bet, because a score that belongs to
+the old ground favours the old ground. A reading
 the operator alone can supply, such as what their own way of working costs, goes to the
 operator and not into a track.
 
-Done when `TRACKS.md` holds the bet under `## Bet` with its reach, figures, end and count, and
+Done when `TRACKS.md` holds the bet under `## Bet` with its ground, reach, figures, end and count, and
 the ranked tracks under `## Open tracks`, each with the figure it moves, its check and the
 dimension it protects.
 
@@ -224,7 +242,17 @@ step-back finding that names the approach itself stands across two reviews. Move
 bet under `## Spent bets` with the reading that ended it, and empty `## Open tracks`: a track
 written under an ended bet does not pass to the next one. The next bet comes from step 5, or
 an open question when only the operator can choose. A bet that stands keeps its count and its
-end as written. Raising either is a new bet and goes through step 5. Then reread `TRIED.md`.
+end as written. Raising either is a new bet and goes through step 5.
+
+On every third ended bet, and on a resumed folder with three or more that no reader has
+judged, hand the ground to step-back before the next bet is written. The brief names
+`## Operator's words` first and `## Spent bets` second, and carries no idea for the next bet.
+It asks two things: which design choice the most ended bets left standing, with their names,
+and which remark about the approach no bet has answered. Copy the answer under `## Spent bets`
+with its date. The reader judges and stops there. One who goes on to choose or steer a bet has
+become a worker, and the next review goes to a new reader.
+
+Then reread `TRIED.md`.
 A line is as dead as the measure that killed it. When the cause answer or the measure has
 changed since a line was written, a line whose verdict rested on the old one returns to
 `TRACKS.md` with a check on the new one. Return to step 4.
@@ -243,8 +271,12 @@ Each line checkable from the directory alone:
   one per dimension.
 - `PROFILE.md` cites the record for every dimension and holds the cause question with its
   answer.
-- `TRACKS.md` holds one bet under `## Bet` with its reach, figures, end and count, and lists
-  every ended bet under `## Spent bets` with the reading that ended it.
+- `TRACKS.md` holds one bet under `## Bet` with its ground, reach, figures, end and count, and
+  lists every ended bet under `## Spent bets` with the reading that ended it.
+- `## Spent bets` holds a fresh reader's dated answer for every third ended bet, the bet's
+  `Ground:` line copies the last one, and a spent ground has its `Changes:` line.
+- `GOAL.md` holds every remark of the operator about the goal under `## Operator's words`,
+  and the bet quotes the one it answers.
 - `TRACKS.md` ranks every open track under `## Open tracks` by the dimension it protects, each
   with the figure of the bet it moves and its check.
 - The count on the bet equals the `TRIED.md` lines written under it, and no track ran after
