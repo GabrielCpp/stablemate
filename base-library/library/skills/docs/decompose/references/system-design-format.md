@@ -5,8 +5,9 @@ for a builder who has to hold code to it. It is the only place a design is writt
 is kept beside it for one change.
 
 The book is a tree of pages in the folder `systems/`, beside the service books of the
-repository whose code it binds. `ostler path systems` prints the folder. `design_tree.py`, in the agent library's `design-guard` hook, parses it, and the
-format below is the one it accepts.
+repository whose code it binds. `ostler path systems` prints the folder. `design_tree.py`, in the `guard/` folder of the agent
+library's `system-design` policy, parses it, and the format below is the one it accepts.
+`farrier policies path system-design` prints the policy's folder.
 
 ## Pages
 
@@ -337,15 +338,14 @@ names no file.
 "workhorse/workhorse/runner" = "workhorse"
 ```
 
-The longest folder that holds a file decides its system, and the hook judges only the path
+The longest folder that holds a file decides its system, and the check judges only the path
 below it. A legacy folder such as `runner/` gets its own line, so the new files inside it
 are judged by their own names and not by the folder's.
 
-## What the hook refuses
+## What the commit checks refuse
 
-A session that stops with any of these is sent back once. Tests stay free. The reply numbers
-what the work broke or added. Below that it lists each contract item the code lacked before
-the work began, and the session builds the ones its task names.
+The `system-design` policy refuses an agent's commit that adds any of these, on every try.
+Tests stay free. A gap or a defect that was there before the commit passes.
 
 1. Under a folder mapped to a page, a new source file whose folders or name use a
    word the vocabulary lacks. `__init__.py` and other dunder names pass.
@@ -353,15 +353,19 @@ the work began, and the session builds the ones its task names.
    reads Python classes, exported Go types, exported TypeScript classes, interfaces, types
    and enums, and Rust `pub` structs, enums, traits, types and unions outside `#[cfg(test)]`.
 3. A contract item of a page that the code under the mapped folders does not
-   match, when the session changed that code or a page. An item with arguments in
+   match any more. An item with arguments in
    brackets is held to the parameters of a function, a method or a type of its name. A
    type is read by its constructor, or by its public fields when it has none. A
    command is held to its name and each flag as a string of the code. A bare name is held
-   to a definition, a constant or a string. The hook reads Python, Go, Rust and
+   to a definition, a constant or a string. The check reads Python, Go, Rust and
    TypeScript. An item's heading writes its arguments as the system's language does, and
-   the hook compares the names and skips the types. Folders with none of the four
+   the check compares the names and skips the types. Folders with none of the four
    languages are not judged.
-4. In a page the session changed, every finding of `design_tree.py check`.
-5. A concept or word new to a page. The reply names each one under the
-   heading `New design words`, with the contract item that needs it, so the operator sees the change to
-   what they approved.
+4. In a commit of pages, a finding of `design_tree.py check` that HEAD did not have. A
+   repository that keeps only the pages runs this check from its `.agent-checks.toml`:
+
+   ```toml
+   [[commit-checks]]
+   run = 'python3 "$(farrier policies path system-design)/scripts/check_pages.py" "$@"'
+   budget = 2
+   ```

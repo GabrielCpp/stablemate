@@ -28,9 +28,9 @@ problem, the diff, a mapping, slices and assumptions. Each of those has an owner
 the section that produces it names that owner. A change to the design is the diff of the
 book's pages.
 
-The `design-guard` stop hook holds code to the book. A new file or a public type named
-with a word its system lacks, and a contract item the code no longer matches, send the
-session back.
+The `system-design` policy holds code to the book when an agent commits. Its checks refuse a
+new file or a public type named with a word its system lacks, and a contract item the code no
+longer matches. They also refuse a commit of pages that adds a defect to the book.
 
 ## 0. Find the book
 
