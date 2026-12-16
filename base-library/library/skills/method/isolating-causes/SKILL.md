@@ -71,6 +71,13 @@ batch, some seeds or configs. Make the loop run **every** example and print each
 **failing set** and the **passing set** it prints are the evidence Phase 3 ranks against, and
 the passing set is the half that is easy to throw away.
 
+### An effect that shows on every case
+
+With no passing case, or after three fixes to different parts that moved nothing, stop looking
+for a broken part. The design may lack an ability it needs. Keep the loop, and take Phases 3 to 5
+from [references/design-faults.md](references/design-faults.md): it names four abilities, pushes
+a better answer through each, and confirms the fault by lending the design that ability.
+
 ### Completion criterion: a red-capable command you have already run
 
 Phase 1 is done when you can name **one command**, and have **already run it at least once**

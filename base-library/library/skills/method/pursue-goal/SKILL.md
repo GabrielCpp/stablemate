@@ -132,11 +132,32 @@ shows it, and the dominant loss is named in one line.
 From the dominant loss, write one question in plain words: why does this happen. Hand it to
 isolating-causes with the record as its cases. Its answer is a cause, or a split between
 producers that says which of them the loss comes from. A split is an answer: it decides
-which fixes exist. A confirmation that needs a new run is a track for step 5, and the
-answer stands as the split until that track runs.
+which fixes exist. When the approach in place is still the bet, a confirmation that needs a
+new run is one of its tracks, and the answer stands as the split until that track runs.
+
+Ask it at the right **height**. A loss that shows on every case, or that outlived three ended
+bets, is a question about the design: what can this design not do, that the goal needs? A why
+asked of one stage returns a fault in that stage, and the loop then repairs parts of a design
+that cannot win. Name this height in the hand-over, so isolating-causes takes its design branch.
+That answer is a `Design fault:` line, and it comes from runs on what exists today.
+
+While that line reads `suspected`, the **diagnosis** is the bet. Write it under `## Bet` with
+the fault as its sentence, today's figure and the figure each loan must reach, an end of one
+verdict per ability, and its count. Its tracks are the runs that would settle the line, the
+cheapest that can change the verdict first: a reading of records already paid for, then a
+loan that a switch already gives, then a loan that needs code. It needs
+no ground and no reach. Step 6 works its tracks. It ends on the confirmed line, it repairs
+nothing, and it never counts among the ended bets on a ground. Write the cost of its runs
+beside what is left of the worth. When they do not fit, the operator chooses under
+`## Open question`.
+
+A remark in `## Operator's words` that says why the process fails is a hypothesis from the
+person who knows the field best. Test it first, as a cause, before any fix that claims to
+answer it.
 
 Done when `PROFILE.md` holds the question and its answer, each hypothesis with the cases
-for and against it from the record.
+for and against it from the record, and the `Design fault:` line when the question was about
+the design.
 
 ## 5. The bet, then its tracks
 
@@ -155,7 +176,10 @@ written first, under `## Bet` in `TRACKS.md`, and every result is charged to it:
   the ground that suits the idea in hand. With no such answer, run that review first. Write
   `Ground: <the sentence>`. When the reader names three ended bets on it, the ground is
   **spent**: the next bet makes the sentence false, and the line `Changes: <what replaces it>`
-  says how. A new name, weight, measure, part or fix that leaves the sentence true is the old
+  says how, and names the `Design fault:` of `PROFILE.md` it removes. A count of ended bets
+  says that a design is spent and never says why, so a replacement with no confirmed fault
+  behind it is a guess: the diagnosis of step 4 is the bet until the fault is confirmed, and
+  no replacement is recommended to the operator before then. A new name, weight, measure, part or fix that leaves the sentence true is the old
   bet again.
 - **The remark it answers.** Quote the line of `## Operator's words` about the approach that
   this bet acts on. A remark no bet has answered goes ahead of the agent's own ideas.
@@ -175,6 +199,7 @@ comes from explore-then-improve, which holds the approach in place in its field 
 beside candidates that differ in mechanism: a goal with nothing built, a benchmark at its
 floor, a resumed folder whose `TRACKS.md` has no `## Bet`, and every bet after one ended. A
 candidate that keeps what an ended bet kept is that ended bet, and it stays out of the field.
+While a design fault is suspected, the diagnosis of step 4 comes before that search.
 
 A bet that reaches the use cases by another means than step 1 names, or swaps the thing being
 built for something borrowed, is a **fork**. A fork is never worked on the agent's own
@@ -244,11 +269,12 @@ written under an ended bet does not pass to the next one. The next bet comes fro
 an open question when only the operator can choose. A bet that stands keeps its count and its
 end as written. Raising either is a new bet and goes through step 5.
 
-On every third ended bet, and on a resumed folder with three or more that no reader has
-judged, hand the ground to step-back before the next bet is written. The brief names
+When three bets have ended since the last review, and on a resumed folder with three or more
+that no reader has judged, hand the ground to step-back before the next bet is written. The brief names
 `## Operator's words` first and `## Spent bets` second, and carries no idea for the next bet.
-It asks two things: which design choice the most ended bets left standing, with their names,
-and which remark about the approach no bet has answered. Copy the answer under `## Spent bets`
+It asks three things: which design choice the most ended bets left standing, with their names,
+whether each `Changes:` line came true in what was built, and which remark about the approach
+no bet has answered. A bet whose `Changes:` line did not come true stood on the old ground. Copy the answer under `## Spent bets`
 with its date. The reader judges and stops there. One who goes on to choose or steer a bet has
 become a worker, and the next review goes to a new reader.
 
@@ -270,10 +296,13 @@ Each line checkable from the directory alone:
   dimensions with who feels each, and holds a reading per loop with one line per use case and
   one per dimension.
 - `PROFILE.md` cites the record for every dimension and holds the cause question with its
-  answer.
+  answer. After three ended bets it holds a `Design fault:` line. While the line reads
+  `suspected`, the bet in hand is the diagnosis. Once confirmed, the bet names the fault it
+  removes.
 - `TRACKS.md` holds one bet under `## Bet` with its ground, reach, figures, end and count, and
-  lists every ended bet under `## Spent bets` with the reading that ended it.
-- `## Spent bets` holds a fresh reader's dated answer for every third ended bet, the bet's
+  lists every ended bet under `## Spent bets` with the reading that ended it. A diagnosis
+  carries its loans' figures in place of ground and reach.
+- `## Spent bets` holds a fresh reader's dated answer for every three ended bets, the bet's
   `Ground:` line copies the last one, and a spent ground has its `Changes:` line.
 - `GOAL.md` holds every remark of the operator about the goal under `## Operator's words`,
   and the bet quotes the one it answers.
