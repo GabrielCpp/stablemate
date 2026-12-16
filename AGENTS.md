@@ -77,6 +77,10 @@ page lists no such state. It refuses a new flag or a new environment variable th
 states. It refuses new code under no mapped folder once the table lists `unmapped`.
 The check gives the same answer on every try.
 
+A second check holds a commit of the pages themselves. It refuses a page that breaks the page format,
+a link that reaches nothing, and a word no page defines. It reads the staged pages alone, and a
+defect that was there before the commit passes.
+
 Change the code to match the design. When the design itself is wrong, stop and
 bring the change to the operator before you edit a page.
 
