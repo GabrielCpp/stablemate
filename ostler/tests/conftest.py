@@ -255,6 +255,12 @@ def _no_test_reaches_the_pass_times(tmp_path_factory: pytest.TempPathFactory) ->
         yield
 
 
+@pytest.fixture(autouse=True)
+def _pass_times_are_per_test(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A time one test stored would change the limit another test plays under."""
+    monkeypatch.setenv(limits.HOME_ENV, str(tmp_path_factory.mktemp("plays")))
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _no_test_reaches_the_shared_browser() -> Iterator[None]:
     """The shared browser belongs to the machine and outlives the suite, so no test and no fixture that outlives its test may reach it."""
