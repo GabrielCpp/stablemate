@@ -10,7 +10,7 @@ from typing import Any, Iterator
 
 import pytest
 
-from ostler.book import Answer, BookError, Client, Endpoint, Field, Id, Int, List, Map, Object, Str
+from ostler.book import Answer, BookError, Client, Endpoint, Field, Id, Int, Json, List, Map, Object, Str
 from ostler.book.http import Identities, _prepared, canonical, real_id
 from ostler.book.outcome import Refusal
 
@@ -89,6 +89,15 @@ def test_each_value_of_a_map_is_read_off_the_models_view_like_a_record():
     app = canonical(fields, {"leg": {"from": "Oslo", "to": "Rome"}}, app=True, ids=None, where="Legs")
     model = canonical(fields, {"leg": Trip(from_="Oslo", to="Rome")}, app=False, ids=None, where="Legs")
     assert app == model
+
+
+def test_an_object_kept_as_its_sender_wrote_it_fits_whatever_fields_it_has_and_is_compared_whole():
+    sent = {"from_": "Oslo", "to": "Rome"}
+    assert Json().check({"run": 4, "legs": [sent]}) == []
+    assert Json().check(["Oslo"], "detail") == ["detail: expected an object, got list"]
+    model = canonical(Json(), Trip(from_="Oslo", to="Rome"), app=False, ids=None, where="Leg")
+    assert model == canonical(Json(), sent, app=True, ids=None, where="Leg")
+    assert model != canonical(Json(), {**sent, "via": "Wien"}, app=True, ids=None, where="Leg")
 
 
 class Team:

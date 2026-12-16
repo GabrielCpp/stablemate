@@ -232,6 +232,18 @@ class Map(Shape):
 
 
 @dataclass(frozen=True)
+class Json(Shape):
+    """Any JSON object, which the service keeps and gives back as its sender wrote it. A model holds one as a dict or
+    as a dataclass with the sender's field names."""
+
+    def check(self, value: object, where: str = "body") -> list[str]:
+        return [] if isinstance(value, dict) else [f"{where}: expected an object, got {type(value).__name__}"]
+
+    def describe(self) -> str:
+        return "any object"
+
+
+@dataclass(frozen=True)
 class Bytes(Shape):
     """A body that is not JSON: the bytes the service sent, which must start
     with `starts`."""

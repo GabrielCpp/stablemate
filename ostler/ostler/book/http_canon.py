@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from datetime import date, datetime
 from typing import Any, Callable, Mapping
 
@@ -8,7 +9,7 @@ from ostler.book.domain import Fixture
 from ostler.book.errors import BookError
 from ostler.book.http_identities import Identities, Reference
 from ostler.book.http_objects import List, Object
-from ostler.book.http_shapes import Bytes, Id, Map, Shape, Token
+from ostler.book.http_shapes import Bytes, Id, Json, Map, Shape, Token
 from ostler.book.model import attribute
 
 
@@ -160,6 +161,8 @@ def canonical(shape: Shape | None, value: Any, *, app: bool, ids: Identities | N
         return out
     if isinstance(shape, Map) and isinstance(value, Mapping):
         return {key: canonical(shape.of, item, app=app, ids=ids, where=f"{where}{{{key}}}") for key, item in value.items()}
+    if isinstance(shape, Json) and not isinstance(value, Mapping):
+        return asdict(value)
     if isinstance(shape, Bytes):
         return value[:len(shape.starts)]
     if isinstance(value, (date, datetime)):

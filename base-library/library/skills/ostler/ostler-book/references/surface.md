@@ -103,7 +103,9 @@ feature that uses it.
   the app lists a date. So the view's attribute answers None exactly where the app leaves the
   field empty. A placeholder value fails every row the app leaves empty.
 - `Str(format=..., max_len=...)`, `Int()`, `Num()`, `Bool()`, `Enum(values)`, `Bytes()`,
-  `Map(of)`, `List(of, unordered="")`. A field with a closed set of values is typed `Enum(values)`
+  `Map(of)`, `List(of, unordered="")`, `Json()`. `Json()` is an object the service gives back as its
+  sender wrote it, such as an event's payload: declaring the fields of the one sender you know is a
+  false claim, because the next sender has others. A field with a closed set of values is typed `Enum(values)`
   and never a plain `Str`, because the run holds a plain text field to no set of values.
 - `Id(kind, of=Str(format="uuid"), strangers="", minted="")`: an id of a record kind. The
   runtime maps the app's ids to the model's. `of` is the id's own shape: `Str(format="uuid")`,

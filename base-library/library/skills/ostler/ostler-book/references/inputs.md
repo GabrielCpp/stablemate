@@ -21,7 +21,7 @@ already refuses for its caller has no classes and no twins.
 | `Enum(values)` | `out of enum` | none |
 | `Int()` | `malformed number` at a screen | none |
 | `Num(places=, text=, min=, max=)` | `malformed number` at a screen; `places`, `min` and `max` add none | `trailing zeros` |
-| `Bool()`, `Map`, `Bytes`, `Object` | none of its own | none |
+| `Bool()`, `Map`, `Json()`, `Bytes`, `Object` | none of its own | none |
 | `List(shape)` | none of its own | `order`, `duplicate` (a call holding two items or more; no `duplicate` for ids) |
 
 Every field also gets the classes below, by where it goes and how it is declared.
