@@ -61,7 +61,7 @@ digraph Qa {
       label="stamp"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__stamp__0 [label="stamp_books_verified\nRecord the app's HEAD as the\nverified commit of each covered\nservice's book that was current when\nthe story started. A book already\ncurrent, a book with no verified\ncommit and a book behind before the\nstory are left alone. The first\nrefusal comes back with its output.", shape=box, fillcolor=white];
+      f0__stamp__0 [label="stamp_books_verified\nRecord the app's HEAD as the\nverified commit of each covered\nservice's book that was current when\nthe story started. A book already\ncurrent, a book with no verified\ncommit and a book behind before the\nstory are left alone. A book that\nstamps its claims tells the story's\nclaims from older ones itself, and\nrefuses while one the story changed\nis unread. The first refusal comes\nback with its output.", shape=box, fillcolor=white];
       f0__stamp__1 [label="commit_service_book\nCommit the changed paths under each\ncovered service's book. A product\npath the seat changed outside those\nfolders is returned in `refused`,\nand nothing is committed.", shape=box, fillcolor=white];
       f0__stamp__2 [label="release_copy\nTear down this run's copy of a per-\nrun stack, so the next pass builds\nthe code it QAs.", shape=box, fillcolor=white];
       f0__stamp__0 -> f0__stamp__1 [style=invis];
