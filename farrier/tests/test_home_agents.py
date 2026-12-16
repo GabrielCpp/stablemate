@@ -291,3 +291,60 @@ def test_session_tools_must_name_tools(home: Path, library: Path) -> None:
     )
     with pytest.raises(SystemExit, match="`session_tools` must list tool names"):
         install(home, library, PROFILES + BOTH)
+
+
+def write_session_only(library: Path, extra: str = "session_tools: [mcp__groom__search]\n") -> None:
+    (library / "library/agents/lookup.md").write_text(
+        f"---\ndescription: x\nread_only: true\nsession_only: true\n{extra}---\n\nYou search.\n",
+        encoding="utf-8",
+    )
+
+
+def test_session_only_leaves_a_claude_agent_only_its_session_tools(home: Path, library: Path) -> None:
+    write_session_only(library)
+    assert install(home, library, PROFILES + '[user_library.claude]\nagents = ["lookup"]\n') == 0
+    assert claude_head(home / ".claude/agents/lookup.md")["tools"] == "mcp__groom__search"
+
+
+def test_session_only_leaves_a_copilot_agent_only_its_session_server(home: Path, library: Path) -> None:
+    write_session_only(library, "session_mcp: [groom]\n")
+    config = (
+        '[profiles.copilot]\ncli = "copilot"\n\n'
+        '[profiles.copilot.delegates.lookup]\nmodel = "claude-haiku-5.5"\n\n'
+        '[user_library.copilot]\nagents = ["lookup"]\n'
+    )
+    assert install(home, library, config) == 0
+    assert claude_head(home / ".copilot/agents/lookup.agent.md")["tools"] == ["groom/*"]
+
+
+def test_session_only_leaves_an_antigravity_agent_no_file_tool(home: Path, library: Path) -> None:
+    write_session_only(library, "session_mcp: [groom]\n")
+    config = (
+        '[profiles.antigravity]\ncli = "antigravity"\n\n'
+        '[profiles.antigravity.delegates.lookup]\nmodel = "flash"\n\n'
+        '[user_library.antigravity]\nagents = ["lookup"]\n'
+    )
+    assert install(home, library, config) == 0
+    head = claude_head(home / ".gemini/config/agents/lookup.md")
+    assert head["tools"] == []
+    assert head["inheritMcp"] is True
+
+
+def test_session_only_stops_a_codex_install(home: Path, library: Path) -> None:
+    write_session_only(library)
+    with pytest.raises(SystemExit, match="`session_only`.*not codex"):
+        install(home, library, PROFILES + BOTH)
+
+
+def test_session_only_needs_a_tool(home: Path, library: Path) -> None:
+    write_session_only(library, "")
+    with pytest.raises(SystemExit, match="`session_only` and names no tool"):
+        install(home, library, PROFILES + BOTH)
+
+
+def test_session_only_must_be_a_boolean(home: Path, library: Path) -> None:
+    (library / "library/agents/lookup.md").write_text(
+        "---\ndescription: x\nsession_only: yes please\nsession_tools: [x]\n---\n\nprompt\n", encoding="utf-8"
+    )
+    with pytest.raises(SystemExit, match="`session_only` must be true or false"):
+        install(home, library, PROFILES + BOTH)

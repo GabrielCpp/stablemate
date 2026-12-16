@@ -252,7 +252,7 @@ Claude has this moment, so an `after` guard names every other harness its home s
 ## `library/agents/<name>.md`: a home's helper agents
 
 A `[user_library.claude]`, `[user_library.codex]` or `[user_library.opencode]` table lists names in `agents`, or a pack does.
-The front matter holds `description` and optionally `read_only`, and the text below it is the prompt.
+The front matter holds `description` and optionally `read_only`, `session_only`, and the text below it is the prompt.
 The record names no model. Farrier reads the model from `[profiles.<harness>.delegates.<name>]` and
 writes `~/.claude/agents/<name>.md`, `~/.codex/agents/<name>.toml` or `~/.config/opencode/agents/<name>.md`.
 An Antigravity table writes `~/.gemini/config/agents/<name>.md`, on the model `inherit` unless the delegate names `flash` or `pro`, and its guards go to `~/.gemini/config/hooks.json`. Its root renders to `~/.gemini/config/AGENTS.md`, never `GEMINI.md`. `delegates` lists the agents this one may start. On Claude it adds `Agent(<names>)` to the tools,

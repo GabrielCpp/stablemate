@@ -134,6 +134,10 @@ Codex cannot enforce a read-only agent, so its prompt asks for it instead.
 A Claude agent may call only the tools its file lists. An agent record's `session_mcp` names
 servers the session runs, such as a channel, and the agent may call their tools. Codex and
 OpenCode agents already reach every server the session runs, so they ignore it.
+`session_tools` names built-in tools of the session, such as `SendMessage`.
+An agent record with `session_only: true` holds only its `session_tools` and the tools of its
+`session_mcp` servers, with no file or shell tool. It needs one of the two lists. Claude, Copilot
+and Antigravity take it. Codex and OpenCode refuse it, because they cannot take the file tools away.
 An Antigravity agent gets Antigravity's own tool names. An agent that names `delegates` becomes a
 main agent that may call `invoke_subagent`, and Antigravity lets it call any subagent, not only those
 it names. An agent's `mcp` servers are listed inside the agent, and `session_mcp` turns on `inheritMcp`.
