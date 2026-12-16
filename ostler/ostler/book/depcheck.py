@@ -4,6 +4,7 @@ ostler now does itself."""
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING, Any
 
 from ostler.environments.spec import stacks_of
@@ -73,6 +74,22 @@ def migration_faults(service: Service[Any], module: str) -> list[Finding]:
     return out
 
 
+def unread_settings(service: Service[Any], module: str) -> list[Finding]:
+    """Each dependency whose settings `env up` never sets, because no book's `model/dependencies.py` holds it. A program of the
+    service takes its settings from the run instead."""
+    from ostler.book.check import Finding
+    from ostler.book.command import Command
+
+    if f"{module}.service" not in sys.modules:
+        return []
+    read = {id(value) for name, module in list(sys.modules.items()) if name.endswith(".model.dependencies") for value in vars(module).values()}
+    programs = {e.program for e in service.endpoints if issubclass(e, Command)}
+    return [Finding(f"dependency {dependency}", f"names {', '.join(parts)} in its settings outside model/dependencies.py, the one file "
+                    "env up reads, so the setting never reaches the app: move it there")
+            for dependency in service.dependencies if id(dependency) not in read
+            for parts in [sorted(set(getattr(dependency, "settings", {})) - programs)] if parts]
+
+
 def dependency_faults(service: Service[Any], module: str) -> list[Finding]:
     """What a book says of its third-party dependencies that cannot hold: an environment that binds none of a dependency, a
     flag an action or screen reads and the service does not list, and a hearing of a source no event stream lists."""
@@ -92,6 +109,7 @@ def dependency_faults(service: Service[Any], module: str) -> list[Finding]:
             elif isinstance(dependency, EventStream) and environment.delivery is None and not environment.local:
                 out.append(Finding(f"environment {environment.name}", f"is deployed and names no bus for event stream {dependency.name}: "
                                    "give it delivery=Bus(name, region=...)"))
+    out += unread_settings(service, module)
     from ostler.book.search import actions_of
 
     keys = {d.key for d in listed if isinstance(d, Flag)}

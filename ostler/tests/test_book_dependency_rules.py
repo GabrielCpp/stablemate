@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import os
 import signal
+import sys
 from dataclasses import dataclass
 from datetime import date
+from types import ModuleType
 from typing import Any, cast
 
 import pytest
@@ -220,3 +222,16 @@ def test_the_package_keeps_the_dependencies_in_their_own_module():
     import ostler.book
 
     assert not hasattr(ostler.book, "FeatureFlag")
+
+
+@pytest.mark.parametrize("kept", [False, True])
+def test_the_check_names_a_setting_kept_outside_the_file_env_up_reads(monkeypatch, kept):
+    monkeypatch.setitem(sys.modules, "services.board.service", ModuleType("services.board.service"))
+    model = ModuleType("services.board.model.dependencies")
+    if kept:
+        setattr(model, "DETAIL", DETAIL)
+    monkeypatch.setitem(sys.modules, "services.board.model.dependencies", model)
+
+    found = [str(f) for f in dependency_faults(board_book(), "services.board") if "env up reads" in str(f)]
+
+    assert found == [] if kept else "names api, web in its settings" in found[0]
