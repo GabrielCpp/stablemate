@@ -354,6 +354,24 @@ ostler book graph   services.api          # each record's state graph, as dot an
 ostler book endpoints|screens|matrix|denied|plan services.api   # read the model, no app
 ```
 
+A book sorts its elements by the way into the service, one folder per feature:
+
+```
+services/<name>/
+  service.py   model/   surface.py   stack/
+  decisions/                       only what spans several features
+  systems/
+    api/read_events/               endpoint.py  fixtures.py  journeys.py  decisions/  QUESTIONS.md
+    web/event_list/                screen.py  interactions.py  journeys.py
+```
+
+`service.py` names the tree once, with `systems=Systems(__package__)`. The service then holds every endpoint, screen,
+interaction, command, journey, event, router, runtime and resource a module under `systems/` defines, and no list registers
+them. An outside happening is gathered when it is heard on an event. A class another class there extends is a base and stays out. A folder is a Python package, so its
+name takes an underscore and never a hyphen. Something several features share sits in the lowest folder that holds them all.
+A decision in a feature's folder explains that feature, and `search` gives its address from the book's folder. A book
+that still lists its elements in `service.py` loads as before.
+
 A rule above any one service goes in a page of one of three books, by how far it reaches.
 [The artifacts folder](../docs/guide/artifacts-folder.md) draws the whole layout, milestones, designs,
 decisions and notes included. The books in it:

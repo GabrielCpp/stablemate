@@ -29,6 +29,7 @@ from ostler.book.screen import Interaction, Screen
 from ostler.book.stack import Stack
 from ostler.book.state import Axes
 from ostler.book.surface import Surface
+from ostler.book.systems import Systems
 from ostler.book.witness import Unseen
 from ostler.qa.addresses import LEASE_ENV
 
@@ -55,8 +56,8 @@ class Service(Generic[S]):
     name: str
     new_model: Callable[[date], S]
     surface: Callable[[Environment], Surface]
-    journeys: tuple[type[Journey], ...]
-    stack: Callable[[str], Stack]
+    journeys: tuple[type[Journey], ...] = ()
+    stack: Callable[[str], Stack] = field(default=lambda log_dir: Stack((), log_dir))
     endpoints: tuple[type[Endpoint], ...] = ()
     screens: tuple[type[Screen], ...] = ()
     routers: tuple[type[Router], ...] = ()
@@ -82,8 +83,11 @@ class Service(Generic[S]):
     person: Person | None = None
     dependencies: tuple[Dependency, ...] = ()
     standalone: str = ""
+    systems: Systems | None = None
 
     def __post_init__(self) -> None:
+        for kind, gathered in (self.systems.held if self.systems is not None else {}).items():
+            setattr(self, kind, tuple(dict.fromkeys((*getattr(self, kind), *gathered))))
         self.declared()
 
     def declared(self) -> None:

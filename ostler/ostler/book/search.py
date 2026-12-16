@@ -157,9 +157,9 @@ def items(service: Service[Any], module: str) -> list[Item]:
         out.append(Item("outside", address(outside), outside.__name__, outside_lines(outside)))
     for decision in decisions.load(module):
         for number, text in decision.searchable():
-            out.append(Item("decision", f"decisions/{decision.slug}.md:{number}", decision.slug, (text,)))
+            out.append(Item("decision", f"{decisions.shown(decision.path, module)}:{number}", decision.slug, (text,)))
     for question in questions.load(module):
-        out.append(Item("question", f"QUESTIONS.md:{question.line}", question.element, (f"{question.element}: {question.text}",)))
+        out.append(Item("question", f"{decisions.shown(question.path, module)}:{question.line}", question.element, (f"{question.element}: {question.text}",)))
     return out
 
 

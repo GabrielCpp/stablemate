@@ -172,11 +172,11 @@ def test_a_question_naming_an_element_of_the_book_brings_no_finding(module, tmp_
 
 
 def test_a_question_naming_no_element_of_the_book_brings_the_finding(module, tmp_path):
-    assert _asked(module, tmp_path, "- Missing: why?") == ["question line 3: element Missing resolves to no element of the book"]
+    assert _asked(module, tmp_path, "- Missing: why?") == ["QUESTIONS.md:3: element Missing resolves to no element of the book"]
 
 
 def test_a_question_written_without_its_dash_brings_the_finding(module, tmp_path):
-    assert _asked(module, tmp_path, "Home: why does it greet twice?") == ["question line 3: is no entry, write it as `- <Element>: <question>`"]
+    assert _asked(module, tmp_path, "Home: why does it greet twice?") == ["QUESTIONS.md:3: is no entry, write it as `- <Element>: <question>`"]
 
 
 def test_explain_shows_the_open_questions_of_an_element(module, tmp_path, capsys):

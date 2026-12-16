@@ -1,5 +1,5 @@
 """The decisions a service settled, one markdown file each under `decisions/` beside the
-service. The file names the Python elements it explains; the Python never names the file."""
+service or beside the feature it explains. The file names the Python elements it explains; the Python never names the file."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from typing import Any
 
 from ostler.book.service import Service
 from ostler.book.sources import kinds
+from ostler.book.systems import FOLDER
 
 HEADER = ("story", "date", "elements", "sources")
 SEARCHED = ("story", "elements", "sources")
@@ -64,8 +65,16 @@ def shared(module: str) -> str | None:
 
 
 def folders(module: str) -> list[str]:
-    """Where a surface reads its decisions and questions: its own folder, then the book's shared root."""
-    return [folder(module), *([os.path.dirname(folder(module))] if shared(module) else [])]
+    """Where a surface reads its decisions and questions: its own folder, its feature folders, then the book's shared root."""
+    own = folder(module)
+    features = [here for here, names, files in sorted(os.walk(os.path.join(own, FOLDER))) if "decisions" in names or "QUESTIONS.md" in files]
+    return [own, *features, *([os.path.dirname(own)] if shared(module) else [])]
+
+
+def shown(path: str, module: str) -> str:
+    """A decision or question file as search prints it: from the folder of the book that holds it."""
+    own = folder(module)
+    return os.path.relpath(path, own if path.startswith(own + os.sep) else os.path.dirname(own)).replace(os.sep, "/")
 
 
 def surfaces(module: str) -> list[str]:
@@ -113,7 +122,7 @@ def load(module: str) -> list[Decision]:
 
 def is_shared(decision: Decision, module: str) -> bool:
     """Whether the decision sits in the book's shared root rather than in the surface's own folder."""
-    return os.path.dirname(os.path.dirname(decision.path)) != folder(module)
+    return not decision.path.startswith(folder(module) + os.sep)
 
 
 def model_names(module: str) -> dict[str, str]:
