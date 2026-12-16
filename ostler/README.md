@@ -520,6 +520,10 @@ adds one `ostler book run <book> --only` line per dependent product book after t
 gets no run line. The field does not cover configuration or data, and says so in `not_computed`. `run --only` accepts an outside happening's
 name and plays the journeys and cells that arrange it.
 
+A full run of a book that holds commands asks each program for its help, from the bare program down. The line
+`exposed: N help pages read` counts what it read. A command or a flag the help lists and no `Command` declares
+turns the run red under the part `exposed commands`.
+
 A run ends its report with the section `Stated and never played`. It lists each outside happening, action,
 rule and scene of the book that no journey step, cell, given or input class exercised, with the step that
 closes it, and the streaming calls a run cannot play. An action whose only carrier is an unplayed outside

@@ -40,6 +40,7 @@ from ostler.book.denied import denied
 from ostler.book.environment import Environment, credentials
 from ostler.book.errors import Unhealthy, book_module
 from ostler.book.explore import attempts, moves
+from ostler.book.exposed import Exposed, read_exposed
 from ostler.book.files import cmd_files
 from ostler.book.filmed import video_note
 from ostler.book.flaguses import flag_sections, unnamed_flags
@@ -622,6 +623,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         day = _today(surface)
         lap = progress.phase("witness")
         seen = witnessed(service, surface)
+        exposed = Exposed() if names or args.partial or args.cells or args.journey else read_exposed(service, surface)
         kept = account(service.screens, read_by(surface), claims_by(surface))
         progress.done("witness", lap)
         if names:
@@ -692,6 +694,8 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         print(line)
     for line in kept:
         print(line)
+    for line in exposed.lines():
+        print(line)
     show_witness(service, seen, args.out, not partial)
     show_skips(args.environment, [s for s in skips if not s.startswith(NEEDS)])
     for line in Calling.needing(skips):
@@ -700,7 +704,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         ("journeys", any(not r.ok and not r.timed_out for r in results)), ("timeouts", any(r.timed_out for r in results)), ("cells", not played.ok), ("inputs", not tried.ok), ("platform", bool(platform.fails)),
         ("underspecified inputs", bool(tried.underspecified)), ("stale register", bool(settled.stale)),
         ("divergences never met", bool(unmet) and (bool(names) or not partial)), ("flag values never played", bool(gates_unmet)),
-        ("witness", not partial and not seen.complete), ("never played", bool(judged.red)),
+        ("witness", not partial and not seen.complete), ("never played", bool(judged.red)), ("exposed commands", exposed.red),
         ("flag parity", bool(parity and parity.red)),
     ) if bad]
     for line in verdict_lines(results, red):
