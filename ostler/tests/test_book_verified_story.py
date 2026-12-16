@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from book_fakes import app_repo, book_command, commit_files, sourced_book
-from ostler.book import change, cli, sources
+from ostler.book import change, cli, sources, staleness
 from test_book_affected import FILES, edited
 
 STORY = "feat: x\n\nStory: ACME-1"
@@ -75,7 +75,7 @@ def test_stale_under_story_lists_only_the_storys_commits(monkeypatch, tmp_path, 
     stamp(tmp_path, base)
     commit_files(where, edited("remove.go", "return id", "return id + id"), STORY)
     commit_files(where, edited("other.go", "return 1", "return 2"), OTHER)
-    monkeypatch.setattr(cli, "load_decisions", lambda name: [])
+    monkeypatch.setattr(staleness, "load_decisions", lambda name: [])
     code, out = command(monkeypatch, tmp_path, capsys, where, "stale", "--story", "ACME-1")
     assert code == 1
     assert out.splitlines()[0].startswith("story ACME-1: 1 commit(s) after")

@@ -257,9 +257,9 @@ def test_stale_since_names_a_new_file_no_element_names(workspace):
 
 
 def _stale_command(workspace, monkeypatch, service, since):
-    from ostler.book import cli
+    from ostler.book import cli, staleness
     monkeypatch.setattr(cli, "_package_dir", lambda args: str(workspace.artifacts))
-    monkeypatch.setattr(cli, "load_decisions", lambda name: [])
+    monkeypatch.setattr(staleness, "load_decisions", lambda name: [])
     import argparse
     return cli.cmd_stale(service, argparse.Namespace(app=str(workspace.api), service="services.api", since=since))
 

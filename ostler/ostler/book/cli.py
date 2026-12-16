@@ -30,13 +30,12 @@ from ostler.book.backstage import CannotArrange
 from ostler.book.cellselect import cells_to_play, cmd_cells, wanted_scenes
 from ostler.book.cells import Played, play, refused_by_state
 from ostler.book.parity import Parity, declared_section, parity_lines, play as play_parity, wanted_flags
-from ostler.book.change import story_window
 from ostler.book.check import broken, cmd_check
 from ostler.book.contracts import STREAMING, unplayed_lines
 from ostler.book.decisioncover import gap_lines, gaps
 from ostler.book.gocover import endpoint_findings, endpoint_lines
 from ostler.book.decisionunits import ParserMissing
-from ostler.book.decisions import cmd_decisions, load as load_decisions
+from ostler.book.decisions import cmd_decisions
 from ostler.book.defects import declared, never_met, met, section, tally
 from ostler.book.denied import denied
 from ostler.book.environment import Environment, credentials
@@ -78,7 +77,8 @@ from ostler.book.witness import WitnessReport, witnessed
 from ostler.book.service import Service
 from ostler.book.stack import Stack
 from ostler.book.publishes import unemitted, untapped
-from ostler.book.sources import head_of, missing_files, no_code, stale
+from ostler.book.sources import missing_files, no_code
+from ostler.book.staleness import show_stale, write_stamps, write_verified
 from ostler.book.surface import Surface
 from ostler.book.touching import aims, touches
 
@@ -189,6 +189,11 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
             p.add_argument("--story", help="read only the commits whose trailer is 'Story: <id>'; --since then bounds them")
         else:
             p.add_argument("--story", help="judge only the commits whose trailer is 'Story: <id>'; refuse for them, and write nothing while other commits leave code no element names")
+    read = sub.add_parser("stamp", help="record the claims you read against the app's HEAD; a claim whose code did not change moves forward by itself")
+    read.add_argument("service")
+    read.add_argument("elements", nargs="*", metavar="ELEMENT", help="the elements whose claims you read against the code; none, only the unchanged ones move")
+    read.add_argument("--app", required=True, help="the app's root")
+    read.add_argument("--audited", action="store_true", help="every claim of the book was read against the code; a book's first stamp needs it")
     what = sub.add_parser("affected", help="list the calls and journeys to play for the code changed since a commit, uncommitted work included")
     what.add_argument("service")
     what.add_argument("--app", required=True, help="the app's root")
@@ -292,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
         stop = credentials(args.environment, sys.argv[1:] if argv is None else argv, args.print_exec)
         if stop is not None:
             return stop
-    chosen = False if service.documentation is not None and args.command in ("stale", "affected", "missing", "verified") else default_out(args)
+    chosen = False if service.documentation is not None and args.command in ("stale", "affected", "missing", "verified", "stamp") else default_out(args)
     try:
         return COMMANDS[args.command](service, args)
     finally:
@@ -1029,68 +1034,16 @@ def _package_dir(args: argparse.Namespace) -> str:
     return os.path.dirname(importlib.import_module(args.service).__file__ or "")
 
 
-def traced(service: Service[Any], args: argparse.Namespace) -> Any | None:
-    """What changed in the app since the book was last verified, or None where the service declares no app."""
-    if service.app is None:
-        print(f"{service.name} declares no app")
-        return None
-    since = getattr(args, "since", None)
-    story = getattr(args, "story", None)
-    if not story:
-        return stale(service, args.app, _package_dir(args), since)
-    window = story_window(args.app, story, since, service.app.roots)
-    if window is None:
-        print(f"no commit reachable from HEAD{f' after {since}' if since else ''} in {args.app} carries the trailer 'Story: {story}'")
-        return None
-    return stale(service, args.app, _package_dir(args), since, window=window)
-
-
 def cmd_stale(service: Service[Any], args: argparse.Namespace) -> int:
-    if service.documentation is not None:
-        print(no_code(service))
-        return 0
-    found = traced(service, args)
-    if found is None:
-        return 2
-    if found.verified is None:
-        print("not verified: write the commit with 'verified'")
-        return 2
-    since = getattr(args, "since", None)
-    if found.story:
-        print(f"story {found.story}: {len(found.commits)} commit(s) after {found.verified}, app at {found.head}")
-    else:
-        print(f"{'since' if since else 'verified at'} {found.verified}, app at {found.head}")
-    print("\n## Stale elements")
-    for element, paths in found.stale.items():
-        for path, commits in paths.items():
-            coarse = " (file level)" if (element, path) in found.coarse else ""
-            print(f"- {element}: {path} ({len(commits)} commits: {', '.join(commits)}){coarse}")
-    print("\n## Changed files no element names")
-    for path, commits in found.unnamed.items():
-        print(f"- {path} ({len(commits)} commits: {', '.join(commits)})")
-    print("\n## Changed functions no element names")
-    for path, functions in found.functions.items():
-        for function, commits in functions.items():
-            print(f"- {path}::{function} ({len(commits)} commits: {', '.join(commits)})")
-    print("\n## Changed beside the named symbols, functions not told apart")
-    for path, (commits, names) in found.beside.items():
-        print(f"- {path} ({len(commits)} commits: {', '.join(commits)}) named by {', '.join(names)}")
-    print("\n## Pointers to files that no longer exist")
-    for element, path in found.missing:
-        print(f"- {element}: {path}")
-    for pointer in found.untraced:
-        print(f"not traced: {pointer}")
-    touched = [*found.stale, *(n for _, names in found.beside.values() for n in names)]
-    print("\n## Decisions touching stale elements")
-    for d in load_decisions(args.service):
-        for element in d.elements:
-            if element in touched:
-                print(f"- {d.slug} (story {d.story}) via {element}")
-                break
-    if found.stale or found.open or found.beside:
-        return 1
-    print("\nnothing stale")
-    return 0
+    return show_stale(service, args, _package_dir(args))
+
+
+def cmd_verified(service: Service[Any], args: argparse.Namespace) -> int:
+    return write_verified(service, args, _package_dir(args))
+
+
+def cmd_stamp(service: Service[Any], args: argparse.Namespace) -> int:
+    return write_stamps(service, args, _package_dir(args))
 
 
 def cmd_affected(service: Service[Any], args: argparse.Namespace) -> int:
@@ -1170,34 +1123,7 @@ def cmd_missing(service: Service[Any], args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_verified(service: Service[Any], args: argparse.Namespace) -> int:
-    if service.documentation is not None:
-        print(f"not stamped: {service.name} describes an outside system")
-        return 0
-    found = traced(service, args)
-    if found is None or service.app is None:
-        return 2
-    story = getattr(args, "story", None)
-    if found.open:
-        if story:
-            print("not verified: name or ignore every file and function the story's commits changed, and fix every missing pointer; `stale --story` lists them")
-        else:
-            print("not verified: name or ignore every changed file and function, and fix every missing pointer; `stale` lists them")
-        return 1
-    if story:
-        rest = stale(service, args.app, _package_dir(args))
-        if rest.open:
-            left = len(rest.unnamed) + sum(len(v) for v in rest.functions.values())
-            print(f"not stamped: the change of story {story} is named, and other commits since {rest.verified} left {left} changed file(s) or function(s) no element names; `stale` lists them")
-            return 0
-    head = head_of(args.app)
-    with open(os.path.join(_package_dir(args), service.app.verified), "w") as f:
-        f.write(head + "\n")
-    print(head)
-    return 0
-
-
-COMMANDS = {"stale": cmd_stale, "affected": cmd_affected, "missing": cmd_missing, "cells": cmd_cells, "decisions": cmd_decisions, "verified": cmd_verified, "check": cmd_check, "explore": cmd_explore, "search": cmd_search, "index": cmd_index, "explain": cmd_explain, "system": cmd_system, "run": cmd_run, "walk": cmd_walk, "endpoints": cmd_endpoints, "screens": cmd_screens, "matrix": cmd_matrix,
+COMMANDS = {"stale": cmd_stale, "affected": cmd_affected, "missing": cmd_missing, "cells": cmd_cells, "decisions": cmd_decisions, "verified": cmd_verified, "stamp": cmd_stamp, "check": cmd_check, "explore": cmd_explore, "search": cmd_search, "index": cmd_index, "explain": cmd_explain, "system": cmd_system, "run": cmd_run, "walk": cmd_walk, "endpoints": cmd_endpoints, "screens": cmd_screens, "matrix": cmd_matrix,
             "denied": cmd_denied, "plan": cmd_plan, "graph": cmd_graph}
 
 
