@@ -418,6 +418,18 @@ Subclass `PageSurface` and write only what is the app's own. It gives the book `
 A surface that needs a regional browser locale sets `locales = {"fr": "fr-CA"}` once. With no
 entry the browser locale is the language name itself.
 
+An app built with fixed addresses, such as a sign-in that only returns to `http://localhost:5173`,
+answers on other ports in a run's own copy of the stack. Open it at the address it was built for,
+and let `drive` say where each one answers:
+
+```python
+def drive(self, environment, lang):
+    return Browser("http://localhost:5173", lang, built_for={
+        "http://localhost:5173": environment.address("web"),
+        "https://login.localhost:18443": environment.address("login"),
+    })
+```
+
 Everything else goes through `self.browser`:
 
 | Call | Does |
