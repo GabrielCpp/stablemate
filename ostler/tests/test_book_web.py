@@ -234,7 +234,7 @@ def test_a_stack_walk_under_a_caller_with_no_file_does_not_search_the_modules(mo
     import inspect
     import linecache
 
-    from ostler.book.browser import known_callers
+    from ostler.book.launching import known_callers
 
     nowhere = "<a caller with no file>"
     assert nowhere not in linecache.cache

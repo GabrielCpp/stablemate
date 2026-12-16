@@ -6,10 +6,8 @@ appearing, the rows an answer carries showing on screen. No wait is on a clock."
 
 from __future__ import annotations
 
-import linecache
 import os
 import re
-import sys
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -18,6 +16,7 @@ from urllib.parse import urlsplit
 
 from ostler.book.asked import Asked
 from ostler.book.errors import BookError
+from ostler.book.launching import known_callers, launched, resolving
 from ostler.book.limits import Allowed
 from ostler.book.listjudge import ListJudge, ListReader, Unfed
 from ostler.book.outcome import CannotReach, cut_by_limit
@@ -29,18 +28,6 @@ from ostler.book.wanted import Wanted
 from ostler.qa.harness_host import load_harness_module
 
 DEFAULT_SIZE = (1280, 720)
-
-
-def known_callers() -> None:
-    """Every frame below this call whose file is on no disk, such as `<frozen runpy>` under `python -m`, put in
-    `linecache`. Playwright's sync API calls `inspect.stack` on every browser call, and `inspect` scans all of
-    `sys.modules` for each frame it cannot place, so two such frames made each call several times slower."""
-    frame = sys._getframe(1)
-    while frame is not None:
-        name = frame.f_code.co_filename
-        if name not in linecache.cache and not os.path.exists(name):
-            linecache.cache[name] = (0, None, [], name)
-        frame = frame.f_back
 
 
 class Held:
@@ -78,7 +65,9 @@ class Browser(ListReader):
         hang_guard: float = 600_000,
         locales: Mapping[str, str] | None = None,
         trust_any_certificate: bool = False,
+        built_for: Mapping[str, str] | None = None,
     ):
+        """`built_for` maps each address the app was built with to the address it answers on in this environment."""
         self.base = base.rstrip("/")
         self.lang = lang
         self.locales = locales or {}
@@ -87,6 +76,8 @@ class Browser(ListReader):
         self.headless = headless
         self.timeout = timeout
         self.trust_any_certificate = trust_any_certificate
+        self.built_for = dict(built_for or {})
+        self._rules = resolving(self.built_for)
         self.hang_guard = hang_guard
         self.video_dir: str | None = None
         self._pw: Any = None
@@ -113,8 +104,7 @@ class Browser(ListReader):
 
         known_callers()
         self._pw = sync_playwright().start()
-        shared = load_harness_module("ostler_qa_shared_browser").connect(self._pw) if self.headless else None
-        self._browser = shared or self._pw.chromium.launch(headless=self.headless, handle_sigint=False)
+        self._browser = launched(self._pw, self.headless, self._rules)
         self._make()
 
     def stop(self) -> None:
@@ -178,7 +168,8 @@ class Browser(ListReader):
             parts = urlsplit(req.url)
             if self._prefix is None or not parts.path.startswith(self._prefix):
                 return
-            if not self._origins or f"{parts.scheme}://{parts.netloc}" in self._origins:
+            origin = f"{parts.scheme}://{parts.netloc}"
+            if not self._origins or self.built_for.get(origin, origin) in self._origins:
                 self._seen.append(req)
 
         self.context.on("request", note)
