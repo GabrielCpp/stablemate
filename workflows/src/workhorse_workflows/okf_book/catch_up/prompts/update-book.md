@@ -40,8 +40,8 @@ names nowhere. Reread each, and bring the book to what the diff says:
 
 {% if stamped %}
 `STAMPS` holds, for each claim of the book, the commit its code was read at. Under an element, the
-lines below name what changed in the function its `source` names and in the code that function
-calls. For each element listed:
+lines below name what changed in the function its `source` names, in the code that function
+calls, and in the code of another service's call whose answer the element shows. For each element listed:
 
 1. Read those changes in the app, and the claims of the element in the book.
 2. Correct each claim the change made false, and add each behaviour it brought. A change that
