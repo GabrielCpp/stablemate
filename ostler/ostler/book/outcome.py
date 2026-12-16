@@ -2,6 +2,8 @@
 What a row is belongs to the service; ostler compares them with == and prints
 them with str()."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from typing import Any
 
