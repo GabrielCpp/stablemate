@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import os
-import threading
-import time
 from pathlib import Path
 
+import pytest
+
+from ostler.qa import maestro_sessions
 from ostler.qa.drivers import LocalLauncher, PythonDriver
 from ostler.qa.maestro_sessions import retire_dead_sessions
 from ostler.qa.session import QaSession
@@ -20,12 +21,27 @@ def _put(store: Path, text: str) -> None:
     os.replace(scratch, store)
 
 
-def _beat(store: Path, prefix: str, stop: threading.Event) -> None:
-    stamp = 1_000
-    while not stop.is_set():
-        stamp += 1
-        _put(store, f"{prefix}ANDROID_live={stamp}")
-        time.sleep(0.1)
+class Beating:
+    """The clock the wait reads: each sleep passes its time and lets the live CLI rewrite its own record once."""
+
+    def __init__(self, store: Path) -> None:
+        self.store = store
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+        lines = self.store.read_text(encoding="utf-8").split("\n")
+        _put(self.store, "\n".join(f"ANDROID_live={1000 + self.now}" if line.startswith("ANDROID_live=") else line for line in lines))
+
+
+@pytest.fixture
+def beating(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Beating:
+    clock = Beating(tmp_path / "sessions")
+    monkeypatch.setattr(maestro_sessions, "time", clock)
+    return clock
 
 
 def test_a_missing_store_retires_nothing_and_stays_missing(tmp_path: Path) -> None:
@@ -34,37 +50,17 @@ def test_a_missing_store_retires_nothing_and_stays_missing(tmp_path: Path) -> No
     assert not store.exists()
 
 
-def test_a_record_that_stops_beating_is_dropped_and_the_live_one_kept(tmp_path: Path) -> None:
-    store = tmp_path / "sessions"
-    store.write_text("ANDROID_dead=1792414344023\n\nbroken line\nANDROID_live=1000", encoding="utf-8")
-    stop = threading.Event()
-    beater = threading.Thread(target=_beat, args=(store, "ANDROID_dead=1792414344023\n", stop), daemon=True)
-    beater.start()
-    try:
-        assert retire_dead_sessions(store, wait=1.0) == ["ANDROID_dead"]
-    finally:
-        stop.set()
-        beater.join()
-    lines = store.read_text(encoding="utf-8").split("\n")
-    assert len(lines) == 1
-    assert lines[0].startswith("ANDROID_live=")
-    assert not store.read_text(encoding="utf-8").endswith("\n")
+def test_a_record_that_stops_beating_is_dropped_and_the_live_one_kept(beating: Beating) -> None:
+    beating.store.write_text("ANDROID_dead=1792414344023\n\nbroken line\nANDROID_live=1000", encoding="utf-8")
+    assert retire_dead_sessions(beating.store, wait=1.0) == ["ANDROID_dead"]
+    assert beating.store.read_text(encoding="utf-8") == f"ANDROID_live={1000 + beating.now}"
 
 
-def test_a_record_that_keeps_beating_is_left_alone_before_the_wait_ends(tmp_path: Path) -> None:
-    store = tmp_path / "sessions"
-    store.write_text("ANDROID_live=1000", encoding="utf-8")
-    stop = threading.Event()
-    beater = threading.Thread(target=_beat, args=(store, "", stop), daemon=True)
-    beater.start()
-    try:
-        started = time.monotonic()
-        assert retire_dead_sessions(store, wait=10.0) == []
-        assert time.monotonic() - started < 5.0
-    finally:
-        stop.set()
-        beater.join()
-    assert store.read_text(encoding="utf-8").startswith("ANDROID_live=")
+def test_a_record_that_keeps_beating_is_left_alone_before_the_wait_ends(beating: Beating) -> None:
+    beating.store.write_text("ANDROID_live=1000", encoding="utf-8")
+    assert retire_dead_sessions(beating.store, wait=10.0) == []
+    assert beating.now < 1.0
+    assert beating.store.read_text(encoding="utf-8").startswith("ANDROID_live=")
 
 
 PLAN = '''\
