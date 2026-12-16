@@ -30,6 +30,10 @@ missing, take the next one up, and keep the answerer stronger than the griller.
 
 ## 1. Divide
 
+Start from the **goal**: the sentence of the request that says whose day changes and how, such
+as a milestone's title. Every question, answer, feature and open line below names the request
+line it serves, and every request line serves the goal.
+
 Take the whole scope: the request or milestone, and the system design it rests on. Draw it as a
 tree. The root is the scope itself. Each child is one **component**: a part with its own
 records, person and pages, small enough that one agent reads all of it in one brief. Split a
@@ -38,7 +42,13 @@ component again when its grill returns questions about two separate jobs.
 Give each component one line: its job, its person, its pages, its screens, and the components it
 gives to or takes from.
 
-Done when: every page, screen and record in the scope belongs to one component.
+Then gather each component's **today**: what the app does now and the rules above it. Run
+`ostler book pages` for the company, team and product pages, and `ostler search` with terms
+from the goal and the component's records and screens, `--kind` rule, journey, decision and
+screen. Keep the hits the goal or a component's records touch, and quote them whole.
+
+Done when: every page, screen and record in the scope belongs to one component, and each
+component carries its today.
 
 ## 2. Grill from the root down
 
@@ -48,11 +58,12 @@ that cuts a component saves its whole grill. Then grill the components in parall
 For each one, send the griller, then send its questions to the answerer without the griller's
 recommendations. The answerer returns one verdict per question:
 
-- **Stated.** It quotes the page. Grep the quote.
-- **Decided.** No page says, or two pages disagree. It takes the smallest answer that serves the
+- **Stated.** It quotes a design page or its today. Grep the quote.
+- **Decided.** No page says, or two design pages disagree. It takes the smallest answer that serves the
   person and the request.
 - **Cut.** The item serves nothing that was asked.
-- **Owner.** The answer turns on a preference or a purpose no page states. It recommends one.
+- **Owner.** The answer turns on a preference or a purpose no page states, or the design
+  reverses a page of today. It recommends one side and names the page reversed.
 
 Two components often ask the same question from their own side, and each answerer sees only one.
 Lay the answers of a round side by side, and give each shared question one answer. When a later
@@ -63,8 +74,17 @@ Put an owner question aside with its recommendation and go on. Send the next gri
 pages and the settled questions, so it goes deeper and asks nothing twice. An answer that
 changes what another component gives or takes joins that component's next round.
 
-Done when: each component's griller returns no question whose answer would change what the person
-sees or what is stored. After three rounds, its remaining questions go to the owner.
+Weigh every answer as a trade between simplicity and coverage. Prefer one **mechanism** that
+removes a class of failure, such as a project keeping its own copy of the prices it used, over a
+rule with exceptions that guards each case. A risk, data loss included, earns a rule only when
+the request line it threatens needs that case and no mechanism removes it. The answer names what
+the simpler side leaves uncovered and what that costs the person.
+
+A question earns a round by the request line it threatens. A standard any product meets, such as
+password rules, is the team's page, read once, and stays out of the rounds.
+
+Done when: each component's griller returns no question whose answer would change how the person
+reaches the goal: what they see or what is stored on the way. After three rounds, its remaining questions go to the owner.
 
 ## 3. List the features and write their manuals
 
@@ -125,9 +145,12 @@ Each component now holds alone. Grill the joins once: every record one component
 another reads, every word two components use, every flow that crosses them. A join that fails
 goes back to step 2 on both sides.
 
+Before the record, send every page changed since its last check to a fresh seat of that check:
+a manual to new readers, a screen to a new product manager. The record ends on a check.
+
 Write `artifacts/self-grill.md` in the milestone, or the session's result: the tree, then per
 component the questions asked, what was decided and cut, the rounds its manuals took, the mockup
-verdicts with their evidence, and what waits for the owner.
+verdicts with their evidence, and what waits for the owner. Each open line names the request line it holds up.
 
 ## 7. Brief the owner on why
 
@@ -152,6 +175,11 @@ the page's opening and its path in the closing message.
 
 ## Smells
 
+- A question, an answer or an open line names no request line, or would read the same on any
+  product.
+- An answer added a rule with exceptions where one mechanism removes the case.
+- An answerer decided a question that a book, a decision or a product page settles.
+- A page changed after the last seat that checked it.
 - The whole design went to one griller.
 - The griller's recommendation reached the answerer.
 - The answerer is no stronger than the griller.
