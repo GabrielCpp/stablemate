@@ -148,6 +148,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--match", action="store_true",
         help="pass the query through as raw FTS5 syntax",
     )
+    se.add_argument("--full", action="store_true", help="give each hit its whole section text")
     se.add_argument("--json", action="store_true")
 
     ix = sub.add_parser("index", help="the full-text index over every document root")
@@ -825,7 +826,7 @@ def _cmd_cache(args) -> int:
 def _cmd_search(graph, args) -> int:
     try:
         hits = query_mod.search(
-            graph, args.q, args.kind or args.etype, root=args.root, limit=args.limit, raw=args.match, service=args.service
+            graph, args.q, args.kind or args.etype, root=args.root, limit=args.limit, raw=args.match, service=args.service, full=args.full
         )
     except ValueError as exc:
         _out(f"error: {exc}")

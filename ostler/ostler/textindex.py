@@ -32,7 +32,7 @@ _HUMP_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 _SEARCH_SQL = """
 SELECT rowid, root, type, node, path, anchor, heading, title,
        bm25(sections, 0, 0, 0, 0, 0, 3.0, 10.0, 5.0, 1.0, 0, 0, 10.0) AS rank,
-       snippet(sections, 8, '[', ']', '…', 24) AS snippet, context
+       snippet(sections, 8, '[', ']', '…', 24) AS snippet, context, body
 FROM sections WHERE sections MATCH ?{where}
 ORDER BY rank
 """
@@ -273,13 +273,14 @@ class TextIndex:
             indexed += 1
         return indexed
 
-    def _matches(self, expressions: list[str], where: str, params: list[Any]) -> Iterator[tuple[tuple[Any, ...], tuple[int, dict]]]:
+    def _matches(self, expressions: list[str], where: str, params: list[Any], full: bool) -> Iterator[tuple[tuple[Any, ...], tuple[int, dict]]]:
         for expression in expressions:
             for r in self._conn.execute(_SEARCH_SQL.format(where=where), [expression, *params]):
                 yield r[1:7], (r[0], {
                     "root": r[1], "type": r[2], "node": r[3], "path": r[4], "anchor": r[5],
                     "heading": r[6], "title": r[7], "score": round(-r[8], 3), "snippet": r[9],
                     **({"context": r[10]} if r[10] else {}),
+                    **({"body": r[11]} if full else {}),
                 })
 
     def ranked(
@@ -291,13 +292,14 @@ class TextIndex:
         root: str | None = None,
         raw: bool = False,
         service: str | None = None,
+        full: bool = False,
     ) -> list[tuple[int, dict]]:
         """The word ranking to a depth: each hit with the row it came from."""
         expressions = [q] if raw else _expressions(q)
         if not expressions[0].strip():
             return []
         try:
-            return capped(self._matches(expressions, *_scope(etype, root, service)), depth)
+            return capped(self._matches(expressions, *_scope(etype, root, service), full), depth)
         except sqlite3.OperationalError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -310,8 +312,11 @@ class TextIndex:
         limit: int = 10,
         raw: bool = False,
         service: str | None = None,
+        full: bool = False,
     ) -> list[dict]:
-        return [hit for _, hit in self.ranked(q, depth=limit, etype=etype, root=root, raw=raw, service=service)]
+        return [
+            hit for _, hit in self.ranked(q, depth=limit, etype=etype, root=root, raw=raw, service=service, full=full)
+        ]
 
     def entries(
         self, *, head: int, etype: str | None = None, root: str | None = None, service: str | None = None
@@ -321,15 +326,16 @@ class TextIndex:
         sql = f"SELECT rowid, {_KEY}, title, slug, substr(body, 1, ?) FROM sections WHERE 1{where} ORDER BY rowid"
         return [Entry(r[0], r[1:7], r[7], r[8], r[9]) for r in self._conn.execute(sql, [head, *params])]
 
-    def hits(self, rowids: list[int]) -> dict[int, dict]:
+    def hits(self, rowids: list[int], *, full: bool = False) -> dict[int, dict]:
         """A hit for each row no word matched: the head of its text stands where the matched words would."""
-        sql = (f"SELECT rowid, {_KEY}, title, substr(body, 1, ?), length(body), context FROM sections "
+        sql = (f"SELECT rowid, {_KEY}, title, substr(body, 1, ?), length(body), context, body FROM sections "
                f"WHERE rowid IN ({', '.join('?' * len(rowids))})")
         return {
             r[0]: {
                 "root": r[1], "type": r[2], "node": r[3], "path": r[4], "anchor": r[5], "heading": r[6],
                 "title": r[7], "score": 0.0, "snippet": r[8] + ("…" if r[9] > _HEAD_CHARS else ""),
                 **({"context": r[10]} if r[10] else {}),
+                **({"body": r[11]} if full else {}),
             }
             for r in self._conn.execute(sql, [_HEAD_CHARS, *rowids])
         }

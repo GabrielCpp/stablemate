@@ -57,12 +57,13 @@ def search(
     limit: int = 10,
     raw: bool = False,
     service: str | None = None,
+    full: bool = False,
     notice: Callable[[str], None] = _say,
 ) -> list[dict]:
     """The hits of a search. A raw query is word syntax, so it is ranked by words alone. An entry with no vector stands
     in the ranking by meaning where the word ranking put it, so a fresh edit is not ranked below its older neighbours."""
     if by_meaning is None or raw or not any(c.isalnum() for c in q):
-        return ti.search(q, etype=etype, root=root, limit=limit, raw=raw, service=service)
+        return ti.search(q, etype=etype, root=root, limit=limit, raw=raw, service=service, full=full)
     entries = ti.entries(head=PASSAGE_BODY, etype=etype, root=root, service=service)
     marks = [fingerprint(passage(entry)) for entry in entries]
     held = by_meaning.store.vectors(by_meaning.encoder.identity, marks)
@@ -72,7 +73,7 @@ def search(
         notice(f"ostler search: {missing} of {len(entries)} entries have no vector and are ranked by words alone: "
                f"run `{EMBED_COMMAND}`")
     depth = max(DEPTH, limit)
-    words = ti.ranked(q, depth=depth, etype=etype, root=root, service=service)
+    words = ti.ranked(q, depth=depth, etype=etype, root=root, service=service, full=full)
     if not known:
         return [hit for _, hit in words[:limit]]
     order = nearest(by_meaning.encoder.query(question(q)), [vector for _, vector in known])
@@ -85,7 +86,7 @@ def search(
     fused = fuse([[rowid for rowid, _ in words], near])
     top = capped(((key_of[rowid], (rowid, score)) for rowid, score in fused), limit)
     by_words = dict(words)
-    by_head = ti.hits([rowid for rowid, _ in top if rowid not in by_words])
+    by_head = ti.hits([rowid for rowid, _ in top if rowid not in by_words], full=full)
     return [{**(by_words.get(rowid) or by_head[rowid]), "score": round(score, 3)} for rowid, score in top]
 
 

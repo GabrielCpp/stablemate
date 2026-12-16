@@ -293,3 +293,22 @@ def test_cli_match_rejects_bad_syntax(repo: Path, index_home: Path, capsys):
 def test_no_document_root_is_named_adrs(repo: Path):
     assert "adrs" not in load(repo).doc_roots
     assert "decisions" not in load(repo).doc_roots
+
+
+_LONG_BODY = " ".join(f"filler{n}" for n in range(80)) + " zebra tail-marker"
+
+
+def test_full_gives_each_hit_its_whole_section_and_a_plain_search_none(repo: Path, index_home: Path, capsys):
+    write(notes(repo) / "area/a.md", _concept("a", "Zebra crossing", _LONG_BODY))
+    assert main(["-C", str(repo), "search", "zebra", "--root", "all", "--json"]) == 0
+    plain = json.loads(capsys.readouterr().out)
+    assert plain and all("body" not in hit for hit in plain)
+    assert main(["-C", str(repo), "search", "zebra", "--root", "all", "--full", "--json"]) == 0
+    full = json.loads(capsys.readouterr().out)
+    assert [hit["body"].endswith("tail-marker") for hit in full if hit["path"] == "docs/notes/area/a.md"] == [True]
+
+
+def test_full_gives_the_same_body_without_the_index(repo: Path):
+    write(notes(repo) / "area/a.md", _concept("a", "Zebra crossing", _LONG_BODY))
+    hits = _search(repo, "zebra", full=True)
+    assert any(hit["body"].endswith("tail-marker") for hit in hits)
