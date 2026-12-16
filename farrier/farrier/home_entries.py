@@ -23,9 +23,8 @@ from farrier.layers import available_names, find_in_layers, searched_layers
 from farrier.user_library import user_library_tables
 
 LEDGER = ".agents/.farrier-home.json"
-GUARD_CONTAINER = "hooks.PreToolUse"
-DONE_CONTAINER = "hooks.Stop"
-HOOK_CONTAINERS = {GUARD_CONTAINER: "PreToolUse", DONE_CONTAINER: "Stop"}
+GUARD_CONTAINER, DONE_CONTAINER, AFTER_CONTAINER = "hooks.PreToolUse", "hooks.Stop", "hooks.PostToolUse"
+HOOK_CONTAINERS = {GUARD_CONTAINER: "PreToolUse", DONE_CONTAINER: "Stop", AFTER_CONTAINER: "PostToolUse"}
 TOP_LEVEL = "."
 SETTINGS_FILES = {
     "claude": ".claude/settings.json",

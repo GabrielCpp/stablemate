@@ -245,6 +245,9 @@ guard. It can hold code that several guards' builds stage, such as a shared pack
 `when` says when the guard runs. `tool`, the default, runs it before each call of a tool it
 `watches`. `done` runs it when the agent ends its turn, as a `Stop` hook, and takes no `watches`.
 OpenCode and Pi have no such moment, so a `done` guard must name `opencode` and `pi` in `not_on`.
+`after` runs it once each call of a tool it `watches` has run, as a `PostToolUse` hook. It sees
+what a call changed that its arguments do not show, such as a file a shell script wrote. Only
+Claude has this moment, so an `after` guard names every other harness its home selects in `not_on`.
 
 ## `library/agents/<name>.md`: a home's helper agents
 

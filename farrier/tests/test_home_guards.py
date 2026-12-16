@@ -369,3 +369,32 @@ def test_a_done_guard_with_watches_is_refused(
 
     with pytest.raises(SystemExit, match="runs at `done`, when no tool is called"):
         run(home, library)
+
+
+def test_an_after_guard_installs_as_a_post_tool_hook_on_the_tools_it_watches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home: Path, library: Path
+) -> None:
+    (library / "library" / "hooks" / "written").mkdir()
+    (library / "library" / "hooks" / "written" / "hook.yml").write_text(
+        "command: /bin/written\nwhen: after\nwatches: [shell]\nnot_on: [codex]\n", encoding="utf-8"
+    )
+    configure(tmp_path, monkeypatch, '[user_library.claude]\nhooks = ["written", "comments"]\n')
+
+    assert run(home, library) == 0
+
+    hooks = json.loads((home / ".claude" / "settings.json").read_text())["hooks"]
+    assert hooks["PostToolUse"] == [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/bin/written"}]}]
+    assert [group["matcher"] for group in hooks["PreToolUse"]] == ["Write|Edit|MultiEdit|Bash"]
+
+
+def test_an_after_guard_on_a_harness_without_an_after_moment_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home: Path, library: Path
+) -> None:
+    (library / "library" / "hooks" / "written").mkdir()
+    (library / "library" / "hooks" / "written" / "hook.yml").write_text(
+        "command: /bin/written\nwhen: after\nwatches: [shell]\n", encoding="utf-8"
+    )
+    configure(tmp_path, monkeypatch, '[user_library.codex]\nhooks = ["written"]\n')
+
+    with pytest.raises(SystemExit, match="guard written runs at `after`, which codex has no hook for. Add codex"):
+        run(home, library)
