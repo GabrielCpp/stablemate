@@ -5,12 +5,10 @@ from __future__ import annotations
 import time
 from typing import Any, Callable
 
-from ostler.book.desktopvideo import SIZE
+from ostler.book.desktopsession.session import Session
 from ostler.book.errors import BookError
 from ostler.book.nodedriver import NodeDriver
 from ostler.book.screen import Viewport
-
-DISPLAY = tuple(int(side) for side in SIZE.split("x"))
 
 SETTLES_S = 2.0
 
@@ -20,6 +18,7 @@ class Sizing(NodeDriver):
 
     ask: Callable[..., dict[str, Any]]
     until: Callable[..., Any]
+    opened_session: Callable[[], Session]
     opened_at: tuple[int, int] | None = None
     viewport: Viewport | None = None
 
@@ -31,8 +30,10 @@ class Sizing(NodeDriver):
         width, height = self.sized()
         self.opened_at = self.opened_at or (width, height)
         wanted = self.opened_at if viewport is None else (viewport.width, viewport.height)
-        if viewport is not None and (wanted[0] > DISPLAY[0] or wanted[1] > DISPLAY[1]):
-            raise BookError(f"the viewport {viewport.name} is {wanted[0]}x{wanted[1]}, and the session's display is {DISPLAY[0]}x{DISPLAY[1]}")
+        if viewport is not None:
+            across, down = self.opened_session().size()
+            if wanted[0] > across or wanted[1] > down:
+                raise BookError(f"the viewport {viewport.name} is {wanted[0]}x{wanted[1]}, and the session's display is {across}x{down}")
         self.viewport = viewport
         if (width, height) != wanted:
             before = self.laid_out()

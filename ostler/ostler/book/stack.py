@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import signal
 import subprocess
 import threading
 import time
@@ -12,6 +11,7 @@ from pathlib import Path
 from typing import IO
 
 from ostler._vendor.stablemate_core import books
+from ostler.book.processgroup import alone, end
 from ostler.book.workspace import checkout
 
 
@@ -40,7 +40,7 @@ class Process:
         log = open(os.path.join(log_dir, f"{self.name}.log"), "ab")
         self.handle = subprocess.Popen(
             self.command, cwd=self.cwd, env={**os.environ, **self.env},
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **alone(),
         )
         assert self.handle.stdout is not None
         last: list[str] = []
@@ -59,11 +59,7 @@ class Process:
     def stop(self) -> None:
         if self.handle is None:
             return
-        os.killpg(self.handle.pid, signal.SIGTERM)
-        try:
-            self.handle.wait(10)
-        except subprocess.TimeoutExpired:
-            os.killpg(self.handle.pid, signal.SIGKILL)
+        end(self.handle)
         self.handle = None
 
 

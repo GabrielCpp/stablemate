@@ -1,16 +1,13 @@
-"""A desktop app's window for the surfaces that are desktop screens, on Linux with X11. The driver owns a session of its
-own: an Xvfb display, a private D-Bus, the AT-SPI bus and registry with accessibility switched on, and a keyring when the
-app keeps a secret. It reads the window's accessibility tree and acts on it through one resident helper on the system
-Python, which holds the AT-SPI binding, so a book never imports either.
+"""A desktop app's window for the surfaces that are desktop screens, on Linux, Windows and macOS. The driver plays it in the
+`Session` of the system it runs on. It reads the window's accessibility tree and acts on it through one resident helper,
+which answers in one set of role and state words, so a book never names a system.
 
 Every wait is on a condition read from the session or the tree. No wait is on a clock."""
 
 from __future__ import annotations
 
 import json
-import os
 import shutil
-import signal
 import subprocess
 import tempfile
 import time
@@ -19,17 +16,18 @@ from pathlib import Path
 from typing import IO, Any, Callable, Mapping, TypeVar
 
 from ostler.book.announcements import Announcements, Hearing
+from ostler.book.desktopsession import session_of
+from ostler.book.desktopsession.session import Session
 from ostler.book.desktopsize import Sizing
-from ostler.book.desktopvideo import SIZE, Filming
+from ostler.book.desktopvideo import Filming
 from ostler.book.errors import BookError, Unhealthy
 from ostler.book.listjudge import ListJudge
 from ostler.book.nodedriver import NodeDriver
 from ostler.book.nodes import Node
+from ostler.book.processgroup import alone, end
 from ostler.book.proxy import Recording
 from ostler.book.screen import ROLES, Component
 
-HELPER = Path(__file__).with_name("desktop_helper.py")
-SCREEN = f"{SIZE}x24"
 KINDS = {
     "textbox": {"entry", "password text", "text", "editbar", "terminal"},
     "button": {"push button", "toggle button", "button"},
@@ -53,12 +51,14 @@ Got = TypeVar("Got")
 
 @dataclass(frozen=True)
 class Accessible(Node):
-    """A node of the window's accessibility tree: where it sits in the tree, its role, its states and its actions."""
+    """A node of the window's accessibility tree: where it sits in the tree, its role, its states and its actions. `unread`
+    holds the states the app's system tells nothing of for it."""
 
     path: tuple[int, ...] = ()
     role: str = ""
     states: frozenset[str] = field(default_factory=frozenset)
     actions: tuple[str, ...] = ()
+    unread: frozenset[str] = field(default_factory=frozenset)
 
 
 def accessible(raw: Mapping[str, Any]) -> Accessible:
@@ -71,50 +71,24 @@ def accessible(raw: Mapping[str, Any]) -> Accessible:
     role = str(raw.get("role") or "")
     return Accessible(str(raw.get("id") or ""), names, role, (int(box[0]), int(box[1]), int(box[2]), int(box[3])),
                       "enabled" in states or "sensitive" in states, text, tuple(raw.get("path") or ()), role, states,
-                      tuple(raw.get("actions") or ()))
-
-
-@dataclass(frozen=True)
-class Linux:
-    """Where a Debian or Ubuntu machine keeps the system Python with the gi binding and the AT-SPI daemons."""
-
-    python: str
-    bus_launcher: str
-    registry: str
-
-
-def linux() -> Linux:
-    return Linux("/usr/bin/python3", "/usr/libexec/at-spi-bus-launcher", "/usr/libexec/at-spi2-registryd")
-
-
-def missing_tools(keyring: bool) -> list[str]:
-    """The tools the session needs that this machine lacks, each named with the package that installs it."""
-    missing = [f"{tool} ({package})" for tool, package in (("Xvfb", "xvfb"), ("dbus-daemon", "dbus"), ("gdbus", "libglib2.0-bin"))
-               if shutil.which(tool) is None]
-    missing += [f"{path} (at-spi2-core)" for path in (linux().bus_launcher, linux().registry) if not os.access(path, os.X_OK)]
-    if keyring and shutil.which("gnome-keyring-daemon") is None:
-        missing.append("gnome-keyring-daemon (gnome-keyring)")
-    if not os.access(linux().python, os.X_OK):
-        missing.append(f"{linux().python} (python3)")
-    elif subprocess.run([linux().python, "-I", "-c", "import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi"],
-                        capture_output=True, check=False, timeout=60).returncode:
-        missing.append("the AT-SPI binding of the system Python (python3-gi, gir1.2-atspi-2.0)")
-    return missing
+                      tuple(raw.get("actions") or ()), frozenset(raw.get("unread") or ()))
 
 
 class Desktop(Filming, Hearing, Sizing, NodeDriver):
     """Same verbs as `Browser`, aimed at a desktop app's window. `command` is the app's argv and `env` the variables it
     adds to the session's. In both, `{home}` is a folder that is new at each `clear()`, so the app starts with no saved
-    state. `keyring` starts a Secret Service in the session for an app that keeps a secret there."""
+    state. `keyring` gives an app that keeps a secret a store that holds none, and `secrets` is the name it saves them
+    under, for a system with one store per person."""
 
     watcher = "a desktop app"
 
     def __init__(self, command: tuple[str, ...], env: Mapping[str, str] | None = None, lang: str = "", keyring: bool = False,
-                 timeout: float = 30.0):
+                 timeout: float = 30.0, secrets: str = ""):
         self.command = command
         self.env = dict(env or {})
         self.lang = lang
         self.keyring = keyring
+        self.secrets = secrets
         self.timeout = timeout
         self.lists = ListJudge()
         self.announcements = Announcements()
@@ -123,64 +97,32 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         self.typed: dict[str, str] = {}
         self.root: Path | None = None
         self.home: Path | None = None
-        self.session: dict[str, str] = {}
-        self.daemons: list[subprocess.Popen[bytes]] = []
-        self.secrets: subprocess.Popen[bytes] | None = None
+        self.session: Session | None = None
         self.app: subprocess.Popen[bytes] | None = None
         self.helper: subprocess.Popen[str] | None = None
 
     def start(self) -> None:
-        missing = missing_tools(self.keyring)
-        if missing:
-            raise Unhealthy("a desktop book runs the app in a session of its own, and this machine lacks " + ", ".join(missing))
         self.root = Path(tempfile.mkdtemp(prefix="ostler-desktop-"))
+        self.session = session_of()(self.root, self.log, self.until, self.keyring, self.secrets)
         try:
-            self.open_session()
+            missing = self.session.missing()
+            if missing:
+                raise Unhealthy("a desktop book runs the app in a session of its own, and this machine lacks " + ", ".join(missing))
+            self.session.open()
+            self.helper = subprocess.Popen(self.session.helper(), env=self.session.env, stdin=subprocess.PIPE,
+                                           stdout=subprocess.PIPE, stderr=self.log("helper"), text=True, encoding="utf-8", **alone())
         except BaseException:
             self.stop()
             raise
 
-    def open_session(self) -> None:
-        assert self.root is not None
-        run = self.root / "run"
-        run.mkdir(mode=0o700)
-        self.session = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": str(run),
-                        "HOME": str(self.root)}
-        read, write = os.pipe()
-        self.daemons.append(subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", SCREEN, "-nolisten", "tcp"],
-                                             env=self.session, pass_fds=(write,), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                             stderr=self.log("xvfb")))
-        os.close(write)
-        self.session["DISPLAY"] = ":" + first_line(read, "Xvfb printed no display number")
-        os.close(read)
-        bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1"], env=self.session, stdin=subprocess.DEVNULL,
-                               stdout=subprocess.PIPE, stderr=self.log("dbus"))
-        self.daemons.append(bus)
-        assert bus.stdout is not None
-        self.session["DBUS_SESSION_BUS_ADDRESS"] = first_line(bus.stdout.fileno(), "the private D-Bus printed no address")
-        self.daemons.append(subprocess.Popen([linux().bus_launcher, "--launch-immediately"], env=self.session, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                             stderr=self.log("atspi")))
-        self.until(lambda: self.owned("org.a11y.Bus"), "the accessibility bus did not start")
-        self.daemons.append(subprocess.Popen([linux().registry], env=self.session, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self.log("atspi-registry")))
-        self.until(lambda: self.gdbus("--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method",
-                                      "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>"),
-                   "the accessibility bus did not switch on")
-        self.helper = subprocess.Popen([linux().python, "-I", str(HELPER)], env=self.session, stdin=subprocess.PIPE,
-                                       stdout=subprocess.PIPE, stderr=self.log("helper"), text=True)
+    def opened_session(self) -> Session:
+        if self.session is None:
+            raise BookError("the desktop session is not started")
+        return self.session
 
     def log(self, name: str) -> IO[bytes]:
         assert self.root is not None
         return (self.root / f"{name}.log").open("ab")
-
-    def gdbus(self, *args: str) -> bool:
-        return subprocess.run(["gdbus", "call", "--session", *args], env=self.session, capture_output=True, timeout=20,
-                              check=False).returncode == 0
-
-    def owned(self, name: str) -> bool:
-        done = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
-                               "--method", "org.freedesktop.DBus.NameHasOwner", name], env=self.session, capture_output=True,
-                              text=True, timeout=20, check=False)
-        return done.stdout.strip() == "(true,)"
 
     def until(self, holds: Callable[[], Got], failed: str) -> Got:
         """Reads `holds` again until it returns something true, and returns it. A session that does not come up within
@@ -220,18 +162,13 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
     def stop(self) -> None:
         self.finish()
         self.quit_app()
-        self.stop_keyring()
-        for process in [self.helper, *reversed(self.daemons)]:
-            if process is not None and process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-        self.helper = None
-        self.daemons = []
-        self.session = {}
+        helper, self.helper = self.helper, None
+        if helper is not None and helper.poll() is None:
+            end(helper)
+        session, self.session = self.session, None
+        if session is not None:
+            session.close_secrets()
+            session.close()
         if self.root is not None:
             shutil.rmtree(self.root, ignore_errors=True)
             self.root = None
@@ -244,26 +181,6 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
             (home / folder).mkdir()
         return home
 
-    def start_keyring(self) -> None:
-        assert self.home is not None
-        env = {**self.session, "HOME": str(self.home), "XDG_DATA_HOME": str(self.home / "data")}
-        self.secrets = subprocess.Popen(["gnome-keyring-daemon", "--foreground", "--unlock", "--components=secrets"], env=env,
-                                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.log("keyring"))
-        assert self.secrets.stdin is not None
-        self.secrets.stdin.write(b"ostler")
-        self.secrets.stdin.close()
-        self.until(lambda: self.owned("org.freedesktop.secrets"), "the session's keyring did not start")
-
-    def stop_keyring(self) -> None:
-        secrets, self.secrets = self.secrets, None
-        if secrets is None:
-            return
-        if secrets.poll() is None:
-            secrets.terminate()
-            secrets.wait(timeout=10)
-        if self.session:
-            self.until(lambda: not self.owned("org.freedesktop.secrets"), "the session's keyring did not stop")
-
     def filled(self, text: str) -> str:
         assert self.home is not None
         return text.replace("{home}", str(self.home))
@@ -273,15 +190,14 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         self.lists.forget_picks()
         if self.home is None:
             self.home = self.fresh_home()
-        if self.keyring and self.secrets is None:
-            self.start_keyring()
+        session = self.opened_session()
+        if self.keyring:
+            session.open_secrets(self.home)
         argv = [self.filled(part) for part in self.command]
         if not Path(argv[0]).exists() and shutil.which(argv[0]) is None:
             raise BookError(f"the app to launch, {argv[0]}, is not built")
-        env = {**self.session, "HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home / "config"),
-               "XDG_DATA_HOME": str(self.home / "data"), "XDG_CACHE_HOME": str(self.home / "cache"),
-               **{name: self.filled(value) for name, value in self.env.items()}}
-        self.app = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=self.log("app"), stderr=subprocess.STDOUT, start_new_session=True)
+        env = {**session.env, **session.folders(self.home), **{name: self.filled(value) for name, value in self.env.items()}}
+        self.app = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=self.log("app"), stderr=subprocess.STDOUT, **alone())
         self.ask("attach", pid=self.app.pid)
         self.until(lambda: self.ask("window", focus=True).get("window"), "the app opened no window")
         self.until(self.nodes, "the app's window shows no accessibility tree")
@@ -293,14 +209,8 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         self.opened_at = None
         self.viewport = None
         app, self.app = self.app, None
-        if app is None or app.poll() is not None:
-            return
-        os.killpg(app.pid, signal.SIGTERM)
-        try:
-            app.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            os.killpg(app.pid, signal.SIGKILL)
-            app.wait()
+        if app is not None:
+            end(app)
 
     def restart(self) -> None:
         """Quits the app and launches it again, keeping what it saved."""
@@ -311,7 +221,8 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         """Quits the app and forgets everything it saved: its folders and its keyring. The next `launch` starts it new."""
         self.lists.forget_picks()
         self.quit_app()
-        self.stop_keyring()
+        if self.session is not None:
+            self.session.close_secrets()
         self.home = None
 
     def nodes(self) -> list[Node]:
@@ -366,6 +277,10 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         found = self.find(component, within)
         return found.states if isinstance(found, Accessible) else frozenset()
 
+    def unread(self, component: Component, within: Component | None = None) -> frozenset[str]:
+        found = self.find(component, within)
+        return found.unread if isinstance(found, Accessible) else frozenset()
+
     def secret(self, component: Component, within: Component | None) -> bool:
         found = self.locate(component, within)
         return isinstance(found, Accessible) and found.role in SECRET_ROLES
@@ -388,13 +303,3 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         self.ask("window", focus=True)
         self.ask("keys", combo="Escape")
 
-
-def first_line(fd: int, failed: str) -> str:
-    """The first line a starting daemon writes to `fd`, read as it arrives."""
-    got = b""
-    while not got.endswith(b"\n"):
-        chunk = os.read(fd, 256)
-        if not chunk:
-            raise BookError(failed)
-        got += chunk
-    return got.decode().strip()

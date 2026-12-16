@@ -1,0 +1,58 @@
+# Plays a small real window with ostler's desktop driver on each system it supports. It is
+# apart from `ci.yml` because the rest of the suite runs on Linux alone, and only a change to
+# the driver can move this verdict.
+
+name: desktop
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/desktop.yml
+      - 'ostler/ostler/book/desktop**'
+      - ostler/ostler/book/processgroup.py
+      - 'ostler/plays/**'
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install the Linux session
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb dbus at-spi2-core gnome-keyring ffmpeg python3-gi gir1.2-atspi-2.0 libglib2.0-bin libxtst6
+
+      - name: Install ffmpeg
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+
+      - name: Install ffmpeg
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+
+      - name: Sync ostler
+        run: uv sync --package ostler --extra dev --group desktop --locked
+
+      - name: Play the window
+        working-directory: ostler
+        run: uv run --no-sync pytest -v -p no:cacheprovider plays

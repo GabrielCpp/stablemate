@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 from book_fakes import Plain
-from ostler.book.desktopvideo import SIZE, Filming
+from ostler.book.desktopsession.linux import SIZE, LinuxSession
+from ostler.book.desktopvideo import Filming
 from ostler.book.runner import attempt
 from test_book_landing import DAY, Go, Tap, Where
 
@@ -33,7 +34,8 @@ def display() -> Iterator[str]:
 
 class Window(Filming):
     def __init__(self, display: str, video_dir: str | None) -> None:
-        self.session = {"DISPLAY": display}
+        self.session = LinuxSession(Path(), log=lambda name: open(os.devnull, "ab"), until=lambda holds, failed: holds())
+        self.session.env = {"DISPLAY": display}
         self.video_dir = video_dir
 
 

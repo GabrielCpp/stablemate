@@ -68,11 +68,11 @@ starts the resumed run in a new POSIX session through start_new_session so it ou
 "workhorse/workhorse/runner/process.py" = """
 runs each agent CLI as a POSIX process-group leader through start_new_session and stops it with os.killpg, os.getpgid and SIGKILL. Exit condition: replace with Windows Job Objects once a Windows CI runner exercises process supervision."""
 
-"ostler/ostler/book/stack.py" = """
-boots the book stack in its own POSIX session through start_new_session and reaps the group with os.killpg and SIGKILL. Exit condition: replace with Windows Job Objects once a Windows CI runner exercises process supervision."""
+"ostler/ostler/book/processgroup.py" = """
+holds the one POSIX branch of the process-group helper, which starts a program with start_new_session and ends its group with os.killpg and SIGKILL, while the Windows branch uses CREATE_NEW_PROCESS_GROUP and taskkill."""
 
-"ostler/ostler/book/desktop.py" = """
-plays a desktop app over AT-SPI under Xvfb, which exist on Linux alone: it starts the system Python that holds the gi binding, the at-spi bus launcher and registry from their Debian paths, runs the session in its own POSIX group through start_new_session and reaps it with os.killpg and SIGKILL. On any other host missing_tools names Xvfb and the run stops as could not judge before any of it runs. Exit condition: none until a desktop driver for another platform's accessibility API is written."""
+"ostler/ostler/book/desktopsession/linux.py" = """
+opens the Linux session of a desktop play from the at-spi bus launcher, the registry and the system Python at their Debian paths. Windows and macOS have a session module of their own beside it."""
 
 "ostler/ostler/qa/drivers.py" = """
 starts each driver process in its own POSIX session through start_new_session and stops the group with os.getpgid, os.killpg and SIGKILL. Exit condition: replace with Windows Job Objects once a Windows CI runner exercises process supervision."""

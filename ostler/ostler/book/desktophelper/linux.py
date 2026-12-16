@@ -1,16 +1,10 @@
-"""The one process that reads and drives a desktop app's window. ostler starts it on the system Python, which holds the
-AT-SPI binding, inside the session the `Desktop` owns, and talks to it in JSON lines on its standard input and output.
-ostler never imports this file.
-
-Each request is `{"op": ..., ...}` and each answer is `{"ok": true, ...}` or `{"ok": false, "error": "..."}`."""
+"""The window of a Linux app, read off the AT-SPI bus and driven through X11. It runs on the system Python."""
 
 from __future__ import annotations
 
 import ctypes
 import ctypes.util
 import importlib
-import json
-import sys
 from typing import Any
 
 gi: Any = importlib.import_module("gi")
@@ -21,6 +15,7 @@ GLib: Any = importlib.import_module("gi.repository.GLib")
 
 Address = tuple[str, str]
 Placed = tuple[list[int], Address]
+Refusals = tuple[type[BaseException], ...]
 Call = tuple[Address, str, str, Any]
 
 ACCESSIBLE = "org.a11y.atspi.Accessible"
@@ -97,6 +92,12 @@ class X:
         if not self.display:
             raise SystemExit("the desktop helper could not open the X display")
         self.root = x11.XDefaultRootWindow(self.display)
+        self.refused = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(self.outlive)
+        x11.XSetErrorHandler(self.refused)
+
+    def outlive(self, display: int, error: int) -> int:
+        """Keeps the helper alive when a window it asked about is already gone. Without it, X ends the process."""
+        return 0
 
     def window(self) -> tuple[int, int, int, int, int] | None:
         """The app's top window as (id, x, y, width, height), the largest viewable child of the root, or None."""
@@ -315,12 +316,17 @@ class Ear:
         return heard
 
 
-class Helper:
+class Window:
+    refusals: Refusals = (GLib.Error,)
+
     def __init__(self) -> None:
         self.x = X()
         self.reader = Reader()
         self.ear = Ear()
         self.pid = 0
+
+    def attach(self, pid: int) -> None:
+        self.pid = pid
 
     def app(self) -> Any:
         found = application(self.pid)
@@ -328,68 +334,45 @@ class Helper:
             raise LookupError(f"no application of process {self.pid} on the accessibility bus")
         return found
 
-    def node(self, request: dict[str, Any]) -> Any:
-        node = at_path(self.app(), request["path"])
-        wanted = request.get("id") or ""
+    def node(self, path: list[int], wanted: str) -> Any:
+        node = at_path(self.app(), path)
         if wanted and (node.get_accessible_id() or "") != wanted:
-            raise LookupError(f"the node at {request['path']} is no longer {wanted!r}")
+            raise LookupError(f"the node at {path} is no longer {wanted!r}")
         return node
 
-    def handle(self, request: dict[str, Any]) -> dict[str, Any]:
-        op = request["op"]
-        if op == "attach":
-            self.pid = int(request["pid"])
-            return {}
-        if op == "window":
-            window = self.x.window()
-            if window is None:
-                return {"window": None}
-            if request.get("focus"):
-                self.x.focus(window[0])
-            return {"window": list(window[1:]), "origin": list(self.x.origin(window[0]))}
-        if op == "resize":
-            window = self.x.window()
-            if window is None:
-                raise LookupError("the app shows no window to resize")
-            self.x.resize(window[0], int(request["width"]), int(request["height"]))
-            return {}
-        if op == "heard":
-            return {"heard": self.ear.taken()}
-        if op == "tree":
-            window = self.x.window()
-            return {"nodes": self.reader.window(self.pid, self.x.origin(window[0])) if window is not None else []}
-        if op == "act":
-            node = self.node(request)
-            action = node.get_action_iface()
-            if action is None or action.get_n_actions() == 0:
-                return {"acted": False}
-            return {"acted": bool(action.do_action(0))}
-        if op == "focus":
-            return {"focused": bool(self.node(request).get_component_iface().grab_focus())}
-        if op == "type":
-            self.x.type(request["text"])
-            return {}
-        if op == "keys":
-            self.x.combo(request["combo"])
-            return {}
-        if op == "click":
-            self.x.click(int(request["x"]), int(request["y"]))
-            return {}
-        raise ValueError(f"no op {op!r}")
+    def shown(self, focus: bool) -> list[int] | None:
+        window = self.x.window()
+        if window is None:
+            return None
+        if focus:
+            self.x.focus(window[0])
+        return list(window[1:])
 
+    def resize(self, width: int, height: int) -> None:
+        window = self.x.window()
+        if window is None:
+            raise LookupError("the app shows no window to resize")
+        self.x.resize(window[0], width, height)
 
-def main() -> None:
-    helper = Helper()
-    for line in sys.stdin:
-        if not line.strip():
-            continue
-        try:
-            answer = {"ok": True, **helper.handle(json.loads(line))}
-        except (LookupError, ValueError, GLib.Error) as failed:
-            answer = {"ok": False, "error": str(failed)}
-        sys.stdout.write(json.dumps(answer) + "\n")
-        sys.stdout.flush()
+    def heard(self) -> list[list[Any]]:
+        return self.ear.taken()
 
+    def tree(self) -> list[dict[str, Any]]:
+        window = self.x.window()
+        return self.reader.window(self.pid, self.x.origin(window[0])) if window is not None else []
 
-if __name__ == "__main__":
-    main()
+    def act(self, path: list[int], wanted: str) -> bool:
+        action = self.node(path, wanted).get_action_iface()
+        return action is not None and action.get_n_actions() > 0 and bool(action.do_action(0))
+
+    def focus(self, path: list[int], wanted: str) -> bool:
+        return bool(self.node(path, wanted).get_component_iface().grab_focus())
+
+    def type(self, text: str) -> None:
+        self.x.type(text)
+
+    def keys(self, combo: str) -> None:
+        self.x.combo(combo)
+
+    def click(self, x: int, y: int) -> None:
+        self.x.click(x, y)

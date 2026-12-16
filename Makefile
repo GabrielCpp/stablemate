@@ -99,6 +99,10 @@ test: ## Run lint and every package suite, exactly as CI does (the check-* guard
 	$(MAKE) test-release
 	$(MAKE) -C paddock test
 
+.PHONY: test-desktop
+test-desktop: ## Play a real window with the desktop driver on this machine (needs a desktop and ffmpeg)
+	cd ostler && uv run --extra dev --group desktop pytest -q -p no:cacheprovider plays
+
 .PHONY: test-scripts
 test-scripts: ## Run the repo-level guard scripts' own tests
 	# The guards in `scripts/` are the only code here with no package to be tested by, and

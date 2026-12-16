@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import os
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
 from book_fakes import Plain
 
 from ostler.book import ASSERTIVE, POLITE, Action, BookError, Desktop, DesktopSurface, Done, Environment, Interaction, Outcome, Screen, State, Viewport
+from ostler.book.desktopsession.linux import LinuxSession
 from ostler.book.journey import StepResult
 from ostler.book.landing import announce
 from ostler.book.phases import Condition, Phase
@@ -85,6 +88,8 @@ class Window:
 def window(monkeypatch: pytest.MonkeyPatch) -> Window:
     window = Window()
     monkeypatch.setattr(Desktop, "ask", lambda self, op, **fields: window.ask(op, **fields))
+    session = LinuxSession(Path(), log=lambda name: open(os.devnull, "ab"), until=lambda holds, failed: holds())
+    monkeypatch.setattr(Desktop, "opened_session", lambda self: session)
     return window
 
 

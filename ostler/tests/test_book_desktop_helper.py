@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 import pytest
 
-from ostler.book.desktop import HELPER
+from ostler.book.desktopsession.session import HELPER
 
 APP = ":1.7"
 ROOT = "/org/a11y/atspi/accessible/root"
@@ -106,7 +106,7 @@ def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
                                                     MainContext=types.SimpleNamespace(default=lambda: bus)),
     }
     monkeypatch.setattr("importlib.import_module", modules.__getitem__)
-    spec = importlib.util.spec_from_file_location("desktop_helper", HELPER)
+    spec = importlib.util.spec_from_file_location("desktophelper_linux", HELPER.with_name("linux.py"))
     assert spec is not None and spec.loader is not None
     helper = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(helper)

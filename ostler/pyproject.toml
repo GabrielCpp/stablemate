@@ -29,6 +29,8 @@ dependencies = [
   # are vendored in rather than depended on (see core/README.md), so their floors land here.
   "platformdirs>=4.0",
   "tomlkit>=0.13",
+  "comtypes>=1.4; sys_platform == 'win32'",
+  "pyobjc-framework-applicationservices>=10.3; sys_platform == 'darwin'",
 ]
 
 [project.optional-dependencies]

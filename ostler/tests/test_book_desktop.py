@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ostler.book import BookError, Desktop, DesktopSurface, Environment, Screen, T
-from ostler.book import desktop as desktop_module
+from ostler.book.desktopsession import linux as linux_module
+from ostler.book.desktopsession.linux import LinuxSession
 from ostler.book.errors import Unhealthy
-from ostler.book.desktop import Accessible, accessible, missing_tools
+from ostler.book.desktop import Accessible, accessible
 from ostler.book.outcome import CannotReach
 from ostler.book.phases import EXPANDED, Aspect, Condition, Is, Phase
 from ostler.book.screen import Button, Field, Select, Text
@@ -152,13 +154,13 @@ def test_a_secret_field_reads_back_what_was_typed(helper: Helper) -> None:
     assert ("type", {"text": "fake-jira-token"}) in helper.sent
 
 
-def test_a_machine_without_the_session_tools_is_refused_naming_each(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(desktop_module.shutil, "which", lambda tool: None if tool in ("Xvfb", "gnome-keyring-daemon") else f"/usr/bin/{tool}")
-    monkeypatch.setattr(desktop_module.os, "access", lambda path, mode: path != desktop_module.linux().bus_launcher)
+def test_a_machine_without_the_session_tools_is_refused_naming_each(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(linux_module.shutil, "which", lambda tool: None if tool in ("Xvfb", "gnome-keyring-daemon") else f"/usr/bin/{tool}")
+    monkeypatch.setattr(linux_module.os, "access", lambda path, mode: path != linux_module.at_spi()[0])
 
-    missing = missing_tools(keyring=True)
+    missing = LinuxSession(tmp_path, log=lambda name: (tmp_path / name).open("ab"), until=lambda holds, failed: holds(), keyring=True).missing()
 
-    assert missing[:3] == ["Xvfb (xvfb)", f"{desktop_module.linux().bus_launcher} (at-spi2-core)", "gnome-keyring-daemon (gnome-keyring)"]
+    assert missing[:3] == ["Xvfb (xvfb)", f"{linux_module.at_spi()[0]} (at-spi2-core)", "gnome-keyring-daemon (gnome-keyring)"]
     with pytest.raises(Unhealthy, match="lacks Xvfb"):
         window().start()
 

@@ -9,9 +9,10 @@ import subprocess
 import time
 from pathlib import Path
 
+from ostler.book.desktopsession.session import Session
 from ostler.book.errors import BookError
 
-SIZE = "1280x800"
+EVEN = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
 
 
 class Filming:
@@ -19,21 +20,22 @@ class Filming:
     Without it, every verb does nothing."""
 
     video_dir: str | None = None
-    session: dict[str, str]
+    session: Session | None
     filming: tuple[subprocess.Popen[bytes], str, float] | None = None
 
     def grab(self, *output: str) -> list[str]:
         ffmpeg = shutil.which("ffmpeg")
         if ffmpeg is None:
             raise BookError("a desktop play films its window with ffmpeg, and ffmpeg is not on PATH")
-        return [ffmpeg, "-v", "error", "-y", "-f", "x11grab", "-framerate", "10", "-video_size", SIZE, "-i", self.session["DISPLAY"],
-                *output]
+        if self.session is None:
+            raise BookError("the desktop session is not started")
+        return [ffmpeg, "-v", "error", "-y", *self.session.filmed(), *output]
 
     def begin(self, name: str) -> None:
         if self.video_dir is None:
             return
         kept = str(Path(self.video_dir) / f"{re.sub(r'[^A-Za-z0-9_.-]+', '-', name)}.mp4")
-        film = subprocess.Popen(self.grab("-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", kept),
+        film = subprocess.Popen(self.grab("-vf", EVEN, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", kept),
                                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.filming = (film, kept, time.monotonic())
 

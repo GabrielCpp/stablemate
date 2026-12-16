@@ -1,0 +1,72 @@
+"""The one process that reads and drives a desktop app's window. ostler starts it inside the session a play owns and talks
+to it in JSON lines on its standard input and output. On Linux it runs on the system Python, which holds the AT-SPI
+binding, so it imports nothing of ostler.
+
+Each request is `{"op": ..., ...}` and each answer is `{"ok": true, ...}` or `{"ok": false, "error": "..."}`. The window of
+each system is a module beside this one, and all of them answer with the role and state words of AT-SPI."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+SYSTEMS = {"linux": "linux", "win32": "windows", "darwin": "mac"}
+
+
+def system_module(name: str) -> Any:
+    spec = importlib.util.spec_from_file_location(f"desktophelper_{name}", Path(__file__).with_name(f"{name}.py"))
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def handle(window: Any, request: dict[str, Any]) -> dict[str, Any]:
+    op = request["op"]
+    if op == "attach":
+        window.attach(int(request["pid"]))
+        return {}
+    if op == "window":
+        return {"window": window.shown(bool(request.get("focus")))}
+    if op == "resize":
+        window.resize(int(request["width"]), int(request["height"]))
+        return {}
+    if op == "heard":
+        return {"heard": window.heard()}
+    if op == "tree":
+        return {"nodes": window.tree()}
+    if op == "act":
+        return {"acted": window.act(request["path"], request.get("id") or "")}
+    if op == "focus":
+        return {"focused": window.focus(request["path"], request.get("id") or "")}
+    if op == "type":
+        window.type(request["text"])
+        return {}
+    if op == "keys":
+        window.keys(request["combo"])
+        return {}
+    if op == "click":
+        window.click(int(request["x"]), int(request["y"]))
+        return {}
+    raise ValueError(f"no op {op!r}")
+
+
+def main() -> None:
+    window = system_module(SYSTEMS[sys.platform]).Window()
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            answer = {"ok": True, **handle(window, json.loads(line))}
+        except (LookupError, ValueError, *window.refusals) as failed:
+            answer = {"ok": False, "error": str(failed)}
+        sys.stdout.write(json.dumps(answer) + "\n")
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()
