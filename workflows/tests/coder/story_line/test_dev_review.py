@@ -156,7 +156,68 @@ def test_a_run_killed_in_qa_resumes_on_qa_without_replaying_dev(
     assert [c.work.item.payload["epic"] for c in sub.calls_to("Qa")] == [EPIC], "the epic is read back, not carried"
 
 
-def test_dev_churn_asks_resolve_and_reenters_dev_with_answer(
+def test_the_first_spent_limit_goes_to_the_resolver_with_the_open_defects(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    sub = _Sub(repo, resolve_text="cover every answer in one pass").install(monkeypatch)
+    sub.reports = [
+        ReviewOutcome(status="findings", defects=[_defect("STORY-1", n, f"src/links.py:{n}: case {n} is missed")])
+        for n in range(1, 6)
+    ]
+
+    drive_flow(Coder(), env(), _Agent())
+
+    asked = sub.calls_to("Resolve")
+    assert len(asked) == 1, sub.calls
+    assert asked[0].operator_mode == "auto"
+    assert asked[0].ask.note.startswith("dev was entered 5 times for STORY-1"), asked[0].ask
+    assert "STORY-1/defect-5: src/links.py:5: case 5 is missed" in asked[0].ask.note
+    devs = sub.calls_to("Dev")
+    assert [d.work.note for d in devs] == [""] * 5 + ["cover every answer in one pass"]
+
+
+def test_the_second_spent_limit_of_a_story_goes_to_the_operator_with_the_first_answer(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    spent: list[OutcomeStatus] = ["refix", "refix", "refix", "refix", "refix"]
+    sub = _Sub(repo, qa_statuses=[*spent, *spent, "passed"], resolve_text="cover every answer in one pass").install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    asked = sub.calls_to("Resolve")
+    assert [a.operator_mode for a in asked] == ["auto", "operator"], sub.calls
+    assert "cover every answer in one pass" not in asked[0].ask.note
+    assert "cover every answer in one pass" in asked[1].ask.note
+
+
+def test_each_story_has_its_own_first_spent_limit(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic(count=2)
+    story: list[OutcomeStatus] = ["refix", "refix", "refix", "refix", "refix", "passed"]
+    sub = _Sub(repo, qa_statuses=story * 2, resolve_text="cover every answer").install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    asked = sub.calls_to("Resolve")
+    assert [a.ask.item.id for a in asked] == ["STORY-1", "STORY-2"], sub.calls
+    assert [a.operator_mode for a in asked] == ["auto", "auto"]
+
+
+@pytest.mark.parametrize("mode", ["human", "operator"])
+def test_a_run_a_person_answers_keeps_the_spent_limit_for_them(
+    mode: Any,
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -166,17 +227,9 @@ def test_dev_churn_asks_resolve_and_reenters_dev_with_answer(
     laps: list[OutcomeStatus] = ["refix", "refix", "refix", "refix", "refix", "passed"]
     sub = _Sub(repo, qa_statuses=laps, resolve_text="keep the url relative").install(monkeypatch)
 
-    result = drive_flow(Coder(), env(), _Agent())
+    drive_flow(Coder(operator_mode=mode), env(), _Agent())
 
-    assert result.status == "skipped", result
-    asked = sub.calls_to("Resolve")
-    assert len(asked) == 1, sub.calls
-    assert asked[0].ask.note.startswith("dev was entered 5 times for STORY-1"), asked[0].ask
-    assert asked[0].operator_mode == "operator"
-    devs = sub.calls_to("Dev")
-    assert len(devs) == 6, sub.calls
-    assert [d.work.note for d in devs[:5]] == [""] * 5
-    assert devs[5].work.note == "keep the url relative", devs[5].work.note
+    assert [a.operator_mode for a in sub.calls_to("Resolve")] == [mode]
 
 
 def test_an_empty_worklist_goes_from_pick_straight_to_ship(

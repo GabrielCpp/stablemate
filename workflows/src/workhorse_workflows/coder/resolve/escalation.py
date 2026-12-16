@@ -72,8 +72,7 @@ def compose_escalation(
         "What the resolver tried and ruled out",
         "\n".join(f"- {item}" for item in (tried or []))
         or (
-            "_(no auto-resolver ran — this run is in `human`/`operator` mode, so nothing "
-            "has been attempted on your behalf)_"
+            "_(no auto-resolver ran on this question, so nothing has been attempted on your behalf)_"
         ),
     )
     lines += _section(

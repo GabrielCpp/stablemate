@@ -18,7 +18,7 @@ from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
-from workhorse_workflows.coder.story_line.defects import file_report, open_defects
+from workhorse_workflows.coder.story_line.defects import file_report, keep_answer, open_defects, spent_question
 from workhorse_workflows.coder.run_branch.branch import (
     held_question,
     hold_workspace,
@@ -231,9 +231,14 @@ class Coder(Workflow):
         if not state.clean:
             raise WorkflowFailed(f"{subflow} left uncommitted changes: {', '.join(state.dirty)}")
 
-    def operator(self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] = "operator") -> Continue:
-        """Ask through resolve, then enter the state the limit stopped again, with the answer as the work's note."""
-        answer = self.handoff(Resolve, ask=value.told(question), operator_mode=mode)
+    def operator(self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] | None = None) -> Continue:
+        """Ask through resolve, then enter the state that asked again, with the answer as the work's note. A spent limit names no mode: the run's mode answers the first of a story, and the operator the rest."""
+        if mode is not None:
+            answer = self.handoff(Resolve, ask=value.told(question), operator_mode=mode)
+            return Continue(None, getattr(self, state), work=value.told(answer))
+        asked, again = spent_question(self._worklist, value.item.id, question)
+        answer = self.handoff(Resolve, ask=value.told(asked), operator_mode="operator" if again else self.operator_mode)
+        keep_answer(self._worklist, value.item.id, answer)
         return Continue(None, getattr(self, state), work=value.told(answer))
 
     def qa(self, work: Work) -> Continue:

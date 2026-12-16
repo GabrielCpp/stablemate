@@ -84,6 +84,31 @@ cherry-pick` of its commits, never a merge, a rebase or a push. `## Decision` na
 to re-run. A fix that would change what this story claims, or relax an assertion about
 it, is yours as the interested party and goes to the operator.
 
+### A state that spent its entries
+
+A question that opens with "was entered N times" asks something else: why the rounds do not
+end. No written line decides that. The history of the rounds does, so judge it and write the
+brief the next round needs.
+
+Read every round first. `{{ spec_dir }}/review-answers.md` holds one section per defect the
+rounds answered, with the commit, the file and the test of its repair. Read each commit with
+`git show`, its body included, in date order. The open defects are in the question. For each
+defect, write down the round it came from, the file and the cause.
+
+Answer when one of these holds, and quote the commits that show it in `## Grounded in`:
+
+- **The defects share a cause.** Each round repaired one case of a rule, and the next round
+  found another. Search the code for every case yourself. `## Decision` states the rule, lists
+  every case with its file, says which are still missing, and asks for all of them in one
+  pass with one test that fails when a case is missing.
+- **The defects get fewer or narrower.** `## Decision` takes the open defects one by one and
+  says what to change for each, and which test proves it.
+
+Escalate when a defect came back after its own repair and the code gives no new reason why,
+when the open defects turn on what the product should do, or when the rounds share no cause
+and get no fewer. `## Findings` then holds the table of rounds. An answer here never
+declines a defect, drops a criterion or weakens a check.
+
 Escalate, and do not answer, when:
 
 - **It is a product or scope call nobody has written down.** What the product should do,
