@@ -176,6 +176,7 @@ this release changes. A journey that outgrows its page is two journeys.
 |---|---|
 | Labels, screen states, counts, timings, exact wording | the manual, the mockup, the design page |
 | How a part works, its files and its stores | the system design book, which `ostler path systems` prints |
+| The design of a format or an artifact the product makes | the product's `features/<feature>/`, as [[decompose]] says |
 | A rule that still binds after the release | a product page, filed as [[ostler-book]] says |
 | Epics, stories, an order of work | Author |
 | Plans, reviews and evidence of one story | the story's `spec/` folder |

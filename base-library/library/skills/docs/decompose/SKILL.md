@@ -1,17 +1,17 @@
 ---
 name: decompose
-description: "Load when asked to design something, to 'suggest how to' build it, told 'we need a mechanism to', before a feature, module, cross-module change or second way to do something, or when a fix needs a new file or class. Writes the change into the system design book top-down, as pages a person can approve, and keeps no note beside it."
+description: "Load when asked to design something, to 'suggest how to' build it, told 'we need a mechanism to', before a feature, module, cross-module change or second way to do something, or when a fix needs a new file or class. Sends a design of code shape to the system design book and a design of business logic or of a produced format to the product's pages, writes it top-down as pages a person can approve, and keeps no note beside them."
 tags: [design, planning]
 ---
 
 # Decompose
 
-The request gives the problem to decompose. Design it top-down, in the system design
-book, before touching any code.
+The request gives the problem to decompose. Design it top-down, in the book that owns it,
+before touching any code.
 
 A system grows bottom-up when each change is designed alone. Every request then gets a
 clean note, the note is fitted to the system as it stands, and the whole was never
-designed. So a design is written in one place only:
+designed. So a design is written in one place only, and section 0 says which:
 
 - **The system design book**: one page per system and one page per concept, linked so a
   reader starts at the system and goes one level deeper per link. The system page says
@@ -22,6 +22,8 @@ designed. So a design is written in one place only:
   [references/system-design-format.md](references/system-design-format.md) holds the
   format, how a page reads, and the two-reader test that says when a page is precise
   enough to build from.
+- **The product's pages**: the same pages, for what the product does or produces, whoever
+  builds it.
 
 **No note is written beside the book.** A design used to leave a note per request: the
 problem, the diff, a mapping, slices and assumptions. Each of those has an owner now, and
@@ -33,6 +35,39 @@ new file or a public type named with a word its system lacks, and a contract ite
 longer matches. They also refuse a commit of pages that adds a defect to the book.
 
 ## 0. Find the book
+
+Ask what the design binds. The answer picks the book:
+
+- **The shape of code.** The design names the parts of a program, and a check holds that
+  program's files and public types to its words. It goes in the system design book.
+- **What the product does or produces.** The design states business logic, or the form of
+  something the product makes, such as a file format, a report or a generated artifact. It
+  goes in the product's pages, also when one program of this repository makes the thing.
+  The thing made is no part of that program's code, so nothing holds the code to its words.
+
+A request that holds both is two designs, one in each book. The system page links the
+product page for what the product does, and restates none of it.
+
+### In the product's pages
+
+Run `ostler path manual <slug>` from the code repository. The product's folder is the one
+above the `manuals/` it prints. The design goes in `features/<feature>/` there, at any
+depth, and its manual in `manuals/`. Each page opens with the product page's header, which
+[[ostler-book]] states, and its `status:` says whether the design is approved. The rest of
+this skill applies as written with these differences:
+
+- The front page is the `index.md` of the design's folder, in place of a system page.
+- The pages carry no `Shape` section and no line under `[design-guard]`.
+- Each `.md` file under `features/` is read as a page, so a sample file is a fenced block.
+- `ostler book pages --check` is the format's check, in place of the two commands of the
+  system design book.
+- Section 5 compares the pages with what the product makes today, and with no file name.
+- A format is judged on an instance. One page shows the whole tree of one real case and what
+  each file of it holds, and the front page links it.
+
+Done when: you named the folder, its pages and the manual.
+
+### In the system design book
 
 Run `ostler path systems` from the code repository. It prints the folder `systems/` that
 sits beside the repository's service books. The `[design-guard]` table of the repository's
@@ -360,12 +395,15 @@ work, such as a milestone's `grills/` folder, files the assumptions there.
 ## Stop
 
 Present the diff of the book's pages, and stop. Write no code and edit no source file
-until I approve them. A page carries no status. From the day it is written it binds the
+until I approve them. The rest of this section names the checks of a system design page, and
+section 0 gives those of a product page.
+
+A page of the system design book carries no status. From the day it is written it binds the
 code: it states what the code does or what the code is to become, and the guard lists
 each contract item the code does not match yet. A design you do not mean to build stays
 out of the book.
 
-A system with a new page is read by no check until a folder maps to it. Write its line
+A new system is read by no check until a folder maps to it. Write its line
 under `[design-guard]` in the repository's `.agent-checks.toml` with the pages, the
 system's code folder to the system's name, and present it with them. It is the one edit
 to the repository before I approve, and it lands in its own commit.
@@ -387,6 +425,7 @@ the assumption.
 ## Smells that the order slipped
 
 - A file was written to hold the design of one change. The book is the only place.
+- A system page describes something the product makes, or rules no check holds code to.
 - A change adds a concept or a part, and nothing says why an existing one cannot carry it.
 - A page opens on a category, a list or a table, so a reader cannot say what it is about.
 - A section holds more than seven points, or a point a person cannot call true or false.

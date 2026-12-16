@@ -30,9 +30,10 @@ correction pass. Each one is a rule of the system whether or not anyone writes i
 
 ## 1. Find the manual that exists
 
-A manual operates one system, so it lives in that system's folder of the system design,
-`systems/<system>/manuals/<slug>.md`, beside the pages its routes link. A manual whose
-system has no design yet waits in the product's `manuals/`. Run both commands from the code
+A manual lives with the design its routes link, and [[decompose]] says which book holds that
+design. The manual of a system sits in its folder of the system design,
+`systems/<system>/manuals/<slug>.md`. The manual of what the product does or produces, or of
+a system with no design yet, sits in the product's `manuals/`. Run both commands from the code
 repository. `ostler path systems` prints the folder that holds the systems, beside the
 repository's service books. `ostler path manual <slug>` prints a file in the product's
 `manuals/`. List both folders and read each manual whose subject the change touches, before
@@ -61,9 +62,9 @@ The manual reads top down in this order, so the reader meets flows before rules:
   repository, the folder. Each route then fills its commands from it.
 - **Each use case.** Its own `## U1.` section: the start in one line, then its flow. Step 3
   writes them.
-The manual holds no rule. A rule is part of a contract item or of nothing: it sits in the
-repository's `systems/`, inside the `## Contract` item that does what the rule says, on the
-page of the concept that offers the item. It is written as what the item does, what it returns
+The manual holds no rule. A rule is part of a contract item or of nothing: it sits in
+the design, inside the `## Contract` item that does what the rule says, on the page of the
+concept that offers the item. It is written as what the item does, what it returns
 or one of its failure modes, in the person's words: "When <a situation the person can see>,
 <what they observe>." A rule no item can hold is behaviour the system does not offer. Cut it,
 or [[decompose]] adds the item. The format reference of [[decompose]] holds the page format.
@@ -100,8 +101,9 @@ the goal is met, and how they know it is met. A step no rule supports is a rule 
 the system. Add it, and step 4 prices it.
 
 Done when: every person, input and choice starts at least one use case, and
-`design_tree.py check` on the repository's `systems/` passes. It refuses a route that links
-a contract item no page states.
+every link of a route lands on a contract item a page states. `design_tree.py check` refuses
+one that does not in the repository's `systems/`. Follow each link yourself in the product's
+pages.
 
 ## 4. Pay for every rule
 
@@ -228,8 +230,8 @@ it, put the simpler design beside it, and say what the simpler one gives up.
 
 ## 7. Keep the manual true to the product
 
-The manual file holds the purpose and the use cases with their routes, in its system's
-`manuals/` folder. Its rules sit on the system's pages. Save both before the code changes.
+The manual file holds the purpose and the use cases with their routes, in the
+`manuals/` folder step 1 found. Its rules sit on the design's pages. Save both before the code changes.
 
 - Behaviour the code has and no rule states is a defect. Add its rule and run steps 4 and 5
   on it, or remove the behaviour.

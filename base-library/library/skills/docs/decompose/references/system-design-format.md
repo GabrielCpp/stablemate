@@ -2,7 +2,8 @@
 
 A system design book states how one system works, for a person who has to approve it and
 for a builder who has to hold code to it. It is the only place a design is written. No note
-is kept beside it for one change.
+is kept beside it for one change. A design of what a product does or produces is no system:
+section 0 of the skill sends it to the product's pages.
 
 The book is a tree of pages in the folder `systems/`, beside the service books of the
 repository whose code it binds. `ostler path systems` prints the folder. `design_tree.py`, in the `guard/` folder of the agent
