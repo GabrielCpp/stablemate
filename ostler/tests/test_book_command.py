@@ -12,7 +12,8 @@ import pytest
 from ostler.book import (STDERR, Action, Actor, BookError, Collection, Command, CommandSurface, Create, Done, Enum, Exit,
                          Exited, Field, Files, Fixture, Flag, Lines, Mark, Object, Refusal, Rule, Sandbox, Seed, Select,
                          State, Str, Switch, Transaction, Undeclared, Unique, Watched)
-from ostler.book.inputs import classes, twin_classes, vary
+from ostler.book.command import Positional
+from ostler.book.inputs import classes, has_inputs, twin_classes, vary
 from ostler.book.runner import attempt
 
 DAY = date(2026, 11, 4)
@@ -221,6 +222,17 @@ def test_an_input_class_is_derived_from_an_argument_and_a_typed_wire_drops_wrong
     labels = {c.label for c in found}
     assert {"kind out of enum", "name blank", "kind missing", "name missing"} <= labels
     assert not {c.kind for c in found} & {"wrong type", "null"}
+
+
+def test_a_command_that_only_refuses_owes_no_input_classes():
+    class Unknown(Command):
+        does = "Refuse a word the program does not know."
+        program = "greet"
+        argv = (Positional("word"),)
+        args = Object("UnknownArgs", word=Field(Str(), does="the first word typed"))
+        answers = (Exit(2, STDERR, "no such command"),)
+
+    assert not has_inputs(Unknown) and has_inputs(Greet)
 
 
 def test_an_argument_with_a_missing_value_leaves_its_flag_out():
