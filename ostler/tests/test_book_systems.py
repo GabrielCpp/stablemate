@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from book_todo import import_state_kept
+from book_todo import services_from
 from conftest import write
 from ostler.book import BookError
 from ostler.book.cli import main
@@ -43,12 +42,12 @@ class Buy(Priced):
 def shop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     write(tmp_path / "agents.yml", "book:\n  home: repo\n")
     book = tmp_path / "services" / "shop"
+    write(book.parent / "__init__.py", "")
     write(book / "__init__.py", "")
     write(book / "service.py", SERVICE)
     write(book / "systems" / "api" / "buy" / "endpoint.py", CALLS)
     monkeypatch.chdir(tmp_path)
-    with import_state_kept():
-        sys.path.insert(0, str(tmp_path))
+    with services_from(tmp_path):
         yield book
 
 
