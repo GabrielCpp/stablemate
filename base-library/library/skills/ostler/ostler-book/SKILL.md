@@ -2,7 +2,7 @@
 name: ostler-book
 description: "Writing a service's book, the Python model ostler replays against the app: endpoints, screens, states, journeys, fixtures. Load when editing anything under a book's services/<name>/, fixing a check or run finding, backfilling routes, or filing a decision or a product page."
 commit_lint: rules/lint.yml
-applyTo: "**/services/*/model/**/*.py, **/services/*/endpoints/**/*.py, **/services/*/fixtures/**/*.py, **/services/*/journeys/**/*.py, **/services/*/service.py, **/services/*/*/service.py, **/services/*/screens/**/*.py, **/services/*/interactions.py, **/services/*/surface.py, **/services/*/*/model/**/*.py, **/services/*/*/endpoints/**/*.py, **/services/*/*/fixtures/**/*.py, **/services/*/*/journeys/**/*.py, **/services/*/*/*/service.py, **/services/*/*/screens/**/*.py, **/services/*/*/interactions.py, **/services/*/*/surface.py"
+applyTo: "**/services/**/systems/**/*.py, **/services/*/model/**/*.py, **/services/*/endpoints/**/*.py, **/services/*/fixtures/**/*.py, **/services/*/journeys/**/*.py, **/services/*/service.py, **/services/*/*/service.py, **/services/*/screens/**/*.py, **/services/*/interactions.py, **/services/*/surface.py, **/services/*/*/model/**/*.py, **/services/*/*/endpoints/**/*.py, **/services/*/*/fixtures/**/*.py, **/services/*/*/journeys/**/*.py, **/services/*/*/*/service.py, **/services/*/*/screens/**/*.py, **/services/*/*/interactions.py, **/services/*/*/surface.py"
 tags: [standards, docs]
 ---
 
@@ -93,7 +93,7 @@ The layout:
 <artifacts dir>/
   services/<repo>/<name>/        service book: what one service does
     decisions/                   why, tied to an element of that service
-  services/<repo>/ops/           the repository's stack root
+  services/<repo>/stack/         the repository's stack root
   products/<product>/            product book: one markdown page per rule
     features/<feature>/          the same pages, sorted by the feature they rule
   teams/<team>/                  team book
@@ -114,17 +114,21 @@ The layout:
 | `model/actions.py` | one `Action` per thing a call does: what it accepts, the rules it checks in order, what it reduces to |
 | `model/cast.py` | the actors: standing accounts, and the few that need `fresh=` |
 | `model/lifecycle.py` | one `Axes` per record: scenes as rows, actions as columns |
-| `endpoints/*.py`, `endpoints/shapes.py` | one `Endpoint` per route, every answer it may give, each body shape declared once |
-| `fixtures/*.py` | what a caller sends: one base factory per fixture and variants that fill one thing in |
-| `journeys/*.py` | stories a user lives through, one class per file |
+| `systems/<entry point>/<feature>/` | everything one feature needs, each kind in its own file: `endpoint.py`, `screen.py` or `command.py`, `action.py`, `shapes.py`, `fixtures.py`, `journeys.py`, `decisions/` and `QUESTIONS.md`. An entry point is a process someone starts: the API, a queue handler, the web page, the program. Every folder is a Python name, such as `read_events` |
 | `decisions/<slug>.md` | why one behaviour is so: three header lines, `story:`, `date:` and `elements:` with the class names it explains, a blank line, then prose. A decision no story settled, as in a backfill, writes `story: none`. The header may add `sources:`, a comma separated list of what the project wrote down, each one a commit sha, `<sha>:<path>` for a file as that commit held it, or an element's source pointer (`path`, `path::symbol`, `repo://<member>/<path>`), and `check --app` opens each |
 | `<artifacts dir>/products/<product>/<slug>.md`, or `product/<slug>.md` beside `services/` with `book.home: repo` | a rule above one service, beside `services/` and not inside a book: the product's words, a constraint no story may break, where the truth for a calculation lives. Header lines `date:` (required), `sources:` and `status:` (optional, who said it or where it is written, and a free text such as `accepted` or `superseded by <slug>`), a blank line, then prose whose first line is the page's statement. It names no story and no element. A page sits at the root of its book or under `features/<feature>/<slug>.md`, at any depth, and its slug is then that path. Sort a page by feature when the book already holds pages of that feature. No other folder of the book is read as pages. `ostler book search` reads it with every query and `--kind product` shows only it. A why that explains one element stays a decision |
 | `QUESTIONS.md` | one line per why nothing written settles, `- <Element>: <question>`; an answered question becomes a decision and its line is removed |
 | `FORMAT` | the commit of this skill's source the book was last judged against, one sha. The workflow writes it after the book's gates pass, and a writer never edits it |
-| `ops/stack.yml` | the containers `ostler env` runs for this service, with their templates beside it |
+| `STAMPS` | per element and `source` pointer, the commit its code was last read at. `ostler book stamp` writes it, and nobody edits it |
+| `stack/stack.yml` | the containers `ostler env` runs for this service, with their templates beside it |
 
-Each package has an `ALL` (endpoints, journeys) or `__all__` (fixtures) that registers what
-it defines. A class nothing registers does not exist for ostler.
+`service.py` says `systems=Systems(__package__)`, and ostler gathers every element under `systems/` from it. No
+feature is registered by hand. What two features share sits in the lowest folder that holds them both, so a
+decision on two commands of one program sits in that program's folder, and the model sits at the root.
+
+An older book sorts its files by kind, in `endpoints/`, `fixtures/` and `journeys/`, and registers them in an
+`ALL` or `__all__`. It still loads, and there a class nothing registers does not exist for ostler.
+`ostler book migrate` moves it into feature folders, as [references/running.md](references/running.md) says.
 
 Four books hold the rules, by how far each reaches:
 
@@ -183,17 +187,17 @@ the input classes and twins of each shape, the language they play in and what th
 A command-line tool is written with [references/commands.md](references/commands.md) open: it covers
 `Command`, the argv template, exits, the sandbox, the file watch and what the run compares.
 
-A service reached by more than one surface, say an API and the web app over it, keeps one book.
-The model lives once, in `services/<name>/model/`, because a record does not change with the
-surface that reaches it. Each surface gets its own `services/<name>/<surface>/service.py`, with
-its own surface, endpoints or screens, journeys, and ostler loads it as
-`services.<name>.<surface>`. In the artifacts folder these paths and modules sit under `<repo>`. A rule two surfaces enforce is one `Rule`, and each surface shows
-its refusal in its own words. A command-line client that keeps no state of its own is one more
-surface of the service it calls. Each surface reads `decisions/` and `QUESTIONS.md` from its own
-folder and from `services/<name>/`, beside the model. A decision there may name the elements of
-every surface, and a decision in a surface's folder names only that surface's. A service deployed as two pods, such as an API and a queue
-handler built from the same code, is one service and keeps one book. The events the handler
-hears are declared beside the endpoints and share their model, journeys and decisions.
+One service is one book, however many entry points reach it. A queue handler built from the same code is not a
+book of its own, and neither is a program that calls the API and keeps no record. Each is a folder under
+`systems/`, and they share one model. A rule two of them enforce is one `Rule`. When a program words the API's refusal
+its own way, its action has a `Rule` with those words and the shared rule's `broken_when`.
+An API and the program over it play in one run through `CommandsBeside`, in
+[references/commands.md](references/commands.md).
+
+A web app with screens enough to need a run of its own splits by surface: each surface gets
+`services/<name>/<surface>/service.py`, loaded as `services.<name>.<surface>`, over the one `services/<name>/model/`.
+Each surface reads `decisions/` and `QUESTIONS.md` from its own folder and from `services/<name>/`. A decision beside
+the model may name the elements of every surface, and one in a surface's folder only that surface's.
 
 ## Adding a route
 

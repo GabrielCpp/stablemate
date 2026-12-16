@@ -2,6 +2,22 @@
 
 This file shows one small product written as two books: a todo API, then a web app over it. Every file below is copied whole from a book ostler tests against a real app, so the code runs as written. Read it once before the first file of a new book, then follow the steps in SKILL.md with your own app. Write the files in this order: `model/`, `endpoints/` or `screens/`, `fixtures/`, `journeys/`, then `surface.py` and `service.py`, which collect the others.
 
+The two books sort their files by kind, the older layout. Take the declarations from them, and the places from here.
+A new book puts the same code in feature folders:
+
+```
+todo/
+  service.py            names `systems=Systems(__package__)` and registers no endpoint, screen or journey
+  surface.py  people.py
+  model/                records, states, rules and matrices that features share
+  decisions/            only those that span entry points
+  stack/                how to start it
+  systems/
+    api/add_todo/       endpoint.py  action.py  shapes.py  fixtures.py  journeys.py  decisions/
+    api/find_todos/     endpoint.py  action.py  journeys.py
+    web/add_form/       screen.py  interactions.py  journeys.py
+```
+
 The API book:
 
 ```

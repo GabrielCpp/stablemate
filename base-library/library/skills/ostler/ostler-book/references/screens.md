@@ -8,7 +8,7 @@ does on it. The runtime drives a headless Chromium through Playwright, which com
 
 ## A screen
 
-One `Screen` subclass per page, form or dialog, one file each under `screens/`. Its
+One `Screen` subclass per page, form or dialog, each in the `screen.py` of its feature's folder under `systems/`. Its
 components are class attributes. A component is found as a user finds it, by role and
 accessible name, so the app needs no test ids. Declare `None` for the id. The service declares
 its `languages`, and a label gives one text per declared language by name. A bare string is a

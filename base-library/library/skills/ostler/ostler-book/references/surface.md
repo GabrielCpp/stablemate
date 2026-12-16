@@ -35,7 +35,7 @@ class ReadTodo(Endpoint):
 - `does` is one or two sentences a caller would read. Behaviour the openapi leaves out goes
   here.
 - `refusals` overrides the service's refusal keys for this endpoint only.
-- The endpoint registers in its module's `ALL`, and `endpoints/__init__.py` collects them.
+- The endpoint sits in its feature's folder under `systems/`, and the service gathers it from there.
 
 A call: `ReadTodo(fixture, by=OWNER)`. `by=None` sends no credential. `auth=ApiKey()` picks
 another credential. `body=` sends a body other than the fixture. `query=` sends a query
@@ -91,7 +91,8 @@ Its body is not read.
 
 ## Shapes
 
-Declare each body once in `endpoints/shapes.py` and reuse it.
+Declare each body once and reuse it: in the feature's `shapes.py`, or in the lowest folder that holds every
+feature that uses it.
 
 - `Object("Name", field=Field(...), ...)`. `Field(shape, required=True, nullable=False,
   does="", opaque="")`. `opaque="<why>"` marks a field the model cannot predict, such as a

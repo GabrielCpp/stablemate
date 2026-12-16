@@ -20,7 +20,8 @@ Do these in order. Each ends on a check you can run.
    the reduce primitives, `Rule` and the cast.
 4. **Declare the endpoint.** Method, path, auth, params, query, body, every answer with its
    shape, `does`, `source` pointing at the handler and the code it reaches, `carries`.
-   Shapes go in `endpoints/shapes.py`. Details in
+   It goes in `endpoint.py` of the feature's folder, `systems/<entry point>/<feature>/`, with its shapes
+   in `shapes.py` beside it. Details in
    [surface.md](surface.md), which covers `Endpoint`, `Answer`,
    `Field`, `Id`, `List`, refusal keys and endpoints an outside event arranges. Done when
    `check` names nothing new.
@@ -63,12 +64,24 @@ trees of the service with only tests, mocks, test rigs and seed fixtures ignored
 chosen layer: a route lands first in generated code and a contract, a rule in a stored
 procedure. The book records the app commit it was verified at.
 
-`ostler book stale services.<name> --app <app root>` is the batch. Each stale
-element is an existing endpoint or record to replay. Each changed file or function no element
+`ostler book stale services.<name> --app <app root>` is the batch. Each stale element is one whose code changed.
+A stamped book compares the function a `source` names and the repository code that function calls, and ignores
+comments and layout. The span runs once, from the stamped commit to HEAD, however many commits lie between.
+
+For each stale element, read the change and then every sentence and value the element states:
+
+1. A claim the code no longer bears out is removed or rewritten. Search the book for the same claim elsewhere,
+   because a limit or a message is often stated by a second element or a decision.
+2. Behaviour the change adds becomes an element, an argument, a rule or an answer.
+3. A change nobody can observe leaves the text as it is.
+4. `ostler book stamp services.<name> <Element> --app <app root>` records that the code was read. The stamp is a
+   reading mark. The play is still what proves the claim.
+
+Each changed file or function no element
 names is a route or a rule to add, or a `source` pointer to extend down to it; code that no served
 request runs goes in the app's `ignore` as `path` or `path::function`, and code a served request
 runs, however pure, is named in a `source`. Each decision listed is
-one to reread. Work them through "Adding a route", then `verified` records the app's HEAD. An action
+one to reread. Work them through "Adding a route", stamp each one read, then `verified` records the app's HEAD. An action
 and an outside happening name their code with `source` too, so a change in a domain function or a handler that
 no endpoint reaches is found. `ostler book affected` turns the same diff into the calls and journeys to play. Done
 when `stale` lists nothing. `--app` names the code checkout, one member in a workspace. A pointer into another member is listed as `not traced`.

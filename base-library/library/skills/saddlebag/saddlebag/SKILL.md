@@ -206,7 +206,7 @@ value. A name already in the store stops it before any write unless `--replace` 
 
 ## An ostler stack
 
-A repo's `services/ops/stack.yml` names one secret source. With saddlebag it is a
+A repo's `services/stack/stack.yml` names one secret source. With saddlebag it is a
 tag query:
 
 ```yaml

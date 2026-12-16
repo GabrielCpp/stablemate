@@ -10,7 +10,7 @@ generated code.
 
 ## A call
 
-One `Rpc` class per unary call, in `endpoints/`. It is an `Endpoint` with no method, path,
+One `Rpc` class per unary call, in its feature's folder under `systems/`. It is an `Endpoint` with no method, path,
 params or query: the request message is the `body`, and a call with an empty request
 declares no body.
 

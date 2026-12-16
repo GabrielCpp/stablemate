@@ -54,7 +54,7 @@ MATRICES = (
 ## Fixtures
 
 A fixture is what a caller sends, a `@dataclass(eq=False)` subclass of `Fixture` in
-`fixtures/`. It is not the record: it has no id until the app answers.
+the `fixtures.py` of the lowest folder that holds its users. It is not the record: it has no id until the app answers.
 
 - One base factory per fixture and variants that fill one thing in and pass the rest
   through, so a journey composes what it needs in one line:
@@ -66,7 +66,7 @@ A fixture is what a caller sends, a `@dataclass(eq=False)` subclass of `Fixture`
 - A fixture for a path with a query carries the query's fields beside the path's.
 - `examples(state, by)` is a classmethod a fixture overrides when `explore` cannot derive
   bodies on its own, such as a body that must name records the state holds.
-- Every factory and variant is listed in `fixtures/__init__.py`'s `__all__`.
+- In a book sorted by kind, every factory and variant is listed in `fixtures/__init__.py`'s `__all__`.
 
 ## Fields read in one value
 
@@ -74,8 +74,8 @@ A field the app passes through unchanged, read in one value, proves nothing, bec
 
 ## Journeys
 
-A journey is a story a user lives through, one class per file in `journeys/`, registered in
-`journeys/__init__.py`'s `ALL`. The docstring tells the story in plain words; the steps follow
+A journey is a story a user lives through, one class each, in the `journeys.py` of the lowest folder that
+holds every feature it walks through. The docstring tells the story in plain words; the steps follow
 it.
 
 ```python

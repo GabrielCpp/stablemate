@@ -10,7 +10,7 @@ reports something.
 | `<Record>: no source pointer` | check | a record or element names no source | add `source`; a finding present before your pass is the baseline, leave it |
 | `record <Record>: <book> keeps <Record>, which no screen of it writes` | check | a screen book keeps the lifecycle, rules or actions of a record a backend's book stores and no screen of its own writes | take the state from the backend's book with `Needs` and delete the copy; see [screens.md](screens.md#a-record-a-backends-book-stores) |
 | `interaction <Act>: <book> makes <Record> outside its screens` | check | an act with no screen, in a scene, a cell or a journey, makes a record the backend stores | ask the backend's book for the state with `Needs` instead; keep the act only for what is not a record, such as the clock or the network |
-| endpoint, journey or rule not registered | check | a class exists that nothing lists | add it to `ALL` or `__all__` |
+| endpoint, journey or rule not registered | check | a class exists that nothing lists | move it under `systems/`, or in a book sorted by kind add it to `ALL` or `__all__` |
 | endpoint no matrix places | check | it will be played in every state | add a column to the matrix of the record it touches |
 | `journey <Journey>: it is new and states no estimate_s` | check | the journey was added on this branch and nothing says how long one play takes | give the seconds you expect, as `estimate_s`; see [play.md](play.md#the-time-a-journey-may-take) |
 | module nothing imports | check | dead file | import it where it belongs, or delete it |

@@ -1,9 +1,9 @@
 # The book's stack: `stack.yml`
 
-A book that boots something says what it is made of in one file, `stack.yml`, in the `ops/`
-folder beside its service book, at `services/<book>/ops/stack.yml`. The stack root is
-`services/ops/stack.yml` beside the code, or `services/<repo>/ops/stack.yml` in the
-artifacts folder. It is also a book, and takes the repository's name in lowercase.
+A book that boots something says what it is made of in one file, `stack.yml`, in the `stack/`
+folder beside its service book, at `services/<book>/stack/stack.yml`. The stack root is
+`services/stack/stack.yml` beside the code, or `services/<repo>/stack/stack.yml` in the
+artifacts folder. A folder named `ops/` is still read in either place. The root is also a book, and takes the repository's name in lowercase.
 A command started for a code repository loads the stack roots of the repositories it knows, which are the repository itself or the members of its workspace, so two unrelated products in one artifacts folder never see each other's stacks. Started in the artifacts folder, every stack root loads.
 
 `ostler env` reads every book's file together and runs the product on this machine from them,
@@ -45,7 +45,7 @@ services:
 | `once` | service | `true` for a job that runs to completion, such as a migration. What needs it waits for it to exit 0, and so does `up` before it reports the copy up |
 | `outputs` | service | for a `once` job, the environment names it writes to `$STABLEMATE_OUTPUTS`. The services that need the job read them as `${NAME}` |
 | `files` | service | files placed in the service's folder of the copy, target to source. A `.j2` source is rendered, any other file is copied byte for byte, a folder is walked |
-| `fixtures` | service | fixture sets by name, each a list of files the service loads. A fixture file must exist only when its set is loaded, so a set no bring-up names may point at a file this checkout lacks, such as a database dump kept out of git. A path sits beside the book's `ops/` folder, or is `repo://<name>/<path>` for a file in the checkout of the code repository `<name>`, and an unknown name is an error that lists the known ones. In a git worktree, a fixture file absent there is read from the main checkout |
+| `fixtures` | service | fixture sets by name, each a list of files the service loads. A fixture file must exist only when its set is loaded, so a set no bring-up names may point at a file this checkout lacks, such as a database dump kept out of git. A path sits beside the book's `stack/` folder, or is `repo://<name>/<path>` for a file in the checkout of the code repository `<name>`, and an unknown name is an error that lists the known ones. In a git worktree, a fixture file absent there is read from the main checkout |
 | `address` | service | the name a run reads this service's URL by, the same name a QA plan writes as `{gateway}` |
 | `port` | service | the container port the address publishes. An address needs one |
 | `host-port` | service | the host port the shared copy keeps. Every other copy takes a free one |
@@ -53,7 +53,7 @@ services:
 | `browser` | service | `true` when the service's code runs in the reader's browser. A stand-in address ostler writes into its settings is then the one this machine publishes, and a copy with no host port known before bring-up is refused |
 | `host` | service | the host name the address's URL carries, `localhost` unless stated. A name under `.localhost` reaches this machine, so an app that reads its tenant from the host name is played at its own |
 
-Paths are read from the folder the file sits in, which is `ops/`. `ostler env schema` prints a
+Paths are read from the folder the file sits in, which is `stack/`. `ostler env schema` prints a
 JSON Schema for the file, for an editor to validate it with. It comes from the same key table as
 the rows above.
 
@@ -107,12 +107,12 @@ the resident reader and the book's `device:` steps then drive that phone. A book
 bring-up chose an iPhone. A QA plan whose target drives the other platform is blocked. Recording the screen of a physical iPhone is unsupported,
 so its plays set `recording: {required: false}`.
 
-## What `ops/` is for
+## What `stack/` is for
 
-A book's `ops/` folder holds everything it takes to run the book on a machine: `stack.yml`, the
+A book's `stack/` folder holds everything it takes to run the book on a machine: `stack.yml`, the
 templates and plain files it places.
-Nothing in `ops/` is product. The stack root, `services/ops/stack.yml` beside the code or
-`services/<repo>/ops/stack.yml` in the artifacts folder, is the file of a
+Nothing in `stack/` is product. The stack root, `services/stack/stack.yml` beside the code or
+`services/<repo>/stack/stack.yml` in the artifacts folder, is the file of a
 one-book repo as well.
 
 ## One service, one book
@@ -133,7 +133,7 @@ A `define` template renders to one compose service block. It sees these values:
 | `shared` | `true` for the shared copy |
 | `repo` | the checkout root, for a build context or a bind mount |
 | `repos` | the workspace's repositories by member name, `{{ repos["todo-api"] }}` being the folder of `todo-api`, for a build context in a book kept in the artifacts folder; empty outside a workspace |
-| `ops_dir` | the `ops/` folder `stack.yml` sits in |
+| `ops_dir` | the folder `stack.yml` sits in |
 | `dir` | this service's folder in the copy, where its `files` land |
 | `env_dir` | the copy's folder |
 | `fixtures` | the files of the chosen fixture sets this service declares, each with `path` and `name` |
@@ -162,7 +162,7 @@ published port accepts a TCP connection, and `up` fails naming the service if it
 ## Files
 
 `files:` maps a target to a source. The target is a path inside the service's folder of the copy,
-so an absolute target or one with `..` is an error. The source is read from `ops/` and must exist.
+so an absolute target or one with `..` is an error. The source is read from `stack/` and must exist.
 
 - A source ending in `.j2` is rendered with Jinja and written under the target name as given.
 - Any other file is copied byte for byte, so an executable bit survives and a literal `{{ }}`
@@ -187,8 +187,8 @@ files:
 
 ## Secrets
 
-One repo has one secret source, named in the stack root, `services/ops/stack.yml` beside the code or
-`services/<repo>/ops/stack.yml` in the artifacts folder. A
+One repo has one secret source, named in the stack root, `services/stack/stack.yml` beside the code or
+`services/<repo>/stack/stack.yml` in the artifacts folder. A
 `secrets:` key in any other book's file is an error.
 
 ```yaml
@@ -198,7 +198,7 @@ secrets:
 
 ```yaml
 secrets:
-  decrypt: sops --decrypt services/ops/secrets.enc.env
+  decrypt: sops --decrypt services/stack/secrets.enc.env
 ```
 
 ```yaml

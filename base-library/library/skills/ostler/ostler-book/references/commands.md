@@ -34,8 +34,10 @@ not the help text alone. A command is complete when a reader could use it withou
 - **A cell or a journey compares what it prints.** A line left `opaque` carries a value no run can
   predict, such as a time.
 
-The program itself refuses two calls that belong to no command. Each is a `Command` of its own: the
-bare call, with `argv = ()`, and an unknown command, with `argv = (Positional("word"),)`.
+The program itself refuses two calls that belong to no command, the bare call and an unknown command. One
+`Command` covers both, because `check` refuses two commands with the same words: `argv = (Positional("word"),)` with `word`
+optional, and an action with a rule for each, the bare call first. Every answer it has refuses, so it owes no input
+classes.
 
 A `CommandSurface` plays one environment. An exit only another environment draws, such as a required
 setting left unset, is still declared, with `Unseen(Command, "2", Because.RUNTIME, "<why>")` when no
@@ -62,6 +64,7 @@ A field named `id` typed `Str` is flagged by check; name it `name`.
 | Shape | Reads |
 | --- | --- |
 | `Lines()` | stdout, one string per line. `opaque=(prefix, ...)` leaves out lines that start so. |
+| `Columns(Object(...))` | one record per stdout line, its fields in the order declared, split on spaces. The last field takes the rest of the line. Records are compared as a JSON list of them is. |
 | `STDERR` | stderr, as the refusal message. |
 | an `Object` or `List` | stdout parsed as JSON. |
 | `None` | no stdout. |
@@ -99,6 +102,25 @@ row = FileRecord.holding("agents.yml", "claude: true")
 ```
 
 Something a person does between commands is an `Outside` subclass with `happen(sandbox)` and a carried action.
+
+## A program beside an API
+
+A service that answers HTTP calls and ships a program is one book. Its surface subclasses `CommandsBeside`
+in place of `HttpSurface`, and hands it the `CommandSurface` that runs the program:
+
+```python
+class DeskSurface(CommandsBeside):
+    def __init__(self, environment: Environment):
+        super().__init__(Client(environment.address("api")), CommandSurface(Seed(name="desk"), {"DESK_URL": environment.address("api")}))
+```
+
+A step that is a `Command` or a `Files` read runs in the sandbox, and any other step is a request. Both read one
+set of learned ids. A command that lists the records the API lists carries the same action as the API's read, so
+its lines are compared against the model.
+
+- A command that reads through the API declares the host of that read, such as `host="api"`. A flag that gates the
+  API's read then gates the command too.
+- A program that puts an event the service also hears emits the same `Event` class. Declared twice, it is two events.
 
 ## Input classes and twins
 
