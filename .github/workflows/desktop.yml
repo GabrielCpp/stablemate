@@ -55,4 +55,4 @@ jobs:
 
       - name: Play the window
         working-directory: ostler
-        run: uv run --no-sync pytest -v -rP -p no:cacheprovider plays
+        run: uv run --no-sync pytest -v -rP --timeout 180 -p no:cacheprovider plays

@@ -67,3 +67,6 @@ class MacSession(Session):
         if not quartz.CGPreflightScreenCaptureAccess():
             raise BookError(f"a film needs leave to record the screen: allow the app you start the play from under {SETTINGS} > Screen Recording")
         return ["-f", "avfoundation", "-framerate", "10", "-i", "Capture screen 0:none"]
+
+    def still(self, kept: str) -> list[str]:
+        return ["screencapture", "-x", "-t", "png", kept]

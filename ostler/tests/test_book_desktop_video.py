@@ -11,8 +11,10 @@ from pathlib import Path
 import pytest
 
 from book_fakes import Plain
+from ostler.book import desktopvideo
 from ostler.book.desktopsession.linux import SIZE, LinuxSession
 from ostler.book.desktopvideo import Filming
+from ostler.book.errors import BookError
 from ostler.book.runner import attempt
 from test_book_landing import DAY, Go, Tap, Where
 
@@ -59,6 +61,21 @@ def test_a_window_with_no_video_folder_films_nothing(display: str) -> None:
     window.begin("Filter by status")
 
     assert (window.offset(), window.screenshot(), window.finish()) == (None, "", "")
+
+
+def test_a_display_that_gives_no_film_ends_the_play_and_not_waits(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    stuck = tmp_path / "ffmpeg"
+    stuck.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
+    stuck.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(desktopvideo, "PATIENCE", 0.3)
+    window = Window(":0", str(tmp_path))
+    window.begin("Filter by status")
+
+    with pytest.raises(BookError, match="no frame"):
+        window.screenshot()
+    with pytest.raises(BookError, match="did not end the film"):
+        window.finish()
 
 
 class Filmed(Where):

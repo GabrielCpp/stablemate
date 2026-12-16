@@ -13,6 +13,7 @@ from ostler.book.desktopsession.session import Session
 from ostler.book.errors import BookError
 
 EVEN = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
+PATIENCE = 60.0
 
 
 class Filming:
@@ -23,13 +24,16 @@ class Filming:
     session: Session | None
     filming: tuple[subprocess.Popen[bytes], str, float] | None = None
 
+    def display(self) -> Session:
+        if self.session is None:
+            raise BookError("the desktop session is not started")
+        return self.session
+
     def grab(self, *output: str) -> list[str]:
         ffmpeg = shutil.which("ffmpeg")
         if ffmpeg is None:
             raise BookError("a desktop play films its window with ffmpeg, and ffmpeg is not on PATH")
-        if self.session is None:
-            raise BookError("the desktop session is not started")
-        return [ffmpeg, "-v", "error", "-y", *self.session.filmed(), *output]
+        return [ffmpeg, "-v", "error", "-y", *self.display().filmed(), *output]
 
     def begin(self, name: str) -> None:
         if self.video_dir is None:
@@ -48,16 +52,25 @@ class Filming:
             return ""
         _, kept, began = self.filming
         shot = f"{kept.removesuffix('.mp4')}-{time.monotonic() - began:06.1f}s.png"
-        done = subprocess.run(self.grab("-frames:v", "1", shot), stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        command = self.display().still(shot) or self.grab("-frames:v", "1", shot)
+        try:
+            done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=PATIENCE)
+        except subprocess.TimeoutExpired as slow:
+            raise BookError(f"the system gave no frame of the display in {PATIENCE:.0f} s") from slow
         if done.returncode != 0:
-            raise BookError(f"ffmpeg could not grab the window: {done.stderr.strip()}")
+            raise BookError(f"the display could not be grabbed: {done.stderr.strip()}")
         return shot
 
     def finish(self) -> str:
         if self.filming is None:
             return ""
         (film, kept, _), self.filming = self.filming, None
-        _, said = film.communicate(b"q")
+        try:
+            _, said = film.communicate(b"q", timeout=PATIENCE)
+        except subprocess.TimeoutExpired as slow:
+            film.kill()
+            _, said = film.communicate()
+            raise BookError(f"ffmpeg did not end the film in {PATIENCE:.0f} s: {said.decode().strip()}") from slow
         if film.returncode != 0:
             raise BookError(f"ffmpeg could not film the window: {said.decode().strip()}")
         return kept

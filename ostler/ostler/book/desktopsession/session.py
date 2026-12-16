@@ -56,6 +56,10 @@ class Session(ABC):
     def filmed(self) -> list[str]:
         """The arguments that make ffmpeg read the display."""
 
+    def still(self, kept: str) -> list[str]:
+        """The command that keeps one frame of the display, or nothing where ffmpeg takes it beside the film."""
+        return []
+
     def close(self) -> None:
         """Takes down what `open` brought up."""
 
