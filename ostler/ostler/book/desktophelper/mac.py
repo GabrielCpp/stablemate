@@ -56,7 +56,13 @@ class Window:
         self.objc: Any = importlib.import_module("objc")
         self.refusals: tuple[type[BaseException], ...] = (self.objc.error,)
         self.said: list[list[Any]] = []
-        self.hears = self.objc.callbackFor(self.ax.AXObserverCreateWithInfoCallback)(self.hear)
+
+        @self.objc.callbackFor(self.ax.AXObserverCreateWithInfoCallback)
+        def hears(observer: Any, element: Any, notification: str, info: Any, kept: Any) -> None:
+            told = info or {}
+            self.said.append([str(told.get("AXAnnouncementKey") or ""), 2 if int(told.get("AXPriorityKey") or 0) >= URGENT else 1])
+
+        self.hears = hears
         self.attach(0)
 
     def attach(self, pid: int) -> None:
@@ -64,10 +70,6 @@ class Window:
         self.app: Any = self.ax.AXUIElementCreateApplication(pid) if pid else None
         self.observer: Any = None
         self.elements: dict[tuple[int, ...], Any] = {}
-
-    def hear(self, observer: Any, element: Any, notification: str, info: Any, kept: Any) -> None:
-        told = info or {}
-        self.said.append([str(told.get("AXAnnouncementKey") or ""), 2 if int(told.get("AXPriorityKey") or 0) >= URGENT else 1])
 
     def listen(self) -> None:
         """Hears the app from here on. An app that is still starting refuses, and the next read of its window asks again."""

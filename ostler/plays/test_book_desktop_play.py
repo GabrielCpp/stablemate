@@ -6,6 +6,7 @@ and the plain suite does not collect it.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Iterator
@@ -39,15 +40,26 @@ class Notes(DesktopSurface):
     secrets = "ostler-desktop-notes"
 
 
+def keychains() -> list[str]:
+    """The keychains of the person signed in at a Mac, which a play leaves as they were."""
+    if sys.platform != "darwin":
+        return []
+    return [subprocess.run(["security", verb, "-d", "user"], capture_output=True, text=True, check=True, timeout=60).stdout
+            for verb in ("default-keychain", "list-keychains")]
+
+
 @pytest.fixture
 def notes() -> Iterator[Any]:
+    before = keychains()
     surface = Notes(Environment(name="local", hosts={}), (Page,), "en")
     surface.start()
     try:
         surface.browser.launch()
+        assert keychains() == before
         yield surface.browser
     finally:
         surface.stop()
+    assert keychains() == before
 
 
 def text(window: Any, component: Any) -> str:
