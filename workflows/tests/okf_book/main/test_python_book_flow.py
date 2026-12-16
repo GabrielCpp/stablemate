@@ -11,7 +11,7 @@ import pytest
 from unittest.mock import Mock
 from _books import TODO_BOOK, write_todo_book
 from _workspace import cut_run_worktrees, lay_out, name_members, run_git
-from okf_book.main.flows import book_exits, build_flow, workspace_flow, written_book
+from okf_book.main.flows import book_exits, build_flow, split_book, workspace_flow, written_book
 from okf_book.support import ScriptedRunner, git, install_book_skill, run_env
 from workhorse.pyflow import Await, Continue, Done
 from workhorse import templates
@@ -38,8 +38,19 @@ def test_the_owner_turn_names_the_package_and_the_commands_that_judge_it(tmp_pat
     assert runner.chains[0][1] == "pybook:ledger"
 
 
-def test_a_service_reached_by_two_surfaces_gets_one_module_per_surface(tmp_path: Path) -> None:
+def test_a_service_with_two_entry_points_gets_one_module(tmp_path: Path) -> None:
+    flow, runner = build_flow(tmp_path, {WRITE: lambda _args: {"done": "the ledger book", "blocked": ""}}, kind="http, cli")
+
+    flow.write(gate="", lap=1)
+
+    sent = runner.args_of(WRITE)[0]
+    assert sent["kinds"] == ["http", "cli"]
+    assert sent["modules"] == ["services.ledger"]
+
+
+def test_a_book_already_split_by_surface_keeps_one_module_per_surface(tmp_path: Path) -> None:
     flow, runner = build_flow(tmp_path, {WRITE: lambda _args: {"done": "the ledger book", "blocked": ""}}, kind="http, web")
+    split_book(flow, "http", "web")
 
     flow.write(gate="", lap=1)
 
@@ -51,6 +62,7 @@ def test_a_service_reached_by_two_surfaces_gets_one_module_per_surface(tmp_path:
 def test_the_second_surface_red_sends_the_owner_another_lap_naming_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen = book_exits(monkeypatch, red_module="services.ledger.web", run=1)
     flow, _runner = build_flow(tmp_path, kind="http,web")
+    split_book(flow, "http", "web")
 
     step = flow.play(lap=1)
 
@@ -253,17 +265,17 @@ def test_a_repo_with_no_other_book_names_no_reference(tmp_path: Path, monkeypatc
     assert "finished books" not in rendered
 
 
-def test_a_two_surface_prompt_asks_for_one_model_and_judges_each_surface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_prompt_for_two_entry_points_asks_for_one_service_and_judges_it_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     flow, _runner = build_flow(tmp_path, kind="http,web")
 
     rendered = _rendered(flow, tmp_path, monkeypatch)
 
     assert "reached by: http, web" in rendered
     assert "`services/ledger/model/`" in rendered
-    for module in ("services.ledger.http", "services.ledger.web"):
-        assert f"python -m ostler.book check {module}\n" in rendered
-        assert f"python -m ostler.book index {module}\n" not in rendered
-        assert f"python -m ostler.book run {module} --only " in rendered
+    assert "`services/ledger/service.py`" in rendered
+    assert "python -m ostler.book check services.ledger\n" in rendered
+    assert "python -m ostler.book run services.ledger --only " in rendered
+    assert "services.ledger.http" not in rendered
 
 
 def test_in_a_workspace_the_book_is_written_and_committed_in_the_artifacts_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

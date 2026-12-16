@@ -25,6 +25,14 @@ def build_flow(tmp_path: Path, replies: dict[str, Reply] | None = None, kind: st
     return flow, runner
 
 
+def split_book(flow: WritePythonBook, *kinds: str) -> None:
+    """The ledger book already split by surface: one service file under each kind's folder."""
+    for kind in kinds:
+        folder = flow.root / "services/ledger" / kind
+        folder.mkdir(parents=True)
+        (folder / "service.py").write_text("NAME = 'ledger'\n", encoding="utf-8")
+
+
 def missing_printed(unnamed: list[str]) -> str:
     named = "## What the book names\n- ledger/home.py: Home (screen)\n"
     left = "\n## Left out by the book\n- *.css: 2 files\n"

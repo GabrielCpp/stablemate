@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from okf_book.main.flows import book_exits, build_flow, written_book
+from okf_book.main.flows import book_exits, build_flow, split_book, written_book
 from okf_book.support import dry_run_said, git
 from workhorse.pyflow import Await, Continue
 
@@ -15,6 +15,7 @@ from workhorse_workflows.okf_book.main import python_book_flow
 def test_a_green_first_book_is_stamped_before_it_is_committed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen = book_exits(monkeypatch)
     flow, _runner = build_flow(tmp_path, kind="http,web")
+    split_book(flow, "http", "web")
 
     accounted = flow.account(lap=1)
     stamped = flow.stamp(lap=1)

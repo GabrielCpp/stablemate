@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from okf_book.main.flows import book_exits, build_flow
+from okf_book.main.flows import book_exits, build_flow, split_book
 from okf_book.support import Reply, advance
 from workhorse.pyflow import AgentTurnFailed, Await, Continue
 
@@ -255,6 +255,7 @@ def test_the_missing_node_reads_the_unnamed_files_out_of_what_missing_printed(tm
 def test_two_surfaces_one_of_them_a_screen_surface_survey_only_the_screen_module(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen = book_exits(monkeypatch, unnamed=PAGES, missing=1)
     flow, runner = build_flow(tmp_path, {INVENTORY: _inventory(PAGES[0])}, kind="http,web")
+    split_book(flow, "http", "web")
 
     step = flow.survey(gate="", lap=0)
 

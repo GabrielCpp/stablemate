@@ -7,11 +7,11 @@ of the book, so read none of them.
 The format is the `ostler-book` skill. Load it first, then open the reference it names for each
 of those surfaces, and hold the book to its bar:
 {{ skill_command("ostler-book") }}
-{% if kinds | length > 1 %}
+{% if kinds | length > 1 and modules | length == 1 %}
 
-The service is reached by more than one surface, so the book is one shared model under
-`{{ package }}/model/` and one service per surface, each at `{{ package }}/<surface>/service.py`
-with its own surface and journeys. A record or a rule lives once, in the model.
+The service has several entry points, and its book is still one service, at
+`{{ package }}/service.py`. Each entry point gets a folder of its own, and all of them share
+the model under `{{ package }}/model/`. A record or a rule lives once, in the model.
 {% endif %}
 {% if "-" in service %}
 

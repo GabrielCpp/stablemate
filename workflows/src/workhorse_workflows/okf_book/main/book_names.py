@@ -21,3 +21,8 @@ def finished_books(root: Path, package: str, service: str) -> list[str]:
     patterns = (f"{folder}/*/service.py", f"{folder}/*/*/service.py")
     found = {path.relative_to(root).parts[depth] for pattern in patterns for path in root.glob(pattern)}
     return [f"{folder}/{name}" for name in sorted(found - {service})]
+
+
+def split_kinds(folder: Path, kinds: tuple[str, ...]) -> tuple[str, ...]:
+    """The kinds whose folder under the book holds a service of its own, as a book already split by surface has."""
+    return tuple(kind for kind in kinds if (folder / kind / "service.py").is_file())

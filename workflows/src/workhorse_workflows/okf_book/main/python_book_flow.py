@@ -33,7 +33,7 @@ from workhorse_workflows.okf_book.shared.book_flow import (
     no_reply_question,
     red_question,
 )
-from workhorse_workflows.okf_book.main.book_names import book_module, finished_books, owner_chain
+from workhorse_workflows.okf_book.main.book_names import book_module, finished_books, owner_chain, split_kinds
 from workhorse_workflows.okf_book.main.models import BookEntries, PythonBookOutcome, PythonBookReply
 from workhorse_workflows.okf_book.main.nodes.passes import BREADTH_DIR, REASONS_DIR, Reasons, Skeletons, pass_handed, record_pass
 
@@ -87,25 +87,27 @@ class WritePythonBook(BookFlow):
     @property
     def written(self) -> bool:
         """Whether the book's package holds a service, so its modules load. A package holding only the stack it is played on is not written yet."""
-        return (self.root / self.package / "service.py").is_file()
+        return bool(self.split) or (self.root / self.package / "service.py").is_file()
 
     @property
     def kinds(self) -> tuple[str, ...]:
         return tuple(kind.strip() for kind in self.kind.split(",") if kind.strip())
 
     @property
+    def split(self) -> tuple[str, ...]:
+        return split_kinds(self.root / self.package, self.kinds)
+
+    @property
     def modules(self) -> tuple[str, ...]:
-        """One module per surface the service is reached by. A book with one surface is its package's module."""
+        """The book's one module, whatever the number of entry points. A book already split by surface keeps one module per surface."""
         base = book_module(books.service_package(self.code_root), self.service)
-        return (base,) if len(self.kinds) <= 1 else tuple(f"{base}.{kind}" for kind in self.kinds)
+        return tuple(f"{base}.{kind}" for kind in self.split) or (base,)
 
     @property
     def screen_modules(self) -> tuple[str, ...]:
         """The modules whose surface is a screen."""
-        if len(self.kinds) <= 1:
-            return self.modules if SCREEN_KINDS & set(self.kinds) else ()
-        base = book_module(books.service_package(self.code_root), self.service)
-        return tuple(f"{base}.{kind}" for kind in self.kinds if kind in SCREEN_KINDS)
+        screens = SCREEN_KINDS & set(self.kinds)
+        return tuple(module for module in self.modules if screens and (not self.split or module.rsplit(".", 1)[-1] in screens))
 
     def _stack_services(self) -> tuple[str, ...]:
         return (self.service,)
