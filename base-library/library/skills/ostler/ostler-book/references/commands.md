@@ -42,6 +42,12 @@ The program itself refuses two calls that belong to no command, the bare call an
 optional, and an action with a rule for each, the bare call first. Every answer it has refuses, so it owes no input
 classes.
 
+A whole `run` holds the book to this. It asks each program of the book for its help, from the bare program down, and
+prints `exposed: N help pages read`. A command or a flag the help lists and no `Command` declares is named under that
+line and fails the run. Declare it, or keep the word as an argument where one `Command` serves them all, as
+`argv = ("control", Positional("verb"))`. A command or a flag the program dropped fails its own play. The check reads
+only what the program prints, so a setting, a one-letter flag or a command its help hides is found in the source.
+
 A `CommandSurface` plays one environment. An exit only another environment draws, such as a required
 setting left unset, is still declared, with `Unseen(Command, "2", Because.RUNTIME, "<why>")` when no
 play draws that exit and `Unseen(rule, Because.RUNTIME, "<why>")` for its rule.
