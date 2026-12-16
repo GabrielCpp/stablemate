@@ -16,9 +16,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ostler.book.proposal import Proposal
+from ostler.book.features import KINDS, SHARED
+from ostler.book.proposal import FEATURE_FILES, Proposal
 from ostler.book.relocate import Origin, Refused, Relocation, Tree, bound, in_order, used, wrapped
-from ostler.book.systems import FOLDER, KINDS
 
 if TYPE_CHECKING:
     from ostler.book.service import Service
@@ -84,7 +84,8 @@ class Migration:
         """The names of the elements each `Service` field lists from outside the feature folders."""
         service = importlib.import_module(f"{self.module}.service").service
         tree = Tree(self.root)
-        under = {name for module in tree.modules.values() if module.name.startswith(f"{self.module}.{FOLDER}.") for name in module.definitions}
+        under = {name for module in tree.modules.values() if module.name.startswith(self.module + ".")
+                 and (module.path in self.before or module.path.name in FEATURE_FILES) for name in module.definitions}
         return {field: {cls.__name__ for cls in getattr(service, field)} - under for field in KINDS}
 
     def _drop_registers(self) -> None:
@@ -141,7 +142,7 @@ class Migration:
         path = (self.folder / relative).resolve()
         if not path.is_relative_to(self.folder.resolve()):
             raise Refused(f"{relative} is outside the book")
-        bad = [part for part in Path(relative).parts if part.startswith(FOLDER) is False and relative.startswith(FOLDER + "/")
+        bad = [part for part in Path(relative).parts if Path(relative).parts[0] not in SHARED
                and not part.removesuffix(".py").removesuffix(".md").replace("-", "_").isidentifier()]
         if bad:
             raise Refused(f"{relative}: {bad[0]!r} is no name a module can have")
@@ -165,11 +166,11 @@ def _lists(statement: ast.stmt) -> bool:
 
 
 def gathered(text: str, outside: dict[str, set[str]]) -> str | None:
-    """`service.py` with `systems=Systems(__package__)` in place of each list whose elements all sit in a feature folder.
+    """`service.py` with `features=Features(__package__)` in place of each list whose elements all sit in a feature folder.
     None when the service gathers already, or names a list it builds on the spot."""
     tree = ast.parse(text)
     call = next((s.value for s in tree.body if isinstance(s, (ast.Assign, ast.AnnAssign)) and bound(s) == "service" and isinstance(s.value, ast.Call)), None)
-    if call is None or any(k.arg == "systems" for k in call.keywords):
+    if call is None or any(k.arg == "features" for k in call.keywords):
         return None
     named = [k for k in call.keywords if k.arg in KINDS and isinstance(k.value, (ast.Name, ast.Attribute, ast.Tuple)) and not outside[k.arg]]
     if not named:
@@ -181,7 +182,7 @@ def gathered(text: str, outside: dict[str, set[str]]) -> str | None:
         return None
     first = min(rows)
     indent = lines[first][:len(lines[first]) - len(lines[first].lstrip())]
-    kept = [f"{indent}systems=Systems(__package__)," if n == first else line for n, line in enumerate(lines) if n == first or n not in rows]
+    kept = [f"{indent}features=Features(__package__)," if n == first else line for n, line in enumerate(lines) if n == first or n not in rows]
     return _unread_imports_out("\n".join(kept) + "\n", {n for k in named for n in used(k.value)})
 
 
@@ -198,7 +199,7 @@ def _unread_imports_out(text: str, names: set[str]) -> str:
         own = base == "ostler.book" and not added
         if len(kept) == len(node.names) and not own:
             continue
-        words = [f"{a.name} as {a.asname}" if a.asname else a.name for a in kept] + (["Systems"] if own else [])
+        words = [f"{a.name} as {a.asname}" if a.asname else a.name for a in kept] + (["Features"] if own else [])
         added = added or own
         fresh = wrapped(base, sorted(words, key=in_order), "") if words else None
         lines[node.lineno - 1:node.end_lineno] = [fresh, *([None] * ((node.end_lineno or node.lineno) - node.lineno))]
@@ -207,7 +208,7 @@ def _unread_imports_out(text: str, names: set[str]) -> str:
         return out
     last = max((s.end_lineno or 0 for s in tree.body if isinstance(s, ast.ImportFrom) and s.module == "__future__"), default=0)
     rows = out.splitlines()
-    return "\n".join([*rows[:last], "", "from ostler.book import Systems", *rows[last:]]) + "\n"
+    return "\n".join([*rows[:last], "", "from ostler.book import Features", *rows[last:]]) + "\n"
 
 
 def said(service: Service[Any], module: str) -> list[list[Any]]:
@@ -227,7 +228,7 @@ def asked(module: str) -> list[list[Any]]:
 
 def add_migrate(commands: Any) -> None:
     """The `migrate` verb of `ostler book`."""
-    parser = commands.add_parser("migrate", help="sort a book into one folder per feature under systems/: print the proposed moves, or carry out an edited plan")
+    parser = commands.add_parser("migrate", help="sort a book into one folder per feature: print the proposed moves, or carry out an edited plan")
     parser.add_argument("service")
     parser.add_argument("--plan", metavar="FILE", help="the moves to carry out, as the command printed them and you corrected them; without it nothing changes")
 

@@ -355,23 +355,27 @@ ostler book graph   services.api          # each record's state graph, as dot an
 ostler book endpoints|screens|matrix|denied|plan services.api   # read the model, no app
 ```
 
-A book sorts its elements by the way into the service, one folder per feature:
+A book holds one service and sorts its elements by feature, one folder each. A service with several entry points, such as
+an API and the commands of the same program, puts the features of each in a folder of its own, `api/read_events/`:
 
 ```
 services/<name>/
   service.py   model/   surface.py   stack/
   decisions/                       only what spans several features
-  systems/
-    api/read_events/               endpoint.py  fixtures.py  journeys.py  decisions/  QUESTIONS.md
-    web/event_list/                screen.py  interactions.py  journeys.py
+  read_events/                     endpoint.py  fixtures.py  journeys.py  decisions/  QUESTIONS.md
+  event_list/                      screen.py  interactions.py  journeys.py
 ```
 
-`service.py` names the tree once, with `systems=Systems(__package__)`. The service then holds every endpoint, screen,
-interaction, command, journey, event, router, runtime and resource a module under `systems/` defines, and no list registers
+`service.py` names the tree once, with `features=Features(__package__)`. The service then holds every endpoint, screen,
+interaction, command, journey, event, router, runtime and resource a module of the book's folder defines, and no list registers
 them. An outside happening is gathered when it is heard on an event. A class another class there extends is a base and stays out. A folder is a Python package, so its
 name takes an underscore and never a hyphen. Something several features share sits in the lowest folder that holds them all.
 A decision in a feature's folder explains that feature, and `search` gives its address from the book's folder. A book
 that still lists its elements in `service.py` loads as before.
+
+`book.services` in `agents.yml` lists the services of a repository, such as `services: [api, web, infra]`. `check` then refuses
+a book the list does not name, `system --check` refuses a listed service with no book, and `okf-book` catches the listed
+books up in that order. With no list, the books on disk are the services.
 
 `ostler book migrate <module>` sorts an older book that way. Alone it prints the moves it proposes, a line per definition
 or file with its new place, and changes nothing. Correct the lines that are wrong, then give the file back with `--plan`. The

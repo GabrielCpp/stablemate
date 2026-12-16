@@ -29,7 +29,7 @@ from ostler.book.screen import Interaction, Screen
 from ostler.book.stack import Stack
 from ostler.book.state import Axes
 from ostler.book.surface import Surface
-from ostler.book.systems import Systems
+from ostler.book.features import Features
 from ostler.book.witness import Unseen
 from ostler.qa.addresses import LEASE_ENV
 
@@ -83,10 +83,10 @@ class Service(Generic[S]):
     person: Person | None = None
     dependencies: tuple[Dependency, ...] = ()
     standalone: str = ""
-    systems: Systems | None = None
+    features: Features | None = None
 
     def __post_init__(self) -> None:
-        for kind, gathered in (self.systems.held if self.systems is not None else {}).items():
+        for kind, gathered in (self.features.held if self.features is not None else {}).items():
             setattr(self, kind, tuple(dict.fromkeys((*getattr(self, kind), *gathered))))
         self.declared()
 

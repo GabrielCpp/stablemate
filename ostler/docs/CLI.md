@@ -411,7 +411,8 @@ ostler book system   MODULE --audit [--app DIR] [--json]
 - `ostler book system MODULE --check` exits 0 (`system check: ok`) only when every declared link
   resolves with a matching kind, every third-party book declares `Documentation`, every screen
   declares `sends` or `sends_none`, no ask stays unrouted, and every non-standalone product book
-  connects to the product graph. `ostler book check MODULE` enforces the same rules for `MODULE`.
+  connects to the product graph, and every service listed under `book.services` in `agents.yml` has
+  a book. `ostler book check MODULE` enforces the same rules for `MODULE`.
 - `ostler book system MODULE --impact [ELEMENT ...]` walks the graph cycle-safely in both
   directions and prints upstream impacted books (`elements`, `only`, `journeys`, shortest paths,
   runnable `ostler book run` commands) and downstream dependencies. When `MODULE` is a third-party

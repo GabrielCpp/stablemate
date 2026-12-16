@@ -34,10 +34,10 @@ def plan(root: Path, todo_app: Any, tmp_path: Path) -> Path:
 
 def test_the_proposal_puts_each_call_its_parts_and_its_journeys_in_one_folder(plan: Path):
     rows = dict(line.split("\t") for line in plan.read_text().splitlines())
-    assert rows["endpoints/todos.py::AddTodo"] == "systems/api/add_todo/endpoint.py"
-    assert rows["endpoints/shapes.py::STORE"] == "systems/api/set_store/shapes.py"
-    assert rows["endpoints/shapes.py::ERROR"] == "systems/api/shapes.py"
-    assert rows["journeys/wrong_turns.py::WrongTurns"] == "systems/api/add_todo/journeys.py"
+    assert rows["endpoints/todos.py::AddTodo"] == "add_todo/endpoint.py"
+    assert rows["endpoints/shapes.py::STORE"] == "set_store/shapes.py"
+    assert rows["endpoints/shapes.py::ERROR"] == "shapes.py"
+    assert rows["journeys/wrong_turns.py::WrongTurns"] == "add_todo/journeys.py"
     assert not [source for source in rows if source.startswith(("model/", "service.py", "surface.py"))]
 
 
@@ -56,7 +56,7 @@ def test_a_migrated_book_plays_green(root: Path, todo_app: Any, plan: Path, tmp_
 def test_a_plan_that_leaves_a_book_that_does_not_load_puts_every_file_back(root: Path, todo_app: Any, tmp_path: Path):
     before = book(root)
     file = tmp_path / "plan.tsv"
-    file.write_text("model/state.py::Serving\tsystems/api/add_todo/state.py\nendpoints/todos.py::AddTodo\tsystems/api/add-todo/endpoint.py\n")
+    file.write_text("model/state.py::Serving\tadd_todo/state.py\nendpoints/todos.py::AddTodo\tsystems/api/add-todo/endpoint.py\n")
     moved = migrate(root, todo_app.port, file)
     assert moved.returncode == 1
     assert moved.stderr.endswith("every file is as it was\n")
@@ -67,7 +67,7 @@ def test_a_name_read_through_its_module_is_refused_with_the_line_to_change(root:
     edited(root, f"{API}/people.py", "from ostler.book import Actor\n",
            "from ostler.book import Actor\n\nfrom . import fixtures\n\nMAKES = fixtures.blank_title\n")
     file = tmp_path / "plan.tsv"
-    file.write_text("fixtures/todo.py::blank_title\tsystems/api/add_todo/fixtures.py\n")
+    file.write_text("fixtures/todo.py::blank_title\tadd_todo/fixtures.py\n")
     moved = migrate(root, todo_app.port, file)
     assert moved.returncode == 1, moved.stdout
     assert "services/api/people.py:" in moved.stderr and "fixtures.blank_title" in moved.stderr

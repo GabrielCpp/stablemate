@@ -12,15 +12,15 @@ from typing import TYPE_CHECKING, Any
 
 from ostler.book import decisions
 from ostler.book.command import Command
+from ostler.book.features import KINDS, SHARED
 from ostler.book.journey import Journey
 from ostler.book.relocate import Module, Origin, Tree, used
 from ostler.book.screen import Interaction, Screen
-from ostler.book.systems import FOLDER, KINDS
 
 if TYPE_CHECKING:
     from ostler.book.service import Service
 
-KEPT = ("model", FOLDER, "ops", "stack")
+FEATURE_FILES = ("endpoint.py", "screen.py", "command.py", "event.py", "interactions.py", "journeys.py")
 STACK = ("ops", "stack")
 
 Place = tuple[str, ...]
@@ -39,22 +39,22 @@ def place_of(cls: Any) -> tuple[Place, str] | None:
     """The feature folder and file of a call, a screen or a happening. A person corrects it in the plan."""
     if issubclass(cls, Command):
         words = [snake(re.sub(r"\W+", "_", w).strip("_")) for w in cls.argv if isinstance(w, str) and not w.startswith("-")]
-        return (FOLDER, snake(re.sub(r"\W+", "_", cls.program)), "_".join(words) or "usage"), "command.py"
+        return (snake(re.sub(r"\W+", "_", cls.program)), "_".join(words) or "usage"), "command.py"
     if issubclass(cls, Interaction):
         return place_of(cls.screen) if cls.screen is not None else None
     if issubclass(cls, Screen):
-        return (FOLDER, snake(re.sub(r"\W+", "_", getattr(cls, "host", "") or "web")), snake(cls.__name__)), "screen.py"
+        return (snake(re.sub(r"\W+", "_", getattr(cls, "host", "") or "web")), snake(cls.__name__)), "screen.py"
     if issubclass(cls, KINDS["endpoints"]):
-        return (FOLDER, snake(re.sub(r"\W+", "_", getattr(cls, "host", "") or "api")), snake(cls.__name__)), "endpoint.py"
+        return (snake(re.sub(r"\W+", "_", getattr(cls, "host", "") or "api")), snake(cls.__name__)), "endpoint.py"
     if issubclass(cls, KINDS["outside"]) and cls.carries is not None:
-        return (FOLDER, "handler", snake(cls.carries.__name__)), "event.py"
+        return ("handler", snake(cls.carries.__name__)), "event.py"
     return None
 
 
 def shared(places: list[Place]) -> Place:
     """The lowest folder that holds all of them."""
     common = os.path.commonprefix(places)
-    return tuple(common) if len(common) > 1 else ()
+    return tuple(common)
 
 
 @dataclass
@@ -71,6 +71,7 @@ class Proposal:
     def __post_init__(self) -> None:
         self.kinds = {Origin(cls.__module__, cls.__name__): cls for cls in elements(self.service)}
         self.own = {name: m for name, m in self.tree.modules.items() if name == self.module or name.startswith(self.module + ".")}
+        self.sorted = {at[0] for module in self.own.values() if len(at := module.path.relative_to(self.folder).parts) > 1 and at[-1] in FEATURE_FILES}
         for module in self.own.values():
             for name, statement in module.definitions.items():
                 if self._register(module, statement):
@@ -98,7 +99,7 @@ class Proposal:
     def _movable(self, module: str) -> bool:
         inside = module.removeprefix(self.module).strip(".").split(".")
         held = self.own.get(module)
-        return held is not None and inside[0] not in KEPT and (len(inside) > 1 or held.path.parent != self.folder or self._only_elements(held))
+        return held is not None and inside[0] not in SHARED and inside[0] not in self.sorted and (len(inside) > 1 or held.path.parent != self.folder or self._only_elements(held))
 
     def _only_elements(self, module: Module) -> bool:
         """A module at the book's root that holds elements, as `commands.py` does, and not a surface or a cast."""
@@ -143,22 +144,32 @@ class Proposal:
         return "fixtures.py" if "fixtures" in origin.module.split(".") else name
 
     def rows(self) -> list[tuple[str, str]]:
+        """The moves. A book with one way in has no folder for it: its features sit at the root."""
+        entries = {home[0][0] for home in self.homes.values() if home is not None}
+        self.above = 1 if len(entries | self.sorted) == 1 else 0
         out: list[tuple[str, str]] = []
         for module in self.own.values():
             for name, statement in module.definitions.items():
                 home = None if self._register(module, statement) else self._part(Origin(module.name, name))
                 if home is not None:
-                    out.append((f"{self._shown(module.path)}::{name}", "/".join([*home[0], home[1]])))
+                    out.append((f"{self._shown(module.path)}::{name}", self._target(home)))
         for decision in decisions.load(self.module):
             path = Path(decision.path)
             if path.parent != self.folder / "decisions":
                 continue
             named = {home[0] for origin, home in self.homes.items() if home is not None and origin.name in decision.elements}
             if folder := shared(sorted(named)):
-                out.append((self._shown(path), "/".join([*folder, "decisions", path.name])))
+                out.append((self._shown(path), "/".join([*folder[self.above:], "decisions", path.name])))
         if (self.folder / STACK[0] / "stack.yml").is_file():
             out.append(STACK)
         return out
+
+    def _target(self, home: tuple[Place, str]) -> str:
+        """The path a part goes to. A file at the root cannot take the name of a folder that is there."""
+        place, name = home[0][self.above:], home[1]
+        if not place and (self.folder / name.removesuffix(".py")).is_dir():
+            name = f"shared_{name}"
+        return "/".join([*place, name])
 
     def _shown(self, path: Path) -> str:
         return path.relative_to(self.folder).as_posix()

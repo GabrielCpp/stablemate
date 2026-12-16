@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import pytest
 
-from ostler.book import Documentation, decisions
+from ostler.book import Action, Documentation, Rule, decisions
 from ostler.book.check import decision_faults, question_faults
 from ostler.book.search import cmd_explain
 from ostler.book.service import Service
@@ -63,6 +63,16 @@ def test_a_decision_naming_an_interaction_of_the_book_brings_no_finding(module, 
 
 def test_a_decision_naming_a_journey_of_the_book_brings_no_finding(module, tmp_path):
     assert _findings(module, tmp_path, "Onboarding") == []
+
+
+def test_a_decision_naming_a_rule_declared_beside_its_action_brings_no_finding(module, tmp_path, monkeypatch):
+    class Pays(Action[None, Any]): ...
+
+    monkeypatch.setattr(sys.modules[__name__], "TOO_LATE", Rule("too late", lambda a, s, by: True, 409), raising=False)
+    service = _service()
+    service.endpoints = (cast("Any", SimpleNamespace(__name__="Pay", carries=Pays)),)
+
+    assert decisions.resolve(service, module)["TOO_LATE"] == "rule"
 
 
 def test_a_decision_naming_a_class_the_book_does_not_hold_brings_the_finding(module, tmp_path):

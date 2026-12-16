@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from ostler.book.audit import build_upgrade_plan, format_upgrade_plan
@@ -15,6 +16,7 @@ from ostler.book.errors import BookError
 from ostler.book.eventmap import Books
 from ostler.book.http import Endpoint
 from ostler.book.impact import compute_impact, format_impact
+from ostler.book.listed import unwritten_findings
 from ostler.book.platform import Resource
 from ostler.book.routing import Router
 from ostler.book.screen import Screen
@@ -264,7 +266,7 @@ def cmd_system(service: Service[Any], args: argparse.Namespace) -> int:
             print(line)
         return 0
     if getattr(args, "check", False):
-        findings = GraphVerifier().verify(graph, scope=None)
+        findings = [*GraphVerifier().verify(graph, scope=None), *unwritten_findings(Path(getattr(args, "app", None) or Path.cwd()), told=False)]
         if args.json:
             print(json.dumps({
                 "ok": not any(not f.told for f in findings),

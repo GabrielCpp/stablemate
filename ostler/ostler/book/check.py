@@ -24,6 +24,7 @@ from ostler.book.envcheck import environment_faults, outside_notes
 from ostler.book.http import Endpoint, List, Object, Str, bare_ids, token_fields
 from ostler.book.tree import unresolved
 from ostler.book.journey import Given, Journey, OwnerRefused, Refused
+from ostler.book.listed import listing_findings
 from ostler.book.model import Rule
 from ostler.book.inputs import bases, body_fields, classes, expected, has_inputs, passed_on as passes_call, plays, predicted, refusals_for, states_shape, vary
 from ostler.book.errors import BookError
@@ -907,7 +908,6 @@ def cmd_check(service: Service[Any], args: argparse.Namespace) -> int:
     attempt(refreshed, "index", lambda: refresh_index(service, args.service))
     found = check(service, args.service, args.app)
     attempt(found, "secrets", lambda: found.extend(secret_faults(service, args.env)) or "done")
-    found.extend(refreshed)
-    found.extend(outside_notes(args.service))
+    found.extend([*refreshed, *outside_notes(args.service), *listing_findings(service, args.service, Path(args.app or Path.cwd()))])
     report(found)
     return 1 if any(not f.told for f in found) else 0

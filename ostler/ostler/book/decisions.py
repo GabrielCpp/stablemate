@@ -6,12 +6,14 @@ from __future__ import annotations
 import importlib
 import os
 import re
+import sys
 from dataclasses import dataclass
 from typing import Any
 
+from ostler.book.features import walked
+from ostler.book.model import Rule
 from ostler.book.service import Service
 from ostler.book.sources import kinds
-from ostler.book.systems import FOLDER
 
 HEADER = ("story", "date", "elements", "sources")
 SEARCHED = ("story", "elements", "sources")
@@ -67,7 +69,7 @@ def shared(module: str) -> str | None:
 def folders(module: str) -> list[str]:
     """Where a surface reads its decisions and questions: its own folder, its feature folders, then the book's shared root."""
     own = folder(module)
-    features = [here for here, names, files in sorted(os.walk(os.path.join(own, FOLDER))) if "decisions" in names or "QUESTIONS.md" in files]
+    features = [here for here, names, files in walked(own) if here != own and ("decisions" in names or "QUESTIONS.md" in files)]
     return [own, *features, *([os.path.dirname(own)] if shared(module) else [])]
 
 
@@ -142,13 +144,16 @@ def model_names(module: str) -> dict[str, str]:
 
 def resolve(service: Service[Any], module: str) -> dict[str, str]:
     """Each name a decision may cite, and where it lives: an endpoint, record, screen, interaction,
-    journey or action of the service, or a module-level name of the model's rules, lifecycle or
-    cast modules. These are the names `explain` finds, plus the records and model names."""
+    journey or action of the service, a rule declared beside one of its actions, or a module-level name
+    of the model's rules, lifecycle or cast modules. These are the names `explain` finds, plus the records and model names."""
     from ostler.book.search import actions_of
 
     found = model_names(module)
+    acts = actions_of(service, module)
+    for act in acts:
+        found.update({name: "rule" for name, value in vars(sys.modules[act.__module__]).items() if isinstance(value, Rule)})
     found.update({r.__name__: "record" for r in service.records})
-    found.update({a.__name__: "action" for a in actions_of(service, module)})
+    found.update({a.__name__: "action" for a in acts})
     found.update({e.__name__: "endpoint" for e in service.endpoints})
     found.update({i.__name__: "interaction" for i in service.interactions})
     found.update({j.__name__: "journey" for j in service.journeys})
