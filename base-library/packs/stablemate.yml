@@ -20,6 +20,7 @@ skills:
   - ostler/*
   - saddlebag/*
   - workhorse/*
+  - paddock/*
   - method/change-review
   - docs/repo-docs
   - docs/system-views
