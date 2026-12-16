@@ -36,6 +36,7 @@ KEY_UP, UNICODE = 0x0002, 0x0004
 LEFT_DOWN, LEFT_UP = 0x0002, 0x0004
 NO_ORDER_NO_FOCUS = 0x0004 | 0x0010
 CLOAKED = 14
+PLACE_OF_CODE, EXTENDED = 4, 0x0001
 PER_MONITOR_V2 = -4
 
 
@@ -169,7 +170,12 @@ class Screen:
 
     def combo(self, combo: str) -> None:
         codes = [code_of(part) for part in combo.split("+")]
-        self.send([self.key(code, 0) for code in codes] + [self.key(code, KEY_UP) for code in reversed(codes)])
+        self.send([self.pressed(code, 0) for code in codes] + [self.pressed(code, KEY_UP) for code in reversed(codes)])
+
+    def pressed(self, code: int, flags: int) -> Input:
+        """A key with its place on the keyboard, because many apps read the place and not the code."""
+        place = self.user.MapVirtualKeyW(code, PLACE_OF_CODE)
+        return self.key(code, flags | (EXTENDED if place >> 8 else 0), place & 0xFF)
 
     def click(self, x: int, y: int) -> None:
         self.user.SetCursorPos(x, y)
@@ -225,6 +231,7 @@ class Window:
         for known in (NAME, VALUE, LIVE):
             self.told.AddProperty(known)
         self.ear = ear(comtypes, self.uia)
+        self.kept = self.ear.QueryInterface(self.uia.IUIAutomationEventHandler)
         self.listening = 0
         self.pid = 0
         self.elements: dict[tuple[int, ...], Any] = {}

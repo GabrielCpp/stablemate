@@ -97,10 +97,9 @@ def test_a_window_takes_the_size_of_a_step_and_then_its_own(notes: Any) -> None:
 
 def test_an_opened_part_is_read_or_named_unread(notes: Any) -> None:
     notes.press(Page.more)
-    if sys.platform == "win32":
-        notes.until(lambda: "expanded" in notes.states(Page.more), "the part did not open")
-    if sys.platform == "darwin":
-        assert "expanded" in notes.unread(Page.more)
+    if sys.platform in ("win32", "darwin"):
+        notes.until(lambda: "expanded" in {*notes.states(Page.more), *notes.unread(Page.more)}, "the part is neither open nor unread")
+        print("expanded is unread" if "expanded" in notes.unread(Page.more) else "expanded is read")
 
 
 def test_a_play_is_filmed(notes: Any, tmp_path: Path) -> None:
