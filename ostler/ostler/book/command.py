@@ -34,40 +34,15 @@ from pathlib import Path
 from typing import Any, ClassVar, Mapping, Self, cast
 
 from ostler.book.arrange import Arrange
+from ostler.book.command_output import STDERR, Columns, Exit, Lines
 from ostler.book.errors import BookError
-from ostler.book.http import Answer, Client, Endpoint, Field, List, Object, Shape, Str
+from ostler.book.http import Answer, Client, Endpoint, Field, List, Object, Str
 from ostler.book.httpsurface import HttpSurface
 from ostler.book.limits import Allowed
 from ostler.book.outcome import Done, Outcome
 from ostler.book.status import Exited, Status
 
 SANDBOX = "<sandbox>"
-
-STDERR = Object("Stderr", message=Field(Str()))
-"""The body of an exit that is read from stderr: the message the program gave."""
-
-
-def Exit(code: int, shape: Shape | None, means: str, *, why: str = "") -> Answer:
-    """One exit the command may give. A zero exit is a success and any other a
-    refusal. `shape` describes stdout: an `Object` or `List` for JSON, `Lines`
-    for text, `STDERR` to read the message from stderr, None for no output."""
-    return Answer(Exited(code), shape, means, why=why)
-
-
-@dataclass(frozen=True)
-class Lines(List):
-    """Text printed one line per item. A line that starts with one of `opaque`
-    is one the model cannot predict and is left out of the comparison."""
-
-    of: Shape = Str()
-    opaque: tuple[str, ...] = ()
-
-    def read(self, text: str) -> list[str]:
-        return [line for line in text.splitlines() if not line.startswith(self.opaque)]
-
-    def describe(self) -> str:
-        shown = "lines of text"
-        return f"{shown} (not compared: lines starting {', '.join(repr(p) for p in self.opaque)})" if self.opaque else shown
 
 
 @dataclass(frozen=True)
@@ -167,7 +142,7 @@ class Command(Endpoint, abstract=True):
             return said["stdout"] or None
         if shape is STDERR:
             return {"message": said["stderr"].strip()}
-        if isinstance(shape, Lines):
+        if isinstance(shape, (Lines, Columns)):
             return shape.read(said["stdout"])
         return json.loads(said["stdout"])
 
