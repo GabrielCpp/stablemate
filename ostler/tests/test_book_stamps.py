@@ -125,9 +125,19 @@ def test_a_helper_taken_from_another_package_lists_the_claim(audited, where):
 
 
 def test_the_first_stamp_takes_an_audit(book, tmp_path):
-    code, out = book("stamp", "RemoveItem")
+    code, out = book("stamp")
     assert (code, "--audited" in out) == (2, True)
     assert not (tmp_path / "STAMPS").exists()
+
+
+def test_an_audit_goes_on_element_by_element_and_verifies_only_once_every_claim_is_read(book):
+    code, out = book("stamp", "RemoveItem")
+    assert (code, "    never read: no stamp" in out) == (1, True)
+    assert book("verified")[0] == 1
+    rest = {line[2:].partition(":")[0] for line in out.splitlines() if line.startswith("- ")}
+    assert rest == set(BOOK) - {"RemoveItem"}
+    assert book("stamp", *sorted(rest))[0] == 0
+    assert book("verified")[0] == 0
 
 
 def test_a_pointer_to_no_symbol_is_refused_and_never_stamped(book, tmp_path):

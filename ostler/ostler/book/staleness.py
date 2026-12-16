@@ -167,8 +167,8 @@ def write_stamps(service: Service[Any], args: argparse.Namespace, package_dir: s
         print(f"not stamped: {service.name} has no code to read")
         return 0 if service.documentation is not None else 2
     stamps = load_stamps(package_dir)
-    if stamps is None and not args.audited:
-        print("not stamped: a book's first stamp follows a reading of every claim against the code; do it, then pass --audited")
+    if stamps is None and not args.audited and not args.elements:
+        print("not stamped: no claim of this book was ever read; read an element against the code and name it, or pass --audited once all are read")
         return 2
     claims = read_claims(service, args.app, stamps or {})
     known = {claim.element for claim in claims.listed}

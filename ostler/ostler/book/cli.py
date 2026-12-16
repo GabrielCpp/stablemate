@@ -194,7 +194,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     read.add_argument("service")
     read.add_argument("elements", nargs="*", metavar="ELEMENT", help="the elements whose claims you read against the code; none, only the unchanged ones move")
     read.add_argument("--app", required=True, help="the app's root")
-    read.add_argument("--audited", action="store_true", help="every claim of the book was read against the code; a book's first stamp needs it")
+    read.add_argument("--audited", action="store_true", help="every claim of the book was read against the code, so stamp them all")
     what = sub.add_parser("affected", help="list the calls and journeys to play for the code changed since a commit, uncommitted work included")
     what.add_argument("service")
     what.add_argument("--app", required=True, help="the app's root")
