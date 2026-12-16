@@ -6,8 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, ClassVar
 
-from ostler.book import Action, Actor, Collection, Create, Defect, Done, Refusal, Rule, State, Transaction, Unique, Update
-from ostler.book.outcome import Flawed
+from ostler.book import Action, Actor, Collection, Create, Done, Refusal, Rule, State, Transaction, Unique, Update
 
 DAY = date(2026, 11, 10)
 
@@ -122,27 +121,6 @@ def test_an_accepted_batch_sends_every_order():
     state = _orders("delivers", "delivers")
     assert isinstance(state.perform(SendOrders(Batch(("o0", "o1")))), Done)
     assert _sent(state) == [True, True]
-
-
-crashes = Defect[Batch, Orders]("internal error", lambda a, s, by: True, over=delivery_refused)
-
-
-class SendAndCrash(Send):
-    defects = (crashes,)
-
-
-@dataclass(frozen=True)
-class SendOrdersAndCrash(SendOrders):
-    carries: ClassVar[type[Action[Any, Any]]] = SendAndCrash
-
-
-def test_a_defect_over_a_keeping_refusal_remembers_what_the_refusal_meant_to_keep():
-    state = _orders("delivers", "refuses")
-    flawed = state.perform(SendOrdersAndCrash(Batch(("o0", "o1"))))
-    assert isinstance(flawed, Flawed)
-    assert flawed.meant == Refusal("a supplier refused the delivery", 424)
-    state.adopt(flawed)
-    assert _sent(state) == [True, False]
 
 
 def test_the_action_names_what_a_refusal_keeps():

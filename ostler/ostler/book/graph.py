@@ -30,13 +30,11 @@ def _label(c: Cell) -> str:
         return c.action + " (" + ", ".join(dict.fromkeys(ch.brief() for ch in c.changes)) + ")"
     if c.kind == "refuse":
         return f"{c.action} ({c.status} {c.message})"
-    if c.kind == "defect":
-        return f"{c.action} (defect {c.status} {c.message})"
     return c.action if c.kind == "transition" else f"{c.action} ({c.kind})"
 
 
 def _colour(c: Cell) -> str:
-    return {"refuse": REFUSE, "defect": REFUSE, "no-op": NOOP, "impossible": NOOP}.get(c.kind, EDGE)
+    return {"refuse": REFUSE, "no-op": NOOP, "impossible": NOOP}.get(c.kind, EDGE)
 
 
 def _node(name: str, when: str, stays: list[Cell]) -> str:

@@ -7,7 +7,6 @@ import time
 from collections.abc import Callable
 from typing import TextIO
 
-from ostler.book.defects import tally
 from ostler.book.filmed import video_note
 from ostler.book.journey import JourneyResult
 from ostler.book.limits import IN_A_ROW, Limit
@@ -55,10 +54,15 @@ def journey_lines(result: JourneyResult, limit: Limit, took: float) -> list[str]
             lines.append(f"      at: {step.text}\n      {step.note}" + video_note(result.video, step.at, step.shot))
         elif step.skipped:
             lines.append(f"      {step.note}")
-    if not result.ok:
-        lines += [f"      a known defect made a wrong change earlier in this journey: {defect.status} {defect.message}; "
-                  "if the app no longer makes it, delete its declaration" for defect in result.defects if defect.does is not None]
     return lines
+
+
+def tally(results: list[JourneyResult]) -> str:
+    verdicts = [r.verdict for r in results]
+    skipped = verdicts.count("SKIP")
+    late = verdicts.count("TIMEOUT")
+    return (f"{verdicts.count('PASS')} pass, {verdicts.count('FAIL')} fail"
+            + (f", {late} timed out" if late else "") + (f", {skipped} skipped" if skipped else ""))
 
 
 def stopped_line(left: int) -> str:

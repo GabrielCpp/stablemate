@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 from ostler.book.domain import Change, Transaction
 from ostler.book.model import Model
-from ostler.book.outcome import Flawed, Refusal
+from ostler.book.outcome import Refusal
 from ostler.book.status import Status
 from ostler.book.state import Axes, Impossible
 
@@ -35,14 +35,14 @@ class Cell:
         return self.action.startswith("on:")
 
     def brief(self) -> str:
-        if self.kind in ("refuse", "defect"):
+        if self.kind == "refuse":
             return f"{self.kind} {self.status} {self.message}"
         if self.kind == "transition":
             return f"→ {self.target}" + "".join(f" · {c.brief()}" for c in self.changes)
         return self.kind
 
     def __str__(self) -> str:
-        if self.kind in ("refuse", "defect"):
+        if self.kind == "refuse":
             return f"{self.kind} {self.status} {self.message}"
         if self.kind == "transition":
             return f"→ {self.target}" + "".join(f" · {c}" for c in self.changes)
@@ -51,8 +51,6 @@ class Cell:
 
 def cell(scene: str, name: str, model: Model, action: object, told_apart: Callable[[Model], str]) -> Cell:
     outcome = model.perform(action)
-    if isinstance(outcome, Flawed):
-        return Cell(scene, name, "defect", status=outcome.defect.status, message=outcome.defect.message)
     if isinstance(outcome, Refusal):
         return Cell(scene, name, "refuse", status=outcome.status, message=outcome.message)
     log = getattr(model, "log", None)
@@ -81,7 +79,7 @@ def cells(new_model: Callable[[date], Model], axes: Axes[Any]) -> list[Cell]:
 
 
 def _refusal(found: Cell) -> tuple[str, Status | None, str] | None:
-    return (found.kind, found.status, found.message) if found.kind in ("refuse", "defect") else None
+    return (found.kind, found.status, found.message) if found.kind == "refuse" else None
 
 
 def _caller(action: object) -> str:

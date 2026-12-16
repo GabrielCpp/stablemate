@@ -32,7 +32,6 @@ class Reply:
     body: Any
     answer: Answer
     message_of: Callable[[object], str] = error_field
-    whole: Any = None
     location: str = ""
 
     @property

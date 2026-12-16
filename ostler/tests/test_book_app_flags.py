@@ -138,7 +138,7 @@ def test_a_set_flag_step_runs_the_books_arrangement_and_puts_the_value_back(monk
                            environments={"local": Environment("local", {}, flags=AppFlags(sets=SetsDetail))})
     cli.main(["run", __name__, "--no-stack", "--out", str(tmp_path)])
     out = capsys.readouterr().out
-    assert "1 pass, 0 known defects, 0 fail" in out, out
+    assert "1 pass, 0 fail" in out, out
     assert "flag detail: proven (not observed)" in out
     assert "ListItems gated by detail: on passed, off passed (not observed)" in out
     assert app.arranged == [("vi", "on"), ("vi", "off"), ("vi", "on"), ("vi", "off")]

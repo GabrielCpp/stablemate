@@ -23,7 +23,7 @@ from ostler.book.errors import BookError
 from ostler.book.explore import _overrides, moves
 from ostler.book.http import Endpoint
 from ostler.book.inputs import InputClass, classes, expected, ids_of, judge, vary
-from ostler.book.model import Flaw, Model, Refused, Rule
+from ostler.book.model import Model, Refused, Rule
 from ostler.book.outcome import Done, Outcome
 from ostler.book.runner import attempt
 from ostler.book.service import Service
@@ -134,7 +134,7 @@ def walk(service: Service[Any], start: Model, depth: int) -> Walk:
                 after = node.model.copy()
                 try:
                     after.apply(call)
-                except (Refused, Flaw):
+                except Refused:
                     continue
                 sig = signature(service, after)
                 if sig in known:

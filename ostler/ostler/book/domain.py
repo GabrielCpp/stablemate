@@ -20,11 +20,9 @@ from typing import Any, Callable, ClassVar, Generic, Hashable, Iterable, Iterato
 
 from ostler.book.cast import SOLE, Actor
 from ostler.book.dependencies import Answered, Call, Flag, HttpService, Told
-from ostler.book.entries import says
 from ostler.book.errors import BookError
 from ostler.book.event import Event
-from ostler.book.outcome import Done, Flawed, Refusal
-from ostler.book.model import A, Defect, Flaw, Model, Refused, Rule, S
+from ostler.book.model import A, Model, Refused, Rule, S
 
 T = TypeVar("T")
 
@@ -360,7 +358,6 @@ class Action(Generic[A, S]):
     accept: ClassVar[type[Any] | None] = None
     hears: ClassVar[bool] = False
     rules: ClassVar[tuple[Rule[Any, Any], ...]] = ()
-    defects: ClassVar[tuple[Defect[Any, Any], ...]] = ()
     emits: ClassVar[tuple[type[Event], ...]] = ()
     clock: ClassVar[str] = ""
     source: ClassVar[tuple[str, ...]] = ()
@@ -418,22 +415,8 @@ class Action(Generic[A, S]):
     def perform(cls, raw: object, state: S, by: Actor | None) -> Reduced:
         accepted = cls.take(raw)
         for rule in cls.rules:
-            try:
-                rule.check(accepted, state, by)
-            except Refused as refused:
-                for defect in cls.defects:
-                    if defect.over is rule and defect.shows(accepted, state, by):
-                        raise Flaw(defect, refused.kept, rule, cls.wrong(defect, accepted, state, by), refused.said) from None
-                raise
-        reduced = cls.reduce(accepted, state, by)
-        for defect in cls.defects:
-            if defect.over is None and defect.breaks is None and defect.shows(accepted, state, by):
-                raise Flaw(defect, reduced, None, cls.wrong(defect, accepted, state, by))
-        return reduced
-
-    @staticmethod
-    def wrong(defect: Defect[Any, Any], accepted: object, state: Any, by: Actor | None) -> Reduced:
-        return defect.does(accepted, state, by) if defect.does is not None else None
+            rule.check(accepted, state, by)
+        return cls.reduce(accepted, state, by)
 
     @classmethod
     def explain(cls) -> str:
@@ -444,16 +427,6 @@ class Action(Generic[A, S]):
                 lines.append("    keeps what it did before it refused")
             if rule.why:
                 lines.append(f"    why: {rule.why}")
-        for defect in cls.defects:
-            if defect.breaks is not None:
-                lines.append(f"  known defect: breaks {says(defect.breaks)}: {defect.message!r}")
-                if defect.why:
-                    lines.append(f"    why: {defect.why}")
-                continue
-            meant = f"where {defect.over.status} {defect.over.message!r} is meant" if defect.over else "where it means to succeed"
-            lines.append(f"  known defect: answers {defect.status} {defect.message!r} {meant}")
-            if defect.why:
-                lines.append(f"    why: {defect.why}")
         return "\n".join(lines)
 
 
@@ -462,7 +435,7 @@ class Entry:
     """One line of the log: the request and what it reduced to."""
 
     request: object
-    result: Reduced | Refused | Flaw
+    result: Reduced | Refused
 
     def __str__(self) -> str:
         return f"{self.request}\n   {self.result if self.result is not None else 'nothing changes'}"
@@ -528,9 +501,9 @@ class State(Model):
     def apply(self, request: object) -> tuple[object, ...] | None:
         try:
             result = self.dispatch(request)
-        except (Refused, Flaw) as stopped:
+        except Refused as stopped:
             self.log.append(Entry(request, stopped))
-            if isinstance(stopped, Refused) and stopped.kept is not None:
+            if stopped.kept is not None:
                 self.commit(cast(Reduced, stopped.kept))
                 self.view = None
             raise
@@ -548,27 +521,6 @@ class State(Model):
         if action is None:
             raise BookError(f"{kind.__name__} carries no action on the model")
         return action.perform(cast(Any, request).input(), self, by)
-
-    def breaking(self, request: object) -> list[Defect[Any, Any]]:
-        action: type[Action[Any, Any]] | None = getattr(type(request), "carries", None)
-        if action is None or not any(d.breaks is not None for d in action.defects):
-            return []
-        by: Actor | None = getattr(request, "by", SOLE)
-        accepted = action.take(cast(Any, request).input())
-        return [d for d in action.defects if d.breaks is not None and d.shows(accepted, self, by)]
-
-    def meant(self, flaw: Flaw) -> Done | Refusal:
-        if flaw.refused is not None:
-            return Refusal(flaw.said, flaw.refused.status)
-        twin = self.copy()
-        shown = twin.commit(cast(Reduced, flaw.reduced))
-        return Done(twin.rows() if shown is None else shown)
-
-    def adopt(self, flawed: Flawed) -> None:
-        self.commit(flawed.reduced)
-
-    def undergo(self, flawed: Flawed) -> None:
-        self.commit(flawed.wrong)
 
     def commit(self, result: Reduced) -> tuple[object, ...] | None:
         self.view = None

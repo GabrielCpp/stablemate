@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 from ostler.book.backstage import CannotArrange
 from ostler.book.journey import StepResult
-from ostler.book.model import Defect, Model
+from ostler.book.model import Model
 from ostler.book.owners import Owners
 from ostler.book.runner import attempt
 from ostler.book.state import Impossible
@@ -28,7 +28,6 @@ class CellRun:
     note: str = ""
     outcome: str = ""
     why: str = ""
-    known: Defect[Any, Any] | None = None
     skipped: str = ""
     at: float | None = None
     video: str = ""
@@ -46,15 +45,11 @@ class CellRun:
 
 @dataclass
 class Played:
-    """What the cells met, in the shape the defect report reads."""
+    """What the cells met."""
 
     cells: list[CellRun] = field(default_factory=list)
     arrangements: int = 0
     journey: Any = field(default_factory=lambda: SimpleNamespace(title=lambda: "the state table"))
-
-    @property
-    def defects(self) -> list[Defect[Any, Any]]:
-        return [c.known for c in self.cells if c.known is not None]
 
     @property
     def ok(self) -> bool:
@@ -140,9 +135,9 @@ def one(axes: Any, scene: Any, name: str, build: Callable[[Model], object], surf
     if taken.skipped:
         cell.skipped = taken.skipped
         return cell, None
-    cell.ok, cell.note, cell.known, cell.at = taken.ok, taken.note, taken.known, taken.at
+    cell.ok, cell.note, cell.at = taken.ok, taken.note, taken.at
     cell.outcome = f"{taken.model} / {taken.app}"
-    return cell, model if taken.ok and taken.known is None and model.key() == before else None
+    return cell, model if taken.ok and model.key() == before else None
 
 
 def _answered(c: CellRun) -> str:

@@ -238,7 +238,6 @@ class StepResult:
     note: str = ""
     trace: str = ""
     text: str = ""
-    known: Any = None
     skipped: str = ""
     at: float | None = None
     reads: tuple[str, ...] = ()
@@ -264,11 +263,6 @@ class JourneyResult:
         return not self.timed_out and all(step.ok for step in self.steps)
 
     @property
-    def defects(self) -> list[Any]:
-        """The known defects this journey met, once each."""
-        return list(dict.fromkeys(step.known for step in self.steps if step.known is not None))
-
-    @property
     def skipped(self) -> str:
         return next((step.skipped for step in self.steps if step.skipped), "")
 
@@ -280,4 +274,4 @@ class JourneyResult:
             return "FAIL"
         if self.skipped:
             return "SKIP"
-        return "KNOWN" if self.defects else "PASS"
+        return "PASS"

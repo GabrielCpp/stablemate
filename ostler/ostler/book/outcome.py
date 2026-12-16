@@ -73,22 +73,6 @@ class Unreachable:
         return f"unreachable: {self.reason}"
 
 
-@dataclass(frozen=True)
-class Flawed:
-    """A known defect shows for this call: the app answers the defect's status
-    and message and makes the defect's change, if any. `meant` is what the
-    model would have answered, `reduced` the change it would have made, `wrong`
-    the change the app makes instead."""
-
-    defect: Any
-    meant: "Done | Refusal"
-    reduced: Any = field(default=None, compare=False)
-    wrong: Any = field(default=None, compare=False)
-
-    def __str__(self) -> str:
-        return f"defect {self.defect.status} {self.defect.message}"
-
-
 class CannotReach(Exception):
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -99,4 +83,4 @@ def cut_by_limit(label: str, kept: int, typed: int) -> str:
     return f"{label} keeps only its first {kept} characters of {typed} typed"
 
 
-Outcome = Done | Refusal | Unreachable | Flawed
+Outcome = Done | Refusal | Unreachable

@@ -16,7 +16,7 @@ from ostler.book.exploration import declared_rules
 from ostler.book.inputs import Tried
 from ostler.book.journey import Given, JourneyResult, StepResult
 from ostler.book.model import Rule
-from ostler.book.outcome import Done, Flawed, Refusal
+from ostler.book.outcome import Done, Refusal
 from ostler.book.tapping import Deliveries
 from ostler.book.search import actions_of
 from ostler.book.service import Service
@@ -65,11 +65,8 @@ class PlayedBy:
         if isinstance(request, Arrange):
             self.add(OUTSIDE, type(request).__name__, play)
         action = getattr(type(request), "carries", None)
-        if isinstance(action, type) and issubclass(action, Action) and isinstance(result.model, (Done, Flawed)):
-            if isinstance(result.model, Flawed) and result.model.defect.over is not None:
-                self.add(RULE, result.model.defect.over.name, play)
-            else:
-                self.add(ACTION, action.__name__, play)
+        if isinstance(action, type) and issubclass(action, Action) and isinstance(result.model, Done):
+            self.add(ACTION, action.__name__, play)
         if isinstance(result.model, Refusal) and isinstance(result.model.rule, Rule):
             self.add(RULE, result.model.rule.name, play)
 
@@ -194,10 +191,6 @@ def declared_as(service: Service[Any]) -> dict[tuple[str, str], Unseen]:
     return out
 
 
-def covered_by_defects(actions: Sequence[type[Action[Any, Any]]]) -> set[str]:
-    return {d.over.name for action in actions for d in action.defects if d.over is not None}
-
-
 def never_played(service: Service[Any], found: PlayedBy, actions: Sequence[type[Action[Any, Any]]], scoped: bool,
                  skipped: set[tuple[str, str]], streaming: Sequence[str] = ()) -> Section:
     """The section of the report. A scoped run judged nothing. A skipped play leaves what it could have exercised, and every
@@ -208,15 +201,12 @@ def never_played(service: Service[Any], found: PlayedBy, actions: Sequence[type[
                 if EVERYTHING in skipped or (kind, name) in skipped or (kind == RULE and ANYTHING in skipped)}
     never = {kind: [n for n in found.never(kind) if (kind, n) not in unjudged] for kind in KINDS}
     declared = declared_as(service)
-    defects = covered_by_defects(actions)
     outside = {o.__name__: o for o in service.outside}
     streams = {e.__name__ for e in service.endpoints if getattr(e, "streams", None)}
     lines: list[str] = []
     red: list[str] = []
     for kind in KINDS:
         for name in never[kind]:
-            if kind == RULE and name in defects:
-                continue
             if kind == ACTION:
                 calls, hearings = carriers(service, name)
                 if not calls and hearings and all(h in never[OUTSIDE] or (OUTSIDE, h) in unjudged for h in hearings):

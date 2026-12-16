@@ -523,8 +523,7 @@ name and plays the journeys and cells that arrange it.
 A run ends its report with the section `Stated and never played`. It lists each outside happening, action,
 rule and scene of the book that no journey step, cell, given or input class exercised, with the step that
 closes it, and the streaming calls a run cannot play. An action whose only carrier is an unplayed outside
-happening is named on that happening's line, and a rule counts once across every endpoint. A rule a known
-defect covers is not listed. When the environment names no delivery tap, one line names the events the played
+happening is named on that happening's line, and a rule counts once across every endpoint. When the environment names no delivery tap, one line names the events the played
 actions emit and says a tap closes it. A partial run prints `not judged on a partial run`, and a run with
 skips lists what the skipped plays could have exercised under `not judged here` and judges the rest.
 On a full play the section turns the run red under the part `never played`. An outside happening, action,

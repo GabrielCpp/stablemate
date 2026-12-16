@@ -17,7 +17,6 @@ from ostler.book.http_canon import (
     _id_values,
     _known,
     _loose,
-    apart,
 )
 from ostler.book.http_fields import _as_values, _prepared, describe_endpoint
 from ostler.book.http_identities import Identities, Reference, Reply, wired
@@ -299,7 +298,7 @@ class Endpoint:
             data = None if payload is None else json.dumps(payload).encode()
         return client.transport(cls.method, self.url(client.address(cls.host), client.ids, client.resolve), headers, data)
 
-    def send(self, client: Client, owed: tuple[Callable[[list[Any]], list[str]], ...] = ()) -> Reply:
+    def send(self, client: Client) -> Reply:
         cls = type(self)
         status, raw = self.exchange(client)
         answer = next((a for a in cls.answers if a.status == status), None)
@@ -307,9 +306,7 @@ class Endpoint:
             raise Unhealthy(f"{cls.route()} answered {status}: the service is not there to answer")
         if answer is None:
             raise Undeclared(cls, status, _loose(raw))
-        whole = parsed = None if redirected(status) and answer.body is None else cls.read(answer, raw)
-        if answer.body is not None:
-            parsed = apart(answer.body, parsed, owed)
+        parsed = None if redirected(status) and answer.body is None else cls.read(answer, raw)
         if answer.body is None:
             if parsed is not None:
                 raise OffShape(cls, status, ["a body where none is declared"])
@@ -330,7 +327,7 @@ class Endpoint:
             else:
                 client.ids.learn(issued.kind, str(known), str(issued_id))
         client.witness.see(cls, answer, parsed, client.ids)
-        self.reply = Reply(status, parsed, answer, lambda body: client.ids.spoken(client.message_of(body)), whole,
+        self.reply = Reply(status, parsed, answer, lambda body: client.ids.spoken(client.message_of(body)),
                            client.place(getattr(client, "located", "")) if redirected(status) else "")
         return self.reply
 

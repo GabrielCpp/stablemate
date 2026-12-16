@@ -34,7 +34,6 @@ class CommandsBeside(HttpSurface):
     def send(self, call: Endpoint) -> Reply:
         if not isinstance(call, (Command, Files)):
             return super().send(call)
-        self.commands.cover(self.covering)
         return self.commands.send(call)
 
     def perform(self, step: Any) -> Outcome:

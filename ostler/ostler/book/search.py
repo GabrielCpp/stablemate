@@ -12,11 +12,10 @@ from typing import Any, Iterator
 from ostler.book import decisions, questions
 from ostler.book.arrange import Arrange
 from ostler.book.domain import Action, State
-from ostler.book.entries import says
 from ostler.book.errors import BookError
 from ostler.book.event import Event
 from ostler.book.http import identity_lines
-from ostler.book.model import Defect, Rule
+from ostler.book.model import Rule
 from ostler.book.reach import described, reach_line, route_text
 from ostler.book.screen import Component, Interaction, Screen
 from ostler.book.service import Service
@@ -79,11 +78,6 @@ def rule_lines(rule: Rule[Any, Any]) -> tuple[str, ...]:
     return (f"{rule.status} {rule.message}", *((f"why: {rule.why}",) if rule.why else ()))
 
 
-def defect_lines(defect: Defect[Any, Any]) -> tuple[str, ...]:
-    head = f"breaks {says(defect.breaks)}: {defect.message}" if defect.breaks is not None else f"{defect.status} {defect.message}"
-    return (head, *((f"why: {defect.why}",) if defect.why else ()))
-
-
 def source_lines(element: Any) -> tuple[str, ...]:
     return tuple(f"source: {pointer}" for pointer in element.source)
 
@@ -133,8 +127,6 @@ def items(service: Service[Any], module: str) -> list[Item]:
         out.append(Item("action", address(action), action.__name__, (action.__name__, *doc, *((f"clock: {action.clock}",) if action.clock else ()), *(f"emits: {e.name}" for e in action.emits))))
         for rule in action.rules:
             out.append(Item("rule", address(action), action.__name__, rule_lines(rule)))
-        for defect in action.defects:
-            out.append(Item("defect", address(action), action.__name__, defect_lines(defect)))
     for state in states_of(service):
         for rule in state.rules:
             out.append(Item("rule", address(state), state.__name__, rule_lines(rule)))

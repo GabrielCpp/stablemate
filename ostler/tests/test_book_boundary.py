@@ -103,7 +103,7 @@ def test_a_read_that_passes_the_owners_answer_on_passes_when_the_app_derives_wha
         todo_app, digest_app, tmp_path: Path):
     done = play(todo_app, digest_app, tmp_path / "out")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "3 pass, 0 known defects, 0 fail" in done.stdout
+    assert "3 pass, 0 fail" in done.stdout
 
 
 def test_with_the_digest_keeping_scheduled_todos_the_journey_fails_and_the_note_holds_both_answers(

@@ -36,7 +36,6 @@ from ostler.book.decisioncover import gap_lines, gaps
 from ostler.book.gocover import endpoint_findings, endpoint_lines
 from ostler.book.decisionunits import ParserMissing
 from ostler.book.decisions import cmd_decisions
-from ostler.book.defects import declared, never_met, met, section, tally
 from ostler.book.denied import denied
 from ostler.book.environment import Environment, credentials
 from ostler.book.errors import Unhealthy, book_module
@@ -67,7 +66,7 @@ from ostler.book.scope import Scope
 from ostler.book.played import never_played, record as record_plays, skipped_names, stated_by
 from ostler.book.planner import plan
 from ostler.book.platformplay import play_platform
-from ostler.book.progress import Progress, journey_lines, stopped_line, verdict_lines
+from ostler.book.progress import Progress, journey_lines, stopped_line, tally, verdict_lines
 from ostler.book.register import Settled, load as load_register, path as register_path, save as save_register, settle
 from ostler.book.runner import Deliveries, attempt, blocked, walk
 from ostler.book.runstandin import RunStandIn
@@ -130,7 +129,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     run.add_argument("--order", choices=("declared", "reversed", "shuffled"), default="declared",
                      help="the order the journeys are taken in on the one long-lived account")
     run.add_argument("--seed", type=int, default=0, help="the seed of a shuffled order")
-    run.add_argument("--partial", action="store_true", help="a run of some journeys only: unseen answers and unmet defects do not fail it")
+    run.add_argument("--partial", action="store_true", help="a run of some journeys only: unseen answers do not fail it")
     run.add_argument("--only", action="append", default=[], metavar="CALL",
                      help="play only the journeys that call these endpoints, or these interactions in a screen book, or arrange "
                           "these outside happenings, their declared cells and their input classes; repeatable or comma-separated")
@@ -637,8 +636,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     skips = [r.skipped for r in results if r.skipped] + [c.skipped for c in played.cells if c.skipped] \
         + [s.skipped for s in tried.sent if s.skipped] + [t.skipped for t in tried.twins if t.skipped]
     partial = args.partial or bool(skips) or bool(names) or bool(args.cells)
-    found = declared(service, args.service)
-    report(service, results, args.out, order, found, not partial, played, tried, kept, getattr(args, "data_line", ""), parity)
+    report(service, results, args.out, order, played, tried, kept, getattr(args, "data_line", ""), parity)
     for line in video_lines(results, played):
         print(line)
     print(tally(results))
@@ -684,7 +682,6 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     if service.screens or stated:
         print(f"fields: {stated} state a shape, {tried_fields} tried")
     print(f"time: journeys {journeys_took:.1f}s, cells {cells_took:.1f}s, inputs {inputs_took:.1f}s, {resets.line()}")
-    everything = [*results, played, tried]
     plays = stated_by(service, args.service)
     record_plays(plays, results, played, tried)
     plays.save(args.out, service.name)
@@ -692,9 +689,6 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
                           skipped_names(results, played, tried, day),
                           [*unplayed_lines(service), *([] if names or args.partial else [*Gating.unplayed(), *Calling.unplayed()])])
     for line in judged.lines:
-        print(line)
-    stale = never_met(found, met(everything))
-    for line in section(everything, found, not partial):
         print(line)
     for line in kept:
         print(line)
@@ -706,7 +700,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         ("journeys", any(not r.ok and not r.timed_out for r in results)), ("timeouts", any(r.timed_out for r in results)), ("cells", not played.ok), ("inputs", not tried.ok), ("platform", bool(platform.fails)),
         ("underspecified inputs", bool(tried.underspecified)), ("stale register", bool(settled.stale)),
         ("divergences never met", bool(unmet) and (bool(names) or not partial)), ("flag values never played", bool(gates_unmet)),
-        ("known defects never met", bool(stale) and not partial), ("witness", not partial and not seen.complete), ("never played", bool(judged.red)),
+        ("witness", not partial and not seen.complete), ("never played", bool(judged.red)),
         ("flag parity", bool(parity and parity.red)),
     ) if bad]
     for line in verdict_lines(results, red):
@@ -945,14 +939,13 @@ def twin_tally(tried: Tried) -> str:
 
 
 def report(service: Service[Any], results: list[JourneyResult], out: str, order: str = "declared",
-           found: list[tuple[type, Any]] | None = None, complete: bool = True, played: Played | None = None,
+           played: Played | None = None,
            tried: Tried | None = None, kept: list[str] | None = None, data: str = "", parity: Parity | None = None) -> None:
     os.makedirs(out, exist_ok=True)
     lines = [f"# {service.name}", "", f"{tally(results)}.",
              "", f"Journeys taken in {order} order on one long-lived account.", ""]
     if data:
         lines += [data, ""]
-    lines += section(results, found or [], complete)
     dependencies = Gating.section()
     dependencies[-1:-1] = [f"- {line}" for line in [*Calling.lines(), *Deliveries.stream_lines(service)]]
     lines += dependencies
@@ -968,7 +961,7 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
         lines.append("|---|---|---|---|---|---|")
         for n, step in enumerate(result.steps, 1):
             listed = "<br>".join(str(r) for r in step.app_rows) or "(empty)"
-            mark = " (known defect)" if step.known is not None else " (skipped)" if step.skipped else "" if step.ok else " ❌"
+            mark = " (skipped)" if step.skipped else "" if step.ok else " ❌"
             model = step.model if step.model is not None else ""
             app = step.app if step.app is not None else ""
             lines.append(f"| {n} | {step.text} | {model} | {step.trace} | {app}{mark} | {listed} |")
@@ -1018,16 +1011,16 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
 
 
 def video_lines(results: list[JourneyResult], played: Played) -> list[str]:
-    """Each failed or known step of a journey or cell that kept a video, with the video and the offset in it."""
+    """Each failed step of a journey or cell that kept a video, with the video and the offset in it."""
     from ostler.qa.report import video_clock
 
     out: list[str] = []
     for result in results:
         for step in result.steps:
-            if result.video and (not step.ok or step.known is not None):
+            if result.video and not step.ok:
                 out.append(f"- {result.journey.title()}: {step.text}: {video_clock(step.at or 0.0)} of {result.video}" + (f", screenshot {step.shot}" if step.shot else ""))
     for cell in played.cells:
-        if cell.video and (not cell.ok or cell.known is not None):
+        if cell.video and not cell.ok:
             out.append(f"- {cell.text}: {video_clock(cell.at or 0.0)} of {cell.video}")
     return ["Videos"] + out if out else []
 

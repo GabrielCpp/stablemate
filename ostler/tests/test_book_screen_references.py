@@ -92,7 +92,7 @@ def test_the_owners_book_moves_the_clock_five_days_instead_of_three_and_the_web_
            "SetClock(Clock(today + timedelta(days=5)))")
     done = run_book(["run", "services.web", "--no-stack", "--out", str(tmp_path / "out")], api.port, cwd=root, web=page.port)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "8 pass, 0 known defects, 0 fail" in done.stdout
+    assert "8 pass, 0 fail" in done.stdout
     assert "cells: 41 played on 23 arrangements, 8 impossible, 0 fail" in done.stdout
 
 

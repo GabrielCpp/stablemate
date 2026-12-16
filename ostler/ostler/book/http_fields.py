@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping
 
 from ostler.book.contracts import STREAMING
 from ostler.book.domain import Action, Fixture
-from ostler.book.entries import says
 from ostler.book.http_canon import _known, opaque_fields
 from ostler.book.http_identities import Identities, Reference, wired
 from ostler.book.http_objects import Field, List, Object
@@ -176,11 +175,4 @@ def describe_endpoint(cls: type[Endpoint]) -> str:
             lines.append(f"    refuses {rule.status} {rule.message!r}")
             if rule.why:
                 lines.append(f"      why: {rule.why}")
-        for defect in carried.defects:
-            if defect.breaks is not None:
-                lines.append(f"    known defect: breaks {says(defect.breaks)}: {defect.message!r}")
-            else:
-                lines.append(f"    known defect: answers {defect.status} {defect.message!r}")
-            if defect.why:
-                lines.append(f"      why: {defect.why}")
     return "\n".join(lines)

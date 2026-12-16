@@ -211,7 +211,7 @@ def test_a_step_that_adds_a_todo_through_the_form_action_waits_on_its_answer_and
     api, port = kit
     done = _play(api, port, tmp_path, "AnOwnerIsPickedOnAFirstVisit")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "1 pass, 0 known defects, 0 fail" in done.stdout
+    assert "1 pass, 0 fail" in done.stdout
 
 
 def test_a_request_to_the_app_s_api_that_no_screen_declares_fails_the_step(tmp_path: Path):
@@ -270,7 +270,7 @@ def test_the_kit_book_is_green_on_the_correct_app(kit, tmp_path: Path):
     api, port = kit
     done = _play(api, port, tmp_path)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "4 pass, 0 known defects, 0 fail" in done.stdout
+    assert "4 pass, 0 fail" in done.stdout
     assert "no screen declares" not in done.stdout
     assert "left their screen" not in done.stdout
 

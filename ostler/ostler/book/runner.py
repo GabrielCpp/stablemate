@@ -26,13 +26,12 @@ from ostler.book.gating import Gating
 from ostler.book.filmed import offset, screenshot
 from ostler.book.landing import judge
 from ostler.book.limits import FIRST_LIMIT_S, Allowed
-from ostler.book.model import Defect, Model
+from ostler.book.model import Model
 from ostler.book.runids import run_ids
 from ostler.book.owners import Owners
 from ostler.book.pageanswers import answering
-from ostler.book.outcome import CannotReach, Done, Flawed, Outcome, Refusal, Unreachable
+from ostler.book.outcome import CannotReach, Done, Outcome, Refusal, Unreachable
 from ostler.book.screen import Interaction
-from ostler.book.status import refused as turned_away
 from ostler.book.surface import Surface
 from ostler.book.tapping import Deliveries, Landings
 
@@ -54,7 +53,6 @@ def walk(journey: type[Journey], model: Model, surface: Surface, limit_s: float 
     result = JourneyResult(journey, surface.name)
     baseline = model.rows()
     seen: dict[int, Seen] = {}
-    cover(surface, None, [], model)
     if Calling.skips(journey, model, result):
         return result
     Gating.prepare(journey, model, surface)
@@ -108,7 +106,6 @@ def attempt(step: object, model: Model, surface: Surface, baseline: tuple[object
         result = StepResult(step, None, None, model.rows(), (), False, f"the book contradicts itself: {wrong}")
     except Exception as crash:
         result = StepResult(step, None, None, model.rows(), (), False, crash_note(crash))
-    cover(surface, None, [], model)
     result.text = text
     result.at = at
     try:
@@ -206,8 +203,6 @@ def read(step: object, model: Model, surface: Surface, seen: dict[int, Seen]) ->
     if getattr(type(step), "reaches", None) is not None:
         Owners.prepare(cast(Endpoint, step))
     clear_breaches(surface)
-    owed = owed_by(model, step)
-    cover(surface, step, owed, model)
     try:
         outcome = surface.perform(step)
     except CannotReach as blocked:
@@ -222,8 +217,8 @@ def read(step: object, model: Model, surface: Surface, seen: dict[int, Seen]) ->
     if ok and getattr(type(step), "reaches", None) is not None:
         note = Owners.reach(cast(Endpoint, step), listing)
         ok = not note
-    ok, note, known = settle(ok, note, *judged(step, owed, model, surface))
-    return StepResult(step, None, outcome, model.rows(), rows, ok, note, known=known)
+    ok, note = settle(ok, note, judged(surface))
+    return StepResult(step, None, outcome, model.rows(), rows, ok, note)
 
 
 def refused(step: Refused, model: Model, surface: Surface) -> StepResult:
@@ -415,59 +410,26 @@ def occurrence(hearing: Arrange[Any], model: Model) -> tuple[dict[str, Any], str
     return cast(dict[str, Any], detail), note
 
 
-def owed_by(model: object, call: object) -> list[Defect[Any, Any]]:
-    breaking = getattr(model, "breaking", None)
-    return list(cast("Iterable[Defect[Any, Any]]", breaking(call))) if callable(breaking) else []
-
-
 def clear_breaches(surface: Surface) -> None:
     take = getattr(surface, "take_breaches", None)
     if callable(take):
         take()
 
 
-def cover(surface: Surface, request: object | None, owed: list[Defect[Any, Any]], model: Model) -> None:
-    """Tells the surface which entries of an answer belong to a known defect: those that break, alone, the rule a defect
-    covers for the call, by the same reading `judged` makes. Between steps, a read is covered by the model as it stands."""
-    hook = getattr(surface, "cover", None)
-    if not callable(hook):
-        return
-    hook(lambda call: tuple(d.breaks for d in (owed if request is not None and call is request else owed_by(model, call))
-                            if d.breaks is not None))
-
-
-def judged(request: object, owed: list[Defect[Any, Any]], model: Model, surface: Surface) -> tuple[list[str], Defect[Any, Any] | None]:
-    """What the entry rules say of every list the surface read since the step began: a note for each rule broken that no
-    known defect covers, and the first known defect that covers one. A defect covers the rule for the call whose action
-    declares it, when it shows for that call: the step's own call by the state before the step, a watch read by the
-    state after it."""
+def judged(surface: Surface) -> list[str]:
+    """What the entry rules say of every list the surface read since the step began: a note for each rule broken."""
     take = cast("Callable[[], list[Any]] | None", getattr(surface, "take_breaches", None))
     if not callable(take):
-        return [], None
-    notes: list[str] = []
-    known: Defect[Any, Any] | None = None
-    for breach in take():
-        covers = owed if breach.call is request else owed_by(model, breach.call)
-        defect = next((d for d in covers if d.breaks is breach.rule), None)
-        if defect is None:
-            notes.append(f"{type(breach.call).__name__} answers a list that breaks {says(breach.rule)} at {breach.path}: {breach.said}")
-        elif known is None:
-            known = defect
-    return notes, known
+        return []
+    return [f"{type(breach.call).__name__} answers a list that breaks {says(breach.rule)} at {breach.path}: {breach.said}" for breach in take()]
 
 
-def settle(ok: bool, note: str, notes: list[str], known: Defect[Any, Any] | None) -> tuple[bool, str, Defect[Any, Any] | None]:
-    if notes:
-        return False, "; ".join(part for part in (note, *notes) if part), None
-    if known is not None and ok:
-        return ok, note or f"known defect: breaks {says(cast(Any, known.breaks))}: {known.message}", known
-    return ok, note, None
+def settle(ok: bool, note: str, notes: list[str]) -> tuple[bool, str]:
+    return (False, "; ".join(part for part in (note, *notes) if part)) if notes else (ok, note)
 
 
 def move(step: object, request: object, model: Model, surface: Surface) -> StepResult:
     clear_breaches(surface)
-    owed = owed_by(model, request)
-    cover(surface, request, owed, model)
     hearing = delivered(request)
     action = emitter(request)
     watch, calls = Gating.watch(request, surface), Calling.watch(request)
@@ -496,8 +458,6 @@ def move(step: object, request: object, model: Model, surface: Surface) -> StepR
             app_outcome = surface.perform(request)
     except CannotReach as blocked:
         app_outcome = Unreachable(blocked.reason)
-    if isinstance(model_outcome, Flawed):
-        return flawed(step, model_outcome, app_outcome, model, surface, reduced)
     express = getattr(surface, "express", None)
     answered = ""
     model_rows = listing(surface, model)
@@ -526,8 +486,8 @@ def move(step: object, request: object, model: Model, surface: Surface) -> StepR
     if action is not None and expected and ok and isinstance(app_outcome, Done):
         note = emissions(action, expected, request, model, surface)
         ok = not note
-    ok, note, known = settle(ok, note, *judged(request, owed, model, surface))
-    result = StepResult(step, model_outcome, app_outcome, model_rows, app_rows, ok, note, reduced, known=known)
+    ok, note = settle(ok, note, judged(surface))
+    result = StepResult(step, model_outcome, app_outcome, model_rows, app_rows, ok, note, reduced)
     return Deliveries.judge((getattr(hearing, "heard", None), *expected), Calling.judge(calls, Gating.judge(watch, result, model) if watch is not None else result))
 
 
@@ -642,41 +602,3 @@ def landed(surface: Surface, wanted: tuple[object, ...]) -> tuple[tuple[object, 
             return got, reads
     Landings.missed = True
     return got, most
-
-
-def defect_answered(defect: Defect[Any, Any], app: Outcome) -> bool:
-    """The app answered what the defect declares: a success for a status under
-    400, else the refusal word for word."""
-    if not turned_away(defect.status):
-        return isinstance(app, Done)
-    return (isinstance(app, Refusal) and app.message == defect.message
-            and (app.status == 0 or app.status == defect.status))
-
-
-def flawed(step: object, model_outcome: Flawed, app_outcome: Outcome, model: Model, surface: Surface,
-           reduced: str) -> StepResult:
-    """A call on which a declared defect shows. The app answering the defect is
-    known, the app answering what was meant means the defect is gone, and the
-    model then takes the change so later steps stay honest."""
-    defect = model_outcome.defect
-    if defect_answered(defect, app_outcome):
-        if model_outcome.wrong is not None:
-            model.undergo(model_outcome)
-        model_rows, app_rows = listing(surface, model), surface.rows()
-        if model_rows == app_rows:
-            return StepResult(step, model_outcome, app_outcome, model_rows, app_rows, True,
-                              f"known defect: {defect.status} {defect.message}", reduced, known=defect)
-        note = "rows differ after the defect: model " + str([str(r) for r in model_rows]) + " app " + str([str(r) for r in app_rows])
-        return StepResult(step, model_outcome, app_outcome, model_rows, app_rows, False, note, reduced)
-    model_rows, app_rows = listing(surface, model), surface.rows()
-    if agree(spoken(surface, model_outcome.meant), app_outcome):
-        model.adopt(model_outcome)
-        model_rows = listing(surface, model)
-        if model_rows == app_rows:
-            note = f"the defect no longer shows, delete its declaration: {defect.status} {defect.message}"
-        else:
-            note = (f"the defect no longer shows, delete its declaration: {defect.status} {defect.message}; "
-                    "rows differ: model " + str([str(r) for r in model_rows]) + " app " + str([str(r) for r in app_rows]))
-        return StepResult(step, model_outcome, app_outcome, model_rows, app_rows, False, note, reduced)
-    note = f"model said {model_outcome}, app said {app_outcome}"
-    return StepResult(step, model_outcome, app_outcome, model_rows, app_rows, False, note, reduced)

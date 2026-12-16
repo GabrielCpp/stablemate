@@ -44,7 +44,7 @@ def test_check_finds_nothing_wrong_with_the_book(todo_app):
 def test_run_plays_the_journeys_the_cells_and_the_input_classes(api_full_run: FullRun):
     done = api_full_run.done
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "5 pass, 0 known defects, 0 fail" in done.stdout
+    assert "5 pass, 0 fail" in done.stdout
     assert "cells: 66 played on 28 arrangements, 10 impossible, 0 fail" in done.stdout
     assert "inputs: 49 played, 5 diverge as declared, 0 fail" in done.stdout
     assert "29 of 29 answers and 57 of 57 fields witnessed" in done.stdout
@@ -72,7 +72,7 @@ def test_the_runtime_starts_the_app_itself_when_the_stack_is_not_skipped(tmp_pat
     done = run_book(["run", "services.api", "--journey", "ClearTheList", "--partial", "--out", str(tmp_path / "out")], _free_port())
     assert done.returncode == 0, done.stdout + done.stderr
     assert "PASS  ClearTheList" in done.stdout
-    assert "1 pass, 0 known defects, 0 fail" in done.stdout
+    assert "1 pass, 0 fail" in done.stdout
 
 
 def test_ostler_book_check_runs_from_the_fixture_root_with_no_import_path(todo_app):

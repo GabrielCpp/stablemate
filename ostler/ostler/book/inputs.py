@@ -27,8 +27,8 @@ from ostler.book.http import (Bool, Client, Endpoint, Enum, Field, Id, Identitie
                               blind, twins, unknown_value)
 from ostler.book.inputclass import ARGV, InputClass, flag_classes
 from ostler.book.journey import Given, StepResult, difference
-from ostler.book.model import Defect, Model
-from ostler.book.outcome import CannotReach, Done, Flawed, Outcome, Refusal, Refusals, Unreachable
+from ostler.book.model import Model
+from ostler.book.outcome import CannotReach, Done, Outcome, Refusal, Refusals, Unreachable
 from ostler.book.owners import Owners, Said
 from ostler.book.runner import agree, attempt, crash_note, listing
 from ostler.book.screen import Interaction
@@ -452,7 +452,7 @@ def predicted(call: Endpoint, model: Model) -> Outcome | None:
 def expected(c: InputClass, outcome: Outcome | None) -> bool:
     """Whether the model's own answer stands for this class: it is a valid
     class, or the model has a rule that refuses it."""
-    return c.valid or isinstance(outcome, (Refusal, Flawed))
+    return c.valid or isinstance(outcome, Refusal)
 
 
 @dataclass
@@ -463,7 +463,6 @@ class Sent:
     note: str = ""
     outcome: str = ""
     diverged: Diverges | None = None
-    known: Defect[Any, Any] | None = None
     skipped: str = ""
     clean: bool = False
     taken: StepResult | None = None
@@ -479,14 +478,10 @@ class Sent:
 
 @dataclass
 class Tried:
-    """Every input class the run sent, in the shape the defect report reads."""
+    """Every input class the run sent."""
 
     sent: list[Sent] = field(default_factory=list)
     journey: Any = field(default_factory=lambda: SimpleNamespace(title=lambda: "the input classes"))
-
-    @property
-    def defects(self) -> list[Defect[Any, Any]]:
-        return [s.known for s in self.sent if s.known is not None]
 
     @property
     def ok(self) -> bool:
@@ -542,7 +537,7 @@ def judge(service: Service[Any], call: Endpoint, c: InputClass, model: Model, su
         clean = taken.ok and isinstance(taken.model, Refusal) and (
             isinstance(taken.app, Refusal)
             or (isinstance(taken.app, Unreachable) and surface.rows() == listing(surface, model)))
-        return Sent(cls, c, taken.ok, taken.note, f"{taken.model} / {taken.app}", known=taken.known, clean=clean, taken=taken)
+        return Sent(cls, c, taken.ok, taken.note, f"{taken.model} / {taken.app}", clean=clean, taken=taken)
     want = refusals_for(service, cls).of(c.default)
     match = next((d for d in service.diverges if d.endpoint is cls and d.label == c.label), None)
     if want is None and match is None:
@@ -726,7 +721,7 @@ def _blind_view(shape: Any, view: tuple[object, ...]) -> tuple[object, ...]:
 
 def _model_said(surface: Surface, model: Model, call: Endpoint) -> tuple[Any, ...] | None:
     """What the model predicts for the call, as it is compared across a pair: None where it
-    cannot say, or a known defect shows."""
+    cannot say."""
     after = model.copy()
     try:
         outcome = after.perform(call)

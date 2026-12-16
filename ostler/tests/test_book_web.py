@@ -301,7 +301,7 @@ def test_check_finds_nothing_wrong_with_the_web_book(todo_web):
 def test_the_journeys_and_the_cells_play_green_headless(full_run: FullRun):
     done = full_run.done
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "8 pass, 0 known defects, 0 fail" in done.stdout
+    assert "8 pass, 0 fail" in done.stdout
     assert "1 interactions left their screen with no leads_to stated: EditTodo\n" in done.stdout
     assert "the act did not land" not in done.stdout
     assert "cells: 41 played on 23 arrangements, 8 impossible, 0 fail" in done.stdout

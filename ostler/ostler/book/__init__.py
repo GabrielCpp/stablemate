@@ -29,7 +29,7 @@ from ostler.book.http import (Answer, ApiKey, Bearer, Bool, Bytes, Client, Endpo
                               OffShape, On, Reference, Str, Token, Undeclared, error_field, problem)
 from ostler.book.journey import Check, Given, Journey, Listed, OwnerRefused, Refused, Relates, Same, Seen, Shows, Undo, masked, pluck
 from ostler.book.inputs import Diverges
-from ostler.book.model import Defect, Model, Rule
+from ostler.book.model import Model, Rule
 from ostler.book.pagedata import handed
 from ostler.book.pagesurface import PageSurface
 from ostler.book.mobilesurface import MobileSurface
@@ -57,7 +57,7 @@ __all__ = [
     "checkout", "Browser", "Desktop", "DesktopSurface", "Device", "MobileSurface", "PageSurface", "Received", "action", "answer", "asked", "handed", "refusal", "request",
     "Action", "App", "Become", "Change", "Collection", "Create", "Delete", "Documentation", "Entry", "Event", "Fixture", "Heard", "Index", "MoveToday", "Select",
     "Show", "State", "Total", "Transaction", "Unique", "Update",
-    "Answer", "ApiKey", "Axes", "Bearer", "Bool", "BookError", "Unhealthy", "Bytes", "CannotReach", "Check", "Client", "Component", "Defect", "Diverges", "Done",
+    "Answer", "ApiKey", "Axes", "Bearer", "Bool", "BookError", "Unhealthy", "Bytes", "CannotReach", "Check", "Client", "Component", "Diverges", "Done",
     "Endpoint", "Enum", "Field", "Foreign", "Form", "Fresh", "Given", "Grant", "Held", "Id", "Impossible", "Int", "Interaction", "Itself", "Journey", "List", "Listed", "Map", "Model", "Object", "OffShape", "Outcome",
     "Needs", "Num", "On", "OwnerRefused", "Passes", "Person", "PlatformSurface", "Phase", "ASSERTIVE", "POLITE", "Aspect", "Condition", "Is", "Viewport", "Process", "Reaches", "Reference", "Refusal", "Refusals", "Refused", "Relates", "Resource", "Route", "Router", "Rule", "Runtime", "Same", "Scene", "Screen", "Seen", "Service", "Shows", "Stack", "Stored", "Str", "Surface", "Systems", "Token",
     "Columns", "Command", "CommandSurface", "CommandsBeside", "Exit", "Files", "Flag", "Lines", "Mark", "Outside", "Positional", "STDERR", "Sandbox", "Seed", "Switch", "Watched",

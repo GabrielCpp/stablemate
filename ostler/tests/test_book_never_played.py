@@ -11,8 +11,8 @@ from ostler.book import cli
 from ostler.book.tapping import Deliveries
 
 from book_desk import Tap
-from book_fakes import Arrives, Ghost, Haunting, MISSING, Remove, Shelf, Stocking, Sweep, TAKEN, shelf_book, shelf_matrices, run_shelf
-from ostler.book import Because, Defect, Unseen
+from book_fakes import Arrives, Ghost, Haunting, MISSING, Remove, Stocking, Sweep, TAKEN, shelf_book, shelf_matrices, run_shelf
+from ostler.book import Because, Unseen
 from ostler.book.journey import StepResult
 
 TITLE = "Stated and never played"
@@ -197,13 +197,6 @@ def test_an_undeclared_happening_is_the_only_red_line_for_the_action_it_carries(
     assert code == 1
 
 
-def test_a_rule_a_known_defect_covers_is_not_reported(monkeypatch, tmp_path, capsys):
-    defect = Defect[str, Shelf]("removes nothing", lambda a, s, by: False, status=200, over=MISSING)
-    monkeypatch.setattr(Remove, "defects", (defect,))
-    _, out, _ = full(monkeypatch, tmp_path, capsys)
-    assert not any("not-on-the-shelf" in line for line in section_of(out))
-
-
 def test_a_streaming_call_is_a_group_of_the_section_with_its_wording(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli, "unplayed_lines", lambda service: ["not played: Teams/WatchOne streams its answer"])
     _, out, _ = full(monkeypatch, tmp_path, capsys)
@@ -285,21 +278,6 @@ def test_a_play_of_an_input_class_that_drew_a_refusal_and_passed_plays_the_rule(
     ok = StepResult(Puts("a"), Done(), Done(), (), (), True)
     found.step("Probe fine", ok)
     assert found.by["action"] == {"Put": ["Probe fine"]}
-
-
-def test_a_rule_a_known_defect_covers_is_played_when_the_run_met_the_defect():
-    from ostler.book import Defect
-    from ostler.book.outcome import Flawed, Refusal
-    from ostler.book.played import PlayedBy
-
-    from book_fakes import Puts, TAKEN
-
-    defect = Defect[str, Shelf]("accepted twice", lambda a, s, by: True, status=200, over=TAKEN)
-    meant = Refusal("already on the shelf", 400)
-    result = StepResult(Puts("a"), Flawed(defect, meant), None, (), (), True, known=defect)
-    found = PlayedBy()
-    found.step("Stocking", result)
-    assert found.by["rule"] == {"already-on-the-shelf": ["Stocking"]}
 
 
 def test_an_action_other_actions_extend_is_a_base_and_is_not_stated_as_unplayed(monkeypatch, tmp_path, capsys):

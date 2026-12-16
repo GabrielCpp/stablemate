@@ -9,8 +9,8 @@ import pytest
 
 from ostler.book import Answer, BookError, Endpoint, Field, Id, Itself, List, Map, Object, Str
 from ostler.book.check import check, itself_faults
-from ostler.book.http import (Identities, Witness, _id_values, apart, bare_ids, blind, breaches, canonical, declared_paths, named_shapes,
-                              opaque_fields, real_paths, states)
+from ostler.book.http import (Identities, Witness, _id_values, bare_ids, blind, breaches, canonical, declared_paths, named_shapes,
+                              opaque_fields, real_paths)
 from ostler.book.rpc import proto_named
 from ostler.book.witness import report
 
@@ -165,7 +165,6 @@ def test_every_walker_of_the_shape_returns_on_a_tree():
     node = Object("Node", id=Field(Str(), opaque="made by the app"), children=Field(List(Itself("Node"))))
     assert [n for n in named_shapes((Evaluate,))] == ["Formula", "BundleExpression"]
     assert opaque_fields(node) == [("id", "made by the app")]
-    assert states(node, lambda entries: []) is False
     assert bare_ids(node, "answer") == ["answer.id: looks like an identifier but is typed Str, not Id"]
     assert bare_ids(EXPRESSION, "answer") == []
 
@@ -175,7 +174,6 @@ def test_every_walker_of_the_data_returns_on_a_tree():
     assert canonical(FORMULA, value, app=True, ids=Identities(), where="body")["ast"]["left"]["operand"]["kind"] == "negate"
     assert blind(FORMULA, value) == value
     assert breaches(FORMULA, value) == []
-    assert apart(FORMULA, value, (lambda entries: [],)) == value
     assert proto_named(FORMULA, value) == value
     assert FORMULA.pack(value) == value
 

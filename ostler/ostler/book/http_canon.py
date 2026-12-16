@@ -190,43 +190,6 @@ def breaches(shape: Shape | None, value: Any, path: str = "") -> list[tuple[str,
     return out
 
 
-def _alone(rule: Callable[[list[Any]], list[str]], entry: Any) -> bool:
-    try:
-        return bool(rule([entry]))
-    except Exception:
-        return False
-
-
-def apart(shape: Shape | None, value: Any, owed: tuple[Callable[[list[Any]], list[str]], ...]) -> Any:
-    """The answer without the entries that break, on their own, a rule a known defect covers: they are the defect's, and
-    nothing else is judged of them. A rule that only breaks across entries leaves nothing out."""
-    if not owed:
-        return value
-    if isinstance(shape, List) and isinstance(value, list):
-        held = [rule for rule in shape.entries if any(rule is covered for covered in owed)]
-        return [apart(shape.of, item, owed) for item in value if not any(_alone(rule, item) for rule in held)]
-    if isinstance(shape, Object) and isinstance(value, dict):
-        return {name: apart(shape.fields[name].shape, item, owed) if name in shape.fields else item for name, item in value.items()}
-    if isinstance(shape, Map) and isinstance(value, dict):
-        return {name: apart(shape.of, item, owed) for name, item in value.items()}
-    return value
-
-
-def states(shape: Shape | None, rule: Callable[[list[Any]], list[str]], seen: set[int] | None = None) -> bool:
-    """Whether a list anywhere in the shape holds the rule among its entries."""
-    seen = seen if seen is not None else set()
-    if shape is None or id(shape) in seen:
-        return False
-    seen.add(id(shape))
-    if isinstance(shape, List):
-        return any(stated is rule for stated in shape.entries) or states(shape.of, rule, seen)
-    if isinstance(shape, Object):
-        return any(states(spec.shape, rule, seen) for spec in shape.fields.values())
-    if isinstance(shape, Map):
-        return states(shape.of, rule, seen)
-    return False
-
-
 SET = "<set, value not compared>"
 
 

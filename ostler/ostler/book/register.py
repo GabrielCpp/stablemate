@@ -1,6 +1,6 @@
 """The register of underspecified fields a book keeps for its product owner: a markdown file beside the
 service that a run reads, and writes when asked. An entry stands until the owner answers; the answer
-removes it and becomes a change of the model, an `ignores=` with the owner's reason, or a defect."""
+removes it and becomes a change of the model, an `ignores=` with the owner's reason, or a change of the app."""
 
 from __future__ import annotations
 

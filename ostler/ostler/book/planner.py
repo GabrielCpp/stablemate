@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections import deque
 from typing import Callable, Hashable, Iterable
 
-from ostler.book.model import Flaw, Model, Refused
+from ostler.book.model import Model, Refused
 
 
 def plan(
@@ -27,7 +27,7 @@ def plan(
             after = state.copy()
             try:
                 after.apply(move)
-            except (Refused, Flaw):
+            except Refused:
                 continue
             key = after.key()
             if key in seen:
