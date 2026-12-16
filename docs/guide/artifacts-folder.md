@@ -22,7 +22,7 @@ hand.
     manuals/<slug>.md                             a manual: the rules a person meets and the routes through them
   services/<repo>/<name>/                         service book of one service of one repository
     decisions/<slug>.md                           why, tied to an element of that service
-  services/<repo>/ops/stack.yml                   the repository's stack root
+  services/<repo>/stack/stack.yml                 the repository's stack root
   services/third_party/<vendor>/                  shared third-party vendor book (Documentation, no app)
 
   epics/<epic-id>/epic.md                         untracked from here down

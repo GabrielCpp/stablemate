@@ -230,14 +230,15 @@ artifact contracts are in
 ### Local environments
 
 `ostler env` runs the product on this machine from what the books say it is made of. Each book
-that boots something keeps a `stack.yml` in the `ops/` folder beside its service book, at
-`services/<book>/ops/stack.yml`. The stack root is `services/ops/stack.yml` beside the code, or
-`services/<repo>/ops/stack.yml` in the artifacts folder, and is also a book. A command started for a code repository loads the stack roots of the repositories it knows, which are the repository itself or the members of its workspace, so two unrelated products in one artifacts folder never see each other's stacks. Started in the artifacts folder, every stack root loads. The file names the book's services, the compose fragment that defines each one, and what each
+that boots something keeps a `stack.yml` in its `stack/` folder, at
+`services/<book>/stack/stack.yml`. The stack root is `services/stack/stack.yml` beside the code, or
+`services/<repo>/stack/stack.yml` in the artifacts folder, and is also a book. A book whose folder is still named
+`ops/` is read the same way, and a book that holds both is refused. A command started for a code repository loads the stack roots of the repositories it knows, which are the repository itself or the members of its workspace, so two unrelated products in one artifacts folder never see each other's stacks. Started in the artifacts folder, every stack root loads. The file names the book's services, the compose fragment that defines each one, and what each
 one needs. A need may sit in another book, so the web book names `api:api` and the api book
 defines it once. Two books never define the same service. One names it, and the other needs it.
 
 ```yaml
-# services/web/ops/stack.yml
+# services/web/stack/stack.yml
 default-fixtures: [schema]
 services:
   web:
@@ -266,7 +267,7 @@ loaded, so a set no bring-up names may point at a file this checkout lacks, such
 kept out of git. In a git worktree, a fixture file absent there is read from the main checkout.
 
 ```bash
-ostler env check                     # every ops/stack.yml fits together: needs, cycles, one define each
+ostler env check                     # every stack/stack.yml fits together: needs, cycles, one define each
 ostler env up web --copy story-12    # web and everything it needs, waited until healthy
 ostler env address gateway --copy story-12
 ostler env compose --copy story-12 -- logs api-api
@@ -279,7 +280,7 @@ ostler env down --copy story-12      # data and rendered files go too, unless --
 ```
 
 The copy defaults to `$STABLEMATE_LEASE`, so a workflow run that holds a lease brings up its own
-copy without naming it. The stack root, `services/ops/stack.yml` or `services/<repo>/ops/stack.yml` in the artifacts folder, holds the repo's one secret source: `secrets: {file:
+copy without naming it. The stack root, `services/stack/stack.yml` or `services/<repo>/stack/stack.yml` in the artifacts folder, holds the repo's one secret source: `secrets: {file:
 .env}` for a dotenv file, `secrets: {decrypt: <command>}` for a command whose stdout is dotenv,
 or `secrets: {saddlebag: "environment=local"}` for the saddlebag secrets carrying those tags.
 With saddlebag, every `docker compose` command runs under `saddlebag exec`, and no secrets file
@@ -361,7 +362,7 @@ decisions and notes included. The books in it:
 <artifacts dir>/
   services/<repo>/<name>/        service book: what one service does
     decisions/                   why, tied to an element of that service
-  services/<repo>/ops/           the repository's stack root
+  services/<repo>/stack/         the repository's stack root
   services/third_party/<vendor>/ shared third-party vendor book (Documentation, no app)
   products/<product>/            product book: one markdown page per rule
   teams/<team>/                  team book

@@ -79,7 +79,7 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
 
     ops.add_parser("schema", help="print the JSON Schema of a stack.yml")
 
-    check = ops.add_parser("check", help="check that every book's ops/stack.yml fits together")
+    check = ops.add_parser("check", help="check that every book's stack/stack.yml fits together")
     check.add_argument("--json", action="store_true")
 
     compose = ops.add_parser(

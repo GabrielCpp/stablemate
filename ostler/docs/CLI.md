@@ -314,7 +314,7 @@ The contracts themselves are in
 
 ## Local environments
 
-`ostler env` renders the services the books' `ops/stack.yml` files declare into one compose file per
+`ostler env` renders the services the books' `stack/stack.yml` files declare into one compose file per
 copy, and drives docker compose against it. `TARGET` is a book or one `book:service`. With no
 target, it is the book you stand in, or every book from the repo root. `--copy` defaults to
 `$STABLEMATE_LEASE`, then to `shared`.

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from ostler.environments.spec import stacks_of
+
 if TYPE_CHECKING:
     from ostler.book.check import Finding
     from ostler.book.service import Service
@@ -59,8 +61,7 @@ def migration_faults(service: Service[Any], module: str) -> list[Finding]:
                 out.append(Finding(f"environment {name.value}", f"{source}:{keyword.lineno} writes `{ast.unparse(keyword)}`, "
                                    "which ostler now does for a local environment: delete it"))
     for folder in [root, *root.parents]:
-        stack = folder / "ops" / "stack.yml"
-        if stack.is_file():
+        for stack in stacks_of(folder):
             lines = stack.read_text(encoding="utf-8").splitlines()
             for part, spec in (yaml.safe_load("\n".join(lines)) or {}).get("services", {}).items():
                 if isinstance(spec, dict) and spec.get("address") == "flags":

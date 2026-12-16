@@ -14,7 +14,7 @@ from ostler.qa import addresses
 
 
 def test_a_service_hosts_key_is_its_compose_name_and_container_port() -> None:
-    service = spec.Service(book="acme", name="aws", ops_dir=Path("ops"),
+    service = spec.Service(book="acme", name="aws", ops_dir=Path("stack"),
                            define=Path("aws.yml.j2"), address="aws", port=4566)
     assert addresses.hosts_key(service.compose_name, service.port) == "acme-aws:4566"
 
@@ -64,7 +64,7 @@ def test_a_restart_drops_a_service_the_stack_no_longer_has(tmp_path: Path) -> No
     first = commands.cmd_up(root, ["web"], copy_name="story-1", runner=FakeDocker())
     assert first.ok, first.message
     directory = Path(first.data["address_book"]).parent
-    target = root / SERVICES / "web" / spec.OPS_DIR / spec.STACK_FILE
+    target = root / SERVICES / "web" / spec.STACK_DIRS[0] / spec.STACK_FILE
     data = yaml.safe_load(target.read_text(encoding="utf-8"))
     del data["services"]["gateway"]
     target.write_text(yaml.safe_dump(data), encoding="utf-8")

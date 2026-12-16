@@ -110,7 +110,7 @@ def test_a_command_run_without_a_lease_names_the_shared_copy(tmp_path: Path) -> 
 
 def test_the_book_near_the_run_is_the_only_one_brought_up(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    assert leases.books_near(root, root / SERVICES / "api" / "ops") == ["api"]
+    assert leases.books_near(root, root / SERVICES / "api" / "stack") == ["api"]
     assert leases.books_near(root) == ["api", "web"]
     assert leases.books_near(root, tmp_path) == []
 

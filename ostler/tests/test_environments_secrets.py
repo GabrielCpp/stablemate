@@ -32,8 +32,8 @@ def test_secrets_in_a_book_file_is_refused_and_a_saddlebag_name_names_the_new_sh
     _book_stack(root, "web", {"secrets": "web-local"})
     errors = spec.load(root).errors
     assert any(
-        error.startswith("services/web/ops/stack.yml: `secrets:` belongs in the stack root, "
-                         "services/ops/stack.yml: one repo has one secret source")
+        error.startswith("services/web/stack/stack.yml: `secrets:` belongs in the stack root, "
+                         "services/stack/stack.yml: one repo has one secret source")
         and "`saddlebag: \"<key>=<value>\"`" in error for error in errors)
 
 
@@ -53,8 +53,8 @@ def test_the_stack_root_refuses_a_saddlebag_name_and_two_sources(tmp_path: Path)
 def _beside_repo(tmp_path: Path) -> Path:
     root = tmp_path / "acme"
     (root / ".git").mkdir(parents=True)
-    _file(root, "services/billing/ops/services/ledger.yml.j2", "image: ledger\n")
-    _file(root, "services/billing/ops/stack.yml", yaml.safe_dump({"services": {
+    _file(root, "services/billing/stack/services/ledger.yml.j2", "image: ledger\n")
+    _file(root, "services/billing/stack/stack.yml", yaml.safe_dump({"services": {
         "ledger": {"about": "the ledger", "define": "services/ledger.yml.j2"}}}))
     return root
 
@@ -65,14 +65,14 @@ def test_a_stack_file_beside_the_service_book_is_loaded(tmp_path: Path) -> None:
     assert catalog.errors == []
     book = catalog.books["billing"]
     assert book.directory == root / "services" / "billing"
-    assert book.ops_dir == root / "services" / "billing" / "ops"
+    assert book.ops_dir == root / "services" / "billing" / "stack"
     assert catalog.services["billing:ledger"].define == book.ops_dir / "services" / "ledger.yml.j2"
 
 
 def test_the_stack_root_beside_the_service_books_holds_secrets(tmp_path: Path) -> None:
     root = _beside_repo(tmp_path)
-    _file(root, "services/ops/services/cache.yml.j2", "image: redis:7\n")
-    _file(root, "services/ops/stack.yml", yaml.safe_dump({
+    _file(root, "services/stack/services/cache.yml.j2", "image: redis:7\n")
+    _file(root, "services/stack/stack.yml", yaml.safe_dump({
         "secrets": {"file": ".env"},
         "services": {"cache": {"about": "the cache", "define": "services/cache.yml.j2"}}}))
     catalog = spec.load(root)
@@ -210,7 +210,7 @@ def test_a_name_no_source_defines_fails_up_before_docker_and_check_by_name(tmp_p
 
 def test_a_service_building_from_a_dockerfile_the_code_checkout_lacks_fails_check_by_name(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2",
+    _file(root, f"{SERVICES}/web/stack/services/web.yml.j2",
           'build:\n  context: "{{ repo }}"\n  dockerfile: report/Dockerfile\n')
     checked = commands.cmd_check(root)
     assert not checked.ok
@@ -222,7 +222,7 @@ def test_a_service_building_from_a_dockerfile_the_code_checkout_lacks_fails_chec
 
 def test_a_service_building_from_a_context_directory_the_code_checkout_lacks_fails_check(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2", "build: {{ repo }}/gone\n")
+    _file(root, f"{SERVICES}/web/stack/services/web.yml.j2", "build: {{ repo }}/gone\n")
     checked = commands.cmd_check(root)
     assert checked.data["build_problems"] == [f"`web:web` builds from `{root / 'gone'}`, which the code checkout lacks"]
 
@@ -230,7 +230,7 @@ def test_a_service_building_from_a_context_directory_the_code_checkout_lacks_fai
 def test_a_build_problem_leaves_the_secret_name_problem_in_the_same_check(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     _needs_token(root)
-    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2",
+    _file(root, f"{SERVICES}/web/stack/services/web.yml.j2",
           "build: {{ repo }}/gone\nenvironment:\n  TOKEN: ${TOKEN}\n")
     checked = commands.cmd_check(root)
     assert "`TOKEN` is required by web:web" in checked.message

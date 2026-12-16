@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from ostler.book.files import files as book_files, outside as imported_outside, service_folder
+from ostler.environments.spec import STACK_DIRS
 
 if TYPE_CHECKING:
     from ostler.book.check import Finding
@@ -246,11 +247,11 @@ def _candidate_files(module: str) -> list[tuple[str, Path]]:
     for root in roots:
         own = service_folder(root, module)
         if own is not None:
-            ops_dir = own / "ops"
+            templates = [own / name for name in STACK_DIRS]
             return [
                 (rel, root / rel)
                 for rel in book_files(root, module)
-                if rel.endswith(".py") and not (root / rel).is_relative_to(ops_dir)
+                if rel.endswith(".py") and not any((root / rel).is_relative_to(folder) for folder in templates)
             ]
     candidates: list[tuple[str, Path]] = []
     for name, loaded in sorted(sys.modules.items()):

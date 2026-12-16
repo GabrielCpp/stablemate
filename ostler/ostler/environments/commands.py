@@ -67,7 +67,7 @@ def prepare(
         return _fail("the stack files do not fit together:\n- " + "\n- ".join(catalog.errors),
                      errors=catalog.errors)
     if not catalog.books:
-        return _fail(f"no book under {root} has an {spec.OPS_DIR}/{spec.STACK_FILE}")
+        return _fail(f"no book under {root} has a {spec.STACK_DIRS[0]}/{spec.STACK_FILE}")
     chosen = list(targets) or _default_targets(catalog, cwd or Path.cwd())
     copy = runtime.copy_for(root, copy_name, code)
     previous = runtime.read_manifest(copy.directory)
@@ -461,7 +461,7 @@ def cmd_ls(root: Path, *, runner: Runner = run_command, code: Path | None = None
         copy_lines.append(f"{copy.name}  {state}  {', '.join(targets)}")
     services = [listing.service_row(service, by_ref.get(service.ref, [])) for service in catalog.services.values()]
     lines = listing.service_lines(catalog, services, states) if services else [
-        f"no book has an {spec.OPS_DIR}/{spec.STACK_FILE}", *copy_lines]
+        f"no book has a {spec.STACK_DIRS[0]}/{spec.STACK_FILE}", *copy_lines]
     if catalog.errors:
         lines += ["", "the stack files do not fit together:", *(f"- {error}" for error in catalog.errors)]
     message = "\n".join(lines) or "no copy of this stack exists"

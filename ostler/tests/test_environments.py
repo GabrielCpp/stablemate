@@ -44,7 +44,7 @@ def _repo(tmp_path: Path) -> Path:
     root = tmp_path / "acme"
     (root / ".git").mkdir(parents=True)
     api = f"{SERVICES}/api"
-    _file(root, f"{api}/ops/services/db.yml.j2", "\n".join([
+    _file(root, f"{api}/stack/services/db.yml.j2", "\n".join([
         "image: mysql:8.0",
         "volumes:",
         "  - data:/var/lib/mysql",
@@ -55,12 +55,12 @@ def _repo(tmp_path: Path) -> Path:
         "  test: [CMD, mysqladmin, ping]",
         "",
     ]))
-    _file(root, f"{api}/ops/services/provision.yml.j2", "image: pulumi/pulumi\n")
-    _file(root, f"{api}/ops/services/api.yml.j2",
+    _file(root, f"{api}/stack/services/provision.yml.j2", "image: pulumi/pulumi\n")
+    _file(root, f"{api}/stack/services/api.yml.j2",
           "build: {{ repo }}/api-service\nenvironment:\n  DB_HOST: {{ service('db') }}\n")
-    _file(root, f"{api}/ops/fixtures/schema.sql", "create table t (id int);\n")
-    _file(root, f"{api}/ops/fixtures/users.sql", "insert into t values (1);\n")
-    _file(root, f"{api}/ops/stack.yml", yaml.safe_dump({
+    _file(root, f"{api}/stack/fixtures/schema.sql", "create table t (id int);\n")
+    _file(root, f"{api}/stack/fixtures/users.sql", "insert into t values (1);\n")
+    _file(root, f"{api}/stack/stack.yml", yaml.safe_dump({
         "default-fixtures": ["schema"],
         "services": {
             "db": {"about": "the database", "define": "services/db.yml.j2",
@@ -75,12 +75,12 @@ def _repo(tmp_path: Path) -> Path:
     _file(root, "api-service/Dockerfile", "FROM scratch\n")
     _file(root, "web-app/Dockerfile", "FROM scratch\n")
     web = f"{SERVICES}/web"
-    _file(root, f"{web}/ops/services/web.yml.j2", "build: {{ repo }}/web-app\n")
-    _file(root, f"{web}/ops/services/gateway.yml.j2",
+    _file(root, f"{web}/stack/services/web.yml.j2", "build: {{ repo }}/web-app\n")
+    _file(root, f"{web}/stack/services/gateway.yml.j2",
           "image: caddy:2\nvolumes:\n  - {{ dir }}/Caddyfile:/etc/caddy/Caddyfile:ro\n")
-    _file(root, f"{web}/ops/services/Caddyfile.j2",
+    _file(root, f"{web}/stack/services/Caddyfile.j2",
           ":80 {\n  reverse_proxy /api/* {{ service('api:api') }}:8080\n}\n")
-    _file(root, f"{web}/ops/stack.yml", yaml.safe_dump({
+    _file(root, f"{web}/stack/stack.yml", yaml.safe_dump({
         "services": {
             "web": {"about": "the browser app", "define": "services/web.yml.j2",
                     "needs": ["api:api", "api:provision"]},
@@ -94,7 +94,7 @@ def _repo(tmp_path: Path) -> Path:
 
 
 def _rewrite_stack(root: Path, book: str, change: dict) -> None:
-    target = root / SERVICES / book / spec.OPS_DIR / spec.STACK_FILE
+    target = root / SERVICES / book / spec.STACK_DIRS[0] / spec.STACK_FILE
     data = yaml.safe_load(target.read_text(encoding="utf-8"))
     data["services"].update(change)
     target.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -116,7 +116,7 @@ def test_one_service_names_only_what_it_needs(tmp_path: Path) -> None:
 
 def test_two_books_defining_the_same_template_is_refused(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    _rewrite_stack(root, "web", {"provision": {"about": "x", "define": "../../api/ops/services/provision.yml.j2"}})
+    _rewrite_stack(root, "web", {"provision": {"about": "x", "define": "../../api/stack/services/provision.yml.j2"}})
     errors = spec.load(root).errors
     assert any("web:provision and api:provision are both defined" in error for error in errors) \
         or any("api:provision and web:provision are both defined" in error for error in errors)
@@ -137,7 +137,7 @@ def test_needs_that_loop_are_refused(tmp_path: Path) -> None:
 
 def test_a_service_named_twice_in_one_file_is_refused(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    target = root / SERVICES / "web" / spec.OPS_DIR / spec.STACK_FILE
+    target = root / SERVICES / "web" / spec.STACK_DIRS[0] / spec.STACK_FILE
     target.write_text(target.read_text(encoding="utf-8")
                       + "  web:\n    about: x\n    define: services/web.yml.j2\n", encoding="utf-8")
     assert any("`web` is defined twice" in error for error in spec.load(root).errors)
@@ -186,8 +186,8 @@ def test_a_stack_template_in_the_artifacts_folder_reaches_a_member_repository(
     monkeypatch.setenv(core_config.CONFIG_PATH_ENV, str(config))
     root = tmp_path / "artifacts"
     (root / ".git").mkdir(parents=True)
-    _file(root, "services/api/ops/services/api.yml.j2", 'build: {{ repos["todo-api"] }}\n')
-    _file(root, "services/api/ops/stack.yml", yaml.safe_dump({
+    _file(root, "services/api/stack/services/api.yml.j2", 'build: {{ repos["todo-api"] }}\n')
+    _file(root, "services/api/stack/stack.yml", yaml.safe_dump({
         "services": {"api": {"about": "the HTTP API", "define": "services/api.yml.j2", "address": "api", "port": 8080}},
     }))
     outcome = commands.cmd_render(root, ["api"], copy_name="story-1")
@@ -203,8 +203,8 @@ def _lone_trees(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
     config.write_text("")
     monkeypatch.setenv(core_config.CONFIG_PATH_ENV, str(config))
     monkeypatch.setenv(core_config.ARTIFACTS_DIR_ENV, str(artifacts))
-    _file(artifacts, "services/todo-api/api/ops/services/api.yml.j2", 'build: {{ repos["todo-api"] }}\n')
-    _file(artifacts, "services/todo-api/api/ops/stack.yml", yaml.safe_dump({
+    _file(artifacts, "services/todo-api/api/stack/services/api.yml.j2", 'build: {{ repos["todo-api"] }}\n')
+    _file(artifacts, "services/todo-api/api/stack/stack.yml", yaml.safe_dump({
         "services": {"api": {"about": "the HTTP API", "define": "services/api.yml.j2", "address": "api", "port": 8080}},
     }))
     return artifacts, code
@@ -254,8 +254,8 @@ def _run_trees(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, P
 
 
 def _api_stack(root: Path) -> None:
-    _file(root, "services/todo-api/api/ops/services/api.yml.j2", 'build: {{ repos["todo-api"] }}\n')
-    _file(root, "services/todo-api/api/ops/stack.yml", yaml.safe_dump({
+    _file(root, "services/todo-api/api/stack/services/api.yml.j2", 'build: {{ repos["todo-api"] }}\n')
+    _file(root, "services/todo-api/api/stack/stack.yml", yaml.safe_dump({
         "services": {"api": {"about": "the HTTP API", "define": "services/api.yml.j2", "address": "api", "port": 8080}},
     }))
 
@@ -308,7 +308,7 @@ def test_a_service_that_loads_no_fixture_sees_the_sets_the_bring_up_loads(
     tmp_path: Path,
 ) -> None:
     root = _repo(tmp_path)
-    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2",
+    _file(root, f"{SERVICES}/web/stack/services/web.yml.j2",
           "build: {{ repo }}/web-app\nenvironment:\n  SETS: \"{{ fixture_sets | join(',') }}\"\n")
 
     def sets(fixtures: tuple[str, ...]) -> str:
@@ -322,8 +322,8 @@ def test_a_service_that_loads_no_fixture_sees_the_sets_the_bring_up_loads(
 
 
 def _docs_book(root: Path) -> None:
-    _file(root, f"{SERVICES}/docs/ops/services/docs.yml.j2", "build: {{ repo }}/docs-app\n")
-    _file(root, f"{SERVICES}/docs/ops/stack.yml", yaml.safe_dump({
+    _file(root, f"{SERVICES}/docs/stack/services/docs.yml.j2", "build: {{ repo }}/docs-app\n")
+    _file(root, f"{SERVICES}/docs/stack/stack.yml", yaml.safe_dump({
         "services": {"docs": {"about": "the docs app", "define": "services/docs.yml.j2",
                               "needs": ["api:api"], "address": "docs", "port": 5173}},
     }))
@@ -400,7 +400,7 @@ def test_choosing_a_set_with_an_absent_file_fails_before_any_docker_call(tmp_pat
 
 def test_a_default_set_with_an_absent_file_is_a_load_error(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    (root / SERVICES / "api" / "ops" / "fixtures" / "schema.sql").unlink()
+    (root / SERVICES / "api" / "stack" / "fixtures" / "schema.sql").unlink()
     errors = spec.load(root).errors
     assert len(errors) == 1
     assert "service `db`" in errors[0]
@@ -412,8 +412,8 @@ def test_a_worktree_mounts_a_fixture_file_of_the_main_checkout(tmp_path: Path) -
     root = _repo(tmp_path)
     _db_with_dump(root)
     tree = _worktree(root)
-    dump = _file(root, f"{SERVICES}/api/ops/fixtures/dump.sql", "insert into t values (9);\n")
-    (tree / SERVICES / "api" / "ops" / "fixtures" / "schema.sql").unlink()
+    dump = _file(root, f"{SERVICES}/api/stack/fixtures/dump.sql", "insert into t values (9);\n")
+    (tree / SERVICES / "api" / "stack" / "fixtures" / "schema.sql").unlink()
     assert spec.load(tree).errors == []
     outcome = commands.cmd_render(tree, ["api"], copy_name="c1", fixtures=["schema", "dump"])
     assert outcome.ok, outcome.message
@@ -421,7 +421,7 @@ def test_a_worktree_mounts_a_fixture_file_of_the_main_checkout(tmp_path: Path) -
         (Path(outcome.data["directory"]) / render_mod.COMPOSE_FILE).read_text(encoding="utf-8"))
     mounts = compose["services"]["api-db"]["volumes"]
     assert f"{dump}:/docker-entrypoint-initdb.d/2-dump.sql:ro" in mounts
-    assert f"{root}/{SERVICES}/api/ops/fixtures/schema.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro" in mounts
+    assert f"{root}/{SERVICES}/api/stack/fixtures/schema.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro" in mounts
 
 
 def test_a_book_only_the_worktree_has_mounts_a_dump_of_the_main_checkout(tmp_path: Path) -> None:
@@ -442,7 +442,7 @@ def test_a_book_only_the_worktree_has_mounts_a_dump_of_the_main_checkout(tmp_pat
 
 def test_a_template_that_sets_its_own_ports_is_refused(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2", "image: web\nports: ['3000:3000']\n")
+    _file(root, f"{SERVICES}/web/stack/services/web.yml.j2", "image: web\nports: ['3000:3000']\n")
     outcome = commands.cmd_render(root, ["web"])
     assert not outcome.ok
     assert "`ports`" in outcome.message
@@ -450,7 +450,7 @@ def test_a_template_that_sets_its_own_ports_is_refused(tmp_path: Path) -> None:
 
 def test_the_book_you_stand_in_is_the_default_target(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    outcome = commands.cmd_render(root, copy_name="c2", cwd=root / SERVICES / "api" / "ops")
+    outcome = commands.cmd_render(root, copy_name="c2", cwd=root / SERVICES / "api" / "stack")
     assert outcome.data["services"] == ["api:db", "api:provision", "api:api"]
 
 
@@ -612,7 +612,7 @@ def test_env_address_reads_the_book_the_lease_holder_handed_it_from_any_director
 
 def test_an_address_carries_the_host_name_its_service_names(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    target = root / SERVICES / "web" / spec.OPS_DIR / spec.STACK_FILE
+    target = root / SERVICES / "web" / spec.STACK_DIRS[0] / spec.STACK_FILE
     data = yaml.safe_load(target.read_text(encoding="utf-8"))
     data["services"]["gateway"]["host"] = "acme.web.localhost"
     target.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -672,33 +672,33 @@ def test_a_book_reads_its_paths_from_its_ops_folder(tmp_path: Path) -> None:
     catalog = spec.load(root)
     book = catalog.books["web"]
     assert book.directory == root / SERVICES / "web"
-    assert book.ops_dir == root / SERVICES / "web" / "ops"
+    assert book.ops_dir == root / SERVICES / "web" / "stack"
     assert catalog.services["web:gateway"].ops_dir == book.ops_dir
     assert catalog.services["web:gateway"].define == book.ops_dir / "services" / "gateway.yml.j2"
 
 
 def test_the_stack_root_is_a_book_named_after_the_repo(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    _file(root, f"{SERVICES}/ops/services/cache.yml.j2", "image: redis:7\n")
-    _file(root, f"{SERVICES}/ops/stack.yml", yaml.safe_dump({"services": {
+    _file(root, f"{SERVICES}/stack/services/cache.yml.j2", "image: redis:7\n")
+    _file(root, f"{SERVICES}/stack/stack.yml", yaml.safe_dump({"services": {
         "cache": {"about": "the cache", "define": "services/cache.yml.j2"}}}))
     catalog = spec.load(root)
     assert catalog.errors == []
     assert catalog.books["acme"].directory == root / SERVICES
-    assert catalog.books["acme"].ops_dir == root / SERVICES / "ops"
+    assert catalog.books["acme"].ops_dir == root / SERVICES / "stack"
     assert "acme:cache" in catalog.services
 
 
 def test_a_template_sees_ops_dir_and_no_longer_book_dir(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2",
+    _file(root, f"{SERVICES}/web/stack/services/web.yml.j2",
           "image: web\nlabels:\n  from: {{ ops_dir }}\n")
     outcome = commands.cmd_render(root, ["web"], copy_name="c1")
     assert outcome.ok, outcome.message
     compose = yaml.safe_load(
         (Path(outcome.data["directory"]) / render_mod.COMPOSE_FILE).read_text(encoding="utf-8"))
-    assert compose["services"]["web-web"]["labels"]["from"] == str(root / SERVICES / "web" / "ops")
-    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2", "image: {{ book_dir }}\n")
+    assert compose["services"]["web-web"]["labels"]["from"] == str(root / SERVICES / "web" / "stack")
+    _file(root, f"{SERVICES}/web/stack/services/web.yml.j2", "image: {{ book_dir }}\n")
     stale = commands.cmd_render(root, ["web"], copy_name="c1")
     assert not stale.ok
     assert "book_dir" in stale.message
@@ -707,7 +707,7 @@ def test_a_template_sees_ops_dir_and_no_longer_book_dir(tmp_path: Path) -> None:
 def test_a_service_with_no_about_is_refused_by_name(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     _rewrite_stack(root, "web", {"web": {"define": "services/web.yml.j2"}})
-    assert ("services/web/ops/stack.yml: service `web`: names no `about:`, "
+    assert ("services/web/stack/stack.yml: service `web`: names no `about:`, "
             "the line `ostler env ls` shows for it") in spec.load(root).errors
 
 
@@ -815,25 +815,25 @@ def test_ls_with_no_stack_file_says_so_and_lists_the_copies(tmp_path: Path) -> N
     (root / SERVICES).mkdir(parents=True)
     empty = commands.cmd_ls(root, runner=FakeDocker())
     assert empty.ok
-    assert empty.message == "no book has an ops/stack.yml"
+    assert empty.message == "no book has a stack/stack.yml"
     runtime.write_manifest(runtime.copy_for(root, "story-9"), {
         "repo": str(root), "copy": "story-9", "targets": ["x:y"]})
     kept = commands.cmd_ls(root, runner=FakeDocker())
-    assert kept.message.splitlines() == ["no book has an ops/stack.yml", "story-9  stopped  x:y"]
+    assert kept.message.splitlines() == ["no book has a stack/stack.yml", "story-9  stopped  x:y"]
 
 
 def _book_stack(root: Path, book: str, change: dict) -> None:
-    target = root / SERVICES / book / "ops" / spec.STACK_FILE
+    target = root / SERVICES / book / "stack" / spec.STACK_FILE
     data = yaml.safe_load(target.read_text(encoding="utf-8"))
     target.write_text(yaml.safe_dump({**data, **change}), encoding="utf-8")
 
 
 def _root_stack(root: Path, secrets: object) -> None:
-    _file(root, f"{SERVICES}/ops/stack.yml", yaml.safe_dump({"secrets": secrets}))
+    _file(root, f"{SERVICES}/stack/stack.yml", yaml.safe_dump({"secrets": secrets}))
 
 
 def _needs_token(root: Path) -> None:
-    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2",
+    _file(root, f"{SERVICES}/web/stack/services/web.yml.j2",
           "image: web\nenvironment:\n  TOKEN: ${TOKEN}\n  LITERAL: $${NOT_A_NAME}\n"
           "  OPTIONAL: ${OPT:-none}\n")
 
@@ -865,7 +865,7 @@ def test_a_files_target_outside_the_service_folder_or_a_missing_source_is_refuse
 
 def test_files_render_j2_sources_and_copy_every_other_file_byte_for_byte(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    ops = root / SERVICES / "web" / "ops"
+    ops = root / SERVICES / "web" / "stack"
     _file(ops, "static/run.sh", "#!/bin/sh\necho {{ not_a_template }}\n")
     (ops / "static" / "run.sh").chmod(0o755)
     _file(ops, "static/conf/app.ini.j2", "host={{ service('api:api') }}\n")
@@ -888,7 +888,7 @@ def test_files_render_j2_sources_and_copy_every_other_file_byte_for_byte(tmp_pat
 
 def test_a_dockerfile_placed_in_the_copy_builds_against_the_checkout(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    ops = root / SERVICES / "web" / "ops"
+    ops = root / SERVICES / "web" / "stack"
     _file(ops, "services/web.yml.j2",
           'build:\n  context: "{{ repo }}"\n  dockerfile: "{{ dir }}/Dockerfile"\n')
     _file(ops, "images/web.Dockerfile.j2", "FROM node:22\nCOPY . /app\n# {{ copy }}\n")
@@ -904,7 +904,7 @@ def test_a_dockerfile_placed_in_the_copy_builds_against_the_checkout(tmp_path: P
 
 
 def _web_needs_api(root: Path) -> None:
-    target = root / SERVICES / "web" / "ops" / spec.STACK_FILE
+    target = root / SERVICES / "web" / "stack" / spec.STACK_FILE
     target.write_text(yaml.safe_dump({"needs": ["api"], "services": {
         "web": {"about": "the browser app", "define": "services/web.yml.j2"},
         "gateway": {"about": "the proxy", "define": "services/gateway.yml.j2",
@@ -930,9 +930,9 @@ def test_a_book_needing_an_unknown_book_or_itself_is_refused(tmp_path: Path) -> 
     root = _repo(tmp_path)
     _book_stack(root, "web", {"needs": ["queue", "web"]})
     errors = spec.load(root).errors
-    assert ("services/web/ops/stack.yml: `needs:` names the book `queue`, which no "
+    assert ("services/web/stack/stack.yml: `needs:` names the book `queue`, which no "
             "stack.yml defines") in errors
-    assert "services/web/ops/stack.yml: book `web` lists itself in `needs:`" in errors
+    assert "services/web/stack/stack.yml: book `web` lists itself in `needs:`" in errors
 
 
 def test_books_that_need_each_other_form_a_cycle_naming_the_services(tmp_path: Path) -> None:
@@ -948,8 +948,8 @@ def _report_reaches_api(root: Path, key: str) -> None:
     _rewrite_stack(root, "api", {
         "api": {"about": "x", "define": "services/api.yml.j2",
                 "needs": ["db", "provision", "report:report"]}})
-    _file(root, f"{SERVICES}/report/ops/services/report.yml.j2", "image: report\n")
-    _file(root, f"{SERVICES}/report/ops/stack.yml", yaml.safe_dump({key: ["api"], "services": {
+    _file(root, f"{SERVICES}/report/stack/services/report.yml.j2", "image: report\n")
+    _file(root, f"{SERVICES}/report/stack/stack.yml", yaml.safe_dump({key: ["api"], "services": {
         "report": {"about": "x", "define": "services/report.yml.j2"}}}))
 
 
@@ -972,7 +972,7 @@ def test_a_book_that_needs_what_needs_it_is_still_a_cycle(tmp_path: Path) -> Non
 def test_a_book_reaching_an_unknown_book_is_refused(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     _book_stack(root, "web", {"reaches": ["queue"]})
-    assert ("services/web/ops/stack.yml: `reaches:` names the book `queue`, which no "
+    assert ("services/web/stack/stack.yml: `reaches:` names the book `queue`, which no "
             "stack.yml defines") in spec.load(root).errors
 
 
@@ -995,11 +995,11 @@ def test_outputs_need_once_and_an_environment_name(tmp_path: Path) -> None:
 
 
 def _with_outputs(root: Path, template: str = "image: pulumi/pulumi\n") -> None:
-    _file(root, f"{SERVICES}/api/ops/services/provision.yml.j2", template)
+    _file(root, f"{SERVICES}/api/stack/services/provision.yml.j2", template)
     _rewrite_stack(root, "api", {"provision": {
         "about": "creates the bucket", "define": "services/provision.yml.j2", "once": True,
         "outputs": ["UPLOAD_BUCKET"]}})
-    _file(root, f"{SERVICES}/api/ops/services/api.yml.j2",
+    _file(root, f"{SERVICES}/api/stack/services/api.yml.j2",
           "build: {{ repo }}/api-service\nenvironment:\n  BUCKET: ${UPLOAD_BUCKET}\n")
 
 
@@ -1200,7 +1200,7 @@ def test_a_manifest_without_exec_prefix_reads_as_empty(tmp_path: Path) -> None:
 
 
 def _set_device(root: Path, book: str, device: object) -> None:
-    target = root / SERVICES / book / spec.OPS_DIR / spec.STACK_FILE
+    target = root / SERVICES / book / spec.STACK_DIRS[0] / spec.STACK_FILE
     data = yaml.safe_load(target.read_text(encoding="utf-8"))
     data["device"] = device
     target.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -1622,8 +1622,8 @@ def _artifacts_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _stack(root: Path, folder: str, extra: dict | None = None) -> None:
-    _file(root, f"{folder}/ops/services/svc.yml.j2", "image: redis:7\n")
-    _file(root, f"{folder}/ops/stack.yml", yaml.safe_dump({
+    _file(root, f"{folder}/stack/services/svc.yml.j2", "image: redis:7\n")
+    _file(root, f"{folder}/stack/stack.yml", yaml.safe_dump({
         **(extra or {}),
         "services": {"svc": {"about": "a service", "define": "services/svc.yml.j2"}}}))
 
@@ -1652,8 +1652,8 @@ def test_a_second_secret_source_is_refused(
     catalog = spec.load(root)
     assert catalog.secrets == spec.SecretSpec(file=".env")
     assert catalog.errors == [
-        "services/globex/ops/stack.yml: `secrets:` is declared in "
-        "services/acme/ops/stack.yml too: one book root has one secret source"]
+        "services/globex/stack/stack.yml: `secrets:` is declared in "
+        "services/acme/stack/stack.yml too: one book root has one secret source"]
 
 
 def test_a_book_below_a_repository_folder_names_the_stack_root_of_that_folder(
@@ -1664,13 +1664,13 @@ def test_a_book_below_a_repository_folder_names_the_stack_root_of_that_folder(
     _stack(root, "services/acme/api", {"secrets": {"file": ".env"}})
     errors = spec.load(root).errors
     assert len(errors) == 1
-    assert "belongs in the stack root, services/acme/ops/stack.yml" in errors[0]
+    assert "belongs in the stack root, services/acme/stack/stack.yml" in errors[0]
 
 
 def _repo_fixture_stack(root: Path, fixture: str) -> None:
-    _file(root, "services/acme/ops/services/db.yml.j2",
+    _file(root, "services/acme/stack/services/db.yml.j2",
           "image: mysql:8.0\nvolumes:\n{% for f in fixtures %}\n  - {{ f.path }}:/seed/{{ f.name }}:ro\n{% endfor %}\n")
-    _file(root, "services/acme/ops/stack.yml", yaml.safe_dump({
+    _file(root, "services/acme/stack/stack.yml", yaml.safe_dump({
         "default-fixtures": ["seed"],
         "services": {"db": {"about": "the database", "define": "services/db.yml.j2",
                             "fixtures": {"seed": [fixture]}}}}))
@@ -1707,11 +1707,11 @@ def test_a_relative_fixture_resolves_beside_the_stack_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, code = _fixture_world(tmp_path, monkeypatch)
-    _file(root, "services/acme/ops/fixtures/seed.sql", "insert into t values (1);\n")
+    _file(root, "services/acme/stack/fixtures/seed.sql", "insert into t values (1);\n")
     _repo_fixture_stack(root, "fixtures/seed.sql")
     outcome = commands.cmd_render(root, ["acme"], copy_name="c1", code=code)
     assert outcome.ok, outcome.message
-    assert _mounted(outcome) == [f"{root}/services/acme/ops/fixtures/seed.sql:/seed/seed.sql:ro"]
+    assert _mounted(outcome) == [f"{root}/services/acme/stack/fixtures/seed.sql:/seed/seed.sql:ro"]
 
 
 def test_a_repo_fixture_naming_an_unknown_repository_is_refused(
@@ -1721,7 +1721,7 @@ def test_a_repo_fixture_naming_an_unknown_repository_is_refused(
     _repo_fixture_stack(root, "repo://globex/db/seed.sql")
     errors = spec.load(root, code=code).errors
     assert len(errors) == 1
-    assert "services/acme/ops/stack.yml" in errors[0]
+    assert "services/acme/stack/stack.yml" in errors[0]
     assert "globex" in errors[0]
     assert "acme" in errors[0].split("globex", 1)[1]
 
@@ -1739,20 +1739,20 @@ def test_a_repo_fixture_absent_from_the_code_checkout_is_a_load_error(
 
 
 def _secrets_stack(root: Path, source: dict[str, str]) -> None:
-    _file(root, "services/acme/ops/stack.yml", yaml.safe_dump({"secrets": source, "services": {}}))
+    _file(root, "services/acme/stack/stack.yml", yaml.safe_dump({"secrets": source, "services": {}}))
 
 
 def test_a_repo_secrets_file_is_read_from_the_code_checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, code = _fixture_world(tmp_path, monkeypatch)
-    _file(code, "services/ops/.env", "TOKEN=abc\n")
-    _secrets_stack(root, {"file": "repo://acme/services/ops/.env"})
+    _file(code, "services/stack/.env", "TOKEN=abc\n")
+    _secrets_stack(root, {"file": "repo://acme/services/stack/.env"})
     catalog = spec.load(root, code=code)
     assert not catalog.errors
     source = secrets.source_for(catalog, root, commands.run_command)
     assert source.names() == {"TOKEN"}
-    assert source.files(runtime.copy_for(root, "c1")) == [(code / "services/ops/.env").resolve()]
+    assert source.files(runtime.copy_for(root, "c1")) == [(code / "services/stack/.env").resolve()]
 
 
 def _linked_worktree(code: Path) -> Path:
@@ -1766,29 +1766,29 @@ def test_a_repo_secrets_file_missing_from_a_worktree_is_read_from_the_main_check
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, code = _fixture_world(tmp_path, monkeypatch)
-    _file(code, "ops/.env", "TOKEN=main\n")
+    _file(code, "stack/.env", "TOKEN=main\n")
     linked = _linked_worktree(code)
-    _secrets_stack(root, {"file": "repo://acme/ops/.env"})
+    _secrets_stack(root, {"file": "repo://acme/stack/.env"})
     catalog = spec.load(root, code=linked)
     assert not catalog.errors
     source = secrets.source_for(catalog, root, commands.run_command)
     assert source.names() == {"TOKEN"}
-    assert source.files(runtime.copy_for(root, "c1")) == [(code / "ops/.env").resolve()]
+    assert source.files(runtime.copy_for(root, "c1")) == [(code / "stack/.env").resolve()]
 
 
 def test_a_repo_secrets_file_of_a_worktree_wins_over_the_main_checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, code = _fixture_world(tmp_path, monkeypatch)
-    _file(code, "ops/.env", "TOKEN=main\n")
+    _file(code, "stack/.env", "TOKEN=main\n")
     linked = _linked_worktree(code)
-    _file(linked, "ops/.env", "OWN=linked\n")
-    _secrets_stack(root, {"file": "repo://acme/ops/.env"})
+    _file(linked, "stack/.env", "OWN=linked\n")
+    _secrets_stack(root, {"file": "repo://acme/stack/.env"})
     catalog = spec.load(root, code=linked)
     assert not catalog.errors
     source = secrets.source_for(catalog, root, commands.run_command)
     assert source.names() == {"OWN"}
-    assert source.files(runtime.copy_for(root, "c1")) == [(linked / "ops/.env").resolve()]
+    assert source.files(runtime.copy_for(root, "c1")) == [(linked / "stack/.env").resolve()]
 
 
 def test_a_repo_secrets_file_missing_everywhere_names_both_places(
@@ -1796,47 +1796,47 @@ def test_a_repo_secrets_file_missing_everywhere_names_both_places(
 ) -> None:
     root, code = _fixture_world(tmp_path, monkeypatch)
     linked = _linked_worktree(code)
-    _secrets_stack(root, {"file": "repo://acme/ops/.env"})
+    _secrets_stack(root, {"file": "repo://acme/stack/.env"})
     catalog = spec.load(root, code=linked)
     assert not catalog.errors
     source = secrets.source_for(catalog, root, commands.run_command)
     with pytest.raises(secrets.SecretError) as raised:
         source.names()
-    assert str(linked / "ops/.env") in str(raised.value)
-    assert str(code / "ops/.env") in str(raised.value)
+    assert str(linked / "stack/.env") in str(raised.value)
+    assert str(code / "stack/.env") in str(raised.value)
 
 
 def test_a_relative_secrets_file_is_read_under_the_book_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, code = _fixture_world(tmp_path, monkeypatch)
-    _file(root, "services/ops/.env", "TOKEN=abc\n")
-    _secrets_stack(root, {"file": "services/ops/.env"})
+    _file(root, "services/stack/.env", "TOKEN=abc\n")
+    _secrets_stack(root, {"file": "services/stack/.env"})
     catalog = spec.load(root, code=code)
     assert not catalog.errors
     source = secrets.source_for(catalog, root, commands.run_command)
-    assert source.files(runtime.copy_for(root, "c1")) == [root / "services/ops/.env"]
+    assert source.files(runtime.copy_for(root, "c1")) == [root / "services/stack/.env"]
 
 
 def test_a_repo_secrets_file_naming_an_unknown_repository_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, code = _fixture_world(tmp_path, monkeypatch)
-    _secrets_stack(root, {"file": "repo://globex/services/ops/.env"})
+    _secrets_stack(root, {"file": "repo://globex/services/stack/.env"})
     errors = spec.load(root, code=code).errors
     assert len(errors) == 1
-    assert "services/acme/ops/stack.yml" in errors[0]
+    assert "services/acme/stack/stack.yml" in errors[0]
     assert "globex" in errors[0]
     assert "acme" in errors[0].split("globex", 1)[1]
 
 
 def _product(root: Path, repository: str, fixture: str = "") -> None:
     fixtures = {"seed": [fixture]} if fixture else {}
-    _file(root, f"services/{repository}/ops/services/core.yml.j2", "image: redis:7\n")
-    _file(root, f"services/{repository}/ops/stack.yml", yaml.safe_dump({
+    _file(root, f"services/{repository}/stack/services/core.yml.j2", "image: redis:7\n")
+    _file(root, f"services/{repository}/stack/stack.yml", yaml.safe_dump({
         "services": {"core": {"about": "the core", "define": "services/core.yml.j2"}}}))
-    _file(root, f"services/{repository}/api/ops/services/api.yml.j2", "image: redis:7\n")
-    _file(root, f"services/{repository}/api/ops/stack.yml", yaml.safe_dump({
+    _file(root, f"services/{repository}/api/stack/services/api.yml.j2", "image: redis:7\n")
+    _file(root, f"services/{repository}/api/stack/stack.yml", yaml.safe_dump({
         "services": {"api": {"about": "the API", "define": "services/api.yml.j2",
                              "address": "api", "port": 8080,
                              **({"fixtures": fixtures} if fixtures else {})}}}))
@@ -1879,8 +1879,8 @@ def test_a_command_started_for_a_workspace_loads_the_stacks_of_every_member(
     member = _real_repo(tmp_path / "code" / "globex")
     root, code = _two_products(tmp_path, monkeypatch, f'[workspaces]\nshop = ["{member}", "{tmp_path / "code" / "acme"}"]\n')
     shutil.rmtree(root / "services" / "globex" / "api")
-    _file(root, "services/globex/ops/stack.yml", yaml.safe_dump({"services": {}}))
-    _file(root, "services/globex/web/ops/stack.yml", yaml.safe_dump({"services": {}}))
+    _file(root, "services/globex/stack/stack.yml", yaml.safe_dump({"services": {}}))
+    _file(root, "services/globex/web/stack/stack.yml", yaml.safe_dump({"services": {}}))
     catalog = spec.load(root, code=code)
     assert sorted(book.directory.relative_to(root).as_posix() for book in catalog.books.values()) == [
         "services/acme", "services/acme/api", "services/globex", "services/globex/web"]

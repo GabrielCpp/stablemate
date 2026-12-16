@@ -36,7 +36,7 @@ KEYS: tuple[Key, ...] = (
         "`repo://<name>/<path>` in the checkout of that repository, `decrypt:` a command "
         "whose stdout is dotenv, or `saddlebag:` the `key=value` tags that select secrets in "
         "saddlebag, under which every compose command runs. Valid only in the stack root, "
-        "services/ops/stack.yml"),
+        "services/stack/stack.yml"),
     Key("book", "needs", _STRINGS,
         "the books whose every service this book's services need, so they come up first"),
     Key("book", "reaches", _STRINGS,
@@ -71,7 +71,7 @@ KEYS: tuple[Key, ...] = (
         "for a `once` job, the environment names it writes to `$STABLEMATE_OUTPUTS`, which the "
         "services that need it read as `${NAME}`"),
     Key("service", "fixtures", {"type": "object", "additionalProperties": _STRINGS},
-        "fixture sets by name, each a list of files the service loads: a path beside `ops/`, or "
+        "fixture sets by name, each a list of files the service loads: a path beside `stack/`, or "
         "`repo://<name>/<path>` in the checkout of that repository"),
     Key("service", "address", {"type": "string"},
         "the name a run reads this service's URL by"),

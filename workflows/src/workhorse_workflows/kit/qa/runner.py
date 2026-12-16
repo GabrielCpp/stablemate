@@ -16,9 +16,9 @@ from workhorse_workflows.kit.qa.schemas import StackStatus
 from workhorse_workflows.kit import find_book_root, find_repo_root
 
 def _stack_beside_or_above(base: Path, target: Path, books_root: Path) -> Path | None:
-    if (target / spec.OPS_DIR / spec.STACK_FILE).is_file():
+    if spec.stacks_of(target):
         return target
-    if base != books_root and (base / spec.OPS_DIR / spec.STACK_FILE).is_file():
+    if base != books_root and spec.stacks_of(base):
         return base
     return None
 
@@ -127,7 +127,7 @@ def ensure_stack(
     if copied is None:
         return StackStatus(
             ready="unneeded",
-            notes=("No service book declares `ops/stack.yml` near this story, so there is no "
+            notes=("No service book declares `stack/stack.yml` near this story, so there is no "
                    "stack to bring up."),
         )
     if not copied.ok:

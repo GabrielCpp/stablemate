@@ -24,7 +24,7 @@ from ostler.qa.phones import PhoneSpec
 
 STACK_FILE = "stack.yml"
 _OUTPUT_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
-OPS_DIR = "ops"
+STACK_DIRS = ("stack", "ops")
 BOOKS_DIR = "services"
 REPO_SCHEME = "repo://"
 
@@ -85,7 +85,7 @@ class Service:
 
 @dataclass(frozen=True)
 class Book:
-    """One book's stack: its folder, its `ops/` folder, its services and fixtures."""
+    """One book's stack: its folder, its stack folder, its services and fixtures."""
 
     name: str
     directory: Path
@@ -120,7 +120,7 @@ class Catalog:
 
 
 def stack_roots(root: Path, code: Path | None = None) -> list[Path]:
-    """The folders a book's `ops/stack.yml` is looked for under: `services/`, or each repository folder of the artifacts folder, only the repositories *code* knows when it is given a checkout outside the artifacts folder."""
+    """The folders a book's `stack/stack.yml` is looked for under: `services/`, or each repository folder of the artifacts folder, only the repositories *code* knows when it is given a checkout outside the artifacts folder."""
     if not books.namespaced(root):
         return [root / BOOKS_DIR]
     base = root / BOOKS_DIR
@@ -134,20 +134,18 @@ def stack_roots(root: Path, code: Path | None = None) -> list[Path]:
 
 
 def stack_files(root: Path, code: Path | None = None) -> list[Path]:
-    """The `ops/stack.yml` of the book at each stack root and of each book one level below it."""
-    found: list[Path] = []
-    for base in stack_roots(root, code):
-        if not base.is_dir():
-            continue
-        if (base / OPS_DIR / STACK_FILE).is_file():
-            found.append(base / OPS_DIR / STACK_FILE)
-        found += sorted(child / OPS_DIR / STACK_FILE for child in base.iterdir()
-                        if (child / OPS_DIR / STACK_FILE).is_file())
-    return found
+    """The `stack/stack.yml` of the book at each stack root and of each book one level below it."""
+    bases = [base for base in stack_roots(root, code) if base.is_dir()]
+    return [stack for base in bases for folder in (base, *sorted(base.iterdir())) for stack in stacks_of(folder)]
+
+
+def stacks_of(folder: Path) -> list[Path]:
+    """The stack file of the book in *folder*, under `stack/` or the older `ops/`. A book with both holds one too many."""
+    return [stack for name in STACK_DIRS if (stack := folder / name / STACK_FILE).is_file()]
 
 
 def book_dir(stack_file: Path) -> Path:
-    """The book's folder, the parent of the `ops/` folder *stack_file* sits in."""
+    """The book's folder, the parent of the folder *stack_file* sits in."""
     return stack_file.parent.parent
 
 
@@ -195,7 +193,7 @@ def _read_book(
     roots = stack_roots(root, code)
     is_root = book_dir(stack_file) in roots
     base = next((base for base in roots if stack_file.is_relative_to(base)), root / BOOKS_DIR)
-    root_file = shown(root, base / OPS_DIR / STACK_FILE)
+    root_file = shown(root, next(iter(stacks_of(base)), base / STACK_DIRS[0] / STACK_FILE))
     try:
         raw = yaml.load(stack_file.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
     except yaml.YAMLError as exc:
@@ -523,7 +521,7 @@ def resolve_target(catalog: Catalog, target: str) -> list[str]:
         return [target]
     if target not in catalog.books:
         known = ", ".join(sorted(catalog.books)) or "none"
-        raise KeyError(f"no book is named `{target}` (books with an {OPS_DIR}/{STACK_FILE}: {known})")
+        raise KeyError(f"no book is named `{target}` (books with a {STACK_DIRS[0]}/{STACK_FILE}: {known})")
     return list(catalog.books[target].services)
 
 

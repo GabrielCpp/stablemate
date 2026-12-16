@@ -50,8 +50,8 @@ def test_up_of_a_stack_with_no_job_waits_on_nothing(tmp_path: Path) -> None:
 def test_env_check_accepts_a_dockerfile_rendered_from_stack_files(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     (root / "web-app" / "Dockerfile").unlink()
-    _file(root, f"{SERVICES}/web/ops/images/Dockerfile", "FROM scratch\n")
-    _file(root, f"{SERVICES}/web/ops/services/web.yml.j2",
+    _file(root, f"{SERVICES}/web/stack/images/Dockerfile", "FROM scratch\n")
+    _file(root, f"{SERVICES}/web/stack/services/web.yml.j2",
           "build:\n  context: {{ repo }}/web-app\n  dockerfile: {{ dir }}/Dockerfile\n")
     _rewrite_stack(root, "web", {
         "web": {"about": "the browser app", "define": "services/web.yml.j2",
