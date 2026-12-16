@@ -400,7 +400,7 @@ def shared_book_paths(folder: str, changed: dict[str, bool], surfaces: frozenset
             inner = rest
         if inner in SHARED_EXEMPT_FILES or "decisions" in inner.split("/")[:-1]:
             continue
-        if added and inner.startswith("journeys/"):
+        if added and (inner.endswith("/journeys.py") or "journeys" in inner.split("/")[:-1]):
             continue
         shared.append(rel)
     return shared

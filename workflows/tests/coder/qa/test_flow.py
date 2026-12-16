@@ -1265,15 +1265,15 @@ def test_the_shared_rule_names_what_a_play_reads() -> None:
         "services/api/index.tsv": False,
         "services/api/WALLS.md": True,
         "services/api/DISAGREEMENTS.md": False,
-        "services/api/VERIFIED": False,
-        "services/api/decisions/a.md": False,
+        "services/api/VERIFIED": False, "services/api/decisions/a.md": False,
+        "services/api/systems/web/list/journeys.py": True, "services/api/systems/web/sort/journeys.py": False,
         "services/api/model/records.py": True,
         "services/other/model/records.py": True,
     }
 
     shared = book_nodes.shared_book_paths("services/api", changed)
 
-    assert shared == ["services/api/journeys/old.py", "services/api/model/records.py"], shared
+    assert shared == ["services/api/journeys/old.py", "services/api/model/records.py", "services/api/systems/web/sort/journeys.py"], shared
 
 
 def test_the_shared_rule_reads_each_surface_folder_as_a_book_of_its_own() -> None:
