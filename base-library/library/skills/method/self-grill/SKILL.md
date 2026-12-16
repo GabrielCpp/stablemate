@@ -28,8 +28,9 @@ answer to the pages and writes the manuals. Each agent is fresh and reads one br
 In Claude Code these are `sonnet`, `opus`, `haiku` and `fable` on the Agent tool. When one is
 missing, take the next one up, and keep the answerer stronger than the griller.
 
-The griller and the answerer reason as the business and read no code. Each runs as an agent
-whose only tool is groom's `search`, which returns the books, the product, team and company
+The griller and the answerer reason as the business and read no code. Each runs as the
+`product-grill` agent, whose only tool is groom's `search`. When the home has no such agent,
+stop and say so, because a seat that falls back to another agent can read code. `search` returns the books, the product, team and company
 pages, the decisions and the milestones, each hit whole. A seat that can open the source asks
 how the design is built, and its questions crowd out why the business wants it.
 
