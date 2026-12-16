@@ -319,7 +319,7 @@ is allowed: it is a guard against the accidental read, not an access control.
 
 ## The ostler stack
 
-A repository's `services/ops/stack.yml` names one secret source for its compose
+A repository's `services/stack/stack.yml` names one secret source for its compose
 stack. With saddlebag as that source, ostler asks `saddlebag list` for the variable
 names the matching secrets fill, checks them against the `${VAR}` references in the
 rendered compose file, and runs every `docker compose` command under `saddlebag exec`.

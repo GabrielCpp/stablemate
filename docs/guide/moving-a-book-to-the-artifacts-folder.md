@@ -33,7 +33,7 @@ Run every command from the repository root. `<artifacts>` is the artifacts folde
    ostler book move --from services
    ```
 
-   With `--from` and no names, the move takes every entry of `services/`, which includes the shared stack root `services/ops/`. That folder moves with the books and becomes `services/<repo>/ops/`.
+   With `--from` and no names, the move takes every entry of `services/`, which includes the shared stack root, `services/stack/` or `services/ops/`. That folder moves with the books and keeps its name under `services/<repo>/`.
 
    The move stops with exit 2, and changes nothing, in three cases. A name has no folder under `services/`. `services/<repo>/` already holds a folder of that name. A book imports a moved book with an absolute `from services.<name>` or `import services.<name>` line while `<repo>` is not a Python identifier, such as `acme-app`. Write that import as a relative import first, because no import statement can spell `services.acme-app.<name>`.
 
