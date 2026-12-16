@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import queue
+import subprocess
 import threading
 from collections.abc import Iterator
 from typing import Any
@@ -110,8 +111,25 @@ def channels() -> Iterator[list[Channel]]:
         channel.close()
 
 
-def _channel(groom: FakeGroom, sent: Sink, channels: list[Channel], mail: FakeMail | None = None) -> Channel:
-    channel = Channel("http://127.0.0.1:8787", sent, connect=groom, mail=mail or FakeMail(), retry_s=0)
+class FakeOstler:
+    def __init__(self, stdout: str = "[]", stderr: str = "", returncode: int = 0) -> None:
+        self.calls: list[list[str]] = []
+        self._done = (stdout, stderr, returncode)
+
+    def __call__(self, argv: list[str]) -> subprocess.CompletedProcess[str]:
+        self.calls.append(argv)
+        stdout, stderr, returncode = self._done
+        return subprocess.CompletedProcess(argv, returncode, stdout, stderr)
+
+
+def _channel(
+    groom: FakeGroom, sent: Sink, channels: list[Channel], mail: FakeMail | None = None,
+    ostler: FakeOstler | None = None,
+) -> Channel:
+    channel = Channel(
+        "http://127.0.0.1:8787", sent, connect=groom, mail=mail or FakeMail(), retry_s=0,
+        ostler=ostler or FakeOstler(),
+    )
     channels.append(channel)
     return channel
 
@@ -137,11 +155,11 @@ def test_initialize_declares_the_claude_channel_capability(sent: Sink, channels:
     assert "watch tool" in result["instructions"]
 
 
-def test_the_tools_are_watch_and_reply(sent: Sink, channels: list[Channel]) -> None:
+def test_the_tools_are_watch_reply_and_search(sent: Sink, channels: list[Channel]) -> None:
     channel = _channel(FakeGroom(), sent, channels)
     tools = _call(channel, sent, "tools/list", {})["result"]["tools"]
     assert [(tool["name"], tool["inputSchema"]["required"]) for tool in tools] == [
-        ("watch", ["run_id"]), ("reply", ["run_id", "text"]),
+        ("watch", ["run_id"]), ("reply", ["run_id", "text"]), ("search", ["q"]),
     ]
 
 
@@ -317,3 +335,46 @@ def test_reply_without_text_is_a_tool_error(sent: Sink, channels: list[Channel])
     result = _call(channel, sent, "tools/call", {"name": "reply", "arguments": {"run_id": "acme", "text": " "}})
     assert result["result"]["isError"] is True
     assert mail.left == [] and mail.answers == []
+
+
+def _search(channel: Channel, sent: Sink, **arguments: Any) -> dict[str, Any]:
+    return _call(channel, sent, "tools/call", {"name": "search", "arguments": arguments})["result"]
+
+
+def test_search_runs_ostler_with_the_defaults_and_gives_each_hit_its_section(
+    sent: Sink, channels: list[Channel]
+) -> None:
+    hits = [{"root": "books", "path": "services/web/rules.py", "heading": "Refuse", "body": "A rule's whole text."}]
+    ostler = FakeOstler(stdout=json.dumps(hits))
+    channel = _channel(FakeGroom(), sent, channels, ostler=ostler)
+    result = _search(channel, sent, q="refund")
+    assert ostler.calls == [[
+        "ostler", "search", "refund", "--json", "--full", "--root", "books,pages,milestones", "--limit", "8",
+    ]]
+    assert result["isError"] is False
+    assert result["content"][0]["text"] == "books services/web/rules.py Refuse\nA rule's whole text."
+
+
+def test_search_passes_its_filters_and_caps_the_limit(sent: Sink, channels: list[Channel]) -> None:
+    ostler = FakeOstler()
+    channel = _channel(FakeGroom(), sent, channels, ostler=ostler)
+    _search(channel, sent, q="refund", kind="rule", root="pages", service="services.acme.web", limit=500)
+    assert ostler.calls == [[
+        "ostler", "search", "refund", "--json", "--full", "--root", "pages", "--limit", "20",
+        "--kind", "rule", "--service", "services.acme.web",
+    ]]
+
+
+def test_an_ostler_failure_is_a_tool_error_with_its_stderr(sent: Sink, channels: list[Channel]) -> None:
+    ostler = FakeOstler(stderr="error: bad query", returncode=2)
+    channel = _channel(FakeGroom(), sent, channels, ostler=ostler)
+    result = _search(channel, sent, q="refund")
+    assert result["isError"] is True
+    assert result["content"][0]["text"] == "error: bad query"
+
+
+def test_search_without_q_is_a_tool_error_and_runs_nothing(sent: Sink, channels: list[Channel]) -> None:
+    ostler = FakeOstler()
+    channel = _channel(FakeGroom(), sent, channels, ostler=ostler)
+    assert _search(channel, sent, q=" ")["isError"] is True
+    assert ostler.calls == []

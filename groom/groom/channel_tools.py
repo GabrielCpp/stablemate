@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+from typing import Any
+
+DEFAULT_EVERY_MIN = 30.0
+SEARCH_ROOTS = "books,pages,milestones"
+SEARCH_LIMIT = 8
+SEARCH_LIMIT_MAX = 20
+
+INSTRUCTIONS = (
+    "groom carries workhorse runs to this session and this session's answers back to them. "
+    "Call the watch tool with a run_id to follow a run. "
+    'Updates arrive as <channel source="groom" run_id="..." kind="...">. '
+    "kind=event is an attention event the moment it fires: blocked, ended, stuck, stalled, gave-up, churn, "
+    "watchdog, died, waiting or compact-loop. The event attribute names it. A blocked event is a question from the run's outbox: "
+    "its gate_path attribute names the gate, and the reply tool with that gate_path answers it. "
+    "kind=inbox is a message the run left for its operator, such as a failure handoff (inbox_kind=failure), or the "
+    "run's reply to a message this session sent (in_reply_to names it). "
+    "kind=digest is the periodic summary of the run, sent even when nothing happened. "
+    "kind=connection reports that groom became unreachable or came back. After a loss the watch replays what it "
+    "missed. The reply tool without gate_path leaves a message in the run's inbox, which the run reads at its "
+    "next poll point. "
+    "The search tool reads the product knowledge, the books, pages and milestones, and returns each hit with its "
+    "whole section."
+)
+
+WATCH_TOOL: dict[str, Any] = {
+    "name": "watch",
+    "description": (
+        "Push a workhorse run's outbox and inbox into this session: each attention event as it fires, each "
+        "message the run leaves for its operator, and a digest on an interval. Call again with stop=true to end "
+        "the watch."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "run_id": {"type": "string", "description": "Exact run_id to follow."},
+            "every_minutes": {
+                "type": "number",
+                "description": f"Digest interval in minutes, at least 1 (default {DEFAULT_EVERY_MIN:g}).",
+            },
+            "stop": {"type": "boolean", "description": "End the watch on this run instead of starting one."},
+        },
+        "required": ["run_id"],
+    },
+}
+
+REPLY_TOOL: dict[str, Any] = {
+    "name": "reply",
+    "description": (
+        "Send text to a workhorse run. With gate_path it answers that operator gate, and the parked run resumes. "
+        "Without gate_path it leaves a message in the run's inbox."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "run_id": {"type": "string", "description": "Exact run_id to send to."},
+            "text": {"type": "string", "description": "The answer or the message."},
+            "gate_path": {
+                "type": "string",
+                "description": "The gate_path of the blocked event being answered. Omit it to leave an inbox message.",
+            },
+        },
+        "required": ["run_id", "text"],
+    },
+}
+
+
+SEARCH_TOOL: dict[str, Any] = {
+    "name": "search",
+    "description": (
+        "Search the product knowledge: the service books (what the app does today, its rules, journeys and "
+        "decisions), the product, team and company pages, and the milestones. Each hit carries its whole section. "
+        "Use it to learn what a person meets today and why the business wants it."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "q": {"type": "string", "description": "The words to search for."},
+            "kind": {"type": "string", "description": "Keep one kind of hit, such as rule, journey or decision."},
+            "root": {
+                "type": "string",
+                "description": f"Comma list of roots to read (default {SEARCH_ROOTS}).",
+            },
+            "service": {"type": "string", "description": "Keep only the book of this service."},
+            "limit": {
+                "type": "integer",
+                "description": f"Most hits to return (default {SEARCH_LIMIT}, at most {SEARCH_LIMIT_MAX}).",
+            },
+        },
+        "required": ["q"],
+    },
+}

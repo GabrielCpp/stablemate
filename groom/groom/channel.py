@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import threading
 import urllib.error
@@ -16,69 +17,23 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
 from groom.attention import DigestFrame, EventFrame
+from groom.channel_tools import (
+    DEFAULT_EVERY_MIN,
+    INSTRUCTIONS,
+    REPLY_TOOL,
+    SEARCH_LIMIT,
+    SEARCH_LIMIT_MAX,
+    SEARCH_ROOTS,
+    SEARCH_TOOL,
+    WATCH_TOOL,
+)
 from groom.wait import endpoint, event_line, frames
 
 PROTOCOL_VERSION = "2025-06-18"
-DEFAULT_EVERY_MIN = 30.0
 MAX_RETRY_S = 30.0
 HTTP_TIMEOUT_S = 10.0
-
-INSTRUCTIONS = (
-    "groom carries workhorse runs to this session and this session's answers back to them. "
-    "Call the watch tool with a run_id to follow a run. "
-    'Updates arrive as <channel source="groom" run_id="..." kind="...">. '
-    "kind=event is an attention event the moment it fires: blocked, ended, stuck, stalled, gave-up, churn, "
-    "watchdog, died, waiting or compact-loop. The event attribute names it. A blocked event is a question from the run's outbox: "
-    "its gate_path attribute names the gate, and the reply tool with that gate_path answers it. "
-    "kind=inbox is a message the run left for its operator, such as a failure handoff (inbox_kind=failure), or the "
-    "run's reply to a message this session sent (in_reply_to names it). "
-    "kind=digest is the periodic summary of the run, sent even when nothing happened. "
-    "kind=connection reports that groom became unreachable or came back. After a loss the watch replays what it "
-    "missed. The reply tool without gate_path leaves a message in the run's inbox, which the run reads at its "
-    "next poll point."
-)
-
-WATCH_TOOL: dict[str, Any] = {
-    "name": "watch",
-    "description": (
-        "Push a workhorse run's outbox and inbox into this session: each attention event as it fires, each "
-        "message the run leaves for its operator, and a digest on an interval. Call again with stop=true to end "
-        "the watch."
-    ),
-    "inputSchema": {
-        "type": "object",
-        "properties": {
-            "run_id": {"type": "string", "description": "Exact run_id to follow."},
-            "every_minutes": {
-                "type": "number",
-                "description": f"Digest interval in minutes, at least 1 (default {DEFAULT_EVERY_MIN:g}).",
-            },
-            "stop": {"type": "boolean", "description": "End the watch on this run instead of starting one."},
-        },
-        "required": ["run_id"],
-    },
-}
-
-REPLY_TOOL: dict[str, Any] = {
-    "name": "reply",
-    "description": (
-        "Send text to a workhorse run. With gate_path it answers that operator gate, and the parked run resumes. "
-        "Without gate_path it leaves a message in the run's inbox."
-    ),
-    "inputSchema": {
-        "type": "object",
-        "properties": {
-            "run_id": {"type": "string", "description": "Exact run_id to send to."},
-            "text": {"type": "string", "description": "The answer or the message."},
-            "gate_path": {
-                "type": "string",
-                "description": "The gate_path of the blocked event being answered. Omit it to leave an inbox message.",
-            },
-        },
-        "required": ["run_id", "text"],
-    },
-}
-
+SEARCH_TIMEOUT_S = 60.0
+ERROR_TAIL_CHARS = 2000
 
 class FeedSocket(Protocol):
     def recv(self) -> str | bytes: ...
@@ -98,7 +53,12 @@ class RunMail(Protocol):
 
 Connect = Callable[[str], AbstractContextManager[FeedSocket]]
 Send = Callable[[dict[str, Any]], None]
+Ostler = Callable[[list[str]], subprocess.CompletedProcess[str]]
 Notify = Callable[[str, dict[str, str]], None]
+
+
+def _ostler(argv: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, capture_output=True, text=True, timeout=SEARCH_TIMEOUT_S, check=False)
 
 
 def _connect(address: str) -> AbstractContextManager[FeedSocket]:
@@ -272,12 +232,14 @@ class Channel:
 
     def __init__(
         self, url: str, send: Send, connect: Connect = _connect, mail: RunMail | None = None, retry_s: float = 1.0,
+        ostler: Ostler = _ostler,
     ) -> None:
         self._url = url
         self._send = send
         self._connect = connect
         self._mail = mail if mail is not None else GroomMail(url)
         self._retry_s = retry_s
+        self._ostler = ostler
         self._watches: dict[str, Watch] = {}
 
     def notify(self, content: str, meta: dict[str, str]) -> None:
@@ -314,7 +276,7 @@ class Channel:
         elif method == "ping":
             result = {}
         elif method == "tools/list":
-            result = {"tools": [WATCH_TOOL, REPLY_TOOL]}
+            result = {"tools": [WATCH_TOOL, REPLY_TOOL, SEARCH_TOOL]}
         elif method == "tools/call":
             result = self._call(params.get("name", ""), params.get("arguments") or {})
         else:
@@ -324,6 +286,8 @@ class Channel:
         self._send({"jsonrpc": "2.0", "id": message["id"], "result": result})
 
     def _call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        if name == "search":
+            return self._search(arguments)
         run = str(arguments.get("run_id") or "").strip()
         if name not in ("watch", "reply"):
             return _tool_result(f"unknown tool: {name}", error=True)
@@ -332,6 +296,31 @@ class Channel:
         if name == "reply":
             return self._reply(run, str(arguments.get("text") or ""), str(arguments.get("gate_path") or "").strip())
         return self._watch(run, arguments)
+
+    def _search(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        q = str(arguments.get("q") or "").strip()
+        if not q:
+            return _tool_result("search needs q.", error=True)
+        limit = min(max(int(arguments.get("limit") or SEARCH_LIMIT), 1), SEARCH_LIMIT_MAX)
+        argv = ["ostler", "search", q, "--json", "--full", "--root", str(arguments.get("root") or SEARCH_ROOTS),
+                "--limit", str(limit)]
+        for flag in ("kind", "service"):
+            if arguments.get(flag):
+                argv += [f"--{flag}", str(arguments[flag])]
+        try:
+            done = self._ostler(argv)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return _tool_result(f"ostler search did not run: {exc}", error=True)
+        if done.returncode != 0:
+            tail = (done.stderr or done.stdout).strip()[-ERROR_TAIL_CHARS:]
+            return _tool_result(tail or f"ostler search exited {done.returncode}", error=True)
+        try:
+            hits = json.loads(done.stdout)
+        except json.JSONDecodeError as exc:
+            return _tool_result(f"ostler search gave no JSON: {exc}", error=True)
+        if not hits:
+            return _tool_result("(none)")
+        return _tool_result("\n\n".join(_hit_text(hit) for hit in hits))
 
     def _watch(self, run: str, arguments: dict[str, Any]) -> dict[str, Any]:
         previous = self._watches.pop(run, None)
@@ -367,6 +356,10 @@ class Channel:
             return _tool_result(f"{run}: {left.get('message', '')}", error=True)
         message_id = str((left.get("message") or {}).get("id", ""))
         return _tool_result(f"left message {message_id} in {run}'s inbox; the run reads it at its next poll point.")
+
+
+def _hit_text(hit: dict[str, Any]) -> str:
+    return f"{hit['root']} {hit['path']} {hit.get('heading') or ''}".rstrip() + f"\n{hit.get('body', '')}"
 
 
 def _tool_result(text: str, *, error: bool = False) -> dict[str, Any]:
