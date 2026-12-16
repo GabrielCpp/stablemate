@@ -5,6 +5,7 @@ success or a refusal asks here, so neither protocol is read as the other."""
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Any
 
 
 class Code(StrEnum):
@@ -52,6 +53,11 @@ def refused(status: Status) -> bool:
     if isinstance(status, Exited):
         return status != 0
     return status is not Code.OK if isinstance(status, Code) else status >= 400
+
+
+def only_refuses(endpoint: Any) -> bool:
+    """Every answer the endpoint declares turns the call away, so no call through it is ever accepted."""
+    return bool(endpoint.answers) and all(refused(answer.status) for answer in endpoint.answers)
 
 
 def redirected(status: Status) -> bool:

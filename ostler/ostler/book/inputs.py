@@ -31,7 +31,7 @@ from ostler.book.outcome import CannotReach, Done, Flawed, Outcome, Refusal, Ref
 from ostler.book.owners import Owners, Said
 from ostler.book.runner import agree, attempt, crash_note, listing
 from ostler.book.screen import Interaction
-from ostler.book.status import refused
+from ostler.book.status import only_refuses
 from ostler.book.surface import Surface
 
 if TYPE_CHECKING:
@@ -102,7 +102,7 @@ def has_inputs(endpoint: type[Any]) -> bool:
     """Whether a class of wrong input can be tried from a good call. An endpoint whose every answer refuses has no good call."""
     if issubclass(endpoint, Interaction):
         return bool(endpoint.typed())
-    if endpoint.answers and all(refused(answer.status) for answer in endpoint.answers):
+    if only_refuses(endpoint):
         return False
     return bool(endpoint.params.fields or endpoint.query or isinstance(endpoint.body, Object) or endpoint.headers)
 

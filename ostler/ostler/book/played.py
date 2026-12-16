@@ -20,6 +20,7 @@ from ostler.book.outcome import Done, Flawed, Refusal
 from ostler.book.tapping import Deliveries
 from ostler.book.search import actions_of
 from ostler.book.service import Service
+from ostler.book.status import only_refuses
 from ostler.book.witness import ENDPOINT, PLATFORM, Unseen
 
 OUTSIDE = "outside happening"
@@ -88,7 +89,8 @@ def stated_by(service: Service[Any], module: str) -> PlayedBy:
     for action in actions:
         if any(other is not action and issubclass(other, action) for other in actions):
             continue
-        found.stated(ACTION, action.__name__)
+        if not refuses_every_call(service, action):
+            found.stated(ACTION, action.__name__)
         for rule in action.rules:
             found.stated(RULE, rule.name)
     for endpoint in (*service.endpoints, *service.interactions):
@@ -100,6 +102,12 @@ def stated_by(service: Service[Any], module: str) -> PlayedBy:
         for scene in axes.scenes:
             found.stated(SCENE, f"{axes.record}:{scene.name}")
     return found
+
+
+def refuses_every_call(service: Service[Any], action: type[Action[Any, Any]]) -> bool:
+    """Whether the action is reached only through endpoints that turn every call away. Its rules are what a play can show."""
+    endpoints = [e for e in service.endpoints if getattr(e, "carries", None) is action]
+    return bool(endpoints) and all(only_refuses(e) for e in endpoints)
 
 
 def record(found: PlayedBy, results: Sequence[JourneyResult], cells: Played, tried: Tried) -> None:

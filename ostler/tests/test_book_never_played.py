@@ -349,3 +349,19 @@ def test_an_action_left_from_an_earlier_import_of_the_book_is_not_stated(module:
     found = actions_of(cast("Any", SimpleNamespace(endpoints=(), routers=(), runtimes=(), resources=(), interactions=())), module)
     assert earlier.__subclasses__() == []
     assert found == [current.Shelving, current.Put]
+
+
+def test_an_action_reached_only_through_a_command_that_refuses_is_not_owed_and_its_rules_are():
+    from dataclasses import replace
+
+    from book_fakes import PutItem, Remove, RemoveItem
+    from ostler.book import Answer
+    from ostler.book.played import stated_by
+
+    class NoDoor(RemoveItem):
+        answers = (Answer(404, None, "nothing is ever there"),)
+
+    found = stated_by(replace(shelf_book(), endpoints=(PutItem, NoDoor)), __name__)
+    assert "Put" in found.by["action"] and Remove.__name__ not in found.by["action"]
+    assert "not-on-the-shelf" in found.by["rule"]
+    assert "Remove" in stated_by(replace(shelf_book(), endpoints=(PutItem, RemoveItem)), __name__).by["action"]
