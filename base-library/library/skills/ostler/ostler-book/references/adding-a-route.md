@@ -66,7 +66,8 @@ procedure. The book records the app commit it was verified at.
 
 `ostler book stale services.<name> --app <app root>` is the batch. Each stale element is one whose code changed.
 A stamped book compares the function a `source` names and the repository code that function calls, and ignores
-comments and layout. The span runs once, from the stamped commit to HEAD, however many commits lie between.
+comments and layout. An element that shows the answer of another book's call also goes stale with that call's code,
+because a limit or a message it repeats changes there. The span runs once, from the stamped commit to HEAD, however many commits lie between.
 
 For each stale element, read the change and then every sentence and value the element states:
 
