@@ -8,8 +8,9 @@ from typing import Iterator
 import pytest
 
 from book_todo import module, run_book
-from ostler.book import Answer, Endpoint
+from ostler.book import Answer, Endpoint, Passes
 from ostler.book.http import Bool, Bytes, Enum, Field, Id, Int, List, Num, Object, Str, Token, Witness
+from ostler.book.http_identities import Identities
 from ostler.book.witness import Because, Unseen, report
 
 
@@ -183,3 +184,28 @@ def test_endpoints_that_showed_a_field_in_the_same_single_value_share_a_line():
     lines = report([Show, Again, Rows], seen, ()).single_lines()
     assert "- Show, Again 200: colour was always 'red'; read it in a second value (a fixture or a scene that differs), or it proves nothing" in lines
     assert sum("colour" in line for line in lines) == 1
+
+
+def test_an_answer_that_passes_an_owners_on_shows_its_entries_whose_ids_another_client_learned():
+    def whole(body: object) -> object:
+        """the owner's answer, whole"""
+        return body
+
+    shape = Object("Things", items=Field(List(Object("Entry", id=Field(Id(Thing, Str())), name=Field(Str())))))
+
+    class Own(Endpoint):
+        path = "/own"
+        answers = (Answer(200, shape, "the things"),)
+
+    class PassedOn(Endpoint):
+        path = "/passed"
+        answers = (Answer(200, shape, "the things"),)
+        carries = None
+        passes = Passes(asks=lambda step: Own(), derived=whole)
+
+    seen = Witness()
+    for endpoint in (Own, PassedOn):
+        seen.see(endpoint, endpoint.answers[0], {"items": [{"id": "from-elsewhere", "name": "n"}]}, Identities())
+
+    assert seen.fields[(Own, 200)] == {"items"}
+    assert seen.fields[(PassedOn, 200)] == {"items", "items[].id", "items[].name"}

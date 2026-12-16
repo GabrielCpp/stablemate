@@ -4,11 +4,11 @@ through and the transitions between them."""
 
 from __future__ import annotations
 
-import inspect
 from dataclasses import dataclass
 from typing import Any, Callable, ClassVar, Generic, Sequence, TypeVar, cast
 
 from ostler.book.asked import Asked
+from ostler.book.boundary import taken
 from ostler.book.cast import KEEP, SOLE, Actor
 from ostler.book.dependencies import Flag
 from ostler.book.domain import Action, Fixture
@@ -84,10 +84,7 @@ class Lists:
 
     def arity(self) -> int:
         assert self.derived is not None
-        taken = inspect.signature(self.derived).parameters.values()
-        if any(p.kind is p.VAR_POSITIONAL for p in taken):
-            return 2
-        return sum(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) for p in taken)
+        return taken(self.derived)
 
     def derive(self, body: Any, url: str) -> list[Any]:
         assert self.derived is not None

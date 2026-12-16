@@ -18,7 +18,7 @@ from ostler.book.cast import SOLE, Actor
 from ostler.book.domain import Fixture, State
 from ostler.book.environment import Environment
 from ostler.book.errors import BookError
-from ostler.book.http import Endpoint, Object, Reply
+from ostler.book.http import Client, Endpoint, Object, Reply
 from ostler.book.journey import StepResult, difference
 from ostler.book.model import Model
 from ostler.book.outcome import Done, Outcome, Refusal
@@ -26,6 +26,7 @@ from ostler.book.signin import Signin
 from ostler.book.state import Axes
 from ostler.book.status import Status, refused as turned_away
 from ostler.book.surface import Surface
+from ostler.book.tapping import Deliveries
 
 if TYPE_CHECKING:
     from ostler.book.service import Service
@@ -237,8 +238,8 @@ class Owners:
 
     @classmethod
     def reached(cls, module: str, service: Service[Any]) -> Environment:
-        """The run's hosts and secrets, which reach the one world every book shares, with the backstage of the owner's own environment
-        of that name. The run's environment names every host and secret the owner's declares."""
+        """The run's hosts and secrets, which reach the one world every book shares, with the backstage and the delivery of the
+        owner's own environment of that name. The run's environment names every host and secret the owner's declares."""
         environment = cls.environment
         assert environment is not None
         own = service.environments.get(environment.name) or service.environments.get(service.default_environment)
@@ -247,7 +248,7 @@ class Owners:
         missing = [f"host {h}" for h in own.hosts if h not in environment.hosts] + [f"secret {s}" for s in own.secrets if s not in environment.secrets]
         if missing:
             raise BookError(f"{module} needs {', '.join(missing)}, which environment {environment.name!r} lacks")
-        return dataclasses.replace(environment, backstage=own.backstage)
+        return dataclasses.replace(environment, backstage=own.backstage, delivery=own.delivery)
 
     @classmethod
     def arrange(cls, needed: Needs, model: Model, play: Play) -> StepResult:
@@ -263,7 +264,7 @@ class Owners:
             raise BookError(f"{owner}'s surface keeps no client with the ids the app issued, which a needed record is handed")
         owned = cls.model_of(owner, service, surface)
         for step in axes.scene(state).reached_by(owned.today):
-            done = play(step, owned, surface)
+            done = Deliveries.carried(service.delivery(cls.reached(owner, service)), lambda step=step: play(step, owned, surface))
             if done.skipped:
                 raise CannotArrange(done.skipped)
             if not done.ok:
@@ -380,14 +381,20 @@ class Owners:
         return owner, service, surface
 
     @classmethod
-    def sender(cls, owner: str, surface: Surface, what: str) -> Callable[[Endpoint], Reply]:
+    def put(cls, call: Endpoint, by: Actor | None, mine: Surface, what: str) -> tuple[str, Reply]:
+        """Sends the owner its call as the person `by`, signed in as they are on this run's surface."""
+        owner, _, surface = cls.asked(call)
         send = cast("Callable[[Endpoint], Reply] | None", getattr(surface, "send", None))
         if not callable(send):
             raise BookError(f"{owner}'s surface cannot send one call and return its reply, which {what} needs")
-        return send
+        call.by = by
+        ours, theirs = getattr(mine, "client", None), getattr(surface, "client", None)
+        if isinstance(ours, Client) and isinstance(theirs, Client) and by is not None:
+            ours.lend(by, theirs)
+        return owner, send(call)
 
     @classmethod
-    def judge(cls, step: Endpoint) -> str:
+    def judge(cls, step: Endpoint, mine: Surface) -> str:
         """Why the neighbour's answer to a step that passes the owner's on is not what the book derives from the
         owner's answer, or an empty string."""
         passes = type(step).passes
@@ -396,14 +403,10 @@ class Owners:
         reply = getattr(step, "reply", None)
         if reply is None:
             raise BookError(f"{type(step).__name__} has no answer to judge against the owner's")
-        call = passes.asks(step)
-        owner, _, surface = cls.asked(call)
-        send = cls.sender(owner, surface, "a read that passes an answer on")
-        call.by = step.by
-        asked = send(call)
+        owner, asked = cls.put(call := passes.asks(step), step.by, mine, "a read that passes an answer on")
         if asked.refusal is not None:
             return f"the owner {owner} refused {call}: {asked.refusal}"
-        expected = passes.derived(asked.body)
+        expected = passes.derive(asked.body, Varied(step))
         found = difference(expected, reply.body)
         if not found:
             return ""
@@ -411,7 +414,7 @@ class Owners:
                 f"which derives {dump(expected)}, and the app answered {dump(reply.body)}: {found}")
 
     @classmethod
-    def refused(cls, step: Endpoint, app: Status) -> str:
+    def refused(cls, step: Endpoint, app: Status, mine: Surface) -> str:
         """Why the owner's refusal of the call `step` passes on or reaches, and the `app` status the neighbour
         answered, are not what the book's map says, or an empty string."""
         kind = type(step)
@@ -421,10 +424,7 @@ class Owners:
             call, claim = kind.reaches.call(step), kind.reaches
         else:
             raise BookError(f"{kind.__name__} passes nothing on and reaches nothing: claim its own refusals with Refused")
-        owner, _, surface = cls.asked(call)
-        send = cls.sender(owner, surface, "a claim that the owner refuses")
-        call.by = step.by
-        asked = send(call)
+        owner, asked = cls.put(call, step.by, mine, "a claim that the owner refuses")
         if asked.refusal is None:
             return f"{kind.__name__} claims the owner {owner} refuses {call}, and the owner answered {asked.status} and did not refuse"
         if not turned_away(app):

@@ -74,6 +74,31 @@ def test_a_derivation_with_no_docstring_is_refused_where_it_is_declared():
         Passes(asks=lambda step: None, derived=derived)
 
 
+def test_a_derivation_that_takes_a_second_argument_is_given_the_step():
+    from ostler.book import Passes
+
+    def of_type(body, step):
+        """the entries of the type the step names"""
+        return [e for e in body if e == step]
+
+    def whole(body):
+        """every entry"""
+        return body
+
+    assert Passes(asks=lambda step: None, derived=of_type).derive(["a", "b"], "b") == ["b"]
+    assert Passes(asks=lambda step: None, derived=whole).derive(["a", "b"], "b") == ["a", "b"]
+
+
+def test_a_derivation_that_takes_more_than_the_body_and_the_step_is_refused():
+    from ostler.book import BookError, Passes
+
+    def greedy(body, step, more):
+        """too much"""
+
+    with pytest.raises(BookError, match="one or two arguments"):
+        Passes(asks=lambda step: None, derived=greedy)
+
+
 def test_the_id_of_a_needed_record_cannot_be_read_before_the_given_is_arranged():
     from ostler.book import BookError, Foreign, Needs
 

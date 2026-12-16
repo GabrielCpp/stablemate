@@ -5,6 +5,7 @@ makes the record and the owner's app answers about it; the book here only names 
 from __future__ import annotations
 
 import importlib
+import inspect
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Callable, Iterator, Mapping
@@ -128,20 +129,35 @@ class Needs:
         return f"needs {self.foreign.record.__name__} of {self.foreign.owner} in {self.state}" + (f" for {self.person}" if self.person else "")
 
 
+def taken(function: Callable[..., Any]) -> int:
+    """How many arguments a book's derived function takes in order, counting a `*args` as two."""
+    parameters = inspect.signature(function).parameters.values()
+    if any(p.kind is p.VAR_POSITIONAL for p in parameters):
+        return 2
+    return sum(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) for p in parameters)
+
+
 @dataclass(frozen=True)
 class Passes:
     """On an endpoint that carries no action: `asks` builds the owner's call from the step, and `derived`
-    turns the owner's answer body into the body this endpoint must answer. `refused` maps each status the
+    turns the owner's answer body into the body this endpoint must answer. A `derived` that takes a second
+    argument gets the step, for an endpoint that filters or shapes the answer by what it was asked. `refused` maps each status the
     owner refuses with to the status this endpoint answers with."""
 
     asks: Callable[[Any], Any]
-    derived: Callable[[Any], Any]
+    derived: Callable[..., Any]
     refused: Mapping[Any, Status] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not (self.derived.__doc__ or "").strip():
             raise BookError(f"the derived function {getattr(self.derived, '__name__', 'derived')} has no docstring: "
                             "its first line says what the endpoint passes on, and search and explain show it")
+        if not 1 <= taken(self.derived) <= 2:
+            raise BookError(f"the derived function {getattr(self.derived, '__name__', 'derived')} takes the owner's body and, "
+                            "if it wants it, the step: one or two arguments")
+
+    def derive(self, body: Any, step: Any) -> Any:
+        return self.derived(body, step) if taken(self.derived) == 2 else self.derived(body)
 
     def says(self) -> str:
         return (self.derived.__doc__ or "").strip().splitlines()[0]

@@ -3,7 +3,7 @@ off the tap, and the proof that an action's emissions arrived."""
 
 from __future__ import annotations
 
-from typing import Any, Iterable, cast
+from typing import Any, Callable, Iterable, TypeVar, cast
 
 from ostler.book.delivery import Delivery
 from ostler.book.event import Event
@@ -12,6 +12,7 @@ from ostler.book.scope import Held, Scope
 
 RETAKES = 1000
 PATIENCE = 50
+T = TypeVar("T")
 
 
 def ownership(shape: Shape | None, value: object, ids: Identities) -> tuple[int, int]:
@@ -95,6 +96,19 @@ class Deliveries:
         cls.cannot = False
         cls.buffer = []
         cls.steps = {}
+
+    @classmethod
+    def carried(cls, role: Delivery | None, step: Callable[[], T]) -> T:
+        """Takes one step of an owner's book. The owner's events travel the way its own book names, and a run that names
+        that bus or no owner's way keeps its own."""
+        if role is None or getattr(role, "name", role) == getattr(cls.role, "name", cls.role):
+            return step()
+        kept = cls.role, cls.cannot
+        cls.role, cls.cannot = role, True
+        try:
+            return step()
+        finally:
+            cls.role, cls.cannot = kept
 
     @classmethod
     def watch(cls) -> None:

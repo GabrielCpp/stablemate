@@ -49,6 +49,21 @@ def test_a_field_the_owners_answers_no_longer_have_is_named_on_the_neighbours_ch
     assert "FindTodos" in found.problem and "ReadTodo" in found.problem
 
 
+def test_the_fields_of_the_entries_an_answer_wraps_in_a_list_are_answered():
+    from ostler.book import Answer, Endpoint, Field, List, Object, Str
+    from ostler.book.http_endpoint import answered
+
+    entry = Object("Entry", id=Field(Str(), does="its id"))
+
+    class ReadEntries(Endpoint):
+        method = "GET"
+        path = "/entries"
+        answers = (Answer(200, Object("Entries", entries=Field(List(entry), does="each one")), "them all"),)
+        does = "Lists the entries."
+
+    assert answered(ReadEntries) == {"entries", "id"}
+
+
 def test_the_same_removal_is_named_on_the_owners_check_with_the_neighbours_name(root: Path):
     _edit(root, "api", "endpoints/shapes.py", "    status=Field(Enum(STATUSES)", "    state=Field(Enum(STATUSES)")
     [found] = _boundary("services.api")

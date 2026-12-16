@@ -132,7 +132,7 @@ def test_the_phone_reader_picks_the_entry_whose_text_is_the_value_after_reading_
     add(server, "first")
     add(server, "second")
     device, calls = phone(monkeypatch, Chooser, "Anyone", "second", "first")
-    device.expecting({}, asked_feeds(Pick()))
+    device.expecting({}, asked_feeds(Pick(), cast(Any, device)))
 
     device.fill(Chooser.who, "first")
 
@@ -173,7 +173,7 @@ def test_a_phone_list_derived_from_the_asked_feed_passes_when_it_shows_what_the_
     add(server, "first")
     add(server, "second")
     device, _ = phone(monkeypatch, Chooser, "Anyone", "second", "first")
-    device.expecting({}, asked_feeds(Pick()))
+    device.expecting({}, asked_feeds(Pick(), cast(Any, device)))
 
     device.fill(Chooser.who, "first")
 
@@ -185,7 +185,7 @@ def test_a_phone_list_whose_entries_come_in_another_order_than_the_asked_feed_fa
     add(server, "first")
     add(server, "second")
     device, _ = phone(monkeypatch, Chooser, "Anyone", "first", "second")
-    device.expecting({}, asked_feeds(Pick()))
+    device.expecting({}, asked_feeds(Pick(), cast(Any, device)))
 
     device.fill(Chooser.who, "first")
 
@@ -239,7 +239,7 @@ def test_the_asked_call_is_sent_as_the_person_taking_the_step(backend):
     _, sentas = backend
     by = Actor("bo")
 
-    asked_feeds(Pick(by))
+    asked_feeds(Pick(by), cast(Any, None))
 
     assert sentas == [by]
 
@@ -249,7 +249,7 @@ def test_an_asked_feed_whose_owner_refuses_is_a_fault_naming_the_call_and_the_re
     down = urllib.request.Request(f"{server.url}/admin/store", b'{"down": true}', {"Content-Type": "application/json"})
     urllib.request.urlopen(down).read()
     device, _ = phone(monkeypatch, Chooser, "Anyone", "first")
-    device.expecting({}, asked_feeds(Pick()))
+    device.expecting({}, asked_feeds(Pick(), cast(Any, device)))
 
     device.fill(Chooser.who, "first")
 
@@ -260,7 +260,7 @@ def test_an_asked_feed_whose_owner_refuses_is_a_fault_naming_the_call_and_the_re
 
 def test_an_asked_feed_whose_owner_has_no_book_is_a_fault_naming_why(monkeypatch):
     device, _ = phone(monkeypatch, Chooser, "Anyone", "first")
-    device.expecting({}, asked_feeds(Pick()))
+    device.expecting({}, asked_feeds(Pick(), cast(Any, device)))
 
     device.fill(Chooser.who, "first")
 
@@ -353,7 +353,7 @@ def test_the_asked_feed_judges_a_web_list_too(page):
     add(api, "one", "ana")
     add(api, "two", "bo")
     for browser in opened(page):
-        browser.expecting({}, asked_feeds(Filtering()))
+        browser.expecting({}, asked_feeds(Filtering(), cast(Any, browser)))
         browser.fill(Filter.assignee, "bo")
         assert browser.list_faults() == []
         assert browser.lists_read() == {"Filter.assignee"}
@@ -363,7 +363,7 @@ def test_the_asked_feed_fails_a_web_list_that_shows_what_the_backend_did_not_ans
     api, _ = page
     add(api, "one", "ana")
     for browser in opened(page):
-        browser.expecting({}, asked_feeds(Filtering()))
+        browser.expecting({}, asked_feeds(Filtering(), cast(Any, browser)))
         browser.fill(Filter.assignee, "bo")
         assert browser.list_faults() == ["the list Filter.assignee shows ['Anyone', 'ana', 'bo'], the book derives ['Anyone', 'ana'] from FindTodos of services.api"]
 

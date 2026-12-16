@@ -384,3 +384,15 @@ class Endpoint:
     @classmethod
     def describe(cls) -> str:
         return describe_endpoint(cls)
+
+
+def answered(call: type[Endpoint]) -> set[str]:
+    """The field names of the success answers of a call: those of the answer's object or of the entry of a list, and those of the entries
+    of a list the answer's object holds, as in `{"events": [...]}`."""
+    out: set[str] = set()
+    for answer in call.answers:
+        shape = answer.body.of if isinstance(answer.body, List) else answer.body
+        if succeeded(answer.status) and isinstance(shape, Object):
+            held = [f.shape.of for f in shape.fields.values() if isinstance(f.shape, List)]
+            out |= {name for s in (shape, *held) if isinstance(s, Object) for name in s.fields}
+    return out

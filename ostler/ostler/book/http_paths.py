@@ -93,7 +93,8 @@ class Witness:
     """What a client has seen the service do: for each endpoint the statuses it
     answered, and for each answer the field paths that held a real value. Real
     is not null, not an empty string, list or object. For a field with a value domain it also keeps
-    the first two distinct values it held."""
+    the first two distinct values it held. An answer that passes an owner's on is compared whole, so
+    every entry of it shows something, whoever issued its ids."""
 
     def __init__(self) -> None:
         self.statuses: dict[type[Endpoint], set[Status]] = {}
@@ -103,7 +104,7 @@ class Witness:
 
     def see(self, endpoint: type[Endpoint], answer: Answer, body: object, ids: Identities | None = None) -> None:
         self.statuses.setdefault(endpoint, set()).add(answer.status)
-        self._pending.append((endpoint, answer, body, ids))
+        self._pending.append((endpoint, answer, body, None if endpoint.passes is not None else ids))
 
     def settle(self) -> None:
         for endpoint, answer, body, ids in self._pending:

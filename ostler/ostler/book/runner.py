@@ -163,6 +163,7 @@ def listing(surface: Surface, model: Model) -> tuple[object, ...]:
 
 def take(step: object, model: Model, surface: Surface, baseline: tuple[object, ...],
          seen: dict[int, Seen]) -> StepResult:
+    Gating.dress(getattr(step, "step", step))
     if isinstance(step, (Same, Relates, Shows)):
         return relation(step, model, seen)
     if isinstance(step, (SetFlag, Answers, PageAnswers)):
@@ -212,7 +213,7 @@ def read(step: object, model: Model, surface: Surface, seen: dict[int, Seen]) ->
     remember(step, surface, rows, seen)
     note = "" if ok else f"app said {outcome}"
     if ok and getattr(type(step), "passes", None) is not None:
-        note = Owners.judge(cast(Endpoint, step))
+        note = Owners.judge(cast(Endpoint, step), surface)
         ok = not note
     if ok and getattr(type(step), "reaches", None) is not None:
         note = Owners.reach(cast(Endpoint, step), listing)
@@ -239,8 +240,7 @@ def refused(step: Refused, model: Model, surface: Surface) -> StepResult:
 def owner_refused(step: OwnerRefused, model: Model, surface: Surface) -> StepResult:
     """A refusal of the owner claimed to come back as the book maps it: the step goes to the neighbour, the owner's
     call goes to the owner as the same actor, and the two answers are judged against the map."""
-    inner = step.step
-    kind = type(inner)
+    inner, kind = step.step, type(step.step)
     if getattr(kind, "passes", None) is None and getattr(kind, "reaches", None) is None:
         raise BookError(f"{kind.__name__} passes nothing on and reaches nothing: claim its own refusals with Refused")
     try:
@@ -251,7 +251,7 @@ def owner_refused(step: OwnerRefused, model: Model, surface: Surface) -> StepRes
         return StepResult(step, None, Unreachable(blocked.reason), model.rows(), (), False, f"the surface never offers this: {blocked.reason}")
     except Undeclared as outside:
         outcome, app = Refusal(str(outside), outside.status), outside.status
-    note = Owners.refused(cast(Endpoint, inner), app)
+    note = Owners.refused(cast(Endpoint, inner), app, surface)
     return StepResult(step, None, outcome, model.rows(), (), not note, note)
 
 
@@ -332,7 +332,7 @@ def expectations(request: object, model: Model) -> dict[str, tuple[Any, ...]]:
     return wanted
 
 
-def asked_feeds(request: object) -> dict[str, Any]:
+def asked_feeds(request: object, surface: Surface) -> dict[str, Any]:
     """For each list of the request's screen filled from a backend's call, the answer that call gets from the backend
     through its book, as the person taking the step, or why it got none."""
     screen = getattr(type(request), "screen", None)
@@ -343,19 +343,17 @@ def asked_feeds(request: object) -> dict[str, Any]:
     for attribute, component in screen.attributes():
         lists = component.lists
         if lists is not None and isinstance(lists.given, Asked):
-            fed[f"{screen.__name__}.{attribute}"] = ask_backend(lists.given, by)
+            fed[f"{screen.__name__}.{attribute}"] = ask_backend(lists.given, by, surface)
     return fed
 
 
-def ask_backend(given: Asked, by: object) -> Any:
+def ask_backend(given: Asked, by: object, mine: Surface) -> Any:
     try:
         call = given.call()
     except (BookError, TypeError) as cannot:
         return Unasked(f"the call cannot be built with no input: {cannot}")
-    call.by = cast(Actor | None, by)
     try:
-        owner, _, surface = Owners.asked(call)
-        reply = Owners.sender(owner, surface, "a list fed by its call")(call)
+        owner, reply = Owners.put(call, cast(Actor | None, by), mine, "a list fed by its call")
     except BookError as wrong:
         return Unasked(str(wrong))
     if reply.refusal is not None:
@@ -373,7 +371,7 @@ def perform(step: object, request: object, model: Model, surface: Surface) -> St
     Gating.dress(request)
     Owners.play_as(surface, request)
     wanted = expectations(request, model)
-    fed = asked_feeds(request)
+    fed = asked_feeds(request, surface)
     if wanted or fed:
         hand_over(surface, wanted, fed)
     fitted(surface, request)

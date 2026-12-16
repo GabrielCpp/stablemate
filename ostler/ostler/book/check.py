@@ -21,7 +21,8 @@ from ostler.book.explore import _overrides, attempts, moves
 from ostler.book.graph import dot
 from ostler.book.boundary import Foreign, Needs
 from ostler.book.envcheck import environment_faults, outside_notes
-from ostler.book.http import Endpoint, List, Object, Str, bare_ids, token_fields
+from ostler.book.http import Endpoint, Str, bare_ids, token_fields
+from ostler.book.http_endpoint import answered
 from ostler.book.tree import unresolved
 from ostler.book.journey import Given, Journey, OwnerRefused, Refused
 from ostler.book.listed import listing_findings
@@ -423,16 +424,6 @@ def passed_on(service: Service[Any]) -> list[tuple[type[Endpoint], Any]]:
                 continue
             out.setdefault((endpoint, type(call)), (endpoint, call))
     return list(out.values())
-
-
-def answered(call: type[Endpoint]) -> set[str]:
-    """The field names of the success answers of a call: the answer's object, or the entry's object of a list."""
-    out: set[str] = set()
-    for answer in call.answers:
-        shape = answer.body.of if isinstance(answer.body, List) else answer.body
-        if succeeded(answer.status) and isinstance(shape, Object):
-            out |= set(shape.fields)
-    return out
 
 
 def stored(service: Service[Any]) -> set[str]:

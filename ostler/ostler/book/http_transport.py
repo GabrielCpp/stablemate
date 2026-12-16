@@ -95,6 +95,12 @@ class Client:
         """Keep the credential `actor` presents under `auth`."""
         self.held[(actor, auth)] = credential
 
+    def lend(self, actor: Actor, other: Client) -> None:
+        """Gives the client of another service each credential of `actor` it does not hold: one person is signed in once."""
+        for (of, auth), credential in self.held.items():
+            if of == actor:
+                other.held.setdefault((of, auth), credential)
+
     def forget(self) -> None:
         self.witness.settle()
         self.ids.clear()
