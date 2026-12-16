@@ -13,7 +13,7 @@ from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
 
 from coder.dev.conftest import ResolveStandIn
-from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
+from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent, git_head
 from coder.dev.story import STORY, make_dev
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.work_item import story_folder
@@ -54,6 +54,35 @@ def test_problems_handed_start_in_repair(
     assert result.status == "passed", result
     assert agent.turns == ["repair"], agent.turns
     assert DEFECT in str(agent.args_for("repair")[0]["findings"])
+
+
+@pytest.mark.parametrize(
+    ("target", "repeated"),
+    [("api/links.go:9", True), ("links.go:9", True), ("api/other_links.go:9", False)],
+)
+def test_a_defect_where_an_earlier_answer_made_a_repair_is_told_to_the_turn(
+    target: str,
+    repeated: bool,
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    drive_flow(make_dev(docs), env(), FakeAgent(workspace))
+    drive_flow(make_dev(docs, problems=(PROBLEM,)), env(), FakeAgent(workspace))
+    fixed = git_head(workspace["api"])
+    agent = FakeAgent(workspace)
+    problem = f"{STORY}/defect-2: {target}: a destination starting with a backslash passes as internal"
+
+    drive_flow(make_dev(docs, problems=(problem,)), env(), agent)
+
+    told = str(agent.args_for("repair")[0]["repeats"])
+    if repeated:
+        assert "api/links.go" in told
+        assert DEFECT in told
+        assert fixed in told
+    else:
+        assert told == ""
 
 
 def test_plan_record_committed(
