@@ -21,6 +21,7 @@ class BookSettings:
     home: str
     product: str
     team: str
+    services: tuple[str, ...] = ()
 
 
 def book_settings(start: Path) -> BookSettings:
@@ -40,7 +41,7 @@ def book_settings(start: Path) -> BookSettings:
     if found is None:
         return BookSettings(folder, "artifacts", default, "")
     table = load_manifest(found).book
-    return BookSettings(folder, table.home, table.product or default, table.team or "")
+    return BookSettings(folder, table.home, table.product or default, table.team or "", tuple(table.services))
 
 
 def book_in_repo(start: Path) -> bool:

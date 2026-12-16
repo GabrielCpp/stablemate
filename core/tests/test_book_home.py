@@ -247,3 +247,12 @@ def test_the_artifacts_folder_and_its_worktree_are_namespaced(world):
 def test_package_folder_turns_dots_into_slashes():
     assert books.package_folder("services.acme-app") == "services/acme-app"
     assert books.package_folder("services") == "services"
+
+
+def test_the_services_a_repository_lists_are_read_in_its_order(world):
+    code = world["code"]
+    assert books.book_settings(code).services == ()
+
+    (code / "agents.yml").write_text(IN_REPO + "  services: [web, api]\n")
+
+    assert books.book_settings(code).services == ("web", "api")

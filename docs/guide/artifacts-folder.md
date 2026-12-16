@@ -78,6 +78,16 @@ keeps its own service books. Both read the same product pages and the same miles
 The link goes one way. A repository names its product. Nothing under `products/<product>/` lists
 its repositories. A repository with no `book.product` is a product of its own.
 
+`book.services` lists the services of the repository, and each one has a book under that name:
+
+```yaml
+book:
+  product: acme
+  services: [api, web, infra]
+```
+
+You decide what counts as a service. With no list, the books found on disk are the services.
+
 `ostler search` started in a repository reads the company pages, its team's pages, its
 product's pages, the `docs/` folder and its own service books. Started in the artifacts folder,
 it reads every team's pages and every repository's books. `--service services.<other>.<name>`

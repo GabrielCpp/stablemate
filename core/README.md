@@ -29,7 +29,7 @@ its public entry point. They share runtime state and must agree about it:
   applies it to what sessions left behind.
 - **the book home** (`books.py`) — one rule for where a repository's book lives: the
   artifacts folder, or the repository when its `agents.yml` says `book.home: repo`. It
-  also names the product folder, refuses a repository that holds an unmoved book and
+  also names the product folder, the services the repository lists under `book.services`, refuses a repository that holds an unmoved book and
   names the folder and module of a service book: `services/<repo>/<name>` in the artifacts
   folder's namespace, `services/<name>` beside the code that keeps its book.
 - **the trunk** (`trunk.py`) — one rule for a repository's trunk, whatever its checkout

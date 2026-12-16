@@ -55,6 +55,11 @@ class BookTable(Section):
         examples=["acme"],
         default_text="the repository name",
     )
+    services: list[str] = setting(
+        factory=list,
+        description="The services of this repository, each with a book of its own under that name. While it is empty, the books found on disk are the list.",
+        examples=[["api", "web", "infra"]],
+    )
 
 
 class QaTable(Section):
