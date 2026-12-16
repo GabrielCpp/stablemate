@@ -1227,7 +1227,7 @@ def test_a_play_of_the_named_calls_registers_nothing(
 
 
 def test_the_register_is_a_record_no_play_reads_for_scope() -> None:
-    assert book_nodes.shared_book_paths("services/api", {"services/api/UNDERSPECIFIED.md": True}) == []
+    assert book_nodes.shared_book_paths("services/api", dict.fromkeys((f"services/api/{name}" for name in ("UNDERSPECIFIED.md", "STAMPS", "systems/cli/decisions/why.md")), False)) == []
 
 
 def test_the_modules_of_a_namespaced_book_are_found_under_its_repository_folder(tmp_path: Path) -> None:

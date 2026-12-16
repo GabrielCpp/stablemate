@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from workhorse_workflows.coder.qa import nodes as book_nodes
+from workhorse_workflows.coder.qa.value import BookPlay
 
 SERVICE = """from ostler.book import App, Screen, Service
 
@@ -171,6 +172,58 @@ def test_on_a_shared_trunk_a_foreign_commits_unnamed_file_leaves_the_stamp_and_s
 
     assert played.exit_code == 0, played
     assert _verified(books, "b") == before
+
+
+def _read(root: Path, name: str, *how: str) -> None:
+    subprocess.run([sys.executable, "-m", "ostler.book", "stamp", f"services.{name}", *how, "--app", str(root)], cwd=root, check=False, capture_output=True)
+
+
+def _audited(git: Git, root: Path, name: str, commit: str) -> None:
+    head = _head(git, root)
+    git(root, "checkout", "-q", commit)
+    _read(root, name, "--audited")
+    git(root, "checkout", "-q", "-")
+    assert _head(git, root) == head
+
+
+def test_a_stamped_book_passes_only_once_the_claims_the_story_changed_are_read(books: Path, git: Git, logger: logging.Logger) -> None:
+    _audited(git, books, "b", _verified(books, "b"))
+
+    def stamp() -> BookPlay:
+        return book_nodes.stamp_books_verified(logger, ["b"], story_slug="s-1", story_id="S-1", repo_dir=str(books))
+
+    unread = stamp()
+    assert unread.exit_code == 1 and "read these claims" in unread.output and "Page" in unread.output, unread
+
+    _read(books, "b", "Page")
+    read = stamp()
+    assert read.exit_code == 0, read
+    assert _head(git, books).startswith(_verified(books, "b"))
+
+
+def test_a_stamped_book_behind_before_the_story_asks_only_for_the_claims_the_story_changed(books: Path, git: Git, logger: logging.Logger) -> None:
+    first = _verified(books, "c")
+    _audited(git, books, "c", first)
+    _write(books, "src/c/new.py", "two\n")
+    _commit(git, books, "feat: change c for the second story\n\nStory: S-2", "src/c/new.py")
+
+    def stamp() -> BookPlay:
+        return book_nodes.stamp_books_verified(logger, ["c"], story_slug="s-2", story_id="S-2", repo_dir=str(books))
+
+    unread = stamp()
+    assert unread.exit_code == 1 and "New" in unread.output and "Old" not in unread.output, unread
+
+    _read(books, "c", "New")
+    assert stamp().exit_code == 0
+    assert _verified(books, "c") == first
+
+
+def test_a_stamped_book_the_story_did_not_touch_is_left_alone(books: Path, git: Git, logger: logging.Logger) -> None:
+    first = _verified(books, "a")
+    _audited(git, books, "a", first)
+
+    assert book_nodes.stamp_books_verified(logger, ["a"], story_slug="s-1", story_id="S-1", repo_dir=str(books)).exit_code == 0
+    assert _verified(books, "a") == first
 
 
 def test_the_storys_own_unnamed_file_is_still_refused(books: Path, git: Git, logger: logging.Logger) -> None:

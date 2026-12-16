@@ -267,7 +267,7 @@ def stamp_books_verified(
     repo_dir: str = "",
     workspace: str = "",
 ) -> BookPlay:
-    """Record the app's HEAD as the verified commit of each covered service's book that was current when the story started. A book already current, a book with no verified commit and a book behind before the story are left alone. The first refusal comes back with its output."""
+    """Record the app's HEAD as the verified commit of each covered service's book that was current when the story started. A book already current, a book with no verified commit and a book behind before the story are left alone. A book that stamps its claims tells the story's claims from older ones itself, and refuses while one the story changed is unread. The first refusal comes back with its output."""
     root = find_book_root(repo_dir)
     reads: dict[Path, tuple[str, str]] = {}
 
@@ -275,8 +275,7 @@ def stamp_books_verified(
         if app not in reads:
             base = _story_base(logger, app, story_slug, story_id)
             story = story_id or story_slug
-            commits = _commits_of(logger, str(app), story, base)
-            if commits:
+            if commits := _commits_of(logger, str(app), story, base):
                 logger.info("the stamp reads the %d commit(s) of story %s", len(commits), story)
             else:
                 story = ""
@@ -293,22 +292,23 @@ def stamp_books_verified(
         base, story = read(sa.app)
         for module in book_modules(root, sa.package, name):
             pending = run_tool(_stale_argv(module, app), cwd=sa.cwd, env=BOOK_ENV)
-            if pending.returncode == 0:
-                if OUTSIDE_SYSTEM in pending.stdout:
-                    logger.info("the book of %s describes an outside system, nothing to stamp", module)
-                else:
-                    logger.info("the book of %s is current, nothing to stamp", module)
+            stamped = root.joinpath(*module.split("."), "STAMPS").is_file()
+            if pending.returncode == 0 and not stamped:
+                logger.info("the book of %s %s, nothing to stamp", module, "describes an outside system" if OUTSIDE_SYSTEM in pending.stdout else "is current")
                 continue
             if pending.returncode == UNVERIFIED_EXIT and pending.stdout.startswith("not verified"):
                 logger.info("the book of %s has no verified commit and belongs to the book-writing flow", module)
                 continue
-            if pending.returncode != STALE_EXIT:
+            if pending.returncode not in (0, STALE_EXIT):
                 return BookPlay(exit_code=pending.returncode, output=f"{module}:\n{_tail(pending.stdout + pending.stderr)}")
             if not base:
                 logger.info("the book of %s is not stamped: no story base to tell the story's commits from older ones", module)
                 continue
             since = run_tool(_stale_argv(module, app, base), cwd=sa.cwd, env=BOOK_ENV)
-            if since.returncode not in (0, STALE_EXIT) or not _entries(pending.stdout) <= _entries(since.stdout):
+            if stamped and since.returncode == 0:
+                continue
+            known = bool(story) or pending.returncode == 0 if stamped else _entries(pending.stdout) <= _entries(since.stdout)
+            if since.returncode not in (0, STALE_EXIT) or not known:
                 logger.info("the book of %s was behind before the story and is left to the catch-up flow", module)
                 continue
             play = play_tool(_verified_argv(module, app, story), sa.cwd)
@@ -316,8 +316,8 @@ def stamp_books_verified(
             if play.exit_code == 0 and play.output.startswith("not stamped"):
                 logger.info("the book of %s is not stamped: %s", module, play.output.splitlines()[0])
                 continue
-            if play.exit_code != 0:
-                return BookPlay(exit_code=play.exit_code, output=f"{module}:\n{play.output}")
+            if play.exit_code:
+                return play.model_copy(update={"output": f"{module}:\n{play.output}"})
     return BookPlay(exit_code=0, output="")
 
 
@@ -375,7 +375,7 @@ def changed_book_paths(
     return BookPaths(paths=found)
 
 
-SHARED_EXEMPT_FILES = frozenset({"index.tsv", "DISAGREEMENTS.md", "WALLS.md", "UNDERSPECIFIED.md", "VERIFIED"})
+SHARED_EXEMPT_FILES = frozenset({"index.tsv", "DISAGREEMENTS.md", "WALLS.md", "UNDERSPECIFIED.md", "VERIFIED", "STAMPS"})
 
 
 def shared_book_paths(folder: str, changed: dict[str, bool], surfaces: frozenset[str] = frozenset()) -> list[str]:
@@ -385,8 +385,8 @@ def shared_book_paths(folder: str, changed: dict[str, bool], surfaces: frozenset
     the named calls judges it. An edit to an existing journey, to the model, the fixtures, the
     backstage or any other file of the book can move the answer of a call this pass never named,
     so only a play of the whole book judges it. The index, the disagreement and wall notes, the
-    register of underspecified fields, the verified stamp and the decisions are records about the
-    book that no play reads. In a book with several surfaces, each surface folder in `surfaces`
+    register of underspecified fields, the verified commit, the stamps and the decisions are records
+    about the book that no play reads. In a book with several surfaces, each surface folder in `surfaces`
     holds the same kinds of file, and the shared model beside them is shared.
     """
     prefix = folder + "/"
@@ -398,7 +398,7 @@ def shared_book_paths(folder: str, changed: dict[str, bool], surfaces: frozenset
         head, _, rest = inner.partition("/")
         if rest and head in surfaces:
             inner = rest
-        if inner in SHARED_EXEMPT_FILES or inner.startswith("decisions/"):
+        if inner in SHARED_EXEMPT_FILES or "decisions" in inner.split("/")[:-1]:
             continue
         if added and inner.startswith("journeys/"):
             continue
