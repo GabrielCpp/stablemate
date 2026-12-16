@@ -62,7 +62,7 @@ def catch_up_fill(logger: logging.Logger, roots: Roots, services: tuple[str, ...
     root = roots.book
     package = books.service_package(roots.app)
     modules = book_modules(root, package)
-    names = list(services) if services else sorted(modules)
+    names = list(services or books.book_settings(roots.app).services) or sorted(modules)
     done = {item.id for item in work.items(BOOK)}
     filed = Filed()
     for order, service in enumerate(names):

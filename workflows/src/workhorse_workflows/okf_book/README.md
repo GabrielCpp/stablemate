@@ -30,7 +30,7 @@ Attend a run through groom, never through its launch log: `groom wait --run <run
 workhorse-okf-book run catch_up --run-id catch-up-1 --profile claude --params '{"services": ["api"]}'
 ```
 
-`services` names the books to catch up. An empty list means every service book under the book root. A named service with no book is a first book.
+`services` names the books to catch up. An empty list means the services `book.services` in `agents.yml` lists, in that order, and with no list there, every service book under the book root. A named service with no book is a first book.
 
 The run reads `ostler book stale` for each module of each book and sorts the books:
 

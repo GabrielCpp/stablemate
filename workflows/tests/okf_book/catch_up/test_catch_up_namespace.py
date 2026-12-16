@@ -1,9 +1,11 @@
 """The catch-up reads the books of one package, and keeps a book's register in that package's folder."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
-from workhorse_workflows.okf_book.catch_up.nodes import book_modules
+from workhorse_workflows.okf_book.catch_up.models import Roots
+from workhorse_workflows.okf_book.catch_up.nodes import book_modules, catch_up_fill
 from workhorse_workflows.okf_book.catch_up.register import read_register, register_path, write_register
 
 
@@ -39,3 +41,13 @@ def test_the_register_sits_in_the_package_folder(tmp_path: Path) -> None:
 
     assert read_register(tmp_path, "api", "services.acme") == ["screen A: nothing leads to it: never linked"]
     assert read_register(tmp_path, "api") == []
+
+
+def test_a_catch_up_with_no_service_named_takes_the_list_of_the_repository_in_its_order(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "agents.yml").write_text("book:\n  home: repo\n  services: [web, api]\n", encoding="utf-8")
+    (tmp_path / "run").mkdir()
+
+    filed = catch_up_fill(logging.getLogger("test"), Roots(book=tmp_path, app=tmp_path, history=""), (), tmp_path / "run")
+
+    assert filed.settled == ["web", "api"]

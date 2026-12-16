@@ -50,7 +50,7 @@ class CatchUpBooks(BookFlow):
     batches: int = 1
 
     def _stack_services(self) -> tuple[str, ...]:
-        return tuple(self.services) or tuple(sorted(book_modules(self.root, find_book_package(self.repo_dir))))
+        return tuple(self.services) or books.book_settings(self.code_root).services or tuple(sorted(book_modules(self.root, find_book_package(self.repo_dir))))
 
     def start(self) -> Continue[...]:
         """File the books that are behind."""
