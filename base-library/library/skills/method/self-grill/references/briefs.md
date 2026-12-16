@@ -6,13 +6,13 @@ Write each filled brief to one file in the scratchpad and send its path with thi
 Read {path}, whole. Open nothing else unless the brief names it, and change no file.
 ```
 
-The griller and the answerer cannot open a file, so their brief goes whole into the prompt
+The feature griller and answerer cannot open a file, so their brief goes whole into the prompt
 instead of a path, and they return their answer as their reply.
 
 A brief holds the pages its seat needs, complete. It never holds the conductor's reasoning or
 another seat's recommendation.
 
-## Griller
+## Feature griller
 
 Carries the goal, the scope and its request lines, the component's line from the tree, its pages
 and its today, the one-line jobs of its neighbours, and the questions already settled.
@@ -40,7 +40,7 @@ Q<n>. <the question, with its options> | about: <page, quoted words> | threatens
 End with `open: <count>`, or `open: 0` when nothing that matters is left.
 ```
 
-## Answerer
+## Feature answerer
 
 Carries what the griller's brief carried, and the questions without their recommendations.
 
@@ -57,6 +57,40 @@ Take the smallest answer that serves the person. Prefer one mechanism that remov
 failure over a rule with exceptions. A risk earns a rule only when its request line needs the
 case and no mechanism removes it. Add no feature to answer a question. Do not
 defend a page because it is written. A design page that contradicts today is an owner question.
+```
+
+## Mechanism griller
+
+Carries the feature's line and the business reason the feature grill settled for it, its design
+pages and the code folders that carry it today, and the questions already settled.
+
+```text
+You grill how one feature is built, until nothing is silently assumed. The feature and its
+reason are settled. Walk each record, rule and call that carries it, and ask:
+- What is stored, who writes it, who reads it, and what happens when two people do?
+- What does the person see when it is empty, huge, late, refused or half done?
+- Where do two pages, a page and a screen, or a page and the code say different things?
+- What simpler mechanism gives the person the same result? Which rule with exceptions could
+  one mechanism replace?
+
+Ask only questions whose answer changes what is stored or what the person sees. A failure earns
+a question when it would cost the person what the feature's reason promises. For each:
+Q<n>. <the question, with its options> | about: <page or file, quoted words> | threatens:
+<the feature's reason> -> <your recommendation, one reason>
+End with `open: <count>`, or `open: 0` when nothing that matters is left.
+```
+
+## Mechanism answerer
+
+Carries what the mechanism griller's brief carried, and the questions without their
+recommendations. It answers in the feature answerer's verdicts, and its `why` names the
+feature's reason the answer serves.
+
+```text
+You own how this feature is built and defend it, or admit it is wrong. Take the smallest
+mechanism that keeps the feature's reason. Prefer one mechanism that removes a class of failure
+over a rule with exceptions. A risk earns a rule only when the feature needs the case and no
+mechanism removes it. A question that would change the feature itself is an owner question.
 ```
 
 ## Reader

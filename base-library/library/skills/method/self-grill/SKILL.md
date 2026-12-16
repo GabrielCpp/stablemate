@@ -1,6 +1,6 @@
 ---
 name: self-grill
-description: "Load before a milestone or a design goes to its owner, or when asked to self-grill a design, challenge its mockups, or find features nobody asked for. Divides the design into components and grills each one: one agent asks, a stronger agent answers, the surviving features become use cases and manuals, three small models say back each manual and how the design carries it, and a product manager challenges the mockups against similar software."
+description: "Load before a milestone or a design goes to its owner, or when asked to self-grill a design, challenge its mockups, or find features nobody asked for. Divides the design into components and grills each one, its features as the business and then the mechanism of each feature: one agent asks, a stronger agent answers, the surviving features become use cases and manuals, three small models say back each manual and how the design carries it, and a product manager challenges the mockups against similar software."
 tags: [design, planning, review, grill]
 ---
 
@@ -20,7 +20,7 @@ answer to the pages and writes the manuals. Each agent is fresh and reads one br
 
 | Seat | Model | Job |
 | --- | --- | --- |
-| **Griller** | middle | asks every open question of one component |
+| **Griller** | middle | asks every open question of one component or one feature |
 | **Answerer** | strong, above the griller | answers each question and decides what no page settles |
 | **Readers**, three per manual | smallest | say back the manual and how the design carries it |
 | **Product manager** | strongest | challenges the mockups through [[design-lenses]] |
@@ -28,11 +28,15 @@ answer to the pages and writes the manuals. Each agent is fresh and reads one br
 In Claude Code these are `sonnet`, `opus`, `haiku` and `fable` on the Agent tool. When one is
 missing, take the next one up, and keep the answerer stronger than the griller.
 
-The griller and the answerer reason as the business and read no code. Each runs as the
-`product-grill` agent, whose only tool is groom's `search`. When the home has no such agent,
-stop and say so, because a seat that falls back to another agent can read code. `search` returns the books, the product, team and company
-pages, the decisions and the milestones, each hit whole. A seat that can open the source asks
-how the design is built, and its questions crowd out why the business wants it.
+The grill runs twice. The **feature grill** settles what each component offers and why the
+business wants it. Its griller and answerer read no code and run as the `product-grill` agent,
+whose only tool is groom's `search`. When the home has no such agent, stop and say so, because
+a seat that falls back to another agent can read code. `search` returns the books, the product,
+team and company pages, the decisions and the milestones, each hit whole. A seat that can open
+the source asks how the design is built, and its questions crowd out why the business wants it.
+
+The **mechanism grill** then settles how each surviving feature is built. Its seats read the
+design pages and the code, and take the feature as fixed.
 
 ## 1. Divide
 
@@ -58,12 +62,12 @@ read the code.
 Done when: every page, screen and record in the scope belongs to one component, and each
 component carries its today.
 
-## 2. Grill from the root down
+## 2. Grill the features from the root down
 
 Grill the root first: is each component needed for what was asked, and is any missing? An answer
 that cuts a component saves its whole grill. Then grill the components in parallel.
 
-For each one, send the griller, then send its questions to the answerer without the griller's
+For each one, send the feature griller, then send its questions to the answerer without the griller's
 recommendations. The answerer returns one verdict per question:
 
 - **Stated.** It quotes a design page or its today. Grep the quote.
@@ -82,17 +86,26 @@ Put an owner question aside with its recommendation and go on. Send the next gri
 pages and the settled questions, so it goes deeper and asks nothing twice. An answer that
 changes what another component gives or takes joins that component's next round.
 
-Weigh every answer as a trade between simplicity and coverage. Prefer one **mechanism** that
-removes a class of failure, such as a project keeping its own copy of the prices it used, over a
-rule with exceptions that guards each case. A risk, data loss included, earns a rule only when
-the request line it threatens needs that case and no mechanism removes it. The answer names what
-the simpler side leaves uncovered and what that costs the person.
-
 A question earns a round by the request line it threatens. A standard any product meets, such as
 password rules, is the team's page, read once, and stays out of the rounds.
 
-Done when: each component's griller returns no question whose answer would change how the person
-reaches the goal: what they see or what is stored on the way. After three rounds, its remaining questions go to the owner.
+Feature grill done when: each component's griller returns no question whose answer would change
+what the person or the business gets. After three rounds, its remaining questions go to the owner.
+
+Then grill the mechanism of each surviving feature, in parallel, with the mechanism briefs and the
+same verdicts and rounds. The brief carries the feature's line and the business reason the feature
+grill settled, so every mechanism answer serves that reason. A question that would change the
+feature itself goes back to the feature grill as that component's question.
+
+Weigh every mechanism answer as a trade between simplicity and coverage. Prefer one **mechanism**
+that removes a class of failure, such as a project keeping its own copy of the prices it used,
+over a rule with exceptions that guards each case. A risk, data loss included, earns a rule only
+when the feature it threatens needs that case and no mechanism removes it. The answer names what
+the simpler side leaves uncovered and what that costs the person.
+
+Mechanism grill done when: each feature's griller returns no question whose answer would change
+what is stored or what the person sees on the way. After three rounds, its remaining questions go
+to the owner.
 
 ## 3. List the features and write their manuals
 
@@ -189,6 +202,7 @@ the page's opening and its path in the closing message.
 - An answerer decided a question that a book, a decision or a product page settles.
 - A page changed after the last seat that checked it.
 - The whole design went to one griller.
+- A feature griller asked how something is stored, or a mechanism griller reopened why a feature exists.
 - The griller's recommendation reached the answerer.
 - The answerer is no stronger than the griller.
 - A grill round returned only wording questions and was followed by another.
