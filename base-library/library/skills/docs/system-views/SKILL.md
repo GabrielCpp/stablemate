@@ -1,6 +1,6 @@
 ---
 name: system-views
-description: "Writing and refreshing a view, a page that documents how several services of a product work together, drawn from their books: an architecture diagram, the flow of calls and events on one path, a usage handbook, a system document. The request names the subject and the reader, the team or someone outside the project. Load when asked to document or draw a system or a flow that crosses services, for any reader, or when `ostler book pages --stale` lists a view."
+description: "Writing and refreshing a view, a page that documents how several services of a product work together, drawn from their books: an architecture diagram, the flow of calls and events on one path, a usage handbook, a system document, or a feature tree that states why, what, who and how for every feature of a product. The request names the subject and the reader, the team or someone outside the project. Load when asked to document or draw a system or a flow that crosses services, for any reader, when asked where the intent of a feature is written or to cover a whole app feature by feature, or when `ostler book pages --stale` lists a view."
 tags: [standards, docs]
 ---
 
@@ -22,6 +22,8 @@ pins: services.shop.web:CheckoutPage, services.shop.api:PlaceOrder, services.sho
 
 How an order is placed.
 ```
+
+A request to explain every feature of a product, its why, what, who and how, is a feature tree: many views linked from one root. [references/feature-tree.md](references/feature-tree.md) holds its page and its steps. [scripts/feature_tree.py](scripts/feature_tree.py) writes the tree's links, fails when a screen or an endpoint has no page, and fails when a rewrite drops a fact.
 
 ## Writing a view
 
