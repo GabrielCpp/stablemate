@@ -35,6 +35,12 @@ def late(journey: type[Journey]) -> JourneyResult:
     return JourneyResult(journey, "http", took_s=100.0, timed_out=True)
 
 
+@pytest.fixture(autouse=True)
+def no_past_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every play here starts with no pass on record, whatever the worker played before."""
+    monkeypatch.setenv(limits.HOME_ENV, str(tmp_path / "past"))
+
+
 @pytest.fixture
 def kept(tmp_path: Path) -> Limits:
     return Limits(tmp_path / "plays" / "services.api.json")
