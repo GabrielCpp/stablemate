@@ -6,6 +6,9 @@ Write each filled brief to one file in the scratchpad and send its path with thi
 Read {path}, whole. Open nothing else unless the brief names it, and change no file.
 ```
 
+The griller and the answerer cannot open a file, so their brief goes whole into the prompt
+instead of a path, and they return their answer as their reply.
+
 A brief holds the pages its seat needs, complete. It never holds the conductor's reasoning or
 another seat's recommendation.
 
