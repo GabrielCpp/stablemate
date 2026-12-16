@@ -65,3 +65,10 @@ def test_a_module_without_an_excuse_fails_on_a_call_time_use(tmp_path: Path) -> 
     assert check_portability.check_portability(repo) == [
         "pkg/runner.py:4 os.killpg() does not exist on Windows"
     ]
+
+
+def test_asking_the_system_name_from_uname_fails(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "import os\n\nclass Tools:\n    is_mac: bool = os.uname().sysname == 'Darwin'\n")
+    (repo / ".agent-checks.toml").write_text('[check-portability]\ntier1 = ["pkg"]\n', encoding="utf-8")
+
+    assert check_portability.check_portability(repo) == ["pkg/runner.py:4 os.uname() does not exist on Windows"]

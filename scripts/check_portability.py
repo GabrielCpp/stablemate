@@ -16,7 +16,7 @@ TABLE = "check-portability"
 POSIX_OS_CALLS = frozenset({
     "getuid", "geteuid", "getgid", "getegid", "setuid", "setgid", "setegid", "seteuid",
     "umask", "fork", "forkpty", "killpg", "getpgid", "getpgrp", "setpgid", "setpgrp",
-    "setsid", "getppid", "nice", "chown", "chroot", "mkfifo",
+    "setsid", "getppid", "nice", "chown", "chroot", "mkfifo", "uname",
 })
 
 POSIX_SIGNALS = frozenset({

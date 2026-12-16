@@ -3,7 +3,6 @@ the phone finds, and the tools a bring-up reaches the phone through."""
 
 from __future__ import annotations
 
-import os
 import shutil
 import socket
 import subprocess
@@ -113,4 +112,4 @@ class Tools:
     lan_address: Callable[[], str] = lan_address
     clock: Callable[[], float] = time.monotonic
     pause: Callable[[float], None] = time.sleep
-    is_mac: bool = os.uname().sysname == "Darwin"
+    is_mac: bool = sys.platform == "darwin"
