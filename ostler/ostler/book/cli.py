@@ -56,6 +56,7 @@ from ostler.book.links import add_parser as add_system_parser, cmd_system
 from ostler.book.limits import Limits, passes_file
 from ostler.book.listing import account, claims_by, read_by
 from ostler.book.matrix import matrix
+from ostler.book.migrate import add_migrate, cmd_migrate
 from ostler.book.model import Model
 from ostler.book.owners import Owners
 from ostler.book.signin import Signin
@@ -216,6 +217,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     moving.add_argument("--from", dest="source", metavar="FOLDER", help="move from this folder, such as a code repository's services/; with no NAME, everything in it")
     moving.add_argument("--to", metavar="FOLDER", help="the artifacts checkout to write into; omitted, the one you are started in, else the artifacts folder")
     moving.add_argument("--dry-run", action="store_true", help="print what would move and which files would be rewritten, and change nothing")
+    add_migrate(sub)
     absent = sub.add_parser("missing", help="list the tracked source files of the app that no element names and no ignore pattern covers")
     absent.add_argument("service")
     absent.add_argument("--app", required=True, help="the app's root")
@@ -1042,10 +1044,6 @@ def cmd_verified(service: Service[Any], args: argparse.Namespace) -> int:
     return write_verified(service, args, _package_dir(args))
 
 
-def cmd_stamp(service: Service[Any], args: argparse.Namespace) -> int:
-    return write_stamps(service, args, _package_dir(args))
-
-
 def cmd_affected(service: Service[Any], args: argparse.Namespace) -> int:
     if service.documentation is not None:
         print(no_code(service))
@@ -1123,7 +1121,7 @@ def cmd_missing(service: Service[Any], args: argparse.Namespace) -> int:
     return 0
 
 
-COMMANDS = {"stale": cmd_stale, "affected": cmd_affected, "missing": cmd_missing, "cells": cmd_cells, "decisions": cmd_decisions, "verified": cmd_verified, "stamp": cmd_stamp, "check": cmd_check, "explore": cmd_explore, "search": cmd_search, "index": cmd_index, "explain": cmd_explain, "system": cmd_system, "run": cmd_run, "walk": cmd_walk, "endpoints": cmd_endpoints, "screens": cmd_screens, "matrix": cmd_matrix,
+COMMANDS = {"stale": cmd_stale, "affected": cmd_affected, "missing": cmd_missing, "cells": cmd_cells, "decisions": cmd_decisions, "verified": cmd_verified, "stamp": lambda service, args: write_stamps(service, args, _package_dir(args)), "migrate": cmd_migrate, "check": cmd_check, "explore": cmd_explore, "search": cmd_search, "index": cmd_index, "explain": cmd_explain, "system": cmd_system, "run": cmd_run, "walk": cmd_walk, "endpoints": cmd_endpoints, "screens": cmd_screens, "matrix": cmd_matrix,
             "denied": cmd_denied, "plan": cmd_plan, "graph": cmd_graph}
 
 

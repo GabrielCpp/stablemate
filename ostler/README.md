@@ -345,6 +345,7 @@ ostler book system  services.api [--json]             # the cross-book graph: HT
 ostler book system  services.api --check              # gate cross-book link integrity, screen sends, and product connectivity (`system check: ok` or exit 1)
 ostler book system  services.api --impact CreateOrder # cycle-safe upstream QA surface (`--only`, journeys, paths, `ostler book run` commands) and downstream deps
 ostler book system  services.api --audit --app ../api # ordered backfill checklist of missing third-party books, open asks, quiet screens, source calls and disconnected books
+ostler book migrate services.api > moves.tsv           # propose one folder per feature; --plan moves.tsv carries the moves out
 ostler book move api web --repo acme                  # move flat books into services/acme/ of the artifacts folder and rewrite their module names
 ostler book branch                                    # open the book branch of the current code branch in the artifacts repository, print its root
 ostler book land                                      # land that book branch on the artifacts base by rebase, then remove its worktree and branch; prints the views it leaves stale
@@ -371,6 +372,13 @@ them. An outside happening is gathered when it is heard on an event. A class ano
 name takes an underscore and never a hyphen. Something several features share sits in the lowest folder that holds them all.
 A decision in a feature's folder explains that feature, and `search` gives its address from the book's folder. A book
 that still lists its elements in `service.py` loads as before.
+
+`ostler book migrate <module>` sorts an older book that way. Alone it prints the moves it proposes, a line per definition
+or file with its new place, and changes nothing. Correct the lines that are wrong, then give the file back with `--plan`. The
+command moves the definitions, rewrites every import, and loads the book before and after. When the book says anything
+else after the moves, the command puts every file back and exits 1. It prints the text of each module that has no file
+any more, so what still holds can be put where it belongs. A name read through its module, as in `shapes.ERROR`, is
+refused with its line, because the move cannot follow it.
 
 A rule above any one service goes in a page of one of three books, by how far it reaches.
 [The artifacts folder](../docs/guide/artifacts-folder.md) draws the whole layout, milestones, designs,
