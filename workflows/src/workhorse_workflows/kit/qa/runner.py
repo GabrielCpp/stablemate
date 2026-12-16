@@ -15,10 +15,10 @@ from workhorse._vendor.stablemate_core import books
 from workhorse_workflows.kit.qa.schemas import StackStatus
 from workhorse_workflows.kit import find_book_root, find_repo_root
 
-def _stack_beside_or_above(base: Path, target: Path, books_root: Path) -> Path | None:
+def _stack_beside_or_above(root: Path, base: Path, target: Path) -> Path | None:
     if spec.stacks_of(target):
         return target
-    if base != books_root and spec.stacks_of(base):
+    if (base != root / spec.BOOKS_DIR or base in spec.stack_roots(root)) and spec.stacks_of(base):
         return base
     return None
 
@@ -28,7 +28,7 @@ def _service_stack_dir(root: Path, package: str, service: str) -> Path | None:
     if "/" in service:
         repo_name, _, leaf = service.partition("/")
         base = books_root / repo_name
-        return _stack_beside_or_above(base, base / leaf, books_root)
+        return _stack_beside_or_above(root, base, base / leaf)
     base = root / books.package_folder(package)
     target = base / service
     if not target.is_dir() and books_root.is_dir():
@@ -38,8 +38,8 @@ def _service_stack_dir(root: Path, package: str, service: str) -> Path | None:
             if child.is_dir() and (child / service).is_dir()
         ]
         if len(holders) == 1:
-            return _stack_beside_or_above(holders[0], holders[0] / service, books_root)
-    return _stack_beside_or_above(base, target, books_root)
+            return _stack_beside_or_above(root, holders[0], holders[0] / service)
+    return _stack_beside_or_above(root, base, target)
 
 
 def _covering_folder(root: Path, folders: Sequence[Path]) -> Path | None:

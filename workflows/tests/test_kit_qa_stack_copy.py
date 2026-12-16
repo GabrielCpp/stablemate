@@ -100,6 +100,15 @@ def test_services_under_a_shared_repository_stack_file_pick_that_repository_fold
     assert runner.story_near(tmp_path, ["users", "cases"], "services.acme") == str(tmp_path / "services" / "acme")
 
 
+def test_a_service_of_a_repository_that_keeps_its_book_picks_the_stack_shared_by_its_services(tmp_path: Path) -> None:
+    (tmp_path / "services" / "events").mkdir(parents=True)
+    stack = tmp_path / "services" / "stack" / "stack.yml"
+    stack.parent.mkdir(parents=True)
+    stack.write_text("services: {}\n", encoding="utf-8")
+
+    assert runner.story_near(tmp_path, ["events"]) == str(tmp_path / "services")
+
+
 def test_a_repo_qualified_service_picks_its_own_repository_stack(tmp_path: Path) -> None:
     stack = tmp_path / "services" / "web" / "discover" / "ops" / "stack.yml"
     stack.parent.mkdir(parents=True)
@@ -152,7 +161,7 @@ def test_no_stack_file_is_unneeded_not_a_runbook_refusal(tmp_path: Path, monkeyp
     status = runner.ensure_stack(LOG, repo_dir=str(root), lease="story-1")
 
     assert status.ready == "unneeded", status
-    assert "ops/stack.yml" in status.notes
+    assert "stack/stack.yml" in status.notes
 
 
 def test_in_a_workspace_the_stack_target_is_the_artifacts_book(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
