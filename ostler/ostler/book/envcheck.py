@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from ostler.book.files import files as book_files, outside as imported_outside, service_folder
+from ostler.book.files import files as book_files, service_folder
 from ostler.environments.spec import STACK_DIRS
 
 if TYPE_CHECKING:
@@ -281,20 +281,3 @@ def environment_faults(module: str) -> list[Finding]:
                     outside.setdefault(name, []).extend(flags)
         out.extend(_file_faults(label, tree, outside))
     return out
-
-
-def outside_notes(module: str) -> list[Finding]:
-    from ostler.book.check import Finding
-    from ostler.book.index import book_root
-
-    root = book_root(os.getcwd())
-    held = imported_outside(Path(root), module)
-    if not held:
-        return []
-    return [
-        Finding(
-            "files",
-            f"the book imports {len(held)} file(s) outside its folder: {', '.join(held)}; a commit of the book takes them with it",
-            told=True,
-        )
-    ]

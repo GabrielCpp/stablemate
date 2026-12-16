@@ -454,8 +454,8 @@ on a `reports:` line. The `ostler-book` skill is the guide to writing a book.
 own folder, then the files its modules import from elsewhere under the book root, such as `services/shared/accounts.py`
 and the `__init__.py` files on the way. It reads the imports with `ast`, follows them transitively, loads nothing and
 exits 0. An import of `ostler`, the standard library, an installed package or another service's book is not listed,
-since another book is its own commit. `--outside` prints only the files beyond the book's own folder. `ostler book check`
-prints the same outside files as one note, never blocking, and a commit of a book takes them with it.
+since another book is its own commit. `--outside` prints only the files beyond the book's own folder.
+A commit of a book takes those files with it.
 
 `ostler book affected` answers which plays a code change calls for. It reads the diff from the verified commit, or
 `--since`, to the working tree, so staged, unstaged and untracked work under the app's roots counts. It reads the

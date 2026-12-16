@@ -6,8 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ostler.book import check as book_check
-from ostler.book import cli, index
+from ostler.book import cli
 from ostler._vendor.stablemate_core import config as cfgmod
 from ostler.book.files import files, outside
 
@@ -84,22 +83,6 @@ def test_the_verb_exits_2_for_a_service_with_no_folder(root, monkeypatch, capsys
     monkeypatch.setattr(cli, "book_root", lambda cwd: str(root))
     assert cli.main(["files", "services.nothing"]) == 2
     assert "no folder" in capsys.readouterr().err
-
-
-def test_check_notes_the_outside_files_without_failing(root, monkeypatch):
-    monkeypatch.setattr(index, "book_root", lambda cwd: str(root))
-    [note] = book_check.outside_notes("services.ticket")
-    assert note.told and not note.blocks
-    assert str(note) == (
-        "files: the book imports 3 file(s) outside its folder: services/shared/accounts.py, "
-        "services/shared/answers.py, services/shared/places.py; a commit of the book takes them with it"
-    )
-
-
-def test_check_notes_nothing_for_a_book_that_imports_nothing_outside(tmp_path, monkeypatch):
-    _write(tmp_path, "services/solo/service.py", "import os\n")
-    monkeypatch.setattr(index, "book_root", lambda cwd: str(tmp_path))
-    assert book_check.outside_notes("services.solo") == []
 
 
 @pytest.fixture
