@@ -92,3 +92,7 @@ def test_a_deployed_environment_runs_the_commands_as_written(upstream: str) -> N
     surface = CommandSurface(Seed(), {"EVCTL_API_URL": upstream})
     RunStandIn.point(book(API), Local("prod", {"api": "https://events.example.com"}), surface)
     assert surface.environment == {"EVCTL_API_URL": upstream} and RunStandIn.server is None
+def test_a_program_the_stack_runs_too_keeps_the_settings_its_surface_gives_it() -> None:
+    surface = CommandSurface(Seed(), {})
+    RunStandIn.point(book(API, DETAIL, BUS), Local("local", {"evctl": "ostler:", "aws": "ostler:"}), surface)
+    assert surface.environment == {} and RunStandIn.server is None

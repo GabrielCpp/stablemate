@@ -26,13 +26,14 @@ class RunStandIn:
     @classmethod
     def point(cls, service: Service[Any], environment: Environment, surface: Any) -> Any:
         """Points the settings of each command the surface runs, itself or through the one it holds beside its HTTP
-        calls. Every other surface is returned as it was."""
+        calls. Every other surface is returned as it was. A program the stack runs too takes its settings there, so
+        what is typed at a prompt keeps the ones the surface gives it."""
         from ostler.book.dependencies import EventStream, Flag, HttpService
 
         runs = getattr(surface, "commands", surface)
         if not isinstance(runs, CommandSurface) or not environment.local:
             return surface
-        programs = {e.program for e in service.endpoints if issubclass(e, Command)}
+        programs = {e.program for e in service.endpoints if issubclass(e, Command)} - environment.hosts.keys()
         mine = [(d, p, s) for d in service.dependencies for p, s in getattr(d, "settings", {}).items() if p in programs]
         for _, _, setting in [m for m in mine if isinstance(m[0], EventStream)]:
             runs.environment[setting] = environment.address("aws")
