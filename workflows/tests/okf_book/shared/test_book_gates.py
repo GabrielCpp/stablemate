@@ -35,7 +35,7 @@ def test_one_huge_line_among_many_stays_small() -> None:
 def test_a_run_keeps_its_verdict_under_a_long_progress_stream(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     progress = "\n".join(f"[{n}/500] J{n} PASS 1.0s" for n in range(1, 501))
     lists = "\n".join(f"- never seen {n}" for n in range(300))
-    report = f"{lists}\nverdict\n499 pass, 0 known defects, 1 fail\nFAIL  J7"
+    report = f"{lists}\nverdict\n499 pass, 1 fail\nFAIL  J7"
 
     def _run(argv: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(argv, 1, stdout=report, stderr=progress)
@@ -44,7 +44,7 @@ def test_a_run_keeps_its_verdict_under_a_long_progress_stream(monkeypatch: pytes
     gate = book_gates.python_book_run(logging.getLogger("t"), tmp_path, "services.api", tmp_path)
     lines = gate.output.splitlines()
     assert lines[-1] == "FAIL  J7"
-    assert lines[-2] == "499 pass, 0 known defects, 1 fail"
+    assert lines[-2] == "499 pass, 1 fail"
     assert "[500/500] J500 PASS 1.0s" in lines
     assert "[480/500] J480 PASS 1.0s" not in lines
     assert len(lines) == 20 + 1 + GATE_TAIL_LINES
