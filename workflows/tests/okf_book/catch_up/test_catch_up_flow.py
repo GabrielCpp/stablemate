@@ -6,7 +6,7 @@ from typing import cast
 
 import pytest
 from _books import import_shared
-from okf_book.catch_up.flows import UPDATE, advance, book_exits, build_flow, make_app, stale_book, stale_printed, summarized, walk
+from okf_book.catch_up.flows import UPDATE, advance, book_exits, build_flow, first_prompt, make_app, stale_book, stale_printed, summarized, walk
 from okf_book.support import Reply, dry_run_said, git, install_book_skill
 from workhorse import templates
 from workhorse.pyflow import Await, Continue
@@ -88,7 +88,7 @@ def test_a_stale_book_gets_an_owner_turn_with_its_changed_elements_their_files_a
     sent = runner.args_of(UPDATE)[0]
     sections = cast("list[dict[str, object]]", sent["sections"])
     assert sections[0]["module"] == "services.ledger"
-    assert sections[0]["elements"] == [{"name": "Entry", "files": ["ledger/ping.py"]}, {"name": "Ping", "files": ["ledger/ping.py"]}]
+    assert sections[0]["elements"] == [{"name": name, "files": ["ledger/ping.py"], "changes": []} for name in ("Entry", "Ping")]
     assert sections[0]["new_files"] == ["ledger/new.py"]
     diff = cast("str", sections[0]["diff"])
     assert "-print('v1')" in diff and "+print('v2')" in diff
@@ -98,11 +98,8 @@ def test_a_stale_book_gets_an_owner_turn_with_its_changed_elements_their_files_a
 
 def test_the_owner_prompt_names_each_changed_element_each_new_file_and_the_diff(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     flow, runner, _seen = stale_book(tmp_path, monkeypatch, DONE)
-    install_book_skill(tmp_path / "home", monkeypatch)
 
-    walk(flow, flow.books(), "write")
-    flow.write(service="ledger", gate="", lap=1, added=[], ignored=[])
-    rendered = templates.render("catch_up/prompts/update-book.md", runner.args_of(UPDATE)[0], Path(okf_book.__file__).parent)
+    rendered = first_prompt(flow, runner, tmp_path / "home", monkeypatch)
 
     assert "- `Ping`: ledger/ping.py" in rendered
     assert "- `ledger/new.py`" in rendered

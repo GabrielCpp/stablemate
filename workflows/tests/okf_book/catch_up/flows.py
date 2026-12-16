@@ -8,10 +8,12 @@ from typing import cast
 
 import pytest
 from _books import write_book
-from okf_book.support import Reply, ScriptedRunner, git, run_env
+from okf_book.support import Reply, ScriptedRunner, git, install_book_skill, run_env
+from workhorse import templates
 from workhorse.pyflow.engine import Engine, RunEnv
 
 from workhorse.pyflow import Await, Continue, Transition
+from workhorse_workflows import okf_book
 from workhorse_workflows.okf_book.catch_up.flow import CatchUpBooks
 from workhorse_workflows.okf_book.catch_up.models import CatchUpOutcome
 from workhorse_workflows.okf_book.shared import book_gates
@@ -110,6 +112,14 @@ def walk(flow: CatchUpBooks, step: Transition, until: str = "books") -> Continue
     while current.state != until:
         current = advance(flow, current)
     return current
+
+
+def first_prompt(flow: CatchUpBooks, runner: ScriptedRunner, home: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """What the ledger book's owner is sent on the first lap."""
+    install_book_skill(home, monkeypatch)
+    walk(flow, flow.books(), "write")
+    flow.write(service="ledger", gate="", lap=1, added=[], ignored=[])
+    return templates.render("catch_up/prompts/update-book.md", runner.args_of(UPDATE)[0], Path(okf_book.__file__).parent)
 
 
 def summarized(flow: CatchUpBooks) -> CatchUpOutcome:

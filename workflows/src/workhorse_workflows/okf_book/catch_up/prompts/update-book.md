@@ -36,7 +36,22 @@ names nowhere. Reread each, and bring the book to what the diff says:
 - Remove each claim the change made false. The code is the source of truth of this pass, a bug
   included, so the book states what the app does now.
 - Write the decisions the change settles. An entry in `UNDERSPECIFIED.md` is for a cell no source settles.
-- A pointer to a file that no longer exists is fixed or dropped with the element it belongs to.
+- A pointer to a file or a symbol that no longer exists is fixed or dropped with the element it belongs to.
+
+{% if stamped %}
+`STAMPS` holds, for each claim of the book, the commit its code was read at. Under an element, the
+lines below name what changed in the function its `source` names and in the code that function
+calls. For each element listed:
+
+1. Read those changes in the app, and the claims of the element in the book.
+2. Correct each claim the change made false, and add each behaviour it brought. A change that
+   leaves the behaviour as it was leaves the claims as they are.
+3. Stamp the element as read: `python -m ostler.book stamp <module> <Element> ... --app {{ app_root }}`.
+
+Stamp an element only after step 1. The stamp records that you read its code, and the next
+catch-up starts from it. An element you add, or whose `source` you change, is stamped the same way.
+Only that command writes `STAMPS`.
+{% endif %}
 
 {% for section in sections %}
 ## `{{ section.module }}`, verified at `{{ section.verified }}`
@@ -45,6 +60,9 @@ Changed elements:
 {% for element in section.elements %}
 - `{{ element.name }}`{% if element.files %}: {{ element.files | join(", ") }}{% endif %}
 
+{% for change in element.changes %}
+  - {{ change }}
+{% endfor %}
 {% else %}
 - none
 {% endfor %}
@@ -57,7 +75,7 @@ Files no element names:
 {% endfor %}
 {% if section.gone %}
 
-Pointers to files that no longer exist:
+Pointers to files or symbols that no longer exist:
 {% for pointer in section.gone %}
 - {{ pointer }}
 {% endfor %}
@@ -161,8 +179,13 @@ unplayed.{% endif %} Name each pattern you added to `App(ignore=...)` in `ignore
 
 You are done when, for each module below, `check` exits 0{% if notes %}, every note listed above is stated or declined,{% endif %} and `stale` prints nothing under
 `## Changed files no element names`, `## Changed functions no element names` and
-`## Pointers to files that no longer exist`, run from the app root `{{ app_root }}` or from the book root with `--app`. `## Stale elements` stays
-listed until the run stamps the book, so it is no sign of work left:
+the two sections of pointers that no longer exist, run from the app root `{{ app_root }}` or from the book root with `--app`.
+{% if stamped %}
+`## Stale elements` is empty too in {{ stamped | join(", ") }}, once each claim is read and stamped as above.
+{% endif %}
+{% if not stamped or stamped | length < modules | length %}
+In a book without a `STAMPS` file, `## Stale elements` stays listed until the run records the commit, so it is no sign of work left.
+{% endif %}
 
 ```
 {% for module in modules %}

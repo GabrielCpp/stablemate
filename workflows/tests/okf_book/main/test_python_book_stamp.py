@@ -28,6 +28,32 @@ def test_a_green_first_book_is_stamped_before_it_is_committed(tmp_path: Path, mo
     assert [argv[3] for argv in seen][-2:] == ["verified", "verified"]
 
 
+def test_a_first_book_has_every_claim_stamped_as_read_before_it_is_verified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = book_exits(monkeypatch)
+    flow, _runner = build_flow(tmp_path)
+    (flow.run_dir / python_book_flow.FIRST_BOOK_MARK).write_text("", encoding="utf-8")
+
+    step = flow.stamp(lap=1)
+
+    assert step.state == "render"
+    assert [argv[3:] for argv in seen] == [
+        ["stamp", "services.ledger", "--app", str(flow.code_root), "--audited"],
+        ["verified", "services.ledger", "--app", str(flow.code_root)],
+    ]
+
+
+def test_a_first_book_whose_claims_cannot_be_stamped_goes_back_to_the_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = book_exits(monkeypatch, stamp=1)
+    flow, _runner = build_flow(tmp_path)
+    (flow.run_dir / python_book_flow.FIRST_BOOK_MARK).write_text("", encoding="utf-8")
+
+    step = flow.stamp(lap=1)
+
+    assert isinstance(step, Continue) and step.state == "write"
+    assert "`python -m ostler.book stamp services.ledger` exited 1" in cast("str", step.params["gate"])
+    assert [argv[3] for argv in seen] == ["stamp"]
+
+
 def test_a_stamp_that_refuses_sends_the_owner_another_lap_with_its_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     book_exits(monkeypatch, verified=1)
     flow, _runner = build_flow(tmp_path)

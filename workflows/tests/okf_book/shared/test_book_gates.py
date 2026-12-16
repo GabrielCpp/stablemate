@@ -63,10 +63,11 @@ def test_every_book_command_runs_with_bytecode_writing_off(monkeypatch: pytest.M
     _ = book_gates.python_book_missing(logger, tmp_path, "services.api", tmp_path, "")
     _ = book_gates.python_book_run(logger, tmp_path, "services.api", tmp_path)
     _ = book_gates.python_book_verified(logger, tmp_path, "services.api", tmp_path)
+    _ = book_gates.python_book_audited(logger, tmp_path, "services.api", tmp_path)
     _ = book_gates.python_book_calls(logger, tmp_path, "services.api")
     _ = book_gates.run_stale(logger, tmp_path, "services.api", tmp_path)
 
-    assert seen == [{"PYTHONDONTWRITEBYTECODE": "1"}] * 6
+    assert seen == [{"PYTHONDONTWRITEBYTECODE": "1"}] * 7
 
 
 def test_a_run_asks_for_a_data_reload_only_when_told_to() -> None:

@@ -21,7 +21,7 @@ from workhorse_workflows.okf_book.shared.book_commits import caught_up_book_comm
 from workhorse_workflows.okf_book.shared.book_flow import BLOCKED_GATE, COULD_NOT_JUDGE, ENVIRONMENT_GATE, MAX_LAPS, RED_GATE, BookFlow, blocked_question, environment_question, owed_question, red_question
 from workhorse_workflows.okf_book.shared.book_format import mark_book_format
 from workhorse_workflows.okf_book.shared.metrics import read_metrics
-from workhorse_workflows.okf_book.shared.book_gates import AFFECTED_PLANNED, BookGate, CheckSaid, python_book_affected, python_book_calls, python_book_check, python_book_run, python_book_verified, run_flags
+from workhorse_workflows.okf_book.shared.book_gates import AFFECTED_PLANNED, BookGate, CheckSaid, python_book_affected, python_book_calls, python_book_check, python_book_run, python_book_verified, run_flags, stamps_file
 
 UPDATE_PROMPT = "catch_up/prompts/update-book.md"
 STALE_GATE = "catch-up-stale.md"
@@ -110,7 +110,7 @@ class CatchUpBooks(BookFlow):
             {
                 "module": module.module,
                 "verified": module.verified,
-                "elements": [{"name": name, "files": pointers} for name, pointers in sorted(module.elements.items())],
+                "elements": [{"name": name, "files": pointers, "changes": module.changes.get(name, [])} for name, pointers in sorted(module.elements.items())],
                 "new_files": module.new_files,
                 "gone": module.gone,
                 "diff": self.call(catch_up_diff, self.code_root, module.verified, tuple(module.files)),
@@ -146,6 +146,7 @@ class CatchUpBooks(BookFlow):
             "stack_copy": self.stack_copy,
             "app_changed": changed,
             "sections": self._sections(report) if changed else [],
+            "stamped": [module.module for module in report.modules if stamps_file(self.root, module.module).is_file()],
             "format": self._format(report),
             "findings": self._findings(plan) if report.for_format else None,
             "notes": self._notes(plan, register) if report.for_format else None,
@@ -268,7 +269,7 @@ class CatchUpBooks(BookFlow):
         return self._checked(service, lap, added, ignored)[1] or self._played(service, lap, added, ignored)[1]
 
     def stamp(self, service: str, lap: int, added: list[str], ignored: list[str]) -> Continue[...] | Await[...]:
-        """Record the app's HEAD as the commit each of the book's modules is verified at, when the app changed. A module that refuses, because a file or function changed since the verified commit is named by no element or a pointer names a file that is gone, sends the owner another lap with what it printed. A book that moved onto the format then records the commit of the instructions it was judged against."""
+        """Record the app's HEAD as the commit each of the book's modules is verified at, when the app changed. A module that refuses, because a file or function changed since the verified commit is named by no element, a claim on changed code is not stamped as read, or a pointer names code that is gone, sends the owner another lap with what it printed. A book that moved onto the format then records the commit of the instructions it was judged against."""
         report = self._report(service)
         gate = BookGate(exit_code=0)
         for module in self._modules(service) if self._app_changed(service) else []:

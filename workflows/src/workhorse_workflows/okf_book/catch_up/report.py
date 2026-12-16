@@ -13,11 +13,12 @@ STALE_ELEMENTS = "## Stale elements"
 UNNAMED_FILES = "## Changed files no element names"
 UNNAMED_FUNCTIONS = "## Changed functions no element names"
 BESIDE = "## Changed beside the named symbols, functions not told apart"
-GONE = "## Pointers to files that no longer exist"
+GONE = ("## Pointers to files that no longer exist", "## Pointers to symbols that no longer exist")
 ELEMENT_LINE = re.compile(r"^- (\w+): (\S+) \(\d+ commits?:")
 FILE_LINE = re.compile(r"^- (\S+) \(\d+ commits?:.*?\)(?: named by (.+))?$")
 VERIFIED_LINE = re.compile(r"^verified at (\S+), app at (\S+)$")
 GONE_LINE = re.compile(r"^- (\w+): (\S+)$")
+DETAIL_INDENT = "    "
 CHECK_PREFIX = "CHECK"
 NOTE_PREFIX = "NOTE"
 CHECK_TOTAL = re.compile(r"^check: (\d+) findings?(?:, (\d+) notes?)?$")
@@ -34,11 +35,18 @@ class _Read:
     elements: dict[str, list[str]] = field(default_factory=dict)
     new_files: list[str] = field(default_factory=list)
     gone: list[str] = field(default_factory=list)
+    changes: dict[str, list[str]] = field(default_factory=dict)
+    claimed: str = ""
 
     def take(self, section: str, line: str) -> None:
         """File one line of a section under what it names."""
         if section == STALE_ELEMENTS and (element := ELEMENT_LINE.match(line)):
-            self.elements.setdefault(element.group(1), []).append(element.group(2))
+            self.claimed = element.group(1)
+            self.elements.setdefault(self.claimed, []).append(element.group(2))
+        elif section == STALE_ELEMENTS and self.claimed and line.startswith(DETAIL_INDENT):
+            said = self.changes.setdefault(self.claimed, [])
+            if line.strip() not in said:
+                said.append(line.strip())
         elif section in (UNNAMED_FILES, UNNAMED_FUNCTIONS) and (named := FILE_LINE.match(line)):
             path = named.group(1).split("::", 1)[0]
             if path not in self.new_files:
@@ -46,7 +54,7 @@ class _Read:
         elif section == BESIDE and (beside := FILE_LINE.match(line)) and beside.group(2):
             for name in beside.group(2).split(", "):
                 self.elements.setdefault(name, []).append(beside.group(1))
-        elif section == GONE and (pointer := GONE_LINE.match(line)):
+        elif section in GONE and (pointer := GONE_LINE.match(line)):
             self.elements.setdefault(pointer.group(1), [])
             self.gone.append(f"{pointer.group(1)}: {pointer.group(2)}")
 
@@ -68,7 +76,7 @@ def read_stale(module: str, exit_code: int, stdout: str, stderr: str = "") -> Mo
             section = line
         else:
             read.take(section, line)
-    return ModuleReport(module=module, verdict=STALE, verified=read.verified, elements=read.elements, new_files=read.new_files, gone=read.gone)
+    return ModuleReport(module=module, verdict=STALE, verified=read.verified, elements=read.elements, changes=read.changes, new_files=read.new_files, gone=read.gone)
 
 
 def read_check(module: str, exit_code: int, output: str, noted: Sequence[str] | None = None) -> ModuleCheck:

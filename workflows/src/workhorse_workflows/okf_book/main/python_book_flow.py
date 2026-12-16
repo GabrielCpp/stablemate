@@ -13,7 +13,7 @@ from workhorse_workflows.kit.tools import run_tool
 from workhorse_workflows.kit.book_files import BOOK_ENV
 from workhorse_workflows.okf_book.shared.blueprint import blueprint
 from workhorse_workflows.okf_book.shared.book_format import book_format_delta, mark_book_format
-from workhorse_workflows.okf_book.shared.book_gates import BookGate, book_command, tail, python_book_check, python_book_missing, python_book_run, python_book_verified, run_flags
+from workhorse_workflows.okf_book.shared.book_gates import BookGate, book_command, tail, python_book_check, python_book_audited, python_book_missing, python_book_run, python_book_verified, run_flags
 from workhorse_workflows.okf_book.shared.book_commits import book_commit_subject
 from workhorse_workflows.okf_book.shared.book_flow import (
     BLOCKED_GATE,
@@ -345,7 +345,11 @@ class WritePythonBook(BookFlow):
         return next(filter(None, (judge(lap)[1] for judge in (self._checked, self._played, self._accounted))), None)
 
     def stamp(self, lap: int) -> Continue[...] | Await[...]:
-        """Record the app's HEAD as the commit each of the book's modules is verified at, so a later catch-up knows where the book was judged, and the commit of the writer's instructions it was written against. A module that refuses sends the owner another lap with what it printed. A format history that cannot be read waits for the operator."""
+        """Record the app's HEAD as the commit each of the book's modules is verified at, so a later catch-up knows where the book was judged, and the commit of the writer's instructions it was written against. A first book, whose every claim this run wrote from the code, has each claim stamped as read before that. A module that refuses sends the owner another lap with what it printed. A format history that cannot be read waits for the operator."""
+        if (self.run_dir / FIRST_BOOK_MARK).is_file():
+            _, red = self._each("stamp", self.stamp, lap, lambda module: self.call(python_book_audited, self.root, module, self.code_root))
+            if red:
+                return red
         gate, red = self._each("verified", self.stamp, lap, lambda module: self.call(python_book_verified, self.root, module, self.code_root))
         if red:
             return red

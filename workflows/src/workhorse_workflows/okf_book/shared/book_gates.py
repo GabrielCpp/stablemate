@@ -20,6 +20,7 @@ GATE_LINE_CHARS = 2000
 PROGRESS_TAIL_LINES = 20
 AFFECTED_PLANNED = (0, 1)
 NOTE_LINE = "NOTE "
+STAMPS = "STAMPS"
 
 
 class BookGate(BaseModel):
@@ -117,8 +118,20 @@ def python_book_run(logger: logging.Logger, root: Path, module: str, out_dir: Pa
 
 @blueprint.node(stub=_green)
 def python_book_verified(logger: logging.Logger, root: Path, module: str, app: Path) -> BookGate:
-    """Stamp the app's HEAD as the commit one of the book's modules is verified at, which the book refuses while a changed file or function is named by no element."""
+    """Stamp the app's HEAD as the commit one of the book's modules is verified at, which the book refuses while a changed file or function is named by no element, or a claim on changed code is not stamped as read."""
     done = run_tool(book_command("verified", module, "--app", str(app)), cwd=root, logger=logger, env=BOOK_ENV)
+    return BookGate(exit_code=done.returncode, output=tail(f"{done.stdout}\n{done.stderr}".strip()))
+
+
+def stamps_file(root: Path, module: str) -> Path:
+    """Where one of the book's modules keeps the commit each of its claims was read at."""
+    return root.joinpath(*module.split("."), STAMPS)
+
+
+@blueprint.node(stub=_green)
+def python_book_audited(logger: logging.Logger, root: Path, module: str, app: Path) -> BookGate:
+    """Stamp every claim of one of the book's modules as read at the app's HEAD, which a pointer that names no symbol of the code refuses. Only a book whose every claim was written from the code in this run takes it."""
+    done = run_tool(book_command("stamp", module, "--app", str(app), "--audited"), cwd=root, logger=logger, env=BOOK_ENV)
     return BookGate(exit_code=done.returncode, output=tail(f"{done.stdout}\n{done.stderr}".strip()))
 
 

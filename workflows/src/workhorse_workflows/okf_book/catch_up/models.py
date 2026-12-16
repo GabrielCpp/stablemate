@@ -13,6 +13,7 @@ FIRST_BOOK = "first-book"
 STALE = "stale"
 UNJUDGED = "unjudged"
 ELEMENTS_LISTED = 80
+CHANGE_VERBS = ("changed", "added", "removed")
 
 
 class Roots(BaseModel):
@@ -26,7 +27,7 @@ class Roots(BaseModel):
 
 
 class ModuleReport(BaseModel):
-    """What the book's stale said of one module: the commit it was verified at, the elements whose source changed with the files, and the changed files no element names."""
+    """What the book's stale said of one module: the commit it was verified at, the elements whose source changed with the files, what changed in the code each one reaches, and the changed files no element names."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -34,6 +35,7 @@ class ModuleReport(BaseModel):
     verdict: Literal["current", "first-book", "stale", "unjudged"]
     verified: str = ""
     elements: dict[str, list[str]] = Field(default_factory=dict)
+    changes: dict[str, list[str]] = Field(default_factory=dict)
     new_files: list[str] = Field(default_factory=list)
     gone: list[str] = Field(default_factory=list)
     output: str = ""
@@ -44,7 +46,8 @@ class ModuleReport(BaseModel):
     def files(self) -> list[str]:
         """Every file of the app the diff is read over."""
         found = {pointer.split("::", 1)[0] for pointers in self.elements.values() for pointer in pointers}
-        return sorted(found | set(self.new_files))
+        reached = {name.split("::", 1)[0] for said in self.changes.values() for verb, _, name in (line.partition(" ") for line in said) if verb in CHANGE_VERBS}
+        return sorted(found | reached | set(self.new_files))
 
 
 class NoteKind(BaseModel):
