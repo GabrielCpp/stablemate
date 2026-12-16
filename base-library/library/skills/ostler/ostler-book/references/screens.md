@@ -551,6 +551,17 @@ itself editable whether or not it takes keys, so a phase that lists a `Field` in
 its step with a fault that names the gap. A toolkit may drop a state on its way to AT-SPI: AccessKit
 0.19 forwards a toggle as pressed and drops expanded, so a gpui book claims an open toggle pressed.
 
+A desktop step that states a `viewport` plays with the window at that size. The step waits until the
+app laid itself out at it, and the next step without one plays at the size the app opened at. The
+session's display is 1280x800, so a larger viewport is a `BookError`.
+
+`Text("saved", does="...", announced=POLITE)` states that a screen reader hears the text, `POLITE`
+or `ASSERTIVE`. Every interaction on a desktop is judged against it: a text that appeared or changed
+is heard once at that urgency, and a text that stood and stayed the same is silent, through a resize
+too. What the window opens with is not judged. Give a step that clears a text and a step that shows
+the same text again an interaction each, because one step that does both reads as a repeat. The web
+and a phone do not judge `announced`.
+
 A desktop play films the session's display with ffmpeg, one video per journey under the run's
 `videos/` folder. A failing step also keeps one frame of the display as it was when the step
 failed, and the run names it beside the video.
