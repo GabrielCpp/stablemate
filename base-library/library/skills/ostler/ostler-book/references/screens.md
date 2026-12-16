@@ -544,16 +544,33 @@ A device has one size, so an interaction that states a `viewport` is a `BookErro
 phase's `shows`, `hides` and `disabled` are judged as on the web. A device reads no component
 states, so a phase that claims `states` fails its step on a phone with a fault that says so.
 
-A desktop window reads a phase's `states` from the AT-SPI states of the node: expanded, checked,
-selected, pressed, invalid and busy, each through the attribute the web reads. A claim on any
-other aspect fails its step naming the aspect AT-SPI cannot carry. A desktop text input reports
-itself editable whether or not it takes keys, so a phase that lists a `Field` in `disabled` fails
-its step with a fault that names the gap. A toolkit may drop a state on its way to AT-SPI: AccessKit
-0.19 forwards a toggle as pressed and drops expanded, so a gpui book claims an open toggle pressed.
+A desktop play runs on Linux, Windows and macOS, each through the screen reader service of its
+system: AT-SPI on Linux, UI Automation on Windows, the accessibility service on macOS. Each system
+needs its own setup before a play:
+
+| System | What the machine needs |
+|---|---|
+| Linux | `xvfb`, `dbus`, `at-spi2-core`, `gnome-keyring`, `libglib2.0-bin`, `python3-gi` and `gir1.2-atspi-2.0`. The play opens a display nobody sees, so the desktop in use stays free. |
+| Windows | A person signed in with the screen unlocked, because the play drives that desktop. An SSH session runs in session 0 and has no desktop, so it is refused. |
+| macOS | A person signed in with the screen unlocked, and the terminal granted Accessibility and Screen Recording in Privacy and Security. |
+
+Every system needs `ffmpeg` on the `PATH` to film. On Windows and macOS the play drives the real
+desktop, so a person must not type or move windows during it. A key stated `ctrl` is Cmd on a Mac.
+`make test-desktop` in stablemate plays a small window and says whether the machine is ready.
+
+A desktop window reads a phase's `states` from the screen reader states of the node: expanded,
+checked, selected, pressed, invalid and busy, each through the attribute the web reads. A claim on
+any other aspect fails its step naming the aspect the service cannot carry. A state the app tells
+the service nothing of fails its step and names the gap, and never reads as false. On Linux a
+desktop text input reports itself editable whether or not it takes keys, so a phase that lists a
+`Field` in `disabled` fails its step with a fault that names the gap. A toolkit may drop a state on
+its way to AT-SPI: AccessKit 0.19 forwards a toggle as pressed and drops expanded, so a gpui book
+claims an open toggle pressed.
 
 A desktop step that states a `viewport` plays with the window at that size. The step waits until the
 app laid itself out at it, and the next step without one plays at the size the app opened at. The
-session's display is 1280x800, so a larger viewport is a `BookError`.
+session's display is 1280x800 on Linux and the screen's own size elsewhere, so a larger viewport is
+a `BookError`.
 
 `Text("saved", does="...", announced=POLITE)` states that a screen reader hears the text, `POLITE`
 or `ASSERTIVE`. Every interaction on a desktop is judged against it: a text that appeared or changed
@@ -562,7 +579,7 @@ too. What the window opens with is not judged. Give a step that clears a text an
 the same text again an interaction each, because one step that does both reads as a repeat. The web
 and a phone do not judge `announced`.
 
-A desktop play films the session's display with ffmpeg, one video per journey under the run's
+A desktop play films the display with ffmpeg, one video per journey under the run's
 `videos/` folder. A failing step also keeps one frame of the display as it was when the step
 failed, and the run names it beside the video.
 
