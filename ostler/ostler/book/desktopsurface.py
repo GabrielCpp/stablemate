@@ -91,11 +91,13 @@ class DesktopSurface(PageSurface):
 
     @property
     def viewport(self) -> Viewport | None:
-        return None
+        return self.browser.viewport
 
     def fit(self, viewport: Viewport | None) -> None:
-        if viewport is not None:
-            raise BookError(f"a desktop window plays at the session's size: the step states the viewport {viewport.name}")
+        self.browser.resize(viewport)
+
+    def announcement_faults(self) -> list[str]:
+        return self.browser.announcement_faults()
 
     def phase_faults(self, screen: type[Screen], phase: Phase, states: tuple[tuple[Is, str], ...]) -> list[str]:
         """What the window shows against a phase that holds now. A state is read from the AT-SPI states of the node, and

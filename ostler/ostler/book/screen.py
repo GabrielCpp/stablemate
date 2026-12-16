@@ -18,10 +18,12 @@ from ostler.book.labels import T as T, as_label as as_label
 from ostler.book.pagedata import Handed
 from ostler.book.roles import ROLES
 from ostler.book.phases import (
+    ASSERTIVE as ASSERTIVE,
     CHECKED as CHECKED,
     EXPANDED as EXPANDED,
     INVALID as INVALID,
     PICKED as PICKED,
+    POLITE as POLITE,
     Aspect as Aspect,
     Condition as Condition,
     Is as Is,
@@ -120,9 +122,8 @@ class Lists:
 
 @dataclass(frozen=True)
 class Component:
-    """One thing on a screen. `id` is the accessibility handle a driver finds it
-    by (data-testid on the web, a semantics identifier in Flutter). Without an
-    id the driver finds it by role and label, as a user would."""
+    """One thing on a screen. `id` is the accessibility handle a driver finds it by (data-testid on the web, a semantics
+    identifier in Flutter), else its role and label. `announced` is how a screen reader hears it, polite or assertive."""
 
     id: str | None
     kind: str
@@ -134,8 +135,11 @@ class Component:
     holds: Wire | None = None
     lists: Lists | None = None
     unlisted: str = ""
+    announced: str = ""
 
     def __post_init__(self) -> None:
+        if self.announced not in ("", POLITE, ASSERTIVE):
+            raise BookError(f"a {self.kind} component is announced polite or assertive, not {self.announced!r}")
         if self.id is None and self.label is None:
             raise BookError(f"a {self.kind} component has neither an id nor a label")
         if (self.holds is None) != (not self.takes):
@@ -149,7 +153,8 @@ class Component:
         opts = f"  choices unlisted: {self.unlisted}" if self.unlisted else opts
         row = " (per row)" if self.per_row else ""
         holds = f"  holds {self.holds.describe()} as {self.takes}" if self.holds is not None else ""
-        return f"{self.found_by(lang):18} {self.kind:9}{label}{row}  {self.does}{opts}{holds}".rstrip()
+        announced = f"  announced {self.announced}" if self.announced else ""
+        return f"{self.found_by(lang):18} {self.kind:9}{label}{row}  {self.does}{opts}{holds}{announced}".rstrip()
 
     def found_by(self, lang: str) -> str:
         """How a driver finds this component: its id, or its role and name."""
@@ -198,8 +203,8 @@ def Button(id: str | None, label: T | str | None = None, does: str = "", per_row
     return Component(id, "button", as_label(label), does, per_row=per_row)
 
 
-def Text(id: str | None, label: T | str | None = None, does: str = "", per_row: bool = False) -> Component:
-    return Component(id, "text", as_label(label), does, per_row=per_row)
+def Text(id: str | None, label: T | str | None = None, does: str = "", per_row: bool = False, announced: str = "") -> Component:
+    return Component(id, "text", as_label(label), does, per_row=per_row, announced=announced)
 
 
 def Spinner(id: str | None, does: str = "", label: T | str | None = None) -> Component:

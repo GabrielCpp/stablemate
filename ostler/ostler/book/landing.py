@@ -43,6 +43,12 @@ def expected(interaction: Interaction[Any], result: StepResult) -> tuple[type[Sc
 
 
 def judge(step: object, result: StepResult, surface: Surface, model: Any = None) -> None:
+    """Checks where a step left the person, then what a screen reader heard of it."""
+    place(step, result, surface, model)
+    announce(step, result, surface)
+
+
+def place(step: object, result: StepResult, surface: Surface, model: Any) -> None:
     """Checks where an interaction step left the person, and every phase of that screen whose condition holds, and adds
     what it finds to the step result."""
     if not isinstance(step, Interaction) or result.skipped or not result.ok:
@@ -67,6 +73,17 @@ def judge(step: object, result: StepResult, surface: Surface, model: Any = None)
     faults = phases(step, screen, surface, model)
     if faults and Gating.settling and Gating.gates(step, surface):
         faults = Gating.reshown(surface, step, faults, lambda: phases(step, screen, surface, model))
+    if faults:
+        result.ok = False
+        result.note = _added(result.note, "; ".join(faults))
+
+
+def announce(step: object, result: StepResult, surface: Surface) -> None:
+    """Adds what a screen reader heard against the texts the book states as announced, whatever screen the step is on."""
+    ask = cast("Callable[[], list[str]] | None", getattr(surface, "announcement_faults", None))
+    if not isinstance(step, Interaction) or result.skipped or not result.ok or not callable(ask):
+        return
+    faults = ask()
     if faults:
         result.ok = False
         result.note = _added(result.note, "; ".join(faults))

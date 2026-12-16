@@ -94,8 +94,7 @@ class Bus:
         return held[arguments[1]] if method == "Get" else answers[method]
 
 
-def read(monkeypatch: pytest.MonkeyPatch, nodes: dict[str, dict[str, Any]]) -> tuple[list[dict[str, Any]], Bus]:
-    bus = Bus(nodes)
+def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
     states = types.SimpleNamespace(**{name: at for at, name in enumerate(("ACTIVE", "ARMED", "BUSY", "CHECKED", "EDITABLE", "EXPANDED", "FOCUSED",
         "SELECTED", "ENABLED", "SENSITIVE", "SHOWING", "READ_ONLY", "INDETERMINATE", "PRESSED", "INVALID_ENTRY"))})
     modules = {
@@ -111,6 +110,12 @@ def read(monkeypatch: pytest.MonkeyPatch, nodes: dict[str, dict[str, Any]]) -> t
     assert spec is not None and spec.loader is not None
     helper = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(helper)
+    return helper
+
+
+def read(monkeypatch: pytest.MonkeyPatch, nodes: dict[str, dict[str, Any]]) -> tuple[list[dict[str, Any]], Bus]:
+    bus = Bus(nodes)
+    helper = loaded(monkeypatch, bus)
     reader = helper.Reader.__new__(helper.Reader)
     reader.bus = bus
     return reader.window(PID, (100, 200)), bus
@@ -144,3 +149,28 @@ def test_the_turns_of_a_read_do_not_grow_with_the_rows_of_the_window(monkeypatch
     few, many = rows(2), rows(400)
 
     assert many.turns == few.turns
+
+
+def test_the_ear_hands_over_every_announcement_that_reached_it_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    helper = loaded(monkeypatch, Bus({}))
+    registered: list[str] = []
+    waiting = [types.SimpleNamespace(any_data="Saved", detail1=1), types.SimpleNamespace(any_data="No", detail1=2)]
+    listening: list[Callable[[Any], None]] = []
+
+    def listen(hear: Callable[[Any], None]) -> Any:
+        listening.append(hear)
+        return types.SimpleNamespace(register=registered.append)
+
+    def iteration(_block: bool) -> bool:
+        if waiting:
+            listening[0](waiting.pop(0))
+            return True
+        return False
+
+    monkeypatch.setattr(helper.Atspi, "EventListener", types.SimpleNamespace(new=listen), raising=False)
+    monkeypatch.setattr(helper.GLib.MainContext, "default", lambda: types.SimpleNamespace(iteration=iteration))
+    ear = helper.Ear()
+
+    assert registered == ["object:announcement"]
+    assert ear.taken() == [["Saved", 1], ["No", 2]]
+    assert ear.taken() == []

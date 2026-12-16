@@ -40,6 +40,9 @@ INVALID = Aspect("invalid", "aria-invalid")
 CHECKED = Aspect("checked")
 PICKED = Aspect("picked")
 
+POLITE = "polite"
+ASSERTIVE = "assertive"
+
 
 @dataclass(frozen=True)
 class Is:

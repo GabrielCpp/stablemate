@@ -37,7 +37,7 @@ from ostler.book.desktopsurface import DesktopSurface
 from ostler.book.outcome import CannotReach, Done, Outcome, Refusal, Refusals, Unreachable
 from ostler.book.httpsurface import HttpSurface
 from ostler.book.rpc import STATUS, GrpcClient, GrpcSurface, Rpc
-from ostler.book.screen import Aspect, Component, Condition, Form, Interaction, Is, Phase, Screen, Stored, T, Transition, Viewport, When
+from ostler.book.screen import ASSERTIVE, POLITE, Aspect, Component, Condition, Form, Interaction, Is, Phase, Screen, Stored, T, Transition, Viewport, When
 from ostler.book.platform import Grant, Held, PlatformSurface, Resource, Runtime, response_headers
 from ostler.book.routing import Route, Router
 from ostler.book.service import Documentation, Service
@@ -56,7 +56,7 @@ __all__ = [
     "Show", "State", "Total", "Transaction", "Unique", "Update",
     "Answer", "ApiKey", "Axes", "Bearer", "Bool", "BookError", "Unhealthy", "Bytes", "CannotReach", "Check", "Client", "Component", "Defect", "Diverges", "Done",
     "Endpoint", "Enum", "Field", "Foreign", "Form", "Fresh", "Given", "Grant", "Held", "Id", "Impossible", "Int", "Interaction", "Itself", "Journey", "List", "Listed", "Map", "Model", "Object", "OffShape", "Outcome",
-    "Needs", "Num", "On", "OwnerRefused", "Passes", "Person", "PlatformSurface", "Phase", "Aspect", "Condition", "Is", "Viewport", "Process", "Reaches", "Reference", "Refusal", "Refusals", "Refused", "Relates", "Resource", "Route", "Router", "Rule", "Runtime", "Same", "Scene", "Screen", "Seen", "Service", "Shows", "Stack", "Stored", "Str", "Surface", "Token",
+    "Needs", "Num", "On", "OwnerRefused", "Passes", "Person", "PlatformSurface", "Phase", "ASSERTIVE", "POLITE", "Aspect", "Condition", "Is", "Viewport", "Process", "Reaches", "Reference", "Refusal", "Refusals", "Refused", "Relates", "Resource", "Route", "Router", "Rule", "Runtime", "Same", "Scene", "Screen", "Seen", "Service", "Shows", "Stack", "Stored", "Str", "Surface", "Token",
     "Command", "CommandSurface", "Exit", "Files", "Flag", "Lines", "Mark", "Outside", "Positional", "STDERR", "Sandbox", "Seed", "Switch", "Watched",
     "Code", "Exited", "GrpcClient", "GrpcSurface", "HttpSurface", "Rpc", "STATUS", "Signed", "refused", "succeeded",
     "T", "Transition", "Undeclared", "Undo", "Unreachable", "Unseen", "View", "Because", "When", "error_field", "masked", "pluck", "problem", "response_headers",

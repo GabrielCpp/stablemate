@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Callable, Mapping, TypeVar
 
+from ostler.book.announcements import Announcements, Hearing
+from ostler.book.desktopsize import Sizing
 from ostler.book.desktopvideo import SIZE, Filming
 from ostler.book.errors import BookError, Unhealthy
 from ostler.book.listjudge import ListJudge
@@ -100,7 +102,7 @@ def missing_tools(keyring: bool) -> list[str]:
     return missing
 
 
-class Desktop(Filming, NodeDriver):
+class Desktop(Filming, Hearing, Sizing, NodeDriver):
     """Same verbs as `Browser`, aimed at a desktop app's window. `command` is the app's argv and `env` the variables it
     adds to the session's. In both, `{home}` is a folder that is new at each `clear()`, so the app starts with no saved
     state. `keyring` starts a Secret Service in the session for an app that keeps a secret there."""
@@ -115,6 +117,7 @@ class Desktop(Filming, NodeDriver):
         self.keyring = keyring
         self.timeout = timeout
         self.lists = ListJudge()
+        self.announcements = Announcements()
         self.recording: Recording | None = None
         self.marked = 0
         self.typed: dict[str, str] = {}
@@ -282,9 +285,13 @@ class Desktop(Filming, NodeDriver):
         self.ask("attach", pid=self.app.pid)
         self.until(lambda: self.ask("window", focus=True).get("window"), "the app opened no window")
         self.until(self.nodes, "the app's window shows no accessibility tree")
+        self.listen()
 
     def quit_app(self) -> None:
         self.typed = {}
+        self.listening = False
+        self.opened_at = None
+        self.viewport = None
         app, self.app = self.app, None
         if app is None or app.poll() is not None:
             return

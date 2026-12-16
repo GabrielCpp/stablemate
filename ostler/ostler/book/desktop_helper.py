@@ -86,6 +86,7 @@ class X:
                                    ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)), ctypes.POINTER(ctypes.c_uint)]
         x11.XFree.argtypes = [ctypes.c_void_p]
         x11.XGetWindowAttributes.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(Attributes)]
+        x11.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
         x11.XSetInputFocus.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
         x11.XTranslateCoordinates.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
                                               ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulong)]
@@ -122,6 +123,10 @@ class X:
         x, y, child = ctypes.c_int(), ctypes.c_int(), ctypes.c_ulong()
         self.x11.XTranslateCoordinates(self.display, window, self.root, 0, 0, ctypes.byref(x), ctypes.byref(y), ctypes.byref(child))
         return x.value, y.value
+
+    def resize(self, window: int, width: int, height: int) -> None:
+        self.x11.XResizeWindow(self.display, window, width, height)
+        self.x11.XSync(self.display, 0)
 
     def focus(self, window: int) -> None:
         self.x11.XSetInputFocus(self.display, window, REVERT_TO_PARENT, CURRENT_TIME)
@@ -291,10 +296,30 @@ def at_path(app: Any, path: list[int]) -> Any:
     return node
 
 
+class Ear:
+    """Hears what the app tells a screen reader, as its text and its urgency, from the moment it is made."""
+
+    def __init__(self) -> None:
+        self.heard: list[list[Any]] = []
+        self.listener = Atspi.EventListener.new(self.hear)
+        self.listener.register("object:announcement")
+
+    def hear(self, event: Any) -> None:
+        self.heard.append([str(event.any_data), int(event.detail1)])
+
+    def taken(self) -> list[list[Any]]:
+        """What was heard since the last time this was asked, every event that reached this process included."""
+        while GLib.MainContext.default().iteration(False):
+            continue
+        heard, self.heard = self.heard, []
+        return heard
+
+
 class Helper:
     def __init__(self) -> None:
         self.x = X()
         self.reader = Reader()
+        self.ear = Ear()
         self.pid = 0
 
     def app(self) -> Any:
@@ -322,6 +347,14 @@ class Helper:
             if request.get("focus"):
                 self.x.focus(window[0])
             return {"window": list(window[1:]), "origin": list(self.x.origin(window[0]))}
+        if op == "resize":
+            window = self.x.window()
+            if window is None:
+                raise LookupError("the app shows no window to resize")
+            self.x.resize(window[0], int(request["width"]), int(request["height"]))
+            return {}
+        if op == "heard":
+            return {"heard": self.ear.taken()}
         if op == "tree":
             window = self.x.window()
             return {"nodes": self.reader.window(self.pid, self.x.origin(window[0])) if window is not None else []}
