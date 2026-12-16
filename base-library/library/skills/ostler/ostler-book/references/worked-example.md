@@ -6,16 +6,18 @@ The two books sort their files by kind, the older layout. Take the declarations 
 A new book puts the same code in feature folders:
 
 ```
-todo/
-  service.py            names `systems=Systems(__package__)` and registers no endpoint, screen or journey
-  surface.py  people.py
-  model/                records, states, rules and matrices that features share
-  decisions/            only those that span entry points
-  stack/                how to start it
-  systems/
-    api/add_todo/       endpoint.py  action.py  shapes.py  fixtures.py  journeys.py  decisions/
-    api/find_todos/     endpoint.py  action.py  journeys.py
-    web/add_form/       screen.py  interactions.py  journeys.py
+services/
+  api/
+    service.py          names `features=Features(__package__)` and registers no endpoint, screen or journey
+    surface.py  people.py
+    model/              records, states, rules and matrices that features share
+    decisions/          only those that span features
+    add_todo/           endpoint.py  action.py  shapes.py  fixtures.py  journeys.py  decisions/
+    find_todos/         endpoint.py  action.py  journeys.py
+  web/
+    service.py  surface.py
+    add_form/           screen.py  interactions.py  journeys.py
+  stack/                how to start them
 ```
 
 The API book:

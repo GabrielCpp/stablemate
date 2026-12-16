@@ -35,7 +35,7 @@ class ReadTodo(Endpoint):
 - `does` is one or two sentences a caller would read. Behaviour the openapi leaves out goes
   here.
 - `refusals` overrides the service's refusal keys for this endpoint only.
-- The endpoint sits in its feature's folder under `systems/`, and the service gathers it from there.
+- The endpoint sits in its feature's folder, and the service gathers it from there.
 
 A call: `ReadTodo(fixture, by=OWNER)`. `by=None` sends no credential. `auth=ApiKey()` picks
 another credential. `body=` sends a body other than the fixture. `query=` sends a query

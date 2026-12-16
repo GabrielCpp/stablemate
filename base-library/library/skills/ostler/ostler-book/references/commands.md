@@ -114,7 +114,7 @@ Something a person does between commands is an `Outside` subclass with `happen(s
 
 ## A program beside an API
 
-A service that answers HTTP calls and ships a program is one book. Its surface subclasses `CommandsBeside`
+A service whose one program answers HTTP calls and takes commands is one book. Its surface subclasses `CommandsBeside`
 in place of `HttpSurface`, and hands it the `CommandSurface` that runs the program:
 
 ```python

@@ -82,7 +82,10 @@ class FinishFromDigest(Endpoint):
 
 - `passes` is for a read. After the app answers, the run asks the owner the same question
   and compares the app's body with `derived` of the owner's body. `derived` says what this
-  service renames, drops, filters or computes, and its docstring says so in one line.
+  service renames, drops, filters or computes, and its docstring says so in one line. When
+  that depends on what was asked, as with a filter this service applies itself, `derived`
+  takes the step as a second argument: `def of_type(body, step)`. `step.given()`
+  is what the call was made with: the fixture of its arguments, body or query.
 - `reaches` is for a write. After the app answers, the run applies the owner's call to the
   owner's own model and reads the owner's app back. This book says nothing of what the call
   does.

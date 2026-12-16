@@ -20,7 +20,7 @@ Do these in order. Each ends on a check you can run.
    the reduce primitives, `Rule` and the cast.
 4. **Declare the endpoint.** Method, path, auth, params, query, body, every answer with its
    shape, `does`, `source` pointing at the handler and the code it reaches, `carries`.
-   It goes in `endpoint.py` of the feature's folder, `systems/<entry point>/<feature>/`, with its shapes
+   It goes in `endpoint.py` of the feature's folder, `<feature>/`, under its entry point's folder when the book has several, with its shapes
    in `shapes.py` beside it. Details in
    [surface.md](surface.md), which covers `Endpoint`, `Answer`,
    `Field`, `Id`, `List`, refusal keys and endpoints an outside event arranges. Done when

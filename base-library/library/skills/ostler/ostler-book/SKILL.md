@@ -2,7 +2,7 @@
 name: ostler-book
 description: "Writing a service's book, the Python model ostler replays against the app: endpoints, screens, states, journeys, fixtures. Load when editing anything under a book's services/<name>/, fixing a check or run finding, backfilling routes, or filing a decision or a product page."
 commit_lint: rules/lint.yml
-applyTo: "**/services/**/systems/**/*.py, **/services/*/model/**/*.py, **/services/*/endpoints/**/*.py, **/services/*/fixtures/**/*.py, **/services/*/journeys/**/*.py, **/services/*/service.py, **/services/*/*/service.py, **/services/*/screens/**/*.py, **/services/*/interactions.py, **/services/*/surface.py, **/services/*/*/model/**/*.py, **/services/*/*/endpoints/**/*.py, **/services/*/*/fixtures/**/*.py, **/services/*/*/journeys/**/*.py, **/services/*/*/*/service.py, **/services/*/*/screens/**/*.py, **/services/*/*/interactions.py, **/services/*/*/surface.py"
+applyTo: "**/services/**/endpoint.py, **/services/**/screen.py, **/services/**/command.py, **/services/**/journeys.py, **/services/**/fixtures.py, **/services/**/action.py, **/services/**/shapes.py, **/services/*/model/**/*.py, **/services/*/endpoints/**/*.py, **/services/*/fixtures/**/*.py, **/services/*/journeys/**/*.py, **/services/*/service.py, **/services/*/*/service.py, **/services/*/screens/**/*.py, **/services/*/interactions.py, **/services/*/surface.py, **/services/*/*/model/**/*.py, **/services/*/*/endpoints/**/*.py, **/services/*/*/fixtures/**/*.py, **/services/*/*/journeys/**/*.py, **/services/*/*/*/service.py, **/services/*/*/screens/**/*.py, **/services/*/*/interactions.py, **/services/*/*/surface.py"
 tags: [standards, docs]
 ---
 
@@ -114,7 +114,7 @@ The layout:
 | `model/actions.py` | one `Action` per thing a call does: what it accepts, the rules it checks in order, what it reduces to |
 | `model/cast.py` | the actors: standing accounts, and the few that need `fresh=` |
 | `model/lifecycle.py` | one `Axes` per record: scenes as rows, actions as columns |
-| `systems/<entry point>/<feature>/` | everything one feature needs, each kind in its own file: `endpoint.py`, `screen.py` or `command.py`, `action.py`, `shapes.py`, `fixtures.py`, `journeys.py`, `decisions/` and `QUESTIONS.md`. An entry point is a process someone starts: the API, a queue handler, the web page, the program. Every folder is a Python name, such as `read_events` |
+| `<feature>/`, or `<entry point>/<feature>/` in a book with several entry points | everything one feature needs, each kind in its own file: `endpoint.py`, `screen.py` or `command.py`, `action.py`, `shapes.py`, `fixtures.py`, `journeys.py`, `decisions/` and `QUESTIONS.md`. An entry point is a way in that someone uses: the API, the page, the program's commands. Every folder is a Python name, such as `read_events` |
 | `decisions/<slug>.md` | why one behaviour is so: three header lines, `story:`, `date:` and `elements:` with the class names it explains, a blank line, then prose. A decision no story settled, as in a backfill, writes `story: none`. The header may add `sources:`, a comma separated list of what the project wrote down, each one a commit sha, `<sha>:<path>` for a file as that commit held it, or an element's source pointer (`path`, `path::symbol`, `repo://<member>/<path>`), and `check --app` opens each |
 | `<artifacts dir>/products/<product>/<slug>.md`, or `product/<slug>.md` beside `services/` with `book.home: repo` | a rule above one service, beside `services/` and not inside a book: the product's words, a constraint no story may break, where the truth for a calculation lives. Header lines `date:` (required), `sources:` and `status:` (optional, who said it or where it is written, and a free text such as `accepted` or `superseded by <slug>`), a blank line, then prose whose first line is the page's statement. It names no story and no element. A page sits at the root of its book or under `features/<feature>/<slug>.md`, at any depth, and its slug is then that path. Sort a page by feature when the book already holds pages of that feature. No other folder of the book is read as pages. `ostler book search` reads it with every query and `--kind product` shows only it. A why that explains one element stays a decision |
 | `QUESTIONS.md` | one line per why nothing written settles, `- <Element>: <question>`; an answered question becomes a decision and its line is removed |
@@ -122,7 +122,7 @@ The layout:
 | `STAMPS` | per element and `source` pointer, the commit its code was last read at. `ostler book stamp` writes it, and nobody edits it |
 | `stack/stack.yml` | the containers `ostler env` runs for this service, with their templates beside it |
 
-`service.py` says `systems=Systems(__package__)`, and ostler gathers every element under `systems/` from it. No
+`service.py` says `features=Features(__package__)`, and ostler gathers every element the book's folder defines. No
 feature is registered by hand. What two features share sits in the lowest folder that holds them both, so a
 decision on two commands of one program sits in that program's folder, and the model sits at the root.
 
@@ -187,12 +187,28 @@ the input classes and twins of each shape, the language they play in and what th
 A command-line tool is written with [references/commands.md](references/commands.md) open: it covers
 `Command`, the argv template, exits, the sandbox, the file watch and what the run compares.
 
-One service is one book, however many entry points reach it. A queue handler built from the same code is not a
-book of its own, and neither is a program that calls the API and keeps no record. Each is a folder under
-`systems/`, and they share one model. A rule two of them enforce is one `Rule`. When a program words the API's refusal
-its own way, its action has a `Rule` with those words and the shared rule's `broken_when`.
-An API and the program over it play in one run through `CommandsBeside`, in
-[references/commands.md](references/commands.md).
+One service is one book. The repository lists its services in `agents.yml`, and each name there is a folder of
+`services/`:
+
+```yaml
+book:
+  services: [api, web, deskctl, infra]
+```
+
+The owner of the repository decides that list. A web app, a command-line tool with code of its own and the
+infrastructure that deploys them are each a service, so each has its own book. `ostler book check` refuses a book
+the list does not name and notes a listed service with no book. `ostler book system --check` refuses that one.
+A repository with no list has the books found on disk.
+
+One service can have several entry points: the API and the commands of one program, or a web server's API and its
+page. They share one model, and each gets a folder when there are several. A queue handler built from the same code
+is not a service of its own. A rule two entry points enforce is one `Rule`. When a command words the API's refusal its
+own way, its action has a `Rule` with those words and the shared rule's `broken_when`. An API and the commands of the
+same program play in one run through `CommandsBeside`, in [references/commands.md](references/commands.md).
+
+A fact belongs to one book. A service that reads another's records refers to that book, as
+[references/neighbours.md](references/neighbours.md) and [references/screens.md](references/screens.md) say, and
+copies none of its model.
 
 A web app with screens enough to need a run of its own splits by surface: each surface gets
 `services/<name>/<surface>/service.py`, loaded as `services.<name>.<surface>`, over the one `services/<name>/model/`.
