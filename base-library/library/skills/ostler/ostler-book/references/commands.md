@@ -50,7 +50,7 @@ stops a stack it started.
 - A vendor's book is refused: it is played through the books that call it.
 
 The report starts `<module> on local: <n> findings`, then a count per kind: journeys, boxes,
-promises, rules, limits, screens, resources, dependencies, and `unseen`. A line per surface says
+promises, rules, limits, screens, dependencies, and `unseen`. A line per surface says
 `<Element>: <k> of <n> outcomes to test came out`, with each outcome not seen. Each finding
 follows as its kind (`Wrong`, `Missing`, `Gone`, `Unplayed`), the element, the book's claim,
 what the service did, and the source. It exits 0 with no finding and 1 with any.
@@ -126,5 +126,3 @@ These are not built yet:
   designed and not built.
 - A `Screen` plays in a browser only. A desktop window, its `viewport` and its `announced`
   texts play in an old-form book alone, and a three-layer book of a desktop app waits for them.
-- A play compares resources only with an AWS stand-in that a queue of `stack.yml` names. On
-  another platform, such as Google Cloud, the report says the resources were not compared.

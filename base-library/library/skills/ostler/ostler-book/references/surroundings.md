@@ -106,8 +106,9 @@ class CompanyBus(Resource):
 - `allows` lists who may do what, as `Grant(who, *may)`.
 
 A state's `where` points at a resource. A `Heard` names its queue in `comes_from` and `failed`.
-An operation names what it must be allowed in `needs`. A play compares each resource with what
-the platform's stand-in holds, and names a resource the platform holds that no book names.
+An operation names what it must be allowed in `needs`. A play reads no resource. Terraform or
+Pulumi creates each one when it applies to the platform or its stand-in, and that apply shows a
+resource that is missing or wrong.
 
 ## The stack
 
