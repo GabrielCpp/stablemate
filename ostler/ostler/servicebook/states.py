@@ -49,6 +49,11 @@ class Group:
     def __set_name__(self, owner: type, name: str) -> None:
         self.name = name
 
+    @property
+    def links(self) -> tuple[Any, ...]:
+        """Every element this follows."""
+        return () if self.of is None else (self.of,)
+
     def values(self) -> list[Value]:
         return [Value(self, name) for name in self.names]
 
@@ -58,11 +63,15 @@ class OneOf(Group):
 
 
 class Newest(Group):
-    """The newest records of one kind, cut at a limit."""
+    """The newest records of one kind in the place that keeps them, cut at a limit."""
 
-    def __init__(self, record: Any, *, most: int, code: str | Sequence[str] = ()) -> None:
-        super().__init__("some", "none", str(most), f"{most + 1}, the oldest cut", "unreachable", of=record, code=code)
-        self.most = most
+    def __init__(self, record: Any, *, of: Any, most: int, code: str | Sequence[str] = ()) -> None:
+        super().__init__("some", "none", str(most), f"{most + 1}, the oldest cut", "unreachable", of=of, code=code)
+        self.record, self.most = record, most
+
+    @property
+    def links(self) -> tuple[Any, ...]:
+        return self.of, self.record
 
 
 class Text(Group):

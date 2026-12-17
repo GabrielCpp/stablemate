@@ -97,7 +97,6 @@ class Element:
 
 class Record(Element):
     read_by: ClassVar[str | None] = None
-    kept_in: ClassVar[Any] = None
     unique: ClassVar[tuple[Any, ...]] = ()
 
     def __init__(self, **known: Any) -> None:

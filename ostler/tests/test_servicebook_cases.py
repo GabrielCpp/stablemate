@@ -17,7 +17,7 @@ from ostler.servicebook.words import Field, Record
 CASES = {
     "service.py": BOOK["service.py"],
     "model.py": """
-        from ostler.book import Actor, Field, Record
+        from ostler.book import Actor, Field, Record, Resource
 
         writer = Actor("writer", about="Somebody who writes.")
 
@@ -25,15 +25,19 @@ CASES = {
             \"\"\"Something somebody wants to remember.\"\"\"
             id = Field(str, least=1)
             read_by = "ListNotes"
+
+        class Drawer(Resource):
+            \"\"\"Keeps the notes.\"\"\"
+            kind = "table"
         """,
     "notes.py": """
         from ostler.book import Action, Answer, Endpoint, From, Newest, OneOf
-        from .model import Note, writer
+        from .model import Drawer, Note, writer
 
         class ReadNotes(Action):
             \"\"\"Reads the newest notes.\"\"\"
             door = OneOf("open", "shut", alone="the keeper's choice", code="app/notes.py::door")
-            stored = Newest(Note, most=2, code="app/notes.py::listed")
+            stored = Newest(Note, of=Drawer, most=2, code="app/notes.py::listed")
             source = "app/notes.py::answer"
             def result(door, stored):
                 if door == "shut":
@@ -180,6 +184,14 @@ def test_a_change_that_never_shows_names_the_element_and_lists_no_case(
     assert capsys.readouterr().out.strip() == "reached, and the same whatever the change: ListNotes, Copy"
 
 
+@pytest.mark.parametrize("changed", ["Drawer", "Note"])
+def test_a_change_of_the_table_or_of_the_record_reaches_what_reads_it(
+    root: Path, capsys: pytest.CaptureFixture[str], changed: str) -> None:
+    assert main(["cases", "--changed", changed, "--app", "."]) == 0
+
+    assert [row[0] for row in rows(told(capsys), "ListNotes")[2:]] == ["some", "none", "2", "3, the oldest cut", "unreachable"]
+
+
 def test_a_change_no_declaration_reaches_is_named_and_fails(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["cases", "--changed", "app/notes.py::lonely", "--app", "."]) == 1
 
@@ -236,7 +248,7 @@ def test_a_filter_is_linked_to_the_record_whose_field_it_reads() -> None:
         kind = Field(str)
 
     assert Matches(Page.kind).of is Page
-    assert Newest(Page, most=5).names[2:4] == ("5", "6, the oldest cut")
+    assert Newest(Page, of=Page, most=5).names[2:4] == ("5", "6, the oldest cut")
 
 
 def test_a_value_refuses_a_comparison_with_a_name_nobody_declared() -> None:

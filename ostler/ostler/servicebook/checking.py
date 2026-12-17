@@ -111,8 +111,8 @@ def _links(element: Any) -> list[words.Ref]:
     """Every element of another book that this one names."""
     if not isinstance(element, type):
         return []
-    said = [getattr(element, name, None) for name in ("read_by", "kept_in", "comes_from", "failed", "others_see", "role")]
-    said += [each.of for each in declared(element).values()]
+    said = [getattr(element, name, None) for name in ("read_by", "comes_from", "failed", "others_see", "role")]
+    said += [of for each in declared(element).values() for of in ((each.of,) if isinstance(each, From) else each.links)]
     said += [*getattr(element, "sends_to", {}).values(), *(each.who for each in (*getattr(element, "allows", ()), *getattr(element, "needs", ())))]
     return [each for each in said if isinstance(each, words.Ref)] + [
         words.Ref(call.dependency, call.operation) for call in calls_of(element)]

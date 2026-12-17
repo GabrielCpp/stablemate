@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -11,7 +11,7 @@ from ostler.book.codeunits import language_of
 from ostler.book.sources import git
 from ostler.servicebook import words
 from ostler.servicebook.cases import Key, Reader
-from ostler.servicebook.states import From, declared
+from ostler.servicebook.states import From, Group, declared
 
 CARRIES = ("comes_from", "failed")
 
@@ -57,24 +57,20 @@ class Changes:
         """What has to vary for one interface, or None when the change does not reach it."""
         groups = self.reader.groups(interface)
         chain = self.chains[id(interface)]
-        hit = {key for key, group in groups.items() if pointers & set(group.code) or things & set(self.linked(group.of))}
+        hit = {key for key, group in groups.items() if pointers & set(group.code) or things & self.linked(group)}
         whole = [each for each in chain if any(id(each) in things or self.carried(each) & things or place.pointer in pointers
                                                for place in places_of(each) if place.name is None)]
         if not hit and not whole:
             return None
         hit |= {key for key in groups if key[0] in {each.__name__ for each in whole}}
-        links = {id(self.reader.library.find(groups[key].of)) for key in hit if groups[key].of is not None}
-        return hit | {key for key, group in groups.items() if group.of is not None and id(self.reader.library.find(group.of)) in links}
+        links = {link for key in hit for link in self.linked(groups[key])}
+        return hit | {key for key, group in groups.items() if self.linked(group) & links}
 
-    def linked(self, of: Any) -> Iterator[int]:
-        """What a declaration is linked to, and the place that thing is kept in."""
-        while of is not None:
-            found = self.reader.library.find(of)
-            yield id(found)
-            of = getattr(found, "kept_in", None) if isinstance(found, type) else None
+    def linked(self, group: Group) -> set[int]:
+        return {id(self.reader.library.find(of)) for of in group.links}
 
     def carried(self, element: Any) -> set[int]:
-        return {one for name in CARRIES for one in self.linked(getattr(element, name, None))}
+        return {id(self.reader.library.find(of)) for name in CARRIES if (of := getattr(element, name, None)) is not None}
 
     def things(self, name: str) -> set[int]:
         """Everything a book calls by this name: an element, or a flag by the name its service gives it."""
