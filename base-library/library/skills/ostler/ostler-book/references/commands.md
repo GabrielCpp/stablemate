@@ -122,3 +122,5 @@ These are refused on a book in the new form, or have no effect there:
   designed and not built.
 - A `Screen` plays in a browser only. A desktop window, its `viewport` and its `announced`
   texts play in an old-form book alone, and a three-layer book of a desktop app waits for them.
+- A play compares resources only with an AWS stand-in that a queue of `stack.yml` names. On
+  another platform, such as Google Cloud, the report says the resources were not compared.
