@@ -11,7 +11,7 @@ An element with no field is a screen the design cannot build.
 
 ## The brief
 
-Start one fresh subagent on the `low` power. That is {{ power_model("low") }}.
+Start one fresh subagent on {{ power_model("low") }}.
 Write the brief to one file in the scratchpad and tell the reader to read that file and the
 mockups it names, and open nothing else. The brief carries:
 

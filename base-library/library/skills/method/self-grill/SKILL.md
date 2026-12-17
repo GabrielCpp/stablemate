@@ -18,21 +18,15 @@ The session that loads this skill is the **conductor**. It starts every agent, a
 answer to the pages and writes the manuals. Each agent is fresh and reads one brief, filled from
 [references/briefs.md](references/briefs.md).
 
-| Seat | Power | Job |
+| Seat | Model | Job |
 | --- | --- | --- |
-| **Griller** | medium | asks every open question of one component or one feature |
-| **Answerer** | high | answers each question and decides what no page settles |
-| **Readers**, three per manual | low | say back the manual and how the design carries it |
-| **Product manager** | high | challenges the mockups through [[design-lenses]] |
-
-Start each seat on the model and the effort of its power:
-
-- **low**: {{ power_model("low") }}
-- **medium**: {{ power_model("medium") }}
-- **high**: {{ power_model("high") }}
+| **Griller** | {{ power_model("medium") }} | asks every open question of one component or one feature |
+| **Answerer** | {{ power_model("high") }} | answers each question and decides what no page settles |
+| **Readers**, three per manual | {{ power_model("low") }} | say back the manual and how the design carries it |
+| **Product manager** | {{ power_model("high") }} | challenges the mockups through [[design-lenses]] |
 
 When the subagent tool takes a short model name, pass the one for that model. When a model is
-missing, take the next power up, and keep the answerer stronger than the griller, by its model
+missing, take the next stronger one, and keep the answerer stronger than the griller, by its model
 or by its effort.
 
 The grill runs twice. The **feature grill** settles what each component offers and why the
