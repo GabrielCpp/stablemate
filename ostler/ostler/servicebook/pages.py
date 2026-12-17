@@ -13,10 +13,13 @@ from urllib.parse import urlsplit
 import yaml
 
 from ostler.servicebook import words
+from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed
+from ostler.servicebook.outcomes import parts_of
 from ostler.servicebook.play import Player
 from ostler.servicebook.stack import patiently
+from ostler.servicebook.states import Shows
 from ostler.servicebook.values import PLACE, Asked, Mismatch, View, short
 from ostler.servicebook.wire import Said
 
@@ -199,6 +202,9 @@ class Pages:
         seen = [each for item in self.snapshot(window) for each in item.all()]
         answer, raw = self._answer(window, of, account)
         asked = self.player.asked(of, account, {})
+        if layered(of):
+            self._one_case(of, asked, seen, answer, raw)
+            return answer
         for part in of.parts().values():
             due = self._due(part, asked, answer)
             if due is None or part.lists:
@@ -211,10 +217,40 @@ class Pages:
             if shown and not due:
                 raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
         for part in of.parts().values():
-            if part.lists and answer is not None and hasattr(answer, part.lists):
+            if part.lists and hasattr(answer, part.lists):
                 self._rows(of, part, seen, raw[part.lists])
         self._nothing_else(of, seen)
-        return answer or View(None, "")
+        return answer
+
+    def _one_case(self, of: type[words.Screen], asked: Asked, seen: list[Seen], answer: View, raw: dict[str, Any]) -> None:
+        """Holds the page against the cases its last answer leaves, until one is what it shows."""
+        outcomes, missed = self.player.judge.outcomes, list[Mismatch]()
+        for row in outcomes.meant(of, asked, answer.met):
+            if not isinstance(row.out[0], Shows):
+                continue
+            try:
+                self._shows(of, row.out[0], seen, answer, raw)
+            except Mismatch as mismatch:
+                missed.append(mismatch)
+                continue
+            outcomes.see(of, row)
+            return
+        raise missed[0] if missed else Mismatch("opens another screen", f"showed {self._told(seen)}")
+
+    def _shows(self, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any]) -> None:
+        due = parts_of(case, of)
+        for part in of.parts().values():
+            shown = any(part_shown(part, each) for each in seen)
+            if part in due and not shown:
+                raise Mismatch(f'shows {part.role} "{part.called}"', f"showed {self._told(seen)}")
+            if shown and part not in due:
+                raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
+        for name, value in case.fields.items():
+            lists = next((each for each in raw if answer.cells.get(each) is value), None)
+            if lists is not None:
+                blank = {each.removeprefix("in_"): text for each, text in case.fields.items() if each.startswith("in_")}
+                self._rows(of, words.Part(name.removesuffix("s"), lists=lists), seen, [{**blank, **each} for each in raw[lists]])
+        self._nothing_else(of, seen)
 
     def snapshot(self, window: Open) -> list[Seen]:
         return read_snapshot(window.page.locator("body").aria_snapshot())
@@ -258,9 +294,10 @@ class Pages:
 
     def _reads(self, of: type[words.Screen]) -> list[Any]:
         library = self.player.library
-        return [library.named(each.dependency, each.operation) if isinstance(each, words.Call) else each for each in of.reads]
+        return [library.named(each.dependency, each.operation) if isinstance(each, words.Call) else each for each in of.reads] + (
+            self.player.judge.outcomes.asks(of) if layered(of) else [])
 
-    def _answer(self, window: Open, of: type[words.Screen], account: Account) -> tuple[View | None, dict[str, Any]]:
+    def _answer(self, window: Open, of: type[words.Screen], account: Account) -> tuple[View, dict[str, Any]]:
         """The newest answer of each call the screen reads, held against that call's own book."""
         told, raw = View(None, ""), {}
         for read in self._reads(of):
@@ -275,7 +312,8 @@ class Pages:
                 body = json.loads(text) if text.startswith(("{", "[")) else None
                 asked = self.player.asked(read, account, {})
                 view = self.player.judge.hold(read, asked, Said(response.status, text, body))
-                told.__dict__.update({k: v for k, v in view.__dict__.items() if k != "made"})
+                told.__dict__.update({k: v for k, v in view.__dict__.items() if k not in ("made", "met", "cells")})
+                told.met, told.cells = {**told.met, **view.met}, {**told.cells, **view.cells}
                 raw.update(body if isinstance(body, dict) else {})
                 break
             else:

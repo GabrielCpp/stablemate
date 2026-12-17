@@ -35,6 +35,8 @@ class View:
     def __init__(self, code: int | None, text: str, values: Mapping[str, Any] | None = None) -> None:
         self.code, self.text, self.made = code, text, []
         self.made: list[words.Record]
+        self.met: Mapping[tuple[str, str], frozenset[str]] = {}
+        self.cells: Mapping[str, Any] = {}
         self.__dict__.update(values or {})
 
     def __iter__(self) -> Iterator[str]:

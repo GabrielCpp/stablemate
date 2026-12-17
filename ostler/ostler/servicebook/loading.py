@@ -150,6 +150,12 @@ class Library:
         found = sorted(self.root.joinpath("services", repository).glob("*/service.py"))
         return [f"services.{repository}.{front.parent.name}" for front in found if is_new_form(front)]
 
+    def dependencies(self, repository: str) -> list[words.Dependency]:
+        """Every other system that a book of the repository, or what its books share, names."""
+        modules = [module for name, module in list(sys.modules.items()) if name.startswith(f"services.{repository}.")]
+        found = {id(each): each for module in modules for each in vars(module).values() if isinstance(each, words.Dependency)}
+        return list(found.values())
+
     def find(self, ref: Any) -> Any:
         if not isinstance(ref, words.Ref):
             return ref

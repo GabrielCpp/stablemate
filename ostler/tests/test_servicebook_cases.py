@@ -120,12 +120,6 @@ def test_check_refuses_a_declaration_with_no_link_and_no_reason(root: Path, caps
     assert "door" in capsys.readouterr().out
 
 
-def test_a_play_of_declared_cases_is_refused_and_points_to_the_list(
-    root: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["run", MODULE]) == 2
-    assert f"ostler book cases {MODULE}" in capsys.readouterr().err
-
-
 def test_free_text_and_numbers_are_tried_only_around_their_limits() -> None:
     assert Text(longest=12).samples == {"longest": ("12 characters",), "too long": ("13 characters",)}
     assert Whole(least=1, most=9).samples == {"given": ("1", "9"), "too low": ("0",), "too high": ("10",)}

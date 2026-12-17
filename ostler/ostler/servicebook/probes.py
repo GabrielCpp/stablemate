@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ostler.servicebook import words
+from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.pages import Pages, route_matches
 from ostler.servicebook.judging import Account, Failed
@@ -56,7 +57,7 @@ class Probes:
             self.calls()
 
     def _asked_for(self, kind: Any) -> list[Any]:
-        return [of for of in self.book.of(kind) if not self.only or of.__name__ in self.only]
+        return [of for of in self.book.of(kind) if not layered(of) and (not self.only or of.__name__ in self.only)]
 
     def tried(self, kind: str, of: Any, label: str, play: Callable[[], Any]) -> bool:
         try:
@@ -184,12 +185,15 @@ class Probes:
                  if any(stack.behind(entry.address).name in own for entry in book.service.entries)
                  for call in [*getattr(of, "calls", ()), *(each for each in getattr(of, "reads", ()) if isinstance(each, words.Call))]]
         made = [each for each in stack.calls() if each["caller"] in own]
-        for dependency in {id(call.dependency): call.dependency for call in known}.values():
+        reached = self._reached()
+        asked_of = {call.dependency.book: call.dependency for call in known}
+        asked_of |= {each.book: each for each in self.library.dependencies(self.book.repository) if each.book in reached}
+        for dependency in asked_of.values():
             target = self.library.book(dependency.book)
             if not target.service.entries:
                 continue
             routes = {call.operation: self.library.named(call.dependency, call.operation) for call in known
-                      if call.dependency.book == dependency.book}
+                      if call.dependency.book == dependency.book} | reached.get(dependency.book, {})
             seen = [each for each in made if each["service"] == self.player.part(dependency).name]
             for each in seen:
                 if not any(issubclass(of, words.Endpoint) and route_matches(of.route, each["method"], each["path"])
@@ -207,6 +211,15 @@ class Probes:
         for of, method, url in self.pages.undeclared(self.book):
             self.report.found(Finding("Missing", of.__name__, "", "names no such call", f"asked {method} {url}", str(of.source)))
         self.report.notes += sorted(self.pages.uncompared)
+
+    def _reached(self) -> dict[str, dict[str, Any]]:
+        """The operations of each vendor's book that the surfaces in layers come down to."""
+        found, reader = dict[str, dict[str, Any]](), self.player.judge.outcomes.reader
+        for surface in reader.interfaces(self.book):
+            for each in reader.chain(surface):
+                if issubclass(each, words.Operation) and self.library.home(each).vendor:
+                    found.setdefault(self.library.home(each).module, {})[each.__name__] = each
+        return found
 
     def _ask(self, of: Any, each: Try) -> Any:
         return self.player.ask(of, None, each.sends, account=each.account)

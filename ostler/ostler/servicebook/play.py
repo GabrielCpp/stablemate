@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
-from ostler.servicebook import supplied, words
+from ostler.servicebook import asking, supplied, words
 from ostler.servicebook.judging import Account, Failed, Judge
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.report import Finding, Report
@@ -127,13 +127,13 @@ class Player:
     def filled(self, of: Any, sends: Mapping[str, Any], account: Account | None) -> dict[str, Any]:
         """Every field and setting of a request: the one given, else a value that the book allows."""
         sent: dict[str, Any] = {}
-        bare = positional(of.words) if issubclass(of, words.Command) else set()
-        for name, each in of.fields().items():
+        bare = positional(asking.typed(of)) if issubclass(of, words.Command) else set()
+        for name, each in asking.fields(of).items():
             if name in sends:
                 sent[name] = self.value(sends[name], of.__module__)
             else:
                 sent[name] = sample(name, each) if each.required or name in bare else None
-        for name, each in getattr(of, "settings", {}).items():
+        for name, each in asking.settings(of).items():
             sent[name] = sends[name] if name in sends else self._setting(of, name, each, account)
         unknown = sends.keys() - sent.keys()
         if unknown:
@@ -155,7 +155,7 @@ class Player:
         signed: Any = None
         if account and account.proof != WRONG_PROOF:
             signed = account
-            for name, each in getattr(of, "settings", {}).items():
+            for name, each in asking.settings(of).items():
                 if isinstance(each.type, words.Actor) and sent.get(name) != account.proof:
                     signed = None
         person = account.person if account else ""
@@ -165,10 +165,10 @@ class Player:
         entry = self.library.home(of).entry(of)
         if issubclass(of, words.Command):
             part = self.stack.behind(entry.address)
-            given = {name: sent.get(name) for name in of.settings}
+            given = {name: sent.get(name) for name in asking.settings(of)}
             settings = {name: str(value) for name, value in {**self.stack.settings(part.name), **given}.items() if value is not None}
-            typed = arguments(of.words, sent)
-            if any(answer.stays_open for answer in of.answers):
+            typed = arguments(asking.typed(of), sent)[1 if asking.layered(of) else 0:]
+            if self._stays_open(of):
                 with self._own_queues(settings) as own:
                     ran = self.stack.opens(part.name, typed, own, seconds=OPEN_SECONDS)
                 if ran is None:
@@ -181,17 +181,15 @@ class Player:
     def tell(self, of: Any, account: Account | None, sent: dict[str, Any]) -> View:
         """Puts a message on the queue. The book says when its effect shows, so nothing is waited for here."""
         asked = self.asked(of, account, sent)
-        expected = self.judge.predict(of, asked, words.Records(self.judge.records.held))
         entry = self.library.home(of).entry(of)
         queue = self.stack.queues[entry.address]
         self.cloud(queue["through"]).send(self.stack.output()[queue["at"]], self.body(of, sent))
-        self.judge.note(of, expected)
-        if expected.rule is None:
-            self.judge.records = words.Records(expected.records.held)
-            self.judge.expect(of, expected.records.touched)
         view = View(None, "", sent)
-        view.made = list(expected.records.touched)
+        view.made = self.judge.told(of, asked)
         return view
+
+    def _stays_open(self, of: Any) -> bool:
+        return self.judge.outcomes.stays_open(of) if asking.layered(of) else any(each.stays_open for each in of.answers)
 
     def body(self, of: Any, sent: Mapping[str, Any]) -> Any:
         return message(self.stack.queues[self.library.home(of).entry(of).address]["message"], sent)
@@ -218,8 +216,8 @@ class Player:
         if issubclass(of, words.Endpoint):
             return f"{fill(of.route, sent)}{who}"
         if issubclass(of, words.Command):
-            left = [name for name in of.settings if sent.get(name) is None]
-            typed = " ".join(arguments(of.words, sent))
+            left = [name for name in asking.settings(of) if sent.get(name) is None]
+            typed = " ".join(arguments(asking.typed(of), sent))
             return f"`{typed}`{who}{f', without {", ".join(left)}' if left else ''}"
         return f"message {short(dict(sent))}{who}"
 
@@ -291,6 +289,9 @@ class Player:
             if name in dependency.settings:
                 entry = self.library.book(dependency.book).service.entries[0]
                 return self.stack.addresses()[dependency.stood_in_by or entry.address]
+        reached = getattr(asking.taken(of).get(name), "of", None) if asking.layered(of) else None
+        if isinstance(reached, type) and issubclass(reached, words.Endpoint):
+            return self.stack.addresses()[self.library.home(reached).entry(reached).address]
         if each.required:
             raise BookError(f"nothing in the stack gives {name}, which {of.__name__} needs")
         return None

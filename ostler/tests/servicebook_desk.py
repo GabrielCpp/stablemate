@@ -6,7 +6,7 @@ import importlib
 import json
 import sys
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,7 +14,7 @@ from pathlib import Path
 from textwrap import dedent
 from typing import Any
 
-from ostler.servicebook.stack import Stack, read_stack
+from ostler.servicebook.stack import Ran, Stack, read_stack
 
 LOOPBACK = "http://127.0.0.1:{}"
 MODULE = "services.desk.notes"
@@ -142,6 +142,7 @@ class Notes:
     kept: list[dict[str, str]] = field(default_factory=list)
     refusal: int = 400
     loses: bool = False
+    hoards: bool = False
     most: int = 12
     extra: dict[str, str] = field(default_factory=dict)
 
@@ -155,6 +156,11 @@ class Notes:
         if not self.loses:
             self.kept.append(note)
         return 201, note
+
+    def remove(self, id: str) -> int:
+        if not self.hoards:
+            self.kept[:] = [each for each in self.kept if each["id"] != id]
+        return 204
 
 
 @contextmanager
@@ -172,6 +178,10 @@ def served(notes: Notes) -> Iterator[str]:
 
         def do_POST(self) -> None:
             self.answer(*notes.add(json.loads(self.rfile.read(int(self.headers["Content-Length"] or 0)) or b"{}")))
+
+        def do_DELETE(self) -> None:
+            id = self.path.removeprefix("/notes").strip("/")
+            self.answer(notes.remove(id) if id else 501, "")
 
         def log_message(self, format: str, *args: Any) -> None:
             return
@@ -191,12 +201,20 @@ class DeskStack(Stack):
     """The stack of the desk, with the service in this process and no container."""
 
     address = ""
+    asked: tuple[dict[str, Any], ...] = ()
+    ran: dict[tuple[str, ...], Ran]
 
     def addresses(self) -> dict[str, str]:
-        return {"notes": self.address}
+        return {"notes": self.address, "clock": self.address}
 
     def calls(self, since: int = 0) -> list[dict[str, Any]]:
-        return []
+        return list(self.asked)
+
+    def settings(self, name: str) -> dict[str, str]:
+        return {}
+
+    def run(self, name: str, words: Sequence[str], settings: Mapping[str, str]) -> Ran:
+        return self.ran[tuple(words)] if settings.get("NOTES_URL") == self.address else Ran(2, "", "no address")
 
     def up(self) -> None:
         self.ours = True
@@ -210,3 +228,117 @@ def desk_stack(root: Path, address: str) -> DeskStack:
     stack = DeskStack(read.file, {}, read.home, parts=read.parts)
     stack.address = address
     return stack
+
+
+LAYERED = {
+    "service.py": BOOK["service.py"],
+    "model.py": BOOK["model.py"],
+    "state/notes.py": """
+        from ostler.book import InMemory, State
+        from ..model import Note
+
+        class StoredNotes(State):
+            \"\"\"Every note.\"\"\"
+            where = InMemory("the desk")
+            each = Note
+            permitted = ("absent", "kept")
+        """,
+    "business/notes.py": """
+        from ostler.book import Action, From, Gives, Newest, Text, Writes
+        from ..model import Note
+        from ..state.notes import StoredNotes
+
+        class KeepNote(Action):
+            \"\"\"Keeps one more note.\"\"\"
+            text = Text(longest=12, of=Note, alone="the writer types it", code="app/notes.py::add")
+            source = "app/notes.py::add"
+            def result(text):
+                if text == "empty":
+                    return Gives("nothing said")
+                if text == "too long":
+                    return Gives("too much said")
+                return Gives("kept", id=Note.id, text=Note.text), Writes(StoredNotes, "kept")
+
+        class DropNote(Action):
+            \"\"\"Throws a note away.\"\"\"
+            note = From(StoredNotes, code="app/notes.py::add")
+            source = "app/notes.py::add"
+            def result(note):
+                if note == "absent":
+                    return Gives("not there")
+                return Gives("dropped"), Writes(StoredNotes, "absent")
+
+        class ReadNotes(Action):
+            \"\"\"Reads the notes.\"\"\"
+            stored = Newest(StoredNotes, "unreachable", most=20, code="app/notes.py::listed")
+            source = "app/notes.py::listed"
+            def result(stored):
+                return Gives("no notes") if stored == "unreachable" else Gives("the notes", notes=stored)
+        """,
+    "surface/api/notes.py": """
+        from ostler.book import Answer, Endpoint, From
+        from ...business.notes import DropNote, KeepNote, ReadNotes
+        from ...model import Note, writer
+
+        class RemoveNote(Endpoint):
+            \"\"\"Throws a note away.\"\"\"
+            route = "DELETE /notes/{id}"
+            by = writer
+            takes = {"id": Note.id}
+            dropped = From(DropNote)
+            source = "app/notes.py::add"
+            def result(dropped):
+                if dropped == "not there":
+                    return Answer(404)
+                return Answer(204)
+
+        class AddNote(Endpoint):
+            \"\"\"Adds a note, and gives it back with its id.\"\"\"
+            route = "POST /notes"
+            by = writer
+            takes = {"text": KeepNote.text}
+            kept = From(KeepNote)
+            source = "app/notes.py::add"
+            def result(kept):
+                if kept == "nothing said":
+                    return Answer(400, "text is required")
+                if kept == "too much said":
+                    return Answer(400, "text is too long")
+                return Answer(201, id=kept.id, text=kept.text)
+
+        class ListNotes(Endpoint):
+            \"\"\"Lists every note.\"\"\"
+            route = "GET /notes"
+            by = writer
+            read = From(ReadNotes)
+            source = "app/notes.py::listed"
+            def result(read):
+                return Answer(502, "no notes") if read == "no notes" else Answer(200, notes=read.notes)
+        """,
+    "proving/journeys.py": """
+        from ostler.book import Journey
+        from ..model import writer
+        from ..surface.api.notes import AddNote, ListNotes, RemoveNote
+
+        class RememberSomething(Journey):
+            \"\"\"A writer adds a note and finds it again.\"\"\"
+            def steps(self):
+                note = yield AddNote.by(writer, text="buy milk")
+                read = yield ListNotes.by(writer)
+                assert note.id in [each.id for each in read.notes]
+
+        class ThrowAway(Journey):
+            \"\"\"A writer removes a note and no longer finds it.\"\"\"
+            def steps(self):
+                note = yield AddNote.by(writer, text="sell milk")
+                yield RemoveNote.by(writer, id=note.id)
+                read = yield ListNotes.by(writer)
+                assert note.id not in [each.id for each in read.notes]
+
+        class SayNothing(Journey):
+            \"\"\"A writer sends an empty note and one that is too long.\"\"\"
+            def steps(self):
+                yield AddNote.by(writer, text="")
+                yield AddNote.by(writer, text="buy milk and bread")
+        """,
+}

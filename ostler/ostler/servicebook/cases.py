@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from itertools import product
 from math import prod
@@ -271,6 +271,12 @@ def address_of(element: Any) -> str:
     return ""
 
 
+def tested(found: Cases, untested: Mapping[Key, set[str]]) -> list[tuple[Row, bool]]:
+    """Each case, and whether a test can bring it about."""
+    return [(row, all(values - untested.get(key, set()) for key, values in zip(found.varied, row.values, strict=True)))
+            for row in found.rows]
+
+
 def listing(found: Cases, untested: dict[Key, set[str]]) -> str:
     """The cases of one element as a table a person reads, those nothing brings about under a line of their own."""
     names = names_of({**found.varied, **found.held})
@@ -283,8 +289,8 @@ def listing(found: Cases, untested: dict[Key, set[str]]) -> str:
         lines.append("  held: " + ", ".join(f"{names[key]} {group.names[0]}" for key, group in found.held.items()))
     drawn = ["  " + "  ".join([*(text.ljust(size) for text, size in zip(line, wide, strict=True)), outcome])
              for line, outcome in [(head, "what comes out"), *zip(body, [row.outcome for row in found.rows], strict=True)]]
-    tested = [all(values - untested.get(key, set()) for key, values in zip(found.varied, row.values, strict=True)) for row in found.rows]
-    lines += [*(drawn[:1] if head else []), *(line for line, kept in zip(drawn[1:], tested, strict=True) if kept)]
-    if not all(tested):
-        lines += [f"  {APART}", *(line for line, kept in zip(drawn[1:], tested, strict=True) if not kept)]
+    direct = [kept for _, kept in tested(found, untested)]
+    lines += [*(drawn[:1] if head else []), *(line for line, kept in zip(drawn[1:], direct, strict=True) if kept)]
+    if not all(direct):
+        lines += [f"  {APART}", *(line for line, kept in zip(drawn[1:], direct, strict=True) if not kept)]
     return "\n".join(lines)

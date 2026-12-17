@@ -58,6 +58,12 @@ class Group:
     def values(self) -> list[Value]:
         return [Value(self, name) for name in self.names]
 
+    def meets(self, given: Any) -> set[str]:
+        """The names a value given by a caller may go by. None is a value left out."""
+        if given is None:
+            return {MISSING if MISSING in self.names else self.names[0]}
+        return {given} if given in self.names else {self.names[0]}
+
 
 class OneOf(Group):
     """A closed set of named values, the normal one first."""
@@ -77,8 +83,16 @@ class Text(Group):
     def __init__(self, *, longest: int | None = None, of: Any = None, alone: str = "", code: str | Sequence[str] = ()) -> None:
         sized = () if longest is None else ("longest", "too long")
         super().__init__(GIVEN, EMPTY, *sized, of=of, alone=alone, code=code)
+        self.longest = longest
         if longest is not None:
             self.samples = {"longest": (f"{longest} characters",), "too long": (f"{longest + 1} characters",)}
+
+    def meets(self, given: Any) -> set[str]:
+        if given is None or given == "":
+            return {EMPTY}
+        if self.longest is None or len(str(given)) < self.longest:
+            return {GIVEN}
+        return {"longest" if len(str(given)) == self.longest else "too long"}
 
 
 class Whole(Group):
@@ -86,7 +100,17 @@ class Whole(Group):
 
     def __init__(self, *, least: int, most: int, of: Any = None, alone: str = "", code: str | Sequence[str] = ()) -> None:
         super().__init__(GIVEN, "too low", "too high", "not a number", of=of, alone=alone, code=code)
+        self.least, self.most = least, most
         self.samples = {GIVEN: (str(least), str(most)), "too low": (str(least - 1),), "too high": (str(most + 1),)}
+
+    def meets(self, given: Any) -> set[str]:
+        if given is None:
+            return super().meets(given)
+        try:
+            number = int(given)
+        except ValueError:
+            return {"not a number"}
+        return {"too low" if number < self.least else "too high" if number > self.most else GIVEN}
 
 
 class Matches(Group):
@@ -95,6 +119,10 @@ class Matches(Group):
     def __init__(self, field: Any, *, default: str | None = None, code: str | Sequence[str] = ()) -> None:
         left_out = () if default is None else (default,)
         super().__init__(*left_out, "in the list", "only past the cut", "nowhere", of=field.owner, code=code)
+        self.default = default
+
+    def meets(self, given: Any) -> set[str]:
+        return {self.default} if given is None and self.default else {*self.names} - {self.default}
 
 
 class Typed(Group):
@@ -110,7 +138,12 @@ class Typed(Group):
             names.remove(MISSING)
             names.insert(0, MISSING)
         super().__init__(*names, of=inner.of if of is None else of, alone=inner.alone or f"the caller gives {typed}", code=code or inner.code)
-        self.typed, self.default, self.samples = typed, default, inner.samples
+        self.typed, self.default, self.samples, self.inner = typed, default, inner.samples, inner
+
+    def meets(self, given: Any) -> set[str]:
+        if given is None:
+            return {MISSING}
+        return {EMPTY} if given == "" else self.inner.meets(given) & {*self.names} or {self.names[0]}
 
 
 class Option(Typed):

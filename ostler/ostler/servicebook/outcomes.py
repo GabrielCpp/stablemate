@@ -1,0 +1,290 @@
+"""Holds what a service answered against the cases its book gives for that request."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from ostler.servicebook import asking, words
+from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
+from ostler.servicebook.loading import BookError, Library
+from ostler.servicebook.states import MISSING, Answer, From, Group, Matches, Newest, Sends, Shows, Value, Writes, declared
+from ostler.servicebook.values import Asked, Fit, Mismatch, View, fit, of_type, short
+from ostler.servicebook.wire import Said
+
+BLANK = re.compile(r"<([^<>]+)>")
+PER_RECORD = re.compile(r"a line per [^:]+: (.+)")
+NO_LINE = "no line"
+ANYTHING = words.Field(object)
+
+
+@dataclass
+class Met:
+    """The case an answer turned out to be, and what it brought about."""
+
+    view: View
+    lists: dict[str, words.Listed]
+    made: list[Made]
+
+
+@dataclass
+class Made:
+    record: words.Record
+    heard: Any = None
+    gone: bool = False
+
+
+@dataclass
+class Shape:
+    """The body an answer gives, with what stays out of it and how many entries each list holds."""
+
+    body: dict[str, Any] = field(default_factory=dict)
+    when: dict[str, bool] = field(default_factory=dict)
+    lists: dict[str, Value] = field(default_factory=dict)
+
+
+class Outcomes:
+    def __init__(self, library: Library) -> None:
+        self.library, self.reader = library, Reader(library)
+        self.seen: dict[int, set[str]] = {}
+
+    def meant(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None = None) -> list[Row]:
+        """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost."""
+        groups, fixed, known = self.reader.groups(of), self._sent(of, asked), met or {}
+        allowed = {key: self._may_be(group, fixed.get(id(group)), asked) & known.get(key, {*group.names}) for key, group in groups.items()}
+        rows, _ = self.reader.rows(of, frozenset(groups))
+        return [row for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
+
+    def hold(self, of: Any, asked: Asked, said: Said) -> Met:
+        """Finds the case an answer is, or raises with the closest one."""
+        rows = [(row, row.out[0]) for row in self.meant(of, asked) if isinstance(row.out[0], Answer)]
+        missed = list[tuple[bool, Mismatch]]()
+        for row, answer in rows:
+            try:
+                view = self._fits(of, answer, asked, said)
+            except Mismatch as mismatch:
+                missed.append((answer.code == said.code, mismatch))
+                continue
+            self.see(of, row)
+            same = [each.values for each, other in rows if str(other) == str(answer)]
+            view.met = {key: frozenset().union(*(values[at] for values in same)) for at, key in enumerate(self.reader.groups(of))}
+            view.cells = dict(answer.fields)
+            return Met(view, self._whole_lists(of, asked, answer), list(self._made(of, row, answer, asked, view)))
+        if not missed:
+            raise BookError(f"{of.__name__}.result gives no answer for what the play sent")
+        raise next((each for near, each in missed if near), missed[0][1])
+
+    def asks(self, of: Any) -> list[Any]:
+        """The endpoints an element calls itself, and none that those call in turn."""
+        found = list[Any]()
+        for each in declared(of).values():
+            if isinstance(each, From) and not each.state:
+                below = self.library.find(each.element)
+                found += [below] if issubclass(below, INTERFACES) else self.asks(below)
+        return [each for each in found if issubclass(each, words.Endpoint)]
+
+    def unseen(self, of: Any, untested: Mapping[Key, set[str]]) -> tuple[int, list[str]]:
+        """How many outcomes of a surface are to test, and the ones nothing in the play showed."""
+        due = dict.fromkeys(str(row.out[0]) for row, kept in tested(self.reader.cases(of), untested) if kept)
+        return len(due), [each for each in due if each not in self.seen.get(id(of), set())]
+
+    def changes(self, of: Any, asked: Asked) -> bool:
+        return any(isinstance(each, Sends) or isinstance(each, Writes) and each.state.each
+                   for row in self.meant(of, asked)[:1] for each in row.out)
+
+    def see(self, of: Any, row: Row) -> None:
+        self.seen.setdefault(id(of), set()).add(str(row.out[0]))
+
+    def stays_open(self, of: Any) -> bool:
+        rows = self.reader.rows(of, frozenset(self.reader.groups(of)))[0]
+        return any(isinstance(row.out[0], Answer) and row.out[0].stays_open for row in rows)
+
+    def told(self, of: Any, asked: Asked) -> Made | None:
+        """The record a message leaves once it is heard, or None when the book keeps none of it."""
+        kind = asking.told_of(of)
+        if kind is None:
+            return None
+        sent = {name: value for name, value in asked.__dict__.items() if name in kind.fields() and value is not None}
+        rows = self.meant(of, asked)
+        for row in rows[:1]:
+            self.see(of, row)
+        kept = any(self._leaves(each, kind) for row in rows for each in row.out)
+        return Made(kind(**sent), of) if kept else None
+
+    def _may_be(self, group: Group, sent: set[str] | None, asked: Asked) -> set[str]:
+        if sent is not None:
+            return sent
+        state = group.of if isinstance(group.of, type) and issubclass(group.of, words.State) else None
+        if state is None:
+            return {group.names[0]}
+        if isinstance(state.copy_of, words.Flag) and {"on", "off"} <= {*group.names}:
+            return {"on" if asked.flags.get(state.copy_of.name) else "off"}
+        return {*group.names} - {*group.failures}
+
+    def _sent(self, of: Any, asked: Asked) -> dict[int, set[str]]:
+        """The value of each thing the caller gives, by its group."""
+        found = {id(each): each.meets(asked.__dict__.get(name)) for name, each in asking.taken(of).items()
+                 if isinstance(each, Group) and not asking.carries(each)}
+        signed = getattr(asked.actor, "proof", None)
+        for below in self.reader.chain(of):
+            token = (getattr(below, "takes", None) or {}).get("Authorization")
+            if isinstance(token, Group):
+                found[id(token)] = {token.names[0]} if signed else {MISSING} & {*token.names}
+        return found
+
+    def _fits(self, of: Any, answer: Answer, asked: Asked, said: Said) -> View:
+        gave = "kept running" if said.open else f"answered {said.code} {short(said.text)}".rstrip()
+        if answer.stays_open != said.open:
+            raise Mismatch("keeps running until it is stopped" if answer.stays_open else f"answers {answer.code}", gave)
+        if said.open:
+            return View(said.code, said.text)
+        if said.code != answer.code:
+            known = {row.out[0].code for row in self.reader.rows(of, frozenset(self.reader.groups(of)))[0] if isinstance(row.out[0], Answer)}
+            raise Mismatch(f"answers {answer.code}", gave, kind="Wrong" if said.code in known or said.code is None else "Missing")
+        if isinstance(answer.shape, str):
+            return View(said.code, said.text, self._read(answer, asked, said.text))
+        if answer.shape is not None:
+            told = fit(answer.shape, said.body, Fit(asked, bool), {})
+            return View(said.code, said.text, told if isinstance(told, dict) else told.known())
+        if not answer.fields:
+            return View(said.code, said.text)
+        shape = self._shape(of, answer, asked, said.body)
+        told = fit(shape.body, said.body, Fit(asked, bool), shape.when)
+        for name, value in shape.lists.items():
+            self._counted(value, len(told[name]))
+        flags = {name: value for name, value in answer.fields.items() if isinstance(value, bool)}
+        return View(said.code, said.text, {**flags, **told})
+
+    def _read(self, answer: Answer, asked: Asked, text: str) -> dict[str, Any]:
+        """What a text tells at the places its book leaves blank, a line for each record when the book says so."""
+        said = str(answer.shape)
+        each_line = PER_RECORD.fullmatch(said)
+        if each_line is None and said != NO_LINE:
+            found = self._line(said, asked).search(text)
+            if found is None:
+                raise Mismatch(f'says "{said}"', f"said {short(text) or 'nothing'}")
+            return {name: of_type(value, found[name]) for name, value in answer.fields.items()
+                    if isinstance(value, words.Field) and name in found.groupdict()}
+        lines = [line for line in text.splitlines() if line.strip()]
+        if each_line is None or not lines:
+            if bool(lines) == (each_line is not None):
+                return {}
+            raise Mismatch(f"prints {answer.shape}", f"printed {short(text) or 'nothing'}")
+        form = self._line(each_line[1], asked)
+        wrong = next((line for line in lines if form.fullmatch(line) is None), None)
+        if wrong is not None:
+            raise Mismatch(f"prints {answer.shape}", f"printed {short(wrong)}")
+        for value in answer.fields.values():
+            if isinstance(value, Value):
+                self._counted(value, len(lines))
+        return {}
+
+    def _line(self, template: str, asked: Asked) -> re.Pattern[str]:
+        pieces, made, named = BLANK.split(template), "", set[str]()
+        for at, piece in enumerate(pieces):
+            sent = asked.__dict__.get(piece)
+            if at % 2 == 0:
+                made += re.escape(piece)
+            elif isinstance(sent, str):
+                made += re.escape(sent)
+            elif piece.isidentifier() and piece not in named:
+                named.add(piece)
+                made += f"(?P<{piece}>.+?)"
+            else:
+                made += ".+?"
+        return re.compile(rf"^{made}\s*$", re.MULTILINE)
+
+    def _shape(self, of: Any, answer: Answer, asked: Asked, body: Any) -> Shape:
+        """The body its fields describe. A yes or no with the name of a field of the records listed says whether they carry it."""
+        shape, sent = Shape(), {id(each): name for name, each in asking.taken(of).items()}
+        for name, value in answer.fields.items():
+            if isinstance(value, Value) and isinstance(value.group, Newest):
+                shape.lists[name], shape.body[name] = value, listed(value)
+            elif isinstance(value, Value):
+                given = asked.__dict__.get(sent.get(id(value.group), ""))
+                shape.body[name] = ANYTHING if given is None else given
+            elif isinstance(value, str) and BLANK.search(value):
+                shape.body[name] = ANYTHING
+            elif not isinstance(value, bool):
+                shape.body[name] = value
+        for name, value in answer.fields.items():
+            if not isinstance(value, bool):
+                continue
+            carried = [each for each, count in shape.lists.items() if self._field(count, name)]
+            if carried:
+                shape.when |= {f"{each}.{name}": value for each in carried}
+            elif value or isinstance(body, dict) and name in body:
+                shape.body[name] = value
+        return shape
+
+    def _field(self, count: Value, name: str) -> bool:
+        each = count.group.of.each
+        return each is not None and name in each.fields() and each.fields()[name].type is not bool
+
+    def _counted(self, value: Value, count: int) -> None:
+        if not isinstance(value.group, Newest):
+            return
+        most = value.group.most
+        due = {"some": 1 <= count < most, "none": count == 0}.get(value.name, count == most)
+        if not due:
+            wanted = {"some": f"1 to {most - 1}", "none": "nothing"}.get(value.name, f"the {most} newest")
+            raise Mismatch(f"lists {wanted}", f"listed {count}")
+
+    def _whole_lists(self, of: Any, asked: Asked, answer: Answer) -> dict[str, words.Listed]:
+        """The lists of an answer that no filter cut, so every record the play knows belongs in them."""
+        filtered = any(isinstance(each, Matches) and asked.__dict__.get(name) is not None for name, each in asking.taken(of).items())
+        if filtered or isinstance(answer.shape, str):
+            return {}
+        return {name: listed(value) for name, value in answer.fields.items()
+                if isinstance(value, Value) and isinstance(value.group, Newest) and value.group.of.each is not None}
+
+    def _made(self, of: Any, row: Row, answer: Answer, asked: Asked, view: View) -> Iterator[Made]:
+        sent = {id(each): asked.__dict__.get(name) for name, each in asking.taken(of).items()}
+        owned = {each.of.name: asked.__dict__.get(name) for name, each in asking.taken(of).items()
+                 if isinstance(each, Group) and isinstance(each.of, words.Field)}
+        for out in row.out[1:]:
+            if isinstance(out, Sends):
+                heard = self.library.find(out.given[0])
+                kind = asking.told_of(heard) if asking.layered(heard) and issubclass(heard, words.Operation) else None
+                told = {name: value for name, each in out.fields.items() if (value := known(each, sent)) is not None}
+                if kind is not None and self.told(heard, Asked(None, told)) is not None:
+                    yield Made(kind(**{**told, **self._answered(kind, answer, view)}), heard)
+            elif isinstance(out, Writes) and out.state.each:
+                kind = out.state.each
+                told = {**{name: value for name, value in {**asked.__dict__, **owned}.items() if name in kind.fields() and value is not None},
+                        **self._answered(kind, answer, view)}
+                yield Made(kind(**told), gone=not self._leaves(out, kind))
+
+    def _leaves(self, out: Any, kind: Any) -> bool:
+        return isinstance(out, Writes) and kind is not None and out.state.each is kind and out.now != out.state.permitted[0]
+
+    def _answered(self, kind: type[words.Record], answer: Answer, view: View) -> dict[str, Any]:
+        return {value.name: view.__dict__[name] for name, value in answer.fields.items()
+                if isinstance(value, words.Field) and value.owner is kind and name in view.__dict__}
+
+
+def known(value: Any, sent: Mapping[int, Any]) -> Any:
+    """What a field of an outcome holds once the request is made, or None when only the service knows."""
+    if isinstance(value, Value):
+        return sent.get(id(value.group))
+    if isinstance(value, dict):
+        told = {name: known(each, sent) for name, each in value.items()}
+        return None if None in told.values() else told
+    return None if isinstance(value, (words.Field, type)) or isinstance(value, str) and BLANK.search(value) else value
+
+
+def listed(value: Value) -> words.Listed:
+    """The list a state's newest records make, in the order of the one time each of them carries."""
+    each = value.group.of.each
+    times = [name for name, field in each.fields().items() if field.type is datetime] if each else []
+    return words.Listed(each or ANYTHING, order=times[0] if len(times) == 1 else None, newest_first=True, most=getattr(value.group, "most", None))
+
+
+def parts_of(shown: Shows, of: type[words.Screen]) -> list[words.Part]:
+    """The parts a case shows, each with the parts inside it."""
+    given = [each for each in shown.given if isinstance(each, words.Part)]
+    inside = {each.name for each in given}
+    return [each for each in of.parts().values() if each in given or each.inside in inside]

@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ostler.servicebook import words
+from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import BookError, Library
+from ostler.servicebook.outcomes import Made, Outcomes
 from ostler.servicebook.values import Asked, Fit, Mismatch, View, fill, fit, read_text, seconds, short
 from ostler.servicebook.wire import Said
 
@@ -51,6 +53,7 @@ class Waiting:
 class Judge:
     def __init__(self, library: Library, ask: Callable[..., View]) -> None:
         self.library, self.ask = library, ask
+        self.outcomes = Outcomes(library)
         self.records = words.Records()
         self.cut: set[str] = set()
         self.waiting: list[Waiting] = []
@@ -59,6 +62,12 @@ class Judge:
         self.broke: set[tuple[int, int]] = set()
 
     def hold(self, of: Any, asked: Asked, said: Said) -> View:
+        if layered(of):
+            met = self.outcomes.hold(of, asked, said)
+            for name, shape in met.lists.items():
+                self._reconcile(shape, getattr(met.view, name), self.records)
+            met.view.made = [self._keep(each) for each in met.made]
+            return met.view
         captured = self._captured(of, asked, said)
         full = Asked(asked.actor, {**captured, **{k: v for k, v in asked.__dict__.items() if v is not None or k not in captured}}, asked.flags)
         expected = self.predict(of, full, words.Records(self.records.held))
@@ -68,6 +77,33 @@ class Judge:
         self.note(of, expected)
         self._learn(view)
         return view
+
+    def told(self, of: Any, asked: Asked) -> list[words.Record]:
+        """What a message that was just sent makes, which a later read must show."""
+        if layered(of):
+            made = self.outcomes.told(of, asked)
+            return [] if made is None else [self._keep(made)]
+        expected = self.predict(of, asked, words.Records(self.records.held))
+        self.note(of, expected)
+        if expected.rule is None:
+            self.records = words.Records(expected.records.held)
+            self.expect(of, expected.records.touched)
+        return list(expected.records.touched)
+
+    def _keep(self, made: Made) -> words.Record:
+        """Adds a record to the ones the play knows. One told of twice stays the first one."""
+        kind, named = type(made.record), made.record.known()
+        key = identity(kind)
+        before = self.records.get(kind, **{key: named[key]}) if key in named else None
+        if made.gone:
+            self.records = words.Records([each for each in self.records.held if each is not before])
+            return before or made.record
+        if before is not None:
+            return before
+        self.records = words.Records((*self.records.held, made.record))
+        if made.heard is not None:
+            self.expect(made.heard, [made.record])
+        return made.record
 
     def predict(self, of: Any, asked: Asked, records: words.Records) -> Expected:
         """What the book says comes back, worked out from the records it knows."""
@@ -99,6 +135,8 @@ class Judge:
         return Expected(answer, of, asked, records, reads=reads)
 
     def changes(self, of: Any, asked: Asked) -> bool:
+        if layered(of):
+            return self.outcomes.changes(of, asked)
         try:
             return bool(self.predict(of, asked, words.Records(self.records.held)).records.touched)
         except (AttributeError, TypeError):
@@ -204,7 +242,7 @@ class Judge:
         shown = {getattr(each, key): each for each in listed}
         full = shape.most is not None and len(listed) >= shape.most
         for known in records.all(shape.of):
-            found = shown.get(known.known().get(key))
+            found = shown.get(known.known()[key]) if key in known.known() else next((each for each in listed if each == known), None)
             if found is not None:
                 self._same(known, found.known())
                 known.__dict__.update(found.known())

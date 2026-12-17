@@ -1,0 +1,69 @@
+"""What a request of a surface carries: the fields, settings and words its book gives, whichever form it is written in."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ostler.servicebook import words
+from ostler.servicebook.states import MISSING, Group, OneOf, Option, Setting, Text, Typed, Whole, declared
+
+
+def layered(of: Any) -> bool:
+    """Whether an element says what comes out of it with `result`."""
+    return getattr(of, "result", None) is not None
+
+
+def taken(of: Any) -> dict[str, Any]:
+    """Each thing a caller gives a surface, by the name a journey gives it with."""
+    given = {name.lstrip("-"): each for name, each in (getattr(of, "takes", {}) or {}).items()}
+    return given | {each.typed.lstrip("-"): each for each in declared(of).values() if isinstance(each, Typed)}
+
+
+def told_of(of: Any) -> type[words.Record] | None:
+    """The record a message carries."""
+    return next((each.of for each in taken(of).values() if carries(each)), None) if issubclass(of, words.Heard) else None
+
+
+def carries(each: Any) -> bool:
+    return isinstance(each, OneOf) and isinstance(each.of, type) and issubclass(each.of, words.Record)
+
+
+def fields(of: Any) -> dict[str, words.Field]:
+    if not layered(of):
+        return dict(of.fields())
+    record = told_of(of)
+    own = {name: each for name, each in record.fields().items() if not isinstance(each, words.Opaque)} if record else {}
+    sent = {name: each for name, each in taken(of).items() if isinstance(each, (words.Field, Group))
+            and not isinstance(each, Setting) and not carries(each) and name != "Authorization"}
+    return own | {name: each if isinstance(each, words.Field) else field_of(each) for name, each in sent.items()}
+
+
+def field_of(group: Group) -> words.Field:
+    """A field whose sample is the normal value of a group."""
+    inner = group.inner if isinstance(group, Typed) else group
+    required = getattr(group, "default", None) is None and group.names[0] != MISSING
+    if isinstance(inner, Whole):
+        return words.Field(int, least=inner.least, most=inner.most, required=required)
+    if isinstance(inner, Text):
+        return words.Field(str, least=1, most=inner.longest, required=required)
+    return words.Field(str, one_of=inner.names if isinstance(inner, OneOf) else (), required=required)
+
+
+def settings(of: Any) -> dict[str, words.Field]:
+    written = dict(getattr(of, "settings", {}))
+    if not layered(of) or not issubclass(of, words.Command):
+        return written
+    given = taken(of)
+    signs = {name: words.Field(each, required=False) for name, each in given.items() if isinstance(each, words.Actor)}
+    return written | signs | {name: words.Field(str, required=each.default is None)
+                              for name, each in given.items() if isinstance(each, Setting)}
+
+
+def typed(of: Any) -> str:
+    """The line a person types, with a place for each thing it takes."""
+    if not layered(of):
+        return str(of.words)
+    options = [name for name in getattr(of, "takes", {}) or {} if name.startswith("-")]
+    options += [each.typed for each in declared(of).values() if isinstance(each, Option)]
+    bare = [name for name, each in (getattr(of, "takes", {}) or {}).items() if not name.startswith("-") and not isinstance(each, words.Actor)]
+    return " ".join([of.typed, *(f"{name} {{{name.lstrip('-')}}}" for name in options), *(f"{{{name}}}" for name in bare)])

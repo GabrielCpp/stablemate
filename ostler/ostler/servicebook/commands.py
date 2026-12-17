@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,7 @@ from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.changes import Changes, changed_since
 from ostler.servicebook.checking import check, explain, search
 from ostler.servicebook.loading import Book, BookError, Library, book_folder, is_new_form
+from ostler.servicebook.outcomes import Outcomes
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.platform import Resources, state_names, things_of
 from ostler.servicebook.play import Player
@@ -60,9 +61,6 @@ def up(library: Library, repository: str, *, fresh: bool) -> int:
 def play(library: Library, book: Book, *, only: tuple[str, ...], fresh: bool) -> int:
     if book.vendor:
         raise BookError(f"{book.module} is a vendor's book: it is played through the books that call it")
-    if any(getattr(each, "result", None) for each in book.elements.values() if isinstance(each, type)):
-        raise BookError(f"{book.module} says what comes out with `result`, and a play cannot arrange those cases yet: "
-                        f"`ostler book cases {book.module}` lists them")
     stack = stack_of(library, book.repository)
     stack.up()
     kept = not stack.ours
@@ -92,9 +90,20 @@ def play_on(stack: Stack, library: Library, book: Book, only: tuple[str, ...]) -
                 if not only or each.__name__ in only:
                     player.journey(each, kind)
         Probes(player, pages, book, only=only).play()
+        if not only:
+            report.notes += covered(player.judge.outcomes, library, book)
     finally:
         pages.close()
     return report
+
+
+def covered(outcomes: Outcomes, library: Library, book: Book) -> Iterator[str]:
+    """For each surface, what of its outcomes the play showed."""
+    routes = Routes(outcomes.reader, library.siblings(book.repository))
+    for each in outcomes.reader.interfaces(book):
+        total, left = outcomes.unseen(each, routes.untested(each))
+        yield f"{each.__name__}: {total - len(left)} of {total} outcomes to test came out"
+        yield from (f"  not seen: {one}" for one in left)
 
 
 def cases(library: Library, modules: list[str], changed: list[str], *, since: str | None, app: str | None) -> int:
