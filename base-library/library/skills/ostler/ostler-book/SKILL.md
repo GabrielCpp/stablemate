@@ -306,7 +306,7 @@ for what each prints. `run` starts the stack in containers. Run one `run` at a t
 
 ### Backfill: a service with no book
 
-1. Launch `workhorse-okf-book run python_book --params '{"service": "<name>", "kind": "<kind>", "source_folder": "<folder>"}'`
+1. Launch `workhorse-okf-book run python_book --service <name> --kind <kind> --source-folder <folder>`
    with no book in place, or write by hand with the steps below.
 2. Write `service.py` with every entry, then `state/`, then `business/`, then `surface/`, from
    the code. Put actors in `shared/actors.py` and vendors in `shared/vendors.py`.
@@ -336,7 +336,7 @@ for what each prints. `run` starts the stack in containers. Run one `run` at a t
 
 ### Catch-up: commits since the book was stamped
 
-1. Launch `workhorse-okf-book run catch_up --params '{"services": ["<name>"]}'`, or follow the
+1. Launch `workhorse-okf-book run catch_up --services <name>`, or follow the
    steps by hand.
 2. `ostler book stale <module> --app <app root>` lists each element whose code changed since its
    stamp. Read each one against the code, update it, then
@@ -352,7 +352,7 @@ The work list is the `check` findings plus the change to this skill since the bo
 format. The book's `FORMAT` file holds the commit of this skill the book was last judged against.
 The okf-book flow writes it after the gates pass, and a writer never edits it.
 
-1. Launch `workhorse-okf-book run catch_up --params '{"services": ["<name>"]}'`. A book that is
+1. Launch `workhorse-okf-book run catch_up --services <name>`. A book that is
    stale or whose `check` is red is filed. Its turn receives the skill's change since `FORMAT`.
    A book that is current and green is not filed, so a change of this skill with no `check`
    finding behind it waits for the book's next filing.
