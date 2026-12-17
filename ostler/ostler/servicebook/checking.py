@@ -35,10 +35,18 @@ def kind_of(element: Any) -> str:
     return type(element).__name__.lower()
 
 
+TOLD: tuple[tuple[type, Any], ...] = (
+    (words.Fixture, lambda element: element.__doc__),
+    (words.Actor, lambda element: element.role),
+    (words.Flag, lambda element: element.name),
+    (words.Dependency, lambda element: element.book),
+)
+
+
 def sentence_of(element: Any) -> str:
     if isinstance(element, type):
         return str(getattr(element, "sentence", lambda: "")())
-    told = element.__doc__ if isinstance(element, words.Fixture) else getattr(element, "role", None) or getattr(element, "name", "")
+    told = next((said(element) for kind, said in TOLD if isinstance(element, kind)), "")
     return " ".join((told or "").split())
 
 

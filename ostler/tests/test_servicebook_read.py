@@ -127,3 +127,9 @@ def test_a_stamp_moves_only_the_elements_it_names(root: Path, capsys: pytest.Cap
 def test_a_verb_the_new_form_lacks_is_refused(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["cells", MODULE, "--app", ".", "--since", "HEAD"]) == 2
     assert "has no `cells` yet" in capsys.readouterr().err
+
+
+def test_search_reads_a_book_that_declares_a_dependency(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    lay(root, {"vendors.py": 'from ostler.book import Dependency\n\nmailer = Dependency("services.acme.mailer")\n'})
+    assert main(["search", "mailer"]) == 0
+    assert f"{MODULE} dependency mailer" in capsys.readouterr().out
