@@ -10,7 +10,7 @@ from typing import Any
 
 from ostler.book.codeunits import language_of
 from ostler.book.stamps import read_pointer
-from ostler.servicebook import words
+from ostler.servicebook import asking, proving, words
 from ostler.servicebook.cases import INTERFACES, Reader
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.stack import Stack, StackError
@@ -28,7 +28,7 @@ SOURCELESS = (words.Record, words.State, words.Journey, words.Promise)
 
 
 def kind_of(element: Any) -> str:
-    if isinstance(element, words.Fixture):
+    if isinstance(element, proving.Fixture):
         return "fixture"
     if isinstance(element, type):
         return next((name for name, of in KINDS if issubclass(element, of)), "element")
@@ -36,7 +36,7 @@ def kind_of(element: Any) -> str:
 
 
 TOLD: tuple[tuple[type, Any], ...] = (
-    (words.Fixture, lambda element: element.__doc__),
+    (proving.Fixture, lambda element: element.__doc__),
     (words.Actor, lambda element: element.role),
     (words.Flag, lambda element: element.name),
     (words.Dependency, lambda element: element.book),
@@ -116,6 +116,28 @@ def _results(library: Library, book: Book) -> Iterator[str]:
             yield str(refused)
 
 
+def _travels(surface: Any) -> Iterator[str]:
+    """Each part of a request written where it does not travel."""
+    if not issubclass(surface, (words.Endpoint, words.Rpc)):
+        return
+    own = vars(surface)
+    beside = "metadata" if issubclass(surface, words.Rpc) else "headers"
+    for name in getattr(surface, "takes", None) or {}:
+        if name.lower() == "authorization":
+            yield f"{surface.__name__} takes {name}, which travels beside the request: name it in `{beside}`"
+    wrong = {"headers": "metadata", "metadata": "headers"}
+    if wrong[beside] in own:
+        yield f"{surface.__name__} names `{wrong[beside]}`, and its kind sends `{beside}`"
+    if issubclass(surface, words.Rpc):
+        if "/" not in surface.method:
+            yield f"{surface.__name__} names no method: write `method` as package.Service/Method"
+        if surface.streaming not in (None, "server", "client", "both"):
+            yield f"{surface.__name__} streams {surface.streaming!r}: write server, client or both"
+        for name in surface.metadata:
+            if name != name.lower():
+                yield f"{surface.__name__} sends metadata {name}: a metadata key is in lower case"
+
+
 def _layers(library: Library, book: Book) -> Iterator[str]:
     """Each state that does not say where it is, and each surface that goes past the action below it."""
     reader = Reader(library)
@@ -133,7 +155,9 @@ def _layers(library: Library, book: Book) -> Iterator[str]:
             for of in (each.of,) if isinstance(each, From) else each.links:
                 if isinstance(of, type) and issubclass(of, words.State):
                     yield f"{surface.__name__} declares {name} from {of.__name__}: a surface takes an action, and the action takes the state"
-        taken = [(name, each) for name, each in (getattr(surface, "takes", None) or {}).items() if isinstance(each, Group)]
+        yield from _travels(surface)
+        sent = {**(getattr(surface, "takes", None) or {}), **asking.beside(surface)}
+        taken = [(name, each) for name, each in sent.items() if isinstance(each, Group)]
         try:
             below = {id(group) for group in reader.groups(surface).values()} if taken else set[int]()
         except BookError:

@@ -9,7 +9,7 @@ from pathlib import Path
 from types import CodeType, FunctionType
 from typing import Any
 
-from ostler.servicebook import words
+from ostler.servicebook import proving, words
 from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.changes import Changes, changed_since
 from ostler.servicebook.loading import Book, BookError, Library
@@ -105,7 +105,7 @@ def _named(function: Any, seen: set[int]) -> Iterator[Any]:
     seen.add(id(function))
     for name in _names(function.__code__):
         value = function.__globals__.get(name)
-        if isinstance(value, words.Fixture):
+        if isinstance(value, proving.Fixture):
             yield from _named(value.steps, seen)
         elif isinstance(value, type) and issubclass(value, words.Element):
             yield value

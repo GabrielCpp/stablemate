@@ -242,18 +242,21 @@ class Answer(Outcome):
 
     def __init__(
         self,
-        code: int,
+        code: int | str,
         shape: Any = None,
         *,
         when: Mapping[str, Any] | None = None,
         refuses: Any = None,
         stays_open: bool = False,
+        headers: Mapping[str, Any] | None = None,
+        metadata: Mapping[str, Any] | None = None,
         **fields: Any,
     ) -> None:
         runs = ("keeps running",) if stays_open else ()
         super().__init__(code, *(() if shape is None else (shape,)), *runs, **fields)
         self.code, self.shape, self.when = code, shape, dict(when or {})
         self.refuses, self.stays_open = refuses, stays_open
+        self.beside = {name.lower(): value for name, value in {**(headers or {}), **(metadata or {})}.items()}
 
 
 class Shows(Outcome):

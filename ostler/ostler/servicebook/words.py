@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar, Literal
 
 from ostler.servicebook.states import (
@@ -28,9 +28,10 @@ from ostler.servicebook.states import (
     Whole,
     Writes,
 )
+from ostler.servicebook.proving import FixtureCall, Steps, fixture, restart, until
 from ostler.servicebook.supplied import address, secret, unique
 
-type Kind = Literal["http", "page", "command", "event"]
+type Kind = Literal["http", "grpc", "page", "command", "event"]
 
 
 def defined_in() -> str:
@@ -213,6 +214,13 @@ class Operation(Askable):
 
 class Endpoint(Operation):
     route: ClassVar[str] = ""
+    headers: ClassVar[Mapping[str, Any]] = {}
+
+
+class Rpc(Operation):
+    method: ClassVar[str] = ""
+    metadata: ClassVar[Mapping[str, Any]] = {}
+    streaming: ClassVar[Literal["server", "client", "both"] | None] = None
 
 
 class Command(Operation):
@@ -289,27 +297,6 @@ class Actor:
         self.about, self.role, self.made_by, self.signs_in, self.told = about, role, made_by, signs_in, dict(told or {})
 
 
-class FixtureCall:
-    def __init__(self, of: Any, sends: dict[str, Any]) -> None:
-        self.of, self.sends = of, sends
-
-
-type Steps = Generator[Any, Any, Any]
-
-
-class Fixture:
-    def __init__(self, record: Any, steps: Callable[..., Steps]) -> None:
-        self.record, self.steps = record, steps
-        self.__name__, self.__doc__, self.__module__ = str(getattr(steps, "__name__", "")), steps.__doc__, steps.__module__
-
-    def __call__(self, **sends: Any) -> Any:
-        return FixtureCall(self, sends)
-
-
-def fixture(record: Any) -> Callable[[Callable[..., Steps]], Fixture]:
-    return lambda steps: Fixture(record, steps)
-
-
 class Journey(Element):
     def steps(self) -> Steps:
         raise NotImplementedError
@@ -320,24 +307,6 @@ class Promise(Element):
 
     def steps(self) -> Steps:
         raise NotImplementedError
-
-
-class Until:
-    def __init__(self, request: Request, shows: Callable[[Any], Any], within: str) -> None:
-        self.request, self.shows, self.within = request, shows, within
-
-
-def until(request: Any, shows: Callable[[Any], Any], *, within: str) -> Any:
-    return Until(request, shows, within)
-
-
-class Restart:
-    def __init__(self, entry: str) -> None:
-        self.entry = entry
-
-
-def restart(entry: str) -> Any:
-    return Restart(entry)
 
 
 class Part:
@@ -394,7 +363,7 @@ class State(Element):
 __all__ = [
     "Action", "Actor", "Answer", "Call", "Command", "Dependency", "Endpoint", "Entry", "Field", "Flag", "From", "Gives",
     "GoesTo", "Grant", "Group", "Heard", "Impossible", "InBrowser", "InMemory", "Interaction", "Journey", "Listed", "Logs",
-    "Matches", "Newest", "Nothing", "OneOf", "Opaque", "Option", "Part", "Promise", "Record", "Resource", "Rule", "Screen",
+    "Matches", "Newest", "Nothing", "OneOf", "Opaque", "Option", "Part", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen",
     "Sends", "Service", "Setting", "Shows", "State", "Text", "Unreachable", "Unseen", "Whole", "Writes", "address",
     "fixture", "restart", "secret", "unique", "until",
 ]

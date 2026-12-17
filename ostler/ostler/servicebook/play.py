@@ -10,16 +10,17 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
-from ostler.servicebook import asking, supplied, words
+from ostler.servicebook import asking, proving, supplied, words
 from ostler.servicebook.judging import Account, Failed, Judge
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.report import Finding, Report
 from ostler.servicebook.stack import Part, Stack, new_secret, patiently
 from ostler.servicebook.values import Asked, Mismatch, View, fill, sample, seconds, short
-from ostler.servicebook.wire import Cloud, Said, arguments, http_ask, message, positional
+from ostler.servicebook.wire import Cloud, Said, arguments, grpc_ask, http_ask, message, positional
 
 SETTLING_SECONDS = 15
 OPEN_SECONDS = 1.5
+ASK_SECONDS = 30
 WRONG_PROOF = "not-a-proof"
 
 
@@ -61,7 +62,7 @@ class Player:
             self.accounts[id(actor)] = self._open_account(actor)
         return self.accounts[id(actor)]
 
-    def drive(self, steps: words.Steps, heard: Callable[[int], None] = lambda _: None) -> Any:
+    def drive(self, steps: proving.Steps, heard: Callable[[int], None] = lambda _: None) -> Any:
         answer, count = None, 0
         while True:
             try:
@@ -73,18 +74,18 @@ class Player:
             answer = self.perform(step)
 
     def perform(self, step: Any) -> Any:
-        if isinstance(step, words.FixtureCall):
+        if isinstance(step, proving.FixtureCall):
             return self.make(step)
-        if isinstance(step, words.Restart):
+        if isinstance(step, proving.Restart):
             raise BookError("restart names an entry point of the journey's own book")
-        if isinstance(step, words.Until):
+        if isinstance(step, proving.Until):
             return self._until(step)
         of = self.library.find(step.of)
         if issubclass(of, (words.Screen, words.Interaction)):
             return self.pages.perform(of, step.actor, step.sends)
         return self.ask(of, step.actor, step.sends)
 
-    def make(self, call: words.FixtureCall) -> Any:
+    def make(self, call: proving.FixtureCall) -> Any:
         fixture = self.library.find(call.of)
         taken = inspect.signature(fixture.steps)
         values = {
@@ -176,7 +177,15 @@ class Player:
             else:
                 ran = self.stack.run(part.name, typed, settings)
             return Said(ran.code, f"{ran.out}{ran.err}")
-        return http_ask(self.stack.addresses()[entry.address], of.route, sent, account.proof if account else None)
+        beside = asking.beside(of)
+        told = {name: str(sent[name]) for name in beside if sent.get(name) is not None}
+        if account and account.proof:
+            told[asking.proof_key(of)] = f"Bearer {account.proof}"
+        main = {name: value for name, value in sent.items() if name not in beside}
+        address = self.stack.addresses()[entry.address]
+        if issubclass(of, words.Rpc):
+            return grpc_ask(address, of.method, main, told, OPEN_SECONDS if self._stays_open(of) else ASK_SECONDS)
+        return http_ask(address, of.route, main, told)
 
     def tell(self, of: Any, account: Account | None, sent: dict[str, Any]) -> View:
         """Puts a message on the queue. The book says when its effect shows, so nothing is waited for here."""
@@ -215,6 +224,8 @@ class Player:
         who = f" as {account.actor.role}" if account else " with no account"
         if issubclass(of, words.Endpoint):
             return f"{fill(of.route, sent)}{who}"
+        if issubclass(of, words.Rpc):
+            return f"{of.method} {short(dict(sent))}{who}"
         if issubclass(of, words.Command):
             left = [name for name in asking.settings(of) if sent.get(name) is None]
             typed = " ".join(arguments(asking.typed(of), sent))
@@ -296,7 +307,7 @@ class Player:
             raise BookError(f"nothing in the stack gives {name}, which {of.__name__} needs")
         return None
 
-    def _until(self, step: words.Until) -> Any:
+    def _until(self, step: proving.Until) -> Any:
         of, limit = self.library.find(step.request.of), seconds(step.within)
         if issubclass(of, words.Screen):
             return self.pages.watch(of, step.request.actor, step.shows, limit, step.within)
@@ -308,7 +319,7 @@ class Player:
         raise Failed(of.__name__, "until", Mismatch(
             f"{inspect.getsource(step.shows).strip()} within {step.within}", f"answered {short(answer.text)}"), str(of.source))
 
-    def _within(self, module: str, steps: words.Steps) -> words.Steps:
+    def _within(self, module: str, steps: proving.Steps) -> proving.Steps:
         """The same steps, with a restart bound to the book they are written in."""
         answer: Any = None
         while True:
@@ -316,7 +327,7 @@ class Player:
                 step = steps.send(answer)
             except StopIteration as end:
                 return end.value
-            if isinstance(step, words.Restart):
+            if isinstance(step, proving.Restart):
                 self.restart(self.library.book(".".join(module.split(".")[:3])), step.entry)
                 answer = None
             else:

@@ -32,7 +32,7 @@ class Asked:
 class View:
     """An answer as a journey reads it: its fields by name, its lines in order."""
 
-    def __init__(self, code: int | None, text: str, values: Mapping[str, Any] | None = None) -> None:
+    def __init__(self, code: int | str | None, text: str, values: Mapping[str, Any] | None = None) -> None:
         self.code, self.text, self.made = code, text, []
         self.made: list[words.Record]
         self.met: Mapping[tuple[str, str], frozenset[str]] = {}

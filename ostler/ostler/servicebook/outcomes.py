@@ -126,11 +126,11 @@ class Outcomes:
 
     def _sent(self, of: Any, asked: Asked) -> dict[int, set[str]]:
         """The value of each thing the caller gives, by its group."""
-        found = {id(each): each.meets(asked.__dict__.get(name)) for name, each in asking.taken(of).items()
+        found = {id(each): each.meets(asked.__dict__.get(name)) for name, each in asking.given(of).items()
                  if isinstance(each, Group) and not asking.carries(each)}
         signed = getattr(asked.actor, "proof", None)
         for below in self.reader.chain(of):
-            token = (getattr(below, "takes", None) or {}).get("Authorization")
+            token = asking.beside(below).get(asking.proof_key(below)) if isinstance(below, type) else None
             if isinstance(token, Group):
                 found[id(token)] = {token.names[0]} if signed else {MISSING} & {*token.names}
         return found
@@ -144,6 +144,10 @@ class Outcomes:
         if said.code != answer.code:
             known = {row.out[0].code for row in self.reader.rows(of, frozenset(self.reader.groups(of)))[0] if isinstance(row.out[0], Answer)}
             raise Mismatch(f"answers {answer.code}", gave, kind="Wrong" if said.code in known or said.code is None else "Missing")
+        for name, value in answer.beside.items():
+            got = said.beside.get(name)
+            if got is None or isinstance(value, str) and self._line(value, asked).fullmatch(got) is None:
+                raise Mismatch(f"answers {name}: {value}", f"answered {name}: {got}" if got is not None else f"sent no {name}")
         if isinstance(answer.shape, str):
             return View(said.code, said.text, self._read(answer, asked, said.text))
         if answer.shape is not None:
@@ -151,8 +155,15 @@ class Outcomes:
             return View(said.code, said.text, told if isinstance(told, dict) else told.known())
         if not answer.fields:
             return View(said.code, said.text)
-        shape = self._shape(of, answer, asked, said.body)
-        told = fit(shape.body, said.body, Fit(asked, bool), shape.when)
+        streamed = getattr(of, "streaming", None) in ("server", "both")
+        replies = (said.body if isinstance(said.body, list) else [said.body]) if streamed else [said.body]
+        if not replies:
+            return View(said.code, said.text)
+        for reply in replies[:-1]:
+            earlier = self._shape(of, answer, asked, reply)
+            fit(earlier.body, reply, Fit(asked, bool), earlier.when)
+        shape = self._shape(of, answer, asked, replies[-1])
+        told = fit(shape.body, replies[-1], Fit(asked, bool), shape.when)
         for name, value in shape.lists.items():
             self._counted(value, len(told[name]))
         flags = {name: value for name, value in answer.fields.items() if isinstance(value, bool)}

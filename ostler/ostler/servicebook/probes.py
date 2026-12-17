@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ostler.servicebook import words
+from ostler.servicebook import proving, words
 from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.pages import Pages, route_matches
@@ -321,9 +321,9 @@ class Probes:
         passed = [] if of.answers else [self.library.named(call.dependency, call.operation) for call in of.calls]
         return found + [shape for target in passed for shape in self._listed(target)]
 
-    def _fixture(self, shape: words.Listed) -> words.Fixture:
+    def _fixture(self, shape: words.Listed) -> proving.Fixture:
         home = self.library.home(shape.of)
-        for each in home.having(words.Fixture):
+        for each in home.having(proving.Fixture):
             if self.library.find(each.record) is shape.of:
                 return each
         raise BookError(f"{home.module} has no fixture that makes a {shape.of.__name__}")

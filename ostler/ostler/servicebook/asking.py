@@ -19,6 +19,22 @@ def taken(of: Any) -> dict[str, Any]:
     return given | {each.typed.lstrip("-"): each for each in declared(of).values() if isinstance(each, Typed)}
 
 
+def beside(of: Any) -> dict[str, Any]:
+    """What travels beside the main part of a request: the headers of an endpoint, the metadata of a remote call."""
+    return dict(getattr(of, "headers", None) or getattr(of, "metadata", None) or {})
+
+
+def proof_key(of: Any) -> str:
+    """The header or metadata key that carries the actor's proof of who it is."""
+    named = next((name for name in beside(of) if name.lower() == "authorization"), None)
+    return named or ("authorization" if issubclass(of, words.Rpc) else "Authorization")
+
+
+def given(of: Any) -> dict[str, Any]:
+    """Each thing a caller gives, in the main part or beside it, apart from the proof of who it is."""
+    return taken(of) | {name: each for name, each in beside(of).items() if name != proof_key(of)}
+
+
 def told_of(of: Any) -> type[words.Record] | None:
     """The record a message carries."""
     return next((each.of for each in taken(of).values() if carries(each)), None) if issubclass(of, words.Heard) else None
@@ -33,8 +49,8 @@ def fields(of: Any) -> dict[str, words.Field]:
         return dict(of.fields())
     record = told_of(of)
     own = {name: each for name, each in record.fields().items() if not isinstance(each, words.Opaque)} if record else {}
-    sent = {name: each for name, each in taken(of).items() if isinstance(each, (words.Field, Group))
-            and not isinstance(each, Setting) and not carries(each) and name != "Authorization"}
+    sent = {name: each for name, each in given(of).items() if isinstance(each, (words.Field, Group))
+            and not isinstance(each, Setting) and not carries(each)}
     return own | {name: each if isinstance(each, words.Field) else field_of(each) for name, each in sent.items()}
 
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from ostler.servicebook import words
+from ostler.servicebook import proving, words
 from ostler.servicebook.states import mismatch
 
 SKIPPED = ("stack", "decisions", "__pycache__")
@@ -125,6 +125,7 @@ class Book:
 
 KINDS = (
     (words.Endpoint, "http"),
+    (words.Rpc, "grpc"),
     (words.Command, "command"),
     (words.Heard, "event"),
     (words.Screen, "page"),
@@ -198,7 +199,7 @@ class Library:
         for called, value in vars(module).items():
             ours = getattr(value, "__module__", None) == name
             if (isinstance(value, type) and issubclass(value, words.Element) and ours) or (
-                isinstance(value, words.Fixture) and ours
+                isinstance(value, proving.Fixture) and ours
             ):
                 self._keep(book, name, value.__name__, value)
             elif isinstance(value, (words.Actor, words.Dependency, words.Flag)) and id(value) not in book.homes:

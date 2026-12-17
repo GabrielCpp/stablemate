@@ -145,6 +145,7 @@ class Notes:
     hoards: bool = False
     most: int = 12
     extra: dict[str, str] = field(default_factory=dict)
+    headers: list[dict[str, str]] = field(default_factory=list)
 
     def add(self, sent: dict[str, Any]) -> tuple[int, Any]:
         text = str(sent.get("text") or "")
@@ -177,6 +178,7 @@ def served(notes: Notes) -> Iterator[str]:
             self.answer(200, {"notes": notes.kept})
 
         def do_POST(self) -> None:
+            notes.headers.append(dict(self.headers.items()))
             self.answer(*notes.add(json.loads(self.rfile.read(int(self.headers["Content-Length"] or 0)) or b"{}")))
 
         def do_DELETE(self) -> None:

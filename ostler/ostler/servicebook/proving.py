@@ -1,0 +1,45 @@
+"""The words a fixture and a journey write their steps with."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Generator
+from typing import Any
+
+
+class FixtureCall:
+    def __init__(self, of: Any, sends: dict[str, Any]) -> None:
+        self.of, self.sends = of, sends
+
+
+type Steps = Generator[Any, Any, Any]
+
+
+class Fixture:
+    def __init__(self, record: Any, steps: Callable[..., Steps]) -> None:
+        self.record, self.steps = record, steps
+        self.__name__, self.__doc__, self.__module__ = str(getattr(steps, "__name__", "")), steps.__doc__, steps.__module__
+
+    def __call__(self, **sends: Any) -> Any:
+        return FixtureCall(self, sends)
+
+
+def fixture(record: Any) -> Callable[[Callable[..., Steps]], Fixture]:
+    return lambda steps: Fixture(record, steps)
+
+
+class Until:
+    def __init__(self, request: Any, shows: Callable[[Any], Any], within: str) -> None:
+        self.request, self.shows, self.within = request, shows, within
+
+
+def until(request: Any, shows: Callable[[Any], Any], *, within: str) -> Any:
+    return Until(request, shows, within)
+
+
+class Restart:
+    def __init__(self, entry: str) -> None:
+        self.entry = entry
+
+
+def restart(entry: str) -> Any:
+    return Restart(entry)

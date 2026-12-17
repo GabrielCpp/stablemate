@@ -4,32 +4,44 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
+import re
 import ssl
+import subprocess
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
+from ostler.servicebook.loading import BookError
 from ostler.servicebook.values import PLACE, fill
+
+METADATA = "BOOK_GRPC_METADATA_"
+STATUS = (
+    "OK", "CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND", "ALREADY_EXISTS",
+    "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED",
+    "INTERNAL", "UNAVAILABLE", "DATA_LOSS", "UNAUTHENTICATED",
+)
 
 
 @dataclass
 class Said:
     """What came back: a status or an exit code, and the text. `code` is None when nothing answered."""
 
-    code: int | None
+    code: int | str | None
     text: str
     body: Any = None
     open: bool = False
+    beside: dict[str, str] = field(default_factory=dict)
 
 
-def http_ask(address: str, route: str, sends: Mapping[str, Any], proof: str | None) -> Said:
+def http_ask(address: str, route: str, sends: Mapping[str, Any], headers: Mapping[str, str]) -> Said:
     method, path = route.split(" ", 1)
     in_path = set(PLACE.findall(path))
     shown = {name: quote(str(value), safe="") for name, value in sends.items() if value is not None}
     rest = {name: value for name, value in sends.items() if name not in in_path and value is not None}
     path = fill(path, shown)
-    headers = {"Authorization": f"Bearer {proof}"} if proof else {}
+    headers = dict(headers)
     body = None
     if method in ("GET", "HEAD", "DELETE"):
         path += (("&" if "?" in path else "?") + urlencode(rest)) if rest else ""
@@ -37,6 +49,57 @@ def http_ask(address: str, route: str, sends: Mapping[str, Any], proof: str | No
         body = json.dumps(rest).encode()
         headers["Content-Type"] = "application/json"
     return call(address, method, path, headers, body)
+
+
+def grpc_ask(address: str, method: str, message: Mapping[str, Any], metadata: Mapping[str, str], seconds: float) -> Said:
+    """Sends one call through grpcurl, which reads the service's own description by reflection.
+
+    A metadata value reaches grpcurl through its environment, so a proof never shows on a command line."""
+    place = urlsplit(address if "//" in address else f"//{address}")
+    target = f"127.0.0.1:{place.port or 443}"
+    command = ["grpcurl", "-v", "-format", "json", "-emit-defaults", "-format-error", "-max-time", str(seconds)]
+    if place.scheme != "https":
+        command.append("-plaintext")
+    environment = dict(os.environ)
+    if metadata:
+        command.append("-expand-headers")
+    for at, (name, value) in enumerate(metadata.items()):
+        environment[f"{METADATA}{at}"] = value
+        command += ["-H", f"{name}: ${{{METADATA}{at}}}"]
+    sent = json.dumps({name: value for name, value in message.items() if value is not None})
+    try:
+        done = subprocess.run([*command, "-d", "@", target, method], input=sent.encode(), capture_output=True,
+                              env=environment, timeout=seconds + 10, check=False)
+    except FileNotFoundError:
+        raise BookError("grpcurl is not on PATH, and a play sends each gRPC call through it") from None
+    return heard(done.stdout.decode(errors="replace"), done.stderr.decode(errors="replace"))
+
+
+def heard(out: str, err: str) -> Said:
+    """What grpcurl printed of one call: the status word, the messages, and the metadata that came back."""
+    sections = re.split(r"^(Response headers received|Response contents|Response trailers received):$", out, flags=re.M)
+    replies, beside = [], dict[str, str]()
+    for title, text in zip(sections[1::2], sections[2::2], strict=True):
+        if title == "Response contents":
+            replies.append(json.loads(text.strip()))
+            continue
+        for line in text.strip().splitlines():
+            name, colon, value = line.partition(": ")
+            if colon:
+                beside[name.lower()] = value
+    start = err.find("{")
+    status = json.loads(err[start:]) if start >= 0 else {}
+    if not isinstance(status.get("code"), int):
+        if "DeadlineExceeded" in err:
+            return Said("OK", "", replies, open=True, beside=beside)
+        if not replies and err.strip():
+            return Said(None, f"no answer: {err.strip().splitlines()[-1]}")
+        reply = replies[-1] if len(replies) == 1 else replies
+        return Said("OK", json.dumps(reply), reply, beside=beside)
+    word = STATUS[status["code"]] if status["code"] < len(STATUS) else str(status["code"])
+    if word == "DEADLINE_EXCEEDED":
+        return Said("OK", "", replies, open=True, beside=beside)
+    return Said(word, str(status.get("message", "")), None, beside=beside)
 
 
 def call(address: str, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Said:
@@ -51,14 +114,15 @@ def call(address: str, method: str, path: str, headers: Mapping[str, str], body:
         link.request(method, path, body=body, headers={"Host": place.netloc, **headers})
         answer = link.getresponse()
         text = answer.read().decode(errors="replace")
+        beside = {name.lower(): value for name, value in answer.getheaders()}
     except (OSError, http.client.HTTPException) as error:
         return Said(None, f"no answer: {error}")
     finally:
         link.close()
     try:
-        return Said(answer.status, text, json.loads(text))
+        return Said(answer.status, text, json.loads(text), beside=beside)
     except ValueError:
-        return Said(answer.status, text)
+        return Said(answer.status, text, beside=beside)
 
 
 def arguments(template: str, sends: Mapping[str, Any]) -> list[str]:
