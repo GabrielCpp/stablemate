@@ -79,7 +79,11 @@ def play(library: Library, book: Book, *, only: tuple[str, ...], fresh: bool) ->
 def play_on(stack: Stack, library: Library, book: Book, only: tuple[str, ...]) -> Report:
     report = Report(book.module, "local", print, unseen=len(book.unseen))
     if book.of(words.Resource) and not only:
-        Resources(book, report, library.find, things=things_of(stack), names=state_names(stack.copy)).play()
+        things = things_of(stack)
+        if things is None:
+            report.notes.append("resources not compared: ostler reads only an AWS stand-in, named by a queue of stack.yml")
+        else:
+            Resources(book, report, library.find, things=things, names=state_names(stack.copy)).play()
     if not book.service.entries:
         return report
     player = Player(library, stack, report)

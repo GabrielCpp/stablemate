@@ -137,7 +137,9 @@ def state_names(copy: Path) -> dict[str, str]:
     return told
 
 
-def things_of(stack: Stack) -> dict[str, Thing]:
+def things_of(stack: Stack) -> dict[str, Thing] | None:
+    if not stack.queues:
+        return None
     through = next(iter(stack.queues.values()))["through"]
     return Platform(Cloud(stack.addresses()[through])).things()
 
