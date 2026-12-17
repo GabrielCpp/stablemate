@@ -15,6 +15,7 @@ from ostler.servicebook.cases import INTERFACES, Reader
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.stack import Stack, StackError
 from ostler.servicebook.stamping import code_of, pointers
+from ostler.servicebook.routes import is_record, taken_by
 from ostler.servicebook.states import From, Group, InBrowser, InMemory, declared, held_in, said
 
 KINDS = (
@@ -130,6 +131,13 @@ def _layers(library: Library, book: Book) -> Iterator[str]:
         for name, each in taken:
             if id(each) not in below:
                 yield f"{surface.__name__} takes {name} as {said(each.name)}, which nothing below it declares"
+    for surface in reader.interfaces(book):
+        kept = {library.find(of.each) for group in reader.groups(surface).values() for of in map(library.find, group.links)
+                if isinstance(of, type) and issubclass(of, words.State) and of.each}
+        named = {library.find(field.type) for record in kept for field in record.fields().values() if is_record(field.type)}
+        for field in taken_by(surface):
+            if field.owner not in kept | named:
+                yield f"{surface.__name__} takes {said(field)}, and no state below it keeps a {said(field.owner)}"
 
 
 def _links(element: Any) -> list[words.Ref]:

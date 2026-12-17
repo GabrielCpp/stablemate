@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from servicebook_desk import MODULE, lay
-from servicebook_notes import NEXT_DOOR, changed_in, opened, rows, told
+from servicebook_notes import NEXT_DOOR, POST_BOX, TASKS, changed_in, opened, rows, told
 
 from ostler.book.cli import main
 
@@ -51,7 +51,53 @@ def test_a_change_under_a_state_reaches_every_surface_above_it(
     assert main(["cases", "--changed", changed, "--app", "."]) == 0
 
     text = told(capsys)
-    assert {part.split("  ")[0] for part in text.strip().split("\n\n")} == reached
+    assert {part.split("  ")[0] for part in text.split("how each state")[0].strip().split("\n\n")} == reached
+
+
+def test_the_cases_say_which_entry_point_of_any_book_brings_each_state_about(
+    root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    lay(root, POST_BOX)
+
+    assert main(["cases", MODULE]) == 0
+
+    said = told(capsys).split("how each state gets there\n")[1].split("\n\n")[0].splitlines()
+    assert said == [
+        "  Key at hand: ListNotes of notes; or WriteNote of notes; or PostNote of tool, then WriteNote of notes",
+        "  Key put away: where it starts",
+        "  StoredNotes absent: where it starts",
+        "  StoredNotes kept: WriteNote of notes; or PostNote of tool, then WriteNote of notes",
+    ]
+
+
+@pytest.mark.parametrize(("added", "way"), [
+    ("Answer(201, id=Task.id)", "AddTask of tasks"),
+    ("Answer(201)", "AddTask of tasks, then ListTasks of tasks"),
+])
+def test_a_call_gets_the_id_it_takes_from_the_answer_that_gives_one_of_the_same_record(
+    root: Path, capsys: pytest.CaptureFixture[str], added: str, way: str) -> None:
+    tasks = "../tasks/surface/api/tasks.py"
+    lay(root, TASKS | {tasks: TASKS[tasks].replace("Answer(201, id=Task.id)", added)})
+
+    assert main(["cases", "services.desk.tasks"]) == 0
+
+    giver = way.split()[-3]
+    text = told(capsys)
+    assert text.split("how each state gets there\n")[1].split("\n\n")[0].splitlines() == [
+        "  StoredTasks absent: where it starts",
+        "  StoredTasks open: AddTask of tasks",
+        f"  StoredTasks done: {way}, then EndTask of tasks with the Task.id of {giver}",
+        "  StoredRemarks absent: where it starts",
+        f"  StoredRemarks kept: {way}, then AddRemark of tasks with the Task.id of {giver}",
+    ]
+    assert "  Remark.id, taken by ReadRemark: given by AddRemark of tasks" in text
+
+
+def test_check_refuses_the_id_of_another_record(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    tasks = "../tasks/surface/api/tasks.py"
+    lay(root, TASKS | {tasks: TASKS[tasks].replace('{"task": Task.id}', '{"task": Remark.id}', 1)})
+
+    assert main(["check", "services.desk.tasks", "--app", "."]) == 1
+    assert "EndTask takes Remark.id, and no state below it keeps a Remark" in capsys.readouterr().out
 
 
 def test_explain_lists_every_surface_that_meets_a_state(root: Path, capsys: pytest.CaptureFixture[str]) -> None:

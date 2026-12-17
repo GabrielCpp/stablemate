@@ -5,14 +5,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
 from ostler._vendor.stablemate_core import books
 from ostler.environments import runtime
 from ostler.servicebook import words
-from ostler.servicebook.cases import Reader, listing
+from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.changes import Changes, changed_since
 from ostler.servicebook.checking import check, explain, search
 from ostler.servicebook.loading import Book, BookError, Library, book_folder, is_new_form
@@ -21,6 +21,7 @@ from ostler.servicebook.platform import Resources, state_names, things_of
 from ostler.servicebook.play import Player
 from ostler.servicebook.probes import Probes
 from ostler.servicebook.report import Report
+from ostler.servicebook.routes import Routes
 from ostler.servicebook.stack import Stack, StackError, read_stack
 from ostler.servicebook.stamping import code_of, stale, stamp, verified
 
@@ -106,6 +107,7 @@ def cases(library: Library, modules: list[str], changed: list[str], *, since: st
     if not changed and not since:
         for each in interfaces:
             print(listing(reader.cases(each)), end="\n\n")
+        print_routes(reader, opened, [(each, reader.groups(each)) for each in interfaces])
         return 0
     code = code_of(opened[0], app) if app else None
     if app and since:
@@ -117,7 +119,7 @@ def cases(library: Library, modules: list[str], changed: list[str], *, since: st
         pointers, things = pointers | landed, things | named
         if not landed and not named:
             lost.append(one)
-    same = list[str]()
+    same, printed = list[str](), list[tuple[Any, Iterable[Key]]]()
     for each in interfaces:
         vary = changes.vary(each, pointers, things)
         if vary is None:
@@ -127,11 +129,23 @@ def cases(library: Library, modules: list[str], changed: list[str], *, since: st
             same.append(each.__name__)
             continue
         print(listing(reader.cases(each, shown)), end="\n\n")
+        printed.append((each, shown))
+    print_routes(reader, opened, printed)
     if same:
         print(f"reached, and the same whatever the change: {', '.join(same)}")
     for one in lost:
         print(f"no declaration names {one.removesuffix('::')}: the books do not say what it changes")
     return 1 if lost else 0
+
+
+def print_routes(reader: Reader, opened: list[Book], surfaces: list[tuple[Any, Iterable[Key]]]) -> None:
+    """Print what brings each state of the cases above to each of its values."""
+    modules = {module for book in opened for module in reader.library.siblings(book.repository)}
+    routes = Routes(reader, sorted(modules))
+    if states := routes.states(surfaces):
+        print("how each state gets there", *routes.listing(states), sep="\n", end="\n\n")
+    if ids := list(routes.ids(surface for surface, _ in surfaces)):
+        print("where each id comes from", *ids, sep="\n", end="\n\n")
 
 
 def _named(book: Book, given: list[str]) -> tuple[str, ...]:

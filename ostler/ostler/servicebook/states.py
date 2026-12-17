@@ -168,6 +168,8 @@ def said(value: Any) -> str:
         return value.name
     if isinstance(value, dict):
         return "{" + ", ".join(f"{name}: {said(each)}" for name, each in value.items()) + "}"
+    if getattr(type(value), "owner", "") is None and value.owner:
+        return f"{value.owner.__name__}.{value.name}"
     return str(getattr(value, "__name__", value))
 
 

@@ -146,6 +146,145 @@ NEXT_DOOR = {
                 return Answer(desk.code)
         """,
 }
+POST_BOX = {
+    "../tool/service.py": BOOK["service.py"].replace('Service("notes"', 'Service("tool"'),
+    "../tool/business/post.py": """
+        from ostler.book import Action, Gives, OneOf, Sends
+        from ...notes.surface.api.notes import WriteNote
+
+        class Post(Action):
+            \"\"\"Hands a note to the desk.\"\"\"
+            stamp = OneOf("there", "missing", alone="the person sticks it", code="app/notes.py::paper")
+            source = "app/notes.py::add"
+            def result(stamp):
+                return (Gives("sent"), Sends(WriteNote)) if stamp == "there" else Gives("kept back")
+        """,
+    "../tool/surface/cli/post.py": """
+        from ostler.book import Answer, Command, From
+        from ...business.post import Post
+
+        class PostNote(Command):
+            \"\"\"Posts a note from a terminal.\"\"\"
+            typed = "post"
+            posted = From(Post)
+            source = "app/notes.py::add"
+            def result(posted):
+                return Answer(0 if posted == "sent" else 1)
+        """,
+}
+TASKS = {
+    "../tasks/service.py": BOOK["service.py"].replace('Service("notes"', 'Service("tasks"'),
+    "../tasks/state/tasks.py": """
+        from ostler.book import Field, Opaque, Record, State
+        from ...notes.model import Drawer
+
+        class Task(Record):
+            \"\"\"Something to do.\"\"\"
+            id = Opaque(why="the desk numbers it")
+            read_by = "ListTasks"
+
+        class Remark(Record):
+            \"\"\"Something said of a task.\"\"\"
+            id = Opaque(why="the desk numbers it")
+            task = Field(Task)
+            read_by = "ReadRemark"
+
+        class StoredTasks(State):
+            \"\"\"Every task.\"\"\"
+            where = Drawer
+            each = Task
+            permitted = ("absent", "open", "done")
+
+        class StoredRemarks(State):
+            \"\"\"Every remark.\"\"\"
+            where = Drawer
+            each = Remark
+            permitted = ("absent", "kept")
+        """,
+    "../tasks/business/tasks.py": """
+        from ostler.book import Action, From, Gives, Newest, Writes
+        from ..state.tasks import StoredRemarks, StoredTasks
+
+        class Add(Action):
+            \"\"\"Adds a task.\"\"\"
+            task = From(StoredTasks, code="app/notes.py::add")
+            source = "app/notes.py::add"
+            def result(task):
+                return (Gives("added"), Writes(StoredTasks, "open")) if task == "absent" else Gives("there before")
+
+        class End(Action):
+            \"\"\"Ends an open task.\"\"\"
+            task = From(StoredTasks, code="app/notes.py::add")
+            source = "app/notes.py::add"
+            def result(task):
+                return (Gives("ended"), Writes(StoredTasks, "done")) if task == "open" else Gives("not open")
+
+        class Say(Action):
+            \"\"\"Adds a remark to a task.\"\"\"
+            remark = From(StoredRemarks, code="app/notes.py::add")
+            source = "app/notes.py::add"
+            def result(remark):
+                return (Gives("said"), Writes(StoredRemarks, "kept")) if remark == "absent" else Gives("said before")
+
+        class Newer(Action):
+            \"\"\"Reads the newest tasks.\"\"\"
+            tasks = Newest(StoredTasks, most=2, code="app/notes.py::listed")
+            source = "app/notes.py::answer"
+            def result(tasks):
+                return Gives("the tasks", tasks=tasks)
+        """,
+    "../tasks/surface/api/tasks.py": """
+        from ostler.book import Action, Answer, Endpoint, From, Gives
+        from ....notes.model import writer
+        from ...business.tasks import Add, End, Newer, Say
+        from ...state.tasks import Remark, StoredRemarks, Task
+
+        class AddTask(Endpoint):
+            \"\"\"Adds a task.\"\"\"
+            route, by, source = "POST /tasks", writer, "app/notes.py::add"
+            done = From(Add)
+            def result(done):
+                return Answer(201, id=Task.id) if done == "added" else Answer(409)
+
+        class ListTasks(Endpoint):
+            \"\"\"Lists the tasks.\"\"\"
+            route, by, source = "GET /tasks", writer, "app/notes.py::answer"
+            read = From(Newer)
+            def result(read):
+                return Answer(200, tasks=read.tasks)
+
+        class EndTask(Endpoint):
+            \"\"\"Ends a task.\"\"\"
+            route, by, source = "POST /tasks/{task}/end", writer, "app/notes.py::add"
+            takes = {"task": Task.id}
+            done = From(End)
+            def result(done):
+                return Answer(200) if done == "ended" else Answer(404)
+
+        class AddRemark(Endpoint):
+            \"\"\"Says something of a task.\"\"\"
+            route, by, source = "POST /tasks/{task}/remarks", writer, "app/notes.py::add"
+            takes = {"task": Task.id}
+            done = From(Say)
+            def result(done):
+                return Answer(201, id=Remark.id) if done == "said" else Answer(409)
+
+        class Look(Action):
+            \"\"\"Finds one remark.\"\"\"
+            remark = From(StoredRemarks, code="app/notes.py::newest")
+            source = "app/notes.py::newest"
+            def result(remark):
+                return Gives("it") if remark == "kept" else Gives("none")
+
+        class ReadRemark(Endpoint):
+            \"\"\"Shows one remark.\"\"\"
+            route, by, source = "GET /remarks/{remark}", writer, "app/notes.py::answer"
+            takes = {"remark": Remark.id}
+            found = From(Look)
+            def result(found):
+                return Answer(200) if found == "it" else Answer(404)
+        """,
+}
 CODE = '''
 class Shelf:
     def listed(self):
