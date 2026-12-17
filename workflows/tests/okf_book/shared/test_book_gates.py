@@ -110,3 +110,20 @@ def test_the_calls_of_a_platform_book_name_its_routers_runtimes_and_resources() 
     held = book_gates.python_book_calls(logging.getLogger("t"), TODO_BOOK, "services.infra")
 
     assert held == ["ApiAccount", "DigestRuntime", "Gateway", "Nightly", "ReportReader", "TodoRuntime", "Uploads"]
+
+
+def test_the_calls_of_a_three_layer_book_are_its_elements(tmp_path: Path) -> None:
+    book = tmp_path / "services" / "desk" / "notes"
+    (book / "state").mkdir(parents=True)
+    (book / "service.py").write_text(
+        'from ostler.book import Entry, Service\n\nservice = Service("notes", about="Keeps notes.", app="app", entries=(Entry("api", "http", address="notes"),))\n',
+        encoding="utf-8",
+    )
+    (book / "state" / "notes.py").write_text(
+        'from ostler.book import InMemory, State\n\n\nclass Pad(State):\n    """The pad."""\n    where = InMemory("the keeper")\n    permitted = ("blank", "written")\n',
+        encoding="utf-8",
+    )
+
+    held = book_gates.python_book_calls(logging.getLogger("t"), tmp_path, "services.desk.notes")
+
+    assert "Pad" in held

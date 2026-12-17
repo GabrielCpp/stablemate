@@ -178,15 +178,21 @@ def _no_calls(_logger: logging.Logger, *_args: object) -> list[str]:
 
 CALLS_SCRIPT = (
     "import json, sys\n"
+    "from pathlib import Path\n"
     "from ostler.book.cli import load\n"
-    "service = load(sys.argv[1])\n"
-    "print(json.dumps(sorted(e.__name__ for e in (*service.endpoints, *service.interactions, *service.routers, *service.runtimes, *service.resources))))\n"
+    "from ostler.servicebook.loading import Library, book_folder, is_new_form\n"
+    "root = Path.cwd()\n"
+    "if is_new_form(book_folder(root, sys.argv[1]) / 'service.py'):\n"
+    "    print(json.dumps(sorted(Library(root).book(sys.argv[1]).elements)))\n"
+    "else:\n"
+    "    service = load(sys.argv[1])\n"
+    "    print(json.dumps(sorted(e.__name__ for e in (*service.endpoints, *service.interactions, *service.routers, *service.runtimes, *service.resources))))\n"
 )
 
 
 @blueprint.node(stub=_no_calls)
 def python_book_calls(logger: logging.Logger, root: Path, module: str) -> list[str]:
-    """List the endpoints, interactions, routers, runtimes and resources one of the book's modules declares, which the book's run takes by name."""
+    """List the names one of the book's modules lets its run take: every element of a three-layer book, or the endpoints, interactions, routers, runtimes and resources of an old one."""
     done = run_tool([sys.executable, "-c", CALLS_SCRIPT, module], cwd=root, logger=logger, env=BOOK_ENV)
     if done.returncode != 0:
         logger.warning("listing the calls of %s exited %s: %s", module, done.returncode, done.stderr.strip())
