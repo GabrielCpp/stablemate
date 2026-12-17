@@ -19,7 +19,7 @@ TOLD = {"expanded": "AXExpanded", "invalid": "AXInvalid", "busy": "AXElementBusy
 LETTERS = {"a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15,
            "y": 16, "t": 17, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46}
 KEYS = {**LETTERS, "return": 36, "tab": 48, "space": 49, "backspace": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126}
-MODIFIERS = {"ctrl": 1 << 20, "super": 1 << 20, "shift": 1 << 17, "alt": 1 << 19}
+MODIFIERS = {"ctrl": (55, 1 << 20), "super": (55, 1 << 20), "shift": (56, 1 << 17), "alt": (58, 1 << 19)}
 ANNOUNCED = "AXAnnouncementRequested"
 URGENT = 90
 POINT, SIZE, FAILED = 1, 2, 5
@@ -178,13 +178,16 @@ class Window:
         if not self.one(self.app, "AXFrontmost"):
             raise LookupError("another app took the keyboard from the app")
 
+    def stroke(self, code: int, down: bool, flags: int = 0, text: str = "") -> None:
+        event = self.quartz.CGEventCreateKeyboardEvent(None, code, down)
+        self.quartz.CGEventSetFlags(event, flags)
+        if text:
+            self.quartz.CGEventKeyboardSetUnicodeString(event, len(text.encode("utf-16-le")) // 2, text)
+        self.quartz.CGEventPost(self.quartz.kCGHIDEventTap, event)
+
     def press(self, code: int, flags: int = 0, text: str = "") -> None:
         for down in (True, False):
-            event = self.quartz.CGEventCreateKeyboardEvent(None, code, down)
-            self.quartz.CGEventSetFlags(event, flags)
-            if text:
-                self.quartz.CGEventKeyboardSetUnicodeString(event, len(text.encode("utf-16-le")) // 2, text)
-            self.quartz.CGEventPost(self.quartz.kCGHIDEventTap, event)
+            self.stroke(code, down, flags, text)
 
     def type(self, text: str) -> None:
         self.in_front()
@@ -199,7 +202,15 @@ class Window:
         *held, key = combo.lower().split("+")
         if key not in KEYS or not set(held) <= set(MODIFIERS):
             raise ValueError(f"the keyboard has no key for {combo!r}")
-        self.press(KEYS[key], sum({MODIFIERS[name] for name in held}))
+        flags = 0
+        modifiers = sorted({MODIFIERS[name] for name in held})
+        for code, flag in modifiers:
+            flags |= flag
+            self.stroke(code, True, flags)
+        self.press(KEYS[key], flags)
+        for code, flag in reversed(modifiers):
+            flags &= ~flag
+            self.stroke(code, False, flags)
 
     def click(self, x: int, y: int) -> None:
         self.in_front()
