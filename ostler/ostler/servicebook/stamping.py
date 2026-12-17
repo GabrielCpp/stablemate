@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fnmatch import fnmatch
 from typing import Any
 
 from ostler.book.codereach import CodeReach
+from ostler.book.codeunits import language_of
+from ostler.book.mentions import TESTS
+from ostler.book.sources import git
 from ostler.book.stamps import commits_between, read_pointer
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.states import declared
@@ -91,3 +95,20 @@ def stamp(book: Book, app: str, read: list[str], *, audited: bool) -> int:
 
 def verified(book: Book, app: str) -> int:
     return stale(book, app)
+
+
+def missing(book: Book, app: str, under: list[str]) -> int:
+    """List the tracked source files of the service that no element reaches through its code, and that no pattern of the service leaves out."""
+    if book.vendor:
+        return stale(book, app)
+    folders = under or [book.service.app or "."]
+    tracked = [path for path in git(app, "ls-files", "--", *folders).splitlines() if language_of(path) and not TESTS.search(path)]
+    reached = {path for _, files in marks_now(book, app).values() for path in files}
+    left = {path: next((each for each in book.service.ignore if fnmatch(path, each)), "") for path in tracked}
+    unnamed = [path for path in tracked if path not in reached and not left[path]]
+    print("## Files no element names")
+    print("".join(f"- {path}\n" for path in unnamed), end="")
+    print("\n## Left out by the book")
+    for pattern in book.service.ignore:
+        print(f"- {pattern}: {sum(1 for path in tracked if left[path] == pattern)} files")
+    return 1 if unnamed else 0

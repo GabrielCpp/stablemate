@@ -45,16 +45,16 @@ class Entry:
 class Service:
     def __init__(
         self,
-        name: str,
-        *,
+        name: str, *,
         about: str,
         app: str | None = None,
         documentation: Sequence[str] = (),
         entries: Sequence[Entry] = (),
+        ignore: Sequence[str] = (),
     ) -> None:
         if bool(app) == bool(documentation):
             raise ValueError(f"the book of {name} gives app or documentation, one of the two")
-        self.name, self.about, self.app = name, about, app
+        self.name, self.about, self.app, self.ignore = name, about, app, tuple(ignore)
         self.documentation, self.entries = tuple(documentation), tuple(entries)
 
 

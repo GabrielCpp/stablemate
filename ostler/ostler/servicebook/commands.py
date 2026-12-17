@@ -24,7 +24,7 @@ from ostler.servicebook.report import Report
 from ostler.servicebook.routes import Routes
 from ostler.servicebook.scope import affected, reach
 from ostler.servicebook.stack import Stack, StackError, read_stack
-from ostler.servicebook.stamping import stale, stamp, verified
+from ostler.servicebook.stamping import missing, stale, stamp, verified
 
 
 def add_parsers(sub: Any) -> None:
@@ -167,6 +167,7 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
         "stale": lambda: stale(book, args.app),
         "stamp": lambda: stamp(book, args.app, args.elements, audited=args.audited),
         "verified": lambda: verified(book, args.app),
+        "missing": lambda: missing(book, args.app, args.under),
         "affected": lambda: affected(library, book, app=args.app, since=args.since, out=args.out),
     }
     if args.command not in verbs:
