@@ -221,7 +221,7 @@ class ReadEvents(Endpoint):
     """Lists the 20 newest events to a signed-in reader."""
     route = "GET /api/events"
     by = reader
-    takes = {"Authorization": CheckSignIn.token}
+    headers = {"Authorization": CheckSignIn.token}
     read = From(ListEvents)
     calls = programs_report
     source = "viewer/server.go::Routes"

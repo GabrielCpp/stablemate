@@ -77,15 +77,26 @@ names who normally asks.
 
 **Operations** share `takes`, `does`, `answers`, `calls` and `needs`.
 
-- `takes`: what the caller sends, each value tied to a field or a declaration.
+- `takes`: the main part of what the caller sends, each value tied to a field or a declaration.
+  On the web that is the path, the query and the body. In gRPC it is the request message, under
+  its proto field names.
 - `does`: the action a vendor's operation runs. A service's own operation uses `From` instead.
 - `answers`: a vendor's answers, as `(Answer(200, token), Answer(403, refuses=WrongPassword))`.
 - `calls`: the calls it makes to vendors on the way, as `Call` values.
 - `needs = (Grant(CompanyBus, "put events"),)`: what the infrastructure must allow it.
 
-The four kinds:
+The kinds:
 
-- `Endpoint`: `route = "GET /api/events"`.
+- `Endpoint`: `route = "GET /api/events"`. Braces in the route take their value from `takes`.
+  GET, HEAD and DELETE send the rest of `takes` in the query, and other methods send it as a
+  JSON body. `headers = {"Authorization": CheckSignIn.token}` names what travels beside the
+  request. An `Authorization` header sends `Bearer <proof>` of the account that asks.
+- `Rpc`: `method = "tickets.v1.Tickets/CreateTicket"`. `metadata` holds what travels beside
+  the request message, with lower-case keys, and `authorization` sends `Bearer <proof>`.
+  `streaming` is `"server"`, `"client"` or `"both"`. A play sends the given fields as one
+  message and reads every message a stream sends back. The play sends each call through
+  `grpcurl`, which reads the service's description by reflection, so a book holds no
+  generated code. The service must offer reflection.
 - `Heard`: a message the service takes. `message` is its pattern, `comes_from` the queue
   resource, `failed` where a failed message goes, `within` how soon it is handled.
 - `Command`: `typed = "evctl send"`, the words a person types. A declaration named `words`
@@ -132,7 +143,7 @@ not tested directly".
 
 | Word | Says |
 | --- | --- |
-| `Answer(code, shape=None, *, when=None, refuses=None, stays_open=False, **fields)` | what a caller gets: a status or an exit code, a text, and named fields |
+| `Answer(code, shape=None, *, when=None, refuses=None, stays_open=False, headers={}, metadata={}, **fields)` | what a caller gets: an HTTP status, a gRPC status word such as `"NOT_FOUND"` or an exit code, a text, and named fields. `fields` are the body or the reply message. `headers` and `metadata` name what came back beside them, and a play reads only the ones named |
 | `Shows(*parts, **fields)` | the parts a person then sees |
 | `GoesTo(Screen)` | another screen opens |
 | `Gives(name, **fields)` | what an action hands up, by name |
@@ -173,6 +184,10 @@ not tested directly".
 - A surface that takes `From` a state: "a surface takes an action, and the action takes the
   state".
 - A `takes` that names a declaration no element below declares.
+- A `takes` that holds `Authorization`: it travels in `headers` or `metadata`.
+- An `Endpoint` with `metadata`, or an `Rpc` with `headers`.
+- An `Rpc` whose `method` is not `package.Service/Method`, a `streaming` other than
+  server, client or both, or a metadata key that is not in lower case.
 - A decision whose `elements:` names an unknown element.
 - An entry address the stack does not publish.
 - With `--app`: a `source` or `code` pointer that reaches no file or symbol.

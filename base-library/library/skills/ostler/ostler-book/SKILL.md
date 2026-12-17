@@ -182,7 +182,7 @@ outcome for each is written in `result`, and ostler lists those cases as "descri
 directly". A play cannot bring an outage about, so it never claims to have seen one.
 
 **Ids are typed, so calls chain.** A `takes` names the record field a value comes from, as in
-`takes = {"username": User.email}` or `takes = {"Authorization": CheckSignIn.token}`. A fixture
+`takes = {"username": User.email}` or `headers = {"Authorization": CheckSignIn.token}`. A fixture
 returns the record its call made. A later step sends that record's id, and the play carries the
 value the app gave. A book never writes an id the app issues.
 
