@@ -175,8 +175,10 @@ verdicts with their evidence, and what waits for the owner. Each open line names
 
 ## 7. Brief the owner on why
 
-Make every change on a branch, so the owner's design stays as it was until they approve the
-merge. Then write `artifacts/why-the-design-changed.md`, the one page they read to decide. Write
+Work in the owner's workspace, on the branch it has checked out, so the owner reads each change
+where they always read their pages. Before the first edit, write the commit the grill starts from
+at the top of `artifacts/self-grill.md`. That commit is the owner's design: the brief diffs
+against it and draws its before pictures from it. Then write `artifacts/why-the-design-changed.md`, the one page they read to decide. Write
 it with [[contract-writing]], in the language of the business: the person, what they meet today,
 what it costs them, and what they get. The grill, the agents, the rounds and the file names stay
 in `artifacts/self-grill.md`.
@@ -191,7 +193,8 @@ decision of theirs, with that decision named. Then come the features cut, the fe
 the screens redrawn. Group small changes that share one reason under one point.
 
 Done when: the check of [[contract-writing]] passes, its cold reader can say what changes and
-why, and each difference between the branch and the owner's design falls under one point. Give
+why, and each difference between the starting commit and the
+workspace falls under one point. Give
 the page's opening and its path in the closing message.
 
 ## Smells
