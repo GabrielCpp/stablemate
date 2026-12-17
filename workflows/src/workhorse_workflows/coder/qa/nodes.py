@@ -15,7 +15,7 @@ from ostler.book.index import cache_path
 from ostler.book.index import parse as parse_index
 from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
-from workhorse_workflows.coder.qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
+from workhorse_workflows.coder.qa.apps import ServiceApp, book_dir, book_modules, old_form, booked_services, leaf_service, match_booked, module_name, service_app
 from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
@@ -137,15 +137,15 @@ def _check_argv(module: str, app: str) -> list[str]:
     return [sys.executable, "-m", "ostler.book", "check", module, "--app", app]
 
 
-def _stale_argv(module: str, app: str, since: str = "", story: str = "") -> list[str]:
-    argv = [sys.executable, "-m", "ostler.book", "stale", module, "--app", app]
-    argv = [*argv, "--since", since] if since else argv
-    return [*argv, "--story", story] if story else argv
+def _stale_argv(root: Path, module: str, app: str, since: str = "", story: str = "") -> list[str]:
+    old = old_form(root, module)
+    return [sys.executable, "-m", "ostler.book", "stale", module, "--app", app,
+            *(["--since", since] if since and old else []), *(["--story", story] if story and old else [])]
 
 
-def _verified_argv(module: str, app: str, story: str = "") -> list[str]:
-    argv = [sys.executable, "-m", "ostler.book", "verified", module, "--app", app]
-    return [*argv, "--story", story] if story else argv
+def _verified_argv(root: Path, module: str, app: str, story: str = "") -> list[str]:
+    tail = ["--story", story] if story and old_form(root, module) else []
+    return [sys.executable, "-m", "ostler.book", "verified", module, "--app", app, *tail]
 
 
 def _bullets(report: str) -> list[tuple[str, str]]:
@@ -180,7 +180,7 @@ def _touched(
         if not base:
             continue
         for module in book_modules(root, sa.package, name):
-            done = run_tool(_stale_argv(module, str(sa.app), base, story), cwd=sa.cwd, env=BOOK_ENV)
+            done = run_tool(_stale_argv(root, module, str(sa.app), base, story), cwd=sa.cwd, env=BOOK_ENV)
             if done.returncode == STALE_EXIT and _names_a_change(done.stdout):
                 touched.append(name)
                 break
@@ -291,7 +291,7 @@ def stamp_books_verified(
         app = str(sa.app)
         base, story = read(sa.app)
         for module in book_modules(root, sa.package, name):
-            pending = run_tool(_stale_argv(module, app), cwd=sa.cwd, env=BOOK_ENV)
+            pending = run_tool(_stale_argv(root, module, app), cwd=sa.cwd, env=BOOK_ENV)
             stamped = root.joinpath(*module.split("."), "STAMPS").is_file()
             if pending.returncode == 0 and not stamped:
                 logger.info("the book of %s %s, nothing to stamp", module, "describes an outside system" if OUTSIDE_SYSTEM in pending.stdout else "is current")
@@ -304,14 +304,14 @@ def stamp_books_verified(
             if not base:
                 logger.info("the book of %s is not stamped: no story base to tell the story's commits from older ones", module)
                 continue
-            since = run_tool(_stale_argv(module, app, base), cwd=sa.cwd, env=BOOK_ENV)
+            since = run_tool(_stale_argv(root, module, app, base), cwd=sa.cwd, env=BOOK_ENV)
             if stamped and since.returncode == 0:
                 continue
             known = bool(story) or pending.returncode == 0 if stamped else _entries(pending.stdout) <= _entries(since.stdout)
             if since.returncode not in (0, STALE_EXIT) or not known:
                 logger.info("the book of %s was behind before the story and is left to the catch-up flow", module)
                 continue
-            play = play_tool(_verified_argv(module, app, story), sa.cwd)
+            play = play_tool(_verified_argv(root, module, app, story), sa.cwd)
             logger.info("book verified of %s exited %d", module, play.exit_code)
             if play.exit_code == 0 and play.output.startswith("not stamped"):
                 logger.info("the book of %s is not stamped: %s", module, play.output.splitlines()[0])
@@ -466,13 +466,9 @@ def story_base_of(
     return StoryBase(base=base, bases=bases)
 
 
-def _affected_argv(module: str, app: str, since: str, out: str, story: str = "") -> list[str]:
-    argv = [sys.executable, "-m", "ostler.book", "affected", module, "--app", app]
-    if since:
-        argv += ["--since", since]
-    if story:
-        argv += ["--story", story]
-    return argv + ["--out", out]
+def _affected_argv(root: Path, module: str, app: str, since: str, out: str, story: str = "") -> list[str]:
+    tail = ["--story", story] if story and old_form(root, module) else []
+    return [sys.executable, "-m", "ostler.book", "affected", module, "--app", app, *(["--since", since] if since else []), *tail, "--out", out]
 
 
 def _commits_of(logger: logging.Logger, app: str, story: str, since: str) -> list[str]:
@@ -554,7 +550,7 @@ def book_plan(
         folder = out / module if multi else out
         for stale in folder.glob("*-affected.json") if multi else [folder / f"{leaf}-affected.json"]:
             stale.unlink(missing_ok=True)
-        play = play_tool(_affected_argv(module, app, since, str(folder), story), sa.cwd)
+        play = play_tool(_affected_argv(root, module, app, since, str(folder), story), sa.cwd)
         logger.info("book affected of %s exited %d", module, play.exit_code)
         outputs.append(f"{module}:\n{play.output}" if multi else play.output)
         if play.exit_code == 2:
