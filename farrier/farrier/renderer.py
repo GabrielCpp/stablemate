@@ -16,7 +16,6 @@ from farrier._vendor.stablemate_core.harness import (
     with_surface,
 )
 from farrier._vendor.stablemate_core.skill_refs import (
-    RETIRED_HELPERS,
     SkillCatalog,
     SkillEntry,
     SkillRefs,
@@ -69,6 +68,7 @@ from farrier.sources import (
     public_name,
     skill_assets,
 )
+from farrier.template_helpers import TEMPLATE_TOKENS, PowerModel, unresolved_power
 
 LOCAL_TEXT_SOURCE = "agents.yml"
 
@@ -137,21 +137,6 @@ USER_ROOT_FILES = {
 }
 
 
-TEMPLATE_TOKENS = (
-    "{%",
-    ARGUMENTS_CALL,
-    "skill_link(",
-    "skill_path(",
-    "skill_command(",
-    "find_by_tags(",
-    "has_skill(",
-    "repo.",
-    "template.",
-    "vars.",
-    *(f"{name}(" for name in RETIRED_HELPERS),
-)
-
-
 def repo_layout(target: str, what: str) -> RepoLayout:
     """Where *target* writes in a repo, or a SystemExit naming *what* it cannot render."""
     try:
@@ -183,8 +168,10 @@ class Renderer:
         home_skills: dict[str, list[Source]] | None = None,
         hand_written_dirs: Sequence[str] = (),
         skill_forms: Mapping[str, str] | None = None,
+        power_model: PowerModel = unresolved_power,
     ):
         self.repo = repo
+        self.power_model = power_model
         self.skill_forms = dict(skill_forms or {})
         self.hand_written_dirs = tuple(hand_written_dirs)
         self.scope = scope
@@ -416,6 +403,7 @@ class Renderer:
             return template.render(
                 **self.skill_refs(target, from_file).globals(),
                 workhorse_var=workhorse_var,
+                power_model=self.power_model,
                 repo=repo_context,
                 template=self.template_values,
                 vars=self.template_values,

@@ -52,6 +52,7 @@ from farrier.ownership import (
     sweep,
 )
 from farrier.render_groups import render_groups, skill_forms
+from farrier.template_helpers import home_power_model
 from farrier.renderer import (
     Output,
     Rendered,
@@ -522,6 +523,7 @@ def render_user_expected(config: HomeConfig, home: Path) -> dict[Path, str]:
             group.prompts,
             scope="user",
             skill_forms=forms,
+            power_model=home_power_model(config, group.harnesses),
         )
         outputs.update(renderer.render({group.harnesses[0]: True}, set()))
         for harness in group.harnesses:
