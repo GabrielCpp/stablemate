@@ -113,11 +113,15 @@ base by rebase and fast-forward, then removes the worktree and the branch.
 
 ## What the new form does not have yet
 
-These are refused on a book in the new form, or have no effect there:
+These are refused on a book in the new form:
 
-- `decisions` and `files` are refused. Read decisions with `explain` and `search`.
-- `stale --since` and `stale --story` are ignored.
-- `run --env` is read and ignored: a play is local only.
+- `decisions` and `files`. Read decisions with `explain` and `search`.
+- `--env` on `run`, `check` and `explain`, because a play is local only.
+- `--since` and `--story` on `stale`, `--story` on `verified` and `affected`, and `--files`
+  on `missing`.
+
+These are not built yet:
+
 - `ostler book migrate`, which would apply the numbered changes of the format to a book, is
   designed and not built.
 - A `Screen` plays in a browser only. A desktop window, its `viewport` and its `announced`
