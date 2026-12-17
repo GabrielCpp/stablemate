@@ -98,6 +98,21 @@ def _docs() -> Iterable[Document]:
             yield Document(DOCS, path, name=f"{DOCS}/{path.relative_to(base).as_posix()}")
 
 
+def _bases(graph: Graph) -> Iterator[tuple[str, Path]]:
+    """Each document root, then the milestones of every product in the artifacts folder, so a search sees every product."""
+    from ostler._vendor.stablemate_core import config as core_config
+
+    for key, base in graph.doc_roots.items():
+        if key != "milestones":
+            yield key, base
+            continue
+        yield key, base
+        products = core_config.resolve_artifacts_dir() / "products"
+        if products.is_dir():
+            for home in sorted(products.iterdir()):
+                yield key, home / "milestones"
+
+
 def documents(graph: Graph, roots: set[str] | None = None) -> list[Document]:
     """Every markdown document of the wanted roots, each once: the graph's document roots, then the pages, then the docs."""
     def wanted(key: str) -> bool:
@@ -105,7 +120,7 @@ def documents(graph: Graph, roots: set[str] | None = None) -> list[Document]:
 
     candidates: list[Document] = [
         doc
-        for key, base in graph.doc_roots.items()
+        for key, base in _bases(graph)
         if base.is_dir()
         for doc in _root_documents(key, base)
         if wanted(doc.root)

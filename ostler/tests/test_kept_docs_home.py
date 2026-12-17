@@ -250,3 +250,18 @@ def test_a_linked_worktree_is_judged_by_its_main_checkout_and_the_commands_name_
     assert f"mv {main_checkout}/docs/decisions/x/decision.md {artifacts}/products/api-service/x.md" in message
     assert f"mv {main_checkout}/docs/milestones/0001-a" in message
     assert str(linked) not in message
+
+
+def test_search_finds_the_milestones_of_every_product_from_any_folder(tmp_path, capsys):
+    repo = repository(tmp_path / "api-service")
+    write_prefix(repo)
+    artifacts = Path(os.environ[core_config.ARTIFACTS_DIR_ENV]).resolve()
+    write_prefix(artifacts)
+    for product, word in (("api-service", "quillwort"), ("web-app", "bladderwrack")):
+        write(artifacts / f"products/{product}/milestones/0001-ms/milestone.md",
+              f"---\ntype: milestone\ntitle: Ms\nstatus: proposed\n---\n\n# Ms\n\nThe {word} goal.\n")
+
+    for where in (repo, artifacts):
+        for product, word in (("api-service", "quillwort"), ("web-app", "bladderwrack")):
+            assert main(["-C", str(where), "search", word, "--root", "milestones"]) == 0
+            assert f"products/{product}/milestones/0001-ms/milestone" in capsys.readouterr().out, (where, word)
