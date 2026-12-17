@@ -7,10 +7,10 @@ The `okf-book` workflow. It writes the Python book of one service under `service
 Run it from the root of the repository whose book it writes:
 
 ```bash
-workhorse-okf-book run python_book --run-id book-api-1 --profile claude --params '{...}'
+workhorse-okf-book run python_book --run-id book-api-1 --profile claude --service api --kind "an HTTP API" --source-folder api
 ```
 
-`python_book` writes a first book, and a bare `run` starts it too. `catch_up` updates the books that exist, and its section is below. The parameters of `python_book` are `service`, `kind` and `source_folder`. Given a book in the old form, `python_book` upgrades it to the three layers, as [main/README.md](main/README.md) says. The book's `run` brings up the repository's stack from `stack/stack.yml`.
+`python_book` writes a first book, and a bare `run` starts it too. `catch_up` updates the books that exist, and its section is below. The parameters of `python_book` are `service`, `kind` and `source_folder`. `kind` is free text that says how a caller reaches the service. Given a book in the old form, `python_book` upgrades it to the three layers, as [main/README.md](main/README.md) says. The book's `run` brings up the repository's stack from `stack/stack.yml`.
 
 The owner writes lap after lap until three of the book's own commands exit 0, in this order: `check`, `run` and `missing`. `missing` lists the tracked files under `source_folder` that no element names through its `source` and no `Service(ignore=...)` pattern covers, so a book cannot stop while the app holds a file it does not answer for.
 
@@ -27,7 +27,7 @@ Attend a run through groom, never through its launch log: `groom wait --run <run
 `catch_up` brings every book up to the app's HEAD after commits no story answered. Run it from the root of the repository that holds the books, like `python_book`:
 
 ```bash
-workhorse-okf-book run catch_up --run-id catch-up-1 --profile claude --params '{"services": ["api"]}'
+workhorse-okf-book run catch_up --run-id catch-up-1 --profile claude --services api
 ```
 
 `services` names the books to catch up. An empty list means the services `book.services` in `agents.yml` lists, in that order, and with no list there, every service book under the book root. A named service with no book is a first book.
