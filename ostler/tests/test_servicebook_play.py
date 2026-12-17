@@ -106,7 +106,7 @@ def test_a_false_claim_of_a_layered_book_is_a_finding(tmp_path: Path, old: str, 
     assert any(part in said for _, _, said in found), found
 
 
-def test_a_book_of_resources_on_a_stack_with_no_aws_stand_in_says_they_were_not_compared(tmp_path: Path) -> None:
+def test_a_play_leaves_the_resources_of_a_book_to_the_infrastructure_tool(tmp_path: Path) -> None:
     resources = {**BOOK, "infra.py": """
         from ostler.book import Resource
 
@@ -119,4 +119,4 @@ def test_a_book_of_resources_on_a_stack_with_no_aws_stand_in_says_they_were_not_
     report = play(tmp_path, Notes(), resources)
 
     assert told(report) == [], report.text()
-    assert any(note.startswith("resources not compared") for note in report.notes), report.text()
+    assert "resources" not in report.text(), report.text()

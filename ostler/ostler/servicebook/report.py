@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-KINDS = ("journeys", "boxes", "promises", "rules", "limits", "screens", "resources", "dependencies")
+KINDS = ("journeys", "boxes", "promises", "rules", "limits", "screens", "dependencies")
 
 
 @dataclass

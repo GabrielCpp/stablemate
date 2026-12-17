@@ -106,15 +106,6 @@ class Cloud:
             raise OSError(f"{target} answered {said.code}: {said.text[:200]}")
         return said.body
 
-    def form(self, service: str, sends: Mapping[str, str]) -> str:
-        signed = f"AWS4-HMAC-SHA256 Credential=test/20260101/us-east-1/{service}/aws4_request, SignedHeaders=host, Signature=0"
-        said = call(self.address, "POST", "/", {
-            "Content-Type": "application/x-www-form-urlencoded", "Authorization": signed,
-        }, urlencode(sends).encode())
-        if said.code != 200:
-            raise OSError(f"{service} answered {said.code}: {said.text[:200]}")
-        return said.text
-
     def send(self, queue: str, body: Any) -> None:
         self.ask("AmazonSQS.SendMessage", "1.0", {"QueueUrl": queue, "MessageBody": json.dumps(body)}, service="sqs")
 
