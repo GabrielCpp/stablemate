@@ -120,3 +120,5 @@ These are refused on a book in the new form, or have no effect there:
 - `run --env` is read and ignored: a play is local only.
 - `ostler book migrate`, which would apply the numbered changes of the format to a book, is
   designed and not built.
+- A `Screen` plays in a browser only. A desktop window, its `viewport` and its `announced`
+  texts play in an old-form book alone, and a three-layer book of a desktop app waits for them.
