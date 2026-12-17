@@ -55,9 +55,8 @@ doesn't poll. Instead:
 - **`/feed` is the socket meant for a program, beside `/ws` for tabs and `/sidecar` for
   containers.** It carries one run: `event` frames the moment an alert fires, and a `digest`
   frame on a fixed interval even when nothing happened, so silence reads as a signal. The
-  live clock keeps running while a feed is attached, with no tab open. `groom wait` is a
-  client of the same feed that returns on the first matching event, and `groom feed` prints
-  every frame.
+  live clock keeps running while a feed is attached, with no tab open. `groom channel` is the
+  MCP server that follows `/feed` for agent sessions through `watch`, `await_update` and `reply`.
 - **Startup/on-demand reconciliation only.** `groom` scans the running containers once on its
   own startup and on `POST /refresh`. There is **no steady-state polling loop**.
 
@@ -79,7 +78,6 @@ stops a run in flight.
 groom dispatch queues --json                                   # each workflow, its params, concurrency and occupancy
 groom dispatch enqueue coder --params '{"story":"S-1"}' --dir <checkout> --json   # prints {ok, item, run_id}
 groom status --run <run_id> --json                             # state, and the answer line when it waits on you
-groom wait --run <run_id> --json                               # returns on the first attention event
 groom dispatch items coder --json                              # items newest first, each with its state
 groom dispatch cancel coder <item_id>                          # deletes a pending item
 groom dispatch stop coder <item_id>                            # sends the run Ctrl-C

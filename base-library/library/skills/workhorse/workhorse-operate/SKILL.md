@@ -21,15 +21,14 @@ poll its run dir.
 ```bash
 curl -s -o /dev/null http://127.0.0.1:8787/ || setsid nohup groom serve > groom.log 2>&1 < /dev/null &
 groom dispatch enqueue <workflow> --params '{…}' --dir <checkout> --json   # an agent launches here; prints run_id
-groom feed --run <run_id> --every 30m            # from a shell: a digest every half hour, never exits
 ```
 
 - **Start groom before the launch.** A run looks for the collector once, when its
   process starts. A run launched while groom is down sends groom nothing for its whole
   life: no row, no gate page, no alert. The repair is `stop --wait`, then `resume`,
   because the resumed process probes again.
-- **From any session with the `groom` MCP server (Antigravity, Claude Code, Copilot, Codex):**
-  call `watch(run_id, every_minutes=30)` once, then call `await_update()` and wait for it to return.
+- **Follow every run through the `groom` MCP channel (`watch`, `await_update`, `reply`).**
+  Call `watch(run_id, every_minutes=30)` once, then call `await_update()` and wait for it to return.
   The MCP server keeps the `/feed` WebSocket open, tracks `since`, reconnects with backoff, syncs
   `inbox`, and buffers frames between turns so nothing is lost. On Antigravity, `await_update` runs
   as a background task (`timeoutSeconds: -1`) and wakes the session automatically the moment an
@@ -38,28 +37,12 @@ groom feed --run <run_id> --every 30m            # from a shell: a digest every 
   or you call `watch(run_id, stop=true)`. In Claude Code started with
   `--dangerously-load-development-channels server:groom`, frames also arrive automatically as
   `<channel source="groom">` pushes without calling `await_update`.
-- **From a shell without the `groom` MCP server, use the two CLI clients of the same feed.**
-  `groom feed --run <run_id> --every 30m` prints every event and a digest every half
-  hour, and never exits. The digest comes even when nothing happened, so a run that went
-  quiet still wakes you. `groom wait --run <run_id>` stays silent and exits on the first
-  of `blocked`, `ended`, `stuck`, `stalled`, `gave-up` or `compact-loop`. `--until` widens the set, for
-  example with `churn`, `watchdog` and `died`. Run either as a background task and let
-  its output wake you. `feed --since` takes a timestamp in epoch seconds, as `date +%s`
-  prints it, and replays the events after it. `wait` has no `--since`. A `wait` started
-  right after you answer a gate can return that same gate, because the socket replays it
-  until the run reads the answer. Check `groom status --run <run_id>` before acting on it.
-- **An attended run always has a feed.** A `wait` alone, a wait on the launcher's
-  process or a wait on a result file returns only when something ends. A run that hangs
-  ends nothing, and the session sleeps beside it for as long as it hangs. Where a
-  background task wakes you only when it exits, take one digest at a time:
-  `timeout 1900 groom feed --run <run_id> --every 30m`, started again with `--since` on
-  each wake.
 - **A command outside any run has no feed.** A play, a replay or a script started by
   hand sends groom nothing. Give it a time limit when you start it,
   `timeout <seconds> <command>`, sized from how long the last one took.
 - **On each wake, read before acting.** `groom status --run <run_id>` says where the
   run is. `control questions` and `inbox read` say what it asks. Fix the cause, then
-  answer. A `wait` exits after one event, so start a new one. The feed keeps running.
+  answer through `reply`.
 - **`<run_id>` is groom's id, not the run dir's name.** The engine may prefix the dir
   with the workflow name. `groom status --json` prints both.
 - **Launch a coder run without `--worktree`.** The run cuts a worktree per story off the repo itself and moves no checkout of yours. Its stories merge into `epic/<id>`. List the stories not yet merged with `git branch --list 'story/*' --no-merged epic/<id>`.

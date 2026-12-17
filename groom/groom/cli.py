@@ -7,7 +7,6 @@ import io
 import ipaddress
 import sys
 
-from groom.attention import DEFAULT_EVENTS
 from groom.cli_archive import format_bytes, archive_ls, archive_now, archive_show, archive_status
 from groom.cli_recent import recent
 from groom.status_lines import (
@@ -16,7 +15,6 @@ from groom.status_lines import (
     socket_lines as _socket_lines,
     verdict as _verdict,
 )
-from groom.wait import event_names, feed, wait
 from workhorse._vendor.stablemate_core.config import ConfigError
 
 DEFAULT_HOST = "127.0.0.1"
@@ -98,19 +96,6 @@ def _format_status(rows: list[dict], now: float, detail: bool = False) -> str:
             + _process_lines(row, detail)
         )
     return "\n".join(lines)
-
-
-def _interval(value: str) -> float:
-    text = value.strip().lower()
-    scale = {"s": 1.0, "m": 60.0, "h": 3600.0}.get(text[-1:], 1.0)
-    number = text[:-1] if text[-1:] in ("s", "m", "h") else text
-    try:
-        seconds = float(number) * scale
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"not a duration: {value!r}; use 30m, 3600s or 900") from None
-    if seconds <= 0:
-        raise argparse.ArgumentTypeError("the interval must be positive")
-    return seconds
 
 
 def _serve_url() -> str:
@@ -778,28 +763,9 @@ def _main(argv: list[str] | None) -> None:
         "on a trusted network.",
     )
 
-    wait_parser = subparsers.add_parser(
-        "wait", help="Wait silently until a run needs attention; no timeout."
-    )
-    wait_parser.add_argument("--run", required=True, help="Exact run_id to monitor.")
-    wait_parser.add_argument("--until", type=event_names, default=DEFAULT_EVENTS,
-                             help=f"Comma-separated events to wake on besides the defaults ({DEFAULT_EVENTS}).")
-    wait_parser.add_argument("--json", action="store_true", dest="as_json")
-
-    feed_parser = subparsers.add_parser(
-        "feed",
-        help="Follow one run: events as they fire and a digest on an interval; never exits on its own.",
-    )
-    feed_parser.add_argument("--run", required=True, help="Exact run_id to follow.")
-    feed_parser.add_argument("--every", type=_interval, default=1800.0,
-                             help="Digest interval: 30m, 3600s or 900 (default: 30m).")
-    feed_parser.add_argument("--since", type=float, default=None,
-                             help="Replay events after this timestamp, then digest from it.")
-    feed_parser.add_argument("--json", action="store_true", dest="as_json")
-
     subparsers.add_parser(
         "channel",
-        help="Serve MCP on stdio so a Claude Code session can watch runs and get their feed pushed in.",
+        help="Serve MCP on stdio so any agent session can watch runs and receive their feed updates.",
     )
 
     tui_parser = subparsers.add_parser(
@@ -1116,10 +1082,6 @@ def _main(argv: list[str] | None) -> None:
         serve(
             host=args.host, port=args.port, allow_non_loopback=args.allow_non_loopback
         )
-    elif args.command == "wait":
-        wait(url=_serve_url(), run=args.run, until=args.until, as_json=args.as_json)
-    elif args.command == "feed":
-        feed(url=_serve_url(), run=args.run, every_s=args.every, since=args.since, as_json=args.as_json)
     elif args.command == "channel":
         from groom.channel import run as run_channel
 

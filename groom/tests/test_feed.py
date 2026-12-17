@@ -12,7 +12,7 @@ from litestar import Litestar
 from litestar.exceptions import WebSocketDisconnect
 from litestar.testing import TestClient
 
-from groom import cli, digest, state, store
+from groom import digest, state, store
 from groom import app as groom_app
 from groom.alerts import Alert
 from groom.attention import AttentionEvent
@@ -370,30 +370,3 @@ def test_evict_runs_drops_recorded_events() -> None:
     state.record_event("acme", AttentionEvent(run_id="acme", event="stuck"), 1.0)
     state.evict_runs(["acme"])
     assert "acme" not in state.EVENTS
-
-
-@pytest.mark.parametrize("value,seconds", [("30m", 1800.0), ("3600s", 3600.0), ("900", 900.0), ("1h", 3600.0)])
-def test_feed_every_parses_durations(
-    value: str, seconds: float, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    seen: dict[str, Any] = {}
-    monkeypatch.setattr(cli, "feed", lambda **kwargs: seen.update(kwargs))
-    cli.main(["feed", "--run", "acme", "--every", value, "--since", "12.5"])
-    assert seen["every_s"] == seconds
-    assert seen["since"] == 12.5
-    assert seen["run"] == "acme"
-
-
-def test_feed_every_defaults_to_thirty_minutes(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: dict[str, Any] = {}
-    monkeypatch.setattr(cli, "feed", lambda **kwargs: seen.update(kwargs))
-    cli.main(["feed", "--run", "acme"])
-    assert seen["every_s"] == 1800.0
-    assert seen["since"] is None
-
-
-@pytest.mark.parametrize("value", ["soon", "0", "-5m", ""])
-def test_feed_bad_every_is_usage_error(value: str) -> None:
-    with pytest.raises(SystemExit) as exit_info:
-        cli.main(["feed", "--run", "acme", "--every", value])
-    assert exit_info.value.code == 2

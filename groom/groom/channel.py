@@ -29,7 +29,7 @@ from groom.channel_tools import (
     WATCH_TOOL,
 )
 from groom.wait import endpoint, event_line, frames
-from groom.watch_state import UpdateQueue, WatchStateStore
+from groom.watch_state import UpdateQueue
 
 PROTOCOL_VERSION = "2025-06-18"
 MAX_RETRY_S = 30.0
@@ -156,7 +156,7 @@ class Channel:
 
     def __init__(
         self, url: str, send: Send, connect: Connect = _connect, mail: RunMail | None = None, retry_s: float = 1.0,
-        ostler: Ostler = _ostler, state_store: WatchStateStore | None = None,
+        ostler: Ostler = _ostler,
     ) -> None:
         self._url = url
         self._send = send
@@ -167,16 +167,11 @@ class Channel:
         self._watches: dict[str, Watch] = {}
         self._watches_lock = threading.Lock()
         self._queue = UpdateQueue()
-        self._state = state_store if state_store is not None else WatchStateStore()
         self._waiters_lock = threading.Lock()
         self._waiters: set[threading.Thread] = set()
 
     def notify(self, content: str, meta: dict[str, str]) -> None:
         self._queue.push(content, meta)
-        if meta.get("kind") == "event" and meta.get("event") == "ended":
-            run = meta.get("run_id", "")
-            if run:
-                self._state.mark_ended(run)
         self._send({
             "jsonrpc": "2.0", "method": "notifications/claude/channel",
             "params": {"content": content, "meta": meta},
@@ -201,7 +196,6 @@ class Channel:
             waiters = list(self._waiters)
         for waiter in waiters:
             waiter.join(timeout=5)
-        self._state.close()
 
     def handle(self, message: dict[str, Any]) -> None:
         if "id" not in message or "method" not in message:
@@ -274,7 +268,6 @@ class Channel:
                 run_id=run,
                 timeout_s=timeout_s,
                 has_watches=lambda: self._has_watches(run),
-                on_flight_change=self._state.set_in_flight,
             )
             if batch:
                 result = _tool_result("\n\n".join(u.format_block() for u in batch))
@@ -330,7 +323,6 @@ class Channel:
         if previous is not None:
             previous.stop()
         if arguments.get("stop"):
-            self._state.stop_watch(run)
             self._queue.notify_change()
             return _tool_result(f"stopped watching {run}." if previous else f"{run} was not watched.")
         every_min = float(arguments.get("every_minutes") or DEFAULT_EVERY_MIN)
@@ -340,7 +332,6 @@ class Channel:
                       connect=self._connect, retry_s=self._retry_s)
         with self._watches_lock:
             self._watches[run] = watch
-        self._state.start_watch(run)
         watch.start()
         return _tool_result(
             f"watching {run} on {self._url}: events as they fire, inbox messages as they land, a digest every "
