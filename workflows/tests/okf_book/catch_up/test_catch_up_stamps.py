@@ -70,3 +70,25 @@ def test_only_the_owner_of_a_stamped_book_is_asked_to_stamp_what_it_read(stamped
     assert "+print('newer')" in rendered
     assert ("ostler.book stamp <module> <Element>" in rendered) is stamped
     assert ("stays listed until the run records the commit" in rendered) is not stamped
+
+
+def test_a_three_layer_book_report_names_its_changed_elements_and_new_files() -> None:
+    said = "\n".join([
+        "verified at a1b2c3d, app at 9f8e7d6",
+        "",
+        "## Stale elements",
+        "- ReadEvents: viewer/server.go::list (1 commits: e4f5a6b)",
+        "    changed viewer/server.go",
+        "    changed viewer/store.go",
+        "- NewKey: evctl/new_key.go::run (0 commits: )",
+        "    never read: no stamp",
+        "",
+        "## Changed files no element names",
+        "- viewer/extra.go (1 commits: e4f5a6b)",
+        "",
+    ])
+
+    report = read_stale("services.acme.viewer", 1, said)
+
+    assert (report.verified, report.new_files) == ("a1b2c3d", ["viewer/extra.go"])
+    assert report.files == ["evctl/new_key.go", "viewer/extra.go", "viewer/server.go", "viewer/store.go"]

@@ -23,6 +23,7 @@ class Mark:
     element: str
     digest: str
     source: str
+    commit: str = ""
 
 
 def pointers(element: Any) -> list[str]:
@@ -37,43 +38,86 @@ def code_of(book: Book, app: str) -> CodeReach:
 
 
 def marks_now(book: Book, app: str) -> dict[tuple[str, str], tuple[Mark, set[str]]]:
-    code = code_of(book, app)
+    code, head = code_of(book, app), git(app, "rev-parse", "--short", "HEAD").strip()
     found: dict[tuple[str, str], tuple[Mark, set[str]]] = {}
     for name, element in book.elements.items():
         for pointer in pointers(element):
             reached = read_pointer(code, pointer)
             if not reached.found:
                 raise BookError(f"{name} points at {pointer}, which does not exist")
-            found[name, pointer] = Mark(name, reached.digest[:DIGITS], pointer), reached.files
+            found[name, pointer] = Mark(name, reached.digest[:DIGITS], pointer, head), reached.files
     return found
 
 
 def marks_kept(book: Book) -> dict[tuple[str, str], Mark]:
     file = book.folder / STAMPS
     lines = file.read_text(encoding="utf-8").splitlines() if file.is_file() else []
-    rows = [line.split(maxsplit=2) for line in lines if line.strip()]
-    return {(element, source): Mark(element, digest, source) for element, digest, source in rows}
+    rows = [_row(line.split()) for line in lines if line.strip()]
+    return {(mark.element, mark.source): mark for mark in rows}
 
 
-def unread(book: Book, app: str) -> list[str]:
-    kept, told = marks_kept(book), []
-    for key, (mark, files) in marks_now(book, app).items():
+def _row(words: list[str]) -> Mark:
+    if len(words) == 3:
+        return Mark(*words)
+    element, digest, commit, source = words
+    return Mark(element, digest, source, "" if commit == "-" else commit)
+
+
+@dataclass(frozen=True)
+class Unread:
+    base: str
+    head: str
+    elements: list[str]
+    files: list[str]
+
+
+def _since(app: str, base: str, files: set[str] | list[str]) -> str:
+    commits = commits_between(app, base, set(files)) if base else ()
+    return f"({len(commits)} commits: {', '.join(commits)})"
+
+
+def _sources(book: Book, app: str, under: list[str]) -> tuple[list[str], dict[str, str]]:
+    folders = under or [book.service.app or "."]
+    tracked = [path for path in git(app, "ls-files", "--", *folders).splitlines() if language_of(path) and not TESTS.search(path)]
+    return tracked, {path: next((each for each in book.service.ignore if fnmatch(path, each)), "") for path in tracked}
+
+
+def unread(book: Book, app: str) -> Unread:
+    kept, now = marks_kept(book), marks_now(book, app)
+    changed = [(mark, files) for key, (mark, files) in now.items() if key in kept and kept[key].digest != mark.digest]
+    bases = [kept[mark.element, mark.source].commit for mark, _ in changed] or [mark.commit for mark in kept.values()]
+    known = [base for base in dict.fromkeys(bases) if base]
+    base = max(known, key=lambda each: len(commits_between(app, each, set()))) if known else ""
+    elements: list[str] = []
+    for key, (mark, files) in now.items():
         if key not in kept:
-            told.append(f"{mark.element}  {mark.source}\n    never read")
-        elif kept[key].digest != mark.digest:
-            recent = commits_between(app, "HEAD~1", files)
-            by = f", last by {recent[0]}" if recent else ""
-            told.append(f"{mark.element}  {mark.source}\n    its code changed{by}: {', '.join(sorted(files))}")
-    return told
+            elements += [f"- {mark.element}: {mark.source} {_since(app, base, files)}", "    never read: no stamp"]
+    for mark, files in changed:
+        elements += [f"- {mark.element}: {mark.source} {_since(app, kept[mark.element, mark.source].commit, files)}", *(f"    changed {path}" for path in sorted(files))]
+    moved = set(git(app, "diff", "--name-only", f"{base}..HEAD").splitlines()) if base else set()
+    reached = {path for _, files in now.values() for path in files}
+    tracked, left = _sources(book, app, [])
+    files = [f"- {path} {_since(app, base, [path])}" for path in tracked if path in moved and path not in reached and not left[path]]
+    return Unread(base, now[next(iter(now))][0].commit if now else "", elements, files)
 
 
 def stale(book: Book, app: str) -> int:
     if book.vendor:
         print(f"{book.module} has no code to compare: a play of the books that call it shows whether it holds")
         return 0
+    if not (book.folder / STAMPS).is_file():
+        print(f"{book.module} is not verified: stamp it with `stamp {book.module} --app {app} --audited` once every element is read")
+        return 2
     told = unread(book, app)
-    print("\n".join(told) if told else f"{book.module} is current")
-    return 1 if told else 0
+    if not told.elements and not told.files:
+        print(f"{book.module} is current")
+        return 0
+    print(f"verified at {told.base}, app at {told.head}")
+    print("\n## Stale elements")
+    print("".join(f"{line}\n" for line in told.elements), end="")
+    print("\n## Changed files no element names")
+    print("".join(f"{line}\n" for line in told.files), end="")
+    return 1
 
 
 def stamp(book: Book, app: str, read: list[str], *, audited: bool) -> int:
@@ -86,7 +130,7 @@ def stamp(book: Book, app: str, read: list[str], *, audited: bool) -> int:
     marks = [mark if audited or mark.element in read else kept.get(key) for key, (mark, _) in marks_now(book, app).items()]
     rows = [mark for mark in marks if mark is not None]
     widest = max((len(mark.element) for mark in rows), default=0)
-    text = "".join(f"{mark.element:<{widest}}  {mark.digest}  {mark.source}\n" for mark in rows)
+    text = "".join(f"{mark.element:<{widest}}  {mark.digest}  {mark.commit or '-'}  {mark.source}\n" for mark in rows)
     (book.folder / STAMPS).write_text(text, encoding="utf-8")
     left = len(marks) - len(rows)
     print(f"{book.module}: {len(rows)} stamped, {left} never read")
@@ -101,10 +145,8 @@ def missing(book: Book, app: str, under: list[str]) -> int:
     """List the tracked source files of the service that no element reaches through its code, and that no pattern of the service leaves out."""
     if book.vendor:
         return stale(book, app)
-    folders = under or [book.service.app or "."]
-    tracked = [path for path in git(app, "ls-files", "--", *folders).splitlines() if language_of(path) and not TESTS.search(path)]
+    tracked, left = _sources(book, app, under)
     reached = {path for _, files in marks_now(book, app).values() for path in files}
-    left = {path: next((each for each in book.service.ignore if fnmatch(path, each)), "") for path in tracked}
     unnamed = [path for path in tracked if path not in reached and not left[path]]
     print("## Files no element names")
     print("".join(f"- {path}\n" for path in unnamed), end="")

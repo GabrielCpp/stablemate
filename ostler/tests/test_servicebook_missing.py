@@ -28,3 +28,19 @@ def test_a_file_no_element_reaches_is_listed_and_a_reached_one_is_not(
     said = told(capsys)
     assert "- app/stray.py" in said
     assert "- app/notes.py" not in said
+
+
+def test_stale_names_a_new_file_no_element_reaches_since_the_book_was_stamped(
+    root: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["stamp", "services.desk.notes", "--app", ".", "--audited"]) == 0
+    Path("app/stray.py").write_text("def stray():\n    return 1\n", encoding="utf-8")
+    git(Path.cwd(), "add", "app/stray.py")
+    git(Path.cwd(), "commit", "-qm", "feat: stray")
+    capsys.readouterr()
+
+    assert main(["stale", "services.desk.notes", "--app", "."]) == 1
+
+    said = told(capsys)
+    assert said.startswith("verified at ")
+    assert "## Changed files no element names\n- app/stray.py (1 commits: " in said

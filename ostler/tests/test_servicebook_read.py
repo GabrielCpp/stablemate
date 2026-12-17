@@ -111,7 +111,7 @@ def test_a_change_below_the_function_an_element_names_makes_it_stale(
 
     assert main(["stale", MODULE, "--app", "."]) == 1
     told = capsys.readouterr().out
-    assert "AddNote  app/notes.py::add" in told
+    assert "- AddNote: app/notes.py::add (1 commits: " in told
     assert "ListNotes" not in told
 
 
@@ -121,7 +121,7 @@ def test_a_stamp_moves_only_the_elements_it_names(root: Path, capsys: pytest.Cap
     capsys.readouterr()
 
     assert main(["verified", MODULE, "--app", "."]) == 1
-    assert "AddNote  app/notes.py::add\n    never read" in capsys.readouterr().out
+    assert "- AddNote: app/notes.py::add (0 commits: )\n    never read: no stamp" in capsys.readouterr().out
 
 
 def test_a_verb_the_new_form_lacks_is_refused(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
