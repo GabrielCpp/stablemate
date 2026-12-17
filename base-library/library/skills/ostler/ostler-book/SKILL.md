@@ -321,13 +321,16 @@ for what each prints. `run` starts the stack in containers. Run one `run` at a t
 ### Upgrade: an old-form book to the three layers
 
 1. Launch `workhorse-okf-book run python_book` on the service with its old-form book in place.
-   The flow sets the old book aside in its run folder.
+   The flow sets the old book aside in its run folder. `catch_up` names an old-form book for
+   `python_book` and leaves it alone.
 2. Write the new form from the code, as a backfill. Use the old book as a map only: what the
    service offers, where its code sits, what a person does.
 3. Keep from the old book:
    - every file of `decisions/`, with `elements:` rewritten to the new class names;
    - the journeys a person lives through, rewritten as `proving/journeys.py`;
-   - the names it gave to things, where the code does not contradict them.
+   - the names it gave to things, where the code does not contradict them;
+   - the services and templates of its `ops/stack.yml`, merged into the repository's
+     `stack/stack.yml`.
 4. Wherever the old book and the code disagree, the code is true.
 5. Close on the gates of a backfill: `check`, `missing` and `run` exit 0, then `stamp --audited`.
 
