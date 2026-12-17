@@ -30,9 +30,6 @@ FIX_COMMIT_TURNS = 4
 RED_GATE = "python-book-red.md"
 BLOCKED_GATE = "python-book-blocked.md"
 ENVIRONMENT_GATE = "python-book-environment.md"
-DECISIONS_GATE = "python-book-decisions.md"
-SKELETON_GATE = "python-book-skeleton.md"
-REASONS_GATE = "python-book-reasons.md"
 FORMAT_GATE = "python-book-format.md"
 ANSWER_LIMIT_CHARS = 8000
 MAX_LAPS = 3
@@ -57,15 +54,6 @@ def environment_question(service: str, verb: str, said: str) -> str:
 
 def format_question(service: str, said: str) -> str:
     return f"What the book format changed could not be read for the {service} book:\n\n{said}\n\nFix what it names, then answer here to read it again."
-
-
-def decisions_question(service: str, said: str) -> str:
-    return f"The {service} book's decisions could not be listed, so the screens no decision names are unknown:\n\n{said}\n\nFix it, then answer here to list them again."
-
-
-def no_reply_question(service: str, what: str, items: list[str]) -> str:
-    listed = "\n".join(f"- {item}" for item in items)
-    return f"A turn writing the {what} of the {service} book ended without a reply. Its batch:\n\n{listed}\n\nAnswer here, and the same batch goes to a new turn with your answer."
 
 
 def _nothing_refused_in_dry_run(_logger: logging.Logger, *_args: object) -> str:

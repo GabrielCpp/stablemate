@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 from _workspace import Workspace, lay_out, name_members, run_git
 from workhorse.pyflow.engine import Engine
-from workhorse_workflows.okf_book.main import python_book_flow
 from workhorse_workflows.okf_book.shared import book_gates
 from workhorse_workflows.okf_book.main.python_book_flow import WritePythonBook
 
 from okf_book.support import FIX_COMMIT_NODE, Reply, ScriptedRunner, git, run_env
+
+
+THREE_LAYER = 'service = Service("ledger", about="Keeps the ledger.", app="ledger")\n'
 
 
 def build_flow(tmp_path: Path, replies: dict[str, Reply] | None = None, kind: str = "cli", history: str = "") -> tuple[WritePythonBook, ScriptedRunner]:
@@ -25,14 +27,6 @@ def build_flow(tmp_path: Path, replies: dict[str, Reply] | None = None, kind: st
     return flow, runner
 
 
-def split_book(flow: WritePythonBook, *kinds: str) -> None:
-    """The ledger book already split by surface: one service file under each kind's folder."""
-    for kind in kinds:
-        folder = flow.root / "services/ledger" / kind
-        folder.mkdir(parents=True)
-        (folder / "service.py").write_text("NAME = 'ledger'\n", encoding="utf-8")
-
-
 def missing_printed(unnamed: list[str]) -> str:
     named = "## What the book names\n- ledger/home.py: Home (screen)\n"
     left = "\n## Left out by the book\n- *.css: 2 files\n"
@@ -40,7 +34,7 @@ def missing_printed(unnamed: list[str]) -> str:
 
 
 def book_exits(
-    monkeypatch: pytest.MonkeyPatch, red_module: str = "", unnamed: list[str] | None = None, unexplained: list[str] | None = None, **codes: int
+    monkeypatch: pytest.MonkeyPatch, red_module: str = "", unnamed: list[str] | None = None, **codes: int
 ) -> list[list[str]]:
     seen: list[list[str]] = []
 
@@ -49,11 +43,8 @@ def book_exits(
         verb, module = argv[3], argv[4]
         code = codes.get(verb, 0) if module == red_module or not red_module else 0
         said = missing_printed(unnamed) if verb == "missing" and unnamed is not None else f"{verb} said cell 7 differs"
-        if verb == "decisions" and unexplained is not None:
-            said = "".join(f"{name}\n" for name in unexplained)
         return subprocess.CompletedProcess(argv, code, stdout=said, stderr="")
 
-    monkeypatch.setattr(python_book_flow, "run_tool", _run)
     monkeypatch.setattr(book_gates, "run_tool", _run)
     return seen
 
@@ -66,7 +57,7 @@ def written_book(flow: WritePythonBook) -> Path:
     git(repo, "add", "README.md")
     git(repo, "commit", "-q", "-m", "chore: start")
     (repo / "services/ledger").mkdir(parents=True)
-    (repo / "services/ledger/service.py").write_text("NAME = 'ledger'\n", encoding="utf-8")
+    (repo / "services/ledger/service.py").write_text(THREE_LAYER, encoding="utf-8")
     (repo / "scratch.txt").write_text("not the book\n", encoding="utf-8")
     return repo
 

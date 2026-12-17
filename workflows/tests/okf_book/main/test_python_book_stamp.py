@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from okf_book.main.flows import book_exits, build_flow, split_book, written_book
+from okf_book.main.flows import book_exits, build_flow, written_book
 from okf_book.support import dry_run_said, git
 from workhorse.pyflow import Await, Continue
 
@@ -15,18 +15,14 @@ from workhorse_workflows.okf_book.main import python_book_flow
 def test_a_green_first_book_is_stamped_before_it_is_committed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen = book_exits(monkeypatch)
     flow, _runner = build_flow(tmp_path, kind="http,web")
-    split_book(flow, "http", "web")
 
     accounted = flow.account(lap=1)
     stamped = flow.stamp(lap=1)
 
     assert isinstance(accounted, Continue) and accounted.state == "stamp"
     assert isinstance(stamped, Continue) and stamped.state == "render"
-    assert [argv[3:] for argv in seen if argv[3] == "verified"] == [
-        ["verified", "services.ledger.http", "--app", str(flow.code_root)],
-        ["verified", "services.ledger.web", "--app", str(flow.code_root)],
-    ]
-    assert [argv[3] for argv in seen][-2:] == ["verified", "verified"]
+    assert [argv[3:] for argv in seen if argv[3] == "verified"] == [["verified", "services.ledger", "--app", str(flow.code_root)]]
+    assert [argv[3] for argv in seen][-1] == "verified"
 
 
 def test_a_first_book_has_every_claim_stamped_as_read_before_it_is_verified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

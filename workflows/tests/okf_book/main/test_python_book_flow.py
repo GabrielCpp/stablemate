@@ -8,17 +8,15 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from unittest.mock import Mock
 from _books import TODO_BOOK, write_todo_book
 from _workspace import cut_run_worktrees, lay_out, name_members, run_git
-from okf_book.main.flows import book_exits, build_flow, split_book, workspace_flow, written_book
+from okf_book.main.flows import THREE_LAYER, book_exits, build_flow, workspace_flow, written_book
 from okf_book.support import ScriptedRunner, git, install_book_skill, run_env
 from workhorse.pyflow import Await, Continue, Done
 from workhorse import templates
 from workhorse.pyflow.engine import Engine
 
 from workhorse_workflows import okf_book
-from workhorse_workflows.okf_book.shared import book_stack
 from workhorse_workflows.okf_book.main import python_book_flow
 from workhorse_workflows.okf_book.shared import book_gates
 from workhorse_workflows.okf_book.main.python_book_flow import PythonBookOutcome, WritePythonBook
@@ -46,30 +44,6 @@ def test_a_service_with_two_entry_points_gets_one_module(tmp_path: Path) -> None
     sent = runner.args_of(WRITE)[0]
     assert sent["kinds"] == ["http", "cli"]
     assert sent["modules"] == ["services.ledger"]
-
-
-def test_a_book_already_split_by_surface_keeps_one_module_per_surface(tmp_path: Path) -> None:
-    flow, runner = build_flow(tmp_path, {WRITE: lambda _args: {"done": "the ledger book", "blocked": ""}}, kind="http, web")
-    split_book(flow, "http", "web")
-
-    flow.write(gate="", lap=1)
-
-    sent = runner.args_of(WRITE)[0]
-    assert sent["kinds"] == ["http", "web"]
-    assert sent["modules"] == ["services.ledger.http", "services.ledger.web"]
-
-
-def test_the_second_surface_red_sends_the_owner_another_lap_naming_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen = book_exits(monkeypatch, red_module="services.ledger.web", run=1)
-    flow, _runner = build_flow(tmp_path, kind="http,web")
-    split_book(flow, "http", "web")
-
-    step = flow.play(lap=1)
-
-    assert [argv[4] for argv in seen] == ["services.ledger.http", "services.ledger.web"]
-    assert seen[0][5:] == ["--out", str(flow.run_dir / "book-run" / "services.ledger.http"), "--fresh-data"]
-    assert isinstance(step, Continue) and step.state == "write"
-    assert "run services.ledger.web` exited 1" in cast("str", step.params["gate"])
 
 
 def test_a_blocked_owner_waits_for_the_operator_and_hears_the_answer_next_lap(tmp_path: Path) -> None:
@@ -187,38 +161,16 @@ def test_the_prompt_makes_the_owner_answer_for_every_file_of_the_source(tmp_path
     assert "never ignored" in rendered
 
 
-def test_a_run_that_names_a_stack_copy_plays_the_book_on_it_and_tells_the_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_book_plays_on_the_stack_of_its_repository_and_names_no_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen = book_exits(monkeypatch)
     flow, _runner = build_flow(tmp_path)
-    monkeypatch.setattr(book_stack, "stack_near", Mock(return_value="book"))
 
-    flow.check(lap=1)
     flow.play(lap=1)
     rendered = _rendered(flow, tmp_path, monkeypatch)
 
-    assert seen[0][3:] == ["check", "services.ledger", "--app", str(flow.code_root)]
-    assert seen[1][-3:] == ["--copy", flow.stack_copy, "--fresh-data"]
-    assert f"python -m ostler.book run services.ledger --only <each endpoint, interaction, router, runtime or resource this turn touched> --copy {flow.stack_copy}\n" in rendered
-    assert f"as the stack copy `{flow.stack_copy}`" in rendered
-
-
-def test_a_run_that_names_no_stack_copy_leaves_the_copy_to_the_book(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    flow, _runner = build_flow(tmp_path)
-
-    rendered = _rendered(flow, tmp_path, monkeypatch)
-
+    assert "--copy" not in seen[0]
     assert "--copy" not in rendered
-    assert "stack copy" not in rendered
-
-
-def test_a_service_named_with_a_hyphen_is_told_to_import_its_own_modules_relatively(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    plain, _runner = build_flow(tmp_path)
-    hyphened = plain.model_copy(update={"service": "ledger-api"})
-
-    assert "imports its siblings relatively" not in _rendered(plain, tmp_path, monkeypatch)
-    told = templates.render(python_book_flow.WRITE_PROMPT, hyphened._prompt_args(""), Path(okf_book.__file__).parent)  # pyright: ignore[reportPrivateUsage]
-    assert "imports its siblings relatively" in told
-    assert "python -m ostler.book check services.ledger-api\n" in told
+    assert "brings up the repository's stack from `stack/stack.yml`" in rendered
 
 
 def test_a_green_book_commits_only_its_package(tmp_path: Path) -> None:
@@ -251,10 +203,7 @@ def test_the_owner_is_pointed_at_the_other_books_of_the_repo_for_shape(tmp_path:
     assert "- `services/billing/`\n- `services/desk/`\n" in rendered
     assert "services/ledger/`\n" not in rendered
     assert "notes" not in rendered
-    assert "Read one that is reached the way this service is, for the shape of each file.\n\nA finished book is also the only place" in rendered
-    assert f"Read no\nsource outside `{flow.source_root}/`." in rendered
-    assert "the reference names the\nrecord by a word." in rendered
-    assert "Take nothing of" not in rendered
+    assert f"Read no source\noutside `{flow.source_root}/`." in rendered
 
 
 def test_a_repo_with_no_other_book_names_no_reference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -271,9 +220,8 @@ def test_a_prompt_for_two_entry_points_asks_for_one_service_and_judges_it_once(t
     rendered = _rendered(flow, tmp_path, monkeypatch)
 
     assert "reached by: http, web" in rendered
-    assert "`services/ledger/model/`" in rendered
-    assert "`services/ledger/service.py`" in rendered
-    assert "python -m ostler.book check services.ledger\n" in rendered
+    assert "`services/ledger/`" in rendered
+    assert f"python -m ostler.book check services.ledger --app {flow.code_root}\n" in rendered
     assert "python -m ostler.book run services.ledger --only " in rendered
     assert "services.ledger.http" not in rendered
 
@@ -282,7 +230,7 @@ def test_in_a_workspace_the_book_is_written_and_committed_in_the_artifacts_folde
     flow, _runner, laid = workspace_flow(tmp_path, monkeypatch)
     api_head = git(laid.api, "rev-parse", "HEAD")
     (laid.artifacts / "services/api/ledger").mkdir(parents=True)
-    (laid.artifacts / "services/api/ledger/service.py").write_text("NAME = 'ledger'\n", encoding="utf-8")
+    (laid.artifacts / "services/api/ledger/service.py").write_text(THREE_LAYER, encoding="utf-8")
 
     step = flow.commit(lap=1)
 
@@ -300,7 +248,7 @@ def test_in_a_worktree_run_the_book_is_written_and_committed_in_the_artifacts_wo
     flow._bind(Engine(run_env(tmp_path / "runs", ScriptedRunner({}))))  # pyright: ignore[reportPrivateUsage]
     main_head = git(laid.artifacts, "rev-parse", "HEAD")
     (trees.artifacts / "services/api/ledger").mkdir(parents=True)
-    (trees.artifacts / "services/api/ledger/service.py").write_text("NAME = 'ledger'\n", encoding="utf-8")
+    (trees.artifacts / "services/api/ledger/service.py").write_text(THREE_LAYER, encoding="utf-8")
 
     step = flow.commit(lap=1)
 
@@ -361,9 +309,9 @@ def test_the_owner_plays_only_what_it_touched_and_leaves_the_whole_book_to_the_f
 
     assert "python -m ostler.book run services.ledger --only " in rendered
     assert "python -m ostler.book run services.ledger\n" not in rendered
-    assert "After the turn the flow plays the whole book once" in rendered
+    assert "After the turn the flow plays the\nwhole book once" in rendered
     assert "The app takes one play at a time" in rendered
-    assert "start it in the background and wait\non its exit" in rendered
+    assert "background command and wait\non its exit" in rendered
 
 
 def test_the_run_play_starts_in_the_code_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -379,3 +327,32 @@ def test_the_run_play_starts_in_the_code_checkout(tmp_path: Path, monkeypatch: p
     _ = flow.play(lap=1)
 
     assert cwds == [flow.code_root]
+
+
+def test_an_old_form_book_is_set_aside_and_the_owner_upgrades_it_from_the_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    flow, runner = build_flow(tmp_path, {"upgrade-python-book": lambda _args: {"done": "the ledger book", "blocked": ""}})
+    repo = flow.root
+    git(repo, "init", "-q", "-b", "main")
+    (repo / "services/ledger/model").mkdir(parents=True)
+    (repo / "services/ledger/service.py").write_text("service = Service(name='ledger')\n", encoding="utf-8")
+    (repo / "services/ledger/model/records.py").write_text("RECORDS = ()\n", encoding="utf-8")
+    git(repo, "add", "services")
+    git(repo, "commit", "-q", "-m", "chore: old book")
+
+    started = flow.start()
+    flow.start()
+    (repo / "services/ledger").mkdir(parents=True)
+    (repo / "services/ledger/service.py").write_text(THREE_LAYER, encoding="utf-8")
+    written = flow.write(gate="", lap=1)
+    install_book_skill(tmp_path / "home", monkeypatch)
+    rendered = templates.render(python_book_flow.UPGRADE_PROMPT, flow._prompt_args(""), Path(okf_book.__file__).parent)  # pyright: ignore[reportPrivateUsage]
+    committed = flow.commit(lap=1)
+
+    old = flow.run_dir / python_book_flow.OLD_BOOK
+    assert isinstance(started, Continue) and started.state == "write"
+    assert (old / "model/records.py").read_text(encoding="utf-8") == "RECORDS = ()\n"
+    assert (flow.run_dir / python_book_flow.FIRST_BOOK_MARK).is_file()
+    assert isinstance(written, Continue) and runner.args_of("upgrade-python-book")[0]["old_book"] == old.as_posix()
+    assert f"`{old.as_posix()}/`" in rendered
+    assert isinstance(committed, Done)
+    assert git(repo, "show", "--name-status", "--format=", "HEAD").split() == ["D", "services/ledger/model/records.py", "M", "services/ledger/service.py"]
