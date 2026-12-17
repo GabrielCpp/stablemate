@@ -1,0 +1,3 @@
+command: ostler
+args: [mcp]
+eager_tools: [search]

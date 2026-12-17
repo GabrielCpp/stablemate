@@ -16,12 +16,7 @@ from typing import Callable
 import yaml
 
 from ostler import crud, crud_generic, doctor, edit, ids as ids_mod, layout as layout_mod, path as path_mod, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
-from ostler import checks as checks_mod
-from ostler import vet as vet_mod
-from ostler import artifact as artifact_mod
-from ostler import qa as qa_mod
-from ostler import index as index_mod
-from ostler import textindex as textindex_mod
+from ostler import checks as checks_mod, mcp as mcp_mod, vet as vet_mod, artifact as artifact_mod, qa as qa_mod, index as index_mod, textindex as textindex_mod
 from ostler.hybrid import commands as index_commands
 from ostler import textrows
 from ostler._vendor.stablemate_core import books, config as core_config
@@ -35,7 +30,7 @@ from ostler.model import find_root, load
 _TYPES = tuple(t.name for t in registry.REGISTRY if t.name != "feature") + ("seed",)
 
 
-_INDEXLESS_COMMANDS = frozenset({"checks", "cache", "book"})
+_INDEXLESS_COMMANDS = frozenset({"checks", "cache", "book", "mcp"})
 
 _DEFAULT_MAX_AGE_DAYS = index_mod.DEFAULT_MAX_AGE_S / (24 * 60 * 60)
 
@@ -150,6 +145,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     se.add_argument("--full", action="store_true", help="give each hit its whole section text")
     se.add_argument("--json", action="store_true")
+
+    sub.add_parser("mcp", help="stdio MCP server exposing read-only business search over books, pages and milestones")
 
     ix = sub.add_parser("index", help="the full-text index over every document root")
     ixs = ix.add_subparsers(dest="op", required=True)
@@ -1237,6 +1234,8 @@ def _main(argv: list[str] | None) -> int:
     cwd = Path(args.chdir) if args.chdir else None
     if args.command == "checks":
         return _cmd_checks(args)
+    if args.command == "mcp":
+        return mcp_mod.run(cwd)
     if args.command == "cache":
         return _cmd_cache(args)
     if args.command in ("book", "dep"):
