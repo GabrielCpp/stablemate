@@ -264,11 +264,11 @@ def cell(group: Group, values: frozenset[str]) -> str:
     return " or ".join(f"{name} ({', '.join(group.samples[name])})" if name in group.samples else name for name in here)
 
 
+ADDRESSES = ((words.Command, "typed"), (words.Endpoint, "route"), (words.Rpc, "method"), (words.Screen, "path"), (words.Heard, "message"))
+
+
 def address_of(element: Any) -> str:
-    for name in ("typed", "route", "path", "message"):
-        if said_there := getattr(element, name, ""):
-            return str(said_there)
-    return ""
+    return next((str(getattr(element, name)) for kind, name in ADDRESSES if isinstance(element, type) and issubclass(element, kind)), "")
 
 
 def tested(found: Cases, untested: Mapping[Key, set[str]]) -> list[tuple[Row, bool]]:

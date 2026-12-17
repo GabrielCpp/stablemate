@@ -11,9 +11,9 @@ from servicebook_desk import MODULE
 from servicebook_notes import CODE, changed_in, git, opened, rows, told
 
 from ostler.book.cli import main
-from ostler.servicebook.cases import APART
+from ostler.servicebook.cases import APART, address_of
 from ostler.servicebook.states import Matches, Newest, OneOf, Option, Outcome, Setting, Text, Value, Whole
-from ostler.servicebook.words import Field, Record
+from ostler.servicebook.words import Field, Part, Record, Rpc, Screen
 
 
 @pytest.fixture
@@ -151,3 +151,17 @@ def test_a_value_refuses_a_comparison_with_a_name_nobody_declared() -> None:
 def test_an_outcome_has_no_field_it_does_not_give() -> None:
     with pytest.raises(ValueError, match="no notes"):
         _ = Outcome().notes
+
+
+class Profile(Screen):
+    path = "/profile"
+    typed = Part("textbox", "confirmation input")
+
+
+class CreateTicket(Rpc):
+    method = "tickets.v1.Tickets/CreateTicket"
+
+
+@pytest.mark.parametrize(("element", "address"), [(Profile, "/profile"), (CreateTicket, "tickets.v1.Tickets/CreateTicket")])
+def test_an_element_is_listed_at_the_address_its_kind_names_whatever_its_parts_are_called(element: type, address: str) -> None:
+    assert address_of(element) == address
