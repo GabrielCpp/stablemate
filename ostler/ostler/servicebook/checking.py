@@ -11,9 +11,11 @@ from typing import Any
 from ostler.book.codeunits import language_of
 from ostler.book.stamps import read_pointer
 from ostler.servicebook import words
+from ostler.servicebook.cases import Reader
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.stack import Stack, StackError
 from ostler.servicebook.stamping import code_of, pointers
+from ostler.servicebook.states import From, declared
 
 KINDS = (
     ("record", words.Record), ("rule", words.Rule), ("action", words.Action), ("endpoint", words.Endpoint),
@@ -56,7 +58,7 @@ def decisions_of(book: Book) -> dict[Path, tuple[list[str], str]]:
 
 
 def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack], app: str | None) -> int:
-    broken = [*_refs(library, book), *_decisions(book)]
+    broken = [*_refs(library, book), *_decisions(book), *_results(library, book)]
     if not book.vendor:
         broken += _addresses(library, book, stack_of)
     apart: list[str] = []
@@ -89,12 +91,29 @@ def _refs(library: Library, book: Book) -> Iterator[str]:
                 yield str(refused)
 
 
+def _results(library: Library, book: Book) -> Iterator[str]:
+    """What is missing from a declaration, and each result that fails on a combination."""
+    reader = Reader(library)
+    for name, element in book.elements.items():
+        for called, each in (declared(element) if isinstance(element, type) else {}).items():
+            if not isinstance(each, From) and each.of is None and not each.alone:
+                yield f"{name} declares {called} and links it to nothing: name what it follows with `of`, or say why with `alone`"
+            if not each.code and not book.vendor and not (isinstance(each, From) and len(each.lost.names) == 1):
+                yield f"{name} declares {called} and points at no code"
+    for element in reader.interfaces(book):
+        try:
+            reader.cases(element)
+        except BookError as refused:
+            yield str(refused)
+
+
 def _links(element: Any) -> list[words.Ref]:
     """Every element of another book that this one names."""
     if not isinstance(element, type):
         return []
-    said = [getattr(element, name, None) for name in ("read_by", "failed", "others_see", "role")]
-    said += [*getattr(element, "sends_to", {}).values(), *(each.who for each in getattr(element, "allows", ()))]
+    said = [getattr(element, name, None) for name in ("read_by", "kept_in", "comes_from", "failed", "others_see", "role")]
+    said += [each.of for each in declared(element).values()]
+    said += [*getattr(element, "sends_to", {}).values(), *(each.who for each in (*getattr(element, "allows", ()), *getattr(element, "needs", ())))]
     return [each for each in said if isinstance(each, words.Ref)] + [
         words.Ref(call.dependency, call.operation) for call in calls_of(element)]
 

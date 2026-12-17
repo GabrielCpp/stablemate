@@ -15,6 +15,7 @@ from types import ModuleType
 from typing import Any
 
 from ostler.servicebook import words
+from ostler.servicebook.states import mismatch
 
 SKIPPED = ("stack", "decisions", "__pycache__")
 
@@ -205,5 +206,7 @@ class Library:
         for called, each in value.fields().items() if isinstance(value, type) and issubclass(value, words.Operation) else ():
             if not isinstance(each, words.Field):
                 raise BookError(f"{name} takes {called}, and what it names there is no field")
+        if isinstance(value, type) and (wrong := mismatch(value)):
+            raise BookError(f"{name} {wrong}")
         book.elements[name] = value
         book.homes[id(value)], book.names[id(value)] = home, name

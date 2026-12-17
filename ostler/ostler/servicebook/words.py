@@ -6,6 +6,24 @@ import sys
 from collections.abc import Callable, Generator, Mapping, Sequence
 from typing import Any, ClassVar, Literal
 
+from ostler.servicebook.states import (
+    Answer,
+    From,
+    GoesTo,
+    Impossible,
+    Matches,
+    Newest,
+    Nothing,
+    OneOf,
+    Option,
+    Refuses,
+    Sends,
+    Setting,
+    Shows,
+    Text,
+    Whole,
+    Writes,
+)
 from ostler.servicebook.supplied import address, secret, unique
 
 type Kind = Literal["http", "page", "command", "event"]
@@ -79,6 +97,7 @@ class Element:
 
 class Record(Element):
     read_by: ClassVar[str | None] = None
+    kept_in: ClassVar[Any] = None
     unique: ClassVar[tuple[Any, ...]] = ()
 
     def __init__(self, **known: Any) -> None:
@@ -180,6 +199,7 @@ class Operation(Askable):
     does: ClassVar[type[Action] | None] = None
     answers: ClassVar[tuple[Answer, ...]] = ()
     calls: ClassVar[tuple[Call, ...]] = ()
+    needs: ClassVar[tuple[Grant, ...]] = ()
 
     @classmethod
     def fields(cls) -> dict[str, Field]:
@@ -193,28 +213,16 @@ class Endpoint(Operation):
 
 
 class Command(Operation):
+    typed: ClassVar[str] = ""
     words: ClassVar[str] = ""
     settings: ClassVar[Mapping[str, Field]] = {}
 
 
 class Heard(Operation):
     message: ClassVar[str] = ""
+    comes_from: ClassVar[Any] = None
     within: ClassVar[str] = ""
     failed: ClassVar[Any] = None
-
-
-class Answer:
-    def __init__(
-        self,
-        code: int,
-        shape: Any = None,
-        *,
-        when: Mapping[str, Any] | None = None,
-        refuses: type[Rule] | None = None,
-        stays_open: bool = False,
-    ) -> None:
-        self.code, self.shape, self.when = code, shape, dict(when or {})
-        self.refuses, self.stays_open = refuses, stays_open
 
 
 class Ref:
@@ -273,8 +281,9 @@ class Unseen:
 
 class Actor:
     def __init__(
-        self, role: str, *, made_by: Any = None, signs_in: Any = None, told: Mapping[str, Any] | None = None
+        self, role: str, *, about: str = "", made_by: Any = None, signs_in: Any = None, told: Mapping[str, Any] | None = None
     ) -> None:
+        self.about = about
         self.role, self.made_by, self.signs_in, self.told = role, made_by, signs_in, dict(told or {})
 
 
@@ -333,11 +342,14 @@ class Part:
     owner: type | None = None
     name = ""
 
-    def __init__(self, role: str, name: str | None = None, *, lists: str | None = None, when: Any = None) -> None:
-        self.role, self.called, self.lists, self.when = role, name, lists, when
+    def __init__(
+        self, role: str, name: str | None = None, *, lists: str | None = None, when: Any = None, inside: str = ""
+    ) -> None:
+        self.role, self.called, self.lists, self.when, self.inside = role, name, lists, when, inside
 
     def __set_name__(self, owner: type, name: str) -> None:
         self.owner, self.name = owner, name
+        self.__name__ = name
 
 
 class Screen(Askable):
@@ -370,7 +382,9 @@ class Resource(Element):
 
 
 __all__ = [
-    "Action", "Actor", "Answer", "Call", "Command", "Dependency", "Endpoint", "Entry", "Field", "Flag", "Grant",
-    "Heard", "Interaction", "Journey", "Listed", "Opaque", "Part", "Promise", "Record", "Resource", "Rule", "Screen",
-    "Service", "Unreachable", "Unseen", "address", "fixture", "restart", "secret", "unique", "until",
+    "Action", "Actor", "Answer", "Call", "Command", "Dependency", "Endpoint", "Entry", "Field", "Flag", "From",
+    "GoesTo", "Grant", "Heard", "Impossible", "Interaction", "Journey", "Listed", "Matches", "Newest", "Nothing",
+    "OneOf", "Opaque", "Option", "Part", "Promise", "Record", "Refuses", "Resource", "Rule", "Screen", "Sends", "Service",
+    "Setting", "Shows", "Text", "Unreachable", "Unseen", "Whole", "Writes", "address", "fixture", "restart",
+    "secret", "unique", "until",
 ]

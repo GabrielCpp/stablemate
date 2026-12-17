@@ -169,7 +169,8 @@ class Judge:
         read = [self.ask(target, None, {
             name: value for name, value in inner.__dict__.items() if name in target.fields()
         }, account=account) for target, inner in expected.reads]
-        due, printed = list(answer.shape(own, *read)), said.text.splitlines()
+        shape: Any = answer.shape
+        due, printed = list(shape(own, *read)), said.text.splitlines()
         if due != printed:
             raise Mismatch(f"prints {short(due)}", f"printed {short(printed)}")
 

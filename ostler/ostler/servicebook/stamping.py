@@ -8,6 +8,7 @@ from typing import Any
 from ostler.book.codereach import CodeReach
 from ostler.book.stamps import commits_between, read_pointer
 from ostler.servicebook.loading import Book, BookError
+from ostler.servicebook.states import declared
 
 STAMPS = "STAMPS"
 DIGITS = 8
@@ -22,9 +23,8 @@ class Mark:
 
 def pointers(element: Any) -> list[str]:
     said = getattr(element, "source", None) if isinstance(element, type) else None
-    if isinstance(said, str):
-        return [said] if said else []
-    return list(said) if isinstance(said, (tuple, list)) else []
+    whole = [said] if isinstance(said, str) and said else list(said) if isinstance(said, (tuple, list)) else []
+    return list(dict.fromkeys([*whole, *(pointer for each in declared(element).values() for pointer in each.code)]))
 
 
 def code_of(book: Book, app: str) -> CodeReach:
