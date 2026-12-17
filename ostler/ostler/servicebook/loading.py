@@ -1,0 +1,209 @@
+"""Finds a book's elements by itself. A module of a book in this format gets `ostler.book` from `words`."""
+
+from __future__ import annotations
+
+import builtins
+import importlib
+import importlib.abc
+import importlib.machinery
+import importlib.util
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+from ostler.servicebook import words
+
+SKIPPED = ("stack", "decisions", "__pycache__")
+
+
+class BookError(Exception):
+    """The book cannot be read, and the message says what to change."""
+
+
+def _opened(name: str) -> ModuleType:
+    try:
+        return importlib.import_module(name)
+    except BookError:
+        raise
+    except Exception as broken:
+        raise BookError(f"{name} does not load: {type(broken).__name__}: {broken}") from broken
+
+
+def is_new_form(front: Path) -> bool:
+    return front.is_file() and "about=" in front.read_text(encoding="utf-8")
+
+
+def book_folder(root: Path, module: str) -> Path:
+    return root.joinpath(*module.split("."))
+
+
+def _import(name: str, given: Any = None, local: Any = None, names: Any = (), level: int = 0) -> Any:
+    if name == "ostler.book" and level == 0:
+        return words
+    return builtins.__import__(name, given, local, names, level)
+
+
+class _BookFile(importlib.machinery.SourceFileLoader):
+    def exec_module(self, module: ModuleType) -> None:
+        module.__dict__["__builtins__"] = {**vars(builtins), "__import__": _import}
+        super().exec_module(module)
+
+
+class _BookFinder(importlib.abc.MetaPathFinder):
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def find_spec(self, fullname: str, path: Sequence[str] | None, target: ModuleType | None = None) -> Any:
+        parts = fullname.split(".")
+        if parts[0] != "services" or len(parts) < 3:
+            return None
+        file = self.root.joinpath(*parts).with_suffix(".py") if "." not in parts[-1] else None
+        if file is None or not file.is_file() or not self._new_form(parts):
+            return None
+        return importlib.util.spec_from_file_location(fullname, file, loader=_BookFile(fullname, str(file)))
+
+    def _new_form(self, parts: list[str]) -> bool:
+        if parts[2] != "shared":
+            return is_new_form(self.root.joinpath(*parts[:3], "service.py"))
+        return any(is_new_form(front) for front in self.root.joinpath(*parts[:2]).glob("*/service.py"))
+
+
+def install(root: Path) -> None:
+    for found in sys.meta_path:
+        if isinstance(found, _BookFinder) and found.root == root:
+            return
+    sys.meta_path.insert(0, _BookFinder(root))
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+
+
+@dataclass
+class Book:
+    module: str
+    service: words.Service
+    folder: Path
+    elements: dict[str, Any] = field(default_factory=dict)
+    names: dict[int, str] = field(default_factory=dict)
+    homes: dict[int, str] = field(default_factory=dict)
+    unseen: list[words.Unseen] = field(default_factory=list)
+
+    @property
+    def vendor(self) -> bool:
+        return bool(self.service.documentation)
+
+    @property
+    def repository(self) -> str:
+        return self.module.split(".")[1]
+
+    def of(self, kind: Any) -> list[Any]:
+        return [one for one in self.elements.values() if isinstance(one, type) and issubclass(one, kind)]
+
+    def having(self, kind: Any) -> list[Any]:
+        return [one for one in self.elements.values() if isinstance(one, kind)]
+
+    def file(self, element: Any) -> Path:
+        home = self.homes[id(element)]
+        return self.folder.joinpath(*home.split(".")[len(self.module.split(".")):]).with_suffix(".py")
+
+    def entry(self, element: Any) -> words.Entry:
+        kind = next((kind for of, kind in KINDS if issubclass(element, of)), None)
+        feature = self.homes[id(element)].split(".")[len(self.module.split(".")):]
+        for entry in self.service.entries:
+            if feature and entry.name == feature[0]:
+                return entry
+        fitting = [entry for entry in self.service.entries if entry.kind == kind]
+        if len(fitting) == 1:
+            return fitting[0]
+        raise BookError(f"{element.__name__} is under no entry point of {self.module}: its folder names none of "
+                        f"{', '.join(entry.name for entry in self.service.entries) or 'the book, which has none'}")
+
+
+KINDS = (
+    (words.Endpoint, "http"),
+    (words.Command, "command"),
+    (words.Heard, "event"),
+    (words.Screen, "page"),
+    (words.Interaction, "page"),
+)
+PLACED = (words.Operation, words.Screen, words.Interaction)
+
+
+class Library:
+    """Every book of one root, each read the first time something names it."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root.resolve()
+        self.books: dict[str, Book] = {}
+        install(self.root)
+
+    def book(self, module: str) -> Book:
+        if module not in self.books:
+            self.books[module] = self._read(module)
+        return self.books[module]
+
+    def siblings(self, repository: str) -> list[str]:
+        found = sorted(self.root.joinpath("services", repository).glob("*/service.py"))
+        return [f"services.{repository}.{front.parent.name}" for front in found if is_new_form(front)]
+
+    def find(self, ref: Any) -> Any:
+        if not isinstance(ref, words.Ref):
+            return ref
+        return self.named(ref.dependency, ref.name)
+
+    def named(self, dependency: words.Dependency, name: str) -> Any:
+        found = self.book(dependency.book).elements.get(name)
+        if found is None:
+            raise BookError(f"{dependency.book} has no element named {name}")
+        return found
+
+    def home(self, element: Any) -> Book:
+        for book in self.books.values():
+            if id(element) in book.homes:
+                return book
+        module = getattr(element, "__module__", "")
+        for size in (3, 2):
+            name = ".".join(module.split(".")[:size])
+            if is_new_form(book_folder(self.root, name) / "service.py"):
+                return self.book(name)
+        raise BookError(f"no book declares {getattr(element, '__name__', element)}")
+
+    def _read(self, module: str) -> Book:
+        folder = book_folder(self.root, module)
+        if not (folder / "service.py").is_file():
+            raise BookError(f"no book {module} under {self.root}")
+        service = _opened(f"{module}.service").service
+        book = Book(module, service, folder)
+        for file in sorted(folder.rglob("*.py")):
+            inside = file.relative_to(folder).with_suffix("").parts
+            if inside == ("service",) or any(part in SKIPPED for part in inside):
+                continue
+            name = ".".join((module, *inside))
+            self._collect(book, name, _opened(name))
+        prefix = f"{module}."
+        book.unseen = [one for one in words.Unseen.made if one.module.startswith(prefix)]
+        return book
+
+    def _collect(self, book: Book, name: str, module: ModuleType) -> None:
+        for called, value in vars(module).items():
+            ours = getattr(value, "__module__", None) == name
+            if (isinstance(value, type) and issubclass(value, words.Element) and ours) or (
+                isinstance(value, words.Fixture) and ours
+            ):
+                self._keep(book, name, value.__name__, value)
+            elif isinstance(value, (words.Actor, words.Dependency, words.Flag)) and id(value) not in book.homes:
+                book.homes[id(value)] = name
+                book.names[id(value)] = called
+                if f"{book.module}.shared" not in name:
+                    book.elements.setdefault(f"{called}@{name}", value)
+
+    def _keep(self, book: Book, home: str, name: str, value: Any) -> None:
+        if name in book.elements:
+            raise BookError(f"{book.module} has two elements named {name}")
+        for called, each in value.fields().items() if isinstance(value, type) and issubclass(value, words.Operation) else ():
+            if not isinstance(each, words.Field):
+                raise BookError(f"{name} takes {called}, and what it names there is no field")
+        book.elements[name] = value
+        book.homes[id(value)], book.names[id(value)] = home, name

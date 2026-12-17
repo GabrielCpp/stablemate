@@ -1,0 +1,334 @@
+"""Plays a book: asks the running service, asks the same of the book, and holds the two answers together."""
+
+from __future__ import annotations
+
+import inspect
+import secrets
+import time
+import traceback
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from typing import Any
+
+from ostler.servicebook import supplied, words
+from ostler.servicebook.judging import Account, Failed, Judge
+from ostler.servicebook.loading import Book, BookError, Library
+from ostler.servicebook.report import Finding, Report
+from ostler.servicebook.stack import Part, Stack, new_secret, patiently
+from ostler.servicebook.values import Asked, Mismatch, View, fill, sample, seconds, short
+from ostler.servicebook.wire import Cloud, Said, arguments, http_ask, message, positional
+
+SETTLING_SECONDS = 15
+OPEN_SECONDS = 1.5
+WRONG_PROOF = "not-a-proof"
+
+
+class Player:
+    def __init__(self, library: Library, stack: Stack, report: Report) -> None:
+        self.library, self.stack, self.report = library, stack, report
+        self.judge = Judge(library, self.ask)
+        self.accounts: dict[int, Account] = {}
+        self.flags: dict[tuple[str, str], bool] = {}
+        self.settled = 0.0
+        self.pages: Any = None
+
+    def ask(
+        self, of: Any, actor: Any = None, sends: Mapping[str, Any] | None = None, *, account: Account | None = None
+    ) -> View:
+        """Sends one request and holds its answer against the book's. Raises `Failed` when they differ."""
+        of = self.library.find(of)
+        if account is None and actor is not None:
+            account = self.account(actor)
+        sent = self.filled(of, sends or {}, account)
+        if isinstance(of, type) and issubclass(of, words.Heard):
+            return self.tell(of, account, sent)
+        failed: Failed | None = None
+        for _ in patiently(max(0.0, self.settled - time.monotonic()), 0.2):
+            asked = self.asked(of, account, sent)
+            said = self.send(of, account, sent)
+            try:
+                return self.judge.hold(of, asked, said)
+            except Mismatch as mismatch:
+                failed = Failed(of.__name__, self.request_line(of, sent, account), mismatch, str(of.source))
+                if self.judge.changes(of, asked) or time.monotonic() >= self.settled:
+                    break
+        assert failed is not None
+        raise failed
+
+    def account(self, actor: words.Actor) -> Account:
+        """The account of a role. The first ask makes it and signs it in."""
+        if id(actor) not in self.accounts:
+            self.accounts[id(actor)] = self._open_account(actor)
+        return self.accounts[id(actor)]
+
+    def drive(self, steps: words.Steps, heard: Callable[[int], None] = lambda _: None) -> Any:
+        answer, count = None, 0
+        while True:
+            try:
+                step = steps.send(answer)
+            except StopIteration as end:
+                return end.value
+            count += 1
+            heard(count)
+            answer = self.perform(step)
+
+    def perform(self, step: Any) -> Any:
+        if isinstance(step, words.FixtureCall):
+            return self.make(step)
+        if isinstance(step, words.Restart):
+            raise BookError("restart names an entry point of the journey's own book")
+        if isinstance(step, words.Until):
+            return self._until(step)
+        of = self.library.find(step.of)
+        if issubclass(of, (words.Screen, words.Interaction)):
+            return self.pages.perform(of, step.actor, step.sends)
+        return self.ask(of, step.actor, step.sends)
+
+    def make(self, call: words.FixtureCall) -> Any:
+        fixture = self.library.find(call.of)
+        taken = inspect.signature(fixture.steps)
+        values = {
+            name: self.value(call.sends.get(name, given.default), fixture.__module__)
+            for name, given in taken.parameters.items()
+        }
+        made = self.drive(self._within(fixture.__module__, fixture.steps(**values)))
+        if isinstance(made, View):
+            wanted = self.library.find(fixture.record)
+            for record in reversed(made.made):
+                if type(record) is wanted:
+                    return record
+        return made
+
+    def restart(self, book: Book, entry: str) -> None:
+        named = next((each for each in book.service.entries if each.name == entry), None)
+        if named is None:
+            raise BookError(f"{book.module} has no entry point named {entry}")
+        self.stack.restart(self.stack.behind(named.address))
+        self.unsettle()
+
+    def unsettle(self) -> None:
+        self.settled = time.monotonic() + SETTLING_SECONDS
+
+    def turn(self, flag: words.Flag, account: Account, *, on: bool) -> None:
+        key = (flag.name, account.person)
+        if self.flags.get(key, False) == on:
+            return
+        self.perform(flag.turned_by(key=flag.name, person=account.person, on=on))
+        self.flags[key] = on
+        self.unsettle()
+
+    def part(self, dependency: words.Dependency) -> Part:
+        """The stack's service that answers for a dependency."""
+        if dependency.stood_in_by:
+            return self.stack.behind(dependency.stood_in_by)
+        entries = self.library.book(dependency.book).service.entries
+        return self.stack.behind(entries[0].address)
+
+    def filled(self, of: Any, sends: Mapping[str, Any], account: Account | None) -> dict[str, Any]:
+        """Every field and setting of a request: the one given, else a value that the book allows."""
+        sent: dict[str, Any] = {}
+        bare = positional(of.words) if issubclass(of, words.Command) else set()
+        for name, each in of.fields().items():
+            if name in sends:
+                sent[name] = self.value(sends[name], of.__module__)
+            else:
+                sent[name] = sample(name, each) if each.required or name in bare else None
+        for name, each in getattr(of, "settings", {}).items():
+            sent[name] = sends[name] if name in sends else self._setting(of, name, each, account)
+        unknown = sends.keys() - sent.keys()
+        if unknown:
+            raise BookError(f"{of.__name__} takes no {', '.join(sorted(unknown))}")
+        return sent
+
+    def value(self, given: Any, module: str) -> Any:
+        if isinstance(given, supplied.Secret):
+            return self.stack.secret[given.name] if given.name else new_secret()
+        if isinstance(given, supplied.Unique):
+            return given.pattern.format(new_secret()[4:14].lower())
+        if isinstance(given, supplied.Address):
+            book = self.library.book(".".join(given.module.split(".")[:3]))
+            entry = next(each for each in book.service.entries if each.name == given.entry)
+            return self.stack.addresses()[entry.address] + given.path
+        return given
+
+    def asked(self, of: Any, account: Account | None, sent: Mapping[str, Any]) -> Asked:
+        signed: Any = None
+        if account and account.proof != WRONG_PROOF:
+            signed = account
+            for name, each in getattr(of, "settings", {}).items():
+                if isinstance(each.type, words.Actor) and sent.get(name) != account.proof:
+                    signed = None
+        person = account.person if account else ""
+        return Asked(signed, sent, {name: on for (name, whom), on in self.flags.items() if whom == person})
+
+    def send(self, of: Any, account: Account | None, sent: Mapping[str, Any]) -> Said:
+        entry = self.library.home(of).entry(of)
+        if issubclass(of, words.Command):
+            part = self.stack.behind(entry.address)
+            given = {name: sent.get(name) for name in of.settings}
+            settings = {name: str(value) for name, value in {**self.stack.settings(part.name), **given}.items() if value is not None}
+            typed = arguments(of.words, sent)
+            if any(answer.stays_open for answer in of.answers):
+                with self._own_queues(settings) as own:
+                    ran = self.stack.opens(part.name, typed, own, seconds=OPEN_SECONDS)
+                if ran is None:
+                    return Said(0, "", open=True)
+            else:
+                ran = self.stack.run(part.name, typed, settings)
+            return Said(ran.code, f"{ran.out}{ran.err}")
+        return http_ask(self.stack.addresses()[entry.address], of.route, sent, account.proof if account else None)
+
+    def tell(self, of: Any, account: Account | None, sent: dict[str, Any]) -> View:
+        """Puts a message on the queue. The book says when its effect shows, so nothing is waited for here."""
+        asked = self.asked(of, account, sent)
+        expected = self.judge.predict(of, asked, words.Records(self.judge.records.held))
+        entry = self.library.home(of).entry(of)
+        queue = self.stack.queues[entry.address]
+        self.cloud(queue["through"]).send(self.stack.output()[queue["at"]], self.body(of, sent))
+        self.judge.note(of, expected)
+        if expected.rule is None:
+            self.judge.records = words.Records(expected.records.held)
+            self.judge.expect(of, expected.records.touched)
+        view = View(None, "", sent)
+        view.made = list(expected.records.touched)
+        return view
+
+    def body(self, of: Any, sent: Mapping[str, Any]) -> Any:
+        return message(self.stack.queues[self.library.home(of).entry(of).address]["message"], sent)
+
+    def cloud(self, address: str) -> Cloud:
+        return Cloud(self.stack.addresses()[address])
+
+    def arrive(self) -> None:
+        """Waits for every record told of but not seen yet, and reports the one that never shows."""
+        while self.judge.waiting:
+            first = self.judge.waiting[0]
+            reader = self.judge.reader_of(type(first.record))
+            for _ in patiently(max(0.0, first.until - time.monotonic()), 0.2):
+                self.ask(reader, reader.role)
+                if first not in self.judge.waiting:
+                    break
+            else:
+                self.judge.waiting.remove(first)
+                raise Failed(type(first.record).__name__, f"read with {reader.__name__}", Mismatch(
+                    f"{first.record} shows within {first.within}", "never showed it"), str(reader.source))
+
+    def request_line(self, of: Any, sent: Mapping[str, Any], account: Account | None) -> str:
+        who = f" as {account.actor.role}" if account else " with no account"
+        if issubclass(of, words.Endpoint):
+            return f"{fill(of.route, sent)}{who}"
+        if issubclass(of, words.Command):
+            left = [name for name in of.settings if sent.get(name) is None]
+            typed = " ".join(arguments(of.words, sent))
+            return f"`{typed}`{who}{f', without {", ".join(left)}' if left else ''}"
+        return f"message {short(dict(sent))}{who}"
+
+    def failure(self, where: str, error: BaseException) -> Finding:
+        """One finding for whatever stopped a journey, a promise or a box."""
+        if isinstance(error, Failed):
+            return Finding(error.mismatch.kind, error.element, f"{where}, {error.request}" if where else error.request,
+                           error.mismatch.book, error.mismatch.service, error.source)
+        last = traceback.extract_tb(error.__traceback__)
+        book = next((frame for frame in reversed(last) if "/services/" in frame.filename), None)
+        if book is None:
+            if isinstance(error, (NameError, TypeError, AttributeError, LookupError)):
+                raise error
+            book = last[-1]
+        said = str(error) or f"{type(error).__name__}"
+        return Finding("Wrong", where, "", f"{book.line}", said if not isinstance(error, AssertionError) else
+                       "did not hold", f"{book.filename.split('/services/')[-1]}:{book.lineno}")
+
+    @contextmanager
+    def _own_queues(self, settings: Mapping[str, str]) -> Iterator[dict[str, str]]:
+        """The same settings with an empty queue in place of each of the stack's. A second copy of a
+        program would take messages meant for the first."""
+        own, made = dict(settings), []
+        for queue in self.stack.queues.values():
+            url, cloud = self.stack.output()[queue["at"]], self.cloud(queue["through"])
+            for name in [name for name, value in settings.items() if value == url]:
+                own[name] = cloud.make_queue(f"play-{secrets.token_hex(4)}")
+                made.append((cloud, own[name]))
+        try:
+            yield own
+        finally:
+            for cloud, url in made:
+                cloud.drop_queue(url)
+
+    def _open_account(self, actor: words.Actor) -> Account:
+        module = next((getattr(of, "__module__", "") for of in (actor.signs_in,) if of), "")
+        told = {name: self.value(given, module) for name, given in actor.told.items()}
+        record = None
+        if actor.made_by is not None:
+            fixture = self.library.find(actor.made_by)
+            given = inspect.signature(fixture.steps).parameters
+            chosen = {"email": words.unique(f"{actor.role}-{{}}@example.com"), "password": words.secret()}
+            record = self.make(fixture(**{name: value for name, value in chosen.items() if name in given}))
+        if actor.signs_in is None:
+            return Account(actor, None, told=told)
+        if isinstance(actor.signs_in, supplied.Secret):
+            return Account(actor, self.value(actor.signs_in, module), told=told)
+        of = self.library.find(actor.signs_in)
+        person = ""
+        if record is not None:
+            own = {name: each for name, each in of.fields().items() if each.owner is type(record)}
+            told = {**{name: getattr(record, each.name) for name, each in own.items()}, **told}
+            person = next((str(getattr(record, each.name)) for each in own.values() if each.name in record.unique), "")
+        answer = self.ask(of, None, told)
+        success = next(each for each in of.answers if not each.refuses)
+        name = next(name for name, each in success.shape.items() if isinstance(each, words.Opaque))
+        return Account(actor, str(getattr(answer, name)), record, person, told)
+
+    def _setting(self, of: Any, name: str, each: words.Field, account: Account | None) -> Any:
+        if isinstance(each.type, words.Actor):
+            return self.account(each.type).proof if account else None
+        book = self.library.home(of)
+        told = self.stack.settings(self.stack.behind(book.entry(of).address).name)
+        if told.get(name):
+            return told[name]
+        if name in self.stack.output():
+            return self.stack.output()[name]
+        for dependency in book.having(words.Dependency):
+            if name in dependency.settings:
+                entry = self.library.book(dependency.book).service.entries[0]
+                return self.stack.addresses()[dependency.stood_in_by or entry.address]
+        if each.required:
+            raise BookError(f"nothing in the stack gives {name}, which {of.__name__} needs")
+        return None
+
+    def _until(self, step: words.Until) -> Any:
+        of, limit = self.library.find(step.request.of), seconds(step.within)
+        if issubclass(of, words.Screen):
+            return self.pages.watch(of, step.request.actor, step.shows, limit, step.within)
+        answer: Any = None
+        for _ in patiently(limit, 0.2):
+            answer = self.ask(of, step.request.actor, step.request.sends)
+            if step.shows(answer):
+                return answer
+        raise Failed(of.__name__, "until", Mismatch(
+            f"{inspect.getsource(step.shows).strip()} within {step.within}", f"answered {short(answer.text)}"), str(of.source))
+
+    def _within(self, module: str, steps: words.Steps) -> words.Steps:
+        """The same steps, with a restart bound to the book they are written in."""
+        answer: Any = None
+        while True:
+            try:
+                step = steps.send(answer)
+            except StopIteration as end:
+                return end.value
+            if isinstance(step, words.Restart):
+                self.restart(self.library.book(".".join(module.split(".")[:3])), step.entry)
+                answer = None
+            else:
+                answer = yield step
+
+    def journey(self, of: type[words.Journey | words.Promise], kind: str) -> None:
+        at = [0]
+        sentence = of.sentence()
+        try:
+            self.drive(self._within(of.__module__, of().steps()), lambda count: at.__setitem__(0, count))
+            self.arrive()
+        except Exception as error:
+            self.report.found(self.failure(f'{of.__name__} "{short(sentence, 60)}", step {at[0]}', error))
+            self.report.played(kind, f"{of.__name__}  {sentence}", ok=False)
+        else:
+            self.report.played(kind, f"{of.__name__}  {sentence}")

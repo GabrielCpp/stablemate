@@ -82,6 +82,7 @@ from ostler.book.sources import missing_files, no_code
 from ostler.book.staleness import show_stale, write_stamps, write_verified
 from ostler.book.surface import Surface
 from ostler.book.touching import aims, touches
+from ostler.servicebook import commands as new_form
 
 
 OUT_HELP = "where the reports go; omitted, a fresh folder under the system temp directory is used and named in the output"
@@ -170,6 +171,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     find.add_argument("--kind", choices=KINDS)
     add_pages_parser(sub)
     add_system_parser(sub)
+    new_form.add_parsers(sub)
     explain = sub.add_parser("explain", help="everything the book says of one endpoint, action, screen, journey or component")
     explain.add_argument("service")
     explain.add_argument("name", help="a class name, or Screen.attribute for a component of a screen")
@@ -276,10 +278,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {refused}", file=sys.stderr)
         return 2
     sys.path.insert(0, root)
-    if args.command == "branch":
-        return cmd_branch(args, Path(os.getcwd()))
-    if args.command == "land":
-        return cmd_land(args, Path(os.getcwd()))
+    if args.command in ("branch", "land"):
+        return (cmd_branch if args.command == "branch" else cmd_land)(args, Path(os.getcwd()))
+    if (done := new_form.main(args, root)) is not None:
+        return done
     if args.command == "files":
         return cmd_files(args, root)
     if args.command == "pages":

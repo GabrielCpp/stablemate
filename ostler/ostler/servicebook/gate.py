@@ -1,0 +1,232 @@
+"""The one door every address of a local stack goes through. It runs in a container with the standard library alone.
+
+It forwards each call to the service behind the address, remembers who called what, and can cut a service off."""
+
+from __future__ import annotations
+
+import http.client
+import json
+import socket
+import socketserver
+import ssl
+import sys
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, cast
+
+HOP = {"connection", "keep-alive", "transfer-encoding", "proxy-connection", "te", "trailer", "upgrade"}
+CONTROL_PORT = 9
+
+
+class Door:
+    """What every address shares: the calls seen, the services cut off and the connections still open to each."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.calls: list[dict[str, Any]] = []
+        self.cut: set[str] = set()
+        self.open: dict[str, set[socket.socket]] = {}
+        self.names: dict[str, str] = {}
+
+    def caller(self, host: str) -> str:
+        try:
+            return socket.gethostbyaddr(host)[0].split(".")[0]
+        except OSError:
+            return ""
+
+    def saw(self, call: dict[str, Any]) -> None:
+        with self.lock:
+            self.calls.append({"seq": len(self.calls) + 1, **call})
+
+    def hold(self, service: str, link: socket.socket) -> bool:
+        with self.lock:
+            if service in self.cut:
+                return False
+            self.open.setdefault(service, set()).add(link)
+            return True
+
+    def release(self, service: str, link: socket.socket) -> None:
+        with self.lock:
+            self.open.get(service, set()).discard(link)
+
+    def cut_off(self, service: str) -> None:
+        with self.lock:
+            self.cut.add(service)
+            links = list(self.open.pop(service, ()))
+        for link in links:
+            drop(link)
+
+    def let_back(self, service: str) -> None:
+        with self.lock:
+            self.cut.discard(service)
+
+
+def drop(link: socket.socket) -> None:
+    try:
+        link.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
+class Address(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128
+
+    def __init__(self, route: dict[str, Any], door: Door, certificate: str) -> None:
+        self.route, self.door = route, door
+        super().__init__(("0.0.0.0", route["port"]), Passing)
+        self.context: ssl.SSLContext | None = None
+        if route["scheme"] == "https":
+            self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            self.context.load_cert_chain(f"{certificate}/cert.pem", f"{certificate}/key.pem")
+
+    def finish_request(self, request: Any, client_address: Any) -> None:
+        link = request
+        if self.context:
+            link = self.context.wrap_socket(request, server_side=True)
+        service = self.route["service"]
+        if not self.door.hold(service, link):
+            drop(link)
+            return
+        try:
+            super().finish_request(link, client_address)
+        finally:
+            self.door.release(service, link)
+            drop(link)
+            if link is not request:
+                link.close()
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        return
+
+
+class Passing(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("do_"):
+            return self.forward
+        raise AttributeError(name)
+
+    def sent_body(self) -> bytes | None:
+        if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+            return b"".join(self.chunks())
+        length = self.headers.get("Content-Length")
+        return self.rfile.read(int(length)) if length else None
+
+    def chunks(self) -> Iterator[bytes]:
+        while size := int(self.rfile.readline().split(b";")[0] or b"0", 16):
+            yield self.rfile.read(size)
+            self.rfile.readline()
+        while self.rfile.readline().strip():
+            pass
+
+    def forward(self) -> None:
+        server = cast(Address, self.server)
+        route = server.route
+        call = {
+            "service": route["service"], "caller": server.door.caller(self.client_address[0]),
+            "method": self.command, "path": self.path,
+        }
+        body = self.sent_body()
+        link = http.client.HTTPConnection(route["service"], route["port"], timeout=120)
+        try:
+            headers = {name: value for name, value in self.headers.items() if name.lower() not in HOP}
+            if route["scheme"] == "https":
+                headers["X-Forwarded-Proto"] = "https"
+            if body is not None:
+                headers["Content-Length"] = str(len(body))
+            link.request(self.command, self.path, body=body, headers=headers)
+            answer = link.getresponse()
+        except OSError:
+            self.close_connection = True
+            return
+        server.door.saw({**call, "status": answer.status})
+        self.pass_back(link, answer)
+
+    def pass_back(self, link: http.client.HTTPConnection, answer: http.client.HTTPResponse) -> None:
+        self.send_response_only(answer.status, answer.reason)
+        for name, value in answer.getheaders():
+            if name.lower() not in HOP:
+                self.send_header(name, value)
+        bare = self.command == "HEAD" or answer.status in (204, 304) or answer.status < 200
+        counted = bare or answer.getheader("Content-Length") is not None
+        if not counted:
+            self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        try:
+            while not bare and (piece := answer.read1(65536)):
+                self.wfile.write(piece if counted else b"%x\r\n%s\r\n" % (len(piece), piece))
+                self.wfile.flush()
+            if not counted:
+                self.wfile.write(b"0\r\n\r\n")
+        except OSError:
+            self.close_connection = True
+        finally:
+            link.close()
+
+
+class Control(BaseHTTPRequestHandler):
+    """What the play asks of the gate: cut a service, let it back, list the calls, and say whether one answers."""
+
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+    def do_GET(self) -> None:
+        door = cast(Controls, self.server).door
+        _, what, *rest = self.path.split("/")
+        told: Any = {"ok": True}
+        if what == "calls":
+            told = door.calls[int(rest[0]):]
+        elif what == "cut":
+            door.cut_off(rest[0])
+        elif what == "restore":
+            door.let_back(rest[0])
+        elif what == "answers":
+            told = {"ok": answers(rest[0], int(rest[1]))}
+        text = json.dumps(told).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(text)))
+        self.end_headers()
+        self.wfile.write(text)
+
+
+class Controls(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, door: Door) -> None:
+        self.door = door
+        super().__init__(("0.0.0.0", CONTROL_PORT), Control)
+
+
+def answers(service: str, port: int) -> bool:
+    link = http.client.HTTPConnection(service, port, timeout=2)
+    try:
+        link.request("GET", "/")
+        link.getresponse().read(1)
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        link.close()
+    return True
+
+
+def main(folder: str) -> None:
+    with open(f"{folder}/routes.json", encoding="utf-8") as file:
+        routes = json.load(file)
+    door = Door()
+    servers: list[socketserver.BaseServer] = [Address(route, door, folder) for route in routes]
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    Controls(door).serve_forever()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

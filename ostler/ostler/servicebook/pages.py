@@ -1,0 +1,349 @@
+"""Opens a book's screens in a browser, acts on them, and reads what they show."""
+
+from __future__ import annotations
+
+import inspect
+import json
+import re
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlsplit
+
+import yaml
+
+from ostler.servicebook import words
+from ostler.servicebook.loading import Book, BookError
+from ostler.servicebook.judging import Account, Failed
+from ostler.servicebook.play import Player
+from ostler.servicebook.stack import patiently
+from ostler.servicebook.values import PLACE, Asked, Mismatch, View, short
+from ostler.servicebook.wire import Said
+
+SHOWS_SECONDS = 20
+TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "button", "textbox", "link", "paragraph", "dialog"}
+CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
+ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?')
+
+
+@dataclass
+class Seen:
+    role: str
+    name: str
+    inside: list[Seen] = field(default_factory=list)
+
+    def all(self) -> Iterator[Seen]:
+        yield self
+        for each in self.inside:
+            yield from each.all()
+
+
+@dataclass
+class Open:
+    """One person's browser: the page it shows and what that page asked for."""
+
+    context: Any
+    page: Any
+    screen: type[words.Screen] | None = None
+    answers: list[Any] = field(default_factory=list)
+    asked: list[tuple[str, str]] = field(default_factory=list)
+
+
+def route_matches(route: str, method: str, path: str) -> bool:
+    wanted, pattern = route.split(" ", 1)
+    pieces = PLACE.split(pattern.split("?")[0])
+    made = "".join(re.escape(piece) if at % 2 == 0 else "[^/]+" for at, piece in enumerate(pieces))
+    return wanted == method and re.fullmatch(made, path.split("?")[0]) is not None
+
+
+def read_snapshot(text: str) -> list[Seen]:
+    return list(_seen(yaml.safe_load(text) or []))
+
+
+def _seen(items: Any) -> Iterator[Seen]:
+    for item in items if isinstance(items, list) else [items]:
+        if isinstance(item, Mapping):
+            for key, inside in item.items():
+                told = _one(str(key))
+                if told is None:
+                    continue
+                if isinstance(inside, list):
+                    told.inside = list(_seen(inside))
+                elif told.name == "":
+                    told.name = str(inside)
+                yield told
+        else:
+            told = _one(str(item))
+            if told is not None:
+                yield told
+
+
+def _one(text: str) -> Seen | None:
+    found = ITEM.match(text)
+    return Seen(found["role"], json.loads(found["name"]) if found["name"] else "") if found else None
+
+
+class Pages:
+    def __init__(self, player: Player) -> None:
+        self.player, self.open_for = player, dict[int, Open]()
+        self.driver: Any = None
+        self.browser: Any = None
+        self.uncompared: set[str] = set()
+        self.shown: set[int] = set()
+
+    def close(self) -> None:
+        if self.driver is not None:
+            self.browser.close()
+            self.driver.stop()
+
+    def perform(self, of: Any, actor: words.Actor, sends: Mapping[str, Any]) -> View:
+        if issubclass(of, words.Screen):
+            return self.show(of, actor)
+        window = self.window(self.player.account(actor))
+        self.touch(window, of, sends)
+        return self.read(window, of.leads_to or of.on, actor)
+
+    def show(self, of: type[words.Screen], actor: words.Actor) -> View:
+        """Opens a screen the way a person does, signing in on the way, and judges what it shows."""
+        account = self.player.account(actor)
+        window = self.window(account)
+        self.go(window, of)
+        if of.others_see is not None and self.arrives(window, self.player.library.find(of.others_see), of):
+            self.sign_in(window, of, account)
+        return self.read(window, of, actor)
+
+    def go(self, window: Open, of: type[words.Screen]) -> None:
+        window.answers.clear()
+        window.page.goto(self.address(of) + of.path)
+        window.screen = of
+
+    def window(self, account: Account | None) -> Open:
+        key = id(account.actor) if account else 0
+        if key not in self.open_for:
+            self.open_for[key] = self._new_window()
+        return self.open_for[key]
+
+    def stranger(self, of: type[words.Screen]) -> None:
+        """Opens a screen with no account, and checks that the person lands where the book says."""
+        window, target = self._new_window(), self.player.library.find(of.others_see)
+        try:
+            self.go(window, of)
+            if not self.arrives(window, target, of):
+                raise Failed(of.__name__, "opened with no account", Mismatch(
+                    f"shows {target.__name__}", f"showed {window.page.url}"), str(of.source))
+            self._parts_only(window, target)
+        finally:
+            window.context.close()
+
+    def arrives(self, window: Open, target: type[words.Screen], of: type[words.Screen]) -> bool:
+        """Whether the person is sent to `target` before the screen shows."""
+        first = next((part for part in of.parts().values() if part.when is None and not part.lists), None)
+        for _ in patiently(SHOWS_SECONDS):
+            if urlsplit(window.page.url).path == target.path:
+                return True
+            if first and any(part_shown(first, each) for item in self.snapshot(window) for each in item.all()):
+                return False
+        return False
+
+    def sign_in(self, window: Open, of: type[words.Screen], account: Account) -> None:
+        target = self.player.library.find(of.others_see)
+        book = self.player.library.home(target)
+        acts = next((each for each in book.of(words.Interaction) if each.on is target), None)
+        if acts is None:
+            raise BookError(f"{book.module} has no interaction on {target.__name__}")
+        self._parts_only(window, target)
+        told = {**account.told, **(account.record.known() if account.record is not None else {})}
+        self.touch(window, acts, told)
+        for _ in patiently(SHOWS_SECONDS):
+            if urlsplit(window.page.url).path == of.path:
+                return
+        raise Failed(acts.__name__, f"as {account.actor.role}", Mismatch(
+            f"comes back to {of.__name__}", f"stayed on {window.page.url}"), str(acts.source))
+
+    def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
+        touched = of.touches if isinstance(of.touches, tuple) else (of.touches,)
+        for part in touched:
+            found = window.page.get_by_role(part.role, name=part.called, exact=True)
+            if part.role in ("textbox", "searchbox", "spinbutton"):
+                found.fill(str(sends[part.name]))
+            else:
+                found.click()
+
+    def watch(
+        self, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], limit: float, within: str
+    ) -> View:
+        """Waits on a page that is already open. It is never loaded again."""
+        window = self.window(self.player.account(actor))
+        if window.screen is not of:
+            self.show(of, actor)
+        for _ in patiently(limit):
+            answer = self.read(window, of, actor)
+            if shows(answer):
+                return answer
+        raise Failed(of.__name__, f"as {actor.role}", Mismatch(
+            f"{inspect.getsource(shows).strip()} within {within}", "never showed it"), str(of.source))
+
+    def read(self, window: Open, of: type[words.Screen], actor: words.Actor) -> View:
+        """Holds the open page against the book until the two agree or the time is up."""
+        account = self.player.account(actor)
+        last: Mismatch | None = None
+        for _ in patiently(SHOWS_SECONDS):
+            try:
+                return self.judge(window, of, account)
+            except Mismatch as mismatch:
+                last = mismatch
+        assert last is not None
+        raise Failed(of.__name__, f"as {actor.role}", last, str(of.source))
+
+    def judge(self, window: Open, of: type[words.Screen], account: Account) -> View:
+        seen = [each for item in self.snapshot(window) for each in item.all()]
+        answer, raw = self._answer(window, of, account)
+        asked = self.player.asked(of, account, {})
+        for part in of.parts().values():
+            due = self._due(part, asked, answer)
+            if due is None or part.lists:
+                continue
+            shown = any(part_shown(part, each) for each in seen)
+            if shown:
+                self.shown.add(id(part))
+            if due and not shown:
+                raise Mismatch(f'shows {part.role} "{part.called}"', f"showed {self._told(seen)}")
+            if shown and not due:
+                raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
+        for part in of.parts().values():
+            if part.lists and answer is not None and hasattr(answer, part.lists):
+                self._rows(of, part, seen, raw[part.lists])
+        self._nothing_else(of, seen)
+        return answer or View(None, "")
+
+    def snapshot(self, window: Open) -> list[Seen]:
+        return read_snapshot(window.page.locator("body").aria_snapshot())
+
+    def address(self, of: Any) -> str:
+        return self.player.stack.addresses()[self.player.library.home(of).entry(of).address]
+
+    def undeclared(self, book: Book) -> Iterator[tuple[type[words.Screen], str, str]]:
+        """Each request a page made that its screen does not read."""
+        for window in self.open_for.values():
+            of = window.screen
+            if of is None or self.player.library.home(of) is not book:
+                continue
+            known = [(self.address(each), each.route) for each in self._reads(of)]
+            vendor = self.player.library.home(self.player.library.find(of.others_see)) if of.others_see else None
+            signing = {self.player.stack.addresses()[entry.address] for entry in vendor.service.entries} if vendor else set()
+            for method, url in window.asked:
+                place = urlsplit(url)
+                origin = f"{place.scheme}://{place.netloc}"
+                if origin in signing:
+                    continue
+                if not any(origin == address and route_matches(route, method, place.path) for address, route in known):
+                    yield of, method, f"{origin}{place.path}"
+
+    def _new_window(self) -> Open:
+        if self.driver is None:
+            from playwright.sync_api import sync_playwright
+
+            self.driver = sync_playwright().start()
+            self.browser = self.driver.chromium.launch()
+        context = self.browser.new_context(ignore_https_errors=True)
+        window = Open(context, context.new_page())
+        window.page.on("response", lambda response: window.answers.append(response))
+        window.page.on("request", lambda request: self._keep(window, request))
+        return window
+
+    def _keep(self, window: Open, request: Any) -> None:
+        made = (request.method, request.url.split("?")[0])
+        if request.resource_type in CALLING and made not in window.asked:
+            window.asked.append(made)
+
+    def _reads(self, of: type[words.Screen]) -> list[Any]:
+        library = self.player.library
+        return [library.named(each.dependency, each.operation) if isinstance(each, words.Call) else each for each in of.reads]
+
+    def _answer(self, window: Open, of: type[words.Screen], account: Account) -> tuple[View | None, dict[str, Any]]:
+        """The newest answer of each call the screen reads, held against that call's own book."""
+        told, raw = View(None, ""), {}
+        for read in self._reads(of):
+            if self.player.library.home(read).vendor:
+                continue
+            origin = self.address(read)
+            for response in reversed(window.answers):
+                place = urlsplit(response.url)
+                if f"{place.scheme}://{place.netloc}" != origin or not route_matches(read.route, response.request.method, place.path):
+                    continue
+                text = self._text(read, response)
+                body = json.loads(text) if text.startswith(("{", "[")) else None
+                asked = self.player.asked(read, account, {})
+                view = self.player.judge.hold(read, asked, Said(response.status, text, body))
+                told.__dict__.update({k: v for k, v in view.__dict__.items() if k != "made"})
+                raw.update(body if isinstance(body, dict) else {})
+                break
+            else:
+                raise Mismatch(f"asks {read.__name__}", "never asked it")
+        return told, raw
+
+    def _text(self, read: Any, response: Any) -> str:
+        from playwright.sync_api import Error
+
+        try:
+            return str(response.text())
+        except Error as error:
+            raise Mismatch(f"asks {read.__name__}", f"its answer was not kept: {error}") from None
+
+    def _due(self, part: words.Part, asked: Asked, answer: View | None) -> bool | None:
+        """Whether a part shows now. None when nothing the play knows can tell."""
+        if part.when is None:
+            return True
+        if isinstance(part.when, words.Unreachable):
+            return part.when.dependency.book in self.player.judge.cut
+        try:
+            return self.player.judge.shown(part.when, asked, answer)
+        except AttributeError:
+            return None
+
+    def _rows(self, of: type[words.Screen], part: words.Part, seen: list[Seen], due: list[dict[str, Any]]) -> None:
+        rows = [each for each in seen if each.role == part.role and any(cell.role != "columnheader" for cell in each.inside)]
+        heads = [each.name for each in seen if each.role == "columnheader"]
+        if len(rows) != len(due):
+            raise Mismatch(f"shows {len(due)} rows, one for each of {part.lists}", f"showed {len(rows)}")
+        for row, entry in zip(rows, due, strict=True):
+            cells = [each.name for each in row.inside if each.role == "cell"]
+            for head, cell in zip(heads, cells, strict=False):
+                name = next((name for name in entry if name.lower().startswith(head.lower())), None)
+                if name is None:
+                    self.uncompared.add(f"{of.__name__}: column {head} names no field of {part.lists}, its cells were not compared")
+                elif not _same_cell(entry[name], cell):
+                    raise Mismatch(f"shows {name} {short(entry[name])}", f"showed {short(cell)}")
+
+    def _nothing_else(self, of: type[words.Screen], seen: list[Seen]) -> None:
+        known = [part for part in of.parts().values() if not part.lists]
+        for each in seen:
+            if each.role in TOLD_ROLES and not any(part_shown(part, each) for part in known):
+                raise Mismatch(f'names no {each.role} "{short(each.name, 60)}"', "showed it", kind="Missing")
+
+    def _parts_only(self, window: Open, of: type[words.Screen]) -> None:
+        seen: list[Seen] = []
+        missing: list[words.Part] = []
+        for _ in patiently(SHOWS_SECONDS):
+            seen = [each for item in self.snapshot(window) for each in item.all()]
+            missing = [part for part in of.parts().values() if not any(part_shown(part, each) for each in seen)]
+            if not missing:
+                return
+        raise Failed(of.__name__, "opened", Mismatch(
+            f'shows {missing[0].role} "{missing[0].called}"', f"showed {self._told(seen)}"), str(of.source))
+
+    def _told(self, seen: list[Seen]) -> str:
+        return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in TOLD_ROLES) or "nothing")
+
+
+def part_shown(part: words.Part, seen: Seen) -> bool:
+    return seen.role == part.role and (part.called is None or " ".join(seen.name.split()) == " ".join(part.called.split()))
+
+
+def _same_cell(value: Any, cell: str) -> bool:
+    if isinstance(value, str):
+        return " ".join(value.split()) == cell
+    try:
+        return json.loads(cell) == value
+    except ValueError:
+        return False

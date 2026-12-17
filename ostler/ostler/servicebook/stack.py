@@ -1,0 +1,389 @@
+"""The place a book is played in: the containers of one `stack.yml`, their own secrets, ports and data."""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import shutil
+import socket
+import string
+import subprocess
+import time
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.request import urlopen
+
+import yaml
+from jinja2 import Environment, StrictUndefined
+
+IMAGE = "python:3.12-slim"
+OUTPUTS = "/stablemate/outputs.env"
+WAIT_SECONDS = 120
+
+
+class StackError(Exception):
+    """The stack cannot run, and the message says which part and why."""
+
+
+@dataclass
+class Part:
+    name: str
+    about: str
+    define: str
+    address: str | None = None
+    scheme: str = "http"
+    once: bool = False
+    program: bool = False
+    needs: tuple[str, ...] = ()
+    outputs: tuple[str, ...] = ()
+
+
+@dataclass
+class Ran:
+    code: int
+    out: str
+    err: str
+
+
+@dataclass
+class Stack:
+    file: Path
+    repositories: Mapping[str, Path]
+    home: Path
+    parts: dict[str, Part] = field(default_factory=dict)
+    queues: dict[str, Any] = field(default_factory=dict)
+    generates: tuple[str, ...] = ()
+    state: dict[str, Any] = field(default_factory=dict)
+    ours: bool = False
+
+    @property
+    def folder(self) -> Path:
+        return self.file.parent
+
+    @property
+    def repository(self) -> str:
+        return self.folder.parent.name
+
+    @property
+    def copy(self) -> Path:
+        return self.home / self.repository
+
+    @property
+    def project(self) -> str:
+        return str(self.state["project"])
+
+    @property
+    def network(self) -> str:
+        return f"{self.project}_default"
+
+    @property
+    def secret(self) -> dict[str, str]:
+        return dict(self.state["secrets"])
+
+    def output(self) -> dict[str, str]:
+        file = self.copy / "outputs" / "outputs.env"
+        lines = file.read_text(encoding="utf-8").splitlines() if file.is_file() else []
+        return dict(line.split("=", 1) for line in lines if "=" in line)
+
+    def addresses(self) -> dict[str, str]:
+        return {
+            part.address: f"{part.scheme}://{part.address}.localhost:{self.port(part)}"
+            for part in self.parts.values()
+            if part.address and part.address not in self.queues
+        }
+
+    def port(self, part: Part) -> int:
+        return int(self.state["ports"][part.name])
+
+    def behind(self, address: str) -> Part:
+        for part in self.parts.values():
+            if part.address == address or part.name == address:
+                return part
+        raise StackError(f"{self.file} has no service at the address {address}")
+
+    def answering(self) -> list[Part]:
+        return [part for part in self.parts.values() if part.address and part.address not in self.queues]
+
+    def definition(self, name: str) -> dict[str, Any]:
+        told = yaml.safe_load((self.copy / "compose.yml").read_text(encoding="utf-8"))
+        return dict(told["services"][name])
+
+    def settings(self, name: str) -> dict[str, str]:
+        return {key: str(value) for key, value in (self.definition(name).get("environment") or {}).items()}
+
+    def up(self) -> None:
+        if (self.copy / "state.json").is_file():
+            self.state = json.loads((self.copy / "state.json").read_text(encoding="utf-8"))
+            if self._runs():
+                return
+            self.down()
+        self.ours = True
+        self._prepare()
+        first = [part for part in self.parts.values() if not part.program and not self._waits_on_output(part)]
+        self._render()
+        self._compose("build", "--quiet")
+        self._compose("up", "--detach", "gate", *(part.name for part in first if not part.once))
+        for part in first:
+            if part.once:
+                self._once(part)
+        self._render()
+        self._compose("up", "--detach", *(
+            part.name for part in self.parts.values() if not part.once and not part.program
+        ))
+        for part in self.answering():
+            self.wait(part)
+
+    def down(self) -> None:
+        if not self.state:
+            file = self.copy / "state.json"
+            if not file.is_file():
+                return
+            self.state = json.loads(file.read_text(encoding="utf-8"))
+        left = _run(["docker", "ps", "-aq", "--filter", f"network={self.network}"]).out.split()
+        if left:
+            _run(["docker", "rm", "-f", "-v", *left])
+        if (self.copy / "compose.yml").is_file():
+            self._compose("down", "--volumes", "--remove-orphans", "--timeout", "1")
+        _run(["docker", "run", "--rm", "-v", f"{self.copy}:/copy", IMAGE, "sh", "-c", "rm -rf /copy/*"])
+        shutil.rmtree(self.copy, ignore_errors=True)
+        self.state = {}
+
+    def restart(self, part: Part) -> None:
+        self._compose("restart", "--timeout", "5", part.name)
+        if part.address and part.address not in self.queues:
+            self.wait(part)
+
+    def cut(self, part: Part) -> None:
+        self._gate("cut", part.name)
+
+    def restore(self, part: Part) -> None:
+        self._gate("restore", part.name)
+
+    def calls(self, since: int = 0) -> list[dict[str, Any]]:
+        return [{**call, "caller": self._called(call["caller"])} for call in self._gate("calls", str(since))]
+
+    def wait(self, part: Part) -> None:
+        for _ in patiently(WAIT_SECONDS):
+            if self._gate("answers", part.name, str(self.port(part)))["ok"]:
+                return
+        raise StackError(f"{part.name} does not answer: {self.said(part.name)}")
+
+    def said(self, name: str, *, lines: int = 20) -> str:
+        told = _run(["docker", "logs", "--tail", str(lines), f"{self.project}-{name}-1"])
+        return (told.out + told.err).strip()
+
+    def image(self, name: str) -> str:
+        return str(self.definition(name)["image"])
+
+    def program(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, label: str) -> list[str]:
+        """The docker command that runs a program as its stack service does, with these words and these settings."""
+        told = self.definition(name)
+        command = ["docker", "run", "--network", self.network, "--name", f"{self.project}-{name}-run-{label}"]
+        for volume in told.get("volumes") or ():
+            command += ["--volume", volume]
+        for key, value in settings.items():
+            command += ["--env", f"{key}={value}"]
+        return [*command, self.image(name), *words]
+
+    def run(self, name: str, words: Sequence[str], settings: Mapping[str, str]) -> Ran:
+        label = secrets.token_hex(4)
+        command = self.program(name, words, settings, label=label)
+        return _run([*command[:2], "--rm", *command[2:]], timeout=120)
+
+    def opens(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, seconds: float) -> Ran | None:
+        """Starts a program that is expected to keep running. Gives what it said when it stops within `seconds`."""
+        label = secrets.token_hex(4)
+        command = self.program(name, words, settings, label=label)
+        container = f"{self.project}-{name}-run-{label}"
+        _run([*command[:2], "--detach", *command[2:]])
+        try:
+            code = _run(["docker", "wait", container], timeout=seconds).out.strip()
+            told = _run(["docker", "logs", container])
+            return Ran(int(code), told.out, told.err)
+        except subprocess.TimeoutExpired:
+            return None
+        finally:
+            _run(["docker", "rm", "-f", "-v", container])
+
+    def _called(self, container: str) -> str:
+        inside = container.removeprefix(f"{self.project}-")
+        if inside == container:
+            return ""
+        return next((name for name in sorted(self.parts, key=len, reverse=True) if inside.startswith(f"{name}-")), "")
+
+    def _prepare(self) -> None:
+        self.copy.mkdir(parents=True, exist_ok=True)
+        for name in ("outputs", "data", "gate"):
+            (self.copy / name).mkdir(exist_ok=True)
+        taken = free_ports(len(self.parts) + 1)
+        self.state = {
+            "project": f"{self.repository}-{secrets.token_hex(3)}",
+            "secrets": {name: new_secret() for name in self.generates},
+            "ports": {**{name: taken.pop() for name in self.parts}, "gate": taken.pop()},
+        }
+        (self.copy / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
+        (self.copy / "secrets.env").write_text(
+            "".join(f"{name}={value}\n" for name, value in self.secret.items()), encoding="utf-8"
+        )
+        os.chmod(self.copy / "secrets.env", 0o600)
+        os.chmod(self.copy / "state.json", 0o600)
+        (self.copy / "outputs" / "outputs.env").touch()
+        routes = [
+            {"service": part.name, "scheme": part.scheme, "port": self.port(part)} for part in self.answering()
+        ]
+        (self.copy / "gate" / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
+        shutil.copy(Path(__file__).with_name("gate.py"), self.copy / "gate" / "gate.py")
+        self._certify()
+
+    def _certify(self) -> None:
+        names = ",".join(f"DNS:{part.address}.localhost" for part in self.answering() if part.scheme == "https")
+        if not names:
+            return
+        owner = self.copy.stat()
+        made = _run([
+            "docker", "run", "--rm", "--user", f"{owner.st_uid}:{owner.st_gid}", "-v", f"{self.copy / 'gate'}:/gate",
+            IMAGE, "openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+            "-days", "30", "-subj", "/CN=stablemate", "-addext", f"subjectAltName={names}",
+            "-keyout", "/gate/key.pem", "-out", "/gate/cert.pem",
+        ], timeout=120)
+        if made.code:
+            raise StackError(f"no certificate for the stack: {made.err.strip()}")
+
+    def _waits_on_output(self, part: Part) -> bool:
+        return any(self.parts[need].outputs for need in part.needs if need in self.parts)
+
+    def _values(self, part: Part | None) -> dict[str, Any]:
+        return {
+            "repo": str(self.repositories.get(self.repository, "")),
+            "repos": {name: str(path) for name, path in self.repositories.items()},
+            "dir": str(self.copy),
+            "certificate": str(self.copy / "gate" / "cert.pem"),
+            "address": self.addresses(),
+            "output": Told(self.output()),
+            "secret": self.secret,
+            "port": self.port(part) if part and part.address else "",
+        }
+
+    def _render(self) -> None:
+        engine = Environment(undefined=StrictUndefined, keep_trailing_newline=True, autoescape=False)
+        for file in sorted(self.folder.rglob("*.j2")):
+            inside = file.relative_to(self.folder)
+            if inside.parts[0] != "services":
+                target = self.copy / inside.with_suffix("")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(
+                    engine.from_string(file.read_text(encoding="utf-8")).render(self._values(None)), encoding="utf-8"
+                )
+        services: dict[str, Any] = {"gate": self._gate_service()}
+        for part in self.parts.values():
+            file = self.folder / part.define
+            if not file.is_file():
+                raise StackError(f"{self.file}: {part.name} has no definition at {part.define}")
+            text = engine.from_string(file.read_text(encoding="utf-8")).render(self._values(part))
+            told = yaml.safe_load(text)
+            if "build" in told:
+                told["image"] = f"{self.repository}-{part.name}:stablemate"
+                told["pull_policy"] = "never"
+            services[part.name] = told
+        (self.copy / "compose.yml").write_text(
+            yaml.safe_dump({"name": self.project, "services": services}, sort_keys=False), encoding="utf-8"
+        )
+
+    def _gate_service(self) -> dict[str, Any]:
+        ports = [f"127.0.0.1:{self.port(part)}:{self.port(part)}" for part in self.answering()]
+        return {
+            "image": IMAGE,
+            "command": ["python", "-u", "/gate/gate.py", "/gate"],
+            "volumes": [f"{self.copy / 'gate'}:/gate:ro"],
+            "ports": [f"127.0.0.1:{self.state['ports']['gate']}:9", *ports],
+            "networks": {"default": {"aliases": [f"{part.address}.localhost" for part in self.answering()]}},
+        }
+
+    def _once(self, part: Part) -> None:
+        for need in part.needs:
+            if self.parts[need].address:
+                self.wait(self.parts[need])
+        command = [
+            "run", "--rm", "--no-deps", "-T", "-e", f"STABLEMATE_OUTPUTS={OUTPUTS}",
+            "-v", f"{self.copy / 'outputs'}:/stablemate", part.name,
+        ]
+        self._compose(*command)
+        missing = [name for name in part.outputs if name not in self.output()]
+        if missing:
+            raise StackError(f"{part.name} did not give {', '.join(missing)}")
+
+    def _runs(self) -> bool:
+        try:
+            self._gate("calls", "1000000000")
+        except OSError:
+            return False
+        return True
+
+    def _gate(self, *words: str) -> Any:
+        for _ in patiently(30):
+            try:
+                with urlopen(f"http://127.0.0.1:{self.state['ports']['gate']}/{'/'.join(words)}", timeout=30) as told:
+                    return json.load(told)
+            except (ConnectionError, TimeoutError):
+                continue
+            except OSError as error:
+                if not isinstance(getattr(error, "reason", None), ConnectionResetError):
+                    raise
+        raise StackError("the gate of the stack does not answer")
+
+    def _compose(self, *words: str) -> str:
+        done = _run(["docker", "compose", "-f", str(self.copy / "compose.yml"), *words], timeout=900)
+        if done.code:
+            raise StackError(f"docker compose {words[0]} failed:\n{(done.err or done.out).strip()[-2000:]}")
+        return done.out
+
+
+class Told(dict[str, str]):
+    """The outputs so far. A name not given yet reads as empty, because its template is rendered again later."""
+
+    def __missing__(self, name: str) -> str:
+        return ""
+
+
+def new_secret() -> str:
+    letters = string.ascii_letters + string.digits
+    return "Aa1-" + "".join(secrets.choice(letters) for _ in range(28))
+
+
+def free_ports(count: int) -> list[int]:
+    held = [socket.socket() for _ in range(count)]
+    for each in held:
+        each.bind(("127.0.0.1", 0))
+    ports = [int(each.getsockname()[1]) for each in held]
+    for each in held:
+        each.close()
+    return ports
+
+
+def patiently(seconds: float, step: float = 0.1) -> Iterator[None]:
+    """Tries again until `seconds` have passed, and always at least once."""
+    end = time.monotonic() + seconds
+    yield
+    while time.monotonic() < end:
+        time.sleep(step)
+        yield
+
+
+def _run(command: Sequence[str], *, timeout: float = 120) -> Ran:
+    done = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    return Ran(done.returncode, done.stdout, done.stderr)
+
+
+def read_stack(file: Path, repositories: Mapping[str, Path], home: Path) -> Stack:
+    told = yaml.safe_load(file.read_text(encoding="utf-8"))
+    stack = Stack(file, repositories, home, queues=told.get("queues") or {}, generates=tuple(told.get("generates") or ()))
+    for name, body in told["services"].items():
+        stack.parts[name] = Part(
+            name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),
+            body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
+            tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()),
+        )
+    return stack
