@@ -345,10 +345,10 @@ Skill and prompt bodies are rendered through **Jinja2** before output:
 - `{{ instruction_file("<name>") }}` / `instruction_ref` / `prompt_ref` — cross-
   link sibling skills and prompts instead of duplicating their content.
 - `{{ power_model("<power>") }}` — in a user-scope install, the model and effort
-  that `[profiles.<harness>.powers.<power>]` names, with the harness. A folder that
-  several harnesses read names one model per harness. A repo install, or a power no
-  profile maps, renders "the model of the `low` power", because a repo's generated
-  files are the same on every machine.
+  that `[profiles.<harness>.powers.<power>]` names. A folder that several harnesses read
+  names one model per harness. A repo install, or a power no profile maps, renders
+  plain words such as "the smallest model available", because a repo's generated
+  files are the same on every machine. The rendered text never names the power.
 - Undefined values resolve leniently (they do not hard-fail the render), but
   prefer explicit defaults for anything a consumer is expected to override.
 

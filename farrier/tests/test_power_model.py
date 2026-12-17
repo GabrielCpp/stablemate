@@ -51,18 +51,18 @@ def test_each_home_folder_names_the_models_of_its_own_harnesses(
 
     claude = (home / ".claude/skills/ask/SKILL.md").read_text(encoding="utf-8")
     shared = (home / ".agents/skills/ask/SKILL.md").read_text(encoding="utf-8")
-    assert "Use `small-c` at `medium` effort in Claude Code." in claude
+    assert "Use `small-c` at `medium` effort." in claude
     assert "Use `small-x` in Codex, `small-p` in GitHub Copilot." in shared
 
 
-def test_a_power_no_profile_maps_keeps_its_name(
+def test_a_power_no_profile_maps_is_described_in_plain_words(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home = isolated_home(tmp_path, monkeypatch)
     assert install(home, library_asking_for(tmp_path, "high"), CONFIG) == 0
 
     claude = (home / ".claude/skills/ask/SKILL.md").read_text(encoding="utf-8")
-    assert "Use the model of the `high` power." in claude
+    assert "Use the strongest model available." in claude
 
 
 def test_a_repo_install_writes_no_model_of_this_machine(
@@ -79,4 +79,12 @@ def test_a_repo_install_writes_no_model_of_this_machine(
     assert main(["install", "--repo", str(repo), "--home", str(home), "--library", str(library)]) == 0
 
     text = (repo / ".claude/skills/acme-ask/SKILL.md").read_text(encoding="utf-8")
-    assert "Use the model of the `low` power." in text
+    assert "Use the smallest model available." in text
+
+
+def test_a_misspelled_power_stops_the_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = isolated_home(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit, match="hgih"):
+        install(home, library_asking_for(tmp_path, "hgih"), CONFIG)

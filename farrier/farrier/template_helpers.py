@@ -28,9 +28,21 @@ TEMPLATE_TOKENS = (
 PowerModel = Callable[[str], str]
 
 
+UNNAMED_MODELS = {
+    "low": "the smallest model available",
+    "medium": "a mid-size model",
+    "high": "the strongest model available",
+}
+
+
 def unresolved_power(power: str) -> str:
-    """The power by name, for a file no single machine's profile may fill in."""
-    return f"the model of the `{power}` power"
+    """The model in plain words, for a file no single machine's profile may fill in."""
+    if power not in UNNAMED_MODELS:
+        raise SystemExit(
+            f"error: power_model({power!r}) names no known power. "
+            f"Use one of {', '.join(UNNAMED_MODELS)}."
+        )
+    return UNNAMED_MODELS[power]
 
 
 def home_power_model(config: HomeConfig, harnesses: Sequence[str]) -> PowerModel:
@@ -42,7 +54,8 @@ def home_power_model(config: HomeConfig, harnesses: Sequence[str]) -> PowerModel
             mapping = resolve_power(power, harness, config.profiles.get(harness))
             if mapping.model:
                 effort = f" at `{mapping.effort}` effort" if mapping.effort else ""
-                named.append(f"`{mapping.model}`{effort} in {spec(harness).title}")
+                reader = f" in {spec(harness).title}" if len(harnesses) > 1 else ""
+                named.append(f"`{mapping.model}`{effort}{reader}")
         return ", ".join(named) or unresolved_power(power)
 
     return power_model
