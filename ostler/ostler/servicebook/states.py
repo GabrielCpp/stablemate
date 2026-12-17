@@ -63,15 +63,11 @@ class OneOf(Group):
 
 
 class Newest(Group):
-    """The newest records of one kind in the place that keeps them, cut at a limit."""
+    """The newest records a state holds, cut at a limit, or one of the ways they cannot be read."""
 
-    def __init__(self, record: Any, *, of: Any, most: int, code: str | Sequence[str] = ()) -> None:
-        super().__init__("some", "none", str(most), f"{most + 1}, the oldest cut", "unreachable", of=of, code=code)
-        self.record, self.most = record, most
-
-    @property
-    def links(self) -> tuple[Any, ...]:
-        return self.of, self.record
+    def __init__(self, state: Any, *lost: str, most: int, code: str | Sequence[str] = ()) -> None:
+        super().__init__("some", "none", str(most), f"{most + 1}, the oldest cut", *lost, of=state, code=code)
+        self.most = most
 
 
 class Text(Group):
@@ -93,10 +89,11 @@ class Whole(Group):
 
 
 class Matches(Group):
-    """A filter on one field of a list that is cut at a limit."""
+    """A filter on one field of a list that is cut at a limit. With a default, it is normally left out."""
 
-    def __init__(self, field: Any, *, code: str | Sequence[str] = ()) -> None:
-        super().__init__("in the list", "only past the cut", "nowhere", of=field.owner, code=code)
+    def __init__(self, field: Any, *, default: str | None = None, code: str | Sequence[str] = ()) -> None:
+        left_out = () if default is None else (default,)
+        super().__init__(*left_out, "in the list", "only past the cut", "nowhere", of=field.owner, code=code)
 
 
 class Typed(Group):
@@ -124,16 +121,44 @@ class Setting(Typed):
 
 
 class From:
-    """The outcome of another element, or one of the ways that outcome never comes."""
+    """What the layer below gives: one of the states it permits, the outcome of an element, or a way neither comes."""
 
     name = ""
 
     def __init__(self, element: Any, *lost: str, code: str | Sequence[str] = ()) -> None:
-        self.element, self.lost = element, Group(ANSWERED, *lost, of=element, code=code)
+        permitted = vars(element).get("permitted") if isinstance(element, type) else None
+        self.state, self.element = permitted is not None, element
+        self.lost = Group(*((ANSWERED,) if permitted is None else permitted), *lost, of=element, code=code)
         self.code, self.of = self.lost.code, element
 
     def __set_name__(self, owner: type, name: str) -> None:
         self.name = self.lost.name = name
+
+
+class InMemory:
+    """The memory of a program, which loses what it holds when the program stops."""
+
+    def __init__(self, program: Any) -> None:
+        self.program = program
+
+    def __str__(self) -> str:
+        return f"the memory of {said(self.program)}"
+
+
+def held_in(state: Any) -> tuple[Any, ...]:
+    """Every place a state is kept in."""
+    where = getattr(state, "where", None)
+    return () if where is None else where if isinstance(where, tuple) else (where,)
+
+
+class InBrowser:
+    """A place in the reader's browser."""
+
+    def __init__(self, place: str) -> None:
+        self.place = place
+
+    def __str__(self) -> str:
+        return f"{self.place} in the browser"
 
 
 def said(value: Any) -> str:
@@ -157,18 +182,15 @@ class Outcome:
 
     def __init__(self, *given: Any, **fields: Any) -> None:
         self.given, self.fields = given, fields
-        self.lost: tuple[str, ...] = ()
 
     def __getattr__(self, name: str) -> Any:
-        if name.startswith("__") or name in ("given", "fields", "lost"):
+        if name.startswith("__") or name in ("given", "fields"):
             raise AttributeError(name)
         if name not in self.fields:
             raise ValueError(f"'{self}' has no {name}")
         return self.fields[name]
 
     def __eq__(self, other: object) -> bool:
-        if isinstance(other, str) and other not in self.lost:
-            raise ValueError(f"'{self}' is compared with {other!r}, and it is lost only as: {', '.join(self.lost) or 'nothing'}")
         return isinstance(other, Outcome) and str(self) == str(other)
 
     def __hash__(self) -> int:
@@ -210,22 +232,34 @@ class GoesTo(Outcome):
     verb = "goes to"
 
 
+class Gives(Outcome):
+    """What an action hands up to what asked for it, by a name."""
+
+    def __init__(self, name: str, **fields: Any) -> None:
+        super().__init__(name, **fields)
+        self.called = name
+
+
+class Logs(Outcome):
+    """A line in the log of the program."""
+
+    verb = "logs"
+
+
 class Writes(Outcome):
-    """A record is kept or changed."""
+    """Something a state holds moves to another of the states it permits."""
 
     verb = "writes"
+
+    def __init__(self, state: Any, now: str) -> None:
+        super().__init__(state, now)
+        self.state, self.now = state, now
 
 
 class Sends(Outcome):
     """A message or a call leaves for another element."""
 
     verb = "sends"
-
-
-class Refuses(Outcome):
-    """What was asked is not done, with why."""
-
-    verb = "refuses:"
 
 
 class Nothing(Outcome):

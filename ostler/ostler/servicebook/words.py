@@ -9,14 +9,18 @@ from typing import Any, ClassVar, Literal
 from ostler.servicebook.states import (
     Answer,
     From,
+    Gives,
     GoesTo,
+    Group,
     Impossible,
+    InBrowser,
+    InMemory,
+    Logs,
     Matches,
     Newest,
     Nothing,
     OneOf,
     Option,
-    Refuses,
     Sends,
     Setting,
     Shows,
@@ -194,7 +198,7 @@ class Askable(Element):
 
 
 class Operation(Askable):
-    takes: ClassVar[Mapping[str, Field] | None] = None
+    takes: ClassVar[Mapping[str, Any] | None] = None
     does: ClassVar[type[Action] | None] = None
     answers: ClassVar[tuple[Answer, ...]] = ()
     calls: ClassVar[tuple[Call, ...]] = ()
@@ -203,7 +207,7 @@ class Operation(Askable):
     @classmethod
     def fields(cls) -> dict[str, Field]:
         if cls.takes is not None:
-            return dict(cls.takes)
+            return {name: each for name, each in cls.takes.items() if isinstance(each, Field)}
         return dict(cls.does.takes) if cls.does else {}
 
 
@@ -380,10 +384,17 @@ class Resource(Element):
     allows: ClassVar[tuple[Grant, ...]] = ()
 
 
+class State(Element):
+    where: ClassVar[Any] = None
+    each: ClassVar[Any] = None
+    copy_of: ClassVar[Any] = None
+    permitted: ClassVar[tuple[str, ...]] = ()
+
+
 __all__ = [
-    "Action", "Actor", "Answer", "Call", "Command", "Dependency", "Endpoint", "Entry", "Field", "Flag", "From",
-    "GoesTo", "Grant", "Heard", "Impossible", "Interaction", "Journey", "Listed", "Matches", "Newest", "Nothing",
-    "OneOf", "Opaque", "Option", "Part", "Promise", "Record", "Refuses", "Resource", "Rule", "Screen", "Sends", "Service",
-    "Setting", "Shows", "Text", "Unreachable", "Unseen", "Whole", "Writes", "address", "fixture", "restart",
-    "secret", "unique", "until",
+    "Action", "Actor", "Answer", "Call", "Command", "Dependency", "Endpoint", "Entry", "Field", "Flag", "From", "Gives",
+    "GoesTo", "Grant", "Group", "Heard", "Impossible", "InBrowser", "InMemory", "Interaction", "Journey", "Listed", "Logs",
+    "Matches", "Newest", "Nothing", "OneOf", "Opaque", "Option", "Part", "Promise", "Record", "Resource", "Rule", "Screen",
+    "Sends", "Service", "Setting", "Shows", "State", "Text", "Unreachable", "Unseen", "Whole", "Writes", "address",
+    "fixture", "restart", "secret", "unique", "until",
 ]

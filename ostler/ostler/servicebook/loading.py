@@ -112,6 +112,7 @@ class Book:
     def entry(self, element: Any) -> words.Entry:
         kind = next((kind for of, kind in KINDS if issubclass(element, of)), None)
         feature = self.homes[id(element)].split(".")[len(self.module.split(".")):]
+        feature = feature[1:] if feature[:1] == ["surface"] else feature
         for entry in self.service.entries:
             if feature and entry.name == feature[0]:
                 return entry
@@ -203,8 +204,9 @@ class Library:
     def _keep(self, book: Book, home: str, name: str, value: Any) -> None:
         if name in book.elements:
             raise BookError(f"{book.module} has two elements named {name}")
-        for called, each in value.fields().items() if isinstance(value, type) and issubclass(value, words.Operation) else ():
-            if not isinstance(each, words.Field):
+        operation = isinstance(value, type) and issubclass(value, words.Operation)
+        for called, each in (value.takes or (value.does and value.does.takes) or {}).items() if operation else ():
+            if not isinstance(each, (words.Field, words.Group, words.Actor)):
                 raise BookError(f"{name} takes {called}, and what it names there is no field")
         if isinstance(value, type) and (wrong := mismatch(value)):
             raise BookError(f"{name} {wrong}")

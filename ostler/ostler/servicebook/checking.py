@@ -11,19 +11,19 @@ from typing import Any
 from ostler.book.codeunits import language_of
 from ostler.book.stamps import read_pointer
 from ostler.servicebook import words
-from ostler.servicebook.cases import Reader
+from ostler.servicebook.cases import INTERFACES, Reader
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.stack import Stack, StackError
 from ostler.servicebook.stamping import code_of, pointers
-from ostler.servicebook.states import From, declared
+from ostler.servicebook.states import From, Group, InBrowser, InMemory, declared, held_in, said
 
 KINDS = (
     ("record", words.Record), ("rule", words.Rule), ("action", words.Action), ("endpoint", words.Endpoint),
     ("command", words.Command), ("event", words.Heard), ("screen", words.Screen), ("interaction", words.Interaction),
-    ("journey", words.Journey), ("promise", words.Promise), ("resource", words.Resource),
+    ("journey", words.Journey), ("promise", words.Promise), ("resource", words.Resource), ("state", words.State),
 )
 
-SOURCELESS = (words.Record, words.Journey, words.Promise)
+SOURCELESS = (words.Record, words.State, words.Journey, words.Promise)
 
 
 def kind_of(element: Any) -> str:
@@ -58,7 +58,7 @@ def decisions_of(book: Book) -> dict[Path, tuple[list[str], str]]:
 
 
 def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack], app: str | None) -> int:
-    broken = [*_refs(library, book), *_decisions(book), *_results(library, book)]
+    broken = [*_refs(library, book), *_decisions(book), *_layers(library, book), *_results(library, book)]
     if not book.vendor:
         broken += _addresses(library, book, stack_of)
     apart: list[str] = []
@@ -107,11 +107,37 @@ def _results(library: Library, book: Book) -> Iterator[str]:
             yield str(refused)
 
 
+def _layers(library: Library, book: Book) -> Iterator[str]:
+    """Each state that does not say where it is, and each surface that goes past the action below it."""
+    reader = Reader(library)
+    for state in book.of(words.State):
+        places = held_in(state)
+        if not places or not all(isinstance(each, (InMemory, InBrowser, words.Ref)) or (
+                isinstance(each, type) and issubclass(each, words.Resource)) for each in places):
+            yield f"{state.__name__} does not say where it is: `where` is a resource, `InMemory` or `InBrowser`"
+        if not state.permitted:
+            yield f"{state.__name__} permits nothing: name its states in `permitted`"
+    for surface in (each for kind in INTERFACES for each in book.of(kind)):
+        for name, each in declared(surface).items():
+            for of in (each.of,) if isinstance(each, From) else each.links:
+                if isinstance(of, type) and issubclass(of, words.State):
+                    yield f"{surface.__name__} declares {name} from {of.__name__}: a surface takes an action, and the action takes the state"
+        taken = [(name, each) for name, each in (getattr(surface, "takes", None) or {}).items() if isinstance(each, Group)]
+        try:
+            below = {id(group) for group in reader.groups(surface).values()} if taken else set[int]()
+        except BookError:
+            continue
+        for name, each in taken:
+            if id(each) not in below:
+                yield f"{surface.__name__} takes {name} as {said(each.name)}, which nothing below it declares"
+
+
 def _links(element: Any) -> list[words.Ref]:
     """Every element of another book that this one names."""
     if not isinstance(element, type):
         return []
-    said = [getattr(element, name, None) for name in ("read_by", "comes_from", "failed", "others_see", "role")]
+    said = [getattr(element, name, None) for name in ("read_by", "comes_from", "failed", "others_see", "role", "each", "copy_of")]
+    said += held_in(element)
     said += [of for each in declared(element).values() for of in ((each.of,) if isinstance(each, From) else each.links)]
     said += [*getattr(element, "sends_to", {}).values(), *(each.who for each in (*getattr(element, "allows", ()), *getattr(element, "needs", ())))]
     return [each for each in said if isinstance(each, words.Ref)] + [
@@ -174,12 +200,26 @@ def explain(library: Library, book: Book, name: str) -> int:
                 print(f"  called by  {called} of {other.module}")
             elif isinstance(each, type) and issubclass(each, words.Operation) and each.does is element:
                 print(f"  done by    {called}")
+    if isinstance(element, type) and issubclass(element, words.State):
+        _kept(library, book, element)
     explained = [(file, body) for file, (named, body) in decisions_of(book).items() if name in named]
     for file, body in explained:
         print(f"  decision   {file.stem}\n\n{body}\n")
     if not explained:
         print("  decision   none explains it")
     return 0
+
+
+def _kept(library: Library, book: Book, state: type[words.State]) -> None:
+    """Where a state is, what it permits, and every surface that meets it."""
+    reader = Reader(library)
+    print(f"  kept in    {', '.join(said(each) for each in held_in(state))}\n  permits    {', '.join(state.permitted)}")
+    for other in (library.book(each) for each in library.siblings(book.repository)):
+        for surface in reader.interfaces(other):
+            if any(of is state for group in reader.groups(surface).values() for of in group.links):
+                print(f"  read by    {surface.__name__} of {other.module}")
+            if any(each is state for each in reader.writes(surface)):
+                print(f"  written by {surface.__name__} of {other.module}")
 
 
 def search(library: Library, modules: list[str], term: str, kind: str | None) -> int:

@@ -11,7 +11,7 @@ from ostler.book.codeunits import language_of
 from ostler.book.sources import git
 from ostler.servicebook import words
 from ostler.servicebook.cases import Key, Reader
-from ostler.servicebook.states import From, Group, declared
+from ostler.servicebook.states import From, Group, InBrowser, InMemory, declared, held_in
 
 CARRIES = ("comes_from", "failed")
 
@@ -57,20 +57,36 @@ class Changes:
         """What has to vary for one interface, or None when the change does not reach it."""
         groups = self.reader.groups(interface)
         chain = self.chains[id(interface)]
-        hit = {key for key, group in groups.items() if pointers & set(group.code) or things & self.linked(group)}
-        whole = [each for each in chain if any(id(each) in things or self.carried(each) & things or place.pointer in pointers
-                                               for place in places_of(each) if place.name is None)]
+        hit = {key for key, group in groups.items() if pointers & set(group.code) or things & self.linked(group, whole=True)}
+        whole = [each for each in chain if id(each) in things or self.carried(each) & things or any(
+            place.pointer in pointers for place in places_of(each) if place.name is None)]
         if not hit and not whole:
             return None
         hit |= {key for key in groups if key[0] in {each.__name__ for each in whole}}
         links = {link for key in hit for link in self.linked(groups[key])}
         return hit | {key for key, group in groups.items() if self.linked(group) & links}
 
-    def linked(self, group: Group) -> set[int]:
-        return {id(self.reader.library.find(of)) for of in group.links}
+    def linked(self, group: Group, *, whole: bool = False) -> set[int]:
+        """What a group follows. The whole of it names the programs whose memory holds a state too."""
+        found = [self.reader.library.find(of) for of in group.links]
+        return {id(each) for each in found} | {behind for each in found for behind in self.behind(each, whole=whole)}
+
+    def behind(self, state: Any, *, whole: bool) -> set[int]:
+        """Where a state is kept, the record it holds and what it is a copy of."""
+        if not (isinstance(state, type) and issubclass(state, words.State)):
+            return set()
+        kept = [place.program if isinstance(place, InMemory) else place for place in held_in(state)
+                if not isinstance(place, InBrowser) and (whole or not isinstance(place, InMemory))]
+        return {id(self.reader.library.find(each)) for each in (*kept, state.each, state.copy_of) if each is not None}
 
     def carried(self, element: Any) -> set[int]:
-        return {id(self.reader.library.find(of)) for name in CARRIES if (of := getattr(element, name, None)) is not None}
+        """What an element follows with no declaration of its own: its queue, and each state it only writes."""
+        found = {id(self.reader.library.find(of)) for name in CARRIES if (of := getattr(element, name, None)) is not None}
+        if not issubclass(element, words.Action):
+            return found
+        read = {link for group in self.reader.groups(element).values() for link in self.linked(group)}
+        only = [each for each in self.reader.writes(element) if id(each) not in read]
+        return found | {id(each) for each in only} | {one for each in only for one in self.behind(each, whole=True)}
 
     def things(self, name: str) -> set[int]:
         """Everything a book calls by this name: an element, or a flag by the name its service gives it."""
