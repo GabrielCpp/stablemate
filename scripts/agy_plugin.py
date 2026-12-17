@@ -15,6 +15,8 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+import yaml
+
 REPO = Path(__file__).resolve().parents[1]
 LIBRARY = REPO / "base-library"
 CONFIG = REPO / "scripts" / "agy_plugin.toml"
@@ -84,13 +86,33 @@ def relative(text: str, home: Path) -> str:
     return TOOL_CALL.sub(r"bin/\1", text)
 
 
+def _rewrite_server(server: dict) -> None:
+    if server.get("command") in TOOLS:
+        server["args"] = ["${PLUGIN_ROOT}/bin/" + server["command"], *server.get("args", [])]
+        server["command"] = "sh"
+
+
 def launch_servers(text: str) -> str:
     document = json.loads(text)
     for server in document.get("mcpServers", {}).values():
-        if server.get("command") in TOOLS:
-            server["args"] = ["${PLUGIN_ROOT}/bin/" + server["command"], *server.get("args", [])]
-            server["command"] = "sh"
+        _rewrite_server(server)
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+
+
+def launch_agent_servers(text: str) -> str:
+    if not text.startswith("---\n"):
+        return text
+    parts = text.split("---\n", 2)
+    if len(parts) < 3:
+        return text
+    head = yaml.safe_load(parts[1])
+    if not isinstance(head, dict) or not isinstance(head.get("mcpServers"), list):
+        return text
+    for server in head["mcpServers"]:
+        if isinstance(server, dict):
+            _rewrite_server(server)
+    front = yaml.safe_dump(head, sort_keys=False, allow_unicode=True, width=10**6)
+    return f"---\n{front}---\n{parts[2]}"
 
 
 def build_wheels(folder: Path) -> tuple[str, ...]:
@@ -134,6 +156,9 @@ def assemble(home: Path, out: Path, version: str, wheels: tuple[str, ...]) -> No
         if target in ("hooks.json", "mcp_config.json"):
             text = relative(path.read_text(encoding="utf-8"), home)
             destination.write_text(launch_servers(text) if target == "mcp_config.json" else text, encoding="utf-8")
+        elif target.startswith("agents/") and target.endswith(".md"):
+            text = launch_agent_servers(path.read_text(encoding="utf-8"))
+            destination.write_text(text, encoding="utf-8")
         else:
             shutil.copy2(path, destination)
     (out / "wheels").mkdir(parents=True, exist_ok=True)

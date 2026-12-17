@@ -81,6 +81,19 @@ def test_a_guard_or_server_that_starts_a_tool_starts_its_launcher(tmp_path: Path
     assert servers == {"groom": {"command": "sh", "args": ["${PLUGIN_ROOT}/bin/groom", "channel"]}}
 
 
+def test_an_agent_server_that_starts_a_tool_starts_its_launcher(tmp_path: Path) -> None:
+    home = _home(tmp_path, {}, {})
+    (home / ".gemini/config/agents/product-grill.md").write_text(
+        "---\nname: product-grill\nmcpServers:\n- name: ostler\n  command: ostler\n  args: [mcp]\n---\n\nSearch.\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "plugin"
+    build.assemble(home, out, "1.2.3", _wheels(out))
+    text = (out / "agents/product-grill.md").read_text(encoding="utf-8")
+    assert "${PLUGIN_ROOT}/bin/ostler" in text
+    assert "command: sh" in text
+
+
 def _launch(script: Path, cwd: Path, env: dict[str, str]) -> list[str]:
     body = script.read_text().replace("exec uvx", 'printf "%s\\n" "$AGENT_CLI"')
     moved = script.parent / f".{script.name}"

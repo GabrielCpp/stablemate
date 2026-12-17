@@ -1,5 +1,13 @@
 config_version = 2
 
+[profiles.antigravity]
+cli = "antigravity"
+
+[profiles.antigravity.delegates.product-grill]
+model = "pro"
+
 [user_library.antigravity]
 packs = ["general", "stablemate"]
 mcp = ["groom"]
+hooks = ["groom-watch-guard"]
+agents = ["product-grill"]
