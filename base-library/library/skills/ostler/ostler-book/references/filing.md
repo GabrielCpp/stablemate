@@ -42,7 +42,7 @@ path.
 
 | File | Path | Where the names come from |
 | --- | --- | --- |
-| decision | `services/<repo>/<name>/decisions/<slug>.md` | `ostler book files <module>` lists the book's files from the book root, and `decisions/` sits beside them |
+| decision | `services/<repo>/<name>/decisions/<slug>.md` | `<repo>` and `<name>` are the two last parts of the book's module, as `ostler book search` prints it |
 | product page | `products/<product>/<slug>.md` | `<product>` is `book.product` in the repository's `agents.yml`, else `<repo>`, the segment after `notes/` above |
 
 With `book.home: repo` the two paths are `services/<name>/decisions/<slug>.md` and
@@ -53,8 +53,8 @@ A product folder that sorts its pages by feature holds a `features/` folder. Fil
 
 ## 3. Write it
 
-The header lines of each file are in the package table of this skill. Two of them need the
-session:
+A decision's header lines are in [Decisions and questions](../SKILL.md#decisions-and-questions),
+and a page's in [The four books](../SKILL.md#the-four-books). Two of them need the session:
 
 - **`story:`** names the story the answer was settled for. Read it from the session: the story
   the plan names, the story the session is building, or the one its branch belongs to. When the
@@ -75,7 +75,7 @@ artifacts base.
 
 Done when the book reads the file back:
 
-- A decision is listed by `ostler book decisions <module>`, and
-  `ostler book check <module> --app <code repo root>` passes.
+- A decision is printed by `ostler book explain <module> <Element>` for each element it names,
+  and `ostler book check <module> --app <code repo root>` passes.
 - A product page is printed by `ostler book search <a word of the page> --kind product`, and
   `ostler book pages --check` exits 0.

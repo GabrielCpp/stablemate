@@ -1,720 +1,706 @@
-# A worked example
+# A worked example: the event viewer
 
-This file shows one small product written as two books: a todo API, then a web app over it. Every file below is copied whole from a book ostler tests against a real app, so the code runs as written. Read it once before the first file of a new book, then follow the steps in SKILL.md with your own app. Write the files in this order: `model/`, `endpoints/` or `screens/`, `fixtures/`, `journeys/`, then `surface.py` and `service.py`, which collect the others.
+These are whole files of one real book, played green against its app. The repository is
+`event-viewer`. It holds a viewer service (an events API, a queue handler and its command), a
+web page, an operator's command-line tool `evctl`, and the infrastructure. Its vendors are a
+sign-in service and a feature-flag service. Copy the shapes, never the product's words.
 
-The two books sort their files by kind, the older layout. Take the declarations from them, and the places from here.
-A new book puts the same code in feature folders:
+## Contents
 
-```
-services/
-  api/
-    service.py          names `features=Features(__package__)` and registers no endpoint, screen or journey
-    surface.py  people.py
-    model/              records, states, rules and matrices that features share
-    decisions/          only those that span features
-    add_todo/           endpoint.py  action.py  shapes.py  fixtures.py  journeys.py  decisions/
-    find_todos/         endpoint.py  action.py  journeys.py
-  web/
-    service.py  surface.py
-    add_form/           screen.py  interactions.py  journeys.py
-  stack/                how to start them
-```
+- [The viewer: front](#the-viewer-front)
+- [The viewer: state](#the-viewer-state)
+- [The viewer: business](#the-viewer-business)
+- [The viewer: surface](#the-viewer-surface)
+- [The viewer: proving](#the-viewer-proving)
+- [The viewer: decisions, questions, stamps](#the-viewer-decisions-questions-stamps)
+- [The web page](#the-web-page)
+- [The command-line tool](#the-command-line-tool)
+- [A vendor's book](#a-vendors-book)
 
-The API book:
+The files every service shares, `shared/actors.py`, `shared/vendors.py`, `stack/stack.yml` and
+the infrastructure's resources, are in [surroundings.md](surroundings.md).
 
-```
-api/
-  service.py            what ostler loads: stack, cast, refusals, diverges
-  surface.py            credentials and the way the app is put back
-  people.py             the accounts the API knows by name: `ANA = Actor("ana", fresh=...)`
-  fixtures/todo.py      what a journey sends
-  model/todo.py         the record and what a reader sees listed
-  model/state.py        the states, and the rules that apply in each
-  model/rules.py        why a request's content is refused
-  model/actions.py      what each call does to the state
-  model/lifecycle.py    the state x action matrices
-  endpoints/shapes.py   the bodies, declared once
-  endpoints/todos.py    one class per endpoint
-  journeys/             one class per journey
-```
+## The viewer: front
 
-The web book:
-
-```
-web/
-  service.py            what ostler loads: stack, screens, interactions
-  surface.py            the browser surface, 290 lines, left out here; screens.md and surface.md cover it
-  fixtures/todo.py      what a user types: the API's `todo` factory without `remind_at`, `reminded` and `stranger`
-  model/                the same record without its owner and reminder fields, its states and its actions
-  screens/add_form.py   one screen: components, phases, transitions
-  screens/labels.py     the words, one `T(en=..., fr=...)` each
-  interactions.py       what a user does on a screen
-  journeys/             one class per journey
-```
-
-The files this example leaves out follow the same shapes: `model/actions.py` and `model/lifecycle.py` are covered by [model.md](model.md) and [matrices-and-journeys.md](matrices-and-journeys.md), and the other endpoints, screens and journeys repeat the ones shown.
-
-## The API book
-
-### api/service.py
+`event-viewer/viewer/service.py`
 
 ```python
-"""The todo API, as ostler loads it."""
+from ostler.book import Entry, Service
 
-import os
-import sys
-
-from ostler.book import SOLE, App, Diverges, Environment, Process, Refusal, Refusals, Service, Stack
-
-from . import fixtures
-from .health import TheStoreAnswers
-from .endpoints import ALL as ENDPOINTS, AddTodo, FindTodos, SetStore, UpdateTodo
-from .journeys import ALL as JOURNEYS
-from .model.lifecycle import MATRICES
-from .model.state import Serving, TodoApp
-from .people import ANA
-from .surface import TodoApi
-
-APP = os.path.join(os.path.dirname(__file__), "..", "..")
-PORT = os.environ.get("TODO_API_PORT", "8080")
-
-
-def stack(log_dir: str) -> Stack:
-    return Stack((
-        Process("api", [sys.executable, "app.py"], APP, "serving on",
-                {"PORT": PORT, "TOKEN": "test-token", "API_KEY": "test-key"}),
-    ), log_dir)
-
-
-LOCAL = Environment("local", {"api": f"http://127.0.0.1:{PORT}"})
-
-service = Service[TodoApp](
-    name="api",
-    environments={"local": LOCAL},
-    default_environment="local",
-    new_model=Serving,
-    cast=(SOLE, ANA),
-    surface=TodoApi,
-    journeys=JOURNEYS,
-    health=(TheStoreAnswers,),
-    stack=stack,
-    app=App(roots=("app.py",), verified="VERIFIED", ignore=()),
-    endpoints=ENDPOINTS,
-    matrices=MATRICES,
-    watch=(FindTodos(),),
-    refusals=Refusals(
-        malformed=Refusal("Invalid JSON", 400),
-        unknown_id=Refusal("Not found", 404),
-        wrong_kind=Refusal("Not found", 404),
-        missing=Refusal("Title is required", 400),
+service = Service(
+    "viewer",
+    about="Keeps every event of the company bus and lists the newest ones.",
+    app="viewer",
+    entries=(
+        Entry("api", "http", address="viewer"),
+        Entry("queue", "event", address="events-queue"),
+        Entry("cli", "command", address="viewer"),
     ),
-    diverges=(
-        Diverges(AddTodo, "description wrong type", why="The app reads a description that is not a string as an empty one and saves the todo."),
-        Diverges(UpdateTodo, "description wrong type", why="The app reads a description that is not a string as an empty one and saves the change."),
-        Diverges(FindTodos, "assignee out of enum", why="The app takes an assignee it does not know as a filter that matches nothing and answers an empty list."),
-        Diverges(SetStore, "down missing", why="The test hook reads a missing switch as false and brings the store back."),
-        Diverges(SetStore, "down null", why="The test hook reads a null switch as false and brings the store back."),
-    ),
-    words={**{e.__name__: e for e in ENDPOINTS}, **{name: getattr(fixtures, name) for name in fixtures.__all__}},
 )
 ```
 
-### api/surface.py
+## The viewer: state
+
+`event-viewer/viewer/state/stored_events.py`
 
 ```python
-"""The API as a surface: ostler sends every step as declared; this keeps the
-credentials and the way the app is put back to its first state."""
+from datetime import datetime
+from ostler.book import Field, Opaque, Record, State
+from ...infra.storage.resource import EventsTable
 
-from __future__ import annotations
+class Event(Record):
+    """Something that happened in the company, as the bus told it."""
+    id = Field(str, least=1)
+    type = Field(str, least=1)
+    source = Field(str, least=1)
+    detail = Field(dict)
+    storedAt = Opaque(datetime, why="the handler reads its own clock")
+    read_by = "ReadEvents"
 
-import json
-from datetime import date
-
-from ostler.book import Actor, ApiKey, Bearer, BookError, Client, Endpoint, Environment
-from ostler.book.http import Reply
-from ostler.book.httpsurface import HttpSurface
-
-from .endpoints import ReadClock, Reset
-
-
-class TodoApi(HttpSurface):
-    def __init__(self, environment: Environment):
-        super().__init__(Client(environment.address("api"), {Bearer(): "test-token", ApiKey(): "test-key"}))
-        self.accounts: dict[Actor, dict[str, str]] = {}
-
-    def restore(self) -> None:
-        Reset().send(self.client)
-        for actor in self.accounts:
-            self.client.held.pop((actor, Bearer()), None)
-        self.accounts = {}
-
-    def send(self, call: Endpoint) -> Reply:
-        if call.by is not None and call.by.fresh:
-            self.account(call.by)
-        return super().send(call)
-
-    def account(self, actor: Actor) -> dict[str, str]:
-        """What a person types to sign in as `actor`: the service makes the account the first time it is asked for, and the
-        client holds the token that account signs in for."""
-        if actor not in self.accounts:
-            made = self.post("/admin/persons", {"handle": actor.handle})
-            token = self.post("/sign-in", {"handle": made["handle"], "password": made["password"]})["token"]
-            self.client.hold(actor, Bearer(), token)
-            self.accounts[actor] = {"handle": made["handle"], "password": made["password"]}
-        return self.accounts[actor]
-
-    def post(self, path: str, body: dict[str, str]) -> dict[str, str]:
-        status, raw = self.client.transport("POST", self.client.base + path, {"Content-Type": "application/json"},
-                                            json.dumps(body).encode())
-        if status not in (200, 201):
-            raise BookError(f"POST {path} answered {status}: {raw.decode(errors='replace')}")
-        return json.loads(raw)
-
-    def today(self) -> date:
-        return date.fromisoformat(ReadClock().send(self.client).body["today"])
+class StoredEvents(State):
+    """Every event the viewer has kept."""
+    where = EventsTable
+    each = Event
+    permitted = ("absent", "kept")
 ```
 
-### api/fixtures/todo.py
+`event-viewer/viewer/state/signing_keys.py`
 
 ```python
-"""A todo as a client sends it. `todo` is the base factory; every other function
-is a variant that fills one thing in and passes the rest through, so a journey
-composes the fixture it needs in one line and never writes an id: the service
-assigns it when the todo is added, and the fixture learns it."""
+from ostler.book import InMemory, State
+from services.third_party.auth0.api.tokens.operation import ReadSigningKeys
+from ...infra.programs.resource import ViewerApi
 
-from __future__ import annotations
-
-from dataclasses import dataclass
-from datetime import date, timedelta
-from typing import Any
-from uuid import uuid4
-
-from ostler.book import Fixture
-
-TITLE_MAX = 120
-
-
-@dataclass(eq=False)
-class Todo(Fixture):
-    title: str | None = None
-    description: str | None = None
-    due_on: date | str | None = None
-    assignee: str | None = None
-    remind_at: str | None = None
-    id: str | None = None
-
-    def __str__(self) -> str:
-        return self.title if self.title and self.title.strip() else "(untitled)"
-
-
-def todo(title: str = "Water the plants", **fields: Any) -> Todo:
-    return Todo(title=title, **fields)
-
-
-def scheduled(today: date, days: int = 1, **fields: Any) -> Todo:
-    return todo(due_on=today + timedelta(days=days), **fields)
-
-
-def past_due(today: date, days: int = 1, **fields: Any) -> Todo:
-    return todo(due_on=today - timedelta(days=days), **fields)
-
-
-def assigned(who: str, **fields: Any) -> Todo:
-    return todo(assignee=who, **fields)
-
-
-def reminded(at: str, **fields: Any) -> Todo:
-    return todo(remind_at=at, **fields)
-
-
-def described(text: str, **fields: Any) -> Todo:
-    return todo(description=text, **fields)
-
-
-def blank_title(**fields: Any) -> Todo:
-    return todo(title="   ", **fields)
-
-
-def too_long_title(**fields: Any) -> Todo:
-    return todo(title="x" * (TITLE_MAX + 1), **fields)
-
-
-def stranger(**fields: Any) -> Todo:
-    """A todo nobody added: an id the service never issued."""
-    return todo(title="Something nobody added", **fields).set(id=str(uuid4()))
+class SigningKeys(State):
+    """The API's copy of the keys that sign readers' tokens. It is lost on a restart."""
+    where = InMemory(ViewerApi)
+    copy_of = ReadSigningKeys
+    permitted = ("fetched under ten seconds ago", "fresh", "old or never fetched")
+    starts = "old or never fetched"
 ```
 
-### api/model/todo.py
+`event-viewer/viewer/state/key_in_use.py`
 
 ```python
-"""What the service keeps for one todo, and what a reader sees listed. Status is
-never stored: it is read off the due date against the service's today."""
+from ostler.book import State
+from services.third_party.auth0.api.tokens.operation import ReadSigningKeys
 
-from __future__ import annotations
-
-from dataclasses import dataclass
-from datetime import date
-
-from ostler.book import Actor
-
-USERS = ("ana", "bo")
-STATUSES = ("unscheduled", "scheduled", "overdue")
-
-
-@dataclass(frozen=True)
-class TodoRecord:
-    id: str
-    title: str
-    description: str | None
-    due_on: date | None
-    assignee: str | None
-    remind_at: str | None = None
-    remind_day: date | None = None
-    owner: str | None = None
-
-    def status(self, today: date) -> str:
-        if self.due_on is None:
-            return "unscheduled"
-        return "scheduled" if self.due_on >= today else "overdue"
-
-    def __str__(self) -> str:
-        bits = [f"{self.title} [{self.id[:8]}]"]
-        if self.due_on:
-            bits.append(f"due {self.due_on.isoformat()}")
-        if self.assignee:
-            bits.append(f"for {self.assignee}")
-        if self.description:
-            bits.append(repr(self.description))
-        return " · ".join(bits)
-
-
-def owner_of(by: Actor | None) -> str | None:
-    """The account a caller's todos belong to: a person's own handle, nobody for the shared credential."""
-    return by.handle if by is not None and by.fresh else None
-
-
-@dataclass(frozen=True)
-class Day:
-    today: date
-
-
-@dataclass(frozen=True)
-class Row:
-    id: str
-    title: str
-    description: str | None
-    due_on: str | None
-    assignee: str | None
-    status: str
-    remind_at: str | None = None
-    remind_day: str | None = None
-
-    def __str__(self) -> str:
-        bits = [self.title, self.status]
-        if self.due_on:
-            bits.append(f"due {self.due_on}")
-        if self.assignee:
-            bits.append(f"for {self.assignee}")
-        if self.description:
-            bits.append(repr(self.description))
-        return " · ".join(bits)
+class KeyInUse(State):
+    """The key that signs new tokens, set against the keys the API holds."""
+    where = ReadSigningKeys
+    permitted = ("held by the API", "made since the API read the keys")
 ```
 
-### api/model/state.py
+## The viewer: business
+
+`event-viewer/viewer/business/check_sign_in.py`
 
 ```python
-"""The states the todo API can be in. Both keep the same todos; they differ in
-what they refuse. `Serving` turns away only a call with no credential.
-`StoreDown` also turns away every call that would reach the store."""
+from ostler.book import Action, From, Gives, OneOf, Writes
+from services.third_party.auth0.api.tokens.operation import ReadSigningKeys
+from ..state.key_in_use import KeyInUse
+from ..state.signing_keys import SigningKeys
 
-from __future__ import annotations
+class CheckSignIn(Action):
+    """Says whether a token belongs to somebody who signed in."""
+    token = OneOf("good", "missing", "for another audience", "expired", "signed by a key nobody published",
+                  alone="the caller sends it", code="viewer/auth.go::Verify")
+    key = From(KeyInUse, code="viewer/auth.go::key")
+    keys = From(SigningKeys, code="viewer/auth.go::key")
+    service = From(ReadSigningKeys, "does not answer", code="viewer/auth.go::refresh")
+    source = "viewer/auth.go::Verify"
 
-from datetime import date
-from typing import Any, Callable, Generic, Hashable, TypeVar, cast
-
-from ostler.book import Action, Actor, Collection, Endpoint, Rule, State, Unique, Index
-
-from .todo import Row, TodoRecord
-
-A = TypeVar("A")
-
-
-class TodoApp(State):
-    todos = Collection(TodoRecord, Unique("id"), Index("assignee"))
-
-    def rows(self) -> tuple[Row, ...]:
-        return tuple(self.row(t) for t in sorted((t for t in self.todos if t.owner is None), key=listing_order(self)))
-
-    def key(self) -> Hashable:
-        return (type(self).__name__, TodoApp.rows(self))
-
-    def row(self, entity: object) -> Row:
-        todo = cast(TodoRecord, entity)
-        return Row(todo.id, todo.title, todo.description, todo.due_on.isoformat() if todo.due_on else None, todo.assignee,
-                   todo.status(self.today), todo.remind_at, todo.remind_day.isoformat() if todo.remind_day else None)
-
-
-class StoreAction(Action[A, TodoApp], Generic[A]):
-    """An action that reads or writes the store, and so is refused while it is down."""
-
-
-def listing_order(s: TodoApp) -> Callable[[TodoRecord], tuple[int, date, int]]:
-    """Overdue soonest first, then scheduled soonest first, then unscheduled newest first."""
-
-    def key(todo: TodoRecord) -> tuple[int, date, int]:
-        position = s.todos.position(todo.id)
-        if todo.due_on is None:
-            return (2, date.min, -position)
-        return (0 if todo.due_on < s.today else 1, todo.due_on, position)
-
-    return key
-
-
-def _reaches_the_store(call: Endpoint, s: TodoApp, by: Actor | None) -> bool:
-    carried: type[Action[Any, Any]] | None = type(call).carries
-    return carried is not None and issubclass(carried, StoreAction)
-
-
-UNAUTHORIZED = Rule[Endpoint, TodoApp]("Unauthorized", lambda call, s, by: bool(type(call).auth) and by is None, 401)
-SERVICE_UNAVAILABLE = Rule[Endpoint, TodoApp]("Service unavailable", _reaches_the_store, 503)
-
-
-class Serving(TodoApp):
-    rules = (UNAUTHORIZED,)
-
-
-class StoreDown(TodoApp):
-    rules = (UNAUTHORIZED, SERVICE_UNAVAILABLE)
-
-    def rows(self) -> tuple[Row, ...]:
-        return ()
+    def result(token, key, keys, service):
+        if token == "missing":
+            return Gives("not signed in")
+        forged = token == "signed by a key nobody published"
+        held = key == "held by the API" and not forged
+        fetches = keys == "old or never fetched" or keys == "fresh" and not held
+        if fetches and service == "does not answer":
+            return Gives("sign-in unreachable")
+        known = held or fetches and not forged
+        said = Gives("signed in" if known and token == "good" else "not signed in")
+        if not fetches:
+            return said
+        read = Writes(SigningKeys, "fetched under ten seconds ago")
+        if key == "held by the API":
+            return said, read
+        return said, read, Writes(KeyInUse, "held by the API")
 ```
 
-### api/endpoints/shapes.py
+`event-viewer/viewer/business/list_events.py`
 
 ```python
-"""The bodies the API sends and accepts, each declared once."""
+from ostler.book import Action, From, Gives, Newest
+from ..state.detail_flag import DetailFlag
+from ..state.stored_events import StoredEvents
+from .check_sign_in import CheckSignIn
 
-from ostler.book import Bool, Enum, Field, Id, Object, Str
+class ListEvents(Action):
+    """Reads the newest events, with the detail of each for a reader whose flag is on."""
+    reader = From(CheckSignIn)
+    stored = Newest(StoredEvents, "unreachable", most=20,
+                    code=("viewer/server.go::eventLimit", "viewer/store.go::Latest"))
+    flag = From(DetailFlag, code="viewer/flags.go::ShowDetail")
+    source = "viewer/server.go::events"
 
-from ..model.todo import STATUSES, USERS, TodoRecord
+    def result(reader, stored, flag):
+        if reader != "signed in":
+            return reader
+        if stored == "unreachable":
+            return Gives("store unreachable")
+        return Gives("the events", events=stored, detail=flag == "on" and stored != "none",
+                     detail_unavailable=flag == "unknown")
+```
 
-TODO = Object(
-    "Todo",
-    id=Field(Id(TodoRecord), does="assigned by the service, a UUID"),
-    title=Field(Str(max_len=120)),
-    description=Field(Str(max_len=2000), nullable=True),
-    due_on=Field(Str(format="date"), nullable=True),
-    assignee=Field(Enum(USERS), nullable=True),
-    status=Field(Enum(STATUSES), does="read off due_on against the service's today"),
-    created_at=Field(Str(format="date-time"), opaque="the service stamps its own clock and the model keeps no time of day"),
-    remind_at=Field(Str(format="date-time"), nullable=True, does="echoed as written"),
-    remind_day=Field(Str(format="date"), nullable=True, does="the day of the reminder, read off the date written in remind_at"),
+`event-viewer/viewer/business/store_event.py`
+
+```python
+from ostler.book import Action, From, Gives, OneOf, Writes
+from ..state.stored_events import Event, StoredEvents
+
+class StoreEvent(Action):
+    """Keeps an event once, however often it is delivered."""
+    message = OneOf("an event", "not JSON", "no id", "no source", "no detail-type",
+                    "a detail that is no object", of=Event,
+                    code=("viewer/message.go::Parse", "viewer/message.go::validate"))
+    event = From(StoredEvents, "cannot be kept", code="viewer/store.go::Put")
+    source = "viewer/message.go::Process"
+
+    def result(message, event):
+        if message == "not JSON":
+            return Gives("refused", why="<why it is not JSON>")
+        if message == "a detail that is no object":
+            return Gives("refused", why="detail must be a JSON object")
+        if message != "an event":
+            return Gives("refused", why="id, source and detail-type are required")
+        if event == "cannot be kept":
+            return Gives("cannot be kept")
+        if event == "kept":
+            return Gives("kept before")
+        return Gives("kept now"), Writes(StoredEvents, "kept")
+```
+
+`event-viewer/viewer/business/settle_delivery.py`
+
+```python
+from ostler.book import Action, From, Gives, Writes
+from ...infra.delivery.resource import EventsQueue
+from ..state.deliveries import Deliveries
+from .store_event import StoreEvent
+
+class SettleDelivery(Action):
+    """Takes a message off the queue once its event is kept. One failed try puts it aside."""
+    queue = From(EventsQueue, "cannot be read", "cannot remove the message",
+                 code="viewer/handle.go::handle")
+    event = From(StoreEvent)
+    source = "viewer/handle.go::handle"
+
+    def result(queue, event):
+        if queue == "cannot be read":
+            return Gives("nothing taken")
+        if event == "refused" or event == "cannot be kept":
+            return event, Writes(Deliveries, "put aside")
+        if queue == "cannot remove the message":
+            return Gives("kept, not removed"), Writes(Deliveries, "put aside")
+        return event, Writes(Deliveries, "removed")
+```
+
+## The viewer: surface
+
+`event-viewer/viewer/surface/api/read_events.py`
+
+```python
+from ostler.book import Answer, Endpoint, From
+from ....shared.actors import reader
+from ....shared.vendors import programs_report
+from ...business.check_sign_in import CheckSignIn
+from ...business.list_events import ListEvents
+
+class ReadEvents(Endpoint):
+    """Lists the 20 newest events to a signed-in reader."""
+    route = "GET /api/events"
+    by = reader
+    takes = {"Authorization": CheckSignIn.token}
+    read = From(ListEvents)
+    calls = programs_report
+    source = "viewer/server.go::Routes"
+
+    def result(read):
+        if read == "sign-in unreachable":
+            return Answer(503, "sign-in unavailable")
+        if read == "not signed in":
+            return Answer(401, "unauthorized")
+        if read == "store unreachable":
+            return Answer(502, "store unavailable")
+        return Answer(200, events=read.events, detail=read.detail,
+                      detailUnavailable=read.detail_unavailable)
+```
+
+`event-viewer/viewer/surface/queue/event_arrived.py`
+
+```python
+from ostler.book import From, Heard, Logs, Nothing
+from ....infra.delivery.resource import EventsDeadLetters, EventsQueue
+from ....shared.actors import bus
+from ...business.settle_delivery import SettleDelivery
+from ...business.store_event import StoreEvent
+
+class EventArrived(Heard):
+    """Takes every event the bus delivers, whatever its type."""
+    message = "{type}"
+    by = bus
+    comes_from = EventsQueue
+    failed = EventsDeadLetters
+    within = "10 seconds"
+    takes = {"body": StoreEvent.message}
+    settled = From(SettleDelivery)
+    source = "viewer/handle.go::handle"
+
+    def result(settled):
+        if settled == "nothing taken":
+            return Logs("receive: <why>"), Nothing("it asks again after one second")
+        if settled == "refused":
+            return Logs(f"rejected message, left for the dead-letter queue: {settled.why}")
+        if settled == "cannot be kept":
+            return Logs("store event <id>: <why>")
+        if settled == "kept, not removed":
+            return Logs("delete: <why>")
+        if settled == "kept before":
+            return Logs("event <id> already stored")
+        return Logs("stored event <id>")
+```
+
+## The viewer: proving
+
+`event-viewer/viewer/proving/fixtures.py`
+
+```python
+from ostler.book import fixture, until
+from ...shared.actors import bus, reader
+from ...evctl.proving.fixtures import placed_order
+from ..surface.api.read_events import ReadEvents
+from ..state.stored_events import Event
+from ..surface.queue.event_arrived import EventArrived
+
+@fixture(Event)
+def new_event(type="OrderPlaced", source="com.example.orders", detail={"orderId": "o-1"}):
+    """An event of any type, delivered by the bus. The list may not show it yet."""
+    return (yield EventArrived.by(bus, type=type, source=source, detail=detail))
+
+@fixture(Event)
+def listed_event(order="o-1"):
+    """An order event sent with evctl, which the list already shows."""
+    event = yield placed_order(order=order)
+    yield until(ReadEvents.by(reader), lambda answer: event in answer.events, within="10 seconds")
+    return event
+```
+
+`event-viewer/viewer/proving/journeys.py`
+
+```python
+from ostler.book import Journey, until
+from ...shared.actors import reader
+from .fixtures import listed_event, new_event
+from ..surface.api.read_events import ReadEvents
+
+class SeeANewEvent(Journey):
+    """A reader sees an event soon after it happens, above the one before it."""
+    def steps(self):
+        first = yield listed_event()
+        second = yield new_event(type="UserRegistered")
+        read = yield until(ReadEvents.by(reader), lambda answer: second in answer.events,
+                           within="10 seconds")
+        assert read.events.index(second) < read.events.index(first)
+```
+
+`event-viewer/viewer/proving/promises.py`
+
+```python
+from ostler.book import Promise, restart
+from ...shared.actors import bus, reader
+from ..surface.api.read_events import ReadEvents
+from ..surface.queue.event_arrived import EventArrived
+from .fixtures import listed_event, new_event
+
+class EventsLast(Promise):
+    """An event is still listed after the API restarts."""
+    kind = "lasting"
+    source = "viewer/store.go::Put"
+    def steps(self):
+        event = yield listed_event()
+        yield restart("api")
+        read = yield ReadEvents.by(reader)
+        assert event in read.events
+
+class KeptOnce(Promise):
+    """An event the queue delivers twice is listed once."""
+    kind = "repeated"
+    source = "viewer/store.go::Put"
+    def steps(self):
+        event = yield new_event()
+        yield EventArrived.by(bus, id=event.id)
+        yield listed_event()
+        read = yield ReadEvents.by(reader)
+        assert [each.id for each in read.events].count(event.id) == 1
+```
+
+## The viewer: decisions, questions, stamps
+
+`event-viewer/viewer/decisions/an-event-is-kept-once.md`
+
+```text
+story: none
+date: 2026-12-16
+elements: StoreEvent, StoredEvents, KeptOnce
+status: accepted
+
+The viewer keeps an event once, even when the queue delivers it twice. The queue promises to
+deliver at least once, so a second copy is normal. Refusing the copy was rejected, because the
+queue would put a good event aside as one that failed.
+```
+
+`event-viewer/viewer/QUESTIONS.md`
+
+```text
+- ReadEvents: why are 20 events listed, and not a number the caller picks?
+- SettleDelivery: why does one failed try put an event aside, when the queue can try again?
+```
+
+`event-viewer/viewer/STAMPS`, its first lines. `stamp` writes it.
+
+```text
+CheckSignIn     15450995  viewer/auth.go::Verify
+CheckSignIn     0354c88a  viewer/auth.go::key
+CheckSignIn     6cbc4b6e  viewer/auth.go::refresh
+ListEvents      9b75e313  viewer/server.go::events
+ListEvents      074b7fd2  viewer/server.go::eventLimit
+```
+
+## The web page
+
+`event-viewer/web/state/page_list.py`
+
+```python
+from ostler.book import InBrowser, State
+
+class PageList(State):
+    """What the page read last. It is lost when the page is closed or loaded again."""
+    where = InBrowser("the page")
+    permitted = ("nothing read yet", "rows", "rows with details unavailable", "an empty list",
+                 "an empty list with details unavailable")
+```
+
+`event-viewer/web/business/refresh_list.py`
+
+```python
+from ostler.book import Action, From, Gives, Writes
+from ..state.page_flag import PageFlag
+from ..state.page_list import PageList
+from ..surface.api.forward_events import ForwardEvents
+from .keep_signed_in import KeepSignedIn
+
+class RefreshList(Action):
+    """Reads the events again every five seconds, and keeps the last ones read when that fails."""
+    reader = From(KeepSignedIn)
+    answer = From(ForwardEvents, "unreachable", code="web/src/routes/+page.svelte::refresh")
+    before = From(PageList, code="web/src/lib/list.js::failed")
+    flag = From(PageFlag, code="web/src/routes/+page.svelte::watchFlag")
+    source = ("web/src/routes/+page.svelte", "web/src/lib/list.js::answered",
+              "web/src/lib/list.js::detailText")
+
+    def result(reader, answer, before, flag):
+        if reader == "must sign in" or reader == "sign-in failed":
+            return reader
+        column = flag == "on"
+        if reader == "no token" or answer == "unreachable" or answer.code != 200:
+            rows = "none" if before == "nothing read yet" else "those read before"
+            return Gives("the list", now=before, server_down=True, column=column, rows=rows,
+                         in_detail="as read before")
+        now = "an empty list" if answer.events == "none" else "rows"
+        if answer.detailUnavailable:
+            now = f"{now} with details unavailable"
+        return (Gives("the list", now=now, server_down=False, column=column, rows=answer.events,
+                      in_detail="the detail" if answer.detail else "…"),
+                Writes(PageList, now))
+```
+
+`event-viewer/web/surface/ui/event_list.py`
+
+```python
+from ostler.book import Call, From, GoesTo, Part, Screen, Shows
+from services.third_party.auth0.ui.sign_in.screen import SignInPage
+from ....shared.actors import reader
+from ....shared.vendors import launchdarkly, pages_report
+from ...business.refresh_list import RefreshList
+
+class EventList(Screen):
+    """The newest events, one row each, read again every five seconds."""
+    path = "/"
+    by = reader
+    others_see = SignInPage
+    reads = (Call(launchdarkly, "ReadFlagsInBrowser"), *pages_report)
+
+    title = Part("heading", "Events")
+    server_down = Part("alert", "Can't reach the server. Retrying every 5 seconds.")
+    details_down = Part("status", "Details unavailable: the flag service can't be reached.")
+    empty = Part("paragraph", "No events yet.")
+    table = Part("table", "Events")
+    type = Part("columnheader", "Type", inside="table")
+    origin = Part("columnheader", "Source", inside="table")
+    stored = Part("columnheader", "Stored", inside="table")
+    detail = Part("columnheader", "Detail")
+
+    read = From(RefreshList)
+    source = "web/src/routes/+page.svelte"
+
+    def result(read):
+        if read == "must sign in":
+            return GoesTo(SignInPage)
+        if read == "sign-in failed":
+            return Shows("a blank page")
+        shown = [EventList.title]
+        if read.server_down:
+            shown.append(EventList.server_down)
+        if read.now == "rows with details unavailable" or read.now == "an empty list with details unavailable":
+            shown.append(EventList.details_down)
+        if read.now == "an empty list" or read.now == "an empty list with details unavailable":
+            return Shows(*shown, EventList.empty)
+        if not read.column:
+            return Shows(*shown, EventList.table, rows=read.rows)
+        return Shows(*shown, EventList.table, EventList.detail, rows=read.rows, in_detail=read.in_detail)
+```
+
+`event-viewer/web/proving/promises.py`
+
+```python
+from ostler.book import Promise, until
+from ...shared.actors import reader
+from ...viewer.proving.fixtures import new_event
+from ..surface.ui.event_list import EventList
+
+class NewEventsShowByThemselves(Promise):
+    """An event that happens while the page is open shows without a reload."""
+    kind = "arriving"
+    source = "web/src/routes/+page.svelte"
+    def steps(self):
+        yield EventList.by(reader)
+        event = yield new_event()
+        yield until(EventList.by(reader), lambda answer: event in answer.events, within="15 seconds")
+```
+
+## The command-line tool
+
+`event-viewer/evctl/business/read_newest.py`
+
+```python
+from ostler.book import Action, From, Gives, Impossible, Matches
+from ...viewer.state.stored_events import Event
+from ...viewer.surface.api.read_events import ReadEvents
+
+class ReadNewest(Action):
+    """Asks the viewer for its newest events, and keeps only those of one type when it is given."""
+    type = Matches(Event.type, default="every type", code="evctl/main.go::list")
+    answer = From(ReadEvents, "unreachable", "not a list of events", code="evctl/main.go::list")
+    source = "evctl/main.go::list"
+
+    def result(type, answer):
+        if answer == "unreachable" or answer == "not a list of events":
+            return answer
+        if answer.code != 200:
+            return Gives("refused", code=answer.code, said=answer.shape)
+        if type == "every type":
+            return Gives("the events", events=answer.events)
+        if type == "in the list" and answer.events == "none":
+            return Impossible("an empty list holds no type")
+        if type == "only past the cut" and answer.events != "21, the oldest cut":
+            return Impossible("nothing was cut")
+        return Gives("the events", events="those of the type" if type == "in the list" else "none")
+```
+
+`event-viewer/evctl/surface/cli/evctl_list.py`
+
+```python
+from ostler.book import Answer, Command, From, OneOf, Setting
+from ....shared.actors import reader
+from ....viewer.surface.api.read_events import ReadEvents
+from ...business.read_newest import ReadNewest
+
+class EvctlList(Command):
+    """Prints the newest events, one line each, and only those of one type when it is given."""
+    typed = "evctl list"
+    takes = {"--type": ReadNewest.type, "EVCTL_TOKEN": reader}
+    options = OneOf("understood", "not understood", alone="the person types them",
+                    code="evctl/main.go::list")
+    address = Setting("EVCTL_API_URL", OneOf("an address", "not an address", of=ReadEvents),
+                      code="evctl/main.go::list")
+    read = From(ReadNewest)
+    source = "evctl/main.go::list"
+
+    def result(options, address, read):
+        if options == "not understood":
+            return Answer(2, "usage: evctl list [--type TYPE]")
+        if address == "missing" or address == "empty":
+            return Answer(2, "EVCTL_API_URL is not set: give it the events API address")
+        if address == "not an address":
+            return Answer(1, "<why it is no address>")
+        if read == "unreachable":
+            return Answer(1, "the events API did not answer: <why>")
+        if read == "not a list of events":
+            return Answer(1, "the events API answered something that is not a list of events: <why>")
+        if read == "refused":
+            return Answer(1, f"the events API answered {read.code}: {read.said}")
+        if read.events == "none":
+            return Answer(0, "no line")
+        return Answer(0, "a line per event: <id> <type> <source>", events=read.events)
+```
+
+`event-viewer/evctl/surface/cli/evctl_send.py`
+
+```python
+from ostler.book import Answer, Command, From, Grant, OneOf, Setting
+from ....infra.delivery.resource import CompanyBus
+from ...business.send_order import SendOrder
+
+class EvctlSend(Command):
+    """Sends one order event from a terminal."""
+    typed = "evctl send"
+    takes = {"--order": SendOrder.order}
+    options = OneOf("understood", "not understood", "no --order", alone="the person types them",
+                    code="evctl/main.go::send")
+    bus_name = Setting("EVCTL_BUS", default="company-bus",
+                       code=("evctl/main.go::send", "evctl/main.go::defaultBus"))
+    sent = From(SendOrder)
+    needs = (Grant(CompanyBus, "put events"),)
+    source = "evctl/main.go::send"
+
+    def result(options, bus_name, sent):
+        if options != "understood":
+            return Answer(2, "usage: evctl send --order ID")
+        if sent == "refused":
+            return Answer(1, "the bus refused the event: <why>")
+        name = "<EVCTL_BUS>" if bus_name == "given" else "company-bus"
+        return Answer(0, f"sent OrderPlaced on {name}: <id>", id=sent.id)
+```
+
+`event-viewer/evctl/business/send_order.py`
+
+```python
+from ostler.book import Action, From, Gives, Sends, Text
+from ...infra.delivery.resource import CompanyBus
+from ...viewer.state.stored_events import Event
+from ...viewer.surface.queue.event_arrived import EventArrived
+
+class SendOrder(Action):
+    """Puts an OrderPlaced event on the company bus, as the orders service does."""
+    order = Text(alone="the person types it", code="evctl/main.go::send")
+    bus = From(CompanyBus, "refuses the event", code="evctl/main.go::send")
+    source = "evctl/main.go::send"
+
+    def result(order, bus):
+        if bus == "refuses the event":
+            return Gives("refused")
+        return Gives("sent", id=Event.id), Sends(EventArrived, type="OrderPlaced", source="com.example.orders",
+                                    detail={"orderId": order})
+```
+
+`event-viewer/evctl/proving/fixtures.py`
+
+```python
+from ostler.book import fixture
+from ...shared.actors import operator
+from ...viewer.state.stored_events import Event
+from ..surface.cli.evctl_send import EvctlSend
+
+@fixture(Event)
+def placed_order(order="o-1"):
+    """An order event an operator sends to the bus with evctl. The list may not show it yet."""
+    return (yield EvctlSend.by(operator, order=order))
+```
+
+## A vendor's book
+
+A vendor book passes `documentation=`, points each `source` at a documentation page, and
+describes its operations with `does`, `answers` and `change`, because it has no code to read.
+
+`third_party/auth0/service.py`
+
+```python
+from ostler.book import Entry, Service
+
+service = Service(
+    "auth0",
+    about="Keeps people's accounts and proves who they are.",
+    documentation=("https://auth0.com/docs",),
+    entries=(Entry("api", "http", address="sign-in"), Entry("ui", "page", address="sign-in")),
 )
-
-TODO_INPUT = Object(
-    "TodoInput",
-    title=Field(Str(max_len=120), does="blank is refused"),
-    description=Field(Str(max_len=2000), required=False, nullable=True, does="absent or null clears"),
-    due_on=Field(Str(format="date"), required=False, nullable=True,
-                 does="today or later; on an update the stored day may stay as it is; absent or null clears"),
-    assignee=Field(Enum(USERS), required=False, nullable=True, does="absent or null clears"),
-    remind_at=Field(Str(format="date-time"), required=False, nullable=True, does="an RFC 3339 date-time with an offset; absent or null clears"),
-)
-
-ERROR = Object("Error", error=Field(Str(), does="the reason, as a user reads it"))
-
-CLOCK = Object("Clock", today=Field(Str(format="date")))
-
-STORE = Object("Store", down=Field(Bool()))
 ```
 
-### api/endpoints/todos.py
+`third_party/auth0/api/tokens/action.py`
 
 ```python
-"""The /todos endpoints. Each class is the whole contract of one endpoint and
-has no method of its own: `send` comes from ostler and does what is declared.
-`carries` names the model action the call carries; the state runs it."""
+from ostler.book import Action, Field, Rule
+from ...model.records import User
 
-from ostler.book import Answer, ApiKey, Bearer, Endpoint, Enum, Field, Id, List, Object, Str
+class WrongPassword(Rule):
+    """No account has this email and this password together."""
+    message = "Wrong email or password."
+    source = "https://auth0.com/docs/api/authentication/resource-owner-password-flow"
+    def broken(self, records, asked) -> bool:
+        return not records.all(User, email=asked.username, password=asked.password)
 
-from .shapes import ERROR, TODO, TODO_INPUT
-from ..model import actions
-from ..model.lists import TODOS
-from ..model.todo import STATUSES, USERS, TodoRecord
-
-CREDENTIALS = (Bearer(), ApiKey())
-NO_CREDENTIAL = Answer(401, ERROR, "no accepted credential")
-STORE_DOWN = Answer(503, ERROR, "the store is down; nothing was written or read",
-                    why="The app cannot tell a saved todo from a lost one while the store is away, so it answers nothing rather than something false.")
-NOT_FOUND = Answer(404, ERROR, "no todo has this id, or it was removed")
-MAIN = "app.py::"
-BY_ID = Object(id=Field(Id(TodoRecord), does="the todo's id"))
-
-
-class AddTodo(Endpoint):
-    method = "POST"
-    path = "/todos"
-    auth = CREDENTIALS
-    body = TODO_INPUT
-    answers = (
-        Answer(201, TODO, "created; the id and the derived status come back", creates="id"),
-        Answer(400, ERROR, "a field rule is broken: the first one, in field order"),
-        NO_CREDENTIAL,
-        STORE_DOWN,
-    )
-    source = (MAIN + "create_todo", MAIN + "parse_fields", MAIN + "todos_handler")
-    does = "Creates one todo; the service assigns its id. Two identical posts make two todos."
-    carries = actions.AddTodo
-
-
-class ReadTodo(Endpoint):
-    method = "GET"
-    path = "/todos/{id}"
-    auth = CREDENTIALS
-    params = BY_ID
-    answers = (Answer(200, TODO, "the todo, with its status as of the service's today"), NOT_FOUND, NO_CREDENTIAL, STORE_DOWN)
-    source = (MAIN + "todos_handler", MAIN + "find", MAIN + "view")
-    does = "Reads one todo."
-    carries = actions.ReadTodo
-
-
-class UpdateTodo(Endpoint):
-    method = "PUT"
-    path = "/todos/{id}"
-    auth = CREDENTIALS
-    params = BY_ID
-    body = TODO_INPUT
-    answers = (
-        Answer(200, TODO, "the todo after the change"),
-        Answer(400, ERROR, "a field rule is broken; nothing changed"),
-        NOT_FOUND,
-        NO_CREDENTIAL,
-        STORE_DOWN,
-    )
-    source = (MAIN + "put_todo", MAIN + "parse_fields", MAIN + "todos_handler")
-    does = "Replaces the whole todo with the body sent; a field left out is cleared."
-    carries = actions.ReplaceTodo
-
-
-class RemoveTodo(Endpoint):
-    method = "DELETE"
-    path = "/todos/{id}"
-    auth = CREDENTIALS
-    params = BY_ID
-    answers = (Answer(204, None, "removed; the id never resolves again"), NOT_FOUND, NO_CREDENTIAL, STORE_DOWN)
-    source = (MAIN + "todos_handler", MAIN + "find")
-    does = "Removes one todo."
-    carries = actions.RemoveTodo
-
-
-class FindTodos(Endpoint):
-    method = "GET"
-    path = "/todos"
-    auth = CREDENTIALS
-    query = Object(
-        text=Field(Str(), required=False, does="matches title or description, case folded"),
-        assignee=Field(Enum(USERS), required=False, does="an unknown assignee matches nothing"),
-        status=Field(Enum(STATUSES), required=False),
-    )
-    answers = (
-        Answer(200, List(TODO, entries=TODOS), "the matches: overdue soonest first, then scheduled soonest first, then unscheduled newest first"),
-        Answer(400, ERROR, "status is not one of the three"),
-        NO_CREDENTIAL,
-        STORE_DOWN,
-    )
-    source = (MAIN + "list_todos", MAIN + "order", MAIN + "todos_handler")
-    does = "Lists todos, all of them or the ones matching every filter sent."
-    carries = actions.FindTodos
+class ProvePerson(Action):
+    """Gives a person the proof of who they are."""
+    takes = {"grant_type": Field(str, one_of=("password",)), "username": User.email,
+             "password": User.password}
+    rules = (WrongPassword,)
+    source = "https://auth0.com/docs/api/authentication/resource-owner-password-flow"
+    def change(self, records, asked):
+        return records
 ```
 
-### api/journeys/a_week_of_chores.py
+`third_party/auth0/api/tokens/operation.py`
 
 ```python
-from datetime import date, timedelta
+from ostler.book import Answer, Endpoint, Field, Listed, Opaque
+from .action import ProvePerson, WrongPassword
 
-from ostler.book import Journey, Listed, Relates, Same
+token = {"access_token": Opaque(why="the vendor signs it"), "expires_in": Field(int)}
 
-from ..endpoints import AddTodo, FindTodos, ReadTodo, RemoveTodo, UpdateTodo
-from ..fixtures import Query, scheduled, todo
+class SignInWithPassword(Endpoint):
+    """Gives a person a token for their email and password."""
+    route = "POST /oauth/token"
+    takes = {**ProvePerson.takes, "client_id": Field(str), "client_secret": Field(str),
+             "audience": Field(str)}
+    does = ProvePerson
+    answers = (Answer(200, token), Answer(403, refuses=WrongPassword))
+    source = "https://auth0.com/docs/api/authentication/resource-owner-password-flow"
 
+class SignInAsProgram(Endpoint):
+    """Gives a program a token for its secret."""
+    route = "POST /oauth/token"
+    takes = {"grant_type": Field(str, one_of=("client_credentials",)), "client_id": Field(str),
+             "client_secret": Field(str), "audience": Field(str)}
+    answers = (Answer(200, token),)
+    source = "https://auth0.com/docs/api/authentication/client-credentials-flow"
 
-class AWeekOfChores(Journey):
-    """Ana plans her week. She writes down three chores, one with no date yet,
-    hands one to Bo, finishes one and crosses it off, renames another, and moves
-    the first one's due date back a day. Then she looks at what is left for her."""
-
-    estimate_s = 20
-
-    def steps(self, today: date):
-        milk = scheduled(today, 1, title="Buy milk", assignee="ana")
-        plumber = scheduled(today, 2, title="Call the plumber", description="The kitchen tap drips", assignee="ana",
-                        remind_at=f"{today + timedelta(days=1)}T08:00:00+00:00")
-        photos = todo("Sort the photos")
-        yield AddTodo(milk)
-        yield AddTodo(plumber)
-        yield AddTodo(photos)
-        yield Listed(milk, plumber, photos)
-        yield UpdateTodo(plumber.set(assignee="bo"))
-        yield RemoveTodo(milk)
-        yield UpdateTodo(photos.set(title="Sort the holiday photos"))
-        yield UpdateTodo(plumber.set(due_on=today + timedelta(days=4)))
-        yield Listed(plumber, photos)
-        yield ReadTodo(plumber)
-        yield FindTodos(query=Query(assignee="ana"))
-        yield FindTodos(query=Query(text="plumber"))
-        yield FindTodos(query=Query(status="unscheduled"))
-        first, again = FindTodos(), FindTodos()
-        yield first
-        yield again
-        yield Same(first, again)
-        one = ReadTodo(plumber)
-        yield one
-        yield Relates("the todo read back is the todo listed", (one, first), lambda read, found: None if read.body["title"] in [t["title"] for t in found.body] else f"{read.body['title']} is not in the list")
+class ReadSigningKeys(Endpoint):
+    """Publishes the keys that prove a token was signed here."""
+    route = "GET /.well-known/jwks.json"
+    answers = (Answer(200, {"keys": Listed({"kid": Opaque(), "n": Opaque(), "e": Opaque()})}),)
+    source = "https://auth0.com/docs/secure/tokens/json-web-tokens/json-web-key-sets"
 ```
 
-## The web book
-
-The web book names the API book's `ANA` as its person. It declares screens and interactions and no endpoints.
-
-### web/service.py
+`third_party/auth0/api/users/fixtures.py`
 
 ```python
-"""The todo web app, as ostler loads it."""
+from ostler.book import fixture, secret, unique
+from ...model.actors import admin
+from ...model.records import User
+from .operation import CreateUser
 
-import os
-import sys
-
-from ostler.book import Because, Environment, Person, Process, Service, Stack, Unseen
-
-from . import fixtures
-from ..api.people import ANA
-from .interactions import ALL as INTERACTIONS
-from .journeys import ALL as JOURNEYS
-from .model.lifecycle import MATRICES
-from .model.rules import unknown_status
-from .model.state import Online, TodoApp
-from .screens import ALL as SCREENS
-from .surface import TodoWeb
-
-ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-API_PORT = os.environ.get("TODO_API_PORT", "8080")
-WEB_PORT = os.environ.get("TODO_WEB_PORT", "8081")
-API = f"http://127.0.0.1:{API_PORT}"
-
-
-def stack(log_dir: str) -> Stack:
-    return Stack((
-        Process("api", [sys.executable, "app.py"], ROOT, "serving on",
-                {"PORT": API_PORT, "TOKEN": "test-token", "API_KEY": "test-key"}),
-        Process("web", [sys.executable, "serve.py"], os.path.join(ROOT, "web"), "serving on",
-                {"PORT": WEB_PORT, "API_URL": API}),
-    ), log_dir)
-
-
-LOCAL = Environment("local", {"api": API, "web": f"http://127.0.0.1:{WEB_PORT}"})
-
-service = Service[TodoApp](
-    name="web",
-    environments={"local": LOCAL},
-    default_environment="local",
-    languages=("en", "fr"),
-    person=Person("services.api", ANA),
-    new_model=Online,
-    surface=TodoWeb,
-    journeys=JOURNEYS,
-    stack=stack,
-    screens=SCREENS,
-    interactions=INTERACTIONS,
-    matrices=MATRICES,
-    unseen=(Unseen(unknown_status, Because.OUTSIDE, "the page offers only the known statuses, so only a hand-written address draws the refusal"),),
-    words={**{i.__name__: i for i in INTERACTIONS}, **{name: getattr(fixtures, name) for name in fixtures.__all__}},
-)
-```
-
-### web/screens/add_form.py
-
-```python
-"""The form above the list. One todo per Save; the fields clear when it lands."""
-
-from ostler.book import Field as Wire, Phase, Screen, Str, Stored, T, Transition, When, request
-from ostler.book.screen import Button, DateField, Field, Select, Spinner, Text, TextArea
-
-from .labels import ASSIGNEE, DESCRIPTION, DUE, SAVE, TITLE
-from .list_page import ListPage
-from .users import FORM, RECEIVED
-
-form = Text("add-form", does="the form element, role=form")
-title = Field(None, TITLE, takes="title", holds=Wire(Str(max_len=120)))
-description = TextArea("todo-description", DESCRIPTION, takes="description",
-                       holds=Wire(Str(max_len=2000), required=False, nullable=True))
-due = DateField("todo-due", DUE, takes="due_on", holds=Wire(Str(format="date"), required=False))
-assignee = Select(None, ASSIGNEE, lists=FORM)
-save = Button(None, SAVE, "POST /todos with the non-empty fields")
-saving = Spinner("todo-saving", "the request is out")
-error = Text("todo-error", does="the API's error text, role=alert")
-
-idle = Phase("idle", hides=(saving, error), because="Save is enabled only when the title is not blank")
-saving_phase = Phase("saving", shows=(saving,), disabled=(title, description, due, assignee, save))
-refused = Phase("refused", shows=(error,), because="the fields keep what was typed")
-
-
-class AddForm(Screen):
-    source = ("web/index.html", "web/app.js")
-    api = "/todos"
-    sends = (request("POST", "/todos"), RECEIVED)
-    name = T(en="Add a todo", fr="Ajouter une tâche")
-    inside = ListPage
-    root = form
-    title = title
-    description = description
-    due = due
-    assignee = assignee
-    save = save
-    saving = saving
-    error = error
-
-    stored = (
-        Stored("title", "any text; Save needs it non-blank", '""'),
-        Stored("description", "any text", '""'),
-        Stored("due", "YYYY-MM-DD or empty", '""'),
-        Stored("assignee", '"" | "ana" | "bo"', '""'),
-        Stored("phase", "idle | saving | refused", "idle"),
-        Stored("error", "the last refusal's message, or empty", '""'),
-    )
-    phases = (idle, saving_phase, refused)
-    transitions = (
-        Transition(idle, When("click", save), saving_phase, only_if="title is not blank and online"),
-        Transition(saving_phase, When("201"), idle, then="fields cleared; list refetched"),
-        Transition(saving_phase, When("4xx or 5xx"), refused, then="error = body.error; fields kept"),
-        Transition(saving_phase, When("network error"), refused, then="error = a generic message"),
-        Transition(refused, When("edit any field"), idle, then="error hidden"),
-        Transition(refused, When("click", save), saving_phase, only_if="title is not blank"),
-    )
-```
-
-### web/journeys/save_twice_makes_one_todo.py
-
-```python
-from datetime import date
-
-from ostler.book import Check, Journey, Listed
-
-from ..fixtures import assigned
-from ..interactions import AddTodo
-
-
-class SaveTwiceMakesOneTodo(Journey):
-    """Ana types a chore and, impatient, presses Save a second time while the
-    first request is out. One todo lands, because Save is disabled while
-    saving."""
-
-    estimate_s = 60
-
-    def steps(self, today: date):
-        cat = assigned("ana", title="Feed the cat")
-        yield AddTodo(cat)
-        yield Check("Save is disabled while saving and the form is clear after",
-                    lambda s: s.save_was_disabled_while_saving("Feed the cat again"))
-        yield Listed(cat)
+@fixture(User)
+def new_user(email=unique("person-{}@example.com"), password=secret()):
+    """A person who can sign in."""
+    return (yield CreateUser.by(admin, email=email, password=password))
 ```

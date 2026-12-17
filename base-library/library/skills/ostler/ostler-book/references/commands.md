@@ -1,145 +1,122 @@
-# A command-line tool
+# The commands on a book in the new form
 
-Reached from [../SKILL.md](../SKILL.md) when the service is a program a person types, not a server.
-A command is declared like an endpoint and played with the same journeys, cells, input classes, twins,
-witness and report.
+Every command takes the book's module, as `services.event-viewer.viewer`, and runs from the
+code repository. `--app` is the root of the code checkout. A command that cannot read the book
+prints `error: <what to change>` and exits 2.
 
-## Declare a command
+## Contents
 
-```python
-class Install(Command):
-    does = "Render the selected skills into the repository."
-    program = "acme"
-    argv = ("install", Flag("--repo", "repo"), Flag("--library", "library"))
-    args = Object("InstallArgs", repo=Field(Str(), required=False), library=Field(Str(), required=False))
-    answers = (Exit(0, Lines(opaque=("Wired ",)), "files written"), Exit(1, STDERR, "no config"))
-    carries = RunInstall
-    source = ("acme/cli.py::_run_install",)
-```
+- [check](#check)
+- [cases](#cases)
+- [run](#run)
+- [missing](#missing)
+- [stale and stamp](#stale-and-stamp)
+- [affected](#affected)
+- [explain and search](#explain-and-search)
+- [up and down](#up-and-down)
+- [branch and land](#branch-and-land)
+- [What the new form does not have yet](#what-the-new-form-does-not-have-yet)
 
-A step is `Install(InstallArgs(repo="."))`, a fixture whose fields are the `args` names. Leave a flag out by
-leaving its field None.
+## check
 
-## Cover the whole program
+`ostler book check <module> [--app <root>]` reads the book without starting anything. It prints
+`<n> elements, <m> broken` and one line per broken element. It exits 0 when nothing is broken.
+With `--app` it also follows every `source` and `code` pointer into the code, and notes each
+source file no element reaches. [words.md](words.md) lists what it refuses.
 
-The book covers every command the program's own parser knows, found by reading the entry point and
-not the help text alone. A command is complete when a reader could use it without the source:
+## cases
 
-- **Every argument and flag** is a field of `args`, with its default in `does` when it has one.
-- **Every setting the command reads**, from the environment or a configuration file, is named in
-  `does` with its default and what it changes.
-- **What it reads on stdin, what it prints and which files it writes** are its `stdin`, the shape
-  of its answer and a `Files` read in the watch.
-- **Every exit** is an `Exit`, and every refusal is a `Rule` with its message word for word.
-- **The answer to a flag it does not know** is `refusals = Refusals(unknown_flag=Refusal("<message>", 2))` on the
-  command. The run then types such a flag and compares. The program's parser gives this answer before the command does
-  anything, so it is never an argument of `args` and never a `Rule` of the model.
-- **A cell or a journey compares what it prints.** A line left `opaque` carries a value no run can
-  predict, such as a time.
+`ostler book cases [<module>] [--changed NAME]... [--since COMMIT --app <root>]` prints, for each
+surface element, a table of its cases, "(N cases from M combinations)", with the values of each
+declaration and what comes out. Two sections follow:
 
-The program itself refuses two calls that belong to no command, the bare call and an unknown command. One
-`Command` covers both, because `check` refuses two commands with the same words: `argv = (Positional("word"),)` with `word`
-optional, and an action with a rule for each, the bare call first. Every answer it has refuses, so it owes no input
-classes.
+- "how each state gets there": for each condition a state permits, the step that brings it
+  about, "where it starts", or "described, not tested directly: no entry point brings it about".
+- "where each id comes from": which step makes each id a request takes.
 
-A whole `run` holds the book to this. It asks each program of the book for its help, from the bare program down, and
-prints `exposed: N help pages read`. A command or a flag the help lists and no `Command` declares is named under that
-line and fails the run. Declare it, or keep the word as an argument where one `Command` serves them all, as
-`argv = ("control", Positional("verb"))`. A command or a flag the program dropped fails its own play. The check reads
-only what the program prints, so a setting, a one-letter flag or a command its help hides is found in the source.
+With no module it prints every book of the repository. `--changed` takes a `path::symbol`, an
+element or a flag, and prints only the cases it touches. It exits 1 when a change reaches no
+declaration, and names it.
 
-A `CommandSurface` plays one environment. An exit only another environment draws, such as a required
-setting left unset, is still declared, with `Unseen(Command, "2", Because.RUNTIME, "<why>")` when no
-play draws that exit and `Unseen(rule, Because.RUNTIME, "<why>")` for its rule.
+## run
 
-## The argv template
+`ostler book run <module> [--only NAME]... [--journey NAME] [--fresh-data]` starts the stack when
+it is not up, plays every journey and promise, then every case of every surface element, and
+stops a stack it started.
 
-A plain string is a word sent as written. The other tokens read an argument by name.
+- `--only` takes element names, repeatable or comma separated. `--journey` takes a journey or a
+  promise by name.
+- `--fresh-data` takes a running stack down with its data and starts it again first.
+- A vendor's book is refused: it is played through the books that call it.
 
-| Token | Sends |
-| --- | --- |
-| `Flag("--repo", "repo")` | `--repo value` when set. A list repeats the flag once per item. `fmt="dir={}"` shapes the value. |
-| `Switch("--force", "force")` | `--force` when the field is true. |
-| `Positional("name")` | the value as a word of its own. |
-| `stdin = "field"` | that field is sent on stdin and is not in the template. |
+The report starts `<module> on local: <n> findings`, then a count per kind: journeys, boxes,
+promises, rules, limits, screens, resources, dependencies, and `unseen`. A line per surface says
+`<Element>: <k> of <n> outcomes to test came out`, with each outcome not seen. Each finding
+follows as its kind (`Wrong`, `Missing`, `Gone`, `Unplayed`), the element, the book's claim,
+what the service did, and the source. It exits 0 with no finding and 1 with any.
 
-Every argument must be read by a token, and every token must name a declared argument, or the class is refused.
-A field named `id` typed `Str` is flagged by check; name it `name`.
+A play runs locally in containers. Never start a second `run` while one is live.
 
-## Exits
+## missing
 
-`Exit(code, shape, means)` is one answer. Zero is a success and any other code a refusal.
+`ostler book missing <module> --app <root> [--under FOLDER]...` prints two sections:
 
-| Shape | Reads |
-| --- | --- |
-| `Lines()` | stdout, one string per line. `opaque=(prefix, ...)` leaves out lines that start so. |
-| `Columns(Object(...))` | one record per stdout line, its fields in the order declared, split on spaces. The last field takes the rest of the line. Records are compared as a JSON list of them is. |
-| `STDERR` | stderr, as the refusal message. |
-| an `Object` or `List` | stdout parsed as JSON. |
-| `None` | no stdout. |
+- "## Files no element names": each tracked file of the service no `source` or `code` reaches.
+- "## Left out by the book": each pattern of `Service(ignore=...)` with the files it covers.
 
-A refusal's message is stderr for `STDERR`, or the stdout lines joined with a newline for `Lines`. A rule quotes
-it word for word with `status=Exited(1)`. stderr of a success is not compared. An exit the declaration does not
-list is `Undeclared`, and a stdout off its shape is `OffShape`.
+`--under` answers for another folder of the app. It exits 1 when a file is unnamed.
 
-The model answers with `Transaction(*changes, says=(line, ...))`: the changes to the files, and the lines the
-command prints. A rule can read `{field}` of the fixture, so a property on the fixture can build a path.
+## stale and stamp
 
-## The sandbox and the watch
+`ostler book stamp <module> [ELEMENT...] --app <root> [--audited]` writes `STAMPS`: one line per
+pointer, with the element, a digest of the code it points at, the commit, and the pointer.
+`--audited` stamps every element. Naming elements stamps those and keeps the others' lines.
+It prints `<module>: <n> stamped, <m> never read`. Never edit `STAMPS` by hand.
 
-`CommandSurface(Seed(files, git=False, name=...), environment)` makes a fresh directory per world from the seed.
-Text may name `<sandbox>`, which is the directory. The program runs there with only the environment the book
-declares plus `PATH`. No network, no timer, no timeout. The surface writes the sandbox path back as `<sandbox>` in
-everything the program printed, so a message built from a path is the same text in every world. Name the
-directory (`name="acme"`) when the program reads it.
+`ostler book stale <module> --app <root>` compares each pointer with its stamp.
 
-A `Files` read lists the watched paths: `marks = (Mark("agents.yml", "claude: true"), ...)`. A row is the path and
-which of the declared strings the file holds, in the order declared. The model keeps the same rows in a
-`Collection`, and `Select`s them. This is how a file the command writes, or must leave alone, is judged. Put the
-read in `Service.watch` and give it a column in a matrix.
+- `<module> is current` and exit 0 when nothing changed.
+- "## Stale elements" and "## Changed files no element names", and exit 1, when code changed.
+- Exit 2 when the book has no `STAMPS` yet.
+- A vendor's book prints that it has no code to compare, and exits 0.
 
-The model's row is one subclass of `Watched` that names `marks` and `source`. A book never writes its own record
-fields, `declared` or `holding`. Make a row with `FileRecord.holding(path, *strings)`. It keeps the strings in
-the order the marks list them.
+`verified` answers as `stale` and writes nothing.
 
-```python
-class FileRecord(Watched):
-    marks = MARKS
-    source = ("acme/outputs.py::write_text",)
+## affected
 
-row = FileRecord.holding("agents.yml", "claude: true")
-```
+`ostler book affected <module> --app <root> --since <commit> [--out FOLDER]` reads the code that
+changed since the commit. It prints the cases of each surface the change reaches, then
+`journeys to play: <names>` and the path of `<service>-affected.json`. Both `--app` and
+`--since` are required. Give `--out` a folder outside the checkout, because without it the file
+goes to the current folder.
 
-Something a person does between commands is an `Outside` subclass with `happen(sandbox)` and a carried action.
+## explain and search
 
-## A program beside an API
+`ostler book explain <module> <Element>` prints what every book says of one element: where it is
+kept, what it permits, who reads it and writes it across books, and each decision that names it
+with its text.
 
-A service whose one program answers HTTP calls and takes commands is one book. Its surface subclasses `CommandsBeside`
-in place of `HttpSurface`, and hands it the `CommandSurface` that runs the program:
+`ostler book search <term> [--service <module>] [--kind KIND]` prints each element and decision
+whose sentence or text holds the word, one line each, as `<module> <kind> <Name>: <sentence>`.
+Read it before you open source files.
 
-```python
-class DeskSurface(CommandsBeside):
-    def __init__(self, environment: Environment):
-        super().__init__(Client(environment.address("api")), CommandSurface(Seed(name="desk"), {"DESK_URL": environment.address("api")}))
-```
+## up and down
 
-A step that is a `Command` or a `Files` read runs in the sandbox, and any other step is a request. Both read one
-set of learned ids. A command that lists the records the API lists carries the same action as the API's read, so
-its lines are compared against the model.
+`ostler book up [<repo>] [--fresh]` starts the repository's stack and keeps it running, so later
+plays reuse it. `--fresh` takes it down with its data first. `ostler book down [<repo>]` stops it.
 
-- A command that reads through the API declares the host of that read, such as `host="api"`. A flag that gates the
-  API's read then gates the command too.
-- A program that puts an event the service also hears emits the same `Event` class. Declared twice, it is two events.
+## branch and land
 
-## Input classes and twins
+`ostler book branch` opens the book branch named like the current code branch, as a worktree of
+the artifacts repository, and prints the book root. `ostler book land` lands it on the artifacts
+base by rebase and fast-forward, then removes the worktree and the branch.
 
-They apply to the fields of `args` as to a body. The wire is typed, so the classes `wrong type` and `null` are
-not played, and `out of enum` is. A class of `Str(classes={"label": value})` is valid: the model answers it with a
-rule. A required field gets `blank` and `missing`. A flag whose absence changes the tool's source of truth, such
-as a library found on the machine, is declared optional and always sent, with a decision file saying why.
+## What the new form does not have yet
 
-## Settle behaviour the pages leave out
+These are refused on a book in the new form, or have no effect there:
 
-Read the tool's source for it and state what it does. A why the source or its history gives is a `decisions/*.md`
-file citing the file and line. Where the tool's pages and the tool differ,
-[which side is true](../SKILL.md#which-side-is-true) settles it.
+- `decisions` and `files` are refused. Read decisions with `explain` and `search`.
+- `stale --since` and `stale --story` are ignored.
+- `run --env` is read and ignored: a play is local only.
+- `ostler book migrate`, which would apply the numbered changes of the format to a book, is
+  designed and not built.
