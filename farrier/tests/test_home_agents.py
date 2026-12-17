@@ -326,7 +326,9 @@ def test_session_only_leaves_an_antigravity_agent_no_file_tool(home: Path, libra
     )
     assert install(home, library, config) == 0
     head = claude_head(home / ".gemini/config/agents/lookup.md")
-    assert head["tools"] == []
+    assert head["tools"] == ["send_message", "call_mcp_tool"]
+    assert head["excludeDefaultComponents"] is True
+    assert head["inheritCustomizations"] is False
     assert head["inheritMcp"] is True
 
 

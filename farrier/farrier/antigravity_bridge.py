@@ -12,7 +12,7 @@ ANTIGRAVITY_TOOLS = {
     "edit": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
     "read": "read_file|view_file",
     "search": "grep_search|find_by_name",
-    "mcp": "call_mcp_tool",
+    "mcp": "call_mcp_tool|mcp_.*",
 }
 ANTIGRAVITY_NAMES = {
     "run_command": "Bash",
@@ -91,6 +91,10 @@ ANTIGRAVITY_ARGS = """
             raw = f"mcp__{server}__{tool_name}"
         mcp_args = pick(args, "Arguments")
         args = mcp_args if isinstance(mcp_args, dict) else {}
+    elif raw.startswith("mcp_") and not raw.startswith("mcp__"):
+        parts = raw.split("_", 2)
+        if len(parts) == 3 and parts[1] and parts[2]:
+            raw = f"mcp__{parts[1]}__{parts[2]}"
     elif raw == "write_file" and pick(args, "Append") is True:
         raw = "edit_file"
         args = {

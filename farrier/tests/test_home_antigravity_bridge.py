@@ -115,7 +115,7 @@ def test_mcp_guard_matches_call_mcp_tool_and_normalizes_name_and_arguments(
     add_guard(library, "stub", f"cat > {seen}\n", "watches: [mcp]\n")
     assert install(home, library, GUARD) == 0
     (group,) = hooks(home)["PreToolUse"]
-    assert group["matcher"] == "call_mcp_tool"
+    assert group["matcher"] == "call_mcp_tool|mcp_.*"
 
     mcp_call = tool_call(
         "call_mcp_tool",
@@ -129,6 +129,12 @@ def test_mcp_guard_matches_call_mcp_tool_and_normalizes_name_and_arguments(
     payload = json.loads(seen.read_text(encoding="utf-8"))
     assert payload["tool_name"] == "mcp__launchdarkly__toggle-flag"
     assert payload["tool_input"] == {"environmentKey": "production"}
+
+    eager_call = tool_call("mcp_ostler_search", {"q": "billing"})
+    assert call(home, "PreToolUse", eager_call) is None
+    eager_payload = json.loads(seen.read_text(encoding="utf-8"))
+    assert eager_payload["tool_name"] == "mcp__ostler__search"
+    assert eager_payload["tool_input"] == {"q": "billing"}
 
 
 @pytest.mark.parametrize("termination", ["USER_CANCELED", "ERROR", "MAX_INVOCATIONS"])

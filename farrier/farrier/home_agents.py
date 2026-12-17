@@ -11,7 +11,7 @@ import yaml
 from farrier._vendor.stablemate_core.profiles import PowerMapping, resolve_delegates
 from farrier._vendor.stablemate_core.schema import HomeConfig, Selection
 from farrier.frontmatter import frontmatter_mapping, split_front_matter
-from farrier.home_mcp import ToolServer, claude_server, copilot_server, load_tool_server
+from farrier.home_mcp import ToolServer, antigravity_server as antigravity_mcp_server, claude_server, copilot_server, load_tool_server
 from farrier.layers import available_names, find_in_layers, searched_layers
 from farrier.renderer import Rendered
 from farrier.sources import load_pack
@@ -25,10 +25,18 @@ READ_ONLY_PROMPT = "Read only. Never edit, write, commit, or run anything that c
 STRONGEST_CODEX_EFFORT = {"xhigh": "high", "max": "high"}
 COPILOT_READ_ONLY_TOOLS = ("read", "search", "execute")
 COPILOT_WRITE_TOOLS = ("edit",)
-ANTIGRAVITY_MODELS = ("flash", "pro")
+ANTIGRAVITY_MODELS = ("flash_lite", "flash", "pro")
 ANTIGRAVITY_READ_ONLY_TOOLS = ("read_file", "run_command", "manage_task")
 ANTIGRAVITY_WRITE_TOOLS = ("edit_file", "write_file")
+ANTIGRAVITY_DELEGATE_TOOLS = ("send_message", "manage_subagents", "ask_question", "search_web", "invoke_subagent")
+ANTIGRAVITY_MCP_TOOLS = ("call_mcp_tool", "list_resources", "read_resource")
+CLONE_AGENTS = {"antigravity": "self"}
 OPENCODE_VARIANT = {"low": "minimal", "medium": "", "high": "high", "xhigh": "max", "max": "max"}
+
+
+def _agent_prompt(prompt: str, harness: str) -> str:
+    clone = CLONE_AGENTS.get(harness, "general-purpose")
+    return prompt.replace("{{ clone_agent }}", clone)
 
 
 @dataclass(frozen=True)
@@ -69,7 +77,11 @@ def refuse_delegates_and_servers(agent: HelperAgent, harness: str) -> None:
 
 def claude_agent(agent: HelperAgent, role: PowerMapping) -> str:
     if agent.session_only:
-        tools = (*(f"mcp__{name}__*" for name in agent.session_servers), *agent.session_tools)
+        tools = (
+            *(f"mcp__{server.name}__*" for server in agent.servers),
+            *(f"mcp__{name}__*" for name in agent.session_servers),
+            *agent.session_tools,
+        )
     else:
         tools = READ_ONLY_TOOLS if agent.read_only else READ_ONLY_TOOLS + WRITE_TOOLS
         if agent.delegates:
@@ -89,7 +101,7 @@ def claude_agent(agent: HelperAgent, role: PowerMapping) -> str:
         head["mcpServers"] = [{server.name: claude_server(server)} for server in agent.servers]
     head["metadata"] = {"generated_by": "farrier"}
     front = yaml.safe_dump(head, sort_keys=False, allow_unicode=True, width=10**6)
-    return f"---\n{front}---\n\n{agent.prompt}\n"
+    return f"---\n{front}---\n\n{_agent_prompt(agent.prompt, 'claude')}\n"
 
 
 def codex_agent(agent: HelperAgent, role: PowerMapping) -> str:
@@ -111,7 +123,10 @@ def codex_agent(agent: HelperAgent, role: PowerMapping) -> str:
 def copilot_agent(agent: HelperAgent, role: PowerMapping) -> str:
     """The Copilot agent file, marked in a comment because Copilot reads its front matter as agent keys."""
     if agent.session_only:
-        tools = tuple(f"{name}/*" for name in agent.session_servers)
+        tools = (
+            *(f"{server.name}/*" for server in agent.servers),
+            *(f"{name}/*" for name in agent.session_servers),
+        )
     else:
         tools = COPILOT_READ_ONLY_TOOLS if agent.read_only else COPILOT_READ_ONLY_TOOLS + COPILOT_WRITE_TOOLS
         if agent.delegates:
@@ -129,7 +144,7 @@ def copilot_agent(agent: HelperAgent, role: PowerMapping) -> str:
     if agent.servers:
         head["mcp-servers"] = {server.name: copilot_server(server) for server in agent.servers}
     front = yaml.safe_dump(head, sort_keys=False, allow_unicode=True, width=10**6)
-    return f"---\n{AGENT_MARK}{front}---\n\n{agent.prompt}\n"
+    return f"---\n{AGENT_MARK}{front}---\n\n{_agent_prompt(agent.prompt, 'copilot')}\n"
 
 
 def opencode_agent(agent: HelperAgent, role: PowerMapping) -> str:
@@ -151,19 +166,19 @@ def opencode_agent(agent: HelperAgent, role: PowerMapping) -> str:
 
 
 def antigravity_server(server: ToolServer) -> dict[str, object]:
-    spelled: dict[str, object] = {"name": server.name, "command": server.command, "args": server.args}
-    if server.env:
-        spelled["env"] = server.env
-    return spelled
+    return {"name": server.name, **antigravity_mcp_server(server)}
 
 
 def antigravity_agent(agent: HelperAgent, role: PowerMapping) -> str:
-    """The Antigravity agent file, whose model is `inherit` unless the profile names flash or pro."""
-    tools = ANTIGRAVITY_READ_ONLY_TOOLS if agent.read_only else ANTIGRAVITY_READ_ONLY_TOOLS + ANTIGRAVITY_WRITE_TOOLS
+    """The Antigravity agent file, whose model is `inherit` unless the profile names flash_lite, flash or pro."""
     if agent.session_only:
-        tools = ()
-    elif agent.delegates:
-        tools = (*tools, "invoke_subagent")
+        tools: tuple[str, ...] = ("send_message", "call_mcp_tool") if agent.session_servers else ("send_message",)
+    else:
+        tools = ANTIGRAVITY_READ_ONLY_TOOLS if agent.read_only else ANTIGRAVITY_READ_ONLY_TOOLS + ANTIGRAVITY_WRITE_TOOLS
+        if agent.servers or agent.session_servers:
+            tools = (*tools, *ANTIGRAVITY_MCP_TOOLS)
+        if agent.delegates:
+            tools = (*tools, *ANTIGRAVITY_DELEGATE_TOOLS)
     head: dict[str, object] = {
         "name": agent.name,
         "description": agent.description,
@@ -172,12 +187,14 @@ def antigravity_agent(agent: HelperAgent, role: PowerMapping) -> str:
         "mainAgent": bool(agent.delegates),
         "subagent": not agent.delegates,
     }
+    if agent.session_only:
+        head["excludeDefaultComponents"] = True
+        head["inheritCustomizations"] = False
     if agent.servers:
         head["mcpServers"] = [antigravity_server(server) for server in agent.servers]
-    if agent.session_servers:
-        head["inheritMcp"] = True
+    head["inheritMcp"] = bool(agent.session_servers)
     front = yaml.safe_dump(head, sort_keys=False, allow_unicode=True, width=10**6)
-    return f"---\n{AGENT_MARK}{front}---\n\n{agent.prompt}\n"
+    return f"---\n{AGENT_MARK}{front}---\n\n{_agent_prompt(agent.prompt, 'antigravity')}\n"
 
 
 @dataclass(frozen=True)
@@ -238,9 +255,9 @@ def load_agent(name: str) -> HelperAgent:
     session_only = data.get("session_only", False)
     if not isinstance(session_only, bool):
         raise SystemExit(f"error: {path} `session_only` must be true or false.")
-    if session_only and not session_servers and not session_tools:
+    if session_only and not servers and not session_servers and not session_tools:
         raise SystemExit(
-            f"error: {path} names `session_only` and names no tool: list `session_mcp` or `session_tools`."
+            f"error: {path} names `session_only` and names no tool: list `mcp`, `session_mcp` or `session_tools`."
         )
     return HelperAgent(
         name,

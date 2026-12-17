@@ -83,7 +83,7 @@ def test_antigravity_is_a_workhorse_harness_that_compacts_and_takes_extra_dirs()
     assert "antigravity" in [spec.name for spec in harness.workhorse_harnesses()]
     assert antigravity.compaction.level is harness.Level.NATIVE
     assert antigravity.extra_dirs.level is harness.Level.NATIVE
-    assert antigravity.subagents.level is harness.Level.NONE
+    assert antigravity.subagents.level is harness.Level.NATIVE
 
 
 def test_pi_shares_the_agents_skill_folder_and_compacts_through_rpc() -> None:

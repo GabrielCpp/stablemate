@@ -163,6 +163,7 @@ def test_each_agent_lands_inheriting_the_model_unless_it_names_flash_or_pro(
         "model": "flash",
         "mainAgent": False,
         "subagent": True,
+        "inheritMcp": False,
     }
     assert lookup.endswith("You answer one question.\n")
     worker = yaml.safe_load(
@@ -216,7 +217,7 @@ def test_an_agent_server_is_listed_inside_that_agent_only(
     assert head["mcpServers"] == [{"name": "search", "command": "ostler", "args": ["mcp"]}]
     assert head["inheritMcp"] is True
     assert "mcpServers" not in agent_head(home, "worker")
-    assert "inheritMcp" not in agent_head(home, "worker")
+    assert agent_head(home, "worker")["inheritMcp"] is False
     assert not (home / ".gemini/config/mcp_config.json").exists()
 
 

@@ -10,7 +10,16 @@ from farrier._vendor.stablemate_core.schema import Selection
 from farrier.layers import available_names, find_in_layers, searched_layers
 from farrier.sources import load_pack, read_yaml
 
-SERVER_KEYS = {"command", "args", "env", "type", "url"}
+SERVER_KEYS = {
+    "command",
+    "args",
+    "env",
+    "type",
+    "url",
+    "eager_tools",
+    "background_tools",
+    "timeout_seconds",
+}
 OPENCODE_CONFIG = ".config/opencode/opencode.json"
 
 
@@ -23,6 +32,9 @@ class ToolServer:
     args: list[str] = field(default_factory=list)
     env: dict[str, str] = field(default_factory=dict)
     url: str = ""
+    eager_tools: tuple[str, ...] = ()
+    background_tools: tuple[str, ...] = ()
+    timeout_seconds: int | None = None
 
 
 def claude_server(server: ToolServer) -> dict[str, Any]:
@@ -42,6 +54,25 @@ def codex_server(server: ToolServer) -> dict[str, Any]:
     spelled: dict[str, Any] = {"command": server.command, "args": server.args}
     if server.env:
         spelled["env"] = server.env
+    return spelled
+
+
+def antigravity_server(server: ToolServer) -> dict[str, Any]:
+    if server.url:
+        spelled: dict[str, Any] = {"serverUrl": server.url}
+    else:
+        spelled = {"command": server.command, "args": server.args}
+        if server.env:
+            spelled["env"] = server.env
+    tools_map: dict[str, dict[str, Any]] = {}
+    for tool in server.eager_tools:
+        tools_map.setdefault(tool, {})["eager"] = True
+    for tool in server.background_tools:
+        tools_map.setdefault(tool, {})["background"] = "always"
+    if tools_map:
+        spelled["tools"] = tools_map
+    if server.timeout_seconds is not None:
+        spelled["timeoutSeconds"] = server.timeout_seconds
     return spelled
 
 
@@ -86,10 +117,19 @@ MCP_DIALECTS = {
     "copilot": McpDialect(".copilot/mcp-config.json", "mcpServers", copilot_server),
     "opencode": McpDialect(OPENCODE_CONFIG, "mcp", opencode_server),
     "antigravity": McpDialect(
-        ".gemini/config/mcp_config.json", "mcpServers", codex_server
+        ".gemini/config/mcp_config.json", "mcpServers", antigravity_server
     ),
     "pi": McpDialect(".pi/agent/mcp.json", "mcpServers", claude_server),
 }
+
+
+def _string_list(data: dict[str, Any], key: str, path: Any) -> tuple[str, ...]:
+    raw = data.get(key)
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not all(isinstance(each, str) and each for each in raw):
+        raise SystemExit(f"error: {path} `{key}` must list tool names.")
+    return tuple(raw)
 
 
 def load_tool_server(name: str) -> ToolServer:
@@ -108,6 +148,11 @@ def load_tool_server(name: str) -> ToolServer:
     unknown = sorted(set(data) - SERVER_KEYS)
     if unknown:
         raise SystemExit(f"error: {path} has unknown keys: {', '.join(unknown)}.")
+    eager_tools = _string_list(data, "eager_tools", path)
+    background_tools = _string_list(data, "background_tools", path)
+    raw_timeout = data.get("timeout_seconds")
+    if raw_timeout is not None and (isinstance(raw_timeout, bool) or not isinstance(raw_timeout, int)):
+        raise SystemExit(f"error: {path} `timeout_seconds` must be an integer.")
     command = data.get("command")
     url = data.get("url")
     if command and url:
@@ -117,7 +162,13 @@ def load_tool_server(name: str) -> ToolServer:
             raise SystemExit(f"error: {path} needs a string `url` and `type: http`.")
         if data.get("args") or data.get("env"):
             raise SystemExit(f"error: {path} sets `args` or `env` on a `url` server.")
-        return ToolServer(name, url=url)
+        return ToolServer(
+            name,
+            url=url,
+            eager_tools=eager_tools,
+            background_tools=background_tools,
+            timeout_seconds=raw_timeout,
+        )
     if data.get("type") is not None:
         raise SystemExit(f"error: {path} sets `type` without a `url`.")
     if not isinstance(command, str) or not command:
@@ -127,6 +178,9 @@ def load_tool_server(name: str) -> ToolServer:
         command,
         [str(arg) for arg in data.get("args") or []],
         {str(key): str(value) for key, value in (data.get("env") or {}).items()},
+        eager_tools=eager_tools,
+        background_tools=background_tools,
+        timeout_seconds=raw_timeout,
     )
 
 

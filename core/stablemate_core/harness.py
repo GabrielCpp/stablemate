@@ -203,6 +203,7 @@ ANTIGRAVITY = HarnessSpec(
     config_dirs=(".gemini/config", ".agents/skills"),
     extra_dirs=Support(Level.NATIVE, "--add-dir"),
     compaction=Support(Level.NATIVE, "/compact on the conversation"),
+    subagents=Support(Level.NATIVE, "~/.gemini/config/agents"),
     confinement=Support(Level.EMULATED, "--sandbox terminal restrictions"),
 )
 
