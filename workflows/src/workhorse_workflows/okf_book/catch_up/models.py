@@ -219,7 +219,7 @@ class BookOutcome(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     service: str
-    verdict: Literal["current", "caught-up", "first-book"]
+    verdict: Literal["current", "caught-up", "first-book", "old-form"]
     laps: int = 0
     elements: list[str] = Field(default_factory=list)
     added: list[str] = Field(default_factory=list)

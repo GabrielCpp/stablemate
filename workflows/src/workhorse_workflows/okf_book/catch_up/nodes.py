@@ -9,6 +9,7 @@ from typing import cast
 from workhorse._vendor.stablemate_core import books
 from workhorse.worklist import WORK_FILE, JsonBackend, WorkItem, WorkList
 from workhorse_workflows.kit.git import open_repo
+from ostler.servicebook.loading import is_new_form
 from workhorse_workflows.okf_book.catch_up.models import CURRENT, FIRST_BOOK, STALE, UNJUDGED, BatchLog, BookOutcome, BookReport, Filed, FormatMove, ModuleCheck, ModuleReport, Roots
 from workhorse_workflows.okf_book.catch_up.register import entries_for, read_register, write_register
 from workhorse_workflows.okf_book.catch_up.report import read_check, read_stale
@@ -57,7 +58,7 @@ def _one_stale_book(_logger: logging.Logger, _roots: Roots, _services: tuple[str
 
 @blueprint.node(stub=_one_stale_book)
 def catch_up_fill(logger: logging.Logger, roots: Roots, services: tuple[str, ...], run_dir: Path) -> Filed:
-    """File each book with something stale in the app, or with nothing stale and a red check or a note its register of declined notes does not cover, on the run's work list, and record the books that need no turn: current and first books. The check runs for every filed book, and one that is red or that printed an uncovered note makes its findings and notes the book's work list for the format. The writer's history comes along as context when it can be read. A book whose stale report or check could not be read is neither filed nor recorded, so the next visit reads it again. A book filed or recorded by an earlier visit is left alone."""
+    """File each book with something stale in the app, or with nothing stale and a red check or a note its register of declined notes does not cover, on the run's work list, and record the books that need no turn: current books, first books, and old-form books, which python_book upgrades. The check runs for every filed book, and one that is red or that printed an uncovered note makes its findings and notes the book's work list for the format. The writer's history comes along as context when it can be read. A book whose stale report or check could not be read is neither filed nor recorded, so the next visit reads it again. A book filed or recorded by an earlier visit is left alone."""
     work = WorkList(JsonBackend(run_dir / WORK_FILE))
     root = roots.book
     package = books.service_package(roots.app)
@@ -67,6 +68,10 @@ def catch_up_fill(logger: logging.Logger, roots: Roots, services: tuple[str, ...
     filed = Filed()
     for order, service in enumerate(names):
         if service in done or outcome_path(run_dir, service).is_file():
+            continue
+        if modules.get(service) and not is_new_form(root / books.service_folder(roots.app, service) / "service.py"):
+            write_outcome(run_dir, BookOutcome(service=service, verdict="old-form"))
+            filed.settled.append(service)
             continue
         report = BookReport(service=service, modules=[_survey(logger, root, module, roots.app) for module in modules.get(service, [])], declined=read_register(root, service, package))
         if report.verdict == UNJUDGED:

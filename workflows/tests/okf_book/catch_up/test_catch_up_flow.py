@@ -37,6 +37,22 @@ def test_a_book_whose_stale_report_is_empty_is_skipped_and_named_current(tmp_pat
     assert done.summary == "ledger: current"
 
 
+def test_an_old_form_book_is_named_for_python_book_and_neither_read_nor_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    flow, runner, _env = build_flow(tmp_path)
+    seen = book_exits(monkeypatch)
+    (flow.root / "services/ledger/service.py").write_text("SERVICE = 1\n", encoding="utf-8")
+
+    flow.fill()
+    step = flow.books()
+    done = summarized(flow)
+
+    assert isinstance(step, Continue) and step.state == "summarize"
+    assert seen == []
+    assert runner.total == 0
+    assert done.books == [BookOutcome(service="ledger", verdict="old-form")]
+    assert done.summary == "ledger: old-form book, upgrade it with python_book"
+
+
 def test_a_book_with_no_verified_commit_is_named_a_first_book_and_not_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     flow, runner, _env = build_flow(tmp_path)
     book_exits(monkeypatch, stale={"services.ledger": (2, "not verified: write the commit with 'verified'\n")})
@@ -105,10 +121,10 @@ def test_the_owner_prompt_names_each_changed_element_each_new_file_and_the_diff(
     assert "- `ledger/new.py`" in rendered
     assert "+print('v2')" in rendered
     assert "services.ledger" in rendered
-    assert f"as the stack copy `{flow.stack_copy}`" in rendered
+    assert "stack copy" not in rendered
 
 
-def test_the_owner_plays_its_own_change_on_the_stack_copy_before_it_replies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_owner_plays_its_own_change_before_it_replies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     flow, runner, _seen = stale_book(tmp_path, monkeypatch, DONE)
     install_book_skill(tmp_path / "home", monkeypatch)
     walk(flow, flow.books(), "write")
@@ -117,12 +133,12 @@ def test_the_owner_plays_its_own_change_on_the_stack_copy_before_it_replies(tmp_
     root = Path(okf_book.__file__).parent
 
     told = templates.render("catch_up/prompts/update-book.md", args, root)
-    bare = templates.render("catch_up/prompts/update-book.md", {**args, "stack_copy": ""}, root)
+    unchanged = templates.render("catch_up/prompts/update-book.md", {**args, "app_changed": False}, root)
 
-    assert f"python -m ostler.book run <module> --only <names> --copy {flow.stack_copy} --out <a scratch folder>" in told
+    assert "python -m ostler.book run <module> --only <names> --out <a scratch folder>" in told
     assert "reads 0 fail" in told
     assert "exits 3 could not judge the environment" in told
-    assert "--only" not in bare
+    assert "--only <names>" not in unchanged
 
 
 def test_the_targeted_run_names_the_elements_of_the_report_and_those_the_turn_added(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -349,7 +365,7 @@ def test_the_owner_prompt_names_code_a_served_request_runs_in_a_source_and_does_
     flow.write(service="ledger", gate="", lap=1, added=[], ignored=[])
     rendered = templates.render("catch_up/prompts/update-book.md", runner.args_of(UPDATE)[0], Path(okf_book.__file__).parent)
 
-    assert "runs when a route, screen or heard event of the book is served" in rendered
+    assert "A file whose code runs when an entry of the book is served" in rendered
     assert "however pure" in rendered
     assert "holds no behaviour a user reaches" not in rendered
     assert "`ignored`" in rendered

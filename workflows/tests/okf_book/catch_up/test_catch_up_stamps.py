@@ -69,7 +69,7 @@ def test_only_the_owner_of_a_stamped_book_is_asked_to_stamp_what_it_read(stamped
     assert "  - changed ledger/new.py::now\n" in rendered
     assert "+print('newer')" in rendered
     assert ("ostler.book stamp <module> <Element>" in rendered) is stamped
-    assert ("stays listed until the run records the commit" in rendered) is not stamped
+    assert ("is empty too in services.ledger" in rendered) is stamped
 
 
 def test_a_three_layer_book_report_names_its_changed_elements_and_new_files() -> None:

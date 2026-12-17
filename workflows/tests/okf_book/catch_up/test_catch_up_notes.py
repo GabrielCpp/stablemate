@@ -114,8 +114,7 @@ def test_a_book_filed_with_notes_gets_its_batch_of_them_in_its_prompt_grouped_by
     assert "This batch is 16 items." in rendered
     assert "A note left with neither is unfinished work" in rendered
     assert "`<Element>: <reason>`" in rendered and "`<kind>: <reason>`" in rendered
-    assert "Never mark a screen `first` to silence a note when the app reaches it by a link." in rendered
-    assert "--partial --journey" in rendered
+    assert "python -m ostler.book run <module> --only <Element>" in rendered
     assert '"declined"' in rendered
 
 

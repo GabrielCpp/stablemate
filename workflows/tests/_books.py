@@ -10,10 +10,13 @@ import ostler
 TODO_BOOK = Path(ostler.__file__).resolve().parent.parent / "tests" / "fixtures" / "book_todo"
 
 
+THREE_LAYER = 'SERVICE = dict(about="a test book")\n'
+
+
 def write_book(root: Path, name: str, *, screens: bool = False) -> None:
     book = root / "services" / name
     book.mkdir(parents=True, exist_ok=True)
-    (book / "service.py").write_text("SERVICE = 1\n", encoding="utf-8")
+    (book / "service.py").write_text(THREE_LAYER, encoding="utf-8")
     if screens:
         (book / "screens").mkdir(exist_ok=True)
         (book / "screens" / "__init__.py").write_text("", encoding="utf-8")

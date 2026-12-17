@@ -1,41 +1,32 @@
 # okf-book catch-up — update one book to the app's HEAD and the book format
 
 Bring the `{{ service }}` book up to date. The book is the package `{{ package }}/`
-under the book root, `{{ book_root }}`. Write only there. The app's source is in `{{ app_root }}`.
-Its tests, test doubles and fixtures are no part of the book, so read none of them.
+under the book root, `{{ book_root }}`. The repository's shared actors and vendors are in
+`shared/` and its stack in `stack/stack.yml`, both beside the book. Write only in those three and
+under `services/third_party/` for a vendor book. The app's source is in `{{ app_root }}`. Its
+tests, test doubles and fixtures are no part of the book, so read none of them.
 
-The format is the `ostler-book` skill. Load it first and follow its section on backfilling
-commits:
+The format is the `ostler-book` skill, in three layers: surface, business and state. Load it
+first and follow its section on catch-up:
 {{ skill_command("ostler-book") }}
-{% if stack_copy %}
-
-The app already runs on this machine, as the stack copy `{{ stack_copy }}`. Stop nothing. The
-book writes each host as `ostler:` with no copy name after it, and every command that reaches
-the app takes `--copy {{ stack_copy }}`. A host the book reaches that the copy does not publish
-is one the book's own stack leaves out: name it in `reaches:` in `{{ package }}/stack/stack.yml`,
-then `ostler env up {{ service }} --copy {{ stack_copy }}` adds it to the copy.
-{% endif %}
 
 {% if app_changed %}
 The book was last verified against the commit below, and the app has changed since. Each
 element listed is one whose source changed. Each file listed as unnamed is a file the book
 names nowhere. Reread each, and bring the book to what the diff says:
 
-- Update each changed element, and the journeys and cells that rely on it.
-- A publish the diff adds or removes (a bus `Publish`, `PutEvents` or `publish`) changes what
-  the action emits. Rewording `does` is not enough. Declare the event, list it in the service's
-  `events`, and set `emits` and `announces` on the action, as the `ostler-book` skill's grpc
-  reference says. The environment the play runs in must name a delivery that taps the event.
-  Without one, the played report lists the event under "events with no tap" and no play sees it.
-- Add the route, screen, interaction, record, router, runtime or resource that each unnamed file
-  holds, with that file in its `source`. A file whose code
-  runs when a route, screen or heard event of the book is served is named in the `source` of each element that runs it, however deep in the call chain and
-  however pure, such as arithmetic, parsing or a query file. Only a file no served request runs
-  goes in the service's `App(ignore=...)`: build and tool configuration, generated code whose
-  source is named, command-line tools that are not the service, test support.
+- Update each changed element, and the business cases and proofs that rely on it.
+- A side effect the diff adds or removes, such as a message published, a file written or a call
+  to another service, changes what the business action does. State it on the action, through the
+  shared element or the vendor book it reaches.
+- Add the surface entry, business action or state that each unnamed file holds, with that file
+  in its `source` or `code=`. A file whose code runs when an entry of the book is served is named
+  by each element that runs it, however deep in the call chain and however pure. Only a file no
+  served request runs goes in `Service(ignore=...)`: build and tool configuration, generated code
+  whose source is named, command-line tools that are not the service, test support.
 - Remove each claim the change made false. The code is the source of truth of this pass, a bug
   included, so the book states what the app does now.
-- Write the decisions the change settles. An entry in `UNDERSPECIFIED.md` is for a cell no source settles.
+- Write the decisions the change settles under `decisions/`.
 - A pointer to a file or a symbol that no longer exists is fixed or dropped with the element it belongs to.
 
 {% if stamped %}
@@ -126,17 +117,7 @@ another lap with the notes that remain.
 
 State each link the app has, even though the play then checks each landing: a landing the play
 can check is the point. Play the journeys that land on what you stated, and correct what does
-not land{% if stack_copy %}:
-
-```
-python -m ostler.book run <module> --only <Interaction> --copy {{ stack_copy }} --out <a scratch folder>
-python -m ostler.book run <module> --partial --journey "<title>" --copy {{ stack_copy }} --out <a scratch folder>
-```
-{% else %}, with `python -m ostler.book run <module> --only <Interaction>` or
-`python -m ostler.book run <module> --partial --journey "<title>"`.
-{% endif %}
-
-Never mark a screen `first` to silence a note when the app reaches it by a link.
+not land, with `python -m ostler.book run <module> --only <Element>`.
 {% endif %}
 {% if batch %}
 
@@ -173,18 +154,14 @@ The last lap ended on this:
 {{ gate }}
 {% endif %}
 
-Name each endpoint, interaction, router, runtime or resource you add in `added`, spelled as its class.{% if app_changed %} The run plays the
-journeys of the changed elements and of those you name, so a name left out goes
-unplayed.{% endif %} Name each pattern you added to `App(ignore=...)` in `ignored`, as written there.
+Name each element you add in `added`, spelled as its class.{% if app_changed %} The run plays the
+changed elements and those you name, so a name left out goes unplayed.{% endif %} Name each
+pattern you added to `Service(ignore=...)` in `ignored`, as written there.
 
 You are done when, for each module below, `check` exits 0{% if notes %}, every note listed above is stated or declined,{% endif %} and `stale` prints nothing under
-`## Changed files no element names`, `## Changed functions no element names` and
-the two sections of pointers that no longer exist, run from the app root `{{ app_root }}` or from the book root with `--app`.
+`## Changed files no element names`.
 {% if stamped %}
 `## Stale elements` is empty too in {{ stamped | join(", ") }}, once each claim is read and stamped as above.
-{% endif %}
-{% if not stamped or stamped | length < modules | length %}
-In a book without a `STAMPS` file, `## Stale elements` stays listed until the run records the commit, so it is no sign of work left.
 {% endif %}
 
 ```
@@ -198,16 +175,17 @@ Update the book yourself. A subagent may answer a narrow question about the app'
 never writes or plays a part of the book: each one loads the skill, the book and the source again,
 and each of its waits on a play rebuilds that context.
 
-{% if stack_copy and app_changed %}
-Before you reply, play the endpoints, interactions, routers, runtimes and resources among the
-changed elements and those you added, with their names, comma separated, after `--only`, and
-repair the book until it reads 0 fail:
+{% if app_changed %}
+Before you reply, play the changed elements and those you added, with their names, comma
+separated, after `--only`, and repair the book until it reads 0 fail. `run` brings up the
+repository's stack from `stack/stack.yml` and leaves it up. Run one play at a time, as your shell
+tool's own background command, and wait on its exit.
 
 ```
-python -m ostler.book run <module> --only <names> --copy {{ stack_copy }} --out <a scratch folder>
+python -m ostler.book run <module> --only <names> --out <a scratch folder>
 ```
 
-A run that fails names the cell the app answered differently. The code is the source of truth of
+A run that fails names the case the app answered differently. The code is the source of truth of
 this pass, a bug included. Read the source and correct the book until it states what the app does. A run that exits 3 could not judge the environment.
 Do not repair the book for it. Say so in `blocked`.
 

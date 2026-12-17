@@ -143,7 +143,6 @@ class CatchUpBooks(BookFlow):
             "modules": [module.module for module in report.modules],
             "book_root": self.root.as_posix(),
             "app_root": self.code_root.as_posix(),
-            "stack_copy": self.stack_copy,
             "app_changed": changed,
             "sections": self._sections(report) if changed else [],
             "stamped": [module.module for module in report.modules if stamps_file(self.root, module.module).is_file()],

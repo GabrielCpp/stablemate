@@ -51,6 +51,8 @@ def _line(outcome: BookOutcome) -> str:
         return f"{outcome.service}: current"
     if outcome.verdict == "first-book":
         return f"{outcome.service}: first book, write it with python_book"
+    if outcome.verdict == "old-form":
+        return f"{outcome.service}: old-form book, upgrade it with python_book"
     moved = f"moved onto the format, {_count(outcome, 'applied')} changes applied, {_count(outcome, 'not applicable')} not applicable"
     if not outcome.app:
         return f"{outcome.service}: {moved}"
