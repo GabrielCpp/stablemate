@@ -159,7 +159,7 @@ def test_the_tools_are_watch_reply_and_search(sent: Sink, channels: list[Channel
     channel = _channel(FakeGroom(), sent, channels)
     tools = _call(channel, sent, "tools/list", {})["result"]["tools"]
     assert [(tool["name"], tool["inputSchema"]["required"]) for tool in tools] == [
-        ("watch", ["run_id"]), ("reply", ["run_id", "text"]), ("search", ["q"]),
+        ("watch", ["run_id"]), ("await_update", []), ("reply", ["run_id", "text"]), ("search", ["q"]),
     ]
 
 

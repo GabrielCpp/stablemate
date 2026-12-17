@@ -1,2 +1,5 @@
 command: groom
 args: [channel]
+eager_tools: [watch, await_update, reply]
+background_tools: [await_update]
+timeout_seconds: -1

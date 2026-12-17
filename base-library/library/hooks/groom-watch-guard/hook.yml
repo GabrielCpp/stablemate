@@ -1,0 +1,9 @@
+- command: python3 {dir}/groom_watch_guard.py --pre-tool
+  watches: [shell]
+  timeout: 10
+  status: Checking for manual run-log polling
+- command: python3 {dir}/groom_watch_guard.py --stop
+  when: done
+  not_on: [opencode, pi]
+  timeout: 10
+  status: Checking for watched runs without an active await_update

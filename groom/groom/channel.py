@@ -5,21 +5,22 @@ import json
 import subprocess
 import sys
 import threading
-import urllib.error
-import urllib.request
 from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any, Protocol
-from urllib.parse import quote
 
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
 from groom.attention import DigestFrame, EventFrame
+from groom.channel_mail import MAIL_ERRORS, GroomMail, Inbox, Notify, RunMail
 from groom.channel_tools import (
+    AWAIT_UPDATE_TOOL,
+    DEFAULT_AWAIT_S,
     DEFAULT_EVERY_MIN,
     INSTRUCTIONS,
+    MAX_AWAIT_S,
     REPLY_TOOL,
     SEARCH_LIMIT,
     SEARCH_LIMIT_MAX,
@@ -28,12 +29,14 @@ from groom.channel_tools import (
     WATCH_TOOL,
 )
 from groom.wait import endpoint, event_line, frames
+from groom.watch_state import UpdateQueue, WatchStateStore
 
 PROTOCOL_VERSION = "2025-06-18"
 MAX_RETRY_S = 30.0
-HTTP_TIMEOUT_S = 10.0
 SEARCH_TIMEOUT_S = 60.0
 ERROR_TAIL_CHARS = 2000
+MAX_WAITERS = 16
+
 
 class FeedSocket(Protocol):
     def recv(self) -> str | bytes: ...
@@ -41,20 +44,9 @@ class FeedSocket(Protocol):
     def close(self) -> None: ...
 
 
-class RunMail(Protocol):
-    def inbox(self, run: str) -> list[dict[str, Any]]: ...
-
-    def outbox(self, run: str) -> dict[str, Any]: ...
-
-    def answer(self, run: str, gate_path: str, text: str) -> dict[str, Any]: ...
-
-    def leave(self, run: str, text: str) -> dict[str, Any]: ...
-
-
 Connect = Callable[[str], AbstractContextManager[FeedSocket]]
 Send = Callable[[dict[str, Any]], None]
 Ostler = Callable[[list[str]], subprocess.CompletedProcess[str]]
-Notify = Callable[[str, dict[str, str]], None]
 
 
 def _ostler(argv: list[str]) -> subprocess.CompletedProcess[str]:
@@ -70,74 +62,6 @@ def _server_version() -> str:
         return version("stablemate-groom")
     except PackageNotFoundError:
         return "0"
-
-
-class GroomMail:
-    """A run's outbox and inbox over groom's HTTP API, the same routes ``control questions/answer`` and ``inbox`` name."""
-
-    def __init__(self, url: str) -> None:
-        self._url = url.rstrip("/")
-
-    def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
-        data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(
-            f"{self._url}{path}", data=data, method=method, headers={"content-type": "application/json"},
-        )
-        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_S) as response:
-            return json.loads(response.read())
-
-    def _run(self, run: str) -> str:
-        return f"/api/run/{quote(run, safe='')}"
-
-    def inbox(self, run: str) -> list[dict[str, Any]]:
-        return list(self._call("GET", f"{self._run(run)}/inbox?include_all=true").get("messages") or [])
-
-    def outbox(self, run: str) -> dict[str, Any]:
-        return self._call("GET", f"{self._run(run)}/outbox")
-
-    def answer(self, run: str, gate_path: str, text: str) -> dict[str, Any]:
-        return self._call("POST", f"{self._run(run)}/outbox", {"file_path": gate_path, "answer": text})
-
-    def leave(self, run: str, text: str) -> dict[str, Any]:
-        return self._call("POST", f"{self._run(run)}/inbox", {"body": text})
-
-
-MAIL_ERRORS = (OSError, ValueError, urllib.error.URLError)
-
-
-class Inbox:
-    """What a run's inbox holds that the session has not been told: a message the run left, or the run's reply to one."""
-
-    def __init__(self, run: str, mail: RunMail, notify: Notify) -> None:
-        self._run = run
-        self._mail = mail
-        self._notify = notify
-        self._seen: set[str] | None = None
-
-    def deliver(self) -> None:
-        try:
-            messages = self._mail.inbox(self._run)
-        except MAIL_ERRORS:
-            return
-        first = self._seen is None
-        seen = self._seen if self._seen is not None else set()
-        for message in messages:
-            message_id = str(message.get("id", ""))
-            kind = str(message.get("kind") or "")
-            reply = str(message.get("reply") or "")
-            if kind and message_id not in seen:
-                seen.add(message_id)
-                if not (first and reply):
-                    self._notify(str(message.get("body", "")), {
-                        "run_id": self._run, "kind": "inbox", "inbox_kind": kind, "message_id": message_id,
-                    })
-            elif not kind and reply and f"{message_id}:reply" not in seen:
-                seen.add(f"{message_id}:reply")
-                if not first:
-                    self._notify(f"{reply}\n\n(your message: {message.get('body', '')})", {
-                        "run_id": self._run, "kind": "inbox", "in_reply_to": message_id,
-                    })
-        self._seen = seen
 
 
 class Watch:
@@ -228,11 +152,11 @@ class Watch:
 
 
 class Channel:
-    """The MCP side: answers the session's requests and owns the watches whose frames it pushes."""
+    """The MCP side: answers the session's requests and owns the watches whose frames it pushes and buffers."""
 
     def __init__(
         self, url: str, send: Send, connect: Connect = _connect, mail: RunMail | None = None, retry_s: float = 1.0,
-        ostler: Ostler = _ostler,
+        ostler: Ostler = _ostler, state_store: WatchStateStore | None = None,
     ) -> None:
         self._url = url
         self._send = send
@@ -241,8 +165,18 @@ class Channel:
         self._retry_s = retry_s
         self._ostler = ostler
         self._watches: dict[str, Watch] = {}
+        self._watches_lock = threading.Lock()
+        self._queue = UpdateQueue()
+        self._state = state_store if state_store is not None else WatchStateStore()
+        self._waiters_lock = threading.Lock()
+        self._waiters: set[threading.Thread] = set()
 
     def notify(self, content: str, meta: dict[str, str]) -> None:
+        self._queue.push(content, meta)
+        if meta.get("kind") == "event" and meta.get("event") == "ended":
+            run = meta.get("run_id", "")
+            if run:
+                self._state.mark_ended(run)
         self._send({
             "jsonrpc": "2.0", "method": "notifications/claude/channel",
             "params": {"content": content, "meta": meta},
@@ -257,9 +191,17 @@ class Channel:
             self.close()
 
     def close(self) -> None:
-        for watch in list(self._watches.values()):
+        with self._watches_lock:
+            watches = list(self._watches.values())
+            self._watches.clear()
+        for watch in watches:
             watch.stop()
-        self._watches.clear()
+        self._queue.close()
+        with self._waiters_lock:
+            waiters = list(self._waiters)
+        for waiter in waiters:
+            waiter.join(timeout=5)
+        self._state.close()
 
     def handle(self, message: dict[str, Any]) -> None:
         if "id" not in message or "method" not in message:
@@ -276,14 +218,74 @@ class Channel:
         elif method == "ping":
             result = {}
         elif method == "tools/list":
-            result = {"tools": [WATCH_TOOL, REPLY_TOOL, SEARCH_TOOL]}
+            result = {"tools": [WATCH_TOOL, AWAIT_UPDATE_TOOL, REPLY_TOOL, SEARCH_TOOL]}
         elif method == "tools/call":
-            result = self._call(params.get("name", ""), params.get("arguments") or {})
+            tool_name = params.get("name", "")
+            arguments = params.get("arguments") or {}
+            if tool_name == "await_update":
+                self._handle_await_update(message["id"], arguments)
+                return
+            result = self._call(tool_name, arguments)
         else:
             self._send({"jsonrpc": "2.0", "id": message["id"],
                         "error": {"code": -32601, "message": f"method not found: {method}"}})
             return
         self._send({"jsonrpc": "2.0", "id": message["id"], "result": result})
+
+    def _has_watches(self, run_id: str | None) -> bool:
+        with self._watches_lock:
+            return (run_id in self._watches) if run_id else bool(self._watches)
+
+    def _handle_await_update(self, req_id: Any, arguments: dict[str, Any]) -> None:
+        run = str(arguments.get("run_id") or "").strip() or None
+        raw_timeout = arguments.get("timeout_seconds")
+        try:
+            timeout_s = DEFAULT_AWAIT_S if raw_timeout is None else float(raw_timeout)
+        except (TypeError, ValueError):
+            self._send({"jsonrpc": "2.0", "id": req_id, "result": _tool_result("timeout_seconds must be a number.", error=True)})
+            return
+        if timeout_s <= 0 or timeout_s > MAX_AWAIT_S:
+            self._send({
+                "jsonrpc": "2.0", "id": req_id,
+                "result": _tool_result(f"timeout_seconds must be between 1 and {MAX_AWAIT_S:g}.", error=True),
+            })
+            return
+        ready = self._queue.try_drain(run)
+        if ready:
+            self._send({"jsonrpc": "2.0", "id": req_id, "result": _tool_result("\n\n".join(u.format_block() for u in ready))})
+            return
+        if not self._has_watches(run):
+            target = f"run {run!r} is not watched" if run else "no runs are watched"
+            self._send({"jsonrpc": "2.0", "id": req_id, "result": _tool_result(f"{target}; call watch(run_id) first.", error=True)})
+            return
+        with self._waiters_lock:
+            if len(self._waiters) >= MAX_WAITERS:
+                self._send({"jsonrpc": "2.0", "id": req_id, "result": _tool_result("too many concurrent await_update calls.", error=True)})
+                return
+            thread = threading.Thread(
+                target=self._wait_worker, args=(req_id, run, timeout_s), name=f"groom-await-{run or 'any'}", daemon=True,
+            )
+            self._waiters.add(thread)
+        thread.start()
+
+    def _wait_worker(self, req_id: Any, run: str | None, timeout_s: float) -> None:
+        try:
+            batch = self._queue.wait_drain(
+                run_id=run,
+                timeout_s=timeout_s,
+                has_watches=lambda: self._has_watches(run),
+                on_flight_change=self._state.set_in_flight,
+            )
+            if batch:
+                result = _tool_result("\n\n".join(u.format_block() for u in batch))
+            elif not self._has_watches(run):
+                result = _tool_result("watch stopped before any further update arrived.")
+            else:
+                result = _tool_result("no update arrived before timeout; re-call await_update to keep waiting.")
+            self._send({"jsonrpc": "2.0", "id": req_id, "result": result})
+        finally:
+            with self._waiters_lock:
+                self._waiters.discard(threading.current_thread())
 
     def _call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if name == "search":
@@ -323,23 +325,27 @@ class Channel:
         return _tool_result("\n\n".join(_hit_text(hit) for hit in hits))
 
     def _watch(self, run: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        previous = self._watches.pop(run, None)
+        with self._watches_lock:
+            previous = self._watches.pop(run, None)
         if previous is not None:
             previous.stop()
         if arguments.get("stop"):
+            self._state.stop_watch(run)
+            self._queue.notify_change()
             return _tool_result(f"stopped watching {run}." if previous else f"{run} was not watched.")
         every_min = float(arguments.get("every_minutes") or DEFAULT_EVERY_MIN)
         if every_min < 1:
             return _tool_result("every_minutes must be at least 1.", error=True)
         watch = Watch(url=self._url, run=run, every_s=every_min * 60, notify=self.notify, mail=self._mail,
                       connect=self._connect, retry_s=self._retry_s)
-        self._watches[run] = watch
+        with self._watches_lock:
+            self._watches[run] = watch
+        self._state.start_watch(run)
         watch.start()
         return _tool_result(
             f"watching {run} on {self._url}: events as they fire, inbox messages as they land, a digest every "
-            f'{every_min:g} min. They arrive as <channel source="groom" run_id="{run}">. The first digest comes '
-            "right away; if none arrives, this session was not started with "
-            "--dangerously-load-development-channels server:groom."
+            f'{every_min:g} min. Claude dev-channels receive them as <channel source="groom" run_id="{run}">; '
+            "in Antigravity and other harnesses, call await_update to receive queued and live updates."
         )
 
     def _reply(self, run: str, text: str, gate_path: str) -> dict[str, Any]:
