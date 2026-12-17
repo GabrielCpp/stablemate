@@ -141,9 +141,9 @@ the change, or each rule above it names the use case it serves.
 You wrote the manual and you know the design, so you read the gaps as filled. A small model
 with fresh context reads only what is on the page, as the person will.
 
-Start three fresh subagents on the smallest model available, in parallel, each with the same
-brief. In Claude Code that is the Agent tool with `model: haiku`. A gap one of the three hits
-is a gap the person can hit. Give it the manual's purpose, any example line its routes share, the
+Start three fresh subagents on the `low` power, in parallel, each with the same brief.
+That is {{ power_model("low") }}.
+A gap one of the three hits is a gap the person can hit. Give it the manual's purpose, any example line its routes share, the
 `## Contract` sections of the pages its routes link and, for each use case, only its who,
 goal and start. When the brief is long,
 write it to one file in the scratchpad and tell the reader to read that file and open no

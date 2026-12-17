@@ -11,9 +11,9 @@ An element with no field is a screen the design cannot build.
 
 ## The brief
 
-Start one fresh subagent on the smallest model available. In Claude Code that is the Agent tool
-with `model: haiku`. Write the brief to one file in the scratchpad and tell the reader to read
-that file and the mockups it names, and open nothing else. The brief carries:
+Start one fresh subagent on the `low` power. That is {{ power_model("low") }}.
+Write the brief to one file in the scratchpad and tell the reader to read that file and the
+mockups it names, and open nothing else. The brief carries:
 
 - the manual's numbered rules,
 - the records of the design: each record, its fields, and the actions that write each field,

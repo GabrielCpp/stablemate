@@ -18,15 +18,22 @@ The session that loads this skill is the **conductor**. It starts every agent, a
 answer to the pages and writes the manuals. Each agent is fresh and reads one brief, filled from
 [references/briefs.md](references/briefs.md).
 
-| Seat | Model | Job |
+| Seat | Power | Job |
 | --- | --- | --- |
-| **Griller** | middle | asks every open question of one component or one feature |
-| **Answerer** | strong, above the griller | answers each question and decides what no page settles |
-| **Readers**, three per manual | smallest | say back the manual and how the design carries it |
-| **Product manager** | strongest | challenges the mockups through [[design-lenses]] |
+| **Griller** | medium | asks every open question of one component or one feature |
+| **Answerer** | high | answers each question and decides what no page settles |
+| **Readers**, three per manual | low | say back the manual and how the design carries it |
+| **Product manager** | high | challenges the mockups through [[design-lenses]] |
 
-In Claude Code these are `sonnet`, `opus`, `haiku` and `fable` on the Agent tool. When one is
-missing, take the next one up, and keep the answerer stronger than the griller.
+Start each seat on the model and the effort of its power:
+
+- **low**: {{ power_model("low") }}
+- **medium**: {{ power_model("medium") }}
+- **high**: {{ power_model("high") }}
+
+When the subagent tool takes a short model name, pass the one for that model. When a model is
+missing, take the next power up, and keep the answerer stronger than the griller, by its model
+or by its effort.
 
 The grill runs twice. The **feature grill** settles what each component offers and why the
 business wants it. Its griller and answerer read no code and run as the `product-grill` agent,

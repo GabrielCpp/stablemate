@@ -64,6 +64,10 @@ template helper rather than duplicating content. `<name>` is the target skill's
 folder name, which is unique across the library. The link reads the installed
 name and points at the installed path, in this repo or in the home folder.
 
+Never name a model in a skill. Name a power, `low`, `medium` or `high`, with
+`{% raw %}{{ power_model("<power>") }}{% endraw %}`. A home install writes the model the stablemate
+config gives that power in the harness that reads the skill. A repo install writes the power's name.
+
 ## Tagging a skill so a workflow can find it
 
 A workflow prompt cannot name your skills. It ships in the public `stablemate`
