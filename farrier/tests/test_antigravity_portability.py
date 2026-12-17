@@ -117,7 +117,7 @@ def test_antigravity_mcp_hints_http_server_flash_lite_and_clone_agent(home: Path
 
     ld_head, _ = _frontmatter(home / ".gemini/config/agents/e2e-ld.md")
     assert ld_head["mcpServers"] == [{"name": "ld", "serverUrl": "https://mcp.launchdarkly.com/mcp"}]
-    assert "call_mcp_tool" in ld_head["tools"]
+    assert "call_mcp_tool" not in ld_head["tools"]
 
     agy_orch_head, agy_orch_body = _frontmatter(home / ".gemini/config/agents/orchestrator.md")
     assert "manage_subagents" in agy_orch_head["tools"]
@@ -127,3 +127,29 @@ def test_antigravity_mcp_hints_http_server_flash_lite_and_clone_agent(home: Path
 
     _, claude_orch_body = _frontmatter(home / ".claude/agents/orchestrator.md")
     assert "`general-purpose`" in claude_orch_body
+
+
+def test_declarative_capabilities_map_to_claude_tools_without_leaking_onto_other_harnesses(
+    home: Path, tmp_path: Path,
+) -> None:
+    library = tmp_path / "lib"
+    (library / "library/agents").mkdir(parents=True)
+    (library / "packs").mkdir()
+    (library / "library/agents/orchestrator.md").write_text(
+        "---\ndescription: Coord.\nread_only: true\ndelegates: [worker]\ncapabilities: [skills, agent_controls]\n---\n\nLead.\n",
+        encoding="utf-8",
+    )
+    config = (
+        '[profiles.claude]\ncli = "claude"\n'
+        '[profiles.claude.delegates.orchestrator]\nmodel = "opus"\n'
+        '[profiles.antigravity]\ncli = "antigravity"\n'
+        '[profiles.antigravity.delegates.orchestrator]\nmodel = "inherit"\n'
+        '[user_library.claude]\nagents = ["orchestrator"]\n'
+        '[user_library.antigravity]\nagents = ["orchestrator"]\n'
+    )
+    assert install(home, library, config) == 0
+    claude_head, _ = _frontmatter(home / ".claude/agents/orchestrator.md")
+    assert claude_head["tools"] == "Read, Grep, Glob, Bash, Agent(worker), Skill, SendMessage, ListAgents, TaskStop, ToolSearch"
+    agy_head, _ = _frontmatter(home / ".gemini/config/agents/orchestrator.md")
+    assert "Skill" not in agy_head["tools"]
+    assert "invoke_subagent" in agy_head["tools"]
