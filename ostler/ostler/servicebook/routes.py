@@ -7,10 +7,10 @@ from collections.abc import Iterable, Iterator
 from typing import Any, TypeGuard
 
 from ostler.servicebook import words
-from ostler.servicebook.cases import Key, Reader
-from ostler.servicebook.states import Answer, GoesTo, Newest, Sends, Shows, Value, Writes, said
+from ostler.servicebook.cases import APART, Key, Reader
+from ostler.servicebook.states import Answer, GoesTo, Group, Newest, Sends, Shows, Value, Writes, said
 
-NO_WAY = "no entry point of any book"
+UNTESTED = f"{APART}: no entry point brings it about"
 START = "where it starts"
 
 type Steps = list[Any]
@@ -64,6 +64,8 @@ class Routes:
         groups, find = self.reader.groups(surface), self.reader.library.find
         rows, _ = self.reader.rows(surface, frozenset(groups))
         for row in rows:
+            if not all(values - set(group.failures) for group, values in zip(groups.values(), row.values, strict=True)):
+                continue
             for each in row.out:
                 if isinstance(each, Writes):
                     state = find(each.state)
@@ -122,16 +124,27 @@ class Routes:
                     found[id(of)] = of
         return list(found.values())
 
+    def told(self, state: Any) -> dict[str, str]:
+        """What brings a state to each value, in words."""
+        ways = {value: "; or ".join(dict.fromkeys(self._told(each) for each in self.to(state, value))) for value in state.permitted}
+        flag = state.copy_of
+        if isinstance(flag, words.Flag):
+            ways |= {value: f"{flag.name} turned {value}" for value in ("on", "off") if value in ways}
+        left = [value for value, found in ways.items() if not found]
+        start = state.starts or (left[0] if len(left) == 1 and not isinstance(flag, words.Flag) else "")
+        return {value: found or (START if value == start else UNTESTED) for value, found in ways.items()}
+
+    def untested(self, surface: Any) -> dict[Key, set[str]]:
+        """The values of a surface's groups that only a failure, or time, brings about."""
+        return {key: {*group.failures, *self._unmet(group)} for key, group in self.reader.groups(surface).items()}
+
+    def _unmet(self, group: Group) -> set[str]:
+        states = [each for each in map(self.reader.library.find, group.links) if isinstance(each, type) and issubclass(each, words.State)]
+        return {value for state in states for value, found in self.told(state).items() if found == UNTESTED}
+
     def listing(self, states: Iterable[Any]) -> Iterator[str]:
         for state in states:
-            ways = {value: list(dict.fromkeys(self._told(each) for each in self.to(state, value))) for value in state.permitted}
-            flag = state.copy_of
-            if isinstance(flag, words.Flag):
-                ways |= {value: [f"{flag.name} turned {value}"] for value in ("on", "off") if value in ways}
-            unreached = [value for value, found in ways.items() if not found]
-            start = START if len(unreached) == 1 and not isinstance(flag, words.Flag) else NO_WAY
-            for value, found in ways.items():
-                yield f"  {state.__name__} {value}: {'; or '.join(found) or start}"
+            yield from (f"  {state.__name__} {value}: {found}" for value, found in self.told(state).items())
 
     def ids(self, surfaces: Iterable[Any]) -> Iterator[str]:
         """Which answers give each id that some surfaces take."""

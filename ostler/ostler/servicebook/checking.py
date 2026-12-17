@@ -114,10 +114,12 @@ def _layers(library: Library, book: Book) -> Iterator[str]:
     for state in book.of(words.State):
         places = held_in(state)
         if not places or not all(isinstance(each, (InMemory, InBrowser, words.Ref)) or (
-                isinstance(each, type) and issubclass(each, words.Resource)) for each in places):
-            yield f"{state.__name__} does not say where it is: `where` is a resource, `InMemory` or `InBrowser`"
+                isinstance(each, type) and (issubclass(each, words.Resource) or library.home(each).vendor)) for each in places):
+            yield f"{state.__name__} does not say where it is: `where` is a resource, what an outside service answers, `InMemory` or `InBrowser`"
         if not state.permitted:
             yield f"{state.__name__} permits nothing: name its states in `permitted`"
+        if state.starts and state.starts not in state.permitted:
+            yield f"{state.__name__} starts as {state.starts!r}, which it does not permit"
     for surface in (each for kind in INTERFACES for each in book.of(kind)):
         for name, each in declared(surface).items():
             for of in (each.of,) if isinstance(each, From) else each.links:

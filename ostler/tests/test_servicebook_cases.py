@@ -11,6 +11,7 @@ from servicebook_desk import MODULE
 from servicebook_notes import CODE, changed_in, git, opened, rows, told
 
 from ostler.book.cli import main
+from ostler.servicebook.cases import APART
 from ostler.servicebook.states import Matches, Newest, OneOf, Option, Outcome, Setting, Text, Value, Whole
 from ostler.servicebook.words import Field, Record
 
@@ -31,13 +32,14 @@ def test_every_combination_is_listed_and_the_same_outcomes_fold_into_one_row(
         ["open", "at hand", "none", "200 (notes none)"],
         ["open", "at hand", "2", "200 (notes 2)"],
         ["open", "at hand", "3, the oldest cut", "200 (notes 3, the oldest cut)"],
-        ["open", "at hand", "unreachable", "502, no notes"],
         ["open", "put away", "some", "200 (notes some); writes Key, at hand"],
         ["open", "put away", "none", "200 (notes none); writes Key, at hand"],
         ["open", "put away", "2", "200 (notes 2); writes Key, at hand"],
         ["open", "put away", "3, the oldest cut", "200 (notes 3, the oldest cut); writes Key, at hand"],
-        ["open", "put away", "unreachable", "502, no notes; writes Key, at hand"],
         ["shut", "any", "any", "403, shut"],
+        [APART],
+        ["open", "at hand", "unreachable", "502, no notes"],
+        ["open", "put away", "unreachable", "502, no notes; writes Key, at hand"],
     ]
 
 
@@ -49,7 +51,7 @@ def test_a_changed_method_varies_only_what_names_it_in_every_element_that_takes_
     for name, held in (("ListNotes", "held: door open, key at hand"), ("Copy", "held: notes answered, door open, key at hand, last none")):
         told_of = rows(text, name)
         assert told_of[0] == [held]
-        assert [row[0] for row in told_of[2:]] == ["some", "none", "2", "3, the oldest cut", "unreachable"]
+        assert [row[0] for row in told_of[2:]] == ["some", "none", "2", "3, the oldest cut", APART, "unreachable"]
 
 
 def test_a_function_no_declaration_names_lands_on_the_nearest_one_that_calls_it(
@@ -68,6 +70,7 @@ def test_a_change_that_shows_only_beside_another_value_is_listed_with_it(
     assert rows(text, "Copy")[1:] == [
         ["notes", "last", "what comes out"],
         ["answered", "any", "200 (notes some)"],
+        [APART],
         ["unreachable", "none", "502, nothing yet"],
         ["unreachable", "one", "200, the last list"],
     ]

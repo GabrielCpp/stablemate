@@ -14,6 +14,8 @@ from ostler.servicebook.states import ANSWERED, From, Gives, Group, Impossible, 
 
 INTERFACES = (words.Operation, words.Screen, words.Interaction)
 
+APART = "described, not tested directly"
+
 type Key = tuple[str, str]
 
 
@@ -96,6 +98,8 @@ class Reader:
     def groups(self, element: Any) -> dict[Key, Group]:
         """All that can vary in the outcome of an element, through every outcome it takes."""
         found = self.library.find(element)
+        if self.outside(found):
+            return {}
         if getattr(found, "result", None) is None:
             raise BookError(f"{found.__name__} gives an outcome to another element and has no result")
         groups: dict[Key, Group] = {}
@@ -107,6 +111,12 @@ class Reader:
             if isinstance(each, From) and not each.state:
                 groups |= self.groups(each.element)
         return groups
+
+    def outside(self, found: Any) -> bool:
+        """Whether an element only answers or fails: a place, or a vendor's operation whose book gives no result."""
+        if getattr(found, "result", None) is not None:
+            return False
+        return issubclass(found, words.Resource) or self.library.home(found).vendor
 
     def names(self, element: Any) -> set[str]:
         """Every name an action gives, over all its combinations."""
@@ -124,6 +134,8 @@ class Reader:
     def rows(self, element: Any, vary: frozenset[Key]) -> tuple[list[Row], int]:
         """The cases of one element, a value for each of its groups in order, and how many combinations they fold."""
         found, groups = self.library.find(element), self.groups(element)
+        if self.outside(found):
+            return [Row((), (Gives(ANSWERED),))], 1
         known = id(found), frozenset(vary & groups.keys())
         if known not in self.known:
             here = {key: frozenset(group.names if key in vary else group.names[:1]) for key, group in groups.items()}
@@ -259,8 +271,8 @@ def address_of(element: Any) -> str:
     return ""
 
 
-def listing(found: Cases) -> str:
-    """The cases of one element as a table a person reads."""
+def listing(found: Cases, untested: dict[Key, set[str]]) -> str:
+    """The cases of one element as a table a person reads, those nothing brings about under a line of their own."""
     names = names_of({**found.varied, **found.held})
     head = [names[key] for key in found.varied]
     body = [[cell(group, values) for group, values in zip(found.varied.values(), row.values, strict=True)] for row in found.rows]
@@ -269,7 +281,10 @@ def listing(found: Cases) -> str:
     lines = [f"{found.element.__name__}  {address_of(found.element)}  ({apart})"]
     if found.held:
         lines.append("  held: " + ", ".join(f"{names[key]} {group.names[0]}" for key, group in found.held.items()))
-    for said_here, outcome in [(head, "what comes out"), *zip(body, [row.outcome for row in found.rows], strict=True)] if head else [
-        ([], row.outcome) for row in found.rows]:
-        lines.append("  " + "  ".join([*(text.ljust(size) for text, size in zip(said_here, wide, strict=True)), outcome]))
+    drawn = ["  " + "  ".join([*(text.ljust(size) for text, size in zip(line, wide, strict=True)), outcome])
+             for line, outcome in [(head, "what comes out"), *zip(body, [row.outcome for row in found.rows], strict=True)]]
+    tested = [all(values - untested.get(key, set()) for key, values in zip(found.varied, row.values, strict=True)) for row in found.rows]
+    lines += [*(drawn[:1] if head else []), *(line for line, kept in zip(drawn[1:], tested, strict=True) if kept)]
+    if not all(tested):
+        lines += [f"  {APART}", *(line for line, kept in zip(drawn[1:], tested, strict=True) if not kept)]
     return "\n".join(lines)

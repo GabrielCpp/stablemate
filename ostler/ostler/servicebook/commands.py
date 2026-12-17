@@ -104,10 +104,11 @@ def cases(library: Library, modules: list[str], changed: list[str], *, since: st
     reader = Reader(library)
     opened = [library.book(each) for each in modules]
     interfaces = [each for book in opened for each in reader.interfaces(book)]
+    routes = Routes(reader, sorted({module for book in opened for module in library.siblings(book.repository)}))
     if not changed and not since:
         for each in interfaces:
-            print(listing(reader.cases(each)), end="\n\n")
-        print_routes(reader, opened, [(each, reader.groups(each)) for each in interfaces])
+            print(listing(reader.cases(each), routes.untested(each)), end="\n\n")
+        print_routes(routes, [(each, reader.groups(each)) for each in interfaces])
         return 0
     code = code_of(opened[0], app) if app else None
     if app and since:
@@ -128,9 +129,9 @@ def cases(library: Library, modules: list[str], changed: list[str], *, since: st
         if vary and not shown:
             same.append(each.__name__)
             continue
-        print(listing(reader.cases(each, shown)), end="\n\n")
+        print(listing(reader.cases(each, shown), routes.untested(each)), end="\n\n")
         printed.append((each, shown))
-    print_routes(reader, opened, printed)
+    print_routes(routes, printed)
     if same:
         print(f"reached, and the same whatever the change: {', '.join(same)}")
     for one in lost:
@@ -138,10 +139,8 @@ def cases(library: Library, modules: list[str], changed: list[str], *, since: st
     return 1 if lost else 0
 
 
-def print_routes(reader: Reader, opened: list[Book], surfaces: list[tuple[Any, Iterable[Key]]]) -> None:
+def print_routes(routes: Routes, surfaces: list[tuple[Any, Iterable[Key]]]) -> None:
     """Print what brings each state of the cases above to each of its values."""
-    modules = {module for book in opened for module in reader.library.siblings(book.repository)}
-    routes = Routes(reader, sorted(modules))
     if states := routes.states(surfaces):
         print("how each state gets there", *routes.listing(states), sep="\n", end="\n\n")
     if ids := list(routes.ids(surface for surface, _ in surfaces)):

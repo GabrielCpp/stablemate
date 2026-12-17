@@ -45,6 +45,7 @@ class Group:
         self.names, self.of, self.alone = names, of, alone
         self.code = (code,) if isinstance(code, str) else tuple(code)
         self.samples: dict[str, tuple[str, ...]] = {}
+        self.failures: tuple[str, ...] = ()
 
     def __set_name__(self, owner: type, name: str) -> None:
         self.name = name
@@ -67,7 +68,7 @@ class Newest(Group):
 
     def __init__(self, state: Any, *lost: str, most: int, code: str | Sequence[str] = ()) -> None:
         super().__init__("some", "none", str(most), f"{most + 1}, the oldest cut", *lost, of=state, code=code)
-        self.most = most
+        self.most, self.failures = most, lost
 
 
 class Text(Group):
@@ -129,7 +130,7 @@ class From:
         permitted = vars(element).get("permitted") if isinstance(element, type) else None
         self.state, self.element = permitted is not None, element
         self.lost = Group(*((ANSWERED,) if permitted is None else permitted), *lost, of=element, code=code)
-        self.code, self.of = self.lost.code, element
+        self.code, self.of, self.lost.failures = self.lost.code, element, lost
 
     def __set_name__(self, owner: type, name: str) -> None:
         self.name = self.lost.name = name

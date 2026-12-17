@@ -8,9 +8,11 @@ from pathlib import Path
 import pytest
 
 from servicebook_desk import MODULE, lay
-from servicebook_notes import NEXT_DOOR, POST_BOX, TASKS, changed_in, opened, rows, told
+from servicebook_notes import CASES, NEXT_DOOR, POST_BOX, TASKS, changed_in, opened, rows, told
 
 from ostler.book.cli import main
+from ostler.servicebook.cases import APART
+from ostler.servicebook.routes import UNTESTED
 
 
 @pytest.fixture
@@ -124,3 +126,53 @@ def test_check_refuses_a_layer_that_does_not_hold(
 
     assert main(["check", MODULE, "--app", "."]) == 1
     assert why in capsys.readouterr().out
+
+
+def listed(capsys: pytest.CaptureFixture[str], surface: str) -> tuple[list[str], list[str]]:
+    """The rows of one surface, those to test and those only described, without their gaps."""
+    block = next(each for each in told(capsys).split("\n\n") if each.startswith(f"{surface}  "))
+    tested, _, described = block.partition(APART)
+    return [" ".join(line.split()) for line in tested.rstrip().splitlines()[2:]], [" ".join(line.split()) for line in described.splitlines()[1:]]
+
+
+def test_a_case_only_a_failure_outside_brings_about_is_described_and_not_tested(
+    root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["cases", MODULE]) == 0
+
+    tested, described = listed(capsys, "ListNotes")
+    assert described == ["open at hand unreachable 502, no notes", "open put away unreachable 502, no notes; writes Key, at hand"]
+    assert len(tested) == 9
+
+
+def test_what_a_place_outside_the_books_layers_gives_is_an_answer_or_a_failure(
+    root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    actions = CASES["business/notes.py"].replace("from ..state.notes", "from ..model import Drawer\n        from ..state.notes")
+    lay(root, {"business/notes.py": actions.replace('OneOf("at hand", "used up", alone="what the desk has"', 'From(Drawer, "used up"')})
+
+    assert main(["cases", MODULE]) == 0
+
+    tested, described = listed(capsys, "WriteNote")
+    assert described == ["used up any any any 507, no paper"]
+    assert tested[0] == "answered open at hand absent 201; writes StoredNotes, kept"
+
+
+@pytest.mark.parametrize(("starts", "away", "lost"), [
+    ("", UNTESTED, UNTESTED),
+    ('starts = "put away"', "where it starts", UNTESTED),
+])
+def test_a_condition_nothing_brings_about_is_described_unless_the_state_starts_there(
+    root: Path, capsys: pytest.CaptureFixture[str], starts: str, away: str, lost: str) -> None:
+    changed_in(root, "state/notes.py", 'permitted = ("at hand", "put away")', f'permitted = ("at hand", "put away", "lost")\n            {starts}')
+
+    assert main(["cases", MODULE]) == 0
+
+    text = told(capsys)
+    assert f"  Key put away: {away}\n" in text
+    assert f"  Key lost: {lost}\n" in text
+
+
+def test_check_refuses_a_start_the_state_does_not_permit(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    changed_in(root, "state/notes.py", 'permitted = ("at hand", "put away")', 'permitted = ("at hand", "put away")\n            starts = "lost"')
+
+    assert main(["check", MODULE, "--app", "."]) == 1
+    assert "Key starts as 'lost', which it does not permit" in capsys.readouterr().out

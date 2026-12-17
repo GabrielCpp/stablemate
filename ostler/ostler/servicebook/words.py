@@ -286,8 +286,7 @@ class Actor:
     def __init__(
         self, role: str, *, about: str = "", made_by: Any = None, signs_in: Any = None, told: Mapping[str, Any] | None = None
     ) -> None:
-        self.about = about
-        self.role, self.made_by, self.signs_in, self.told = role, made_by, signs_in, dict(told or {})
+        self.about, self.role, self.made_by, self.signs_in, self.told = about, role, made_by, signs_in, dict(told or {})
 
 
 class FixtureCall:
@@ -389,6 +388,7 @@ class State(Element):
     each: ClassVar[Any] = None
     copy_of: ClassVar[Any] = None
     permitted: ClassVar[tuple[str, ...]] = ()
+    starts: ClassVar[str] = ""
 
 
 __all__ = [
