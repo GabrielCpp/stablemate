@@ -134,6 +134,12 @@ def print_routes(routes: Routes, surfaces: list[tuple[Any, Iterable[Key]]]) -> N
         print("where each id comes from", *ids, sep="\n", end="\n\n")
 
 
+UNREAD = {
+    "run": ("env",), "check": ("env",), "explain": ("env",), "stale": ("since", "story"),
+    "verified": ("story",), "affected": ("story",), "missing": ("files",),
+}
+
+
 def _named(book: Book, given: list[str]) -> tuple[str, ...]:
     only = tuple(name.strip() for item in given for name in item.split(",") if name.strip())
     for name in only:
@@ -163,6 +169,8 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
     module = getattr(args, "service", None)
     if not module or not is_new_form(book_folder(library.root, module) / "service.py"):
         return None
+    if unread := [f"--{flag}" for flag in UNREAD.get(args.command, ()) if getattr(args, flag, None)]:
+        raise BookError(f"{module} is in the new form, whose `{args.command}` takes no {', '.join(unread)}")
     book = library.book(module)
     verbs: dict[str, Callable[[], int]] = {
         "run": lambda: play(library, book, only=_named(book, [*args.only, *(args.journey or ())]), fresh=args.fresh_data),

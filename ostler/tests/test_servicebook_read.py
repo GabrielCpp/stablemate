@@ -133,3 +133,16 @@ def test_search_reads_a_book_that_declares_a_dependency(root: Path, capsys: pyte
     lay(root, {"vendors.py": 'from ostler.book import Dependency\n\nmailer = Dependency("services.acme.mailer")\n'})
     assert main(["search", "mailer"]) == 0
     assert f"{MODULE} dependency mailer" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("argv", "flag"), [
+    (["stale", MODULE, "--app", ".", "--since", "HEAD"], "--since"),
+    (["stale", MODULE, "--app", ".", "--story", "S-1"], "--story"),
+    (["missing", MODULE, "--app", ".", "--files"], "--files"),
+    (["check", MODULE, "--env", "prod"], "--env"),
+])
+def test_a_flag_the_new_form_does_not_read_is_refused(
+    root: Path, capsys: pytest.CaptureFixture[str], argv: list[str], flag: str
+) -> None:
+    assert main(argv) == 2
+    assert f"takes no {flag}" in capsys.readouterr().err
