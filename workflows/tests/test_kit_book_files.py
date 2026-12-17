@@ -117,3 +117,11 @@ def test_a_verb_that_cannot_answer_lists_nothing_outside(root: Path, monkeypatch
     monkeypatch.setattr(book_files, "run_tool", _broken)
 
     assert outside_paths(root, "services.ticket") == ()
+
+
+def test_a_three_layer_book_commits_the_folders_its_repository_shares(tmp_path: Path) -> None:
+    book = tmp_path / "services" / "desk" / "notes"
+    book.mkdir(parents=True)
+    (book / "service.py").write_text('service = Service("notes", about="Keeps notes.")\n', encoding="utf-8")
+
+    assert book_pathspecs(tmp_path, "services.desk.notes") == ("services/desk/notes", "services/desk/shared", "services/desk/stack", "services/third_party")

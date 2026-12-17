@@ -6,6 +6,7 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
+from ostler.servicebook.loading import is_new_form
 from workhorse_workflows.kit.git import open_repo
 from workhorse_workflows.kit.tools import run_tool
 
@@ -32,8 +33,15 @@ def without_compiled(paths: Iterable[str]) -> list[str]:
     return [path for path in paths if not is_compiled(path)]
 
 
+THIRD_PARTY = "services/third_party"
+
+
 def outside_paths(root: Path, module: str) -> tuple[str, ...]:
-    """The files under the book root, outside the service's folder, that its book imports, as `ostler book files --outside` lists them. Empty, with a warning, when the verb cannot answer."""
+    """The files under the book root, outside the service's folder, that its book imports, as `ostler book files --outside` lists them. Empty, with a warning, when the verb cannot answer. A three-layer book names instead the folders it shares with its repository's other books: `shared/`, `stack/` and the vendor books."""
+    folder = module.replace(".", "/")
+    if is_new_form(root / folder / "service.py"):
+        home = folder.rsplit("/", 1)[0]
+        return (f"{home}/shared", f"{home}/stack", THIRD_PARTY)
     done = run_tool(book_command("files", module, "--outside"), cwd=root, env=BOOK_ENV)
     if done.returncode != 0:
         logger.warning("could not list the files the book of %s imports, so its commit takes its own folder alone: %s",
