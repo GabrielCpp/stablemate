@@ -38,6 +38,8 @@ def ids_in(value: Any) -> Iterator[words.Field]:
         yield from ids_in(getattr(value.group.of, "each", None))
     elif is_record(value):
         yield from (each for each in value.fields().values() if identity(each))
+    elif isinstance(value, words.Listed):
+        yield from ids_in(value.of)
     elif isinstance(value, dict | list | tuple):
         for each in value.values() if isinstance(value, dict) else value:
             yield from ids_in(each)

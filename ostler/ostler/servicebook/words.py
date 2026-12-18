@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Generic, Literal, TypeVar
 
 from ostler.servicebook.conditions import States, Validate
+from ostler.servicebook.proving import Steps, fixture, later, restart, seed, until
 from ostler.servicebook.states import (
     Answer,
     Condition,
@@ -29,7 +30,6 @@ from ostler.servicebook.states import (
     Whole,
     Writes,
 )
-from ostler.servicebook.proving import Steps, fixture, later, restart, seed, until
 from ostler.servicebook.supplied import address, secret, unique, wrong_secret
 from ostler.servicebook.surfaces import (
     Actor,
@@ -48,6 +48,10 @@ from ostler.servicebook.surfaces import (
     Unseen,
     derived,
 )
+
+TRecord = TypeVar("TRecord")
+TState = TypeVar("TState")
+TMost = TypeVar("TMost")
 
 CURRENT_FORMAT = 1
 type Kind = Literal["http", "grpc", "page", "mobile", "command", "event", "clock"]
@@ -108,10 +112,11 @@ class Opaque(Field):
         self.why = why
 
 
-class Listed:
+class Listed(Generic[TRecord, TState, TMost]):
     def __init__(
         self,
         of: Any,
+        state: Any = None,
         *,
         required: bool = True,
         least: int | None = None,
@@ -120,8 +125,17 @@ class Listed:
         newest_first: bool = False,
         page: str | None = None,
     ) -> None:
-        self.of, self.required, self.least, self.most = of, required, least, most
+        self.of, self.state, self.required, self.least, self.most = of, state, required, least, most
         self.order, self.newest_first, self.page = order, newest_first, page
+
+    def __str__(self) -> str:
+        name = getattr(self.of, "__name__", str(self.of))
+        extras: list[str] = []
+        if self.most is not None:
+            extras.append(f"at most {self.most}")
+        if self.newest_first:
+            extras.append("newest first")
+        return f"list of {name}" + (f" ({', '.join(extras)})" if extras else "")
 
 
 class Record(Element):

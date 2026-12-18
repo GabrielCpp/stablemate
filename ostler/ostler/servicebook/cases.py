@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping
+from copy import copy
 from dataclasses import dataclass, replace
 from itertools import product
 from math import prod
@@ -16,6 +17,7 @@ from ostler.servicebook.case_parts import (
     TrackedValue,
     actor_group,
     implicit_sends,
+    match_subjects,
     merged,
     misplaced,
     record_state_group,
@@ -55,6 +57,12 @@ class Reader:
         self.known: dict[tuple[int, frozenset[Key]], tuple[list[Row], int]] = {}
         self.given: dict[int, set[Any]] = {}
         self.read_params: dict[int, set[str]] = {}
+        self._matched_params: dict[int, set[str]] = {}
+
+    def _match_subjects(self, found: Any) -> set[str]:
+        if id(found) not in self._matched_params:
+            self._matched_params[id(found)] = match_subjects(found)
+        return self._matched_params[id(found)]
 
     def interfaces(self, book: Book) -> list[Any]:
         return [
@@ -201,7 +209,7 @@ class Reader:
                 rows = merged([replace(row, out=row.out[:1]) for row in rows], len(below))
             fixed = {own: frozenset({ANSWERED})} if own in here else {}
             yield [({**fixed, **dict(zip(below, row.values, strict=True))}, Came(self, each, row.out, read_set=read_set, param=name)) for row in rows] + [
-                ({own: frozenset({value.name})}, Came(self, each, (Gives(value.name),), read_set=read_set, param=name))
+                ({own: frozenset({value.name})}, Came(self, each, (Gives(value.name),), lost=True, read_set=read_set, param=name))
                 for value in mine if value.name != ANSWERED
             ]
 
@@ -214,14 +222,40 @@ class Reader:
             fixed |= {key: fixed[key] & values for key, values in held.items()}
         if not all(fixed.values()):
             return None
-        sent = {
-            name: value if not isinstance(value, Came) else Came(self, value._link, value._out, read_set=read_set, param=name)
-            for name, (_, value) in zip(eff, parts, strict=True)
-        }
+        sent: dict[str, Any] = {}
+        typed_effects: list[tuple[str, Any, tuple[Outcome, ...]]] = []
+        for name, (_, value) in zip(eff, parts, strict=True):
+            if not isinstance(value, Came):
+                sent[name] = value
+                continue
+            head = value._out[0]
+            if not value._link.collapse and isinstance(head, (Gives, words.Answer)) and type(head) not in (Gives, words.Answer):
+                inst = copy(head)
+                object.__setattr__(inst, "_ostler_read_set", read_set)
+                object.__setattr__(inst, "_ostler_param", name)
+                object.__setattr__(inst, "_ostler_touched", False)
+                sent[name] = inst
+                typed_effects.append((name, inst, value._out[1:]))
+            elif not value._link.collapse and value._lost and head == Gives("unreachable"):
+                sent[name] = TrackedValue(value._link.lost, "unreachable", read_set, name)
+            else:
+                sent[name] = Came(self, value._link, value._out, read_set=read_set, param=name)
         out = self.called(found, sent)
         if isinstance(out[0], Impossible):
             return None
         carried = [each for came in sent.values() if isinstance(came, Came) for each in came.effects()]
+        matched_names = self._match_subjects(found)
+        short_circuited = any(inst is out[0] for _, inst, _ in typed_effects)
+        for name, inst, extras in typed_effects:
+            if inst is out[0]:
+                read_set.add(name)
+                object.__setattr__(inst, "_ostler_touched", True)
+            elif name in matched_names:
+                read_set.add(name)
+                if not short_circuited:
+                    object.__setattr__(inst, "_ostler_touched", True)
+            if getattr(inst, "_ostler_touched", False):
+                carried.extend(extras)
         return Row(tuple(fixed.values()), (out[0], *carried, *out[1:]))
 
     def called(self, found: Any, sent: dict[str, Any]) -> tuple[Outcome, ...]:

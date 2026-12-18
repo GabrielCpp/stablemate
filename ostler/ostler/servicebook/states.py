@@ -216,6 +216,16 @@ class Setting(Typed):
     """A variable of the environment a program starts in."""
 
 
+def _normalize_collapse_item(item: Any) -> Any:
+    if is_unreachable(item):
+        return UNREACHABLE
+    if isinstance(item, type) and issubclass(item, Answer) and item is not Answer:
+        return item._answer_name or item.__name__
+    if isinstance(item, type) and issubclass(item, Gives) and item is not Gives:
+        return item.__name__
+    return item
+
+
 class From:
     """What the layer below gives: one of the states it permits, the outcome of an element, or a way neither comes."""
 
@@ -234,7 +244,7 @@ class From:
         normalized = tuple(normalize_lost(item) for item in lost)
         self.sends = dict(sends or {})
         self.collapse = {
-            bucket: tuple(normalize_lost(v) if is_unreachable(v) else v
+            bucket: tuple(_normalize_collapse_item(v)
                           for v in (vals if isinstance(vals, (tuple, list, set)) else (vals,)))
             for bucket, vals in (collapse or {}).items()
         }

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import ast
+import inspect
+import textwrap
 from dataclasses import dataclass
 from inspect import signature
 from typing import Any
@@ -181,6 +184,22 @@ def misplaced(found: Any, out: tuple[Any, ...]) -> str | None:
         if isinstance(each, Writes) and each.now not in getattr(each.state, "permitted", ()):
             return f"writes {each.now!r}, which {said(each.state)} does not permit"
     return None
+
+
+def match_subjects(found: Any) -> set[str]:
+    """Parameter names used as the subject of a `match` statement inside `found.result`."""
+    subjects: set[str] = set()
+    result_fn = getattr(found, "result", None)
+    if result_fn is None:
+        return subjects
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(result_fn)))
+    except (OSError, TypeError, SyntaxError):
+        return subjects
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Match) and isinstance(node.subject, ast.Name):
+            subjects.add(node.subject.id)
+    return subjects
 
 
 def merged(

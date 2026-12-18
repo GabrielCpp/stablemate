@@ -17,7 +17,7 @@ from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.routes import Routes, is_record, taken_by
 from ostler.servicebook.stack import Stack, StackError
 from ostler.servicebook.stamping import code_of, pointers
-from ostler.servicebook.states import From, Group, InBrowser, InMemory, declared, held_in, said
+from ostler.servicebook.states import Condition, From, Group, InBrowser, InMemory, declared, held_in, said
 
 KINDS = (
     ("record", words.Record), ("rule", words.Rule), ("action", words.Action), ("endpoint", words.Endpoint),
@@ -124,7 +124,7 @@ def _results(library: Library, book: Book) -> Iterator[str]:
     reader = Reader(library)
     for name, element in book.elements.items():
         for called, each in (declared(element) if isinstance(element, type) else {}).items():
-            if not isinstance(each, From) and each.of is None and not each.alone:
+            if not isinstance(each, (From, Condition)) and each.of is None and not each.alone:
                 yield f"{name} declares {called} and links it to nothing: name what it follows with `of`, or say why with `alone`"
             if not each.code and not book.vendor and not (isinstance(each, From) and len(each.lost.names) == 1):
                 yield f"{name} declares {called} and points at no code"

@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, ClassVar
+from enum import StrEnum
+from typing import Any, ClassVar, Generic, TypeVar, get_args, get_origin
 
 from ostler.servicebook.conditions import CaseTarget, StateValue, States
 from ostler.servicebook.proving import FixtureCall
 from ostler.servicebook.states import Answer
+
+TRecord = TypeVar("TRecord")
+TWhere = TypeVar("TWhere")
 
 
 def defined_in() -> str:
@@ -73,7 +77,19 @@ class Dependency:
         return Ref(self, name)
 
 
-class Unreachable:
+class _UnreachableMeta(type):
+    def __instancecheck__(cls, instance: object) -> bool:
+        if super().__instancecheck__(instance):
+            return True
+        raw = getattr(instance, "__dict__", None)
+        if isinstance(raw, dict) and raw.get("name") == "unreachable":
+            if "_read_set" in raw and "_param" in raw:
+                raw["_read_set"].add(raw["_param"])
+            return True
+        return False
+
+
+class Unreachable(metaclass=_UnreachableMeta):
     _unreachable_marker: ClassVar[bool] = True
 
     def __init__(self, dependency: Dependency | None = None) -> None:
@@ -168,10 +184,23 @@ class _StateMeta(type):
         raise AttributeError(name)
 
 
-class State(Element, metaclass=_StateMeta):
+class State(Element, Generic[TRecord, TWhere], metaclass=_StateMeta):
     where: ClassVar[Any] = None
     each: ClassVar[Any] = None
     copy_of: ClassVar[Any] = None
     permitted: ClassVar[tuple[str, ...]] = ()
     starts: ClassVar[str] = ""
     state: ClassVar[States | None] = None
+
+    def __init_subclass__(cls, **rest: Any) -> None:
+        super().__init_subclass__(**rest)
+        for base in getattr(cls, "__orig_bases__", ()):
+            if get_origin(base) is State:
+                args = get_args(base)
+                if len(args) >= 1 and cls.__dict__.get("each") is None and isinstance(args[0], type):
+                    cls.each = args[0]
+                if len(args) >= 2 and cls.__dict__.get("where") is None and args[1] is not Any and args[1] is not type(None):
+                    cls.where = args[1]
+        val_type = cls.__dict__.get("Value")
+        if not cls.__dict__.get("permitted") and isinstance(val_type, type) and issubclass(val_type, StrEnum):
+            cls.permitted = tuple(member.value for member in val_type)

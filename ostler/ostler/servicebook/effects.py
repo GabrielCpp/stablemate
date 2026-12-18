@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, ClassVar, dataclass_transform
 
 UNREACHABLE = "unreachable"
 
@@ -59,7 +59,20 @@ class InBrowser:
         return f"{self.place} in the browser"
 
 
-class Outcome:
+class _OutcomeMeta(type):
+    """Records when `isinstance` or `match` inspects a typed Outcome instance."""
+
+    def __instancecheck__(cls, instance: object) -> bool:
+        matched = super().__instancecheck__(instance)
+        if matched:
+            raw = object.__getattribute__(instance, "__dict__")
+            if "_ostler_read_set" in raw:
+                raw["_ostler_read_set"].add(raw["_ostler_param"])
+                raw["_ostler_touched"] = True
+        return matched
+
+
+class Outcome(metaclass=_OutcomeMeta):
     """One thing that comes out. Its fields read as attributes, and a field it was not given is refused."""
 
     verb = ""
@@ -67,12 +80,25 @@ class Outcome:
     def __init__(self, *given: Any, **fields: Any) -> None:
         self.given, self.fields = given, fields
 
+    def __getattribute__(self, name: str) -> Any:
+        if not name.startswith("_") and name not in ("given", "fields", "verb", "called", "code", "shape", "case_name", "when", "refuses", "files", "stays_open", "beside"):
+            raw = object.__getattribute__(self, "__dict__")
+            if "_ostler_read_set" in raw:
+                raw["_ostler_read_set"].add(raw["_ostler_param"])
+                raw["_ostler_touched"] = True
+        return super().__getattribute__(name)
+
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_") or name in ("given", "fields"):
             raise AttributeError(name)
-        if name not in self.fields:
+        fields = object.__getattribute__(self, "fields")
+        if name not in fields:
             raise ValueError(f"'{self}' has no {name}")
-        return self.fields[name]
+        raw = object.__getattribute__(self, "__dict__")
+        if "_ostler_read_set" in raw:
+            raw["_ostler_read_set"].add(raw["_ostler_param"])
+            raw["_ostler_touched"] = True
+        return fields[name]
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Outcome) and str(self) == str(other)
@@ -85,28 +111,97 @@ class Outcome:
         return " ".join(part for part in (self.verb, ", ".join(said(each) for each in self.given), f"({rest})" if rest else "") if part)
 
 
+def _declared_field_names(cls: type) -> tuple[str, ...]:
+    names: list[str] = []
+    for base in reversed(cls.__mro__):
+        if base in (object, Outcome, Gives, Answer):
+            continue
+        for fname, ann in base.__dict__.get("__annotations__", {}).items():
+            if fname.startswith("_") or "ClassVar" in str(ann):
+                continue
+            if fname not in names:
+                names.append(fname)
+    return tuple(names)
+
+
+@dataclass_transform(frozen_default=True)
 class Answer(Outcome):
-    """What a caller gets back."""
+    """What a caller gets back. Subclass with `code=` for statically typed, F12-navigable answers."""
+
+    _answer_code: ClassVar[int | str | None] = None
+    _answer_shape: ClassVar[Any] = None
+    _answer_name: ClassVar[str | None] = None
+    _answer_stays_open: ClassVar[bool] = False
+    _typed_fields: ClassVar[tuple[str, ...]] = ()
+
+    def __init_subclass__(
+        cls,
+        *,
+        code: int | str | None = None,
+        shape: Any = None,
+        name: str | None = None,
+        stays_open: bool = False,
+        **rest: Any,
+    ) -> None:
+        super().__init_subclass__(**rest)
+        if code is not None:
+            cls._answer_code = code
+        if shape is not None:
+            cls._answer_shape = shape
+        cls._answer_name = name or cls.__name__
+        cls._answer_stays_open = stays_open
+        cls._typed_fields = _declared_field_names(cls)
+        cls.__match_args__ = cls._typed_fields
 
     def __init__(
         self,
-        code: int | str,
-        shape: Any = None,
-        *,
+        *args: Any,
         name: str | None = None,
         when: Mapping[str, Any] | None = None,
         refuses: Any = None,
         files: Mapping[str, Any] | None = None,
-        stays_open: bool = False,
+        stays_open: bool | None = None,
         headers: Mapping[str, Any] | None = None,
         metadata: Mapping[str, Any] | None = None,
         **fields: Any,
     ) -> None:
-        runs = ("keeps running",) if stays_open else ()
-        super().__init__(code, *(() if shape is None else (shape,)), *runs, **fields)
-        self.code, self.shape, self.case_name, self.when = code, shape, name, dict(when or {})
-        self.refuses, self.files, self.stays_open = refuses, dict(files or {}), stays_open
+        cls = type(self)
+        code_val = cls._answer_code
+        if cls is not Answer and code_val is not None:
+            bound = dict(zip(cls._typed_fields, args, strict=False))
+            for fname in cls._typed_fields:
+                if fname in fields:
+                    bound[fname] = fields.pop(fname)
+                elif fname not in bound and fname in cls.__dict__:
+                    bound[fname] = cls.__dict__[fname]
+            bound.update(fields)
+            shape_val = cls._answer_shape
+            if shape_val is None and cls._typed_fields == ("message",) and isinstance(bound.get("message"), str):
+                shape_val = bound.pop("message")
+            open_flag = cls._answer_stays_open if stays_open is None else stays_open
+            case_name = name or cls._answer_name
+            runs = ("keeps running",) if open_flag else ()
+            super().__init__(code_val, *(() if shape_val is None else (shape_val,)), *runs, **bound)
+            self.code, self.shape, self.case_name, self.when = code_val, shape_val, case_name, dict(when or {})
+            self.refuses, self.files, self.stays_open = refuses, dict(files or {}), open_flag
+            self.beside = {k.lower(): value for k, value in {**(headers or {}), **(metadata or {})}.items()}
+            for k, v in bound.items():
+                object.__setattr__(self, k, v)
+            return
+        code_arg = args[0]
+        shape_arg = args[1] if len(args) > 1 else None
+        open_flag = bool(stays_open)
+        runs = ("keeps running",) if open_flag else ()
+        super().__init__(code_arg, *(() if shape_arg is None else (shape_arg,)), *runs, **fields)
+        self.code, self.shape, self.case_name, self.when = code_arg, shape_arg, name, dict(when or {})
+        self.refuses, self.files, self.stays_open = refuses, dict(files or {}), open_flag
         self.beside = {k.lower(): value for k, value in {**(headers or {}), **(metadata or {})}.items()}
+
+    def __str__(self) -> str:
+        base = super().__str__()
+        if self.case_name and str(self.case_name) != str(self.code):
+            return f"{base} [{self.case_name}]"
+        return base
 
 
 class Shows(Outcome):
@@ -125,10 +220,36 @@ class GoesTo(Outcome):
     verb = "goes to"
 
 
+@dataclass_transform(frozen_default=True)
 class Gives(Outcome):
-    """What an action hands up to what asked for it, by a name."""
+    """What an action hands up to what asked for it. Subclass for statically typed, F12-navigable outcomes."""
 
-    def __init__(self, name: str, **fields: Any) -> None:
+    _typed_fields: ClassVar[tuple[str, ...]] = ()
+
+    def __init_subclass__(cls, **rest: Any) -> None:
+        super().__init_subclass__(**rest)
+        cls._typed_fields = _declared_field_names(cls)
+        cls.__match_args__ = cls._typed_fields
+
+    def __init__(self, *args: Any, **fields: Any) -> None:
+        if type(self) is not Gives:
+            cls = type(self)
+            bound = dict(zip(cls._typed_fields, args, strict=False))
+            for fname in cls._typed_fields:
+                if fname in fields:
+                    bound[fname] = fields.pop(fname)
+                elif fname not in bound and fname in cls.__dict__:
+                    bound[fname] = cls.__dict__[fname]
+            bound.update(fields)
+            super().__init__(cls.__name__, **bound)
+            self.called = cls.__name__
+            for k, v in bound.items():
+                object.__setattr__(self, k, v)
+            return
+        raw_name = args[0]
+        if hasattr(raw_name, "_read_set") and hasattr(raw_name, "_param"):
+            raw_name._read_set.add(raw_name._param)
+        name = raw_name.name if hasattr(raw_name, "group") and hasattr(raw_name, "name") else raw_name
         super().__init__(name, **fields)
         self.called = name
 
