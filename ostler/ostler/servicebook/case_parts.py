@@ -122,12 +122,38 @@ class Came:
         return self._out[1:] if self._looked else ()
 
 
+def uses_self(element: Any) -> bool:
+    """Whether `element.result` is a standard instance method `def result(self)`."""
+    result = getattr(element, "result", None)
+    if result is None:
+        return False
+    return list(signature(result).parameters) == ["self"]
+
+
+def self_attrs(element: Any) -> set[str]:
+    """Attribute names accessed via `self.<name>` inside `element.result`."""
+    attrs: set[str] = set()
+    result_fn = getattr(element, "result", None)
+    if result_fn is None:
+        return attrs
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(result_fn)))
+    except (OSError, TypeError, SyntaxError):
+        return attrs
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self":
+            attrs.add(node.attr)
+    return attrs
+
+
 def actor_group(element: Any) -> Group | None:
-    """Implicit `actor` group for `Screen` or `Frame` whose `result` takes `actor`."""
+    """Implicit `actor` group for `Screen` or `Frame` whose `result` reads `actor` or `self.actor`."""
     result = getattr(element, "result", None)
     if result is None or not issubclass(element, (words.Screen, words.Frame)):
         return None
-    if "actor" not in signature(result).parameters or "actor" in declared(element):
+    params = list(signature(result).parameters)
+    reads_actor = "actor" in params or (params == ["self"] and "actor" in self_attrs(element))
+    if not reads_actor or "actor" in declared(element):
         return None
     role = getattr(element, "role", None)
     if role is None:
@@ -141,12 +167,14 @@ def actor_group(element: Any) -> Group | None:
 
 
 def implicit_sends(element: Any) -> From | None:
-    """Implicit `sends` From-link for `Interaction` whose `result` takes `sends`."""
+    """Implicit `sends` From-link for `Interaction` whose `result` reads `sends` or `self.sends`."""
     result = getattr(element, "result", None)
     if result is None or not issubclass(element, words.Interaction):
         return None
     target = getattr(element, "sends", None)
-    if target is None or "sends" not in signature(result).parameters or "sends" in declared(element):
+    params = list(signature(result).parameters)
+    reads_sends = "sends" in params or (params == ["self"] and "sends" in self_attrs(element))
+    if target is None or not reads_sends or "sends" in declared(element):
         return None
     link = From(target)
     link.name = link.lost.name = "sends"
@@ -200,6 +228,59 @@ def match_subjects(found: Any) -> set[str]:
         if isinstance(node, ast.Match) and isinstance(node.subject, ast.Name):
             subjects.add(node.subject.id)
     return subjects
+
+
+def invoke_result(
+    found: Any,
+    sent: dict[str, Any],
+    *,
+    read_set: set[str] | None = None,
+    touched: set[str] | None = None,
+) -> Any:
+    """Invoke `found.result`: instantiating `found` when `result` takes `self`, or calling directly otherwise."""
+    if uses_self(found):
+        instance = object.__new__(found)
+        object.__setattr__(instance, "_ostler_values", sent)
+        object.__setattr__(instance, "_ostler_read_set", read_set)
+        object.__setattr__(instance, "_ostler_touched_attrs", touched)
+        return found.result(instance)
+    return found.result(**sent)
+
+
+def collect_effects(
+    found: Any,
+    sent: dict[str, Any],
+    typed_effects: list[tuple[str, Any, tuple[Outcome, ...]]],
+    out: tuple[Outcome, ...],
+    read_set: set[str],
+    touched_attrs: set[str],
+    matched_names: set[str],
+) -> list[Outcome]:
+    """Collect side effects from every child outcome that `found.result` actually inspected."""
+    if uses_self(found):
+        carried = [
+            each
+            for name, came in sent.items()
+            if isinstance(came, Came) and (came._looked or name in touched_attrs)
+            for each in came._out[1:]
+        ]
+        for name, _, extras in typed_effects:
+            if name in touched_attrs:
+                carried.extend(extras)
+        return carried
+    carried = [each for came in sent.values() if isinstance(came, Came) for each in came.effects()]
+    short_circuited = any(inst is out[0] for _, inst, _ in typed_effects)
+    for name, inst, extras in typed_effects:
+        if inst is out[0]:
+            read_set.add(name)
+            object.__setattr__(inst, "_ostler_touched", True)
+        elif name in matched_names:
+            read_set.add(name)
+            if not short_circuited:
+                object.__setattr__(inst, "_ostler_touched", True)
+        if getattr(inst, "_ostler_touched", False):
+            carried.extend(extras)
+    return carried
 
 
 def merged(

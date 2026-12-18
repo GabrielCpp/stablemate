@@ -163,6 +163,20 @@ class Grant:
 class Element:
     source: ClassVar[Any] = ""
 
+    def __getattribute__(self, name: str) -> Any:
+        if not name.startswith("_"):
+            raw = object.__getattribute__(self, "__dict__")
+            vals = raw.get("_ostler_values")
+            if vals is not None and name in vals:
+                read_set = raw.get("_ostler_read_set")
+                if read_set is not None:
+                    read_set.add(name)
+                touched = raw.get("_ostler_touched_attrs")
+                if touched is not None:
+                    touched.add(name)
+                return vals[name]
+        return super().__getattribute__(name)
+
     @classmethod
     def sentence(cls) -> str:
         return " ".join((cls.__doc__ or "").split())

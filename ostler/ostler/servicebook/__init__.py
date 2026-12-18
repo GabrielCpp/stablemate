@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
+
 from ostler.servicebook.words import (
     CURRENT_FORMAT,
     Action,
@@ -9,15 +12,12 @@ from ostler.servicebook.words import (
     Answer,
     Call,
     Command,
-    Condition,
     Dependency,
     Endpoint,
     Entry,
     Environment,
-    Field,
     Flag,
     Frame,
-    From,
     Gives,
     GoesTo,
     Grant,
@@ -34,9 +34,6 @@ from ostler.servicebook.words import (
     Matches,
     Newest,
     Nothing,
-    OneOf,
-    Opaque,
-    Option,
     Part,
     Promise,
     Record,
@@ -46,7 +43,6 @@ from ostler.servicebook.words import (
     Screen,
     Sends,
     Service,
-    Setting,
     Shows,
     State,
     States,
@@ -68,6 +64,56 @@ from ostler.servicebook.words import (
     until,
     wrong_secret,
 )
+
+if TYPE_CHECKING:
+    def From(
+        element: Any,
+        *lost: Any,
+        sends: Mapping[str, Any] | None = None,
+        collapse: Mapping[str, Any] | None = None,
+        code: str | Sequence[str] = (),
+    ) -> Any: ...
+
+    def Condition(bindings: Mapping[str, Any], *, code: str | Sequence[str] = ()) -> Any: ...
+
+    def OneOf(
+        *names: str,
+        of: Any = None,
+        alone: str = "",
+        code: str | Sequence[str] = (),
+    ) -> Any: ...
+
+    def Field(
+        kind: Any = str,
+        *,
+        required: bool = True,
+        least: int | None = None,
+        most: int | None = None,
+        one_of: Sequence[Any] = (),
+        example: Any = None,
+        code: str | Sequence[str] = (),
+    ) -> Any: ...
+
+    def Opaque(kind: Any = str, *, why: str = "") -> Any: ...
+
+    def Setting(
+        name: str,
+        group: Any = None,
+        *,
+        default: Any = None,
+        of: Any = None,
+        code: str | Sequence[str] = (),
+    ) -> Any: ...
+
+    def Option(
+        flag: str,
+        group: Any = None,
+        *,
+        default: Any = None,
+        code: str | Sequence[str] = (),
+    ) -> Any: ...
+else:
+    from ostler.servicebook.words import Condition, Field, From, OneOf, Opaque, Option, Setting
 
 __all__ = [
     "Action", "Actor", "Answer", "CURRENT_FORMAT", "Call", "Command", "Condition", "Dependency", "Endpoint", "Entry",

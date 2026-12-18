@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, ClassVar, Generic, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, TypeVar
 
 from ostler.servicebook.conditions import States, Validate
 from ostler.servicebook.proving import Steps, fixture, later, restart, seed, until
@@ -230,9 +230,13 @@ class Askable(Element):
             cls.role = cls.__dict__["by"]
             del cls.by
 
-    @classmethod
-    def by(cls, actor: Any, /, *, expect: Any = None, **sends: Any) -> Any:
-        return Request(cls, actor, sends, expect=expect)
+    if TYPE_CHECKING:
+        by: ClassVar[Any]
+    else:
+
+        @classmethod
+        def by(cls, actor: Any, /, *, expect: Any = None, **sends: Any) -> Any:
+            return Request(cls, actor, sends, expect=expect)
 
 
 class Operation(Askable):
@@ -316,6 +320,7 @@ class Part:
 
 class Frame(Askable):
     reads: ClassVar[tuple[Any, ...]] = ()
+    actor: Any = None
 
     @classmethod
     def parts(cls) -> dict[str, Part]:
@@ -327,6 +332,7 @@ class Screen(Askable):
     others_see: ClassVar[Any] = None
     frame: ClassVar[Any] = _UNSET
     reads: ClassVar[tuple[Any, ...]] = ()
+    actor: Any = None
 
     @classmethod
     def parts(cls) -> dict[str, Part]:
@@ -337,7 +343,7 @@ class Interaction(Askable):
     on: ClassVar[Any] = None
     touches: ClassVar[Any] = ()
     takes: ClassVar[Mapping[str, Any]] = {}
-    sends: ClassVar[Any] = None
+    sends: Any = None
     leads_to: ClassVar[Any] = None
     code: ClassVar[Any] = ()
 

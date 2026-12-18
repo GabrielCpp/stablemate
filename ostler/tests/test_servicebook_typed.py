@@ -101,14 +101,13 @@ def _typed_event_viewer(root: Path, repo: str = "ev_typed") -> Path:
             "class CheckSignIn(Action):\n"
             "    '''Checks whether the caller holds a valid reader token.'''\n"
             "    type Outcome = SignedIn | NotSignedIn | SignInUnreachable\n"
-            "    caller = Condition({\n"
+            "    caller: Literal['reader', 'forged'] = Condition({\n"
             "        'reader': reader,\n"
             "        'forged': Unseen(why='forged jwt', kind='runtime', proven_in='viewer/auth_test.go::TestForged'),\n"
             "    }, code='viewer/auth.go::Verify')\n"
             "    source = 'viewer/auth.go::Verify'\n\n"
-            "    @staticmethod\n"
-            "    def result(caller: Literal['reader', 'forged']) -> CheckSignIn.Outcome:\n"
-            "        if caller == 'forged':\n"
+            "    def result(self) -> CheckSignIn.Outcome:\n"
+            "        if self.caller == 'forged':\n"
             "            return NotSignedIn()\n"
             "        return SignedIn()\n\n"
             "class EventsListed(Gives):\n"
@@ -118,19 +117,18 @@ def _typed_event_viewer(root: Path, repo: str = "ev_typed") -> Path:
             "class ListEvents(Action):\n"
             "    '''Reads the 20 newest events from storage.'''\n"
             "    type Outcome = EventsListed | StoreUnreachable | NotSignedIn | SignInUnreachable\n"
-            "    auth = From(CheckSignIn)\n"
-            "    stored = From(StoredEvents, Unreachable, code='viewer/store.go::Latest')\n"
+            "    auth: CheckSignIn.Outcome = From(CheckSignIn)\n"
+            "    stored: StoredEvents.Value | Unreachable = From(StoredEvents, Unreachable, code='viewer/store.go::Latest')\n"
             "    source = 'viewer/server.go::events'\n\n"
-            "    @staticmethod\n"
-            "    def result(auth: CheckSignIn.Outcome, stored: StoredEvents.Value | Unreachable) -> ListEvents.Outcome:\n"
-            "        match auth:\n"
+            "    def result(self) -> ListEvents.Outcome:\n"
+            "        match self.auth:\n"
             "            case NotSignedIn() | SignInUnreachable():\n"
-            "                return auth\n"
+            "                return self.auth\n"
             "            case SignedIn():\n"
             "                pass\n"
             "            case _:\n"
-            "                assert_never(auth)\n"
-            "        match stored:\n"
+            "                assert_never(self.auth)\n"
+            "        match self.stored:\n"
             "            case Unreachable():\n"
             "                return StoreUnreachable()\n"
             "            case StoredEvents.Value.absent:\n"
@@ -138,7 +136,7 @@ def _typed_event_viewer(root: Path, repo: str = "ev_typed") -> Path:
             "            case StoredEvents.Value.kept:\n"
             "                return EventsListed(events=Listed(Event, StoredEvents, most=20, newest_first=True), empty=False)\n"
             "            case _:\n"
-            "                assert_never(stored)\n\n"
+            "                assert_never(self.stored)\n\n"
             "class EventsResponse(Answer, code=200):\n"
             "    events: Listed[Event, StoredEvents, Literal[20]]\n"
             "    empty: bool\n\n"
@@ -151,11 +149,10 @@ def _typed_event_viewer(root: Path, repo: str = "ev_typed") -> Path:
             "    route = 'GET /api/events'\n"
             "    by = reader\n"
             "    needs = ((EventsTable, 'query'),)\n"
-            "    read = From(ListEvents)\n"
+            "    read: ListEvents.Outcome = From(ListEvents)\n"
             "    source = 'viewer/server.go::Routes'\n\n"
-            "    @staticmethod\n"
-            "    def result(read: ListEvents.Outcome) -> ReadEvents.Outcome:\n"
-            "        match read:\n"
+            "    def result(self) -> ReadEvents.Outcome:\n"
+            "        match self.read:\n"
             "            case SignInUnreachable():\n"
             "                return ServiceUnavailable()\n"
             "            case NotSignedIn():\n"
@@ -163,28 +160,26 @@ def _typed_event_viewer(root: Path, repo: str = "ev_typed") -> Path:
             "            case StoreUnreachable():\n"
             "                return BadGateway()\n"
             "            case EventsListed():\n"
-            "                return EventsResponse(events=read.events, empty=read.empty)\n"
+            "                return EventsResponse(events=self.read.events, empty=self.read.empty)\n"
             "            case _:\n"
-            "                assert_never(read)\n\n"
+            "                assert_never(self.read)\n\n"
             "class Stored(Gives):\n    pass\n\n"
             "class PutEventAction(Action):\n"
             "    '''Stores one event.'''\n"
-            "    stored = From(StoredEvents, code='viewer/store.go::Put')\n"
+            "    stored: StoredEvents.Value = From(StoredEvents, code='viewer/store.go::Put')\n"
             "    source = 'viewer/store.go::Put'\n\n"
-            "    @staticmethod\n"
-            "    def result(stored: StoredEvents.Value) -> tuple[Stored, Writes]:\n"
-            "        _ = stored == StoredEvents.Value.kept\n"
+            "    def result(self) -> tuple[Stored, Writes]:\n"
+            "        _ = self.stored == StoredEvents.Value.kept\n"
             "        return Stored(), Writes(StoredEvents, 'kept')\n\n"
             "class CreatedEvent(Answer, code=201, shape='stored'):\n    pass\n\n"
             "class PutEvent(Endpoint):\n"
             "    '''Stores an event.'''\n"
             "    route = 'POST /api/events'\n"
             "    needs = ((EventsTable, 'put'),)\n"
-            "    put = From(PutEventAction)\n"
+            "    put: Stored = From(PutEventAction)\n"
             "    source = 'viewer/store.go::Put'\n\n"
-            "    @staticmethod\n"
-            "    def result(put: Stored) -> CreatedEvent:\n"
-            "        match put:\n"
+            "    def result(self) -> CreatedEvent:\n"
+            "        match self.put:\n"
             "            case Stored():\n"
             "                return CreatedEvent()\n"
         ),
@@ -203,7 +198,7 @@ def _typed_event_viewer(root: Path, repo: str = "ev_typed") -> Path:
             "    '''Forwards event reads to the viewer API.'''\n"
             "    route = 'GET /api/events'\n"
             "    by = reader\n"
-            "    viewer = From(\n"
+            "    viewer: Literal['ok', 'unauthorized', 'unavailable'] = From(\n"
             "        ReadEvents,\n"
             "        Unreachable,\n"
             "        collapse={\n"
@@ -214,11 +209,10 @@ def _typed_event_viewer(root: Path, repo: str = "ev_typed") -> Path:
             "        code='web/viewer.js::readEvents',\n"
             "    )\n"
             "    source = 'web/routes/api/events.js::GET'\n\n"
-            "    @staticmethod\n"
-            "    def result(viewer: Literal['ok', 'unauthorized', 'unavailable']) -> ForwardedEvents | ForwardUnauthorized | ViewerUnavailable:\n"
-            "        if viewer == 'unauthorized':\n"
+            "    def result(self) -> ForwardedEvents | ForwardUnauthorized | ViewerUnavailable:\n"
+            "        if self.viewer == 'unauthorized':\n"
             "            return ForwardUnauthorized()\n"
-            "        if viewer == 'unavailable':\n"
+            "        if self.viewer == 'unavailable':\n"
             "            return ViewerUnavailable()\n"
             "        return ForwardedEvents(events=Listed(Event, StoredEvents, most=20, newest_first=True))\n"
         ),
@@ -256,15 +250,29 @@ def test_typed_event_viewer_passes_check_cases_and_live_hold(tmp_path: Path) -> 
     assert met.view.empty is False
 
 
-def test_typed_event_viewer_passes_ty_and_catches_missing_match_case(tmp_path: Path) -> None:
+def test_typed_event_viewer_passes_ty_and_basedpyright(tmp_path: Path) -> None:
     root = _typed_event_viewer(tmp_path, "ev_typed_tc")
-    ty_in_venv = Path(sys.executable).parent / "ty"
-    ty_bin = str(ty_in_venv) if ty_in_venv.exists() else (shutil.which("ty") or "ty")
+    venv_bin = Path(sys.executable).parent
+    ty_bin = str(venv_bin / "ty") if (venv_bin / "ty").exists() else (shutil.which("ty") or "ty")
     clean = subprocess.run(
         [ty_bin, "check", "--extra-search-path", str(root), str(root / "services" / "ev_typed_tc")],
         capture_output=True, text=True, timeout=60, check=False,
     )
     assert clean.returncode == 0, clean.stdout + clean.stderr
+
+    bp_bin = venv_bin / "basedpyright"
+    if bp_bin.exists():
+        ostler_root = str(Path(__file__).resolve().parents[1])
+        cfg = root / "pyrightconfig.json"
+        cfg.write_text(
+            f'{{"include": ["services"], "typeCheckingMode": "standard", "extraPaths": [".", "{ostler_root}"]}}\n',
+            encoding="utf-8",
+        )
+        bp = subprocess.run(
+            [str(bp_bin), "-p", str(cfg)],
+            cwd=str(root), capture_output=True, text=True, timeout=60, check=False,
+        )
+        assert bp.returncode == 0, bp.stdout + bp.stderr
 
     read_file = root / "services/ev_typed_tc/viewer/read_events.py"
     broken = read_file.read_text(encoding="utf-8").replace(

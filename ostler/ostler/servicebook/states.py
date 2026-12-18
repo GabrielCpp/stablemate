@@ -274,7 +274,10 @@ def mismatch(element: Any) -> str | None:
     result = getattr(element, "result", None)
     if result is None:
         return "declares what can vary and has no result" if declared(element) else None
-    takes, has = set(signature(result).parameters), set(declared(element))
+    params = list(signature(result).parameters)
+    if params == ["self"]:
+        return None
+    takes, has = set(params), set(declared(element))
     is_ui = any(cls.__name__ in ("Screen", "Frame") for cls in getattr(element, "__mro__", ()))
     is_interaction = any(cls.__name__ == "Interaction" for cls in getattr(element, "__mro__", ()))
     allowed = set(has)

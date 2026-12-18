@@ -16,11 +16,14 @@ from ostler.servicebook.case_parts import (
     Row,
     TrackedValue,
     actor_group,
+    collect_effects,
     implicit_sends,
+    invoke_result,
     match_subjects,
     merged,
     misplaced,
     record_state_group,
+    uses_self,
 )
 from ostler.servicebook.conditions import validators_of
 from ostler.servicebook.loading import Book, BookError, Library
@@ -240,27 +243,24 @@ class Reader:
                 sent[name] = TrackedValue(value._link.lost, "unreachable", read_set, name)
             else:
                 sent[name] = Came(self, value._link, value._out, read_set=read_set, param=name)
-        out = self.called(found, sent)
+        touched_attrs: set[str] = set()
+        out = self.called(found, sent, read_set=read_set, touched=touched_attrs)
         if isinstance(out[0], Impossible):
             return None
-        carried = [each for came in sent.values() if isinstance(came, Came) for each in came.effects()]
-        matched_names = self._match_subjects(found)
-        short_circuited = any(inst is out[0] for _, inst, _ in typed_effects)
-        for name, inst, extras in typed_effects:
-            if inst is out[0]:
-                read_set.add(name)
-                object.__setattr__(inst, "_ostler_touched", True)
-            elif name in matched_names:
-                read_set.add(name)
-                if not short_circuited:
-                    object.__setattr__(inst, "_ostler_touched", True)
-            if getattr(inst, "_ostler_touched", False):
-                carried.extend(extras)
+        matched_names = set[str]() if uses_self(found) else self._match_subjects(found)
+        carried = collect_effects(found, sent, typed_effects, out, read_set, touched_attrs, matched_names)
         return Row(tuple(fixed.values()), (out[0], *carried, *out[1:]))
 
-    def called(self, found: Any, sent: dict[str, Any]) -> tuple[Outcome, ...]:
+    def called(
+        self,
+        found: Any,
+        sent: dict[str, Any],
+        *,
+        read_set: set[str] | None = None,
+        touched: set[str] | None = None,
+    ) -> tuple[Outcome, ...]:
         try:
-            out = found.result(**sent)
+            out = invoke_result(found, sent, read_set=read_set, touched=touched)
         except Exception as error:
             with_these = ", ".join(f"{name} is {said(value)}" for name, value in sent.items())
             raise BookError(f"{found.__name__}.result fails when {with_these}: {error}") from error
