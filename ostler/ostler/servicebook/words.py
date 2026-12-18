@@ -222,14 +222,16 @@ class Askable(Element):
     role: ClassVar[Any] = None
     entry: ClassVar[Any] = None
 
-    def __init_subclass__(cls, **rest: Any) -> None:
+    def __init_subclass__(cls, *, by: Any = None, **rest: Any) -> None:
         super().__init_subclass__(**rest)
-        if "by" in cls.__dict__:
+        if by is not None:
+            cls.role = by
+        elif "by" in cls.__dict__:
             cls.role = cls.__dict__["by"]
             del cls.by
 
     @classmethod
-    def by(cls, actor: Any, /, *, expect: str | None = None, **sends: Any) -> Any:
+    def by(cls, actor: Any, /, *, expect: Any = None, **sends: Any) -> Any:
         return Request(cls, actor, sends, expect=expect)
 
 

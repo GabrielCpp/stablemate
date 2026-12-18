@@ -50,7 +50,9 @@ def derived[F: Callable[..., Any]](fn: F) -> F:
 
 
 class Request:
-    def __init__(self, of: Any, actor: Any, sends: dict[str, Any], *, expect: str | None = None) -> None:
+    def __init__(self, of: Any, actor: Any, sends: dict[str, Any], *, expect: Any = None) -> None:
+        if isinstance(expect, type) and issubclass(expect, Answer):
+            expect = expect._answer_name or expect.__name__
         self.of, self.actor, self.sends, self.expect = of, actor, sends, expect
 
 
@@ -148,6 +150,9 @@ class Actor:
     ) -> None:
         self.about, self.role, self.made_by, self.signs_in = about, role, made_by, signs_in
         self.sign_in_screen, self.told, self.fresh = sign_in_screen, dict(told or {}), fresh
+
+    def __call__(self, actor: Any = None, /, *, expect: Any = None, **sends: Any) -> Any:
+        return Request(self, actor, sends, expect=expect)
 
 
 class Grant:
