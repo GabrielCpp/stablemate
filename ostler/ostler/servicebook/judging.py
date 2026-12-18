@@ -61,9 +61,9 @@ class Judge:
         self.proven: set[int] = set()
         self.broke: set[tuple[int, int]] = set()
 
-    def hold(self, of: Any, asked: Asked, said: Said) -> View:
+    def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False) -> View:
         if layered(of):
-            met = self.outcomes.hold(of, asked, said)
+            met = self.outcomes.hold(of, asked, said, expect=expect, strict=strict)
             for name, shape in met.lists.items():
                 self._reconcile(shape, getattr(met.view, name), self.records)
             met.view.made = [self._keep(each) for each in met.made]
@@ -274,11 +274,28 @@ class Judge:
 
     def reader_of(self, of: type[words.Record], *, missing_ok: bool = False) -> Any:
         name = of.read_by
-        if name is None and missing_ok:
+        if name is not None:
+            if isinstance(name, words.Ref):
+                return self.library.find(name)
+            return self.library.home(of).elements[str(name)]
+        home = self.library.home(of)
+        for op in self.outcomes.reader.interfaces(home):
+            if not issubclass(op, words.Operation):
+                continue
+            written = {self.library.find(s.each) for s in self.outcomes.reader.writes(op) if s.each}
+            if of in written:
+                continue
+            for row in self.outcomes.reader.cases(op).rows:
+                head = row.out[0]
+                if not isinstance(head, words.Answer):
+                    continue
+                if head.shape is of or (isinstance(head.shape, words.Listed) and head.shape.of is of):
+                    return op
+                if any(v is of or (isinstance(v, words.Listed) and v.of is of) for v in head.fields.values()):
+                    return op
+        if missing_ok:
             return None
-        if isinstance(name, words.Ref):
-            return self.library.find(name)
-        return self.library.home(of).elements[str(name)]
+        raise BookError(f"{of.__name__} has no non-mutating reader operation")
 
     def note(self, of: Any, expected: Expected) -> None:
         if expected.answer is not None:

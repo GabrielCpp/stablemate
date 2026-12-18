@@ -5,13 +5,13 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 from ostler._vendor.stablemate_core import books
 from ostler.environments import runtime
-from ostler.servicebook import words
+from ostler.servicebook import migration, words
 from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.checking import check, explain, search
 from ostler.servicebook.loading import Book, BookError, Library, book_folder, is_new_form
@@ -23,7 +23,14 @@ from ostler.servicebook.report import Report
 from ostler.servicebook.routes import Routes
 from ostler.servicebook.scope import affected, reach
 from ostler.servicebook.stack import Stack, StackError, read_stack
-from ostler.servicebook.stamping import missing, stale, stamp, verified
+from ostler.servicebook.stamping import STAMPS, missing, parse_apps, stale, stamp, unread, verified
+from ostler.servicebook.trust import (
+    TrustCounts,
+    collapse_notes,
+    collapse_value_buckets,
+    format_trust_summary,
+    row_bucket,
+)
 
 
 def add_parsers(sub: Any) -> None:
@@ -37,7 +44,8 @@ def add_parsers(sub: Any) -> None:
     listed.add_argument("--changed", action="append", default=[], metavar="NAME",
                         help="only the cases a change touches: `path::symbol` of the code, or an element or a flag of a book; repeatable")
     listed.add_argument("--since", metavar="COMMIT", help="only the cases the code changed since this commit touches; needs --app")
-    listed.add_argument("--app", help="the app's root, to find the declaration nearest to a changed symbol")
+    listed.add_argument("--app", action="append", default=[], help="the app's root (or repo=path); repeatable")
+    listed.add_argument("--summary", action="store_true", help="print only the per-service trust summary")
 
 
 def stack_of(library: Library, repository: str) -> Stack:
@@ -103,14 +111,75 @@ def covered(outcomes: Outcomes, library: Library, book: Book) -> Iterator[str]:
         yield from (f"  not seen: {one}" for one in left)
 
 
-def cases(library: Library, modules: list[str], changed: list[str], *, since: str | None, app: str | None) -> int:
-    """Print the cases of some books: all of them, or the ones a change touches."""
+def _stamps_status(book: Book, library: Library, apps: Mapping[str, str]) -> str:
+    if book.vendor:
+        return "vendor"
+    if not (book.folder / STAMPS).is_file():
+        return "missing"
+    app = apps.get(book.repository)
+    if not app:
+        return f"unchecked (repo {book.repository} not provided)"
+    told = unread(book, app, library=library, apps=apps)
+    if told.unchecked:
+        return f"unchecked ({', '.join(told.unchecked)})"
+    return "stale" if (told.elements or told.files) else "current"
+
+
+def _trust_counts(reader: Reader, routes: Routes, book: Book, apps: Mapping[str, str]) -> TrustCounts:
+    playable = unseen_p = unseen_u = outage = 0
+    collapsed: list[str] = []
+    for surface in reader.interfaces(book):
+        found = reader.cases(surface)
+        untested = routes.untested(surface)
+        vbuckets = collapse_value_buckets(reader, surface, routes)
+        collapsed.extend(collapse_notes(reader, surface))
+        for row in found.rows:
+            kind, _ = row_bucket(surface, found.varied, row.values, untested, book.unseen, vbuckets)
+            if kind == "playable":
+                playable += 1
+            elif kind == "unseen_proven":
+                unseen_p += 1
+            elif kind == "unseen_unproven":
+                unseen_u += 1
+            else:
+                outage += 1
+    return TrustCounts(
+        book.service.name, book.module, _stamps_status(book, reader.library, apps),
+        playable, unseen_p, unseen_u, outage, collapsed, book.service.format,
+    )
+
+
+def cases(
+    library: Library,
+    modules: list[str],
+    changed: list[str],
+    *,
+    since: str | None,
+    app: str | None,
+    summary_only: bool = False,
+    show_summary: bool = False,
+    apps: Mapping[str, str] | None = None,
+) -> int:
+    """Print the cases of some books, with a per-service trust summary on repo-wide or --summary runs."""
     reader = Reader(library)
     opened = [library.book(each) for each in modules]
+    all_mods = sorted({module for book in opened for module in library.siblings(book.repository)})
+    routes = Routes(reader, all_mods)
+    app_map = dict(apps or {})
+    if app and opened:
+        app_map.setdefault(opened[0].repository, app)
+    if summary_only or show_summary:
+        counts = [_trust_counts(reader, routes, book, app_map) for book in opened]
+        print(format_trust_summary(counts))
+        if summary_only:
+            return 0
+        print()
     found = reach(reader, opened, changed, since=since, app=app)
-    routes = Routes(reader, sorted({module for book in opened for module in library.siblings(book.repository)}))
     for each, shown in found.surfaces:
-        print(listing(reader.cases(each, shown), routes.untested(each)), end="\n\n")
+        home = library.home(each)
+        vbuckets = collapse_value_buckets(reader, each, routes)
+        notes = collapse_notes(reader, each)
+        print(listing(reader.cases(each, shown), routes.untested(each), unseen_entries=home.unseen, value_buckets=vbuckets, notes=notes), end="\n\n")
     print_routes(routes, found.surfaces)
     if found.same:
         print(f"reached, and the same whatever the change: {', '.join(found.same)}")
@@ -127,9 +196,39 @@ def print_routes(routes: Routes, surfaces: list[tuple[Any, Iterable[Key]]]) -> N
         print("where each id comes from", *ids, sep="\n", end="\n\n")
 
 
+def check_project(library: Library, apps: Mapping[str, str], *, strict: bool, repository: str | None) -> int:
+    """Check every new-form book of one repository (or every repository under services/), reporting unchecked repos."""
+    repos = [repository] if repository else sorted(
+        p.name for p in (library.root / "services").iterdir() if p.is_dir() and not p.name.startswith("__")
+    ) if (library.root / "services").is_dir() else []
+    failed = 0
+    unchecked: list[str] = []
+    checked = 0
+    for repo in repos:
+        mods = library.siblings(repo)
+        if not mods:
+            continue
+        for mod in mods:
+            book = library.book(mod)
+            app = apps.get(repo) if not book.vendor else None
+            if not book.vendor and app is None and repo not in unchecked:
+                unchecked.append(repo)
+            checked += 1
+            if check(library, book, stack_of, app) != 0:
+                failed += 1
+    if checked == 0:
+        return 1
+    verdict = f"project check: {checked} books, {failed} broken"
+    if unchecked:
+        verdict += f", {len(unchecked)} unchecked ({', '.join(unchecked)})"
+    print(verdict)
+    if failed or (strict and unchecked):
+        return 1
+    return 0
+
+
 UNREAD = {
-    "run": ("env",), "check": ("env",), "explain": ("env",), "stale": ("since", "story"),
-    "verified": ("story",), "affected": ("story",), "missing": ("files",),
+    "run": ("env",), "check": ("env",), "explain": ("env",), "stale": ("since", "story"), "missing": ("files",),
 }
 
 
@@ -141,8 +240,14 @@ def _named(book: Book, given: list[str]) -> tuple[str, ...]:
     return only
 
 
+def _app_for(raw: Any, repo: str, cwd: Path) -> tuple[str | None, dict[str, str]]:
+    apps = parse_apps(raw, cwd, repo)
+    return apps.get(repo), apps
+
+
 def _read(args: argparse.Namespace, root: Path) -> int | None:
-    here = books.config.repository_name(Path.cwd())
+    cwd = Path.cwd()
+    here = books.config.repository_name(cwd)
     library = Library(root)
     if args.command in ("up", "down"):
         repository = args.target or here
@@ -158,26 +263,64 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
         modules = [args.target] if args.target else library.siblings(here)
         if not modules:
             raise BookError(f"no book of {here} is in the new form")
-        return cases(library, modules, args.changed, since=args.since, app=args.app)
+        repo = modules[0].split(".")[1]
+        app, apps = _app_for(getattr(args, "app", None), repo, cwd)
+        return cases(
+            library, modules, args.changed, since=args.since, app=app,
+            summary_only=bool(getattr(args, "summary", False)),
+            show_summary=args.target is None and not args.changed and not args.since,
+            apps=apps,
+        )
+    if args.command == "migrate":
+        mod = getattr(args, "service", None)
+        all_flag = bool(getattr(args, "all", False))
+        if all_flag or (mod and is_new_form(book_folder(library.root, mod) / "service.py")):
+            repo = mod.split(".")[1] if mod else here
+            _, apps = _app_for(getattr(args, "app", None), repo, cwd)
+            return migration.migrate(library, mod, all_repo=all_flag, repository=repo, apps=apps, plan_file=args.plan)
+        return None
+    if args.command == "check" and not getattr(args, "service", None):
+        repo = here if library.siblings(here) else None
+        _, apps = _app_for(getattr(args, "app", None), repo or "", cwd)
+        if repo is None and not any(library.siblings(p.name) for p in (root / "services").iterdir() if p.is_dir()):
+            return None
+        return check_project(library, apps, strict=bool(getattr(args, "strict", False)), repository=repo)
+    if args.command == "affected" and not getattr(args, "service", None):
+        mods = library.siblings(here)
+        if not mods:
+            return None
+        app, apps = _app_for(getattr(args, "app", None), here, cwd)
+        return affected(library, [library.book(m) for m in mods], app=app, since=args.since, out=args.out, apps=apps)
     module = getattr(args, "service", None)
     if not module or not is_new_form(book_folder(library.root, module) / "service.py"):
         return None
-    if unread := [f"--{flag}" for flag in UNREAD.get(args.command, ()) if getattr(args, flag, None)]:
-        raise BookError(f"{module} is in the new form, whose `{args.command}` takes no {', '.join(unread)}")
+    if unread_flags := [f"--{flag}" for flag in UNREAD.get(args.command, ()) if getattr(args, flag, None)]:
+        raise BookError(f"{module} is in the new form, whose `{args.command}` takes no {', '.join(unread_flags)}")
     book = library.book(module)
+    app, apps = _app_for(getattr(args, "app", None), book.repository, cwd)
     verbs: dict[str, Callable[[], int]] = {
         "run": lambda: play(library, book, only=_named(book, [*args.only, *(args.journey or ())]), fresh=args.fresh_data),
-        "check": lambda: check(library, book, stack_of, args.app),
+        "check": lambda: check(library, book, stack_of, app),
         "explain": lambda: explain(library, book, args.name),
-        "stale": lambda: stale(book, args.app),
-        "stamp": lambda: stamp(book, args.app, args.elements, audited=args.audited),
-        "verified": lambda: verified(book, args.app),
-        "missing": lambda: missing(book, args.app, args.under),
-        "affected": lambda: affected(library, book, app=args.app, since=args.since, out=args.out),
+        "stale": lambda: stale(book, app or ".", library=library, apps=apps),
+        "stamp": lambda: stamp(book, app or ".", args.elements, audited=args.audited, library=library, apps=apps),
+        "verified": lambda: verified(book, app or ".", story=getattr(args, "story", None), library=library, apps=apps),
+        "missing": lambda: missing(book, app or ".", args.under),
+        "affected": lambda: affected(library, [book], app=app, since=args.since, out=args.out, single_book=book, apps=apps),
     }
     if args.command not in verbs:
         raise BookError(f"{module} is in the new form, which has no `{args.command}` yet. It has {', '.join(verbs)}, up, down")
     return verbs[args.command]()
+
+
+def unwrap_legacy(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    """Normalize repeatable `--app` and optional `service` before legacy old-form book commands run."""
+    if isinstance(getattr(args, "app", None), list):
+        args.app = args.app[-1] if args.app else None
+    if args.command in ("stale", "verified", "stamp", "affected") and not getattr(args, "app", None):
+        parser.error(f"{args.command} requires --app")
+    if args.command in ("check", "affected", "migrate") and not getattr(args, "service", None):
+        parser.error(f"{args.command} requires a service module")
 
 
 def main(args: argparse.Namespace, root: str) -> int | None:

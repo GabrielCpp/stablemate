@@ -50,6 +50,8 @@ class Outcomes:
     def __init__(self, library: Library) -> None:
         self.library, self.reader = library, Reader(library)
         self.seen: dict[int, set[str]] = {}
+        self.seen_rows: dict[int, set[tuple[tuple[frozenset[str], ...], str]]] = {}
+        self.state_values: dict[int, str] = {}
 
     def meant(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None = None) -> list[Row]:
         """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost."""
@@ -58,9 +60,22 @@ class Outcomes:
         rows, _ = self.reader.rows(of, frozenset(groups))
         return [row for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
 
-    def hold(self, of: Any, asked: Asked, said: Said) -> Met:
+    def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False) -> Met:
         """Finds the case an answer is, or raises with the closest one."""
         rows = [(row, row.out[0]) for row in self.meant(of, asked) if isinstance(row.out[0], Answer)]
+        if expect is not None:
+            rows = [
+                (row, ans) for row, ans in rows
+                if expect in (ans.case_name, ans.code, str(ans.code))
+            ]
+            if not rows:
+                raise Mismatch(f"answers {expect}", f"no book outcome matches expect={expect!r}")
+        elif strict and len({str(ans) for _, ans in rows}) > 1:
+            options = ", ".join(dict.fromkeys(str(ans) for _, ans in rows))
+            raise Mismatch(
+                f"predicted one outcome (pass expect=... to choose among: {options})",
+                f"answered {said.code} {short(said.text)}".rstrip(),
+            )
         missed = list[tuple[bool, Mismatch]]()
         for row, answer in rows:
             try:
@@ -69,6 +84,9 @@ class Outcomes:
                 missed.append((answer.code == said.code, mismatch))
                 continue
             self.see(of, row)
+            for effect in row.out[1:]:
+                if isinstance(effect, Writes):
+                    self.state_values[id(self.library.find(effect.state))] = effect.now
             same = [each.values for each, other in rows if str(other) == str(answer)]
             view.met = {key: frozenset().union(*(values[at] for values in same)) for at, key in enumerate(self.reader.groups(of))}
             view.cells = dict(answer.fields)
@@ -97,6 +115,7 @@ class Outcomes:
 
     def see(self, of: Any, row: Row) -> None:
         self.seen.setdefault(id(of), set()).add(str(row.out[0]))
+        self.seen_rows.setdefault(id(of), set()).add((row.values, row.outcome))
 
     def stays_open(self, of: Any) -> bool:
         rows = self.reader.rows(of, frozenset(self.reader.groups(of)))[0]
@@ -122,6 +141,8 @@ class Outcomes:
             return {group.names[0]}
         if isinstance(state.copy_of, words.Flag) and {"on", "off"} <= {*group.names}:
             return {"on" if asked.flags.get(state.copy_of.name) else "off"}
+        if id(state) in self.state_values and self.state_values[id(state)] in group.names:
+            return {self.state_values[id(state)]}
         return {*group.names} - {*group.failures}
 
     def _sent(self, of: Any, asked: Asked) -> dict[int, set[str]]:
@@ -150,9 +171,13 @@ class Outcomes:
                 raise Mismatch(f"answers {name}: {value}", f"answered {name}: {got}" if got is not None else f"sent no {name}")
         if isinstance(answer.shape, str):
             return View(said.code, said.text, self._read(answer, asked, said.text))
+        if isinstance(answer.shape, words.Field) and answer.shape.type is bytes:
+            raw = said.raw if said.raw or not said.text else said.text.encode()
+            return View(said.code, said.text, {"body": of_type(answer.shape, raw)})
         if answer.shape is not None:
             told = fit(answer.shape, said.body, Fit(asked, bool), {})
-            return View(said.code, said.text, told if isinstance(told, dict) else told.known())
+            values = told if isinstance(told, dict) else {"items": told} if isinstance(told, list) else told.known()
+            return View(said.code, said.text, values)
         if not answer.fields:
             return View(said.code, said.text)
         streamed = getattr(of, "streaming", None) in ("server", "both")
@@ -298,4 +323,4 @@ def parts_of(shown: Shows, of: type[words.Screen]) -> list[words.Part]:
     """The parts a case shows, each with the parts inside it."""
     given = [each for each in shown.given if isinstance(each, words.Part)]
     inside = {each.name for each in given}
-    return [each for each in of.parts().values() if each in given or each.inside in inside]
+    return [each for each in of.parts().values() if each in given or each.inside in given or each.inside in inside]

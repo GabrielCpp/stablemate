@@ -73,12 +73,11 @@ class _BookFinder(importlib.abc.MetaPathFinder):
 
 
 def install(root: Path) -> None:
-    for found in sys.meta_path:
-        if isinstance(found, _BookFinder) and found.root == root:
-            return
-    sys.meta_path.insert(0, _BookFinder(root))
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
+    if not any(isinstance(found, _BookFinder) and found.root == root for found in sys.meta_path):
+        sys.meta_path.insert(0, _BookFinder(root))
+    importlib.invalidate_caches()
 
 
 @dataclass
@@ -90,6 +89,7 @@ class Book:
     names: dict[int, str] = field(default_factory=dict)
     homes: dict[int, str] = field(default_factory=dict)
     unseen: list[words.Unseen] = field(default_factory=list)
+    shared_format: int | None = None
 
     @property
     def vendor(self) -> bool:
@@ -111,6 +111,14 @@ class Book:
 
     def entry(self, element: Any) -> words.Entry:
         kind = next((kind for of, kind in KINDS if issubclass(element, of)), None)
+        explicit = getattr(element, "entry", None)
+        if explicit is not None:
+            matched = next((e for e in self.service.entries if e is explicit or e.name == explicit), None)
+            if matched is None:
+                raise BookError(f"{element.__name__} names entry {explicit!r}, which {self.module} does not declare")
+            if kind is not None and matched.kind != kind:
+                raise BookError(f"{element.__name__} names entry {matched.name} of kind {matched.kind!r}, expected {kind!r}")
+            return matched
         feature = self.homes[id(element)].split(".")[len(self.module.split(".")):]
         feature = feature[1:] if feature[:1] == ["surface"] else feature
         for entry in self.service.entries:
@@ -119,6 +127,11 @@ class Book:
         fitting = [entry for entry in self.service.entries if entry.kind == kind]
         if len(fitting) == 1:
             return fitting[0]
+        if len(fitting) > 1:
+            raise BookError(
+                f"{element.__name__} must set `entry=` because {self.module} has multiple {kind} entries: "
+                f"{', '.join(entry.name for entry in fitting)}"
+            )
         raise BookError(f"{element.__name__} is under no entry point of {self.module}: its folder names none of "
                         f"{', '.join(entry.name for entry in self.service.entries) or 'the book, which has none'}")
 
@@ -128,10 +141,12 @@ KINDS = (
     (words.Rpc, "grpc"),
     (words.Command, "command"),
     (words.Heard, "event"),
+    (words.Tick, "clock"),
     (words.Screen, "page"),
     (words.Interaction, "page"),
+    (words.Frame, "page"),
 )
-PLACED = (words.Operation, words.Screen, words.Interaction)
+PLACED = (words.Operation, words.Screen, words.Interaction, words.Frame)
 
 
 class Library:
@@ -184,7 +199,7 @@ class Library:
         if not (folder / "service.py").is_file():
             raise BookError(f"no book {module} under {self.root}")
         service = _opened(f"{module}.service").service
-        book = Book(module, service, folder)
+        book = Book(module, service, folder, shared_format=self._shared_format(module))
         for file in sorted(folder.rglob("*.py")):
             inside = file.relative_to(folder).with_suffix("").parts
             if inside == ("service",) or any(part in SKIPPED for part in inside):
@@ -194,6 +209,17 @@ class Library:
         prefix = f"{module}."
         book.unseen = [one for one in words.Unseen.made if one.module.startswith(prefix)]
         return book
+
+    def _shared_format(self, module: str) -> int | None:
+        parts = module.split(".")
+        if len(parts) < 3 or parts[1] == "third_party":
+            return None
+        init = self.root / "services" / parts[1] / "shared" / "__init__.py"
+        if not init.is_file():
+            return None
+        mod = _opened(f"services.{parts[1]}.shared")
+        fmt = getattr(mod, "format", None)
+        return fmt if isinstance(fmt, int) else None
 
     def _collect(self, book: Book, name: str, module: ModuleType) -> None:
         for called, value in vars(module).items():

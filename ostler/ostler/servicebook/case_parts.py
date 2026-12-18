@@ -1,0 +1,209 @@
+"""Value wrappers, implicit surface groups, and row folding helpers for `cases.py`."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from inspect import signature
+from typing import Any
+
+from ostler.servicebook import words
+from ostler.servicebook.conditions import States
+from ostler.servicebook.effects import UNREACHABLE, is_unreachable
+from ostler.servicebook.states import From, Gives, Group, Impossible, Outcome, Value, Writes, declared, said
+from ostler.servicebook.trust import Key
+
+
+@dataclass(frozen=True)
+class Row:
+    values: tuple[frozenset[str], ...]
+    out: tuple[Outcome, ...]
+
+    @property
+    def outcome(self) -> str:
+        return "; ".join(dict.fromkeys(str(each) for each in self.out))
+
+
+class ActorValue(Value):
+    """Actor passed into `Screen.result(actor, ...)` or `Frame.result(actor, ...)`."""
+
+    def __init__(self, group: Group, name: str, actor: Any) -> None:
+        super().__init__(group, name)
+        self.actor = actor
+        self.email = "{actor.email}"
+
+    def __eq__(self, other: object) -> bool:
+        if other is None:
+            return self.actor is None
+        if isinstance(other, words.Actor):
+            return self.actor is other or self.name == other.role
+        return super().__eq__(other)
+
+    def __hash__(self) -> int:
+        return hash(self.name)
+
+
+class TrackedValue(Value):
+    """A Value that records when `result()` compares or stringifies it."""
+
+    def __init__(self, group: Group, name: str, read_set: set[str], param: str) -> None:
+        super().__init__(group, name)
+        self._read_set, self._param = read_set, param
+
+    def __eq__(self, other: object) -> bool:
+        self._read_set.add(self._param)
+        return super().__eq__(other)
+
+    def __hash__(self) -> int:
+        return hash(self.name)
+
+    def __str__(self) -> str:
+        self._read_set.add(self._param)
+        return super().__str__()
+
+
+class Came:
+    """What an element below gave, as `result` sees it. It keeps whether `result` looked at it."""
+
+    def __init__(
+        self,
+        reader: Any,
+        link: From,
+        out: tuple[Outcome, ...],
+        lost: bool = False,
+        read_set: set[str] | None = None,
+        param: str = "",
+    ) -> None:
+        self._reader, self._link, self._out, self._lost, self._looked = reader, link, out, lost, False
+        self._read_set, self._param = read_set, param
+
+    def _mark(self) -> None:
+        self._looked = True
+        if self._read_set is not None and self._param:
+            self._read_set.add(self._param)
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        self._mark()
+        return getattr(self._out[0], name)
+
+    def __eq__(self, other: object) -> bool:
+        self._mark()
+        if is_unreachable(other):
+            other = UNREACHABLE
+        here = self._out[0]
+        if isinstance(here, Gives) and here.called == other:
+            return True
+        if isinstance(here, words.Answer) and other in (here.code, here.case_name, str(here.code)):
+            return True
+        allowed = set(self._link.collapse) if self._link.collapse else {*self._link.lost.names[1:], *self._reader.names(self._link.element)}
+        if other not in allowed:
+            raise ValueError(
+                f"{self._link.name} is compared with {other!r}, and it is one of: {', '.join(sorted(str(a) for a in allowed)) or 'nothing'}"
+            )
+        return False
+
+    def __hash__(self) -> int:
+        return hash(self._out)
+
+    def __str__(self) -> str:
+        self._mark()
+        return str(self._out[0])
+
+    def handed_on(self) -> Outcome:
+        self._mark()
+        return self._out[0]
+
+    def effects(self) -> tuple[Outcome, ...]:
+        """What else it did, when `result` looked at it."""
+        return self._out[1:] if self._looked else ()
+
+
+def actor_group(element: Any) -> Group | None:
+    """Implicit `actor` group for `Screen` or `Frame` whose `result` takes `actor`."""
+    result = getattr(element, "result", None)
+    if result is None or not issubclass(element, (words.Screen, words.Frame)):
+        return None
+    if "actor" not in signature(result).parameters or "actor" in declared(element):
+        return None
+    role = getattr(element, "role", None)
+    if role is None:
+        names: tuple[str, ...] = ("anyone", "signed in")
+    else:
+        actors = [a for a in (role if isinstance(role, tuple) else (role,)) if isinstance(a, words.Actor)]
+        names = (*(a.role for a in actors), "anyone", "wrong role") if actors else ("signed in", "anyone", "wrong role")
+    group = Group(*dict.fromkeys(names), alone="who opens the screen")
+    group.name = "actor"
+    return group
+
+
+def implicit_sends(element: Any) -> From | None:
+    """Implicit `sends` From-link for `Interaction` whose `result` takes `sends`."""
+    result = getattr(element, "result", None)
+    if result is None or not issubclass(element, words.Interaction):
+        return None
+    target = getattr(element, "sends", None)
+    if target is None or "sends" not in signature(result).parameters or "sends" in declared(element):
+        return None
+    link = From(target)
+    link.name = link.lost.name = "sends"
+    return link
+
+
+def record_state_group(element: Any) -> tuple[Key, Group] | None:
+    """Auto-derived `Record.state` group for mutating operations taking `Record.id`."""
+    if not (isinstance(element, type) and issubclass(element, words.Operation)):
+        return None
+    if issubclass(element, words.Endpoint) and element.route.upper().startswith(("GET ", "HEAD ")):
+        return None
+    for field in (getattr(element, "takes", None) or {}).values():
+        owner = getattr(field, "owner", None)
+        if isinstance(owner, type) and issubclass(owner, words.Record):
+            states = getattr(owner, "state", None)
+            if isinstance(states, States) and getattr(field, "name", "") == "id":
+                group = Group(*states.names, of=owner, alone="record lifecycle state")
+                group.name = "state"
+                return (owner.__name__, "state"), group
+    return None
+
+
+def misplaced(found: Any, out: tuple[Any, ...]) -> str | None:
+    """Why this element may not give what its result gave, or None."""
+    if not all(isinstance(each, Outcome) for each in out):
+        return f"gives {out[0]!r}, and an outcome is one of the words a book imports for it"
+    if isinstance(out[0], Impossible):
+        return None
+    if issubclass(found, words.Action) is not isinstance(out[0], Gives):
+        return f"gives '{out[0]}': an action gives a name with `Gives`, and a surface says what its caller gets"
+    for each in out:
+        if isinstance(each, Writes) and not issubclass(found, words.Action):
+            return f"writes {said(each.state)}: only an action writes a state"
+        if isinstance(each, Writes) and each.now not in getattr(each.state, "permitted", ()):
+            return f"writes {each.now!r}, which {said(each.state)} does not permit"
+    return None
+
+
+def merged(
+    rows: list[Row],
+    width: int,
+    *,
+    keep: set[int] | None = None,
+    bucket_of: Any = None,
+) -> list[Row]:
+    """Fold values that change nothing, never folding kept columns or crossing `(bucket, proven_in)`."""
+    frozen = keep or set()
+    size = len(rows) + 1
+    while len(rows) < size:
+        size = len(rows)
+        for at in reversed(range(width)):
+            if at in frozen:
+                continue
+            folded: dict[tuple[Any, ...], Row] = {}
+            for row in rows:
+                bkey = bucket_of(row) if bucket_of is not None else None
+                key = (row.values[:at], row.values[at + 1 :], row.outcome, bkey)
+                same = folded.get(key)
+                values = row.values[at] if same is None else same.values[at] | row.values[at]
+                folded[key] = Row((*key[0], values, *key[1]), row.out if same is None else same.out)
+            rows = list(folded.values())
+    return rows

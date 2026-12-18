@@ -1,18 +1,25 @@
-"""The mark on each element that says which version of the code it was last read against."""
+"""Declaration-level STAMPS with cross-book contract propagation and story-scoped verification."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import hashlib
+import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from fnmatch import fnmatch
+from pathlib import Path
 from typing import Any
 
+from ostler._vendor.stablemate_core import books as repo_books
 from ostler.book.codereach import CodeReach
 from ostler.book.codeunits import language_of
 from ostler.book.mentions import TESTS
 from ostler.book.sources import git
 from ostler.book.stamps import commits_between, read_pointer
-from ostler.servicebook.loading import Book, BookError
-from ostler.servicebook.states import declared
+from ostler.servicebook import words
+from ostler.servicebook.conditions import validators_of
+from ostler.servicebook.loading import Book, BookError, Library
+from ostler.servicebook.states import From, declared
 
 STAMPS = "STAMPS"
 DIGITS = 8
@@ -26,10 +33,65 @@ class Mark:
     commit: str = ""
 
 
+def parse_apps(raw: str | Sequence[str] | None, cwd: Path, default_repo: str = "") -> dict[str, str]:
+    """Resolve repo -> checkout path map from workspace discovery plus repeatable `--app [repo=]path`."""
+    found = {repo: str(path) for repo, path in repo_books.book_checkouts(cwd).items()}
+    items = [raw] if isinstance(raw, str) else list(raw or ())
+    for item in items:
+        if "=" in item:
+            repo, _, path = item.partition("=")
+            found[repo.strip()] = path.strip()
+        elif default_repo:
+            found[default_repo] = item
+    return found
+
+
 def pointers(element: Any) -> list[str]:
     said = getattr(element, "source", None) if isinstance(element, type) else None
     whole = [said] if isinstance(said, str) and said else list(said) if isinstance(said, (tuple, list)) else []
-    return list(dict.fromkeys([*whole, *(pointer for each in declared(element).values() for pointer in each.code)]))
+    decl_codes = [p for each in declared(element).values() for p in each.code]
+    val_codes = [p for val in validators_of(element).values() for p in val.code]
+    return list(dict.fromkeys([*whole, *decl_codes, *val_codes]))
+
+
+def declaration_entries(
+    book: Book,
+    name: str,
+    element: Any,
+    library: Library | None = None,
+) -> list[tuple[str, str, bool]]:
+    """Every `(label, pointer, is_upstream)` row for one element (`Element` and `Element.decl`)."""
+    rows: list[tuple[str, str, bool]] = []
+    if not isinstance(element, type):
+        return rows
+    said = getattr(element, "source", None)
+    whole = [said] if isinstance(said, str) and said else list(said) if isinstance(said, (tuple, list)) else []
+    for ptr in whole:
+        rows.append((name, ptr, False))
+    for dname, decl in declared(element).items():
+        for ptr in decl.code:
+            label = f"{name}.{dname}" if book.service.format >= 1 else name
+            rows.append((label, ptr, False))
+        if library is not None and isinstance(decl, From):
+            target = library.find(decl.element)
+            if isinstance(target, type) and issubclass(target, words.Operation):
+                home = library.home(target)
+                if home is not book:
+                    rows.append((f"{name}.{dname}", f"{home.module}::{target.__name__}", True))
+    for vname, val in validators_of(element).items():
+        for ptr in val.code:
+            rows.append((f"{name}.{vname}", ptr, False))
+    if issubclass(element, (words.Screen, words.Frame)):
+        for pname, part in element.parts().items():
+            for ptr in part.code:
+                rows.append((f"{name}.{pname}", ptr, False))
+    seen: set[tuple[str, str]] = set()
+    unique: list[tuple[str, str, bool]] = []
+    for label, ptr, is_up in rows:
+        if (label, ptr) not in seen:
+            seen.add((label, ptr))
+            unique.append((label, ptr, is_up))
+    return unique
 
 
 def code_of(book: Book, app: str) -> CodeReach:
@@ -37,16 +99,73 @@ def code_of(book: Book, app: str) -> CodeReach:
     return CodeReach(app, "HEAD", (), kept)
 
 
-def marks_now(book: Book, app: str) -> dict[tuple[str, str], tuple[Mark, set[str]]]:
+def _upstream_digest(up_book: Book, up_name: str) -> str:
+    element = up_book.elements.get(up_name)
+    if element is None:
+        raise BookError(f"{up_book.module} has no element named {up_name}")
+    parts = [up_book.file(element).read_text(encoding="utf-8")]
+    for mark in sorted(marks_kept(up_book).values(), key=lambda m: (m.element, m.source)):
+        if mark.element == up_name or mark.element.startswith(f"{up_name}."):
+            parts.append(f"{mark.element}:{mark.digest}:{mark.source}")
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:DIGITS]
+
+
+def _upstream_is_stale(up_book: Book, up_name: str, up_app: str) -> bool:
+    kept = marks_kept(up_book)
+    if not kept:
+        return True
+    now, _ = marks_now_full(up_book, up_app)
+    for (label, ptr), (mark, _) in now.items():
+        if label == up_name or label.startswith(f"{up_name}."):
+            saved = kept.get((label, ptr))
+            if saved is None or saved.digest != mark.digest:
+                return True
+    return False
+
+
+def marks_now_full(
+    book: Book,
+    app: str,
+    *,
+    library: Library | None = None,
+    apps: Mapping[str, str] | None = None,
+) -> tuple[dict[tuple[str, str], tuple[Mark, set[str]]], dict[str, list[str]]]:
+    """Compute current local and upstream marks, plus `unchecked` and `stale_upstream` diagnostics."""
     code, head = code_of(book, app), git(app, "rev-parse", "--short", "HEAD").strip()
     found: dict[tuple[str, str], tuple[Mark, set[str]]] = {}
+    issues: dict[str, list[str]] = {"unchecked": [], "stale_upstream": []}
+    app_map = dict(apps or {})
+    app_map.setdefault(book.repository, app)
     for name, element in book.elements.items():
-        for pointer in pointers(element):
-            reached = read_pointer(code, pointer)
-            if not reached.found:
-                raise BookError(f"{name} points at {pointer}, which does not exist")
-            found[name, pointer] = Mark(name, reached.digest[:DIGITS], pointer, head), reached.files
-    return found
+        for label, pointer, is_up in declaration_entries(book, name, element, library):
+            if not is_up:
+                reached = read_pointer(code, pointer)
+                if not reached.found:
+                    raise BookError(f"{label} points at {pointer}, which does not exist")
+                found[label, pointer] = Mark(label, reached.digest[:DIGITS], pointer, head), reached.files
+                continue
+            assert library is not None
+            up_mod, _, up_name = pointer.partition("::")
+            up_book = library.book(up_mod)
+            digest = _upstream_digest(up_book, up_name)
+            if up_book.vendor:
+                found[label, pointer] = Mark(label, digest, pointer, ""), set()
+                continue
+            up_app = app_map.get(up_book.repository)
+            if not up_app:
+                if up_book.repository not in issues["unchecked"]:
+                    issues["unchecked"].append(up_book.repository)
+                found[label, pointer] = Mark(label, digest, pointer, ""), set()
+                continue
+            up_head = git(up_app, "rev-parse", "--short", "HEAD").strip()
+            if _upstream_is_stale(up_book, up_name, up_app):
+                issues["stale_upstream"].append(f"{label} -> {pointer}")
+            found[label, pointer] = Mark(label, digest, pointer, up_head), set()
+    return found, issues
+
+
+def marks_now(book: Book, app: str) -> dict[tuple[str, str], tuple[Mark, set[str]]]:
+    return marks_now_full(book, app)[0]
 
 
 def marks_kept(book: Book) -> dict[tuple[str, str], Mark]:
@@ -56,10 +175,10 @@ def marks_kept(book: Book) -> dict[tuple[str, str], Mark]:
     return {(mark.element, mark.source): mark for mark in rows}
 
 
-def _row(words: list[str]) -> Mark:
-    if len(words) == 3:
-        return Mark(*words)
-    element, digest, commit, source = words
+def _row(words_list: list[str]) -> Mark:
+    if len(words_list) == 3:
+        return Mark(*words_list)
+    element, digest, commit, source = words_list
     return Mark(element, digest, source, "" if commit == "-" else commit)
 
 
@@ -69,6 +188,8 @@ class Unread:
     head: str
     elements: list[str]
     files: list[str]
+    unchecked: list[str] = field(default_factory=list)
+    stale_upstream: list[str] = field(default_factory=list)
 
 
 def _since(app: str, base: str, files: set[str] | list[str]) -> str:
@@ -82,8 +203,15 @@ def _sources(book: Book, app: str, under: list[str]) -> tuple[list[str], dict[st
     return tracked, {path: next((each for each in book.service.ignore if fnmatch(path, each)), "") for path in tracked}
 
 
-def unread(book: Book, app: str) -> Unread:
-    kept, now = marks_kept(book), marks_now(book, app)
+def unread(
+    book: Book,
+    app: str,
+    *,
+    library: Library | None = None,
+    apps: Mapping[str, str] | None = None,
+) -> Unread:
+    kept = marks_kept(book)
+    now, issues = marks_now_full(book, app, library=library, apps=apps)
     changed = [(mark, files) for key, (mark, files) in now.items() if key in kept and kept[key].digest != mark.digest]
     bases = [kept[mark.element, mark.source].commit for mark, _ in changed] or [mark.commit for mark in kept.values()]
     known = [base for base in dict.fromkeys(bases) if base]
@@ -94,21 +222,26 @@ def unread(book: Book, app: str) -> Unread:
             elements += [f"- {mark.element}: {mark.source} {_since(app, base, files)}", "    never read: no stamp"]
     for mark, files in changed:
         elements += [f"- {mark.element}: {mark.source} {_since(app, kept[mark.element, mark.source].commit, files)}", *(f"    changed {path}" for path in sorted(files))]
+    for item in issues["stale_upstream"]:
+        elements.append(f"- {item}: upstream element is stale in its own book")
     moved = set(git(app, "diff", "--name-only", f"{base}..HEAD").splitlines()) if base else set()
     reached = {path for _, files in now.values() for path in files}
     tracked, left = _sources(book, app, [])
     files = [f"- {path} {_since(app, base, [path])}" for path in tracked if path in moved and path not in reached and not left[path]]
-    return Unread(base, now[next(iter(now))][0].commit if now else "", elements, files)
+    head = next((m.commit for m, _ in now.values() if m.commit), "")
+    return Unread(base, head, elements, files, issues["unchecked"], issues["stale_upstream"])
 
 
-def stale(book: Book, app: str) -> int:
+def stale(book: Book, app: str, *, library: Library | None = None, apps: Mapping[str, str] | None = None) -> int:
     if book.vendor:
         print(f"{book.module} has no code to compare: a play of the books that call it shows whether it holds")
         return 0
     if not (book.folder / STAMPS).is_file():
         print(f"{book.module} is not verified: stamp it with `stamp {book.module} --app {app} --audited` once every element is read")
         return 2
-    told = unread(book, app)
+    told = unread(book, app, library=library, apps=apps)
+    for repo in told.unchecked:
+        print(f"STAMPS: unchecked (repo {repo} not provided)")
     if not told.elements and not told.files:
         print(f"{book.module} is current")
         return 0
@@ -120,14 +253,33 @@ def stale(book: Book, app: str) -> int:
     return 1
 
 
-def stamp(book: Book, app: str, read: list[str], *, audited: bool) -> int:
+def _matches_read(label: str, read: list[str]) -> bool:
+    return any(label == item or label.startswith(f"{item}.") for item in read)
+
+
+def stamp(
+    book: Book,
+    app: str,
+    read: list[str],
+    *,
+    audited: bool,
+    library: Library | None = None,
+    apps: Mapping[str, str] | None = None,
+) -> int:
     if book.vendor:
-        return stale(book, app)
-    for name in read:
-        if name not in book.elements:
-            raise BookError(f"{book.module} has no element named {name}")
+        return stale(book, app, library=library, apps=apps)
+    now, issues = marks_now_full(book, app, library=library, apps=apps)
+    known_labels = {label for label, _ in now}
+    for item in read:
+        root_name = item.partition(".")[0]
+        if root_name not in book.elements and item not in known_labels:
+            raise BookError(f"{book.module} has no element or declaration named {item}")
+    if issues["stale_upstream"]:
+        blocked = [s for s in issues["stale_upstream"] if audited or _matches_read(s.partition(" -> ")[0], read)]
+        if blocked:
+            raise BookError("cannot stamp over stale upstream dependencies:\n" + "\n".join(f"  - {b}" for b in blocked))
     kept = marks_kept(book)
-    marks = [mark if audited or mark.element in read else kept.get(key) for key, (mark, _) in marks_now(book, app).items()]
+    marks = [mark if audited or _matches_read(mark.element, read) else kept.get(key) for key, (mark, _) in now.items()]
     rows = [mark for mark in marks if mark is not None]
     widest = max((len(mark.element) for mark in rows), default=0)
     text = "".join(f"{mark.element:<{widest}}  {mark.digest}  {mark.commit or '-'}  {mark.source}\n" for mark in rows)
@@ -137,8 +289,73 @@ def stamp(book: Book, app: str, read: list[str], *, audited: bool) -> int:
     return 0
 
 
-def verified(book: Book, app: str) -> int:
-    return stale(book, app)
+def verified(
+    book: Book,
+    app: str,
+    *,
+    story: str | None = None,
+    library: Library | None = None,
+    apps: Mapping[str, str] | None = None,
+) -> int:
+    if book.vendor:
+        return stale(book, app, library=library, apps=apps)
+    fmt = book.service.format
+    if fmt <= words.CURRENT_FORMAT - 2:
+        print(f"{book.module} is at format={fmt} (current is {words.CURRENT_FORMAT}): run `ostler book migrate`")
+        return 1
+    if story is not None:
+        if fmt == words.CURRENT_FORMAT - 1:
+            print(f"warning: {book.module} is at format={fmt} (current is {words.CURRENT_FORMAT}); run `ostler book migrate`", file=sys.stderr)
+        return _verified_story(book, app, story, library=library, apps=apps)
+    code = stale(book, app, library=library, apps=apps)
+    if code != 0:
+        return code
+    told = unread(book, app, library=library, apps=apps)
+    if told.unchecked:
+        print(f"{book.module}: full verified blocks on absent upstream repos: {', '.join(told.unchecked)}")
+        return 1
+    if fmt < words.CURRENT_FORMAT:
+        print(f"{book.module} is at format={fmt} (current is {words.CURRENT_FORMAT}): run `ostler book migrate` before full verified")
+        return 1
+    return 0
+
+
+def _verified_story(
+    book: Book,
+    app: str,
+    story: str,
+    *,
+    library: Library | None = None,
+    apps: Mapping[str, str] | None = None,
+) -> int:
+    commits = git(app, "log", "--format=%H", f"--grep=Story: {story}").splitlines()
+    changed_files: set[str] = set()
+    for sha in commits:
+        changed_files.update(git(app, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines())
+    changed_files.update(git(app, "diff", "--name-only", "HEAD").splitlines())
+    kept = marks_kept(book)
+    now, issues = marks_now_full(book, app, library=library, apps=apps)
+    tracked, left = _sources(book, app, [])
+    story_tracked = [p for p in tracked if p in changed_files and not left[p]]
+    reached = {path for _, files in now.values() for path in files}
+    unreached = [p for p in story_tracked if p not in reached]
+    stale_story: list[str] = []
+    for key, (mark, files) in now.items():
+        if not (files & changed_files) and "::" not in mark.source.split("::", 1)[0]:
+            if not mark.source.startswith("services."):
+                continue
+        saved = kept.get(key)
+        if saved is None or saved.digest != mark.digest:
+            stale_story.append(f"- {mark.element}: {mark.source}")
+    stale_story.extend(f"- {s}: upstream stale" for s in issues["stale_upstream"])
+    if not stale_story and not unreached:
+        print(f"{book.module}: story {story} is current")
+        return 0
+    for line in stale_story:
+        print(line)
+    for path in unreached:
+        print(f"- unreached story file: {path}")
+    return 1
 
 
 def missing(book: Book, app: str, under: list[str]) -> int:

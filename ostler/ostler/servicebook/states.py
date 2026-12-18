@@ -6,7 +6,34 @@ from collections.abc import Mapping, Sequence
 from inspect import signature
 from typing import Any
 
+from ostler.servicebook.conditions import StateValue, States, field_violation_specs
+from ostler.servicebook.effects import (
+    UNREACHABLE,
+    Answer,
+    Gives,
+    GoesTo,
+    Impossible,
+    InBrowser,
+    InMemory,
+    Logs,
+    Nothing,
+    Outcome,
+    Sends,
+    Shows,
+    Writes,
+    held_in,
+    is_unreachable,
+    said,
+    told,
+)
+
 MISSING, EMPTY, GIVEN, ANSWERED = "missing", "empty", "given", "answered"
+
+
+def normalize_lost(item: Any) -> str:
+    if is_unreachable(item):
+        return UNREACHABLE
+    return str(item)
 
 
 class Value:
@@ -20,6 +47,8 @@ class Value:
         return self.group.samples.get(self.name, ())
 
     def __eq__(self, other: object) -> bool:
+        if is_unreachable(other):
+            other = UNREACHABLE
         if isinstance(other, Value):
             return self.name == other.name
         if isinstance(other, str) and other in self.group.names:
@@ -67,6 +96,39 @@ class Group:
 
 class OneOf(Group):
     """A closed set of named values, the normal one first."""
+
+
+class Condition(Group):
+    """Per-request, per-actor, or relational precondition with every value explicitly bound to its setup proof."""
+
+    def __init__(self, bindings: Mapping[str, Any], *, code: str | Sequence[str] = ()) -> None:
+        if not bindings:
+            raise ValueError("Condition requires at least one named value")
+        super().__init__(*bindings.keys(), code=code)
+        self.bindings = dict(bindings)
+
+    @property
+    def links(self) -> tuple[Any, ...]:
+        seen: dict[int, Any] = {}
+        for proof in self.bindings.values():
+            target = proof.owner if isinstance(proof, (StateValue, States)) else proof
+            if isinstance(target, States) and target.owner is not None:
+                target = target.owner
+            if target is not None and not isinstance(target, (str, int, float, bool)):
+                seen[id(target)] = target
+        return tuple(seen.values())
+
+
+class FieldGroup(Group):
+    """Adapts a Field declared directly on an Action or surface into a varying group."""
+
+    def __init__(self, field: Any, name: str) -> None:
+        specs = field_violation_specs(field)
+        base = tuple(field.one_of) if getattr(field, "one_of", ()) else (GIVEN,)
+        names = tuple(dict.fromkeys((*base, *(label for label, _ in specs))))
+        super().__init__(*names, of=getattr(field, "owner", None), alone="caller field input", code=getattr(field, "code", ()))
+        self.field = field
+        self.name = name
 
 
 class Newest(Group):
@@ -159,165 +221,41 @@ class From:
 
     name = ""
 
-    def __init__(self, element: Any, *lost: str, code: str | Sequence[str] = ()) -> None:
+    def __init__(
+        self,
+        element: Any,
+        *lost: Any,
+        sends: Mapping[str, Any] | None = None,
+        collapse: Mapping[str, Any] | None = None,
+        code: str | Sequence[str] = (),
+    ) -> None:
         permitted = vars(element).get("permitted") if isinstance(element, type) else None
         self.state, self.element = permitted is not None, element
-        self.lost = Group(*((ANSWERED,) if permitted is None else permitted), *lost, of=element, code=code)
-        self.code, self.of, self.lost.failures = self.lost.code, element, lost
+        normalized = tuple(normalize_lost(item) for item in lost)
+        self.sends = dict(sends or {})
+        self.collapse = {
+            bucket: tuple(normalize_lost(v) if is_unreachable(v) else v
+                          for v in (vals if isinstance(vals, (tuple, list, set)) else (vals,)))
+            for bucket, vals in (collapse or {}).items()
+        }
+        names = tuple(self.collapse) if self.collapse else (*((ANSWERED,) if permitted is None else permitted), *normalized)
+        self.lost = Group(*names, of=element, code=code)
+        self.code, self.of, self.lost.failures = self.lost.code, element, normalized
 
     def __set_name__(self, owner: type, name: str) -> None:
         self.name = self.lost.name = name
 
 
-class InMemory:
-    """The memory of a program, which loses what it holds when the program stops."""
-
-    def __init__(self, program: Any) -> None:
-        self.program = program
-
-    def __str__(self) -> str:
-        return f"the memory of {said(self.program)}"
-
-
-def held_in(state: Any) -> tuple[Any, ...]:
-    """Every place a state is kept in."""
-    where = getattr(state, "where", None)
-    return () if where is None else where if isinstance(where, tuple) else (where,)
-
-
-class InBrowser:
-    """A place in the reader's browser."""
-
-    def __init__(self, place: str) -> None:
-        self.place = place
-
-    def __str__(self) -> str:
-        return f"{self.place} in the browser"
-
-
-def said(value: Any) -> str:
-    if isinstance(value, bool):
-        return "yes" if value else "no"
-    if isinstance(value, Value):
-        return value.name
-    if isinstance(value, dict):
-        return "{" + ", ".join(f"{name}: {said(each)}" for name, each in value.items()) + "}"
-    if getattr(type(value), "owner", "") is None and value.owner:
-        return f"{value.owner.__name__}.{value.name}"
-    return str(getattr(value, "__name__", value))
-
-
-def told(fields: dict[str, Any]) -> str:
-    return ", ".join(f"{name} {said(value)}" for name, value in fields.items())
-
-
-class Outcome:
-    """One thing that comes out. Its fields read as attributes, and a field it was not given is refused."""
-
-    verb = ""
-
-    def __init__(self, *given: Any, **fields: Any) -> None:
-        self.given, self.fields = given, fields
-
-    def __getattr__(self, name: str) -> Any:
-        if name.startswith("__") or name in ("given", "fields"):
-            raise AttributeError(name)
-        if name not in self.fields:
-            raise ValueError(f"'{self}' has no {name}")
-        return self.fields[name]
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, Outcome) and str(self) == str(other)
-
-    def __hash__(self) -> int:
-        return hash(str(self))
-
-    def __str__(self) -> str:
-        rest = told(self.fields)
-        return " ".join(part for part in (self.verb, ", ".join(said(each) for each in self.given), f"({rest})" if rest else "") if part)
-
-
-class Answer(Outcome):
-    """What a caller gets back."""
-
-    def __init__(
-        self,
-        code: int | str,
-        shape: Any = None,
-        *,
-        when: Mapping[str, Any] | None = None,
-        refuses: Any = None,
-        stays_open: bool = False,
-        headers: Mapping[str, Any] | None = None,
-        metadata: Mapping[str, Any] | None = None,
-        **fields: Any,
-    ) -> None:
-        runs = ("keeps running",) if stays_open else ()
-        super().__init__(code, *(() if shape is None else (shape,)), *runs, **fields)
-        self.code, self.shape, self.when = code, shape, dict(when or {})
-        self.refuses, self.stays_open = refuses, stays_open
-        self.beside = {name.lower(): value for name, value in {**(headers or {}), **(metadata or {})}.items()}
-
-
-class Shows(Outcome):
-    """The parts of a screen a person then sees."""
-
-    verb = "shows"
-
-
-class GoesTo(Outcome):
-    """Another screen opens."""
-
-    verb = "goes to"
-
-
-class Gives(Outcome):
-    """What an action hands up to what asked for it, by a name."""
-
-    def __init__(self, name: str, **fields: Any) -> None:
-        super().__init__(name, **fields)
-        self.called = name
-
-
-class Logs(Outcome):
-    """A line in the log of the program."""
-
-    verb = "logs"
-
-
-class Writes(Outcome):
-    """Something a state holds moves to another of the states it permits."""
-
-    verb = "writes"
-
-    def __init__(self, state: Any, now: str) -> None:
-        super().__init__(state, now)
-        self.state, self.now = state, now
-
-
-class Sends(Outcome):
-    """A message or a call leaves for another element."""
-
-    verb = "sends"
-
-
-class Nothing(Outcome):
-    """Nothing changes and nobody is told, with why."""
-
-    verb = "does nothing:"
-
-
-class Impossible(Outcome):
-    """These values never meet, with why."""
-
-    verb = "impossible:"
-
-
 def declared(element: Any) -> dict[str, Group | From]:
     """What an element says can vary, in the order it is written, its parents' first."""
     found: dict[str, Group | From] = {}
+    is_record = any(cls.__name__ == "Record" for cls in getattr(element, "__mro__", ()))
     for each in reversed(getattr(element, "__mro__", ())):
-        found |= {name: value for name, value in vars(each).items() if isinstance(value, (Group, From))}
+        for name, value in vars(each).items():
+            if isinstance(value, (Group, From)):
+                found[name] = value
+            elif not is_record and type(value).__name__ in ("Field", "Opaque"):
+                found[name] = FieldGroup(value, name)
     return found
 
 
@@ -327,8 +265,25 @@ def mismatch(element: Any) -> str | None:
     if result is None:
         return "declares what can vary and has no result" if declared(element) else None
     takes, has = set(signature(result).parameters), set(declared(element))
-    if takes - has:
-        return f"has a result that takes {', '.join(sorted(takes - has))}, which it does not declare"
-    if has - takes:
-        return f"declares {', '.join(sorted(has - takes))}, which its result does not take"
+    is_ui = any(cls.__name__ in ("Screen", "Frame") for cls in getattr(element, "__mro__", ()))
+    is_interaction = any(cls.__name__ == "Interaction" for cls in getattr(element, "__mro__", ()))
+    allowed = set(has)
+    if is_ui:
+        allowed.add("actor")
+    if is_interaction and getattr(element, "sends", None) is not None:
+        allowed.add("sends")
+    extra = takes - allowed
+    if extra:
+        return f"has a result that takes {', '.join(sorted(extra))}, which it does not declare"
+    missing = has - takes
+    if missing:
+        return f"declares {', '.join(sorted(missing))}, which its result does not take"
     return None
+
+
+__all__ = [
+    "ANSWERED", "EMPTY", "GIVEN", "MISSING", "UNREACHABLE", "Answer", "Condition", "FieldGroup", "From", "Gives",
+    "GoesTo", "Group", "Impossible", "InBrowser", "InMemory", "Logs", "Matches", "Newest", "Nothing", "OneOf",
+    "Option", "Outcome", "Sends", "Setting", "Shows", "Text", "Typed", "Value", "Whole", "Writes", "declared",
+    "held_in", "is_unreachable", "mismatch", "normalize_lost", "said", "told",
+]

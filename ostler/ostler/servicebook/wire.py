@@ -33,9 +33,17 @@ class Said:
     body: Any = None
     open: bool = False
     beside: dict[str, str] = field(default_factory=dict)
+    raw: bytes = b""
 
 
-def http_ask(address: str, route: str, sends: Mapping[str, Any], headers: Mapping[str, str]) -> Said:
+def http_ask(
+    address: str,
+    route: str,
+    sends: Mapping[str, Any],
+    headers: Mapping[str, str],
+    *,
+    body_spec: Any = None,
+) -> Said:
     method, path = route.split(" ", 1)
     in_path = set(PLACE.findall(path))
     shown = {name: quote(str(value), safe="") for name, value in sends.items() if value is not None}
@@ -43,7 +51,17 @@ def http_ask(address: str, route: str, sends: Mapping[str, Any], headers: Mappin
     path = fill(path, shown)
     headers = dict(headers)
     body = None
-    if method in ("GET", "HEAD", "DELETE"):
+    if body_spec is not None:
+        payload = rest.pop("body", None)
+        if rest:
+            path += ("&" if "?" in path else "?") + urlencode(rest)
+        if getattr(body_spec, "type", None) is bytes:
+            body = payload if isinstance(payload, bytes) else str(payload or "").encode()
+            headers.setdefault("Content-Type", "application/octet-stream")
+        else:
+            body = json.dumps(payload if payload is not None else []).encode()
+            headers.setdefault("Content-Type", "application/json")
+    elif method in ("GET", "HEAD", "DELETE"):
         path += (("&" if "?" in path else "?") + urlencode(rest)) if rest else ""
     else:
         body = json.dumps(rest).encode()
@@ -113,16 +131,17 @@ def call(address: str, method: str, path: str, headers: Mapping[str, str], body:
     try:
         link.request(method, path, body=body, headers={"Host": place.netloc, **headers})
         answer = link.getresponse()
-        text = answer.read().decode(errors="replace")
+        raw_bytes = answer.read()
+        text = raw_bytes.decode(errors="replace")
         beside = {name.lower(): value for name, value in answer.getheaders()}
     except (OSError, http.client.HTTPException) as error:
         return Said(None, f"no answer: {error}")
     finally:
         link.close()
     try:
-        return Said(answer.status, text, json.loads(text), beside=beside)
+        return Said(answer.status, text, json.loads(text), beside=beside, raw=raw_bytes)
     except ValueError:
-        return Said(answer.status, text, beside=beside)
+        return Said(answer.status, text, beside=beside, raw=raw_bytes)
 
 
 def arguments(template: str, sends: Mapping[str, Any]) -> list[str]:

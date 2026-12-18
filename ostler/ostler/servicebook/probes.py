@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ostler.servicebook import proving, words
+from ostler.servicebook import case_play, proving, words
 from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.pages import Pages, route_matches
@@ -46,6 +46,7 @@ class Probes:
                 self.message(of)
             else:
                 self.operation(of)
+        case_play.play_layered_operations(self)
         for of in self.operations:
             self.limits(of)
         for of in [*self.operations, *self.screens]:

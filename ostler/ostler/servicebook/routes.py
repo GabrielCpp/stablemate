@@ -6,9 +6,10 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from typing import Any, TypeGuard
 
-from ostler.servicebook import words
+from ostler.servicebook import proving, words
 from ostler.servicebook.cases import APART, Key, Reader
-from ostler.servicebook.states import Answer, GoesTo, Group, Newest, Sends, Shows, Value, Writes, said
+from ostler.servicebook.conditions import StateValue
+from ostler.servicebook.states import Answer, Condition, GoesTo, Group, Newest, Sends, Shows, Value, Writes, said
 
 UNTESTED = f"{APART}: no entry point brings it about"
 START = "where it starts"
@@ -56,8 +57,13 @@ class Routes:
         self.senders: dict[int, dict[int, Any]] = defaultdict(dict)
         self.givers: dict[words.Field, dict[int, Any]] = defaultdict(dict)
         self.kept: dict[type, dict[int, Any]] = defaultdict(dict)
+        self.fixtures: dict[int, list[proving.Fixture]] = defaultdict(list)
         for module in modules:
-            for surface in reader.interfaces(reader.library.book(module)):
+            book = reader.library.book(module)
+            for fix in book.having(proving.Fixture):
+                target = reader.library.find(fix.record)
+                self.fixtures[id(target)].append(fix)
+            for surface in reader.interfaces(book):
                 self._read(surface)
 
     def _read(self, surface: Any) -> None:
@@ -130,15 +136,33 @@ class Routes:
         flag = state.copy_of
         if isinstance(flag, words.Flag):
             ways |= {value: f"{flag.name} turned {value}" for value in ("on", "off") if value in ways}
+        record_fixtures = self.fixtures.get(id(state), []) + (self.fixtures.get(id(self.reader.library.find(state.each)), []) if state.each else [])
         left = [value for value, found in ways.items() if not found]
         start = state.starts or (left[0] if len(left) == 1 and not isinstance(flag, words.Flag) else "")
-        return {value: found or (START if value == start else UNTESTED) for value, found in ways.items()}
+        fixture_note = f"fixture {record_fixtures[0].__name__}" if record_fixtures else ""
+        return {value: found or (START if value == start else fixture_note or UNTESTED) for value, found in ways.items()}
 
     def untested(self, surface: Any) -> dict[Key, set[str]]:
         """The values of a surface's groups that only a failure, or time, brings about."""
         return {key: {*group.failures, *self._unmet(group)} for key, group in self.reader.groups(surface).items()}
 
     def _unmet(self, group: Group) -> set[str]:
+        if isinstance(group, Condition):
+            unmet: set[str] = set()
+            for val_name, proof in group.bindings.items():
+                if isinstance(proof, (words.Actor, proving.Fixture, proving.FixtureCall, words.Field, Group)):
+                    continue
+                if isinstance(proof, words.Unseen):
+                    continue
+                if isinstance(proof, StateValue):
+                    owner = self.reader.library.find(getattr(proof.owner, "owner", None) or proof.owner)
+                    if isinstance(owner, type) and issubclass(owner, words.State):
+                        if self.told(owner).get(proof.name) == UNTESTED:
+                            unmet.add(val_name)
+                    continue
+                if proof is None:
+                    unmet.add(val_name)
+            return unmet
         states = [each for each in map(self.reader.library.find, group.links) if isinstance(each, type) and issubclass(each, words.State)]
         return {value for state in states for value, found in self.told(state).items() if found == UNTESTED}
 

@@ -333,7 +333,7 @@ class Pages:
         if part.when is None:
             return True
         if isinstance(part.when, words.Unreachable):
-            return part.when.dependency.book in self.player.judge.cut
+            return part.when.dependency is not None and part.when.dependency.book in self.player.judge.cut
         try:
             return self.player.judge.shown(part.when, asked, answer)
         except AttributeError:

@@ -4,27 +4,29 @@ from __future__ import annotations
 
 import difflib
 import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 from ostler.book.codeunits import language_of
 from ostler.book.stamps import read_pointer
-from ostler.servicebook import asking, proving, words
+from ostler.servicebook import asking, invariants, invariants_links, proving, words
 from ostler.servicebook.cases import INTERFACES, Reader
 from ostler.servicebook.loading import Book, BookError, Library
+from ostler.servicebook.routes import Routes, is_record, taken_by
 from ostler.servicebook.stack import Stack, StackError
 from ostler.servicebook.stamping import code_of, pointers
-from ostler.servicebook.routes import is_record, taken_by
 from ostler.servicebook.states import From, Group, InBrowser, InMemory, declared, held_in, said
 
 KINDS = (
     ("record", words.Record), ("rule", words.Rule), ("action", words.Action), ("endpoint", words.Endpoint),
-    ("command", words.Command), ("event", words.Heard), ("screen", words.Screen), ("interaction", words.Interaction),
-    ("journey", words.Journey), ("promise", words.Promise), ("resource", words.Resource), ("state", words.State),
+    ("command", words.Command), ("event", words.Heard), ("tick", words.Tick), ("screen", words.Screen),
+    ("frame", words.Frame), ("interaction", words.Interaction), ("journey", words.Journey),
+    ("promise", words.Promise), ("resource", words.Resource), ("state", words.State),
 )
 
-SOURCELESS = (words.Record, words.State, words.Journey, words.Promise)
+SOURCELESS = (words.Record, words.State, words.Journey, words.Promise, words.Frame)
 
 
 def kind_of(element: Any) -> str:
@@ -67,13 +69,30 @@ def decisions_of(book: Book) -> dict[Path, tuple[list[str], str]]:
 
 
 def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack], app: str | None) -> int:
-    broken = [*_refs(library, book), *_decisions(book), *_layers(library, book), *_results(library, book)]
+    fmt_errors, fmt_warnings = invariants.format_version(book)
+    broken = [*fmt_errors, *_refs(library, book), *_decisions(book), *_layers(library, book), *_results(library, book)]
+    if book.service.format >= 1:
+        reader = Reader(library)
+        routes = Routes(reader, library.siblings(book.repository))
+        broken += [
+            *invariants.layout_and_names(book),
+            *invariants.retired_declarations(book),
+            *invariants.action_and_surface_rules(library, book, reader),
+            *invariants.state_and_record_rules(library, book, reader, routes),
+            *invariants.secrets_and_journeys(book),
+            *invariants_links.cross_book_calls(library, book, reader),
+            *invariants_links.resource_grants_and_runs(library, book, reader),
+            *invariants_links.duplicate_owners(library, book),
+            *invariants_links.unseen_rules(library, book, reader, routes, app),
+        ]
     if not book.vendor:
         broken += _addresses(library, book, stack_of)
     apart: list[str] = []
     if app is not None and not book.vendor:
         gone, apart = _sources(book, app)
         broken += gone
+    for warn in fmt_warnings:
+        print(warn, file=sys.stderr)
     for each in broken:
         print(each)
     for path in apart:
@@ -181,9 +200,10 @@ def _links(element: Any) -> list[words.Ref]:
     said = [getattr(element, name, None) for name in ("read_by", "comes_from", "failed", "others_see", "role", "each", "copy_of")]
     said += held_in(element)
     said += [of for each in declared(element).values() for of in ((each.of,) if isinstance(each, From) else each.links)]
-    said += [*getattr(element, "sends_to", {}).values(), *(each.who for each in (*getattr(element, "allows", ()), *getattr(element, "needs", ())))]
+    needs_who = [each.who if isinstance(each, words.Grant) else each[0] for each in getattr(element, "needs", ()) if isinstance(each, (words.Grant, tuple)) and (isinstance(each, words.Grant) or each)]
+    said += [*getattr(element, "sends_to", {}).values(), *(each.who for each in getattr(element, "allows", ())), *needs_who]
     return [each for each in said if isinstance(each, words.Ref)] + [
-        words.Ref(call.dependency, call.operation) for call in calls_of(element)]
+        words.Ref(call.dependency, call.operation) for call in calls_of(element) if call.dependency is not None]
 
 
 def _decisions(book: Book) -> Iterator[str]:

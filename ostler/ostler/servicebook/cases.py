@@ -9,24 +9,32 @@ from math import prod
 from typing import Any
 
 from ostler.servicebook import words
+from ostler.servicebook.case_parts import (
+    ActorValue,
+    Came,
+    Row,
+    TrackedValue,
+    actor_group,
+    implicit_sends,
+    merged,
+    misplaced,
+    record_state_group,
+)
+from ostler.servicebook.conditions import validators_of
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.states import ANSWERED, From, Gives, Group, Impossible, Outcome, Value, Writes, declared, said
+from ostler.servicebook.trust import (
+    APART,
+    Bucket,
+    Key,
+    ValidationRow,
+    cell,
+    names_of,
+    render_listing,
+    row_bucket,
+)
 
-INTERFACES = (words.Operation, words.Screen, words.Interaction)
-
-APART = "described, not tested directly"
-
-type Key = tuple[str, str]
-
-
-@dataclass(frozen=True)
-class Row:
-    values: tuple[frozenset[str], ...]
-    out: tuple[Outcome, ...]
-
-    @property
-    def outcome(self) -> str:
-        return "; ".join(dict.fromkeys(str(each) for each in self.out))
+INTERFACES = (words.Operation, words.Screen, words.Interaction, words.Frame)
 
 
 @dataclass(frozen=True)
@@ -36,43 +44,7 @@ class Cases:
     held: dict[Key, Group]
     total: int
     rows: list[Row]
-
-
-class Came:
-    """What an element below gave, as `result` sees it. It keeps whether `result` looked at it."""
-
-    def __init__(self, reader: Reader, link: From, out: tuple[Outcome, ...], lost: bool = False) -> None:
-        self._reader, self._link, self._out, self._lost, self._looked = reader, link, out, lost, False
-
-    def __getattr__(self, name: str) -> Any:
-        if name.startswith("__"):
-            raise AttributeError(name)
-        self._looked = True
-        return getattr(self._out[0], name)
-
-    def __eq__(self, other: object) -> bool:
-        self._looked = True
-        here = self._out[0]
-        if isinstance(here, Gives) and here.called == other:
-            return True
-        allowed = {*self._link.lost.names[1:], *self._reader.names(self._link.element)}
-        if other not in allowed:
-            raise ValueError(f"{self._link.name} is compared with {other!r}, and it is one of: {', '.join(sorted(allowed)) or 'nothing'}")
-        return False
-
-    def __hash__(self) -> int:
-        return hash(self._out)
-
-    def __str__(self) -> str:
-        return str(self._out[0])
-
-    def handed_on(self) -> Outcome:
-        self._looked = True
-        return self._out[0]
-
-    def effects(self) -> tuple[Outcome, ...]:
-        """What else it did, when `result` looked at it."""
-        return self._out[1:] if self._looked else ()
+    validation_rows: tuple[ValidationRow, ...] = ()
 
 
 class Reader:
@@ -81,19 +53,32 @@ class Reader:
     def __init__(self, library: Library) -> None:
         self.library = library
         self.known: dict[tuple[int, frozenset[Key]], tuple[list[Row], int]] = {}
-        self.given: dict[int, set[str]] = {}
+        self.given: dict[int, set[Any]] = {}
+        self.read_params: dict[int, set[str]] = {}
 
     def interfaces(self, book: Book) -> list[Any]:
-        return [each for each in book.elements.values()
-                if isinstance(each, type) and issubclass(each, INTERFACES) and getattr(each, "result", None) is not None]
+        return [
+            each for each in book.elements.values()
+            if isinstance(each, type) and issubclass(each, INTERFACES) and getattr(each, "result", None) is not None
+        ]
 
     def chain(self, element: Any) -> Iterator[Any]:
-        """The element, and everything below it whose outcome or state it takes."""
+        """The element, and everything below it whose outcome or state it takes (stopping at collapsed cross-book calls)."""
         found = self.library.find(element)
         yield found
         for each in declared(found).values():
-            if isinstance(each, From):
+            if isinstance(each, From) and not each.collapse:
                 yield from self.chain(each.element)
+        if (sends := implicit_sends(found)) is not None:
+            yield from self.chain(sends.element)
+
+    def effective_declared(self, found: Any) -> dict[str, Group | From]:
+        items = dict(declared(found))
+        if (actor := actor_group(found)) is not None:
+            items = {"actor": actor, **items}
+        if (sends := implicit_sends(found)) is not None:
+            items["sends"] = sends
+        return items
 
     def groups(self, element: Any) -> dict[Key, Group]:
         """All that can vary in the outcome of an element, through every outcome it takes."""
@@ -103,13 +88,20 @@ class Reader:
         if getattr(found, "result", None) is None:
             raise BookError(f"{found.__name__} gives an outcome to another element and has no result")
         groups: dict[Key, Group] = {}
-        for name, each in declared(found).items():
+        for name, each in self.effective_declared(found).items():
             if isinstance(each, Group):
                 groups[found.__name__, name] = each
+            elif each.collapse:
+                groups[found.__name__, name] = each.lost
+                continue
             elif each.state or len(each.lost.names) > 1:
                 groups[found.__name__, name] = each.lost
-            if isinstance(each, From) and not each.state:
+            if isinstance(each, From) and not each.state and not each.collapse:
                 groups |= self.groups(each.element)
+        if (extra := record_state_group(found)) is not None:
+            key, group = extra
+            if not any(key == existing or (existing[1] == "state" and group.of in g.links) for existing, g in groups.items()):
+                groups[key] = group
         return groups
 
     def outside(self, found: Any) -> bool:
@@ -118,18 +110,39 @@ class Reader:
             return False
         return issubclass(found, words.Resource) or self.library.home(found).vendor
 
-    def names(self, element: Any) -> set[str]:
-        """Every name an action gives, over all its combinations."""
+    def names(self, element: Any) -> set[Any]:
+        """Every name or answer code an element gives, over all its combinations and Validate refusals."""
         found = self.library.find(element)
         if id(found) not in self.given:
             rows, _ = self.rows(found, frozenset(self.groups(found)))
-            self.given[id(found)] = {row.out[0].called for row in rows if isinstance(row.out[0], Gives)}
+            found_names: set[Any] = set()
+            for row in rows:
+                out = row.out[0]
+                if isinstance(out, Gives):
+                    found_names.add(out.called)
+                elif isinstance(out, words.Answer):
+                    found_names.update((out.code, str(out.code)))
+                    if out.case_name:
+                        found_names.add(out.case_name)
+            for target in self.chain(found):
+                for validator in validators_of(target).values():
+                    for violation in validator.violations():
+                        if isinstance(violation.outcome, Gives):
+                            found_names.add(violation.outcome.called)
+            self.given[id(found)] = found_names
         return self.given[id(found)]
 
     def writes(self, element: Any) -> list[Any]:
         """Every state that moves when an element runs, whatever the layer that moves it."""
         rows, _ = self.rows(element, frozenset(self.groups(element)))
         return list({id(each.state): each.state for row in rows for each in row.out if isinstance(each, Writes)}.values())
+
+    def _keep_unfolded(self, found: Any, groups: dict[Key, Group]) -> set[int]:
+        extra = record_state_group(found)
+        if extra is None:
+            return set()
+        record = extra[1].of
+        return {idx for idx, (key, grp) in enumerate(groups.items()) if key == extra[0] or record in grp.links}
 
     def rows(self, element: Any, vary: frozenset[Key]) -> tuple[list[Row], int]:
         """The cases of one element, a value for each of its groups in order, and how many combinations they fold."""
@@ -139,36 +152,72 @@ class Reader:
         known = id(found), frozenset(vary & groups.keys())
         if known not in self.known:
             here = {key: frozenset(group.names if key in vary else group.names[:1]) for key, group in groups.items()}
-            told = [row for parts in product(*self.parts(found, here, vary)) if (row := self.told(found, here, parts))]
-            self.known[known] = merged(told, len(groups)), sum(prod(len(each) for each in row.values) for row in told)
+            extra_state = record_state_group(found)
+            own_keys = {(found.__name__, n) for n in self.effective_declared(found)}
+            extra_key = extra_state[0] if extra_state and extra_state[0] in groups and extra_state[0] not in own_keys else None
+            told: list[Row] = []
+            for parts in product(*self.parts(found, here, vary)):
+                if extra_key is not None:
+                    for state_name in here[extra_key]:
+                        if (row := self.told(found, {**here, extra_key: frozenset({state_name})}, parts)):
+                            told.append(row)
+                elif (row := self.told(found, here, parts)):
+                    told.append(row)
+            unfolded = self._keep_unfolded(found, groups)
+            unseen_entries = next((b.unseen for b in self.library.books.values() if id(found) in b.homes), [])
+
+            def _bkey(row: Row) -> Bucket:
+                return row_bucket(found, groups, row.values, {}, unseen_entries)
+
+            self.known[known] = merged(told, len(groups), keep=unfolded, bucket_of=_bkey), sum(prod(len(each) for each in row.values) for row in told)
         return self.known[known]
 
     def parts(self, found: Any, here: dict[Key, frozenset[str]], vary: frozenset[Key]) -> Iterator[list[tuple[dict[Key, frozenset[str]], Any]]]:
         """For each thing an element declares, every value it can take with what that fixes below."""
-        for name, each in declared(found).items():
+        eff = self.effective_declared(found)
+        read_set = self.read_params.setdefault(id(found), set())
+        role = getattr(found, "role", None)
+        actors = (role if isinstance(role, tuple) else (role,)) if role is not None else ()
+        actor_map = {a.role: a for a in actors if isinstance(a, words.Actor)}
+        for name, each in eff.items():
             own = (found.__name__, name)
             group = each if isinstance(each, Group) else each.lost
             mine = [value for value in group.values() if value.name in here.get(own, (ANSWERED,))]
+            if name == "actor" and isinstance(each, Group) and issubclass(found, (words.Screen, words.Frame)):
+                yield [
+                    ({own: frozenset({v.name})}, None if v.name == "anyone" else ActorValue(group, v.name, actor_map.get(v.name)))
+                    for v in mine
+                ]
+                continue
             if isinstance(each, Group) or each.state:
-                yield [({own: frozenset({value.name})}, value) for value in mine]
+                yield [({own: frozenset({value.name})}, TrackedValue(group, value.name, read_set, name)) for value in mine]
+                continue
+            if each.collapse:
+                yield [({own: frozenset({value.name})}, Came(self, each, (Gives(value.name),), read_set=read_set, param=name)) for value in mine]
                 continue
             below = list(self.groups(each.element))
             rows, _ = self.rows(each.element, vary)
             if issubclass(self.library.find(each.element), INTERFACES):
                 rows = merged([replace(row, out=row.out[:1]) for row in rows], len(below))
             fixed = {own: frozenset({ANSWERED})} if own in here else {}
-            yield [({**fixed, **dict(zip(below, row.values, strict=True))}, Came(self, each, row.out)) for row in rows] + [
-                ({own: frozenset({value.name})}, Came(self, each, (Gives(value.name),))) for value in mine if value.name != ANSWERED]
+            yield [({**fixed, **dict(zip(below, row.values, strict=True))}, Came(self, each, row.out, read_set=read_set, param=name)) for row in rows] + [
+                ({own: frozenset({value.name})}, Came(self, each, (Gives(value.name),), read_set=read_set, param=name))
+                for value in mine if value.name != ANSWERED
+            ]
 
     def told(self, found: Any, here: dict[Key, frozenset[str]], parts: tuple[tuple[dict[Key, frozenset[str]], Any], ...]) -> Row | None:
         """What comes out of one choice of values, or None when they never meet."""
+        eff = self.effective_declared(found)
+        read_set = self.read_params.setdefault(id(found), set())
         fixed = dict(here)
         for held, _ in parts:
             fixed |= {key: fixed[key] & values for key, values in held.items()}
         if not all(fixed.values()):
             return None
-        sent = {name: value if isinstance(value, Value) else Came(self, value._link, value._out)
-                for name, (_, value) in zip(declared(found), parts, strict=True)}
+        sent = {
+            name: value if not isinstance(value, Came) else Came(self, value._link, value._out, read_set=read_set, param=name)
+            for name, (_, value) in zip(eff, parts, strict=True)
+        }
         out = self.called(found, sent)
         if isinstance(out[0], Impossible):
             return None
@@ -186,14 +235,58 @@ class Reader:
             raise BookError(f"{found.__name__}.result {wrong}")
         return given
 
-    def cases(self, element: Any, vary: Iterable[Key] | None = None) -> Cases:
+    def validation_rows(self, element: Any) -> tuple[ValidationRow, ...]:
+        """Evaluate every `Validate(...)` stage reachable from `element` one field violation at a time."""
+        found = self.library.find(element)
+        rows: list[ValidationRow] = []
+        for target in self.chain(found):
+            for validator in validators_of(target).values():
+                for violation in validator.violations():
+                    surface_outcome = str(self._bubble_outcome(found, target, violation.outcome))
+                    rows.append(ValidationRow(violation.field_name, violation.label, violation.kind, surface_outcome))
+        return tuple(rows)
+
+    def _bubble_outcome(self, current: Any, origin: Any, outcome: Outcome) -> Outcome:
+        if current is origin:
+            return outcome
+        sent: dict[str, Any] = {}
+        for name, each in self.effective_declared(current).items():
+            if isinstance(each, Group):
+                sent[name] = Value(each, each.names[0])
+            elif isinstance(each, From):
+                child = self.library.find(each.element)
+                if origin in list(self.chain(child)):
+                    child_out = self._bubble_outcome(child, origin, outcome)
+                    sent[name] = Came(self, each, (child_out,))
+                else:
+                    child_rows, _ = self.rows(child, frozenset())
+                    sent[name] = Came(self, each, child_rows[0].out if child_rows else (Gives(ANSWERED),))
+        return self.called(current, sent)[0]
+
+    def cases(
+        self,
+        element: Any,
+        vary: Iterable[Key] | None = None,
+        *,
+        bucket_of: Any = None,
+    ) -> Cases:
         groups = self.groups(element)
         wanted = frozenset(groups if vary is None else vary)
         rows, total = self.rows(element, wanted)
         at = [place for place, key in enumerate(groups) if key in wanted]
-        return Cases(self.library.find(element), {key: group for key, group in groups.items() if key in wanted},
-                     {key: group for key, group in groups.items() if key not in wanted}, total,
-                     [replace(row, values=tuple(row.values[place] for place in at)) for row in rows])
+        varied = {key: group for key, group in groups.items() if key in wanted}
+        projected = [replace(row, values=tuple(row.values[place] for place in at)) for row in rows]
+        if bucket_of is not None:
+            projected = merged(projected, len(varied), keep=self._keep_unfolded(self.library.find(element), varied), bucket_of=bucket_of)
+        vrows = self.validation_rows(element) if vary is None else ()
+        return Cases(
+            self.library.find(element),
+            varied,
+            {key: group for key, group in groups.items() if key not in wanted},
+            total,
+            projected,
+            validation_rows=vrows,
+        )
 
     def showing(self, element: Any, changed: set[Key]) -> set[Key]:
         """The changed declarations that can change what comes out, each with the one other it needs to show, if any."""
@@ -212,85 +305,59 @@ class Reader:
         """Whether one declaration makes a difference to the outcome while these vary and the rest is normal."""
         found = self.cases(element, vary)
         at = list(found.varied).index(key)
-        return any(one.outcome != other.outcome and all(
-            place == at or mine & theirs for place, (mine, theirs) in enumerate(zip(one.values, other.values, strict=True)))
-            for number, one in enumerate(found.rows) for other in found.rows[:number])
+        return any(
+            one.outcome != other.outcome and all(
+                place == at or mine & theirs for place, (mine, theirs) in enumerate(zip(one.values, other.values, strict=True))
+            )
+            for number, one in enumerate(found.rows) for other in found.rows[:number]
+        )
 
 
-def misplaced(found: Any, out: tuple[Any, ...]) -> str | None:
-    """Why this element may not give what its result gave, or None."""
-    if not all(isinstance(each, Outcome) for each in out):
-        return f"gives {out[0]!r}, and an outcome is one of the words a book imports for it"
-    if isinstance(out[0], Impossible):
-        return None
-    if issubclass(found, words.Action) is not isinstance(out[0], Gives):
-        return f"gives '{out[0]}': an action gives a name with `Gives`, and a surface says what its caller gets"
-    for each in out:
-        if isinstance(each, Writes) and not issubclass(found, words.Action):
-            return f"writes {said(each.state)}: only an action writes a state"
-        if isinstance(each, Writes) and each.now not in getattr(each.state, "permitted", ()):
-            return f"writes {each.now!r}, which {said(each.state)} does not permit"
-    return None
-
-
-def merged(rows: list[Row], width: int) -> list[Row]:
-    """The rows with each value that changes nothing folded into one row, the last thing declared first."""
-    size = len(rows) + 1
-    while len(rows) < size:
-        size = len(rows)
-        for at in reversed(range(width)):
-            folded: dict[tuple[Any, ...], Row] = {}
-            for row in rows:
-                key = (row.values[:at], row.values[at + 1 :], row.outcome)
-                same = folded.get(key)
-                values = row.values[at] if same is None else same.values[at] | row.values[at]
-                folded[key] = Row((*key[0], values, *key[1]), row.out if same is None else same.out)
-            rows = list(folded.values())
-    return rows
-
-
-def names_of(groups: dict[Key, Group]) -> dict[Key, str]:
-    """Each thing that varies under its own name, with its element's when two share it."""
-    plain = [name for _, name in groups]
-    return {(owner, name): name if plain.count(name) == 1 else f"{owner}.{name}" for owner, name in groups}
-
-
-def cell(group: Group, values: frozenset[str]) -> str:
-    here = [name for name in group.names if name in values]
-    if len(here) == len(group.names):
-        return "any"
-    if len(here) > 2 and len(group.names) - len(here) == 1:
-        return f"any but {next(name for name in group.names if name not in values)}"
-    return " or ".join(f"{name} ({', '.join(group.samples[name])})" if name in group.samples else name for name in here)
-
-
-ADDRESSES = ((words.Command, "typed"), (words.Endpoint, "route"), (words.Rpc, "method"), (words.Screen, "path"), (words.Heard, "message"))
+ADDRESSES = (
+    (words.Command, "typed"),
+    (words.Endpoint, "route"),
+    (words.Rpc, "method"),
+    (words.Screen, "path"),
+    (words.Heard, "message"),
+    (words.Tick, "every"),
+)
 
 
 def address_of(element: Any) -> str:
     return next((str(getattr(element, name)) for kind, name in ADDRESSES if isinstance(element, type) and issubclass(element, kind)), "")
 
 
-def tested(found: Cases, untested: Mapping[Key, set[str]]) -> list[tuple[Row, bool]]:
+def tested(
+    found: Cases,
+    untested: Mapping[Key, set[str]],
+    unseen_entries: list[words.Unseen] | None = None,
+    value_buckets: Mapping[tuple[Key, str], Bucket] | None = None,
+) -> list[tuple[Row, bool]]:
     """Each case, and whether a test can bring it about."""
-    return [(row, all(values - untested.get(key, set()) for key, values in zip(found.varied, row.values, strict=True)))
-            for row in found.rows]
+    return [
+        (row, row_bucket(found.element, found.varied, row.values, untested, unseen_entries or [], value_buckets)[0] == "playable")
+        for row in found.rows
+    ]
 
 
-def listing(found: Cases, untested: dict[Key, set[str]]) -> str:
-    """The cases of one element as a table a person reads, those nothing brings about under a line of their own."""
-    names = names_of({**found.varied, **found.held})
-    head = [names[key] for key in found.varied]
-    body = [[cell(group, values) for group, values in zip(found.varied.values(), row.values, strict=True)] for row in found.rows]
-    wide = [max(len(line[at]) for line in [head, *body]) for at in range(len(head))]
-    apart = "1 case" if len(found.rows) == 1 else f"{len(found.rows)} cases from {found.total} combinations"
-    lines = [f"{found.element.__name__}  {address_of(found.element)}  ({apart})"]
-    if found.held:
-        lines.append("  held: " + ", ".join(f"{names[key]} {group.names[0]}" for key, group in found.held.items()))
-    drawn = ["  " + "  ".join([*(text.ljust(size) for text, size in zip(line, wide, strict=True)), outcome])
-             for line, outcome in [(head, "what comes out"), *zip(body, [row.outcome for row in found.rows], strict=True)]]
-    direct = [kept for _, kept in tested(found, untested)]
-    lines += [*(drawn[:1] if head else []), *(line for line, kept in zip(drawn[1:], direct, strict=True) if kept)]
-    if not all(direct):
-        lines += [f"  {APART}", *(line for line, kept in zip(drawn[1:], direct, strict=True) if not kept)]
-    return "\n".join(lines)
+def listing(
+    found: Cases,
+    untested: Mapping[Key, set[str]],
+    *,
+    unseen_entries: list[words.Unseen] | None = None,
+    value_buckets: Mapping[tuple[Key, str], Bucket] | None = None,
+    notes: Iterable[str] = (),
+) -> str:
+    """The cases of one element as a table a person reads, separated by playability bucket."""
+    return render_listing(
+        found,
+        address_of(found.element),
+        untested,
+        unseen_entries=unseen_entries,
+        value_buckets=value_buckets,
+        validation_rows=found.validation_rows,
+        notes=notes,
+    )
+
+
+__all__ = ["APART", "Cases", "INTERFACES", "Key", "Reader", "Row", "ValidationRow", "address_of", "cell", "listing", "merged", "names_of", "tested"]

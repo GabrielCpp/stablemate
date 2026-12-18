@@ -228,8 +228,10 @@ def asked(module: str) -> list[list[Any]]:
 
 def add_migrate(commands: Any) -> None:
     """The `migrate` verb of `ostler book`."""
-    parser = commands.add_parser("migrate", help="sort a book into one folder per feature: print the proposed moves, or carry out an edited plan")
-    parser.add_argument("service")
+    parser = commands.add_parser("migrate", help="migrate a book to the next format version or feature layout: print the proposed moves, or carry out an edited plan")
+    parser.add_argument("service", nargs="?")
+    parser.add_argument("--all", action="store_true", help="migrate all new-form books of the repository atomically")
+    parser.add_argument("--app", action="append", default=[], help="the app's root (or repo=path); repeatable")
     parser.add_argument("--plan", metavar="FILE", help="the moves to carry out, as the command printed them and you corrected them; without it nothing changes")
 
 

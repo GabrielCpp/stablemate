@@ -49,6 +49,14 @@ class Ran:
 
 
 @dataclass
+class Seed:
+    name: str
+    why: str
+    about: str = ""
+    define: str = ""
+
+
+@dataclass
 class Stack:
     file: Path
     repositories: Mapping[str, Path]
@@ -56,6 +64,8 @@ class Stack:
     parts: dict[str, Part] = field(default_factory=dict)
     queues: dict[str, Any] = field(default_factory=dict)
     generates: tuple[str, ...] = ()
+    accounts: dict[str, Any] = field(default_factory=dict)
+    seeds: dict[str, Seed] = field(default_factory=dict)
     state: dict[str, Any] = field(default_factory=dict)
     ours: bool = False
 
@@ -89,11 +99,7 @@ class Stack:
         return dict(line.split("=", 1) for line in lines if "=" in line)
 
     def addresses(self) -> dict[str, str]:
-        return {
-            part.address: f"{part.scheme}://{part.address}.localhost:{self.port(part)}"
-            for part in self.parts.values()
-            if part.address and part.address not in self.queues
-        }
+        return {p.address: f"{p.scheme}://{p.address}.localhost:{self.port(p)}" for p in self.parts.values() if p.address and p.address not in self.queues}
 
     def port(self, part: Part) -> int:
         return int(self.state["ports"][part.name])
@@ -130,9 +136,7 @@ class Stack:
             if part.once:
                 self._once(part)
         self._render()
-        self._compose("up", "--detach", *(
-            part.name for part in self.parts.values() if not part.once and not part.program
-        ))
+        self._compose("up", "--detach", *(p.name for p in self.parts.values() if not p.once and not p.program))
         for part in self.answering():
             self.wait(part)
 
@@ -231,9 +235,7 @@ class Stack:
         os.chmod(self.copy / "secrets.env", 0o600)
         os.chmod(self.copy / "state.json", 0o600)
         (self.copy / "outputs" / "outputs.env").touch()
-        routes = [
-            {"service": part.name, "scheme": part.scheme, "port": self.port(part)} for part in self.answering()
-        ]
+        routes = [{"service": p.name, "scheme": p.scheme, "port": self.port(p)} for p in self.answering()]
         (self.copy / "gate" / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
         shutil.copy(Path(__file__).with_name("gate.py"), self.copy / "gate" / "gate.py")
         self._certify()
@@ -379,11 +381,15 @@ def _run(command: Sequence[str], *, timeout: float = 120) -> Ran:
 
 def read_stack(file: Path, repositories: Mapping[str, Path], home: Path) -> Stack:
     told = yaml.safe_load(file.read_text(encoding="utf-8"))
-    stack = Stack(file, repositories, home, queues=told.get("queues") or {}, generates=tuple(told.get("generates") or ()))
+    seeds: dict[str, Seed] = {}
+    for name, body in (told.get("seeds") or {}).items():
+        if not isinstance(body, Mapping) or not str(body.get("why") or "").strip():
+            raise StackError(f"{file}: seed job {name} must state a non-empty `why`")
+        seeds[name] = Seed(name, str(body["why"]).strip(), str(body.get("about") or ""), str(body.get("define") or ""))
+    stack = Stack(file, repositories, home, queues=told.get("queues") or {}, generates=tuple(told.get("generates") or ()),
+                  accounts=dict(told.get("accounts") or {}), seeds=seeds)
     for name, body in told["services"].items():
-        stack.parts[name] = Part(
-            name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),
-            body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
-            tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()),
-        )
+        stack.parts[name] = Part(name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),
+                                 body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
+                                 tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()))
     return stack

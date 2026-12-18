@@ -43,3 +43,23 @@ class Restart:
 
 def restart(entry: str) -> Any:
     return Restart(entry)
+
+
+class Later:
+    def __init__(self, time: str) -> None:
+        if not time.strip():
+            raise ValueError("later() needs a non-empty duration such as '72 hours'")
+        self.time = time
+
+
+later = Later
+
+
+class SeedCall:
+    def __init__(self, job: str, **params: Any) -> None:
+        if not job.strip():
+            raise ValueError("seed() needs a non-empty job name")
+        self.job, self.params = job, dict(params)
+
+
+seed = SeedCall

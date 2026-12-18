@@ -34,7 +34,14 @@ class Player:
         self.pages: Any = None
 
     def ask(
-        self, of: Any, actor: Any = None, sends: Mapping[str, Any] | None = None, *, account: Account | None = None
+        self,
+        of: Any,
+        actor: Any = None,
+        sends: Mapping[str, Any] | None = None,
+        *,
+        account: Account | None = None,
+        expect: str | None = None,
+        strict: bool = False,
     ) -> View:
         """Sends one request and holds its answer against the book's. Raises `Failed` when they differ."""
         of = self.library.find(of)
@@ -48,7 +55,7 @@ class Player:
             asked = self.asked(of, account, sent)
             said = self.send(of, account, sent)
             try:
-                return self.judge.hold(of, asked, said)
+                return self.judge.hold(of, asked, said, expect=expect, strict=strict)
             except Mismatch as mismatch:
                 failed = Failed(of.__name__, self.request_line(of, sent, account), mismatch, str(of.source))
                 if self.judge.changes(of, asked) or time.monotonic() >= self.settled:
@@ -76,6 +83,12 @@ class Player:
     def perform(self, step: Any) -> Any:
         if isinstance(step, proving.FixtureCall):
             return self.make(step)
+        if isinstance(step, proving.SeedCall):
+            if step.job not in self.stack.seeds:
+                raise BookError(f"stack.yml has no declared seed job named {step.job!r}")
+            return self.stack.run(step.job, (), {k: str(v) for k, v in step.params.items()})
+        if isinstance(step, proving.Later):
+            raise BookError(f"later({step.time!r}) requires a clock-enabled stack service")
         if isinstance(step, proving.Restart):
             raise BookError("restart names an entry point of the journey's own book")
         if isinstance(step, proving.Until):
@@ -83,7 +96,8 @@ class Player:
         of = self.library.find(step.of)
         if issubclass(of, (words.Screen, words.Interaction)):
             return self.pages.perform(of, step.actor, step.sends)
-        return self.ask(of, step.actor, step.sends)
+        strict = self.library.home(of).service.format >= 1
+        return self.ask(of, step.actor, step.sends, expect=getattr(step, "expect", None), strict=strict)
 
     def make(self, call: proving.FixtureCall) -> Any:
         fixture = self.library.find(call.of)
@@ -142,6 +156,8 @@ class Player:
         return sent
 
     def value(self, given: Any, module: str) -> Any:
+        if isinstance(given, supplied.WrongSecret):
+            return WRONG_PROOF
         if isinstance(given, supplied.Secret):
             return self.stack.secret[given.name] if given.name else new_secret()
         if isinstance(given, supplied.Unique):
@@ -185,7 +201,7 @@ class Player:
         address = self.stack.addresses()[entry.address]
         if issubclass(of, words.Rpc):
             return grpc_ask(address, of.method, main, told, OPEN_SECONDS if self._stays_open(of) else ASK_SECONDS)
-        return http_ask(address, of.route, main, told)
+        return http_ask(address, of.route, main, told, body_spec=getattr(of, "body", None))
 
     def tell(self, of: Any, account: Account | None, sent: dict[str, Any]) -> View:
         """Puts a message on the queue. The book says when its effect shows, so nothing is waited for here."""
@@ -334,6 +350,8 @@ class Player:
                 answer = yield step
 
     def journey(self, of: type[words.Journey | words.Promise], kind: str) -> None:
+        for actor_id in [k for k, acc in self.accounts.items() if acc.actor.fresh]:
+            del self.accounts[actor_id]
         at = [0]
         sentence = of.sentence()
         try:

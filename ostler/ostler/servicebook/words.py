@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar, Literal
 
+from ostler.servicebook.conditions import States, Validate
 from ostler.servicebook.states import (
     Answer,
+    Condition,
     From,
     Gives,
     GoesTo,
@@ -28,14 +29,29 @@ from ostler.servicebook.states import (
     Whole,
     Writes,
 )
-from ostler.servicebook.proving import FixtureCall, Steps, fixture, restart, until
-from ostler.servicebook.supplied import address, secret, unique
+from ostler.servicebook.proving import Steps, fixture, later, restart, seed, until
+from ostler.servicebook.supplied import address, secret, unique, wrong_secret
+from ostler.servicebook.surfaces import (
+    Actor,
+    Call,
+    Dependency,
+    Element,
+    Environment,
+    Flag,
+    Grant,
+    Image,
+    Ref as Ref,
+    Request,
+    Resource,
+    State,
+    Unreachable,
+    Unseen,
+    derived,
+)
 
-type Kind = Literal["http", "grpc", "page", "command", "event"]
-
-
-def defined_in() -> str:
-    return str(sys._getframe(2).f_globals.get("__name__", ""))
+CURRENT_FORMAT = 1
+type Kind = Literal["http", "grpc", "page", "mobile", "command", "event", "clock"]
+_UNSET = object()
 
 
 class Entry:
@@ -47,16 +63,20 @@ class Service:
     def __init__(
         self,
         name: str, *,
+        format: int = 0,
         about: str,
         app: str | None = None,
         documentation: Sequence[str] = (),
+        stood_in_by: str | None = None,
         entries: Sequence[Entry] = (),
+        environments: Sequence[Any] = (),
         ignore: Sequence[str] = (),
     ) -> None:
         if bool(app) == bool(documentation):
             raise ValueError(f"the book of {name} gives app or documentation, one of the two")
-        self.name, self.about, self.app, self.ignore = name, about, app, tuple(ignore)
-        self.documentation, self.entries = tuple(documentation), tuple(entries)
+        self.name, self.format, self.about, self.app = name, format, about, app
+        self.stood_in_by, self.ignore = stood_in_by, tuple(ignore)
+        self.documentation, self.entries, self.environments = tuple(documentation), tuple(entries), tuple(environments)
 
 
 class Field:
@@ -71,9 +91,12 @@ class Field:
         least: float | None = None,
         most: float | None = None,
         one_of: Sequence[Any] = (),
+        example: Any = None,
+        code: str | Sequence[str] = (),
     ) -> None:
         self.type, self.required = type, required
-        self.least, self.most, self.one_of = least, most, tuple(one_of)
+        self.least, self.most, self.one_of, self.example = least, most, tuple(one_of), example
+        self.code = (code,) if isinstance(code, str) else tuple(code)
 
     def __set_name__(self, owner: type, name: str) -> None:
         self.owner, self.name = owner, name
@@ -87,20 +110,22 @@ class Opaque(Field):
 
 class Listed:
     def __init__(
-        self, of: Any, *, order: str | None = None, newest_first: bool = False, most: int | None = None
+        self,
+        of: Any,
+        *,
+        required: bool = True,
+        least: int | None = None,
+        most: int | None = None,
+        order: str | None = None,
+        newest_first: bool = False,
+        page: str | None = None,
     ) -> None:
-        self.of, self.order, self.newest_first, self.most = of, order, newest_first, most
-
-
-class Element:
-    source: ClassVar[Any] = ""
-
-    @classmethod
-    def sentence(cls) -> str:
-        return " ".join((cls.__doc__ or "").split())
+        self.of, self.required, self.least, self.most = of, required, least, most
+        self.order, self.newest_first, self.page = order, newest_first, page
 
 
 class Record(Element):
+    state: ClassVar[States | None] = None
     read_by: ClassVar[str | None] = None
     unique: ClassVar[tuple[Any, ...]] = ()
 
@@ -177,15 +202,11 @@ class Action(Element):
         return records
 
 
-class Request:
-    def __init__(self, of: Any, actor: Any, sends: dict[str, Any]) -> None:
-        self.of, self.actor, self.sends = of, actor, sends
-
-
 class Askable(Element):
     """What an actor can ask for. The `by` a body gives is kept as `role`, so `by` stays the way to ask."""
 
     role: ClassVar[Any] = None
+    entry: ClassVar[Any] = None
 
     def __init_subclass__(cls, **rest: Any) -> None:
         super().__init_subclass__(**rest)
@@ -194,8 +215,8 @@ class Askable(Element):
             del cls.by
 
     @classmethod
-    def by(cls, actor: Any, /, **sends: Any) -> Any:
-        return Request(cls, actor, sends)
+    def by(cls, actor: Any, /, *, expect: str | None = None, **sends: Any) -> Any:
+        return Request(cls, actor, sends, expect=expect)
 
 
 class Operation(Askable):
@@ -203,7 +224,7 @@ class Operation(Askable):
     does: ClassVar[type[Action] | None] = None
     answers: ClassVar[tuple[Answer, ...]] = ()
     calls: ClassVar[tuple[Call, ...]] = ()
-    needs: ClassVar[tuple[Grant, ...]] = ()
+    needs: ClassVar[tuple[Any, ...]] = ()
 
     @classmethod
     def fields(cls) -> dict[str, Field]:
@@ -215,6 +236,7 @@ class Operation(Askable):
 class Endpoint(Operation):
     route: ClassVar[str] = ""
     headers: ClassVar[Mapping[str, Any]] = {}
+    body: ClassVar[Any] = None
 
 
 class Rpc(Operation):
@@ -227,6 +249,7 @@ class Command(Operation):
     typed: ClassVar[str] = ""
     words: ClassVar[str] = ""
     settings: ClassVar[Mapping[str, Field]] = {}
+    principal: ClassVar[Any] = None
 
 
 class Heard(Operation):
@@ -236,65 +259,9 @@ class Heard(Operation):
     failed: ClassVar[Any] = None
 
 
-class Ref:
-    """Something another book declares, looked up when the play needs it."""
-
-    def __init__(self, dependency: Dependency, name: str) -> None:
-        self.dependency, self.name = dependency, name
-
-    def __call__(self, **sends: Any) -> Any:
-        return FixtureCall(self, sends)
-
-    def by(self, actor: Any, /, **sends: Any) -> Any:
-        return Request(self, actor, sends)
-
-
-class Dependency:
-    def __init__(self, book: str, *, settings: Sequence[str] = (), stood_in_by: str | None = None) -> None:
-        self.book, self.settings, self.stood_in_by = book, tuple(settings), stood_in_by
-
-    def __getattr__(self, name: str) -> Any:
-        if name.startswith("__"):
-            raise AttributeError(name)
-        return Ref(self, name)
-
-
-class Unreachable:
-    def __init__(self, dependency: Dependency) -> None:
-        self.dependency = dependency
-
-
-class Call:
-    def __init__(
-        self,
-        dependency: Dependency,
-        operation: str,
-        *,
-        sends: Mapping[str, Any] | None = None,
-        refused: Mapping[Any, Answer] | None = None,
-    ) -> None:
-        self.dependency, self.operation = dependency, operation
-        self.sends, self.refused = dict(sends or {}), dict(refused or {})
-
-
-class Flag:
-    def __init__(self, name: str, *, turned_by: Any) -> None:
-        self.name, self.turned_by = name, turned_by
-
-
-class Unseen:
-    made: ClassVar[list[Unseen]] = []
-
-    def __init__(self, of: Any, why: str, *, proven_in: str | None = None) -> None:
-        self.of, self.why, self.proven_in, self.module = of, why, proven_in, defined_in()
-        Unseen.made.append(self)
-
-
-class Actor:
-    def __init__(
-        self, role: str, *, about: str = "", made_by: Any = None, signs_in: Any = None, told: Mapping[str, Any] | None = None
-    ) -> None:
-        self.about, self.role, self.made_by, self.signs_in, self.told = about, role, made_by, signs_in, dict(told or {})
+class Tick(Operation):
+    every: ClassVar[str] = ""
+    within: ClassVar[str] = ""
 
 
 class Journey(Element):
@@ -314,18 +281,35 @@ class Part:
     name = ""
 
     def __init__(
-        self, role: str, name: str | None = None, *, lists: str | None = None, when: Any = None, inside: str = ""
+        self,
+        role: str,
+        name: str | None = None,
+        *,
+        lists: str | None = None,
+        when: Any = None,
+        inside: Any = None,
+        code: str | Sequence[str] = (),
     ) -> None:
         self.role, self.called, self.lists, self.when, self.inside = role, name, lists, when, inside
+        self.code = (code,) if isinstance(code, str) else tuple(code)
 
     def __set_name__(self, owner: type, name: str) -> None:
         self.owner, self.name = owner, name
         self.__name__ = name
 
 
+class Frame(Askable):
+    reads: ClassVar[tuple[Any, ...]] = ()
+
+    @classmethod
+    def parts(cls) -> dict[str, Part]:
+        return {name: value for name, value in vars(cls).items() if isinstance(value, Part)}
+
+
 class Screen(Askable):
     path: ClassVar[str] = ""
     others_see: ClassVar[Any] = None
+    frame: ClassVar[Any] = _UNSET
     reads: ClassVar[tuple[Any, ...]] = ()
 
     @classmethod
@@ -336,34 +320,17 @@ class Screen(Askable):
 class Interaction(Askable):
     on: ClassVar[Any] = None
     touches: ClassVar[Any] = ()
+    takes: ClassVar[Mapping[str, Any]] = {}
     sends: ClassVar[Any] = None
     leads_to: ClassVar[Any] = None
-
-
-class Grant:
-    def __init__(self, who: Any, *may: str) -> None:
-        self.who, self.may = who, may
-
-
-class Resource(Element):
-    kind: ClassVar[str] = ""
-    runs: ClassVar[str | None] = None
-    sends_to: ClassVar[Mapping[str, Any]] = {}
-    allows: ClassVar[tuple[Grant, ...]] = ()
-
-
-class State(Element):
-    where: ClassVar[Any] = None
-    each: ClassVar[Any] = None
-    copy_of: ClassVar[Any] = None
-    permitted: ClassVar[tuple[str, ...]] = ()
-    starts: ClassVar[str] = ""
+    code: ClassVar[Any] = ()
 
 
 __all__ = [
-    "Action", "Actor", "Answer", "Call", "Command", "Dependency", "Endpoint", "Entry", "Field", "Flag", "From", "Gives",
-    "GoesTo", "Grant", "Group", "Heard", "Impossible", "InBrowser", "InMemory", "Interaction", "Journey", "Listed", "Logs",
-    "Matches", "Newest", "Nothing", "OneOf", "Opaque", "Option", "Part", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen",
-    "Sends", "Service", "Setting", "Shows", "State", "Text", "Unreachable", "Unseen", "Whole", "Writes", "address",
-    "fixture", "restart", "secret", "unique", "until",
+    "Action", "Actor", "Answer", "CURRENT_FORMAT", "Call", "Command", "Condition", "Dependency", "Endpoint", "Entry",
+    "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo", "Grant", "Group", "Heard", "Image", "Impossible",
+    "InBrowser", "InMemory", "Interaction", "Journey", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
+    "Option", "Part", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
+    "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Whole", "Writes", "address", "derived",
+    "fixture", "later", "restart", "secret", "seed", "unique", "until", "wrong_secret",
 ]

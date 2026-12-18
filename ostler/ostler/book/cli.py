@@ -178,15 +178,15 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     indexer = sub.add_parser("index", help="rebuild the service's search index in the user cache, which search reads without importing the service")
     indexer.add_argument("service")
     checker = sub.add_parser("check", help="build everything the book declares, with no stack, and name what is broken")
-    checker.add_argument("service")
-    checker.add_argument("--app", help="the app's root; every source pointer must exist under it")
+    checker.add_argument("service", nargs="?")
+    checker.add_argument("--app", action="append", default=None, help="the app's root (or repo=path); repeatable")
+    checker.add_argument("--strict", action="store_true", help="fail when any App-backed checkout is absent")
     for p in (run, explorer, live, checker):
         p.add_argument("--env", help="the environment to reach, by name; omitted, the service's default")
-    for name, text in (("stale", "list the elements whose source changed since the verified commit"),
-                       ("verified", "record the app's HEAD as the commit the book is verified against")):
+    for name, text in (("stale", "list the elements whose source changed since the verified commit"), ("verified", "record the app's HEAD as the commit the book is verified against")):
         p = sub.add_parser(name, help=text)
         p.add_argument("service")
-        p.add_argument("--app", required=True, help="the app's root")
+        p.add_argument("--app", action="append", default=None, help="the app's root (or repo=path); repeatable")
         if name == "stale":
             p.add_argument("--since", help="judge against this commit instead of the verified one; a book with no verified commit still answers")
             p.add_argument("--story", help="read only the commits whose trailer is 'Story: <id>'; --since then bounds them")
@@ -195,11 +195,11 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     read = sub.add_parser("stamp", help="record the claims you read against the app's HEAD; a claim whose code did not change moves forward by itself")
     read.add_argument("service")
     read.add_argument("elements", nargs="*", metavar="ELEMENT", help="the elements whose claims you read against the code; none, only the unchanged ones move")
-    read.add_argument("--app", required=True, help="the app's root")
+    read.add_argument("--app", action="append", default=None, help="the app's root (or repo=path); repeatable")
     read.add_argument("--audited", action="store_true", help="every claim of the book was read against the code, so stamp them all")
     what = sub.add_parser("affected", help="list the calls and journeys to play for the code changed since a commit, uncommitted work included")
-    what.add_argument("service")
-    what.add_argument("--app", required=True, help="the app's root")
+    what.add_argument("service", nargs="?")
+    what.add_argument("--app", action="append", default=None, help="the app's root (or repo=path); repeatable")
     what.add_argument("--since", help="judge against this commit instead of the verified one")
     what.add_argument("--story", help="read only the commits whose trailer is 'Story: <id>', with the uncommitted work")
     what.add_argument("--out", default=None, help=OUT_HELP)
@@ -282,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
         return (cmd_branch if args.command == "branch" else cmd_land)(args, Path(os.getcwd()))
     if (done := new_form.main(args, root)) is not None:
         return done
+    new_form.unwrap_legacy(args, parser)
     if args.command == "files":
         return cmd_files(args, root)
     if args.command == "pages":

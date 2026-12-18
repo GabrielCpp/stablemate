@@ -35,3 +35,13 @@ class Unique:
 
 def unique(pattern: str) -> Any:
     return Unique(pattern)
+
+
+class WrongSecret:
+    """An explicit non-matching secret value for negative auth journeys."""
+
+    def __init__(self, label: str = "wrong-secret") -> None:
+        self.label = label
+
+
+wrong_secret = WrongSecret

@@ -63,8 +63,13 @@ def short(value: Any, most: int = 160) -> str:
 
 
 def sample(name: str, field: words.Field) -> Any:
+    if field.example is not None:
+        return field.example
     if field.one_of:
         return field.one_of[0]
+    if field.type is bytes:
+        least = max(1, int(field.least or 1))
+        return b"x" * least
     if field.type is dict:
         return {"sample": name}
     if field.type in (int, float):
@@ -98,11 +103,11 @@ def of_type(field: words.Field, value: Any) -> Any:
             return datetime.fromisoformat(value)
         except (TypeError, ValueError):
             raise Mismatch(f"{field.name} is a time", f"gave {short(value)}") from None
-    kinds = {float: (int, float), int: int, str: str, bool: bool, dict: dict}
+    kinds = {float: (int, float), int: int, str: str, bool: bool, dict: dict, bytes: bytes}
     wanted = kinds.get(field.type, object)
     if not isinstance(value, wanted) or (field.type is int and isinstance(value, bool)):
         raise Mismatch(f"{field.name or 'the value'} is a {field.type.__name__}", f"gave {short(value)}")
-    size = len(value) if isinstance(value, (str, dict)) else value
+    size = len(value) if isinstance(value, (str, dict, bytes)) else value
     if isinstance(size, (int, float)) and (
         (field.least is not None and size < field.least) or (field.most is not None and size > field.most)
     ):
@@ -154,6 +159,8 @@ def fit_fields(shape: Mapping[str, Any], value: Any, use: Fit, when: Mapping[str
 def fit_list(shape: words.Listed, value: Any, use: Fit, when: Mapping[str, Any], path: str) -> list[Any]:
     if not isinstance(value, list):
         raise Mismatch("answers with a list", f"answered {short(value)}")
+    if shape.least is not None and len(value) < shape.least:
+        raise Mismatch(f"lists at least {shape.least}", f"listed {len(value)}")
     if shape.most is not None and len(value) > shape.most:
         raise Mismatch(f"lists at most {shape.most}", f"listed {len(value)}")
     learned = use.learned
