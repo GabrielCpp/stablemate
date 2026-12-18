@@ -84,8 +84,9 @@ The diagnosis is in the pair *(turn age, agent idle)*, not in either alone:
 | no turn, no wait, node age large | **wedged deterministic work** inside the node |
 | no heartbeat (`DEAD?`) | the process is gone — SIGKILL, OOM, crashed host |
 
-The digest is the windowed read of the same store. `groom feed --run RUN --json` prints
-one every `--every` interval, and the `/feed` socket pushes it to a session. It carries the
+The digest is the windowed read of the same store. The `/feed` socket sends one every
+`every_minutes` interval, and `groom channel` delivers it through `watch` and `await_update`
+(or as a `<channel>` push in Claude Code with dev channels enabled). It carries the
 run's standing (the `status` row plus the open gate), then the window: per-node visits,
 turns, cost and output tokens, turns per work item, operator gates with their outcome,
 the events that fired, and up to ten warnings. A digest with `quiet: true` means the

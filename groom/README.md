@@ -47,8 +47,7 @@ the stack constraints, the accessibility contract and the package layout.
   so a quiet fleet does not read stale. Clients count it as a received frame and
   draw nothing from it.
   The `/feed` socket is the one socket meant for a program rather than a tab: it
-  carries one run's events and a periodic digest, and `groom wait` and
-  `groom feed` read it.
+  carries one run's events and a periodic digest, and `groom channel` reads it.
   A selected run loads its head, gates and metrics from SQLite once when its
   watch subscription opens. A loading indicator covers that initial read.
   Committed OTLP batches update the detail in memory and push it immediately to
@@ -364,18 +363,11 @@ Read it like this:
 | `alive`, no turn or wait, node age large | **wedged deterministic work** inside the node |
 | no heartbeat (`DEAD?`) | the process is gone — SIGKILL, OOM, crashed host |
 
-## Follow a run: events and a periodic digest
-
-```bash
-uv run --all-packages groom feed --run RUN --every 30m
-uv run --all-packages groom feed --run RUN --json --since 1792339000.5
-uv run --all-packages groom wait --run RUN --json
-uv run --all-packages groom wait --run RUN --until blocked,ended
-```
+## Follow a run: events and a periodic digest (`/feed`)
 
 `/feed` is a WebSocket on `groom serve` for one run. It carries two kinds of
-frame and works with no dashboard tab open. A program or an agent session reads
-it. A tab reads `/ws`.
+frame and works with no dashboard tab open. `groom channel` reads `/feed` for
+agent sessions. A browser tab reads `/ws`.
 
 | Query parameter | Meaning |
 | --- | --- |
@@ -413,60 +405,44 @@ frames, so a run that is blocked before anyone listens is reported at once. It
 then sends a digest for the last `every` seconds. With `since`, it sends instead
 every event recorded after the cursor, then any condition still active that the replay did not carry, then a digest from the cursor to now. The
 server keeps the last 200 events per run in memory. A restart of `groom serve`
-empties that history. A failure while building a frame is logged by the server and closes the socket with code 1011 and a reason, so `groom feed` prints it and exits 1.
+empties that history. A failure while building a frame is logged by the server and closes the socket with code 1011 and a reason.
 
-`groom feed` prints one line per frame and never exits on its own. `--json`
-prints each frame as one JSON line. `--every` accepts `30m`, `10m`, `3600s` or a
-bare number of seconds. `--since` takes a timestamp.
+## Talk to a run from an agent session (`groom channel`)
 
-`groom wait` is a second client of the same feed. It stays silent during normal
-progress and ignores `digest` frames. It returns one event and exits when the
-named run is blocked, ended, stuck, stalled, gave up, or is stuck compacting. `--until` selects a
-comma-separated set from `blocked,ended,stuck,stalled,gave-up,churn,watchdog,died,waiting,compact-loop`.
-There is no timeout. Ctrl+C cancels the monitor without stopping the workflow.
-A run not yet known to the server is watched until it reports a matching
-condition. This uses the server's current cache, not an archive search: an
-ending evicted from that cache is no longer available. Starting a new waiter
-while the same condition remains active returns that condition again.
+`groom channel` is a stdio MCP server that makes any agent session (Antigravity,
+Claude Code, Copilot, Codex, or OpenCode) the operator of the runs it watches.
+Everything a run sends its operator reaches the session: attention events, the
+question of the gate it is parked on from its outbox, each message it leaves in
+its inbox, periodic digests, and connection notices. The session answers through
+the same server.
 
-`--run` takes the exact telemetry run ID. `GROOM_URL` selects the collector, as
-for `groom status`. Both CLI and server must support the feed protocol. An older
-server is reported as a monitoring error. JSON output of `wait` contains
-`run_id`, `event`, `node`, `question`, `gate_path`, `terminal`, and `message`;
-unavailable context is an empty string.
+The server exposes these tools:
 
-| `wait` exit | Meaning |
-| --- | --- |
-| `0` | A matching event arrived, even if the workflow failed. |
-| `1` | The connection or protocol failed. |
-| `2` | Invalid arguments. |
-| `130` | Cancelled. |
+- `watch`: follows a run over `/feed`. Takes `run_id`, optional `every_minutes`
+  (default 30, at least 1), and optional `stop: true` to end the watch. A second
+  call on the same run replaces the first. A session can watch several runs at once.
+- `await_update`: returns queued updates from watched runs immediately, or blocks
+  until the next `event`, `inbox`, `digest`, or `connection` update arrives. Takes
+  optional `run_id` and `timeout_seconds` (default 3600, max 7200). The underlying
+  `/feed` WebSocket stays open and buffers up to 200 frames between calls, so no
+  updates are lost while the session handles a wake, and concurrent `reply` or
+  `watch` calls do not block behind an active `await_update`.
+- `reply`: sends text to a run. With `gate_path`, it answers that gate, the same
+  as `control answer`, and the parked run resumes. Without `gate_path`, it leaves
+  a message in the run's inbox, the same as `POST /api/run/{run_id}/inbox`. The
+  run reads the message at its next poll point.
+- `search`: deprecated alias for `ostler mcp`'s `search` tool. New setups use
+  `ostler mcp` directly.
 
-Neither command reconnects on its own. A disconnection is reported instead of
-silently crossing a gap in monitoring. `feed --since` is how a caller closes
-that gap.
+The home config that `farrier install --user` writes registers `groom` in each
+enabled harness. On Antigravity, `library/mcp/groom.yml` configures `watch`,
+`await_update`, and `reply` as eager tools, sets `await_update` to
+`background: "always"`, and sets `timeoutSeconds: -1`, so calling `await_update`
+runs in the background and wakes the session automatically when a frame lands.
 
-## Talk to a run from a Claude Code session (`groom channel`)
-
-`groom channel` is a stdio MCP server that Claude Code runs as a channel. It
-makes a Claude Code session the operator of the runs it watches. Everything a
-run sends its operator reaches the session: the question of the gate it is
-parked on, from its outbox, and each message it leaves in its inbox. The
-session answers through the same channel. A message wakes a session that sits
-idle. The session polls nothing, and no monitor expires under it.
-
-The channel offers two tools:
-
-- `watch` follows a run. A session calls it with a `run_id`, and the channel
-  follows that run's `/feed` from then on.
-- `reply` sends text to a run. With `gate_path`, it answers that gate, the
-  same as `control answer`, and the parked run resumes. Without `gate_path`, it
-  leaves a message in the run's inbox, the same as `POST /api/run/{run_id}/inbox`.
-  The run reads the message at its next poll point.
-
-The home config that `farrier install --user` writes registers the server as
-`groom` in every directory. Channels are a research preview, so a custom
-channel loads only with the development flag:
+In Claude Code, interactive sessions started with the development flag also
+receive automatic `<channel source="groom" run_id="..." kind="...">` pushes
+without calling `await_update`:
 
 ```bash
 claude --dangerously-load-development-channels server:groom
@@ -474,13 +450,15 @@ claude --dangerously-load-development-channels server:groom
 
 Claude Code shows a warning first. Pick "I am using this for local
 development". The flag works in an interactive `claude` session only. A `-p`
-run or an Agent SDK run ignores it.
+run or an Agent SDK run ignores it and uses `await_update` instead.
 
-A message arrives as `<channel source="groom" run_id="..." kind="...">`:
+Each update (whether returned by `await_update` as `[groom run_id=... kind=...]`
+or pushed to Claude Code as `<channel source="groom" run_id="..." kind="...">`)
+carries:
 
 | `kind` | Body | Other attributes |
 | --- | --- | --- |
-| `event` | the line `groom wait` prints | `event`, plus `node` and `gate_path` when known |
+| `event` | `<run_id>: <event>[ at <node>] — <question\|message\|terminal>` | `event`, plus `node` and `gate_path` when known |
 | `inbox` | a message the run left, or the run's reply to a session message | `message_id` and `inbox_kind` for the first, `in_reply_to` for the second |
 | `digest` | the digest `summary` | `quiet` |
 | `connection` | groom became unreachable, or came back | `state` is `lost` or `back` |
@@ -494,20 +472,15 @@ such as a `failure` handoff, arrives once. The run's reply to a message arrives
 once the run writes it. When a watch starts, the messages the run left with no
 reply yet arrive, and replies written before the watch do not.
 
-`watch` takes `every_minutes` for the digest interval, 30 by default and at
-least 1. A second call on the same run replaces the first. `stop: true` ends
-the watch. A session can watch several runs at once.
-
 The channel reconnects on its own and says so once with a `connection`
 message. It reconnects with `since` set to the last frame it received, so the
 events fired during the gap arrive after the `back` message. A restart of
 `groom serve` loses the events it held in memory. The next digest's
 `standing` still shows an open gate.
 
-Claude Code drops a channel message without an error when the session was
-started without the flag. The tool still answers, so a session cannot tell from
-the tool result. The first digest arrives right after `watch`. A session that
-sees none was started without the flag.
+Claude Code drops `<channel>` pushes without an error when started without
+`--dangerously-load-development-channels`. In that case (and on every other
+harness), call `await_update` after `watch` to receive queued and live updates.
 
 ## What was it saying? (`groom logs`)
 

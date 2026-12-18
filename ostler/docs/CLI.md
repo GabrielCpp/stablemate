@@ -64,6 +64,7 @@ A failure inside ostler itself prints one line, `ostler <command>: internal erro
 ```bash
 ostler list  --type ETYPE [--epic E] [--status S] [--json]
 ostler search <query> [--type TYPE] [--kind KIND] [--service MODULE] [--root ROOT] [--limit N] [--match] [--json]
+ostler mcp                                      # stdio MCP server exposing read-only business search (books, pages, milestones)
 ostler index build [--json]
 ostler index embed [--json]                   # embed the entries that have no vector yet
 ostler index fetch-model [--yes]              # describe the model; download it only with --yes

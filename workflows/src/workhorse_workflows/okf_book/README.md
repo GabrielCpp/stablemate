@@ -20,7 +20,7 @@ Each time it stamps, `python_book` also writes `services/<name>/FORMAT`, the com
 
 `--profile` names the agent profile of the home config. `--dry-run` walks the graph with the agent turns stubbed.
 
-Attend a run through groom, never through its launch log: `groom wait --run <run-id> --until blocked,ended` returns at the next operator gate, and `workhorse-okf-book control --run <run-dir> questions|answer --text …|resume` answers it.
+Attend a run through groom, never through its launch log: follow it with the `groom` MCP `watch` and `await_update` tools, and answer an operator gate with `reply` (or `workhorse-okf-book control --run <run-dir> questions|answer --text …|resume`).
 
 ## Catch up
 

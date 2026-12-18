@@ -1,6 +1,6 @@
 ---
 name: workhorse-operate
-description: "Load before launching a workhorse run or a script that launches one, before waiting on a run, or when asked to watch, reload, restart, rewind, resume, switch, answer or find one. Attends through the groom feed."
+description: "Load before launching a workhorse run or a script that launches one, before waiting on a run, or when asked to watch, reload, restart, rewind, resume, switch, answer or find one. Attends through the groom channel."
 tags: [cli]
 ---
 

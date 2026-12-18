@@ -31,7 +31,8 @@ or by its effort.
 
 The grill runs twice. The **feature grill** settles what each component offers and why the
 business wants it. Its griller and answerer read no code and run as the `product-grill` agent,
-whose only tool is ostler's `search`. When the home has no such agent, stop and say so, because
+which isolates itself with `ostler mcp`'s `search` tool alone (available on Antigravity, Claude
+Code, and Copilot). When the home has no such agent, stop and say so, because
 a seat that falls back to another agent can read code. `search` returns the books, the product,
 team and company pages, the decisions and the milestones, each hit whole. A seat that can open
 the source asks how the design is built, and its questions crowd out why the business wants it.

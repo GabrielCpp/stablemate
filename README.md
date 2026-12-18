@@ -263,12 +263,17 @@ that prints each path, and how a repository reaches its product.
 
 Each `stablemate` release on GitHub carries an Antigravity plugin,
 `stablemate-antigravity-<version>.zip`, with its sha256 beside it. The plugin holds the base
-library's skills, the groom MCP server, the wheels of every stablemate package in `wheels/`,
+library's skills, the `groom` MCP server (with `watch`, `await_update` configured as a background
+tool with `timeoutSeconds: -1`, and `reply`), the isolated `product-grill` agent (backed by
+`bin/ostler mcp`), the wheels of every stablemate package in `wheels/`,
 and a launcher in `bin/` for every stablemate tool. Each launcher runs its tool through `uvx`
 from those wheels, so the plugin needs `uv` on the `PATH`. uv fetches only the third-party
 dependencies. A `workhorse-*` launcher drives `antigravity` unless `AGENT_CLI` or `--cli`
 names another CLI.
 `make build-agy-plugin` builds the same plugin from a checkout into `dist/antigravity`.
+If you manage `~/.gemini/config/` with `farrier install --user` and an `agent-library` checkout,
+disable the standalone `stablemate` plugin (`agy plugin disable stablemate`) so skills and the
+`groom` MCP server are not registered twice.
 
 ```bash
 v=0.2.5

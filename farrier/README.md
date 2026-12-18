@@ -128,19 +128,35 @@ A Claude table that names `settings` merges each `library/settings/<name>.json` 
 hand stays, and a key dropped from the library file leaves the home. `hooks` belongs to the
 guards, and two files that set one key stop the install.
 
-A table that names `agents` writes each helper agent to `~/.claude/agents` or
-`~/.codex/agents`, on the model `[profiles.<harness>.delegates.<name>]` names.
+A table that names `agents` writes each helper agent to `~/.claude/agents`,
+`~/.codex/agents`, `~/.copilot/agents`, `~/.config/opencode/agents` or `~/.gemini/config/agents`,
+on the model `[profiles.<harness>.delegates.<name>]` names.
 Codex cannot enforce a read-only agent, so its prompt asks for it instead.
 A Claude agent may call only the tools its file lists. An agent record's `session_mcp` names
-servers the session runs, such as a channel, and the agent may call their tools. Codex and
+servers the session runs, such as `groom`, and the agent may call their tools. Codex and
 OpenCode agents already reach every server the session runs, so they ignore it.
-`session_tools` names built-in tools of the session, such as `SendMessage`.
-An agent record with `session_only: true` holds only its `session_tools` and the tools of its
-`session_mcp` servers, with no file or shell tool. It needs one of the two lists. Claude, Copilot
-and Antigravity take it. Codex and OpenCode refuse it, because they cannot take the file tools away.
-An Antigravity agent gets Antigravity's own tool names. An agent that names `delegates` becomes a
-main agent that may call `invoke_subagent`, and Antigravity lets it call any subagent, not only those
-it names. An agent's `mcp` servers are listed inside the agent, and `session_mcp` turns on `inheritMcp`.
+`capabilities` lists portable capabilities (`skills`, `agent_controls`) that farrier maps to
+Claude built-in tools (`Skill`, `SendMessage`, `ListAgents`, `TaskStop`, `ToolSearch`) without
+putting harness-specific tool names in the agent record. `session_tools` still accepts raw
+Claude tool names when needed.
+An agent record with `session_only: true` holds no file or shell tools and keeps only the tools
+of its `mcp`, `session_mcp`, or `session_tools` entries (at least one list is required). Claude,
+Copilot and Antigravity take it. Codex and OpenCode refuse it, because they cannot take the file
+tools away.
+An Antigravity agent gets Antigravity's own tool names, accepts `flash_lite`, `flash`, or `pro`
+(defaulting to `inherit`), and always sets `inheritMcp` explicitly (`true` when `session_mcp` is
+non-empty, `false` otherwise). An agent with `session_only: true` sets
+`excludeDefaultComponents: true`, `inheritCustomizations: false`, and `tools: [send_message]` so
+only its private `mcpServers` (or inherited session MCP) are reachable. An agent that names
+`delegates` becomes a main agent (`mainAgent: true`, `subagent: false`) with Antigravity's
+subagent management tools; Antigravity lets it invoke any subagent, not only those it names.
+An agent's `mcp` servers (stdio or HTTP `url` -> `serverUrl`) are listed inside the agent, and
+`{{ clone_agent }}` in an agent prompt renders `self` on Antigravity and `general-purpose`
+elsewhere.
+Each `library/mcp/<name>.yml` file holds either `command` (with optional `args` and `env`) or
+`type: http` and `url`, plus optional Antigravity hints `eager_tools`, `background_tools`, and
+`timeout_seconds` (rendered to `tools.<name>.eager`, `tools.<name>.background: "always"`, and
+`timeoutSeconds` in Antigravity configs and ignored by other harnesses).
 
 A `[user_library.opencode]` table takes the same `roots`, `mcp`, `hooks` and `agents`.
 They land in `~/.config/opencode`: rules in `AGENTS.md`, servers in `opencode.json`, helper

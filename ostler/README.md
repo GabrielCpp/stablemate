@@ -181,6 +181,7 @@ accepted as input either way).
 |---|---|
 | `doctor` | check conformance and referential integrity |
 | `list` `search` `index` `query` `next-epic` `next-story` `path` | read the graph — what exists, what covers what, what to work on next |
+| `mcp` | stdio MCP server exposing read-only business `search` over `books`, `pages`, and `milestones` |
 | `create` `update` `delete` `seed` `set-status` `unblock` `backlog` `milestone` | mutate it — scaffold identified intake/plans/specs, revise story graph metadata, record a seed, list a milestone's epics |
 | `edit` | repair a rename across the whole graph |
 | `template` `new` `find` `set` `remove` | declare a repo's own document kinds and operate on their instances |

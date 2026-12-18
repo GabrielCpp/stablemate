@@ -27,6 +27,7 @@ ostler doctor [--epic SLUG] [--json] [--no-schema]   # checks epics, stories, mi
 ```bash
 ostler list   --type epic|story|spec|seed [--epic E] [--status S] [--json]
 ostler search <query> [--type T] [--kind K] [--service M] [--root R] [--json]   # one ranked index: books, pages, docs and records
+ostler mcp                                           # stdio MCP server exposing read-only business search (books, pages, milestones)
 ostler query  stories-covering-seed <arg> [--json]
 ostler next-epic [--json]                            # first epic in milestone order with unfinished work
 ostler next-story <epic> [--json]                    # next runnable story (deps satisfied, not done)

@@ -222,9 +222,9 @@ harness: `{% if target == "claude" %}…{% endif %}`.
 
 ## `library/mcp/<name>.yml`: a home's MCP servers
 
-A `[user_library.claude]`, `[user_library.codex]` or `[user_library.opencode]` table lists names in
-`mcp`, or a pack does. A `[user_library.antigravity]` table writes `~/.gemini/config/mcp_config.json` and `settings` go to `~/.gemini/antigravity-cli/settings.json`. Each file holds `command`, and optionally `args` and `env`. Farrier writes the server into
-`~/.claude.json`, `~/.codex/config.toml` or `~/.config/opencode/opencode.json` as one entry and leaves the rest of the file alone.
+A `[user_library.<harness>]` table lists names in `mcp`, or a pack does. Farrier writes each server into `~/.claude.json`, `~/.codex/config.toml`, `~/.copilot/mcp-config.json`, `~/.config/opencode/opencode.json`, `~/.pi/agent/mcp.json`, or `~/.gemini/config/mcp_config.json` as one entry and leaves the rest of the file alone. Antigravity `settings` go to `~/.gemini/antigravity-cli/settings.json`.
+
+Each file holds either `command` (with optional `args` and `env`) or `type: http` and `url`. Optional Antigravity keys `eager_tools` (list of tool names), `background_tools` (list of tool names), and `timeout_seconds` (integer, such as `-1` to disable timeouts) render to `tools.<name>.eager`, `tools.<name>.background: "always"`, and `timeoutSeconds` on Antigravity and are ignored by other harnesses.
 
 ## `library/hooks/<name>/`: a home's guards
 
@@ -251,18 +251,17 @@ Claude has this moment, so an `after` guard names every other harness its home s
 
 ## `library/agents/<name>.md`: a home's helper agents
 
-A `[user_library.claude]`, `[user_library.codex]` or `[user_library.opencode]` table lists names in `agents`, or a pack does.
-The front matter holds `description` and optionally `read_only`, `session_only`, and the text below it is the prompt.
+A `[user_library.<harness>]` table (Claude, Codex, Copilot, OpenCode, or Antigravity) lists names in `agents`, or a pack does.
+The front matter holds `description` and optionally `read_only`, `delegates`, `mcp`, `session_mcp`, `capabilities`, `session_tools`, and `session_only`. The text below it is the prompt, where `{{ clone_agent }}` renders `self` on Antigravity and `general-purpose` elsewhere.
 The record names no model. Farrier reads the model from `[profiles.<harness>.delegates.<name>]` and
-writes `~/.claude/agents/<name>.md`, `~/.codex/agents/<name>.toml` or `~/.config/opencode/agents/<name>.md`.
-An Antigravity table writes `~/.gemini/config/agents/<name>.md`, on the model `inherit` unless the delegate names `flash` or `pro`, and its guards go to `~/.gemini/config/hooks.json`. Its root renders to `~/.gemini/config/AGENTS.md`, never `GEMINI.md`. `delegates` lists the agents this one may start. On Claude it adds `Agent(<names>)` to the tools,
-so a session run with `claude --agent <name>` can start only those agents. Codex, OpenCode and Antigravity refuse
-a record with `delegates`.
-`mcp` lists `library/mcp/<name>.yml` servers that belong to this agent alone. On Claude farrier
-writes each server inline in the agent's `mcpServers` and adds `mcp__<name>__*` to its tools. Claude
-starts the server when the agent starts and stops it when the agent finishes, so the main session
-never loads it. Select the server in no `mcp` table to keep it out of every other session. Codex,
-OpenCode and Antigravity refuse a record with `mcp`.
+writes `~/.claude/agents/<name>.md`, `~/.codex/agents/<name>.toml`, `~/.copilot/agents/<name>.agent.md`, `~/.config/opencode/agents/<name>.md`, or `~/.gemini/config/agents/<name>.md`.
+On Antigravity, the model is `inherit` unless the delegate names `flash_lite`, `flash`, or `pro`, `inheritMcp` is written explicitly (`true` when `session_mcp` is set, `false` otherwise), and guards go to `~/.gemini/config/hooks.json`. Its root renders to `~/.gemini/config/AGENTS.md`, never `GEMINI.md`.
+
+- `delegates` lists the agents this one may start. On Claude it adds `Agent(<names>)` to `tools`, so `claude --agent <name>` starts only those agents. On Copilot it adds `agent`. On Antigravity it makes the agent a main agent (`mainAgent: true`, `subagent: false`) with `invoke_subagent`, `send_message`, `manage_subagents`, `ask_question`, and `search_web`. Codex and OpenCode refuse `delegates`.
+- `mcp` lists `library/mcp/<name>.yml` servers (stdio or HTTP) that belong to this agent alone. Claude, Copilot, and Antigravity write each server inline in the agent file so the main session never loads it (on Antigravity, MCP tools are auto-provisioned from `mcpServers` without listing `call_mcp_tool` in `tools`). Codex and OpenCode refuse `mcp`.
+- `session_mcp` names servers registered in the parent session whose tools this agent may call (sets `inheritMcp: true` on Antigravity).
+- `capabilities` accepts `skills` and `agent_controls`, mapping to Claude's `Skill` and `SendMessage`/`ListAgents`/`TaskStop`/`ToolSearch` without putting Claude tool names in the record.
+- `session_only: true` strips all file and shell tools and keeps only `mcp`, `session_mcp`, or `session_tools` (at least one is required). On Antigravity it emits `excludeDefaultComponents: true`, `inheritCustomizations: false`, and `tools: [send_message]`. Codex and OpenCode refuse `session_only`.
 
 ## `packs/<pack>.yml` — bundles
 
