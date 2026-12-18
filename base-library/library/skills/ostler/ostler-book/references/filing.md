@@ -53,8 +53,7 @@ A product folder that sorts its pages by feature holds a `features/` folder. Fil
 
 ## 3. Write it
 
-A decision's header lines are in [Decisions and questions](../SKILL.md#decisions-and-questions),
-and a page's in [The four books](../SKILL.md#the-four-books). Two of them need the session:
+A decision's and a page's header lines are in [Decisions, questions, and the four books](../SKILL.md#decisions-questions-and-the-four-books). Two of them need the session:
 
 - **`story:`** names the story the answer was settled for. Read it from the session: the story
   the plan names, the story the session is building, or the one its branch belongs to. When the

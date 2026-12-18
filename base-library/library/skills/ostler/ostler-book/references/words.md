@@ -1,196 +1,125 @@
-# The words of a book
+# The words of a Format v1 book
 
-Every word a book file imports from `ostler.book`, with its parameters, and what `check`
-refuses. A word missing here does not exist, and a book that imports it fails to load.
+Every symbol a Format v1 book imports from `ostler.servicebook`, its parameters, and what `ostler book check` refuses.
 
 ## Contents
 
 - [The front of a book](#the-front-of-a-book)
-- [Fields and records](#fields-and-records)
+- [Fields, lists, and records](#fields-lists-and-records)
 - [State](#state)
 - [Business](#business)
 - [Surface](#surface)
 - [Declarations](#declarations)
 - [Outcomes](#outcomes)
-- [Proving](#proving)
-- [Values a run supplies](#values-a-run-supplies)
+- [Proving and supplied values](#proving-and-supplied-values)
+- [Retired format=0 constructs](#retired-format0-constructs)
 - [What check refuses](#what-check-refuses)
 
 ## The front of a book
 
-`Service(name, *, about, app=None, documentation=(), entries=(), ignore=())` sits in
-`service.py` as `service = Service(...)`.
+`Service(name, *, about, format=1, app=None, documentation=(), entries=(), ignore=())` sits in `service.py` as `service = Service(...)`.
 
-- `about` is one sentence of what the service does. Its presence marks the new form.
-- `app` names the service's folder in the code repository. `documentation` lists the vendor's
-  documentation addresses. A book gives exactly one of the two.
-- `entries` lists each way in, as `Entry(name, kind, *, address)`. `kind` is `"http"`, `"page"`,
-  `"command"` or `"event"`. `address` is a service or a queue named in `stack/stack.yml`, and
-  `check` refuses one the stack does not publish.
-- `ignore` lists file patterns the book leaves out on purpose, such as generated code. `missing`
-  counts them under "Left out by the book".
+- `name`: valid Python identifier matching the book's folder name.
+- `format`: `1` (must match `format = 1` in `services/<repo>/shared/__init__.py`).
+- `about`: one sentence describing what the service does.
+- `app` or `documentation`: code subfolder in the repository, or documentation URLs for a vendor book under `services/third_party/<vendor>/`. Give exactly one.
+- `entries`: tuple of `Entry(name, kind, *, address)`. `kind` is `"http"`, `"grpc"`, `"page"`, `"mobile"`, `"command"`, `"event"`, or `"clock"`. Export each `Entry` as a module variable so `infra` `Resource.runs` can import it directly.
+- `ignore`: glob patterns for non-product files left out on purpose (tests, generated code, configs).
 
-## Fields and records
+## Fields, lists, and records
 
-- `Field(type, *, required=True, least=None, most=None, one_of=())`: one value a record or a
-  request carries.
-- `Opaque(type=str, *, why="")`: a value the book cannot predict, as a clock reading or a
-  signature. `why` says so.
-- `Listed(of, *, order=None, newest_first=False, most=None)`: a list in an answer.
-- `Record`: a class whose attributes are fields. `read_by = "ReadEvents"` names the operation
-  that shows it. `unique = (("key", "person"),)` names the fields no two records share.
-
-A record is compared on the fields both sides know. A field nobody learned yet raises, so a
-step never reads a value the app has not given.
+- `Field(kind=str, *, required=True, least=None, most=None, one_of=(), example=None, code=())`: one value and its enforced limits. Constrained strings (email, slug, URL) inside `Validate(...)` require `example=`.
+- `Opaque(kind=str, *, why="")`: a value the service generates (id, timestamp, signature).
+- `Listed(of, state=None, *, required=True, least=None, most=None, order=None, newest_first=False, page=None)`: list payload in an answer or request `body`. Also supports generic typing `Listed[Record, State, Most]` (e.g., `Listed[Event, StoredEvents, Literal[20]]`) for editor `F12` navigation.
+- `Record`: class whose attributes are `Field`/`Opaque` declarations, with optional `unique = (("field",),)` and `state = States(...)`. Non-mutating readers are inferred statically from `Answer`s; every `Record` needs a non-mutating reader or `Unseen(Record, ...)`.
 
 ## State
 
-`State` says one thing the service keeps, in the product's words.
+`class StoredEvents(State[Event, EventsTable]):` declares one service-wide persistent or browser-local state.
 
-- `where`: where it is kept. A `Resource` of the infrastructure, an element of a vendor's book,
-  `InMemory(program)` for a copy in one program's memory, or `InBrowser("the page")`.
-- `each`: the `Record` it holds, when it holds records.
-- `copy_of`: the element it copies, for a cache or a mirror.
-- `permitted`: every condition it can be in, the normal one first.
-- `starts`: the condition it starts in, when that is not the first.
+- Type arguments `State[Record, Resource]` auto-populate `each` and `where`.
+- Inner `class Value(StrEnum):` auto-populates `permitted` in declaration order (normal value first).
+- `where`: infrastructure `Resource` (or tuple), `InMemory(program)`, `InBrowser(place)`, or a vendor `Operation`.
+- `copy_of`: upstream `Operation`, `Screen`, or `Flag` when this state is a cache or mirror.
+- `starts`: initial permitted value.
 
-Only an action reads a state, through `From`, and only an action moves it, through `Writes`.
+Only an `Action` reads a `State` (via `From`) or writes it (via `Writes`). Every non-`copy_of`, non-vendor `State` must have a writer (`Writes`), a `Fixture`, or an `Unseen` entry for every permitted value. One `Record` and one storage `Resource` belong to one non-`copy_of` owner across sibling books.
 
 ## Business
 
-`Action` is one thing the service decides.
+`Action` declares inputs as typed class attributes (`From`, `Condition`, `OneOf`, `Field`, `Validate`) and implements `def result(self) -> ...:` reading them via `self.<name>`.
 
-- Declarations and `result`, as below, for what it decides.
-- `takes = {"name": Record.field}`: what a caller hands it.
-- `rules = (WrongPassword,)`: the rules that refuse it.
-- `change(self, records, asked)`: how it moves the records. `records` offers `all`, `get`,
-  `add`, `update` and `remove`, and each change returns a new `Records`. A vendor's action
-  uses it, because its book has no code to read.
-
-`Rule` refuses a request. `message` is the text the caller sees.
-`broken(self, records, asked)` returns true when the rule refuses.
+- `Action` never calls an `Operation` or `Screen` of its own book.
+- Every `Action` must be reached by at least one `Operation`, `Screen`, `Interaction`, or `Frame` (no orphan actions).
+- Every declared attribute must be read in at least one branch of `result(self)`.
 
 ## Surface
 
-Every surface element is asked for with `.by(actor, **sends)`, and `by = actor` on the class
-names who normally asks.
+Every surface element is invoked in journeys/fixtures with `.by(actor, expect=AnswerClass, **sends)`. Declare allowed callers with `by = actor` (or `class Op(Endpoint, by=(a, b)):` in the class header).
 
-**Operations** share `takes`, `does`, `answers`, `calls` and `needs`.
+**Operations** (`Endpoint`, `Rpc`, `Command`, `Heard`, `Tick`) share `entry`, `by`, `takes`, `calls`, `needs`, and `def result(self)`.
 
-- `takes`: the main part of what the caller sends, each value tied to a field or a declaration.
-  On the web that is the path, the query and the body. In gRPC it is the request message, under
-  its proto field names.
-- `does`: the action a vendor's operation runs. A service's own operation uses `From` instead.
-- `answers`: a vendor's answers, as `(Answer(200, token), Answer(403, refuses=WrongPassword))`.
-- `calls`: the calls it makes to vendors on the way, as `Call` values.
-- `needs = (Grant(CompanyBus, "put events"),)`: what the infrastructure must allow it.
+- `entry`: `Entry` served; required when the service declares multiple entries of that `kind`.
+- `takes`: main request fields bound to action declarations or `Record.id`.
+- `calls`: non-branching, single-outcome `Call(Op)` side calls only. Any multi-outcome downstream call uses `From(Op, *lost, sends={...}, collapse={...})`.
+- `needs`: tuple of `(Resource, *rights)` (or `Grant`) required whenever the operation's chain reaches a `Resource` with `allows`; verified statically against `Resource.allows`.
+- `Endpoint`: `route = "METHOD /path/{param}"`, optional `headers = {"Authorization": CheckCaller.token}`, optional `body = Listed(...)` or `Field(bytes)`.
+- `Rpc`: `method = "package.Service/Method"`, optional `metadata` (lower-case keys), optional `streaming` (`"server"`, `"client"`, `"both"`).
+- `Command`: `typed = "tool subcommand"`, optional `principal = ProgramResource` for local grant checks, `Option(...)` and `Setting(...)` declarations.
+- `Heard`: `message`, `comes_from`, `within`, optional `failed` dead-letter `Resource`.
+- `Tick`: `every`, optional `within`.
 
-The kinds:
+**UI surfaces** (`Frame`, `Screen`, `Interaction`):
 
-- `Endpoint`: `route = "GET /api/events"`. Braces in the route take their value from `takes`.
-  GET, HEAD and DELETE send the rest of `takes` in the query, and other methods send it as a
-  JSON body. `headers = {"Authorization": CheckSignIn.token}` names what travels beside the
-  request. An `Authorization` header sends `Bearer <proof>` of the account that asks.
-- `Rpc`: `method = "tickets.v1.Tickets/CreateTicket"`. `metadata` holds what travels beside
-  the request message, with lower-case keys, and `authorization` sends `Bearer <proof>`.
-  `streaming` is `"server"`, `"client"` or `"both"`. A play sends the given fields as one
-  message and reads every message a stream sends back. The play sends each call through
-  `grpcurl`, which reads the service's description by reflection, so a book holds no
-  generated code. The service must offer reflection.
-- `Heard`: a message the service takes. `message` is its pattern, `comes_from` the queue
-  resource, `failed` where a failed message goes, `within` how soon it is handled.
-- `Command`: `typed = "evctl send"`, the words a person types. A declaration named `words`
-  holds the extra words. `Option` and `Setting` declare options and environment variables.
-- `Screen`: `path`, `others_see` (the screen a person who may not see it gets), `reads` (the
-  vendor calls the page makes). Each `Part(role, name=None, *, lists=None, when=None, inside="")`
-  is one thing a person sees, by its accessible role and name. `inside` names the part that
-  holds it. `when=Unreachable(dependency)` marks a part that shows when a vendor is cut off.
-- `Interaction`: what a person does on a screen. `on` is the screen, `touches` the parts,
-  `sends` the request it makes, `leads_to` the screen after.
-
-**Around the service** (see [surroundings.md](surroundings.md)):
-
-- `Actor(role, *, about="", made_by=None, signs_in=None, told=None)`.
-- `Dependency(book, *, settings=(), stood_in_by=None)`. An attribute of it names an element of
-  that book, as `auth0.SignInWithPassword`.
-- `Call(dependency, operation, *, sends=None, refused=None)`. `refused` maps `Unreachable` or a
-  status to the `Answer` the service gives then.
-- `Flag(name, *, turned_by)`.
-- `Resource`: `kind`, `runs`, `sends_to = {"delivered": ViewerHandler}`, `allows = (Grant(...),)`.
-- `Grant(who, *may)`.
+- `Frame`: shared shell with `Part`s, optional `reads = (Call(Op), ...)`, and `def result(self) -> Shows:` checking `self.actor` before rendering `{actor.email}`. Evaluated once in `cases`.
+- `Screen`: `path`, `by`, `frame` (`Frame` class or `None`; required when multiple `Frame`s exist), `Part`s, `reads`, and `def result(self) -> Shows | GoesTo:`. Screens with `by=` must read `self.actor` in `result(self)`. Page-load actions may write only `InBrowser` states.
+- `Part(role, name=None, *, lists=None, when=None, inside=None, code=())`: `inside` must be a typed parent `Part`, never a string.
+- `Interaction`: `on` (`Screen` or `Frame`), `touches` (`Part` or tuple), `takes`, optional `sends: ResultType = From(OpOrAction)`, and mandatory `def result(self) -> GoesTo | Shows:`.
 
 ## Declarations
 
-Each declaration is a class attribute. Its name is a parameter of `result`.
+Every declaration sits on the class with its static type (`name: Type = Decl(...)`) and takes `code="path::symbol"` (or tuple of pointers) in non-vendor books.
 
-| Word | Values | Ties |
+| Word | Purpose | Notes |
 | --- | --- | --- |
-| `OneOf("good", "missing", ...)` | the names given, the first normal | `of=`, `alone=`, `code=` |
-| `Group(...)` | as `OneOf` | `of=`, `alone=`, `code=` |
-| `Text(*, longest=None)` | `given`, `empty`, and `longest`, `too long` with a limit | `of=`, `alone=`, `code=` |
-| `Whole(*, least, most)` | `given`, `too low`, `too high`, `not a number` | `of=`, `alone=`, `code=` |
-| `Matches(Record.field, *, default=None)` | the default, `in the list`, `only past the cut`, `nowhere` | linked by the field, `code=` |
-| `Newest(State, *lost, most)` | `some`, `none`, the limit, the limit plus one with the oldest cut, then each lost | linked by the state, `code=` |
-| `Option(typed, group=None, *, default=None)` | the group's values, `missing`, `empty` | `of=`, `code=` |
-| `Setting(typed, group=None, *, default=None)` | as `Option`, for an environment variable | `of=`, `code=` |
-| `From(element, *lost)` | a state's permitted conditions, or `answered` for an operation, or the names an action gives, then each lost | linked by the element, `code=` |
-
-A value from `From` compares equal to its name and carries the fields its element gave, as
-`read.events` or `answer.code`. A lost name is an outage. Its cases are listed as "described,
-not tested directly".
+| `From(element, *lost, sends={}, collapse={}, code=())` | Reads a `State`, `Action`, cross-book `Operation`, or `Resource` | Cross-book multi-outcome `Operation` requires explicit `sends` for required `Field`s and exhaustive `collapse` covering every reachable `Answer` subclass plus `Unreachable` |
+| `Condition(bindings, *, code=())` | Per-request, per-actor, or relational precondition | Every value maps to an `Actor`, `Fixture`, `State`, `Record`, `Record.state`, `Field`, `Group`, or value-scoped `Unseen` |
+| `OneOf(*names, of=None, alone="", code=())` | Caller-sent wire input or payload variant (first value normal) | Never use `of=Operation`; use `From(Operation, collapse=...)` |
+| `Field(kind, ...)` | Single typed field bound directly on an `Action` | Emits boundary values (`given`, `missing`, `below least`, `past most`, `not a number`) |
+| `Validate(fields, *, refused, by_field={}, by_kind={}, defaults={}, code=())` | Independent single-field bounds evaluated one-at-a-time | Avoids Cartesian explosion; constrained strings need `example=`, `Record.id` needs a `Fixture` |
+| `Option(flag, group=None, *, default=None, code=())` | CLI option | Values of `group`, plus `missing`, `empty` |
+| `Setting(name, group=None, *, default=None, of=None, code=())` | Environment variable | `of=` links to a `Service`, `Operation`, or `Resource` |
 
 ## Outcomes
 
-| Word | Says |
-| --- | --- |
-| `Answer(code, shape=None, *, when=None, refuses=None, stays_open=False, headers={}, metadata={}, **fields)` | what a caller gets: an HTTP status, a gRPC status word such as `"NOT_FOUND"` or an exit code, a text, and named fields. `fields` are the body or the reply message. `headers` and `metadata` name what came back beside them, and a play reads only the ones named |
-| `Shows(*parts, **fields)` | the parts a person then sees |
-| `GoesTo(Screen)` | another screen opens |
-| `Gives(name, **fields)` | what an action hands up, by name |
-| `Writes(State, "condition")` | a state moves to one of its permitted conditions |
-| `Sends(element)` | a message or a call leaves for another element |
-| `Logs("line")` | a line in the program's log |
-| `Nothing("why")` | nothing changes and nobody is told |
-| `Impossible("why")` | these values never meet |
+- **Typed `Gives` subclasses** (`@dataclass_transform(frozen_default=True)`): `class EventsListed(Gives): events: Listed[Event, StoredEvents, Literal[20]]`. Plain `Gives("name", **fields)` stays supported for untyped cases.
+- **Typed `Answer` subclasses** (`@dataclass_transform(frozen_default=True)`): `class EventsResponse(Answer, code=200): ...` or `class NotFound(Answer, code=404, shape="not found"): pass`. Avoid field names `code` or `fields` on `Answer` subclasses (use `shape={...}` when a JSON body carries keys literally named `"code"` or `"fields"`).
+- `Shows(*parts, hides=(), **fields)` and `GoesTo(TargetScreen, **params)`: UI outcomes.
+- `Writes(State, State.Value.X)`, `Sends(operation, **fields)`, `Logs(text)`: side effects. Non-refusal outcomes of mutating operations (`POST`/`PUT`/`PATCH`/`DELETE`, `Heard`, `Tick`) must emit `Writes`, `Sends`, an external mutation, or `Nothing(why)`.
+- `Nothing(why)` and `Impossible(why)`.
 
-## Proving
+## Proving and supplied values
 
-- `@fixture(Record)` on a generator function: its sentence says what it makes. It yields
-  requests and other fixtures, and returns the record. Its parameters carry defaults.
-- `Journey` with `steps(self)`: what a person lives through, as a generator of steps.
-- `Promise` with `kind` and `steps(self)`. `kind` is `always`, `repeated`, `lasting`,
-  `arriving` or `timed`.
-- `until(request, shows, *, within)`: ask again until `shows(answer)` holds.
-- `restart(entry)`: restart the program behind an entry.
-- `Unseen(of, why, *, proven_in=None)`: written at module level, it says no play can see one
-  answer, rule or part, why, and which test proves it instead.
+- `@fixture(Record)` generator yielding `.by(...)` calls and returning a `Record`.
+- `Journey` and `Promise(kind=...)` (`always`, `repeated`, `lasting`, `arriving`, `timed`) with `steps(self)`.
+- `until(request, shows, *, within)`, `restart(entry)`, `later(...)`, `seed(...)`.
+- `Unseen(of=None, why="", *, kind=..., proven_in=None)`: `kind` must be one of `"runtime"`, `"device"`, `"clock"`, `"cost"`, `"external"`. Target `Element.case(...)`, `State.<value>`, `Record.field`, or a value inside `Condition`.
+- `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`.
 
-## Values a run supplies
+## Retired format=0 constructs
 
-- `secret(name=None)`: a secret the stack generates under that name. With no name, a fresh one.
-- `address(entry, path="")`: the address of an entry of the running stack.
-- `unique("person-{}@example.com")`: a value new on each play.
+`check` refuses all of these on `format=1` books: `Dependency`, `Rule`, `Record.read_by`, `Action.takes`, `Action.change`, `Operation.does`, `Operation.answers`, `Screen.others_see`, `Interaction.leads_to`, `Text`, `Whole`, `Newest`, `Matches`, string `Part.inside`, string `Call(dep, "Name")`, `Call.refused`, `OneOf(..., of=Operation)`, and string `Resource.runs`.
 
 ## What check refuses
 
-- An element with no sentence.
-- An element with no `source`, except a `Record`, `State`, `Journey` or `Promise`.
-- A link to an element no book holds.
-- An operation under no entry of `service.py`.
-- A declaration linked to nothing: "name what it follows with `of`, or say why with `alone`".
-- A declaration with no `code=`, except in a vendor's book.
-- Cases that fail to build.
-- A state with no `where`, an empty `permitted`, or a `starts` it does not permit.
-- A surface that takes `From` a state: "a surface takes an action, and the action takes the
-  state".
-- A `takes` that names a declaration no element below declares.
-- A `takes` that holds `Authorization`: it travels in `headers` or `metadata`.
-- An `Endpoint` with `metadata`, or an `Rpc` with `headers`.
-- An `Rpc` whose `method` is not `package.Service/Method`, a `streaming` other than
-  server, client or both, or a metadata key that is not in lower case.
-- A decision whose `elements:` names an unknown element.
-- An entry address the stack does not publish.
-- With `--app`: a `source` or `code` pointer that reaches no file or symbol.
-
-A load error stops the book before `check` runs: a `result` whose parameters differ from the
-declarations, two elements of one name, or a `takes` value that is no field.
+- Non-identifier repo, service, folder, or file names; `Service.format` mismatching `shared/__init__.py`; reserved-folder misuse (`model/` with surfaces, `shared/` with `State`/`Record`); multi-file `source=`.
+- Any retired format=0 construct.
+- Missing docstring, missing `source`, missing `code=`, broken cross-book link, or unknown `decisions/*.md` element name.
+- Orphan `Action`, unread declared attribute in `result(self)`, `Action` calling its own book's surface, surface reading a `State` directly, or non-UI operation reaching an `InBrowser` state.
+- Mutating non-refusal outcome with zero side effects and no `Nothing(why)`.
+- `Screen` mutating persistent state on load, missing `self.actor` when `by=` is set, missing `frame=` when multiple `Frame`s exist, or rendering `{actor.email}` on an anonymous branch.
+- Disconnected `Interaction` without `result(self)`.
+- `State` with zero writers/fixtures/`Unseen`, duplicate `Record` or storage `Resource` owners across sibling books, or `Record` with no non-mutating reader.
+- Multi-outcome `Call(Op)`, incomplete `From(Op, sends=, collapse=)`, missing or ungranted `Operation.needs` against `Resource.allows`.
+- Invalid `Unseen.kind`, missing `proven_in` pointer (with `--app`), or whole-operation `Unseen` hiding playable cases.
+- Hardcoded secrets or email literals in `Actor(...)` or dicts; single-step error journeys or raw `.code`/`.text` assertions in `Journey.steps`.

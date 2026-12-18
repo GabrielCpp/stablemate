@@ -85,6 +85,8 @@ ostler book pages --stamp SLUG                        # keep what each element a
 ostler book pages --stale                             # each view whose pinned elements say something else since its stamp; exits 1 if any
 ostler book move [NAME ...] [--repo REPO] [--from FOLDER] [--to FOLDER] [--dry-run]   # move flat books into services/<repo>/ and rewrite their module names
 ostler book check services.<name> --app <code repo root>   # a pointer into another repository is repo://<member>/<path>
+ostler book cases [services.<name>] [--summary] [--app <root>]   # outcome-grouped cases and per-service trust summary
+ostler book migrate [services.<name>] [--all] [--plan FILE]      # inspect or execute Format v1 migration plan
 ostler book run services.<name>                   # play the book against the running app
 ```
 

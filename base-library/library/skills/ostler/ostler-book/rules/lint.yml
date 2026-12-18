@@ -23,15 +23,15 @@ metadata:
           await asyncio.sleep(0.5)
   good:
     - |
-      from ostler.book import until
+      from ostler.servicebook import until
 
       def steps(self):
           yield until(ReadOrders.by(buyer), lambda answer: answer.shipped, within="10 seconds")
 ---
 id: ostler-book-imports-pytest
 language: python
-message: this book imports pytest. A book imports `ostler.book` and its own modules, nothing else
-note: per `ostler-book` "The shape of a book"
+message: this book imports pytest. A book imports `ostler.servicebook` and its own modules, nothing else
+note: per `ostler-book` "The shape of a Format v1 book"
 files: ['**/services/**/*.py']
 ignores: ['**/tests/**', '**/test_*.py', '**/conftest.py']
 rule:
@@ -53,6 +53,6 @@ metadata:
       from pytest import fixture
   good:
     - |
-      from ostler.book import Service
+      from ostler.servicebook import Service
     - |
       import json
