@@ -31,7 +31,7 @@ groom dispatch enqueue <workflow> --params '{…}' --dir <checkout> --json   # a
   Call `watch(run_id, every_minutes=30)` once, then call `await_update()` and wait for it to return.
   The MCP server keeps the `/feed` WebSocket open, tracks `since`, reconnects with backoff, syncs
   `inbox`, and buffers frames between turns so nothing is lost. On Antigravity, `await_update` runs
-  as a background task (`timeoutSeconds: -1`) and wakes the session automatically the moment an
+  as a background task and wakes the session automatically the moment an
   `event`, `inbox`, `digest`, or `connection` frame arrives. Handle each wake, answer gates via
   `reply(run_id, text, gate_path=...)`, and call `await_update()` again until the run emits `ended`
   or you call `watch(run_id, stop=true)`. In Claude Code started with

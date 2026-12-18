@@ -424,9 +424,9 @@ The server exposes these tools:
 - `await_update`: returns queued updates from watched runs immediately, or blocks
   until the next `event`, `inbox`, `digest`, or `connection` update arrives. Takes
   optional `run_id` and `timeout_seconds` (default 3600, max 7200). The underlying
-  `/feed` WebSocket stays open and buffers up to 200 frames between calls, so no
-  updates are lost while the session handles a wake, and concurrent `reply` or
-  `watch` calls do not block behind an active `await_update`.
+  `/feed` WebSocket stays open and buffers frames between calls, so no updates are
+  lost while the session handles a wake, and concurrent `reply` or `watch` calls
+  do not block behind an active `await_update`.
 - `reply`: sends text to a run. With `gate_path`, it answers that gate, the same
   as `control answer`, and the parked run resumes. Without `gate_path`, it leaves
   a message in the run's inbox, the same as `POST /api/run/{run_id}/inbox`. The
@@ -449,8 +449,9 @@ claude --dangerously-load-development-channels server:groom
 ```
 
 Claude Code shows a warning first. Pick "I am using this for local
-development". The flag works in an interactive `claude` session only. A `-p`
-run or an Agent SDK run ignores it and uses `await_update` instead.
+development". The flag works in an interactive `claude` session only. Without it
+(including `-p` and Agent SDK runs), Claude Code silently drops `<channel>`
+pushes, so call `await_update` after `watch` instead.
 
 Each update (whether returned by `await_update` as `[groom run_id=... kind=...]`
 or pushed to Claude Code as `<channel source="groom" run_id="..." kind="...">`)
@@ -477,10 +478,6 @@ message. It reconnects with `since` set to the last frame it received, so the
 events fired during the gap arrive after the `back` message. A restart of
 `groom serve` loses the events it held in memory. The next digest's
 `standing` still shows an open gate.
-
-Claude Code drops `<channel>` pushes without an error when started without
-`--dangerously-load-development-channels`. In that case (and on every other
-harness), call `await_update` after `watch` to receive queued and live updates.
 
 ## What was it saying? (`groom logs`)
 
