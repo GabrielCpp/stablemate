@@ -267,7 +267,7 @@ class Rpc(Operation):
 
 class Command(Operation):
     typed: ClassVar[str] = ""
-    words: ClassVar[str] = ""
+    words: Any = ""
     settings: ClassVar[Mapping[str, Field]] = {}
     principal: ClassVar[Any] = None
 
