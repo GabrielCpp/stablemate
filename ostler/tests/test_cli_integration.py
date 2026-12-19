@@ -25,7 +25,7 @@ def test_full_template_and_instance_lifecycle(tmp_path: Path, capsys):
               "--set", "gate.required=[type, gate, status]") == 0
     assert run(tmp_path, "template", "apply", "research") == 0
     assert (tmp_path / "specs").is_dir()
-    assert "<!-- ostler:template:research:start -->" in (tmp_path / "CLAUDE.md").read_text()
+    assert "<!-- ostler:template:research:start -->" in (tmp_path / "AGENTS.md").read_text()
 
     assert run(tmp_path, "new", "program", "SMCNv3", "title=SMCNv3", "status=active") == 0
     assert (tmp_path / "specs/SMCNv3/program.md").exists()

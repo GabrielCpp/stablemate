@@ -129,7 +129,7 @@ _MARKER_START = "<!-- ostler:template:{name}:start -->"
 _MARKER_END = "<!-- ostler:template:{name}:end -->"
 
 
-def _claude_section(name: str, title: str, kinds: list[TemplateKind]) -> str:
+def _agents_section(name: str, title: str, kinds: list[TemplateKind]) -> str:
     lines = [_MARKER_START.format(name=name), f"### {title} (`ostler template {name}`)", ""]
     for k in kinds:
         parent = f", nested under `{k.parent}`" if k.parent else ""
@@ -143,9 +143,9 @@ def _claude_section(name: str, title: str, kinds: list[TemplateKind]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _inject_claude_md(root: Path, name: str, title: str, kinds: list[TemplateKind]) -> Path:
-    path = root / "CLAUDE.md"
-    section = _claude_section(name, title, kinds)
+def _inject_agents_md(root: Path, name: str, title: str, kinds: list[TemplateKind]) -> Path:
+    path = root / "AGENTS.md"
+    section = _agents_section(name, title, kinds)
     start, end = _MARKER_START.format(name=name), _MARKER_END.format(name=name)
     pattern = re.compile(re.escape(start) + r".*?" + re.escape(end) + r"\n?", re.DOTALL)
 
@@ -180,6 +180,6 @@ def apply(root: Path, name: str) -> Result:
         paths.append(d)
 
     title = str(tmpl.get("title", name))
-    claude_md = _inject_claude_md(root, name, title, kinds)
-    paths.append(claude_md)
+    agents_md = _inject_agents_md(root, name, title, kinds)
+    paths.append(agents_md)
     return Result(True, f"applied template '{name}' ({len(made_dirs)} dir(s) scaffolded)", paths)

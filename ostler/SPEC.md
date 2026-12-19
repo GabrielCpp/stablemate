@@ -275,12 +275,12 @@ ostler template new    <name> [kind ...]   # declare a template, optionally with
 ostler template edit   <name> --set <kind>.<field>[.<subfield>]=<value>
 ostler template find   [<name>]            # list templates, or one template's full definition
 ostler template delete <name>              # remove the template (does not touch instance files)
-ostler template apply  <name>              # mkdir -p each doc_root + inject CLAUDE.md guidance
+ostler template apply  <name>              # mkdir -p each doc_root + inject AGENTS.md guidance
 ```
 
 `template edit`/`new` hard-validate before saving: a kind name colliding with a built-in type or
 another template's kind is rejected, as is a `parent` pointing at a leaf-shaped or nonexistent
 kind, or `extra_files` on a leaf-shaped kind. `template apply` is the only step with disk side
 effects beyond the YAML write itself — idempotent and safe to re-run (directory creation is
-deduplicated across kinds sharing a `doc_root`; the injected `CLAUDE.md` section is
+deduplicated across kinds sharing a `doc_root`; the injected `AGENTS.md` section is
 marker-delimited and replaced in place, never duplicated).

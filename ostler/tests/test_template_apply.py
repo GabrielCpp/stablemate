@@ -31,11 +31,11 @@ def test_apply_dedupes_shared_doc_root(tmp_path: Path):
     assert "1 dir(s) scaffolded" in res.message
 
 
-def test_apply_injects_claude_md_section(tmp_path: Path):
+def test_apply_injects_agents_md_section(tmp_path: Path):
     templates.new(tmp_path, "research", ["program"])
     templates.edit(tmp_path, "research", ["program.default_path=specs"])
     templates.apply(tmp_path, "research")
-    text = (tmp_path / "CLAUDE.md").read_text()
+    text = (tmp_path / "AGENTS.md").read_text()
     assert "<!-- ostler:template:research:start -->" in text
     assert "<!-- ostler:template:research:end -->" in text
     assert "`program`" in text
@@ -45,9 +45,9 @@ def test_apply_twice_is_idempotent_single_section(tmp_path: Path):
     templates.new(tmp_path, "research", ["program"])
     templates.edit(tmp_path, "research", ["program.default_path=specs"])
     templates.apply(tmp_path, "research")
-    first = (tmp_path / "CLAUDE.md").read_text()
+    first = (tmp_path / "AGENTS.md").read_text()
     templates.apply(tmp_path, "research")
-    second = (tmp_path / "CLAUDE.md").read_text()
+    second = (tmp_path / "AGENTS.md").read_text()
     assert first == second
     assert second.count("<!-- ostler:template:research:start -->") == 1
 
@@ -58,33 +58,33 @@ def test_apply_reflects_kind_changes_in_place_on_reapply(tmp_path: Path):
     templates.apply(tmp_path, "research")
     templates.edit(tmp_path, "research", ["program.note=updated"])
     templates.apply(tmp_path, "research")
-    text = (tmp_path / "CLAUDE.md").read_text()
+    text = (tmp_path / "AGENTS.md").read_text()
     assert text.count("<!-- ostler:template:research:start -->") == 1
 
 
-def test_apply_preserves_existing_claude_md_content(tmp_path: Path):
-    (tmp_path / "CLAUDE.md").write_text("# Project notes\n\nSome existing guidance.\n")
+def test_apply_preserves_existing_agents_md_content(tmp_path: Path):
+    (tmp_path / "AGENTS.md").write_text("# Project notes\n\nSome existing guidance.\n")
     templates.new(tmp_path, "research", ["program"])
     templates.edit(tmp_path, "research", ["program.default_path=specs"])
     templates.apply(tmp_path, "research")
-    text = (tmp_path / "CLAUDE.md").read_text()
+    text = (tmp_path / "AGENTS.md").read_text()
     assert "Some existing guidance." in text
     assert "<!-- ostler:template:research:start -->" in text
 
 
-def test_two_templates_claude_md_sections_coexist(tmp_path: Path):
+def test_two_templates_agents_md_sections_coexist(tmp_path: Path):
     templates.new(tmp_path, "research", ["program"])
     templates.edit(tmp_path, "research", ["program.default_path=specs"])
     templates.new(tmp_path, "qa", ["checklist"])
     templates.edit(tmp_path, "qa", ["checklist.default_path=docs/qa"])
     templates.apply(tmp_path, "research")
     templates.apply(tmp_path, "qa")
-    text = (tmp_path / "CLAUDE.md").read_text()
+    text = (tmp_path / "AGENTS.md").read_text()
     assert "<!-- ostler:template:research:start -->" in text
     assert "<!-- ostler:template:qa:start -->" in text
 
     templates.edit(tmp_path, "research", ["program.note=updated"])
     templates.apply(tmp_path, "research")
-    text2 = (tmp_path / "CLAUDE.md").read_text()
+    text2 = (tmp_path / "AGENTS.md").read_text()
     assert "<!-- ostler:template:qa:start -->" in text2
     assert text2.count("<!-- ostler:template:qa:start -->") == 1

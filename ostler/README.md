@@ -739,7 +739,7 @@ ostler template new    <name> [kind ...]        # declare a template, optionally
 ostler template edit   <name> --set <kind>.<field>[.<subfield>]=<value>
 ostler template find   [<name>]                 # list templates, or one template's definition
 ostler template delete <name>
-ostler template apply  <name>                   # mkdir -p each doc_root + inject CLAUDE.md guidance
+ostler template apply  <name>                   # mkdir -p each doc_root + inject AGENTS.md guidance
 ```
 
 Once a template's kinds are declared, use the same generic verbs against instances:

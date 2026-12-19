@@ -261,7 +261,7 @@ def _build_parser() -> argparse.ArgumentParser:
     tpf.add_argument("--json", action="store_true")
     tps.add_parser("delete").add_argument("name")
     tps.add_parser(
-        "apply", help="scaffold doc_root dirs + inject CLAUDE.md guidance"
+        "apply", help="scaffold doc_root dirs + inject AGENTS.md guidance"
     ).add_argument("name")
 
     sd = sub.add_parser("seed", help="add/remove a seed in an epic")

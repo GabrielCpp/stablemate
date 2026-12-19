@@ -222,7 +222,7 @@ ostler template new  <name> [kind ...] [--json]      # declare a template, optio
 ostler template edit <name> --set <kind>.<field>[.<subfield>]=<value>
 ostler template find [<name>] [--json]
 ostler template delete <name>
-ostler template apply  <name>                        # mkdir -p each doc_root + inject CLAUDE.md guidance
+ostler template apply  <name>                        # mkdir -p each doc_root + inject AGENTS.md guidance
 
 ostler new    <kind> <name> [key=value ...] [--json]  # <parent-kind>=<name> scopes nesting
 ostler find   <kind> [<name>] [--json]
