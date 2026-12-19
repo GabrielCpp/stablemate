@@ -119,7 +119,7 @@ write out every type you care about, including the hidden ones you want to stay 
 ```
 
 A type left off the list is a type that silently stops releasing. Whatever bump table your
-`CLAUDE.md`/README states, this array is what makes it true — if the two disagree, the
+`AGENTS.md`/README states, this array is what makes it true — if the two disagree, the
 array wins and the document is a lie.
 
 **Symptom to recognize:** a release PR that omits a package you know had commits. Confirm
