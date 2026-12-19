@@ -340,7 +340,7 @@ wheels = [
 
 [[package]]
 name = "farrier"
-version = "8.1.0"
+version = "9.0.0"
 source = { editable = "farrier" }
 dependencies = [
     { name = "ast-grep-cli" },
@@ -1350,7 +1350,7 @@ wheels = [
 
 [[package]]
 name = "ostler"
-version = "8.1.0"
+version = "9.0.0"
 source = { editable = "ostler" }
 dependencies = [
     { name = "comtypes", marker = "sys_platform == 'win32'" },
@@ -2272,7 +2272,7 @@ wheels = [
 
 [[package]]
 name = "stablemate"
-version = "0.3.1"
+version = "1.0.0"
 source = { editable = "stablemate" }
 dependencies = [
     { name = "farrier" },
@@ -2328,7 +2328,7 @@ provides-extras = ["test"]
 
 [[package]]
 name = "stablemate-groom"
-version = "2.4.0"
+version = "3.0.0"
 source = { editable = "groom" }
 dependencies = [
     { name = "jinja2" },
@@ -2368,7 +2368,7 @@ provides-extras = ["test"]
 
 [[package]]
 name = "stablemate-saddlebag"
-version = "5.0.0"
+version = "6.0.0"
 source = { editable = "saddlebag" }
 dependencies = [
     { name = "hvac" },
@@ -2850,7 +2850,7 @@ wheels = [
 
 [[package]]
 name = "workhorse-agent"
-version = "8.1.0"
+version = "9.0.0"
 source = { editable = "workhorse" }
 dependencies = [
     { name = "jinja2" },
@@ -2888,7 +2888,7 @@ provides-extras = ["test", "otel"]
 
 [[package]]
 name = "workhorse-workflows"
-version = "5.3.0"
+version = "6.0.0"
 source = { editable = "workflows" }
 dependencies = [
     { name = "gitpython" },
