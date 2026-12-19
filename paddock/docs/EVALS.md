@@ -67,7 +67,7 @@ Three pieces, all data:
   runs, not deeper mining of one.
 - **Fixtures carry real run content**, so the store (`.fixtures/`) is gitignored and
   `$STABLEMATE_EVAL_FIXTURES` moves it off the tree entirely when harvesting from a
-  private repo. This directory ships publicly — see the root `CLAUDE.md`.
+  private repo. This directory ships publicly — see the root `AGENTS.md`.
 
 ## Adding a node
 
