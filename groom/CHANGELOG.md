@@ -1,5 +1,51 @@
 # Changelog
 
+## [3.0.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.4.0...groom-v3.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **workflows:** the coder takes no book_play_minutes setting, and its command takes no --book-play-minutes flag. A recorded run that holds the setting resumes without it.
+
+### Features
+
+* **groom:** add portable await_update queue and watch guard ([bf9a374](https://github.com/GabrielCpp/stablemate/commit/bf9a374a1bb6dd9d734fb645d502639edac57ccc))
+* **groom:** browse the history of runs in the terminal ([79aed2f](https://github.com/GabrielCpp/stablemate/commit/79aed2f1bd7184ee167841ae36eeae23e161d5df))
+* **groom:** lead a dispatched run's id with its story ([e08a0c0](https://github.com/GabrielCpp/stablemate/commit/e08a0c0a958636a06efb98a4b30c610daa758cc8))
+* **groom:** let the dashboard name a run ([75be41d](https://github.com/GabrielCpp/stablemate/commit/75be41d35953681019845ce6ffc04fd855151067))
+* **groom:** match the browser on gates, checkouts and branch diffs ([fa1e3ca](https://github.com/GabrielCpp/stablemate/commit/fa1e3ca495586838fe3c6bd302f879c83bab950b))
+* **groom:** name a dispatched run with --run-id ([85db91a](https://github.com/GabrielCpp/stablemate/commit/85db91a5c785676b344fd3f24eb89a473582866f))
+* **groom:** offer one list of options in both clients ([d500650](https://github.com/GabrielCpp/stablemate/commit/d500650ddeb859403175aad7bbd5f644a59fb4c9))
+* **groom:** pick configured workspaces and default dir to artifacts ([9f0f6e6](https://github.com/GabrielCpp/stablemate/commit/9f0f6e699841c17b1e3cf80e1913f81787446faf))
+* **groom:** read the activity of a run in the terminal ([bd4e492](https://github.com/GabrielCpp/stablemate/commit/bd4e4921415c228df8674200de58be6df4c156e3))
+* **groom:** read the overview of a run in the terminal ([c46f9d4](https://github.com/GabrielCpp/stablemate/commit/c46f9d49b4a9424a5955f92a22ff690549df0dbf))
+* **groom:** search the books and pages from the channel server ([e778a96](https://github.com/GabrielCpp/stablemate/commit/e778a96c8c314f662d69852ef1866fcaad26199c))
+* **groom:** show the control socket state beside the telemetry node ([d34b68c](https://github.com/GabrielCpp/stablemate/commit/d34b68c3476c2ceba7930413617effc7223ebb54))
+* **groom:** support external workflows and typed dispatch params ([f56f68a](https://github.com/GabrielCpp/stablemate/commit/f56f68ad9c3159cabfde20f4f073e815eb75242e))
+* **workflows:** wake the qa seat when a scenario overruns ([582c5cb](https://github.com/GabrielCpp/stablemate/commit/582c5cb1917eec1303abe369907388c6a5932928))
+* **workflows:** walk each work item through the design's owner states ([47c910d](https://github.com/GabrielCpp/stablemate/commit/47c910d0193d3398c118d89d2ddba738071b8f9d))
+
+
+### Bug Fixes
+
+* **groom:** confirm before the browser stops an attendant ([19afdc7](https://github.com/GabrielCpp/stablemate/commit/19afdc752640ec19e819fbe4eed27f98179722f8))
+* **groom:** find a run's first and last sample without reading them all ([d59bdc7](https://github.com/GabrielCpp/stablemate/commit/d59bdc7771c7dd21186e8020df79afe3c604bede))
+* **groom:** import uuid for generated dispatch item ids ([0790943](https://github.com/GabrielCpp/stablemate/commit/079094311da48c6ca879114c9ae15591b92c8e95))
+* **groom:** polish dispatch dark ui, modal scroll, a11y, and async locks ([86e54f0](https://github.com/GabrielCpp/stablemate/commit/86e54f0df947fb016c6b63d878846cbc40c7ea8b))
+* **groom:** say when the terminal could not read a diff or a file ([ba9b756](https://github.com/GabrielCpp/stablemate/commit/ba9b756c29d17f9d9e52bde11d6f1d6c964bc8a9))
+* **groom:** store a level once per change and fold it after events ([1774309](https://github.com/GabrielCpp/stablemate/commit/1774309e0f9dbbd56a76543c2243ee52399408f5))
+* **groom:** wait for a slow answer in the terminal ([478f0a5](https://github.com/GabrielCpp/stablemate/commit/478f0a5f41bec103088db32f941510cab65c99ab))
+* **workflows:** restore the fixes lost when main was reset ([9939336](https://github.com/GabrielCpp/stablemate/commit/9939336accf34aa5e2abe2001b9ae7b2ce8ba205))
+
+
+### Code Refactoring
+
+* **groom:** drop the line count only tests read ([6323a96](https://github.com/GabrielCpp/stablemate/commit/6323a9619084ac0d6646b48f26b8b8f4b64f3626))
+* **groom:** read the branch diff base from the shared trunk lookup ([021c8f3](https://github.com/GabrielCpp/stablemate/commit/021c8f3386e7f68fcbdbd4d178d032778c2f6661))
+* **groom:** use channel only and drop feed, wait and watch guard ([0ad9e59](https://github.com/GabrielCpp/stablemate/commit/0ad9e5941584c4402b063d2a8ac98d7eb12426e4))
+* **ostler:** split two long files to meet the length gate ([f2624b0](https://github.com/GabrielCpp/stablemate/commit/f2624b05652c9135efb0c494904846b4fc8bb2ab))
+* **workflows:** move launch code into coder launch ([7de3536](https://github.com/GabrielCpp/stablemate/commit/7de3536764b59c4ca8a4bee0bc95b49d43412871))
+
 ## [2.4.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.3.0...groom-v2.4.0) (2026-11-30)
 
 

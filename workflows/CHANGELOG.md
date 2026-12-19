@@ -1,5 +1,139 @@
 # Changelog
 
+## [6.0.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-workflows-v5.3.0...workhorse-workflows-v6.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **workflows:** the catch_up flow takes no play_minutes setting.
+* **workflows:** the coder takes no book_play_minutes setting, and its command takes no --book-play-minutes flag. A recorded run that holds the setting resumes without it.
+* **workflows:** the flows epic-edit, story-edit, epic-author, story-author, finalize, draft, pm-review and gap-answer are gone, and a milestone whose outcome holds no numbered request line is refused.
+
+### Features
+
+* **ostler:** read a book's stack from its stack folder ([f3b8639](https://github.com/GabrielCpp/stablemate/commit/f3b863900fdb3f9e7756df2a98de80ea9eb03675))
+* **ostler:** report a stale three-layer book as catch-up reads it ([659b30b](https://github.com/GabrielCpp/stablemate/commit/659b30b152ac16bf40dd71e5d1dc1a0601c2b1fd))
+* **workflows:** add settle and run it at every coder launch ([bfe1879](https://github.com/GabrielCpp/stablemate/commit/bfe1879d8b800872bc5a01dae0cf6ed359ce5196))
+* **workflows:** answer every coder question through one resolve subflow ([6bbd1eb](https://github.com/GabrielCpp/stablemate/commit/6bbd1eb13648a0f6519f9618c42f7adc3e99ffd0))
+* **workflows:** catch a book up claim by claim from its stamps ([ceaf7e1](https://github.com/GabrielCpp/stablemate/commit/ceaf7e15c1124b10d958e9ffe363bbb37deb936d))
+* **workflows:** catch up the listed books in the order they are listed ([ba53b91](https://github.com/GabrielCpp/stablemate/commit/ba53b91ae5905371c689d0a3a2e31afb3785eb94))
+* **workflows:** commit each work item the author finishes ([65ba662](https://github.com/GabrielCpp/stablemate/commit/65ba6624f4224f703bc117399719fa4d7658c339))
+* **workflows:** compare repair readings against the official review ([d808097](https://github.com/GabrielCpp/stablemate/commit/d8080975ad48487c3b01ec1e8ab1df956e708e86))
+* **workflows:** count each entry of a coder state against a churn limit ([03e872f](https://github.com/GabrielCpp/stablemate/commit/03e872ff6c38084bea14d2471043e2eb6601d304))
+* **workflows:** cut one branch per coder run and drop the merge stage ([adeb176](https://github.com/GabrielCpp/stablemate/commit/adeb1762e47f3570170a427c10803ba5e3db7b84))
+* **workflows:** end the play limit of the book catch-up ([573ea00](https://github.com/GabrielCpp/stablemate/commit/573ea0078de4f3899affbe4d92cd0f1e1430fc30))
+* **workflows:** fall back to the gh login without a token secret ([9a0cb16](https://github.com/GabrielCpp/stablemate/commit/9a0cb161f0092d60fa3a4a251d363a5fa1ec000a))
+* **workflows:** find a branch's newest PR and push with a lease ([d9f9910](https://github.com/GabrielCpp/stablemate/commit/d9f9910f0995a6f974ef411f64cb019296507121))
+* **workflows:** gate the book lane on the decisions a story touched ([dead91f](https://github.com/GabrielCpp/stablemate/commit/dead91fb2dff923e14b243ac7615a2afd5d10fc3))
+* **workflows:** hand catch-up's old-form books to python_book ([98c7165](https://github.com/GabrielCpp/stablemate/commit/98c71657644ebd896d19ffc759ca438b226d1e8a))
+* **workflows:** have the book QA seat play held values and failed loads ([4e128c5](https://github.com/GabrielCpp/stablemate/commit/4e128c57ac46836213c4f11413e45d61c5db2971))
+* **workflows:** keep review candidates whose failure inputs occur ([60b4812](https://github.com/GabrielCpp/stablemate/commit/60b481233c17de48d833d3c0496bc39f3a125901))
+* **workflows:** launch and relaunch a stacked coder branch ([2371b33](https://github.com/GabrielCpp/stablemate/commit/2371b33a982976467fafabf7f82ea838567a60b7))
+* **workflows:** let a story move the watermarks of the books it changes ([761c2ea](https://github.com/GabrielCpp/stablemate/commit/761c2ea13bd4f1d4c6aa766713b798f97408cb2f))
+* **workflows:** let the resolver answer a story's first spent limit ([6cc5fb1](https://github.com/GabrielCpp/stablemate/commit/6cc5fb1f53c37dd019ff79043686edae675202e9))
+* **workflows:** play every book that reaches the story's changed call ([06aad4e](https://github.com/GabrielCpp/stablemate/commit/06aad4e64f5dfbc516bd0d9bf8267917e116e529))
+* **workflows:** play the other apps that ask a changed endpoint ([0d7d565](https://github.com/GabrielCpp/stablemate/commit/0d7d5657b948a3e073394f8c0e29f1731934bec2))
+* **workflows:** play the unedited books before the book QA seat edits ([d2b6a1f](https://github.com/GabrielCpp/stablemate/commit/d2b6a1f2383410ba506ab2012e1a85498f9f8932))
+* **workflows:** prove a story through the design's book qa subflow ([e93c501](https://github.com/GabrielCpp/stablemate/commit/e93c501e258f187a12bec026f22a5879cdaad1f1))
+* **workflows:** prove a story through the design's scenario qa subflow ([b66a853](https://github.com/GabrielCpp/stablemate/commit/b66a853ba7ff7381e8f66490e2428d2082f14691))
+* **workflows:** read a milestone cut by product area ([189ed6d](https://github.com/GabrielCpp/stablemate/commit/189ed6d81040081e784469f45453ca4755a3d6ec))
+* **workflows:** read the outcomes of a milestone as plain points ([b9d27da](https://github.com/GabrielCpp/stablemate/commit/b9d27dad3150afadcc8a8c05d9519cd8d1d45ff8))
+* **workflows:** review superseded writes, stale caches and fakes ([8c80722](https://github.com/GabrielCpp/stablemate/commit/8c8072251976c36da86d08553fc856d7d84a6434))
+* **workflows:** settle held branches by the design's settle contract ([0d6ccb4](https://github.com/GabrielCpp/stablemate/commit/0d6ccb4aafa9ed57c668f3675b0b9e6a40035f7c))
+* **workflows:** ship a run branch through the design's ship subflow ([6c53e7c](https://github.com/GabrielCpp/stablemate/commit/6c53e7cded8824e5deccabf1d853887d30ff5ddb))
+* **workflows:** specify a story through the design's spec subflow ([e3c53b9](https://github.com/GabrielCpp/stablemate/commit/e3c53b905e31ab24b351b74032220f9d1a5c1b27))
+* **workflows:** split dev and review into the design's two subflows ([ab40e0e](https://github.com/GabrielCpp/stablemate/commit/ab40e0e87939987beee85f96899f705a2efc6095))
+* **workflows:** tell a repair where an earlier round already repaired ([10d0977](https://github.com/GabrielCpp/stablemate/commit/10d097726befbf92721d59245938c02171a5193b))
+* **workflows:** type workflow parameters with literals and coder mode ([f221723](https://github.com/GabrielCpp/stablemate/commit/f22172385031e54bf0fc32f077b1e1f98a45fe3f))
+* **workflows:** upgrade an old-form book to three layers in python_book ([a393240](https://github.com/GabrielCpp/stablemate/commit/a3932409fadfbf924171b95f425f76a6261f0377))
+* **workflows:** wake the qa seat when a scenario overruns ([582c5cb](https://github.com/GabrielCpp/stablemate/commit/582c5cb1917eec1303abe369907388c6a5932928))
+* **workflows:** walk each work item through the design's owner states ([47c910d](https://github.com/GabrielCpp/stablemate/commit/47c910d0193d3398c118d89d2ddba738071b8f9d))
+* **workflows:** walk review changes through repeated calls in a turn ([5c856fb](https://github.com/GabrielCpp/stablemate/commit/5c856fb748d34f70b0f73c6e07e544c96911d2b9))
+* **workflows:** walk the behaviour model and write a coverage plan ([c08524f](https://github.com/GabrielCpp/stablemate/commit/c08524ff7034fa9695d1e00a9ee13024c217c501))
+* **workflows:** write a three-part story from the linked design pages ([638d636](https://github.com/GabrielCpp/stablemate/commit/638d636076287abcc502dbc9939be19535be816b))
+
+
+### Bug Fixes
+
+* **ostler:** name the failed step and leased copy in the gate ([8ffc21b](https://github.com/GabrielCpp/stablemate/commit/8ffc21b98178c9e0d32a8593aa6d770718d2cca5))
+* **workflows:** allow ostler 9.x ([3009cac](https://github.com/GabrielCpp/stablemate/commit/3009cacf88f038b893787699e229b214532cc178))
+* **workflows:** allow workhorse-agent 9.x ([f3a38e4](https://github.com/GabrielCpp/stablemate/commit/f3a38e461f9d6da00f070d13dd6381780afc0dc4))
+* **workflows:** allow workhorse-agent 9.x ([34659a8](https://github.com/GabrielCpp/stablemate/commit/34659a8fc7841118cb4e2f20a0d7f4d8c6877721))
+* **workflows:** base an unnamed launch and its pull requests on trunk ([10e3fe9](https://github.com/GabrielCpp/stablemate/commit/10e3fe9d13948408f1c1ad1d20d3aa1a067103f2))
+* **workflows:** bend the book to the code in the okf-book prompts ([d2067be](https://github.com/GabrielCpp/stablemate/commit/d2067beed22a81d517df8150db5578ff2582870a))
+* **workflows:** check the run branch after every handoff ([10c1a55](https://github.com/GabrielCpp/stablemate/commit/10c1a55192e47f2f4ecd710bd5d882bd1e148ed9))
+* **workflows:** commit the shared folders a three-layer book reads ([7d1d137](https://github.com/GabrielCpp/stablemate/commit/7d1d13756d704162fc1b96afe696c48549c18fae))
+* **workflows:** count a coder run whose process ended as stopped ([1a09512](https://github.com/GabrielCpp/stablemate/commit/1a09512f5f0e689d56876658cce27ead63f52134))
+* **workflows:** cut an epic as a large customer flow ([a65ee52](https://github.com/GabrielCpp/stablemate/commit/a65ee52e430108a34e626b533ed42e9c6bd110b8))
+* **workflows:** hand the repair's reading the findings it repairs ([d685d06](https://github.com/GabrielCpp/stablemate/commit/d685d06b711dfcd5f50e143ed75fd043e9eadbdb))
+* **workflows:** judge a story by its one criteria section ([8f2ad18](https://github.com/GabrielCpp/stablemate/commit/8f2ad18c63e1fe956868d5993a5f5c4f5a7d972a))
+* **workflows:** keep a verify candidate the change's own tests excuse ([9c74b68](https://github.com/GabrielCpp/stablemate/commit/9c74b681cfb1790ce796a073aa13b2e71c11d128))
+* **workflows:** keep earlier dirt out of spec and replan commits ([d7eb529](https://github.com/GabrielCpp/stablemate/commit/d7eb529fea5a829e729a3941a383186960faf443))
+* **workflows:** keep the protections the dev and review split dropped ([1e52fb5](https://github.com/GabrielCpp/stablemate/commit/1e52fb577505db2570e95450151d5017e2c95ae3))
+* **workflows:** lease the stack a repository's services share ([547be5e](https://github.com/GabrielCpp/stablemate/commit/547be5e5e63498a193874d449437c0ddee44f742))
+* **workflows:** let a story cite a file its design page places ([37d66b4](https://github.com/GabrielCpp/stablemate/commit/37d66b4c83acb8f4c7410182fab1aa13beddd33a))
+* **workflows:** let catch-up play the elements of a three-layer book ([140a75f](https://github.com/GabrielCpp/stablemate/commit/140a75fb7a7e1e061960ffaa8aa15403c1d7fe17))
+* **workflows:** look a story's code pointer up in the code repository ([d556d12](https://github.com/GabrielCpp/stablemate/commit/d556d120b9e1fccc9f8be0c570d9cf62542ea06b))
+* **workflows:** mint a split's ids against the code repository ([b837e67](https://github.com/GabrielCpp/stablemate/commit/b837e679f02e8b4caf22101eaaabdc443ab94d43))
+* **workflows:** name a mode all coder run's branch run/ID ([7ad3c7c](https://github.com/GabrielCpp/stablemate/commit/7ad3c7c7e536ed1c7693b60618931fd7ccfa9d73))
+* **workflows:** name the answering call's code in a catch-up turn ([6526baa](https://github.com/GabrielCpp/stablemate/commit/6526baa14c08ff47e71f4a7cb3664e796ee6098b))
+* **workflows:** name the stack folder stack/ in the book prompts ([ed8b9d2](https://github.com/GabrielCpp/stablemate/commit/ed8b9d2e01eeaafb9bf0f57c4558f4f55a283bce))
+* **workflows:** pass a story and a base only to old-form books ([5fa048d](https://github.com/GabrielCpp/stablemate/commit/5fa048d4e9bc4d8d8d2cbe656aa289aa72dd416b))
+* **workflows:** play a new journey of a feature folder on its own ([e6b3d1f](https://github.com/GabrielCpp/stablemate/commit/e6b3d1f9c5ab771c5911fca09508d4b202c2b251))
+* **workflows:** play the book run against the copy the run brought up ([2d99e2c](https://github.com/GabrielCpp/stablemate/commit/2d99e2cb3dcd9dab82060d5bba1083500f5e532a))
+* **workflows:** read every commit made after the story's last reading ([6d072d1](https://github.com/GabrielCpp/stablemate/commit/6d072d1e2eb3998c100357163148785131988ecd))
+* **workflows:** read the repair of the review's findings before closing ([bdf9004](https://github.com/GabrielCpp/stablemate/commit/bdf9004d5c03c4cf2093cf5ef55970bbd575f014))
+* **workflows:** rebase a refused epic branch instead of merging its base ([ee61dab](https://github.com/GabrielCpp/stablemate/commit/ee61dab7047970b1650f2791638e2a663134cdf9))
+* **workflows:** refuse a contradicting coder launch in a dry run ([36ef8bf](https://github.com/GabrielCpp/stablemate/commit/36ef8bf0904323fb96061c5b76c13c92b9a01425))
+* **workflows:** refuse a contradicting launch before settle runs ([54ed13d](https://github.com/GabrielCpp/stablemate/commit/54ed13d7aa4b5e32a55eaa2d55d643fa99e21a37))
+* **workflows:** refuse a split thinner than two journeys an epic ([0cb8d0d](https://github.com/GabrielCpp/stablemate/commit/0cb8d0d0636743c752104a17f0a9a9f8a5ba7111))
+* **workflows:** refuse a story or epic named under coder mode all ([14d5c37](https://github.com/GabrielCpp/stablemate/commit/14d5c37fab4809ce251da3ab959b864d34bcfb23))
+* **workflows:** refuse another base once a stacked parent merged ([0720da3](https://github.com/GabrielCpp/stablemate/commit/0720da36a0c4620d2a60f0e69a3ba3c9caab94ae))
+* **workflows:** restore the fixes lost when main was reset ([9939336](https://github.com/GabrielCpp/stablemate/commit/9939336accf34aa5e2abe2001b9ae7b2ce8ba205))
+* **workflows:** reuse active story worktrees across coder and qa ([3337d1c](https://github.com/GabrielCpp/stablemate/commit/3337d1cee2abfd46be390c172e8e5642ca9efe0f))
+* **workflows:** run a skill reviewer's whole procedure on the range ([f9b42fb](https://github.com/GabrielCpp/stablemate/commit/f9b42fbe1ba9f953e6bc443280ede4004cc473fe))
+* **workflows:** run the book tools from the run's book root ([511c7e5](https://github.com/GabrielCpp/stablemate/commit/511c7e533c05be228732f789e9a35a07fa544651))
+* **workflows:** send a red play with a reported defect to the developer ([84b70cd](https://github.com/GabrielCpp/stablemate/commit/84b70cd6a6f42c4bedb6bf5a42bc0cc8cdab2a32))
+* **workflows:** send the epic split to the system design pages ([45ef2cb](https://github.com/GabrielCpp/stablemate/commit/45ef2cb363485d089b63360e85bbde2f45249362))
+* **workflows:** size a story as one thing the actor can newly do ([f7202ce](https://github.com/GabrielCpp/stablemate/commit/f7202ce41331ec400bf2d447a41456f0a17d7292))
+* **workflows:** skip the agent-file render when no harness is on ([ed27da7](https://github.com/GabrielCpp/stablemate/commit/ed27da789c29c5c8823ea346a854c3c1a7fb99f5))
+* **workflows:** split a milestone into the fewest epics ([40b84f3](https://github.com/GabrielCpp/stablemate/commit/40b84f3f12c0b2dec81a5aa398adaf20c3e7a461))
+* **workflows:** stop the split review asking for epic prose ([b68eca6](https://github.com/GabrielCpp/stablemate/commit/b68eca6df6aed4c3d52f8f6faadfa2097ecb51bb))
+* **workflows:** take the run branch from the launch check in a dry run ([f9ba2d4](https://github.com/GabrielCpp/stablemate/commit/f9ba2d435a64944c99379f2e0528ef899ffce449))
+* **workflows:** work a named story or epic when coder mode is all ([ae05148](https://github.com/GabrielCpp/stablemate/commit/ae051485ca13a8776d7d0ed2f72743746e2baaa5))
+* **workflows:** write one book for a service with several entry points ([beaf016](https://github.com/GabrielCpp/stablemate/commit/beaf016c9d05f4b4669ddfed6f8f5f3cd8f1ffef))
+
+
+### Performance Improvements
+
+* **workflows:** verify a story's repairs in one turn, skip no mockup ([39401b2](https://github.com/GabrielCpp/stablemate/commit/39401b2c77d3ddd39716bdbb857128140dfa7114))
+
+
+### Code Refactoring
+
+* **base-library:** run make lint from one lint policy ([609f29a](https://github.com/GabrielCpp/stablemate/commit/609f29ae007ce88d4e9bccee647b97dcbe91a546))
+* **workflows:** delete coder code nothing calls ([a94366f](https://github.com/GabrielCpp/stablemate/commit/a94366fbdeff62b477617a3a2a7e5c504d37338a))
+* **workflows:** drop the follow-up kind the run never files ([0ab2918](https://github.com/GabrielCpp/stablemate/commit/0ab29182c7f398825e069b47e7b56a6f8e96c5eb))
+* **workflows:** drop the replan subflow of the coder ([46d5e17](https://github.com/GabrielCpp/stablemate/commit/46d5e17f6dbcc3cc631c5f05e89f3994aa25b835))
+* **workflows:** drop the unused merge_ref kit helper ([b009fd4](https://github.com/GabrielCpp/stablemate/commit/b009fd4f5d62d9812a9bc512201b859664d2c327))
+* **workflows:** fold scenario qa and the proof base into one qa ([6f15c25](https://github.com/GabrielCpp/stablemate/commit/6f15c2598373f76777467a1c48e76015d766c0d2))
+* **workflows:** mirror the coder packages in the test tree ([0feed0b](https://github.com/GabrielCpp/stablemate/commit/0feed0bc79f7560ac5bc693be0517b3f542c7faf))
+* **workflows:** move coder role code into the coder role package ([04c7a16](https://github.com/GabrielCpp/stablemate/commit/04c7a165d6d2c6664cc5136778a38586c8fd0f28))
+* **workflows:** move dev, resolve and value code to their pages ([6dfb446](https://github.com/GabrielCpp/stablemate/commit/6dfb44648708dd0ba68f71af56ebbad82643b4c6))
+* **workflows:** move launch code into coder launch ([7de3536](https://github.com/GabrielCpp/stablemate/commit/7de3536764b59c4ca8a4bee0bc95b49d43412871))
+* **workflows:** move qa code into proof and scenario_qa ([fe8fe8b](https://github.com/GabrielCpp/stablemate/commit/fe8fe8bcf234611c4a2bf5b57ba12d722c9244e5))
+* **workflows:** move run branch code into coder run_branch ([0a8c0fc](https://github.com/GabrielCpp/stablemate/commit/0a8c0fce17580ed5c7164806e33592dacd055ec4))
+* **workflows:** move the replan turn out of the owner ([ad7f14a](https://github.com/GabrielCpp/stablemate/commit/ad7f14ac0e27e28af9f348e328f79a764a8c20b5))
+* **workflows:** move work item code into coder work_item ([1174fd6](https://github.com/GabrielCpp/stablemate/commit/1174fd64cb4b39d1de50f74a1c968f61dad9db5c))
+* **workflows:** rebuild author as two judged splits ([ddfab3f](https://github.com/GabrielCpp/stablemate/commit/ddfab3f9af791c84290939d20836c4a4ca6fd4ec))
+* **workflows:** remove the fix and genesis flows the design lacks ([a5c3c18](https://github.com/GabrielCpp/stablemate/commit/a5c3c1880020ee189dc02f7bc270556851a0cd31))
+* **workflows:** remove the fix_ci flow ship replaced ([c07bb29](https://github.com/GabrielCpp/stablemate/commit/c07bb29c0be828044a5ec0b803fb89c672eb72d7))
+* **workflows:** remove what the dev and review split left unused ([d92088e](https://github.com/GabrielCpp/stablemate/commit/d92088efc828c6d9844669bbd30037c5a5335930))
+* **workflows:** remove what the subflow split left unused ([847ad95](https://github.com/GabrielCpp/stablemate/commit/847ad9508a443e704d54bbb20aa6c23421f9ad4d))
+* **workflows:** replay a stacked branch through one catch-up ([73d7076](https://github.com/GabrielCpp/stablemate/commit/73d70765798aa24f779277b5c52787a6dcee1c6f))
+* **workflows:** send the owner's churn gate through resolve ([514d413](https://github.com/GabrielCpp/stablemate/commit/514d4134c47c5f0c3e44eb4f40d4d3d0dbff8011))
+* **workflows:** share one defect item shape across review and qa ([6303746](https://github.com/GabrielCpp/stablemate/commit/6303746e71ec9d5edcfecdeb0f2310e1837c0af2))
+
 ## [5.3.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-workflows-v5.2.0...workhorse-workflows-v5.3.0) (2026-11-30)
 
 

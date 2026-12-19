@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.0.0](https://github.com/GabrielCpp/stablemate/compare/stablemate-v0.3.1...stablemate-v1.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **workflows:** the flows epic-edit, story-edit, epic-author, story-author, finalize, draft, pm-review and gap-answer are gone, and a milestone whose outcome holds no numbered request line is refused.
+
+### Bug Fixes
+
+* **stablemate:** require ostler 9.0.0 ([eacdd1c](https://github.com/GabrielCpp/stablemate/commit/eacdd1ca7547b201729d4349ea4eb37997e1d516))
+* **stablemate:** require stablemate-groom 3.0.0 ([0802da2](https://github.com/GabrielCpp/stablemate/commit/0802da2b71d89f40f7295582d4159f675ff01b17))
+* **stablemate:** require the newest release of each tool ([40c6307](https://github.com/GabrielCpp/stablemate/commit/40c6307096d65349cd6ef7917564af6667c6fbce))
+
+
+### Code Refactoring
+
+* **workflows:** move launch code into coder launch ([7de3536](https://github.com/GabrielCpp/stablemate/commit/7de3536764b59c4ca8a4bee0bc95b49d43412871))
+* **workflows:** rebuild author as two judged splits ([ddfab3f](https://github.com/GabrielCpp/stablemate/commit/ddfab3f9af791c84290939d20836c4a4ca6fd4ec))
+
 ## [0.3.1](https://github.com/GabrielCpp/stablemate/compare/stablemate-v0.3.0...stablemate-v0.3.1) (2026-11-30)
 
 

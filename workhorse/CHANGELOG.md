@@ -1,5 +1,47 @@
 # Changelog
 
+## [9.0.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v8.1.0...workhorse-agent-v9.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** a localInstructions entry without includeReadme no longer folds in the README.md beside it. Set includeReadme: true to keep it.
+
+### Features
+
+* **core:** add groom.workflows list to home config schema ([b62a333](https://github.com/GabrielCpp/stablemate/commit/b62a33324d3bb7a6214a38cfbb061b2c9036742b))
+* **core:** add one trunk lookup every tool shares ([4cd2ae6](https://github.com/GabrielCpp/stablemate/commit/4cd2ae6e0c5880c319be71b9bac5ef24cf39311a))
+* **core:** ignore each story's spec folder in a new artifacts folder ([6cd978d](https://github.com/GabrielCpp/stablemate/commit/6cd978db2f70d852b5fec264b5049c40e80b31fc))
+* **core:** leave the readme out of a local instruction by default ([630ea8c](https://github.com/GabrielCpp/stablemate/commit/630ea8c0648f20abd9d9af08b4734556757b3d99))
+* **core:** let a repository list its services in agents.yml ([52cf6f4](https://github.com/GabrielCpp/stablemate/commit/52cf6f43f0ff7054e7d05fbcbb228359b2f5a7a6))
+* **farrier:** add portable MCP hints and isolated Antigravity agents ([bef75d1](https://github.com/GabrielCpp/stablemate/commit/bef75d19b852d5a963f430b74b5d4f59fd369354))
+* **ostler:** print where a repository's system design pages live ([20aa9ad](https://github.com/GabrielCpp/stablemate/commit/20aa9ad338ba43c1f972f36bf1997de38a4cf4f1))
+* **workflows:** walk each work item through the design's owner states ([47c910d](https://github.com/GabrielCpp/stablemate/commit/47c910d0193d3398c118d89d2ddba738071b8f9d))
+* **workhorse:** replace --params json with typed per-param cli flags ([6f34768](https://github.com/GabrielCpp/stablemate/commit/6f34768c662d6ce599643aa32410487079b28862))
+
+
+### Bug Fixes
+
+* **core:** give the groom workflows example a portable path ([eb37d9e](https://github.com/GabrielCpp/stablemate/commit/eb37d9ee885dec9e06feb9d38b6fe62ded707892))
+* **core:** refuse a config that still sets compact_window ([6f16dce](https://github.com/GabrielCpp/stablemate/commit/6f16dce353a2bf0f7ff1984ba2cf4b3014bdfbbe))
+* **ostler:** drop the path design command ([b1eda6f](https://github.com/GabrielCpp/stablemate/commit/b1eda6fc02877c9c26b13f46a17abf9bfb57bea8))
+* **workhorse:** allow workflows to opt out of engine worktrees ([a7b0c7e](https://github.com/GabrielCpp/stablemate/commit/a7b0c7ece8421c04d981a3a6d5d714ad9db9a88b))
+* **workhorse:** draw where a state that returns to its caller goes ([2343850](https://github.com/GabrielCpp/stablemate/commit/2343850e2e822796e48e2617eed9cfe11631b237))
+* **workhorse:** give copilot an oversized prompt by path, not attachment ([883ece4](https://github.com/GabrielCpp/stablemate/commit/883ece4d4df03b618a8c630eb2d2701dda528745))
+* **workhorse:** keep a flow's inherited setting as a launch parameter ([9c0fefb](https://github.com/GabrielCpp/stablemate/commit/9c0fefba84cbdb02b8fbe36d7447d1aa7974842c))
+* **workhorse:** let a claude turn inherit the home compaction window ([259b481](https://github.com/GabrielCpp/stablemate/commit/259b481f1e4dca9a418942f2be2e0e48bea8b5ea))
+* **workhorse:** read the run's state when a message is sent ([2950869](https://github.com/GabrielCpp/stablemate/commit/2950869304a9977e4ee0fc7f3aab0ae2f173bd75))
+* **workhorse:** report empty select choices cleanly in catalog ([dd700f5](https://github.com/GabrielCpp/stablemate/commit/dd700f569eb616b4d4e11142aa64e16c5c339abe))
+* **workhorse:** send a closed step's gauge once, not on every export ([04dc461](https://github.com/GabrielCpp/stablemate/commit/04dc461475b79a56d695b2d727c96170d60e4b1c))
+* **workhorse:** send no telemetry from a dry run ([9c7c337](https://github.com/GabrielCpp/stablemate/commit/9c7c3377849cb5015f87cd29e2f27ac5d60778ec))
+* **workhorse:** stop masking key shapes that sit inside a word ([843cefe](https://github.com/GabrielCpp/stablemate/commit/843cefe5652053160d9e10776b2589ade9c3d6ea))
+* **workhorse:** wrap long diagram captions so a box grows down ([6f150a4](https://github.com/GabrielCpp/stablemate/commit/6f150a412ee6f3b4abe123a82c96de2f747e4e56))
+
+
+### Performance Improvements
+
+* **core:** reuse repo identity cache and read git refs directly ([d49bf12](https://github.com/GabrielCpp/stablemate/commit/d49bf12192ac6b19590e6b9a7ed9dcd88cceff77))
+
 ## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v8.0.0...workhorse-agent-v8.1.0) (2026-11-30)
 
 
