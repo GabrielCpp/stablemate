@@ -8,7 +8,7 @@ directory is the **operational program**: a ladder of numerically-gated mileston
 one gate doc each.
 
 **Binding context (read before any milestone):**
-- `__CODE_ROOT__/CLAUDE.md` and the repo's research RULES doc (if present), skill `never-constraints` — the NEVER list.
+- `__CODE_ROOT__/AGENTS.md` and the repo's research RULES doc (if present), skill `never-constraints` — the NEVER list.
 - the repo's hardware/budget notes (if any) — the machine is the experimental subject.
 - the relevant prior `findings/` — what is already ruled out and must not be repeated.
 
