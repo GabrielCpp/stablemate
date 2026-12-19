@@ -1,10 +1,12 @@
 """`localInstructions` aggregation: which sources go in, and which files come out."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 
+from farrier._vendor.stablemate_core.harness import repo_harnesses
 from farrier.install import main, render_expected, set_layers
 
 
@@ -27,11 +29,28 @@ def _library(tmp_path: Path) -> Path:
     return root
 
 
-def _repo(tmp_path: Path, mapping: str, codex: bool = False) -> Path:
+def _repo(
+    tmp_path: Path,
+    mapping: str,
+    codex: bool = False,
+    agents: Mapping[str, bool | Mapping[str, str]] | None = None,
+) -> Path:
     repo = tmp_path / "demo"
     repo.mkdir(parents=True, exist_ok=True)
+    selected: Mapping[str, bool | Mapping[str, str]] = (
+        agents if agents is not None else {"claude": True, "codex": codex}
+    )
+    agents_lines = [
+        f"  {name}: "
+        + (
+            "{" + ", ".join(f"{k}: {v}" for k, v in val.items()) + "}"
+            if isinstance(val, Mapping)
+            else str(val).lower()
+        )
+        for name, val in selected.items()
+    ]
     (repo / "agents.yml").write_text(
-        f"agents:\n  claude: true\n  codex: {str(codex).lower()}\n"
+        "agents:\n" + "\n".join(agents_lines) + "\n"
         "skills:\n  - stablemate/ostler\n"
         "prompts:\n  - stablemate/commit\n"
         "localInstructions:\n" + mapping,
@@ -41,11 +60,14 @@ def _repo(tmp_path: Path, mapping: str, codex: bool = False) -> Path:
 
 
 def _render(
-    tmp_path: Path, mapping: str, codex: bool = False
+    tmp_path: Path,
+    mapping: str,
+    codex: bool = False,
+    agents: Mapping[str, bool | Mapping[str, str]] | None = None,
 ) -> tuple[Path, dict[Path, str]]:
     root = _library(tmp_path)
     set_layers(root)
-    repo = _repo(tmp_path, mapping, codex)
+    repo = _repo(tmp_path, mapping, codex, agents)
     from farrier.frontmatter import read_yaml
     from farrier.local_instructions import local_instructions
 
@@ -330,3 +352,38 @@ def test_source_resolves_the_text_to_the_repo_config(tmp_path, capsys):
         str((root / "library/skills/stablemate/ostler/SKILL.md").resolve()),
         str(repo / "agents.yml"),
     ]
+
+
+_REPO_HARNESS_NAMES = tuple(spec.name for spec in repo_harnesses())
+_REPO_HARNESS_CASES: list[tuple[str, Mapping[str, bool | Mapping[str, str]]]] = [
+    *((name, {name: True}) for name in _REPO_HARNESS_NAMES),
+    ("all", dict.fromkeys(_REPO_HARNESS_NAMES, True)),
+    ("claude-skills-from-codex", {"claude": {"skills_from": "codex"}, "codex": True}),
+]
+
+
+@pytest.mark.parametrize(
+    "agents",
+    [case[1] for case in _REPO_HARNESS_CASES],
+    ids=[case[0] for case in _REPO_HARNESS_CASES],
+)
+def test_every_repo_harness_writes_only_agents_md_by_default(tmp_path, agents):
+    repo, outputs = _render(
+        tmp_path,
+        '  - skill: ostler\n    paths: ["."]\n    includeReadme: false\n',
+        agents=agents,
+    )
+    assert "Ostler rules." in outputs[repo / "AGENTS.md"]
+    assert repo / "CLAUDE.md" not in outputs
+
+
+@pytest.mark.parametrize("harness", _REPO_HARNESS_NAMES)
+def test_every_repo_harness_copies_readme_into_agents_md_by_default(tmp_path, harness):
+    _with_readme(tmp_path)
+    repo, outputs = _render(
+        tmp_path,
+        '  - skill: ostler\n    paths: ["."]\n    includeReadme: true\n',
+        agents={harness: True},
+    )
+    assert "Local readme." in outputs[repo / "AGENTS.md"]
+    assert repo / "CLAUDE.md" not in outputs

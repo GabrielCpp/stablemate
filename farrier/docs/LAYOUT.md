@@ -204,7 +204,8 @@ none in a pack, because there is no selection state for one to carry.
 ## Repo-root instructions (`localInstructions`)
 
 There is **no `library/roots/` skills tree** in the reference library. The normal
-way to produce an always-loaded repo-root `CLAUDE.md` / `AGENTS.md` is the
+way to produce an always-loaded repo-root `AGENTS.md` (with an optional
+`CLAUDE.md` pointer when `claudeMd: true` is set) is the
 `localInstructions` block in the consumer's `agents.yml`, which aggregates library
 text into a directory-local instruction file — use `paths: ["."]` for the repo root.
 A mapping may name `policies:` (library text that exists only here), `skills:`
