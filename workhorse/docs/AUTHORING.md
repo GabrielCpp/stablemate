@@ -278,7 +278,7 @@ review = self.agent(
 )
 ```
 
-`cwd` matters more than it looks: it decides whose `CLAUDE.md`, skills and git context the
+`cwd` matters more than it looks: it decides whose `AGENTS.md`, skills and git context the
 turn sees. The runner de-dupes `add_dirs` against it and turns the rest into `--add-dir`
 flags.
 

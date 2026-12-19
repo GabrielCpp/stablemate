@@ -1183,7 +1183,7 @@ def test_a_reply_the_caller_does_not_accept_fails_the_ladders_validator_with_the
 
 
 def test_agent_carries_cwd_and_add_dirs_onto_the_node():
-    """`cwd` decides whose CLAUDE.md, skills and git context a turn sees, so a workflow that runs against a checkout it computed must be able to say where."""
+    """`cwd` decides whose AGENTS.md, skills and git context a turn sees, so a workflow that runs against a checkout it computed must be able to say where."""
     with tempfile.TemporaryDirectory() as tmp:
         nodes: list[Any] = []
 
