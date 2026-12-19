@@ -1,6 +1,6 @@
 ---
 name: farrier-skills-writing
-description: "Writing for agents: skills, prompts, CLAUDE.md. Load when writing or editing a skill, prompt or instruction file, when a document sprawls, or when an agent keeps missing material already written down."
+description: "Writing for agents: skills, prompts, AGENTS.md. Load when writing or editing a skill, prompt or instruction file, when a document sprawls, or when an agent keeps missing material already written down."
 tags: [standards, docs]
 ---
 
@@ -8,7 +8,7 @@ tags: [standards, docs]
 
 This skill is about the **writing** — the levers that make an agent take the same process
 every run. Its neighbours own the other two halves: [[repo-docs]] decides *which surface*
-material belongs on (root `CLAUDE.md`, nested, README, `docs/`), and [[farrier-agent-library]] owns
+material belongs on (root `AGENTS.md`, nested, README, `docs/`), and [[farrier-agent-library]] owns
 the plumbing (library layout, `agents.yml` selection, `farrier install`). The packaging
 differs across all three; the writing does not.
 
@@ -23,7 +23,7 @@ the agent take the same *process*.
 
 A **context pointer** is a reference held in the agent's context that names material sitting
 outside it and encodes the condition for reaching it. A skill's `description` is one. So is a
-line in `CLAUDE.md` naming a doc, and a link in a skill body to a `references/` file.
+line in `AGENTS.md` naming a doc, and a link in a skill body to a `references/` file.
 
 The pointer's **wording**, not its target, decides whether the material is reached — and how
 reliably. A must-have target behind a weakly worded pointer is a variance bug: the material
@@ -49,7 +49,7 @@ Every document and every pointer spends one of two budgets:
 
 | Load | Paid by | Spent on |
 | --- | --- | --- |
-| **Context load** | the agent's window | always-loaded material — a `CLAUDE.md` line, a skill `description` — costing tokens and attention every turn, fired or not |
+| **Context load** | the agent's window | always-loaded material — an `AGENTS.md` line, a skill `description` — costing tokens and attention every turn, fired or not |
 | **Cognitive load** | the human | knowing which documents exist and when to reach for each |
 
 Material behind a pointer escapes context load at the price of the pointer's own line.
@@ -195,7 +195,7 @@ default? Anything that fails goes to its rung on the hierarchy, or goes away.
 
 ## When to reach for the neighbors
 
-- **Which surface the material belongs on** — root vs nested `CLAUDE.md`, README, `docs/` →
+- **Which surface the material belongs on** — root vs nested `AGENTS.md`, README, `docs/` →
   [[repo-docs]]. That skill decides *where*; this one decides *how it is written*.
 - **Library plumbing** — adding a skill to a pack, `agents.yml` selection, re-installing the
   generated `.claude/` and `.github/` copies → [[farrier-agent-library]]. Those copies carry a

@@ -1,13 +1,13 @@
 ---
 name: repo-docs
-description: "Writing a repo's CLAUDE.md, README.md and docs/: what earns always-loaded context and where each rule belongs. Load when editing a CLAUDE.md or README, adding a rule agents keep missing, or when a file outgrew its budget."
+description: "Writing a repo's AGENTS.md, README.md and docs/: what earns always-loaded context and where each rule belongs. Load when editing an AGENTS.md or README, adding a rule agents keep missing, or when a file outgrew its budget."
 tags: [standards, docs]
 ---
 
-# Repo docs (CLAUDE.md, README.md, and the docs/ folder)
+# Repo docs (AGENTS.md, README.md, and the docs/ folder)
 
 Load this skill when you are writing or maintaining the repo's **prose entry surface**: the
-`CLAUDE.md` files an agent loads, the `README.md` a human lands on, and the long-form
+`AGENTS.md` files an agent loads, the `README.md` a human lands on, and the long-form
 `<package>/docs/*.md` files both link to.
 
 This skill does **not** cover the service book under `services/**`. That is a Python model
@@ -20,16 +20,16 @@ The whole discipline follows from *when* each file is read:
 
 | Surface | Read by | Loaded | Consequence |
 | --- | --- | --- | --- |
-| `CLAUDE.md` (root) | the agent | **every turn** | the most expensive prose in the repo |
-| `CLAUDE.md` (nested) | the agent | every turn *touching that subtree* | free elsewhere — this is the budget lever |
+| `AGENTS.md` (root) | the agent | **every turn** | the most expensive prose in the repo |
+| `AGENTS.md` (nested) | the agent | every turn *touching that subtree* | free elsewhere — this is the budget lever |
 | `README.md` | a human deciding whether/how to use the package | on demand | also the PyPI landing page when published |
 | `<package>/docs/*.md` | whoever follows a link | on demand | unbounded; where long-form belongs |
 | `services/**` | ostler + agents via `ostler book` queries | queried | **not yours** — see [[ostler-book]] |
 
-`CLAUDE.md` is not documentation. It is a standing instruction loaded into every request,
+`AGENTS.md` is not documentation. It is a standing instruction loaded into every request,
 so every line it carries is a line the agent re-reads forever. Treat it as a budget.
 
-## CLAUDE.md: the admission test
+## AGENTS.md: the admission test
 
 One question decides whether a line belongs:
 
@@ -40,11 +40,11 @@ common failure:
 
 1. **Discoverable in five seconds.** Package layout, what a module does, which test runner is
    used — the agent will read the code anyway. An architecture tour is the single most common
-   thing wrongly parked in a `CLAUDE.md`.
+   thing wrongly parked in an `AGENTS.md`.
 2. **Generic good practice.** "Write tests", "handle errors", "keep functions small". The
    model already does this; the line buys nothing and dilutes the rules that matter.
 3. **Explanation rather than instruction.** *Why* the system works a certain way is README or
-   `docs/` material. `CLAUDE.md` carries the rule; the rationale gets one clause, not a
+   `docs/` material. `AGENTS.md` carries the rule; the rationale gets one clause, not a
    paragraph.
 4. **Already carried by a selected skill.** Two copies of a rule drift, and the agent then
    gets contradictory instructions. Check the repo's `agents.yml` selection first.
@@ -61,33 +61,33 @@ trimmed on the next pass.
 
 | The knowledge is… | It goes to… |
 | --- | --- |
-| always true, repo-wide, violated by default | root `CLAUDE.md` |
-| always true but scoped to one subtree | `<subtree>/CLAUDE.md` |
+| always true, repo-wide, violated by default | root `AGENTS.md` |
+| always true but scoped to one subtree | `<subtree>/AGENTS.md` |
 | relevant only while doing a **task** (writing docs, reviewing, testing, releasing) | a skill — loaded on demand |
 | an explanation of how or why the system works | `README.md` |
 | long-form reference, design rationale, or an ops procedure | `<package>/docs/<TOPIC>.md` |
 | the behavioral spec of a surface, command, or endpoint | `services/**` via [[ostler-book]] |
 
-The nested `CLAUDE.md` is a **context-budget tool**, not filing. Pushing a rule down one
+The nested `AGENTS.md` is a **context-budget tool**, not filing. Pushing a rule down one
 directory makes it cost nothing on every turn that never goes there. When a root section
 applies to exactly one package, moving it down is a pure win.
 
 ## `@`-imports are not splitting
 
-A `CLAUDE.md` may inline another file with `@path/to/file.md`. The import is **transitive and
+An `AGENTS.md` may inline another file with `@path/to/file.md`. The import is **transitive and
 unconditional** — the whole file lands in context on every turn, exactly as if pasted in. So
-moving prose out of `CLAUDE.md` and importing it back does not reduce anything; it usually
+moving prose out of `AGENTS.md` and importing it back does not reduce anything; it usually
 makes things worse, because the imported file was written for a different reader and never
 passed the admission test.
 
-Measure before you decide. What a `CLAUDE.md` actually costs is itself plus everything it
+Measure before you decide. What an `AGENTS.md` actually costs is itself plus everything it
 imports:
 
 ```bash
-wc -c CLAUDE.md $(grep -oP '(?<=^@)\S+' CLAUDE.md)
+wc -c AGENTS.md $(grep -oP '(?<=^@)\S+' AGENTS.md)
 ```
 
-A 45-line `CLAUDE.md` that `@`-imports a 56 KB public README is a ~20k-token standing tax on
+A 45-line `AGENTS.md` that `@`-imports a 56 KB public README is a ~20k-token standing tax on
 every turn in that subtree, and the README's install instructions, pricing tables and `curl`
 examples are not instructions to an agent at all.
 
@@ -162,11 +162,11 @@ package, not at the repo root.
 4. **Write the new `docs/<TOPIC>.md`** with its own H1 and enough preamble to stand alone.
    The reader arriving by link has not read the README.
 5. **Leave the summary + link** in the README, and add the file to its index of links.
-6. **Re-point every inbound reference** — other docs, `CLAUDE.md`, skills, code comments:
+6. **Re-point every inbound reference** — other docs, `AGENTS.md`, skills, code comments:
    ```bash
    grep -rn "README" --include=*.md --include=*.py . | grep -v node_modules
    ```
-7. **Check you did not re-inline it.** If a `CLAUDE.md` `@`-imports the README you just
+7. **Check you did not re-inline it.** If an `AGENTS.md` `@`-imports the README you just
    shrank, re-measure; extraction that an import undoes is not extraction.
 8. **Verify links resolve** — relative paths exist on disk, absolute ones use the real
    default branch.
@@ -178,7 +178,7 @@ a wrong rule actively misleads it.
 
 - **Fix instructions in the same commit as the change that invalidated them.** An instruction
   file is inside the blast radius of a behavior change, exactly like a test.
-- **Renames and moves are the usual culprit.** A `CLAUDE.md` naming a directory that no longer
+- **Renames and moves are the usual culprit.** An `AGENTS.md` naming a directory that no longer
   exists disorients every turn that reads it, before a single rule lands.
 - **Delete rules whose reason is gone.** A rule about a retired subsystem is pure cost, and it
   teaches the agent a vocabulary the code no longer uses.
@@ -189,11 +189,11 @@ a wrong rule actively misleads it.
 
 ```bash
 # 1. Every path, target and command an instruction file names actually exists.
-grep -oP '`[^`]+`' CLAUDE.md            # then check the ones that are paths or commands
+grep -oP '`[^`]+`' AGENTS.md            # then check the ones that are paths or commands
 grep -nE '^(hooks|test|check-public):' Makefile
 
 # 2. The real context cost, imports included.
-wc -c CLAUDE.md $(grep -oP '(?<=^@)\S+' CLAUDE.md)
+wc -c AGENTS.md $(grep -oP '(?<=^@)\S+' AGENTS.md)
 
 # 3. Nothing under services/ was hand-written by this change.
 git diff --name-only | grep '^services/' && echo "see [[ostler-book]]"
@@ -209,7 +209,7 @@ that fails it goes to its place in the placement table, or goes away.
 - **How the material is written, once you know where it goes** — the context pointer and
   what makes it fire, the information hierarchy and the disclosure move down it, completion
   criteria, leading words, the pruning tests → [[farrier-skills-writing]]. This skill decides
-  *placement*; that one decides *wording*, for a `CLAUDE.md` and a skill alike.
+  *placement*; that one decides *wording*, for an `AGENTS.md` and a skill alike.
 - **Changing a skill, prompt, or pack in the agent library itself** — including this skill —
   → [[farrier-agent-library]]. Generated adapter copies under `.claude/`, `.codex/` and
   `.github/` carry a `do_not_edit` metadata key: edit the library source and re-install

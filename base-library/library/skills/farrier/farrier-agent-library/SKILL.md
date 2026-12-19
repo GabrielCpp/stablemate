@@ -19,7 +19,7 @@ specific machine's layout with the library itself.
 
 The agent library is the single source of truth. The per-repo `.agents/`,
 `.claude/`, `.github/instructions/`, `.github/skills/`, `.github/prompts/`,
-and local `AGENTS.md`/`CLAUDE.md` files are **generated outputs**. Never
+and local `AGENTS.md` files are **generated outputs**. Never
 hand-edit them. Change the library, then re-install. `.codex/` is a home
 output, written by `farrier install --user`.
 
