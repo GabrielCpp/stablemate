@@ -37,7 +37,7 @@ def hooks(home: Path) -> dict:
 
 def handler(home: Path, event: str) -> dict:
     (entry,) = hooks(home)[event]
-    return entry if event == "Stop" else entry["hooks"][0]
+    return entry if event in ("Stop", "PreInvocation") else entry["hooks"][0]
 
 
 def call(home: Path, event: str, payload: dict | str) -> dict | None:

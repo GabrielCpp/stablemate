@@ -149,6 +149,92 @@ def test_non_normal_stop_termination_marks_stop_hook_active(
         "cwd": "/project",
         "continuationActive": False,
         "terminationReason": termination,
+        "fullyIdle": False,
     }
     assert call(home, "Stop", stop) is None
-    assert json.loads(seen.read_text(encoding="utf-8"))["stop_hook_active"] is True
+    payload = json.loads(seen.read_text(encoding="utf-8"))
+    assert payload["stop_hook_active"] is True
+    assert payload["aborted"] is True
+    assert payload["fully_idle"] is False
+
+
+def test_normal_stop_forwards_aborted_false_and_fully_idle(
+    home: Path, library: Path
+) -> None:
+    seen = home.parent / "seen.json"
+    add_guard(library, "stub", f"cat > {seen}\n", "when: done\n")
+    assert install(home, library, GUARD) == 0
+    stop = {
+        "conversationId": "s-ok",
+        "cwd": "/project",
+        "continuationActive": False,
+        "terminationReason": "NO_TOOL_CALL",
+        "fullyIdle": True,
+    }
+    assert call(home, "Stop", stop) is None
+    payload = json.loads(seen.read_text(encoding="utf-8"))
+    assert payload["aborted"] is False
+    assert payload["fully_idle"] is True
+
+
+def test_an_invoke_guard_registers_on_pre_invocation_and_injects_messages(
+    home: Path, library: Path
+) -> None:
+    seen = home.parent / "seen.json"
+    script = f'cat > {seen}; printf \'{{"systemMessage":"heads up"}}\'\n'
+    add_guard(library, "stub", script, "when: invoke\n")
+    assert install(home, library, GUARD) == 0
+    (entry,) = hooks(home)["PreInvocation"]
+    assert "matcher" not in entry
+    invoke_payload = {
+        "conversationId": "s-inv",
+        "cwd": "/project",
+        "transcriptPath": "/t.jsonl",
+        "invocationNum": 3,
+    }
+    assert call(home, "PreInvocation", invoke_payload) == {
+        "injectSteps": [{"systemMessage": {"systemMessage": "heads up"}}]
+    }
+    assert json.loads(seen.read_text(encoding="utf-8")) == {
+        "hook_event_name": "PreInvocation",
+        "session_id": "s-inv",
+        "cwd": "/project",
+        "transcript_path": "/t.jsonl",
+        "invocation_num": 3,
+    }
+
+
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        pytest.param("cat >/dev/null; exit 0\n", None, id="silent"),
+        pytest.param(
+            "cat >/dev/null; echo clock note >&2; exit 2\n",
+            {"injectSteps": [{"systemMessage": {"systemMessage": "clock note"}}]},
+            id="exit-2-stderr",
+        ),
+        pytest.param(
+            'cat >/dev/null; printf \'{"systemMessage":"stop now","terminationBehavior":"terminate"}\'\n',
+            {
+                "injectSteps": [{"systemMessage": {"systemMessage": "stop now"}}],
+                "terminationBehavior": "terminate",
+            },
+            id="json-with-termination",
+        ),
+    ],
+)
+def test_invoke_bridge_translates_guard_outputs(
+    home: Path, library: Path, script: str, expected: dict | None
+) -> None:
+    add_guard(library, "stub", script, "when: invoke\n")
+    assert install(home, library, GUARD) == 0
+    assert call(home, "PreInvocation", {"conversationId": "s-inv", "cwd": "/project"}) == expected
+
+
+def test_invoke_guard_refused_on_harness_without_invoke(
+    home: Path, library: Path
+) -> None:
+    add_guard(library, "stub", "exit 0\n", "when: invoke\n")
+    with pytest.raises(SystemExit) as refused:
+        install(home, library, '[user_library.claude]\nhooks = ["stub"]\n')
+    assert "invoke" in str(refused.value) and "claude" in str(refused.value)

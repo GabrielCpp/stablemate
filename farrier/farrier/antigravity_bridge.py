@@ -124,6 +124,7 @@ ANTIGRAVITY_STOP = """
     reason_code = event.get("terminationReason")
     aborted = isinstance(reason_code, str) and reason_code not in ("", "NO_TOOL_CALL")
     active = aborted or bool(event.get("continuationActive")) or continued(event).exists()
+    extra_stop = {"aborted": aborted, "fully_idle": event.get("fullyIdle")}
 """
 ANTIGRAVITY_CONTINUED = """
 def continued(event):

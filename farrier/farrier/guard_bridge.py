@@ -66,22 +66,49 @@ def tool(command, event):
 
 
 def stop(command, event):
+    extra_stop = {}
 @@STOP_EVENT@@
-    done = ask(
-        command,
-        {
-            "hook_event_name": "Stop",
-            "session_id": session,
-            "cwd": event.get("cwd"),
-            "transcript_path": event.get("transcriptPath"),
-            "stop_hook_active": active,
-        },
-    )
+    payload = {
+        "hook_event_name": "Stop",
+        "session_id": session,
+        "cwd": event.get("cwd"),
+        "transcript_path": event.get("transcriptPath"),
+        "stop_hook_active": active,
+    }
+    payload.update(extra_stop)
+    done = ask(command, payload)
     if done.returncode == 2:
         return keep_going(event, done.stderr.strip() or DENIED)
     decision = answer(done.stdout)
     if decision.get("decision") == "block":
         return keep_going(event, decision.get("reason") or DENIED)
+    return None
+
+
+def invoke(command, event):
+    done = ask(
+        command,
+        {
+            "hook_event_name": "PreInvocation",
+            "session_id": event.get("conversationId") or event.get("sessionId"),
+            "cwd": event.get("cwd"),
+            "transcript_path": event.get("transcriptPath"),
+            "invocation_num": event.get("invocationNum"),
+        },
+    )
+    if done.returncode == 2:
+        text = done.stderr.strip()
+        return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]} if text else None
+    decision = answer(done.stdout)
+    if isinstance(decision.get("injectSteps"), list):
+        return decision
+    text = decision.get("systemMessage")
+    if isinstance(text, str) and text.strip():
+        out = {"injectSteps": [{"systemMessage": {"systemMessage": text.strip()}}]}
+        term = decision.get("terminationBehavior")
+        if isinstance(term, str) and term:
+            out["terminationBehavior"] = term
+        return out
     return None
 
 
@@ -99,7 +126,7 @@ def main():
         if moment == "tool":
             print(json.dumps(deny("The guard could not read the hook payload.")))
         return
-    result = (tool if moment == "tool" else stop)(command, event)
+    result = {"tool": tool, "done": stop, "invoke": invoke}.get(moment, stop)(command, event)
     if result is not None:
         print(json.dumps(result))
 
