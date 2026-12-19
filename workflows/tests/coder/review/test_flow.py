@@ -174,3 +174,70 @@ def test_reader_is_handed_story_not_plan(built: str, env: Env, drive_as: Drive) 
     assert first["has_story"] is True, first
     assert first["story_path"], first
     assert "plan" not in {key for key in first if "plan" in key}, first
+
+
+def test_style_only_candidates_are_clean_without_verify_turn(
+    built: str, env: Env, drive_as: Drive
+) -> None:
+    agent = ScriptedAgent({READ: [read(candidate(issue="rename Json to JSON", category="Style"))]})
+
+    report = drive_as(Review(work=story_work(built)), env(), agent)
+
+    assert report.status == "clean", report
+    assert report.defects == []
+    assert agent.calls == [READ]
+
+
+def test_style_candidates_filtered_while_answered_problems_still_verified(
+    built: str, env: Env, drive_as: Drive
+) -> None:
+    problem = f"{built}/defect-1: the loop never ends"
+    agent = ScriptedAgent(
+        {
+            READ: [read(candidate(issue="rename Json to JSON", category="Style"))],
+            VERIFY: [verified(marks=[mark(f"{built}/defect-1", "closed")])],
+        }
+    )
+
+    report = drive_as(Review(work=story_work(built, (problem,))), env(), agent)
+
+    assert report.status == "clean", report
+    assert report.defects == []
+    assert report.closed == [f"{built}/defect-1"]
+    assert agent.args_for(VERIFY)[0]["candidates"] == []
+
+
+def test_verdict_reclassified_as_style_is_filtered_out(
+    built: str, env: Env, drive_as: Drive
+) -> None:
+    agent = ScriptedAgent(
+        {
+            READ: [read(candidate(category="Bug"))],
+            VERIFY: [verified(confirmed(1, category="Style"))],
+        }
+    )
+
+    report = drive_as(Review(work=story_work(built)), env(), agent)
+
+    assert report.status == "clean", report
+    assert report.defects == []
+
+
+@pytest.mark.parametrize(
+    "category",
+    ["Bug", "Security", "Contract", "Performance", "Test", "Reuse"],
+)
+def test_blocking_categories_become_defects(
+    built: str, env: Env, drive_as: Drive, category: str
+) -> None:
+    agent = ScriptedAgent(
+        {
+            READ: [read(candidate(category=category))],
+            VERIFY: [verified(confirmed(1, category=category))],
+        }
+    )
+
+    report = drive_as(Review(work=story_work(built)), env(), agent)
+
+    assert report.status == "findings", report
+    assert len(report.defects) == 1

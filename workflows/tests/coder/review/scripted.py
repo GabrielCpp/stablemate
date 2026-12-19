@@ -33,9 +33,13 @@ def cut() -> Exception:
     return TurnDeadlineExceeded("review", 60.0, 61.0)
 
 
-def candidate(target: str = "api/main.go:3", issue: str = "the loop never ends") -> dict[str, Any]:
+def candidate(
+    target: str = "api/main.go:3",
+    issue: str = "the loop never ends",
+    category: str = "Bug",
+) -> dict[str, Any]:
     """One candidate the way a reader reports it."""
-    return {"target": target, "issue": issue, "repair": "bound the loop", "category": "Bug"}
+    return {"target": target, "issue": issue, "repair": "bound the loop", "category": category}
 
 
 def read(*candidates: dict[str, Any]) -> dict[str, Any]:
@@ -48,7 +52,11 @@ def unavailable() -> dict[str, Any]:
     return {"status": "unavailable"}
 
 
-def confirmed(number: int, target: str = "api/main.go:3") -> dict[str, Any]:
+def confirmed(
+    number: int,
+    target: str = "api/main.go:3",
+    category: str = "Bug",
+) -> dict[str, Any]:
     """A verdict that keeps candidate `number`."""
     return {
         "number": number,
@@ -57,7 +65,7 @@ def confirmed(number: int, target: str = "api/main.go:3") -> dict[str, Any]:
         "target": target,
         "issue": "the loop never ends",
         "repair": "bound the loop",
-        "category": "Bug",
+        "category": category,
     }
 
 

@@ -41,7 +41,8 @@ For each candidate, open the code it names, read what the claim needs, and decid
 - A candidate is not dropped because an operator, a build setting or a developer controls the input. Before such a drop, read the comments and names in the block around the cited lines. When a comment, a name or a doc there states a rule the code breaks, such as a setting scoped to one environment that the code applies in all of them, the code is the defect whoever sets the input.
 - A candidate about two overlapping calls, a stale cached value or a selection kept by position is not dropped because each call alone works. Walk the sequence it names. Drop it only when the code orders or guards that sequence.
 - A defect in code the change moved, extracted or copied is the change's own. The move put the code under new callers, so "it already existed at the base" is no reason to drop.
-- A candidate about diff hygiene, a test that cannot fail, a dropped invariant comment or a shape that breaks on the next edit is not dropped because the product behaves today. The author fixes these when told, which meets the bar.
+- A candidate about a test that cannot fail (`Test`), a dropped invariant comment (`Bug` or `Contract`) or a shape that breaks on the next edit (`Bug` or `Contract`) is not dropped because the product behaves today. Pure naming, casing, formatting, declaration shape or cosmetic convention findings stay classified as `Style`, never stretched into another category.
+- Classify every confirmed verdict in the exact finite set: `Bug`, `Security`, `Contract`, `Performance`, `Test`, `Reuse` or `Style`. Reclassify any purely cosmetic, naming, casing, formatting or declaration-shape finding to `Style` so the workflow filters it deterministically.
 - `evidence` quotes or cites what you read.
 - Two candidates that name the same defect become one verdict, with the other's number in `merged`.
 - Rewrite each confirmed `target` to `repo/path:line`.

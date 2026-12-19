@@ -10,7 +10,15 @@ from workhorse.worklist import WorkItem as Item
 from workhorse_workflows.coder.role.result import CoderResult, Finding
 from workhorse_workflows.kit.result import Result
 
-ReviewCategory = Literal["Bug", "Standard", "Reuse"]
+ReviewCategory = Literal[
+    "Bug",
+    "Security",
+    "Contract",
+    "Performance",
+    "Test",
+    "Reuse",
+    "Style",
+]
 
 
 class ReviewContext(CoderResult):
@@ -47,8 +55,14 @@ class Candidate(Finding):
     """One claimed defect, before anything has checked it."""
 
     category: ReviewCategory = Field(
-        description="Which lens caught it: `Bug` for a defect in behaviour, `Standard` for a rule an "
-        "installed standard states, `Reuse` for code that repeats code the tree already has.",
+        description="Which category describes the finding: `Bug` for wrong behaviour, crash, race, "
+        "unhandled error, data loss, regression or unmet acceptance criterion; `Security` for a "
+        "trust-boundary, auth, injection or secret defect; `Contract` for a broken API, schema, "
+        "event, layer boundary, service book rule or recorded decision; `Performance` for hot-path "
+        "I/O amplification, N+1 queries or unbounded work; `Test` for missing coverage, a test that "
+        "cannot fail, a weakened assertion or a broken double; `Reuse` for duplicated production "
+        "logic repeating existing code; `Style` for naming, casing, initialisms, formatting, "
+        "declaration shape, import order or cosmetic convention with no behavioural defect.",
     )
     source: str = Field(
         default="",
@@ -105,7 +119,8 @@ class Verdict(Result):
     )
     category: ReviewCategory | None = Field(
         default=None,
-        description="On `confirmed`, `Bug`, `Standard` or `Reuse`. Empty on `dropped`.",
+        description="On `confirmed`, one of `Bug`, `Security`, `Contract`, `Performance`, `Test`, "
+        "`Reuse` or `Style`. Empty on `dropped`.",
     )
     merged: list[int] = Field(
         default=[],

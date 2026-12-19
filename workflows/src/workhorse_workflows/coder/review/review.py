@@ -32,12 +32,22 @@ from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
 from workhorse_workflows.coder.run_branch.story_base import story_base
 from workhorse_workflows.coder.dev.result_check import ANSWERS_FILE, answer_sections
-from workhorse_workflows.coder.review.value import Candidate, Reading, RepoRange, ReviewOutcome, Verification
+from workhorse_workflows.coder.review.value import (
+    Candidate,
+    Reading,
+    RepoRange,
+    ReviewCategory,
+    ReviewOutcome,
+    Verification,
+)
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.work_item import Work, defect, epic_of, story_of
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.kit.workspace import resolve_workspace
+
+
+_IGNORED_CATEGORIES: frozenset[ReviewCategory] = frozenset({"Style"})
 
 
 @dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
@@ -106,9 +116,13 @@ class Review(Workflow):
             return self._done("unread", ranges, summary=f"the reading failed: {reason(ended)}")
         if reading.status == "unavailable":
             return self._done("unread", ranges, summary="the reader replied unavailable")
-        if not reading.candidates and not self.work.problems:
+        actionable = [c for c in reading.candidates if c.category not in _IGNORED_CATEGORIES]
+        ignored = len(reading.candidates) - len(actionable)
+        if ignored:
+            self.logger.info("ignored %d candidate(s) in filtered categories", ignored)
+        if not actionable and not self.work.problems:
             return self._done("clean", ranges)
-        return Continue(reading, self.verify, ranges=ranges, candidates=reading.candidates).because(
+        return Continue(reading, self.verify, ranges=ranges, candidates=actionable).because(
             "candidates raised: verify them"
         )
 
@@ -137,13 +151,19 @@ class Review(Workflow):
             return self._done("unread", ranges, summary=f"the verification failed twice: {reason(ended)}")
         covered: set[int] = set()
         defects: list[WorkItem] = []
+        filtered = 0
         for verdict in verification.verdicts:
             if not 1 <= verdict.number <= len(candidates) or verdict.number in covered:
                 continue
             covered.add(verdict.number)
             covered.update(m for m in verdict.merged if 1 <= m <= len(candidates))
             if verdict.outcome == "confirmed":
+                if verdict.category in _IGNORED_CATEGORIES:
+                    filtered += 1
+                    continue
                 defects.append(defect(self.work, verdict.target, verdict.issue, verdict.repair))
+        if filtered:
+            self.logger.info("filtered %d confirmed finding(s) in ignored categories", filtered)
         if len(covered) < len(candidates):
             left = len(candidates) - len(covered)
             return self._done("unread", ranges, summary=f"the verification left {left} candidate(s) undecided")
