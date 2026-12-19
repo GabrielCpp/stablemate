@@ -115,9 +115,8 @@ exclude:
 # explicitly.
 #
 # The aggregated text always goes to AGENTS.md, which every harness reads
-# natively. When the claude adapter is on, a CLAUDE.md is written beside it
-# holding the provenance banner and `@AGENTS.md` — Claude reads its own name, and
-# the body is never maintained (or loaded) twice.
+# natively (Claude included). Set `claudeMd: true` on an entry to also write a
+# CLAUDE.md beside it holding the provenance banner and `@AGENTS.md`.
 #
 # - policy / policies: library text that exists ONLY here — a policy is never
 #           installed as a skill, never gets a command, and never appears in the
@@ -139,11 +138,13 @@ exclude:
 # - paths:  list of repo-relative directories to write the local instruction into
 #           ("." is the repo root → an always-loaded root AGENTS.md)
 # - includeReadme: fold in the sibling README.md (default: false). *How* is not
-#           yours to pick: with Claude as the only adapter the CLAUDE.md pointer
-#           references it (`@README.md`, no duplicated content), and as soon as a
-#           harness without an import directive is enabled the body is copied
-#           into AGENTS.md instead. The older inline/import/none spellings still
-#           parse, as true/true/false.
+#           yours to pick: when `claudeMd: true` is set with Claude as the only
+#           adapter, the CLAUDE.md pointer references it (`@README.md`, no
+#           duplicated content). Otherwise the body is copied into AGENTS.md.
+#           The older inline/import/none spellings still parse, as
+#           true/true/false.
+# - claudeMd: also write a CLAUDE.md pointer beside AGENTS.md holding the
+#           provenance banner and `@AGENTS.md` (default: false).
 #
 # Keep always-loaded files (especially the repo root) lean: embed a skill only
 # when its full body must always be in context. For a large, situational skill,
@@ -167,10 +168,10 @@ localInstructions:
     paths:
       - "."
 
-  # Always-loaded repo-root AGENTS.md generated from the root skill (plus the
-  # CLAUDE.md pointer, when the claude adapter is on). The root skill should
-  # *link* to repo-global skills (e.g. CLI command-timeout rules) rather than
-  # embedding their full bodies here.
+  # Always-loaded repo-root AGENTS.md generated from the root skill. Set
+  # `claudeMd: true` to opt in to a CLAUDE.md pointer beside it. The root skill
+  # should *link* to repo-global skills (e.g. CLI command-timeout rules) rather
+  # than embedding their full bodies here.
   - skill: myrepo
     paths:
       - "."

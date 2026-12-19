@@ -155,7 +155,7 @@ One more tag exists for a different reader:
 | `entrypoint` | where to *start* in that layer — the root skill that fans out to its own testing/QA/codegen siblings |
 
 `entrypoint` is not part of the coder vocabulary; the querier is a repo-root
-instruction (the one `localInstructions` renders into `CLAUDE.md`). That file is
+instruction (the one `localInstructions` renders into `AGENTS.md`). That file is
 in context for every single turn, so a root that lists every skill in the layer
 spends the context it was meant to save. `find_by_tags("backend", "entrypoint")`
 returns the one skill to open first and lets it do the fanning out. Exactly one

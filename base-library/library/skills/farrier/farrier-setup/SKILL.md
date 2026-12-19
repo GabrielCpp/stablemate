@@ -1,6 +1,6 @@
 ---
 name: farrier-setup
-description: "Farrier setup: install, point at a library, write agents.yml, scaffold a service with `farrier scaffold`, bind skills to local CLAUDE.md files. Load when setting up farrier in a repo or on a machine."
+description: "Farrier setup: install, point at a library, write agents.yml, scaffold a service with `farrier scaffold`, bind skills to local AGENTS.md files. Load when setting up farrier in a repo or on a machine."
 tags: [codegen]
 ---
 
@@ -12,8 +12,8 @@ Use this skill when setting up farrier in a new repository or adding/modifying
 ## What Farrier Does
 
 Farrier renders a shared prompt library (the `example-org/agents` tree) into
-per-repo adapter files for Claude (`.claude/skills/`, `.claude/commands/`,
-local `CLAUDE.md`), Codex, and Copilot, plus an `agents.mk` Makefile include.
+per-repo adapter files for Claude, Codex, Copilot, Antigravity, and Pi, plus
+local `AGENTS.md` files and an `agents.mk` Makefile include.
 It installs no workflows. A workflow is a Python distribution with its own command.
 
 ## Installation
@@ -162,8 +162,9 @@ So for a repo named `globex` using the `product-planning` pack:
 
 ## localInstructions — Binding Skills to Directories
 
-`localInstructions` renders a skill as a `CLAUDE.md` file inside a target
-directory. Claude auto-loads it when working on files in that directory.
+`localInstructions` renders selected policies, skills, prompts, or inline text
+as a local `AGENTS.md` file inside each target directory. Every harness
+auto-loads it when working on files in that directory.
 
 ```yaml
 localInstructions:
@@ -196,13 +197,14 @@ The `skill` value must be the **installed** name (with prefix), not the
 library source path. Run farrier once without `localInstructions` and check
 `.claude/skills/` to discover the installed names.
 
-The aggregated body is written to `AGENTS.md` — the name every harness reads
-natively. A mapping that sets `claudeMd: true` also gets a `CLAUDE.md` beside it
-holding `@AGENTS.md`. Without the flag, Claude does not load the rules. The full `DO NOT EDIT` banner rides on that pointer: it names the
-library source(s), the regeneration command, and a copy-pasteable
-`farrier source <path>` command that prints this machine's editable source paths
-(one per line). Claude strips block-level HTML comments before loading, so the
-banner costs nothing exactly where it is read.
+The aggregated body is written to `AGENTS.md` by default regardless of which
+harnesses are enabled in `agents:`. Every harness reads it natively, Claude
+included. Set `claudeMd: true` on a mapping to opt in to a `CLAUDE.md` pointer
+beside it holding `@AGENTS.md`. The full `DO NOT EDIT` banner rides on that
+pointer: it names the library source(s), the regeneration command, and a
+copy-pasteable `farrier source <path>` command that prints this machine's
+editable source paths (one per line). Claude strips block-level HTML comments
+before loading, so the banner costs nothing exactly where it is read.
 
 `AGENTS.md` carries **no banner at all**. A harness that does not strip comments
 loads that line as part of an always-loaded rules file, where "generated — do not
@@ -229,7 +231,7 @@ The generated `agents.mk` exposes the same operations as Makefile targets:
 To trace any generated file back to its editable source, run
 `farrier source <generated-file>` and it prints the absolute editable
 path(s) on this machine. Skills/commands resolve via their `metadata.source`
-front matter; local `CLAUDE.md` files resolve via the repo's live
+front matter; local `AGENTS.md` (and optional `CLAUDE.md`) files resolve via the repo's live
 `agents.yml → localInstructions` mapping (the file's banner is only a
 generation-time snapshot, used as fallback when no `agents.yml` is found).
 If `agents.yml` no longer maps the file, the command reports it as stale
@@ -276,7 +278,7 @@ over-selecting is free, is in
    --param dir=api` for each service folder
 5. Run `farrier --repo .` to discover installed skill names
 6. Add `localInstructions` referencing the installed skill names
-7. Run `farrier --repo .` again to generate local `CLAUDE.md` files
+7. Run `farrier --repo .` again to generate local `AGENTS.md` files
 8. Commit the generated files
 
 ## Troubleshooting
