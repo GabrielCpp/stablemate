@@ -1,5 +1,35 @@
 # Changelog
 
+## [6.0.0](https://github.com/GabrielCpp/stablemate/compare/saddlebag-v5.0.0...saddlebag-v6.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** a localInstructions entry without includeReadme no longer folds in the README.md beside it. Set includeReadme: true to keep it.
+
+### Features
+
+* **core:** add groom.workflows list to home config schema ([b62a333](https://github.com/GabrielCpp/stablemate/commit/b62a33324d3bb7a6214a38cfbb061b2c9036742b))
+* **core:** add one trunk lookup every tool shares ([4cd2ae6](https://github.com/GabrielCpp/stablemate/commit/4cd2ae6e0c5880c319be71b9bac5ef24cf39311a))
+* **core:** ignore each story's spec folder in a new artifacts folder ([6cd978d](https://github.com/GabrielCpp/stablemate/commit/6cd978db2f70d852b5fec264b5049c40e80b31fc))
+* **core:** leave the readme out of a local instruction by default ([630ea8c](https://github.com/GabrielCpp/stablemate/commit/630ea8c0648f20abd9d9af08b4734556757b3d99))
+* **core:** let a repository list its services in agents.yml ([52cf6f4](https://github.com/GabrielCpp/stablemate/commit/52cf6f43f0ff7054e7d05fbcbb228359b2f5a7a6))
+* **farrier:** add portable MCP hints and isolated Antigravity agents ([bef75d1](https://github.com/GabrielCpp/stablemate/commit/bef75d19b852d5a963f430b74b5d4f59fd369354))
+* **ostler:** print where a repository's system design pages live ([20aa9ad](https://github.com/GabrielCpp/stablemate/commit/20aa9ad338ba43c1f972f36bf1997de38a4cf4f1))
+
+
+### Bug Fixes
+
+* **core:** give the groom workflows example a portable path ([eb37d9e](https://github.com/GabrielCpp/stablemate/commit/eb37d9ee885dec9e06feb9d38b6fe62ded707892))
+* **core:** refuse a config that still sets compact_window ([6f16dce](https://github.com/GabrielCpp/stablemate/commit/6f16dce353a2bf0f7ff1984ba2cf4b3014bdfbbe))
+* **ostler:** drop the path design command ([b1eda6f](https://github.com/GabrielCpp/stablemate/commit/b1eda6fc02877c9c26b13f46a17abf9bfb57bea8))
+
+
+### Performance Improvements
+
+* **core:** reuse repo identity cache and read git refs directly ([d49bf12](https://github.com/GabrielCpp/stablemate/commit/d49bf12192ac6b19590e6b9a7ed9dcd88cceff77))
+* **saddlebag:** wake daemon accept loop immediately on stop ([161e291](https://github.com/GabrielCpp/stablemate/commit/161e291dfd66c28bc939070e94cd485effe441b5))
+
 ## [5.0.0](https://github.com/GabrielCpp/stablemate/compare/saddlebag-v4.0.0...saddlebag-v5.0.0) (2026-11-27)
 
 

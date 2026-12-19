@@ -1,5 +1,119 @@
 # Changelog
 
+## [9.0.0](https://github.com/GabrielCpp/stablemate/compare/farrier-v8.1.0...farrier-v9.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** a localInstructions entry without includeReadme no longer folds in the README.md beside it. Set includeReadme: true to keep it.
+
+### Features
+
+* **base-library:** add a method that keeps engineering off a contract ([57df433](https://github.com/GabrielCpp/stablemate/commit/57df4335fa94f70b10d2e57a68c1573074b17b18))
+* **base-library:** add self-grill, a swarm that grills a design's links ([6aa0d38](https://github.com/GabrielCpp/stablemate/commit/6aa0d38101d2a46e3f29dda189bca14b9509e917))
+* **base-library:** ask a design to link each concept it borrows ([9ab2ae0](https://github.com/GabrielCpp/stablemate/commit/9ab2ae0cb526003d48bf4d7fd230e35339bcb58a))
+* **base-library:** ask for an index in a system's design folder too ([9f0950f](https://github.com/GabrielCpp/stablemate/commit/9f0950f2708499d557094f7253e946058facb523))
+* **base-library:** ask for an index in each group folder of a design ([0789141](https://github.com/GabrielCpp/stablemate/commit/0789141ff72fc340d4234034dd686cff91f15194))
+* **base-library:** bind self-grill to the goal, today and simple fixes ([4a24e7a](https://github.com/GabrielCpp/stablemate/commit/4a24e7a75465327d7a741331d7ab3c15242311c7))
+* **base-library:** bound a milestone to the owner's quoted request ([d65d0c3](https://github.com/GabrielCpp/stablemate/commit/d65d0c3e5c8d7d94140cc3c75c2544c818a7a3b1))
+* **base-library:** bound design-lenses to the request and let it accept ([d16a988](https://github.com/GabrielCpp/stablemate/commit/d16a9887fa30ec962d10fad6c6d35cb40a5e97c0))
+* **base-library:** bound what a self-grill reader is sent ([b0aad43](https://github.com/GabrielCpp/stablemate/commit/b0aad43c70789845d3eb36aca265738af035f44a))
+* **base-library:** brief the owner on why a design changed ([3aba9f7](https://github.com/GabrielCpp/stablemate/commit/3aba9f70b2e63b03f113828384f1fe66fc735a9f))
+* **base-library:** charge each track of a pursued goal to a written bet ([53d267b](https://github.com/GabrielCpp/stablemate/commit/53d267bb4612e673611863f19c2252bd38e35eb0))
+* **base-library:** draw each design pattern as a uml example ([ea91005](https://github.com/GabrielCpp/stablemate/commit/ea910059c0784bdbac4b988a93d21208e89a4277))
+* **base-library:** end a design that ended bets share in pursue-goal ([0a8f187](https://github.com/GabrielCpp/stablemate/commit/0a8f18725c06ad362dc11d012c5a3de0b12620e4))
+* **base-library:** find the root cause of a design, not only of a part ([a589f37](https://github.com/GabrielCpp/stablemate/commit/a589f37578045ad1173d5fa0138d49e034ebec26))
+* **base-library:** fold a design's rules into its contract ([c901683](https://github.com/GabrielCpp/stablemate/commit/c901683b49203f185ce09b1cdc4b55fe7319d303))
+* **base-library:** gate forks and spend routes in pursue-goal ([4ffe457](https://github.com/GabrielCpp/stablemate/commit/4ffe457a1d0a1816e6da056556283c336a179c52))
+* **base-library:** give each contract item its own section ([e92b0a0](https://github.com/GabrielCpp/stablemate/commit/e92b0a0d196b26a15043b1031063faabaf0d6d8a))
+* **base-library:** give milestones one writing style ([3ecc7b9](https://github.com/GabrielCpp/stablemate/commit/3ecc7b97c676ed2116732c1de5fff2f599e2e9c8))
+* **base-library:** grill a design one component at a time ([aa0ceb7](https://github.com/GabrielCpp/stablemate/commit/aa0ceb7cf777e00ec694a7a81d30d575ccbfb04a))
+* **base-library:** grill features as the business, then mechanisms ([86265c8](https://github.com/GabrielCpp/stablemate/commit/86265c862d5b706b3bfe90921cf017ea59554b5b))
+* **base-library:** grill seats reason as the business and read no code ([4a25c0f](https://github.com/GabrielCpp/stablemate/commit/4a25c0f2f1957fd22ae2d641fd306581bad9a767))
+* **base-library:** group a system's concept pages in folders of seven ([1ff34b6](https://github.com/GabrielCpp/stablemate/commit/1ff34b671e9830466a5988030b73b47b3371222d))
+* **base-library:** hold a story to three parts in contract-writing ([aab1f7d](https://github.com/GabrielCpp/stablemate/commit/aab1f7d40ed985fa11f58010919a41dc529a5551))
+* **base-library:** hold a system design to its interfaces ([ab3ec3c](https://github.com/GabrielCpp/stablemate/commit/ab3ec3c0f36f2f3615c2d802b9c2be224b7e1565))
+* **base-library:** hold tasks, locks and shared state to one owner ([93f8aa2](https://github.com/GabrielCpp/stablemate/commit/93f8aa2e85aae47ca969e0717da9c5cf77c92d3d))
+* **base-library:** land one module for each part a design page claims ([a196971](https://github.com/GabrielCpp/stablemate/commit/a1969718d0c2e1839e1a3a80366ca2afefd56761))
+* **base-library:** let every design page bind the code, with no status ([fc56a84](https://github.com/GabrielCpp/stablemate/commit/fc56a84b8c103bc2ad0e85cb5c5c6cbd91cd55f7))
+* **base-library:** let the pass settle which side of a book is true ([073f7d3](https://github.com/GabrielCpp/stablemate/commit/073f7d35e95d8e9e9391352c84d1e55d4dcb8b1d))
+* **base-library:** open the http skill with a table of shapes to scan ([4fe090d](https://github.com/GabrielCpp/stablemate/commit/4fe090de277323611f2561adee2cc8a9399a1132))
+* **base-library:** place a design page in go, rust and typescript ([0d8ce76](https://github.com/GabrielCpp/stablemate/commit/0d8ce760514adf848895d7f1ca6b12a0aea5d2b1))
+* **base-library:** refuse pixel strings and raw font sizes in jsx ([2c52186](https://github.com/GabrielCpp/stablemate/commit/2c52186fc3b6d9229c90ebb7ece426d864996cde))
+* **base-library:** review a change with one reader per kind of defect ([5e2bb40](https://github.com/GabrielCpp/stablemate/commit/5e2bb4063e16db1296d6b7675ff5484c11f095cb))
+* **base-library:** run the grill seats as the product-grill agent ([46eb87f](https://github.com/GabrielCpp/stablemate/commit/46eb87fad40bb04ed17ef6342f1e0cf0b62a1cc3))
+* **base-library:** say when code may catch, retry and log a failure ([ebef7ef](https://github.com/GabrielCpp/stablemate/commit/ebef7efa6b2b8a53bb276397d656dd29e7c98883))
+* **base-library:** ship lint rules with the skills that can state them ([0c5bd08](https://github.com/GabrielCpp/stablemate/commit/0c5bd08f37d25f899366c97a6884d7d27db367bd))
+* **base-library:** state a design boundary and a failure once ([ac80774](https://github.com/GabrielCpp/stablemate/commit/ac8077426faad83219bab7f07c442b649cf432ea))
+* **base-library:** teach milestones cut by product area ([284cf15](https://github.com/GabrielCpp/stablemate/commit/284cf1518ac839c6d38da90902e92175915d30e3))
+* **base-library:** teach one book per listed service ([13cbdc6](https://github.com/GabrielCpp/stablemate/commit/13cbdc6ff63b4d3027ac39f759a9e38b6ffbb65f))
+* **base-library:** trace every mockup element to a rule and a field ([28c792d](https://github.com/GabrielCpp/stablemate/commit/28c792d6af6e684235a1a6c23c251e1f0931be2e))
+* **base-library:** write a book by feature and keep it by its stamps ([ea5608e](https://github.com/GabrielCpp/stablemate/commit/ea5608e625e6f06bb9c9cb17898cab46d78957a5))
+* **base-library:** write a design into the system design book ([1acd750](https://github.com/GabrielCpp/stablemate/commit/1acd7506df8c7301c1630b8792f9e9f0c3ebad7f))
+* **base-library:** write a milestone as prose about intent ([9b168b5](https://github.com/GabrielCpp/stablemate/commit/9b168b50b9f8fd6d15de3ad6630cc1bb35807ca1))
+* **core:** add groom.workflows list to home config schema ([b62a333](https://github.com/GabrielCpp/stablemate/commit/b62a33324d3bb7a6214a38cfbb061b2c9036742b))
+* **core:** add one trunk lookup every tool shares ([4cd2ae6](https://github.com/GabrielCpp/stablemate/commit/4cd2ae6e0c5880c319be71b9bac5ef24cf39311a))
+* **core:** ignore each story's spec folder in a new artifacts folder ([6cd978d](https://github.com/GabrielCpp/stablemate/commit/6cd978db2f70d852b5fec264b5049c40e80b31fc))
+* **core:** leave the readme out of a local instruction by default ([630ea8c](https://github.com/GabrielCpp/stablemate/commit/630ea8c0648f20abd9d9af08b4734556757b3d99))
+* **core:** let a repository list its services in agents.yml ([52cf6f4](https://github.com/GabrielCpp/stablemate/commit/52cf6f43f0ff7054e7d05fbcbb228359b2f5a7a6))
+* **farrier:** add portable MCP hints and isolated Antigravity agents ([bef75d1](https://github.com/GabrielCpp/stablemate/commit/bef75d19b852d5a963f430b74b5d4f59fd369354))
+* **farrier:** expand Antigravity guard bridge to cover all hooks ([8f5ad54](https://github.com/GabrielCpp/stablemate/commit/8f5ad54d7f20f2e19926c1e145a1bfb8653db6bc))
+* **farrier:** install MCP servers that are an http url ([0a5fa74](https://github.com/GabrielCpp/stablemate/commit/0a5fa741790b3b1ea8786ceeb9b8f2790d7098ae))
+* **farrier:** let a guard folder stage files through a build command ([da566a5](https://github.com/GabrielCpp/stablemate/commit/da566a5c514aa09797c583b12ec0585a266414e9))
+* **farrier:** let a helper agent hold only its session tools ([6936fcf](https://github.com/GabrielCpp/stablemate/commit/6936fcfc2629c7a470bfb26075420903bdcdf8a2))
+* **farrier:** let one lint rule name several languages ([dd4c696](https://github.com/GabrielCpp/stablemate/commit/dd4c696f312c6cc44537522654a22979284870b2))
+* **farrier:** lint an agent's commit with the rules its skills ship ([d4888af](https://github.com/GabrielCpp/stablemate/commit/d4888af404b552478ad8105667ad3dabe6c71bbd))
+* **farrier:** render the model a power stands for into a skill ([9e52a18](https://github.com/GabrielCpp/stablemate/commit/9e52a18b35a15d7f67f26843108b683055ec9001))
+* **farrier:** run a guard after each watched tool call ([dbb3287](https://github.com/GabrielCpp/stablemate/commit/dbb3287d421d35a48a0893e65eaf6b0bd35b0c9f))
+* **farrier:** start a project from an empty folder with init --service ([e221f67](https://github.com/GabrielCpp/stablemate/commit/e221f67cb72d614ed9411c3ee98f194be2b50259))
+* **farrier:** support multi-hook list entries in hook.yml ([6acb910](https://github.com/GabrielCpp/stablemate/commit/6acb910644e78a65cddba49cc1d7fbec48b735d0))
+* **ostler:** audit a book with no stamps one element at a time ([dfd1c1b](https://github.com/GabrielCpp/stablemate/commit/dfd1c1b83fd05e8c2c1f59b3c16d64ee425832bd))
+* **ostler:** film a desktop play and keep a frame of its failing step ([dc77a3b](https://github.com/GabrielCpp/stablemate/commit/dc77a3b1963dfd0f307274857cf02f38b34491c6))
+* **ostler:** give each journey of a play its own time limit ([5b2767b](https://github.com/GabrielCpp/stablemate/commit/5b2767b05e3a989f8b40bc9c85f364aac388f938))
+* **ostler:** judge a desktop phase's states from AT-SPI ([0548df8](https://github.com/GabrielCpp/stablemate/commit/0548df828caa727aada1689614eb01fd2bc0dcb6))
+* **ostler:** let a book read the name its stack gives a service ([3fe65cc](https://github.com/GabrielCpp/stablemate/commit/3fe65cc502ac84227c3683f9f997fe0ace7313b3))
+* **ostler:** name the request a list was derived from in its note ([9df5839](https://github.com/GabrielCpp/stablemate/commit/9df58391c01d500293dc515d5a8ab2a7d05cca9b))
+* **ostler:** print where a repository's system design pages live ([20aa9ad](https://github.com/GabrielCpp/stablemate/commit/20aa9ad338ba43c1f972f36bf1997de38a4cf4f1))
+* **ostler:** read the product pages a book sorts by feature ([96221c3](https://github.com/GabrielCpp/stablemate/commit/96221c3bb737a9daf6076527f59b60f9721b7fc7))
+* **ostler:** resolve a foreign record named in its owner's book ([1e51b63](https://github.com/GabrielCpp/stablemate/commit/1e51b63d304afaa62ba270ed4b13d5b34e38f65c))
+* **ostler:** state an object an app gives back as its sender wrote it ([e6102b3](https://github.com/GabrielCpp/stablemate/commit/e6102b32dd794c40eb6181d5afdd0650ed39efee))
+* **workflows:** prove a story through the design's book qa subflow ([e93c501](https://github.com/GabrielCpp/stablemate/commit/e93c501e258f187a12bec026f22a5879cdaad1f1))
+* **workflows:** prove a story through the design's scenario qa subflow ([b66a853](https://github.com/GabrielCpp/stablemate/commit/b66a853ba7ff7381e8f66490e2428d2082f14691))
+* **workflows:** review superseded writes, stale caches and fakes ([8c80722](https://github.com/GabrielCpp/stablemate/commit/8c8072251976c36da86d08553fc856d7d84a6434))
+
+
+### Bug Fixes
+
+* **base-library:** accept the non-goals title of a milestone page ([f164fa2](https://github.com/GabrielCpp/stablemate/commit/f164fa23b6c0a1f363831a50436d5917f429492b))
+* **base-library:** make a page title name a subject a stranger can parse ([2e6fd4f](https://github.com/GabrielCpp/stablemate/commit/2e6fd4fd9389f567b205cd1aa462460887c31b00))
+* **base-library:** open a story's context on the whole problem ([90017b5](https://github.com/GabrielCpp/stablemate/commit/90017b5056afda430ed42f04d196d8fd45610a76))
+* **base-library:** quote a screen label a contract page names ([a7acf3c](https://github.com/GabrielCpp/stablemate/commit/a7acf3c06ac93baa8c0d61f8bb56b1419bc91b0f))
+* **base-library:** rebase onto the base in the coder-fix-ci command ([0a29205](https://github.com/GabrielCpp/stablemate/commit/0a292052ac590fee75d583a92a93cd16dfa22e4e))
+* **base-library:** refuse a criterion that says what stays the same ([af6eaba](https://github.com/GabrielCpp/stablemate/commit/af6eaba34a5d8dcee89aff3175cc626aec47c45e))
+* **base-library:** send the grill seats their brief inside the prompt ([f8dda02](https://github.com/GabrielCpp/stablemate/commit/f8dda021cd580e1cb30eabb9d102b3970ea11ce4))
+* **core:** give the groom workflows example a portable path ([eb37d9e](https://github.com/GabrielCpp/stablemate/commit/eb37d9ee885dec9e06feb9d38b6fe62ded707892))
+* **core:** refuse a config that still sets compact_window ([6f16dce](https://github.com/GabrielCpp/stablemate/commit/6f16dce353a2bf0f7ff1984ba2cf4b3014bdfbbe))
+* **farrier:** add declarative capabilities and fix Antigravity MCP tools ([4af1cc3](https://github.com/GabrielCpp/stablemate/commit/4af1cc3850de93a25384f3267600d172df788d22))
+* **farrier:** keep the power out of the text a skill renders ([1d1cdf0](https://github.com/GabrielCpp/stablemate/commit/1d1cdf0a366405e10e3fd5b803fefb1766bff9a1))
+* **farrier:** print an empty glob's warning on stderr ([dd22973](https://github.com/GabrielCpp/stablemate/commit/dd229739b86580bbce9cd9dd07f5d43bc68e8333))
+* **farrier:** render a local instruction without its readme by default ([9c3d491](https://github.com/GabrielCpp/stablemate/commit/9c3d4911827cb1b7a672c9f428bb4d721d793a79))
+* **farrier:** restamp the vendored base-library digest ([cf1f78d](https://github.com/GabrielCpp/stablemate/commit/cf1f78d12785838c1218085e9f69db7da34cb95a))
+* **groom:** store a level once per change and fold it after events ([1774309](https://github.com/GabrielCpp/stablemate/commit/1774309e0f9dbbd56a76543c2243ee52399408f5))
+* **ostler:** drop the path design command ([b1eda6f](https://github.com/GabrielCpp/stablemate/commit/b1eda6fc02877c9c26b13f46a17abf9bfb57bea8))
+* **workflows:** restore the fixes lost when main was reset ([9939336](https://github.com/GabrielCpp/stablemate/commit/9939336accf34aa5e2abe2001b9ae7b2ce8ba205))
+
+
+### Performance Improvements
+
+* **core:** reuse repo identity cache and read git refs directly ([d49bf12](https://github.com/GabrielCpp/stablemate/commit/d49bf12192ac6b19590e6b9a7ed9dcd88cceff77))
+
+
+### Code Refactoring
+
+* **base-library:** gather the page-writing skills under docs ([8b06288](https://github.com/GabrielCpp/stablemate/commit/8b0628806bdccfc564c8cbc0863eec3d6a453df3))
+* **base-library:** name the docs skills after their subject ([52f847c](https://github.com/GabrielCpp/stablemate/commit/52f847c6a52dfb51d27eb6a281e4aee4e6b0b8bd))
+* **base-library:** run make lint from one lint policy ([609f29a](https://github.com/GabrielCpp/stablemate/commit/609f29ae007ce88d4e9bccee647b97dcbe91a546))
+
 ## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/farrier-v8.0.0...farrier-v8.1.0) (2026-11-30)
 
 

@@ -1,9 +1,9 @@
 {
-  "workhorse": "8.1.0",
-  "workflows": "5.3.0",
-  "farrier": "8.1.0",
-  "ostler": "8.1.0",
-  "groom": "2.4.0",
-  "saddlebag": "5.0.0",
-  "stablemate": "0.3.1"
+  "workhorse": "9.0.0",
+  "workflows": "6.0.0",
+  "farrier": "9.0.0",
+  "ostler": "9.0.0",
+  "groom": "3.0.0",
+  "saddlebag": "6.0.0",
+  "stablemate": "1.0.0"
 }
