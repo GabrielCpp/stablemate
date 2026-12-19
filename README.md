@@ -13,7 +13,7 @@
 
 stablemate tests, reviews and QAs the work before you see it.
 
-Today you write your rules in a CLAUDE.md and hope the agent follows them. It reads
+Today you write your rules in an AGENTS.md and hope the agent follows them. It reads
 them, then says done with a test still failing. It reviews its own work in the context
 that wrote it, and it guesses when it should ask. stablemate turns those rules into
 workflow steps. A step is a check the run has to pass before it moves on, and the agent
@@ -29,7 +29,7 @@ uv tool install stablemate              # or: pipx install stablemate
 workhorse-loop-runner run --dry-run     # the install check; needs no agent CLI
 ```
 
-| You write in CLAUDE.md | What the agent does | What `workhorse-coder` does |
+| You write in AGENTS.md | What the agent does | What `workhorse-coder` does |
 | --- | --- | --- |
 | "Keep the linter clean and the tests green" | Says done with a red check | Reworks the pull request until its CI checks pass |
 | "Get it reviewed" | Reviews its own work in the same context | The review flow reads the story's change in fresh sessions, the developer settles each confirmed finding, and a fresh closing turn marks each repair before the PR line reports the result |

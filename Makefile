@@ -173,7 +173,7 @@ check-library: ## Guard the base library's front matter (a broken fence loses ta
 
 .PHONY: check-agent-outputs
 check-agent-outputs: ## Guard the generated agent adapters (a hand-edit to one is lost on the next render)
-	# AGENTS.md, CLAUDE.md and every .claude/skills/** file are rendered from the
+	# AGENTS.md and every .claude/skills/** file are rendered from the
 	# library; an edit made in the copy is silently overwritten by the next
 	# `make agent-install`, and the agent that wrote it is long gone. The commit hook
 	# catches this on a machine that has the overlay — this catches --no-verify, a
