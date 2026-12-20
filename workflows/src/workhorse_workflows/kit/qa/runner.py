@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 from ostler import stack as ostler_stack
@@ -11,10 +12,11 @@ from ostler.qa import devices, stack
 from ostler.qa.outcome import QaOutcome, StepFailure
 
 from workhorse_workflows.kit.qa.schemas import StackStatus
-from workhorse_workflows.kit import find_book_root, find_repo_root
+from workhorse_workflows.kit import find_book_package, find_book_root, find_repo_root
 
 _service_stack_dir = ostler_stack.service_stack_dir
 story_near = ostler_stack.story_near
+story_stacks = ostler_stack.story_stacks
 
 
 def stack_build_problems(repo_dir: str = "") -> list[str]:
@@ -28,11 +30,20 @@ def copy_lease(*parts: str) -> str:
     return re.sub(r"[^a-z0-9_-]+", "-", joined).lstrip("-_")
 
 
-def stack_env(root: Path, near: str = "", lease: str = "", repo_dir: str = "") -> dict[str, str]:
+def _targets_for(root: Path, repo_dir: str, services: Sequence[str] | None, code: Path) -> list[str] | None:
+    if services is None:
+        return None
+    return ostler_stack.story_stacks(root, services, find_book_package(repo_dir), code)
+
+
+def stack_env(
+    root: Path, near: str = "", lease: str = "", repo_dir: str = "", services: Sequence[str] | None = None
+) -> dict[str, str]:
     """What a command run against the stack *near* selects finds in its environment: the lease and its book."""
     code = find_repo_root(repo_dir)
+    targets = _targets_for(root, repo_dir, services, code)
     return ostler_stack.run_env(root, lease, Path(near) if near else None, holder=os.getpid(),
-                                code=code) or {}
+                                code=code, targets=targets) or {}
 
 
 def release_copy(
@@ -40,21 +51,25 @@ def release_copy(
     repo_dir: str = "",
     near: str = "",
     lease: str = "",
+    services: Sequence[str] | None = None,
 ) -> QaOutcome | None:
     """Tear down the copy *lease* holds of a per-run stack, or None when the stack is shared and stays serving."""
     root = find_book_root(repo_dir)
     near_path = Path(near) if near else None
     code = find_repo_root(repo_dir)
-    if not lease or not ostler_stack.books_near(root, near_path, code):
+    targets = _targets_for(root, repo_dir, services, code)
+    needed = targets if targets is not None else ostler_stack.books_near(root, near_path, code)
+    if not lease or not needed:
         return None
-    return ostler_stack.lease_down(root, lease=lease, near=near_path, code=code)
+    return ostler_stack.lease_down(root, lease=lease, near=near_path, code=code, targets=targets)
 
 
 def hold_copy(repo_dir: str = "", lease: str = "") -> bool:
-    """Name this process as the holder of the run's copy, so a resumed run keeps what it leased."""
+    """Name this process as the holder of the run's copy, and confirm its containers are still serving."""
     if not lease:
         return False
-    return ostler_stack.hold(find_book_root(repo_dir), lease, os.getpid(), find_repo_root(repo_dir))
+    root, code = find_book_root(repo_dir), find_repo_root(repo_dir)
+    return ostler_stack.hold(root, lease, os.getpid(), code) and ostler_stack.is_up(root, lease, code=code)
 
 
 def ensure_stack(
@@ -62,12 +77,16 @@ def ensure_stack(
     repo_dir: str = "",
     near: str = "",
     lease: str = "",
+    services: Sequence[str] | None = None,
 ) -> StackStatus:
     """Bring the durable QA stack up (or adopt one already serving) before the runner."""
     root = find_book_root(repo_dir)
     near_path = Path(near) if near else None
     code = find_repo_root(repo_dir)
-    copied = ostler_stack.lease_up(root, lease=lease, near=near_path, holder=os.getpid(), code=code)
+    targets = _targets_for(root, repo_dir, services, code)
+    copied = ostler_stack.lease_up(
+        root, lease=lease, near=near_path, holder=os.getpid(), code=code, targets=targets
+    )
     if copied is None:
         return StackStatus(
             ready="unneeded",
@@ -78,7 +97,7 @@ def ensure_stack(
         return _copy_status(copied)
     booted = devices.bring_up_book_devices(
         root, near=near_path, code=code,
-        env=ostler_stack.run_env(root, lease, near_path, holder=os.getpid(), code=code), logger=logger)
+        env=ostler_stack.run_env(root, lease, near_path, holder=os.getpid(), code=code, targets=targets), logger=logger)
     if booted and booted[-1].get("ready") != "yes":
         last = booted[-1]
         return StackStatus(
@@ -154,4 +173,4 @@ def device_failure(failure: StepFailure, stack_file: str) -> str:
         f":\n{failure.stderr_tail}" if failure.stderr_tail else "") + f"\nRepair that step under `device:` in `{stack_file}`."
 
 
-__all__ = ["copy_lease", "ensure_stack", "hold_copy", "release_copy", "stack_env", "stack_stopped", "story_near"]
+__all__ = ["copy_lease", "ensure_stack", "hold_copy", "release_copy", "stack_env", "stack_stopped", "story_near", "story_stacks"]

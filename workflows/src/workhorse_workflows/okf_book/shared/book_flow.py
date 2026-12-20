@@ -19,7 +19,9 @@ from workhorse_workflows.kit.agent_files import render_agent_files_returning_fai
 from workhorse_workflows.kit.commit_checks import declared_checks_failure, unstage_paths
 from workhorse_workflows.okf_book.shared.blockers import Phase
 from workhorse_workflows.okf_book.shared.blueprint import blueprint
-from workhorse_workflows.okf_book.shared.book_stack import book_stack_down, book_stack_up, run_copy
+from workhorse_workflows.kit.leased_env import scoped_envs
+from workhorse_workflows.kit.qa import runner as qa_runner
+from workhorse_workflows.okf_book.shared.book_stack import book_stack_down, book_stack_up, run_copy, stack_near
 from workhorse_workflows.okf_book.shared.metrics import record_turn, turn_metric
 
 COMMIT_GATE = "commit-refused.md"
@@ -170,11 +172,24 @@ class BookFlow(Workflow):
     def _add_dirs(self) -> list[Path] | None:
         return [self.code_root] if self.code_root != self.root else None
 
+    def _stack_env(self) -> dict[str, str]:
+        if not self.stack_copy:
+            return {}
+        services = self._stack_services()
+        return qa_runner.stack_env(
+            self.root,
+            near=stack_near(self.repo_dir, services),
+            lease=self.stack_copy,
+            repo_dir=self.repo_dir,
+            services=services,
+        )
+
     def _timed_turn[M: BaseModel](self, service: str, prompt: str, empty: M, ask: Callable[[], M], session: str | None = None) -> M:
         started = time.monotonic()
         reply = empty
         try:
-            reply = ask()
+            with scoped_envs(self._stack_env()):
+                reply = ask()
         except (OutputParseError, AgentTurnFailed, AgentTimeout) as ended:
             self.logger.warning("the turn %s on %s ended without a reply: %s", prompt, service, ended)
             if session:

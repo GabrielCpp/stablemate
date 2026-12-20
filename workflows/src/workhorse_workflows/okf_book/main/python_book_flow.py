@@ -86,6 +86,9 @@ class WritePythonBook(BookFlow):
         """The book's one module, whatever the number of entry points."""
         return (book_module(books.service_package(self.code_root), self.service),)
 
+    def _stack_services(self) -> tuple[str, ...]:
+        return (self.service,) if self.service else ()
+
     def start(self) -> Continue[...] | Await[...]:
         """Set an old-form book aside, mark a book the run writes whole, and read what the book format changed for a three-layer book already there, waiting for the operator where that cannot be read. Then send the owner its first lap."""
         self.run_dir.mkdir(parents=True, exist_ok=True)
@@ -98,6 +101,7 @@ class WritePythonBook(BookFlow):
             delta = self.call(book_format_delta, self.root, self.package, self.format_history)
             if delta.unreadable:
                 return Await(self.run_dir / FORMAT_GATE, format_question(self.service, delta.unreadable), self.start).because("the format history could not be read")
+        self._lease_stack_copy()
         return Continue(None, self.write, gate="", lap=1).because("send the owner")
 
     def _timed[M: BaseModel](self, prompt: str, empty: M, ask: Callable[[], M], session: str | None = None) -> M:
@@ -190,7 +194,7 @@ class WritePythonBook(BookFlow):
         return self._each("check", self.check, lap, lambda module: self.call(python_book_check, self.root, module, self.code_root))
 
     def _played(self, lap: int) -> tuple[BookGate, Continue[...] | Await[...] | None]:
-        return self._each("run", self.play, lap, lambda module: self.call(python_book_run, self.code_root, module, self.run_dir / "book-run" / module, run_flags(fresh=True)))
+        return self._each("run", self.play, lap, lambda module: self.call(python_book_run, self.code_root, module, self.run_dir / "book-run" / module, run_flags(self.stack_copy, fresh=True)))
 
     def _accounted(self, lap: int) -> tuple[BookGate, Continue[...] | Await[...] | None]:
         return self._each("missing", self.account, lap, lambda module: self.call(python_book_missing, self.root, module, self.code_root, self.source_folder))
@@ -243,6 +247,7 @@ class WritePythonBook(BookFlow):
         waiting = self._commit_or_await(book_commit_subject(self.service), self._paths(self.service), lambda: self._replayed(lap), self.commit, lap=lap)
         if waiting:
             return waiting
+        self._release_stack_copy()
         unmarked = self.run_dir / FORMAT_UNMARKED
         why = unmarked.read_text(encoding="utf-8") if unmarked.is_file() else ""
         said = f"the format mark was not written, because the format history could not be read: {why}" if why else ""

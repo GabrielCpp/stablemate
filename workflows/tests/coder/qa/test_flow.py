@@ -226,17 +226,17 @@ class _Stack:
             return StackTarget(near="api", lease=lease)
 
         def ensure_stack(
-            logger: Any, repo_dir: str = "", near: str = "", lease: str = ""
+            logger: Any, repo_dir: str = "", near: str = "", lease: str = "", services: list[str] | None = None
         ) -> StackStatus:
             self.ensured += 1
             return StackStatus(ready=self.ready, failed_step="serve")
 
         def hold_copy(logger: Any, repo_dir: str = "", lease: str = "") -> bool:
             self.held.append(lease)
-            return True
+            return getattr(self, "hold_ok", True)
 
         def release_copy(
-            logger: Any, repo_dir: str = "", near: str = "", lease: str = ""
+            logger: Any, repo_dir: str = "", near: str = "", lease: str = "", services: list[str] | None = None
         ) -> StackTornDown:
             self.released += 1
             return StackTornDown(torn_down="yes")

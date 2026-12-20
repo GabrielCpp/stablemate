@@ -103,7 +103,19 @@ class Qa(Workflow):
     def _release(self) -> None:
         """Tear down this run's stack copy: the next pass proves changed code, so it builds a new one."""
         target = self.output(stack_target)
-        self.call(release_copy, near=target.near, lease=target.lease)
+        self.call(release_copy, near=target.near, lease=target.lease, services=list(self.output(covered_services).services))
+
+    def _hold_or_ensure(self, work: Work, state: str, carry: dict[str, Any] | None = None) -> Continue | None:
+        target = self.output(stack_target)
+        if not target.near and not target.env:
+            return None
+        if self.call(hold_copy, lease=target.lease):
+            return None
+        stack = self.call(ensure_stack, near=target.near, lease=target.lease, services=list(self.output(covered_services).services))
+        if stack.ready == "no":
+            question = gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
+            return Continue(stack, self.operator, question=question, state=state, value=work, carry=carry)
+        return None
 
     def _retire(self, status: Literal["passed", "refix"]) -> None:
         """Release the stack copy, and end the owner's session unless the developer takes the defects."""
@@ -135,25 +147,13 @@ class Qa(Workflow):
             return Done(Outcome(status="passed"))
         self.call(snapshot_worktree_state)
         self.call(resolve_impl_context, self.ctx.spec_dir)
-        self.call(
-            story_base_of,
-            story_slug=self.ctx.story_slug,
-            story_id=self.ctx.story_id,
-            services=covered.services,
-        )
+        self.call(story_base_of, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id, services=covered.services)
         target = self.call(stack_target, self.ctx.story_slug, self._lease(), services=list(covered.services))
-        stack = self.call(ensure_stack, near=target.near, lease=target.lease)
+        stack = self.call(ensure_stack, near=target.near, lease=target.lease, services=list(covered.services))
         if stack.ready == "no":
             question = gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
             return Continue(stack, self.operator, question=question, state="start", value=work)
-        self.call(
-            play_base,
-            list(covered.services),
-            target.lease,
-            self.ctx.spec_dir,
-            story_slug=self.ctx.story_slug,
-            story_id=self.ctx.story_id,
-        )
+        self.call(play_base, list(covered.services), target.lease, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
         return Continue(stack, self.write, work=work)
 
     def _owner_args(self) -> dict[str, Any]:
@@ -213,7 +213,6 @@ class Qa(Workflow):
         """Check each covered service's book, let `ostler book affected` select what to play from the story's diff, play it, and send what failed to the seat or the operator, then hand a green pass, or a red one whose defect the seat reported, to the judge. A journey that outlives its own limit goes to the seat the first time and to the operator the next, and an operator's answer starts that count again."""
         services = self.output(covered_services).services
         target = self.output(stack_target)
-        self.call(hold_copy, lease=target.lease)
         out_dir = str(Path(self.ctx.spec_dir) / BOOK_OUT)
         plans: list[BookPlan] = []
         decided: list[BookDecisions] = []
@@ -221,6 +220,8 @@ class Qa(Workflow):
         played = False
         late = overran or []
         carry = {"findings": findings, "unreached": unreached}
+        if parked := self._hold_or_ensure(work, "play", carry | {"overran": late}):
+            return parked
         for name in services:
             sa = service_app(self.repo_dir, self.workspace, name)
             label = module_name(sa.package if sa is not None else find_book_package(self.repo_dir), name)
@@ -310,7 +311,8 @@ class Qa(Workflow):
         unmet: list[QaFinding] = []
         if criteria or reds or flags:
             target = self.output(stack_target)
-            self.call(hold_copy, lease=target.lease)
+            if parked := self._hold_or_ensure(work, "judge", {"findings": findings, "unreached": unreached, "change_read": change_read}):
+                return parked
             review = f"qa-review:{self.ctx.story_slug}"
             if not work.problems:
                 self.reset_session(review)
@@ -320,20 +322,12 @@ class Qa(Workflow):
             try:
                 with scoped_envs(target.env):
                     result: QaReviewResult = self.agent(
-                        turn.prompt,
-                        returns=turn.returns,
-                        **self._owner_options(review),
-                        args=turn.args
-                        | self._owner_args()
-                        | {
-                            "flag_differences": [flag.model_dump() for flag in flags],
-                            "unreached": unreached,
-                            "change_read": change_read,
-                            "qa_plan": str(spec / PLAN_FILE),
-                            "play_reports": str(spec / BOOK_OUT),
-                            "lease": target.lease,
-                            "report": "\n\n".join(work.problems),
-                            "operator_context": work.note,
+                        turn.prompt, returns=turn.returns, **self._owner_options(review),
+                        args=turn.args | self._owner_args() | {
+                            "flag_differences": [flag.model_dump() for flag in flags], "unreached": unreached,
+                            "change_read": change_read, "qa_plan": str(spec / PLAN_FILE),
+                            "play_reports": str(spec / BOOK_OUT), "lease": target.lease,
+                            "report": "\n\n".join(work.problems), "operator_context": work.note,
                         },
                     )
             except AgentTimeout as exc:

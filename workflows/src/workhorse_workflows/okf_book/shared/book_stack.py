@@ -40,14 +40,14 @@ def book_stack_up(logger: logging.Logger, repo_dir: str, services: tuple[str, ..
     near = stack_near(repo_dir, services)
     if not near:
         return BookStack(ready=True, notes="no book declares a stack for these services")
-    status = runner.ensure_stack(logger, repo_dir=repo_dir, near=near, lease=lease)
+    status = runner.ensure_stack(logger, repo_dir=repo_dir, near=near, lease=lease, services=services)
     return BookStack(ready=status.ready in ("yes", "unneeded"), notes=status.notes)
 
 
 @blueprint.node(stub=_no_stack)
 def book_stack_down(logger: logging.Logger, repo_dir: str, services: tuple[str, ...], lease: str) -> BookStack:
     """Tear down the copy *lease* names, once the run that leased it is over."""
-    outcome = runner.release_copy(logger, repo_dir=repo_dir, near=stack_near(repo_dir, services), lease=lease)
+    outcome = runner.release_copy(logger, repo_dir=repo_dir, near=stack_near(repo_dir, services), lease=lease, services=services)
     return BookStack(ready=True, notes=outcome.message if outcome else "no copy to release")
 
 

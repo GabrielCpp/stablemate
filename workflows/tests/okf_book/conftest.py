@@ -48,11 +48,11 @@ def stack_leases(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
     """The copies a book run brought up and released, as ("up" or "down", lease), with no stack really started."""
     seen: list[tuple[str, str]] = []
 
-    def _up(_logger: object, repo_dir: str = "", near: str = "", lease: str = "") -> StackStatus:
+    def _up(_logger: object, repo_dir: str = "", near: str = "", lease: str = "", services: object = None) -> StackStatus:
         seen.append(("up", lease))
         return StackStatus(ready="yes", notes="up")
 
-    def _down(_logger: object, repo_dir: str = "", near: str = "", lease: str = "") -> None:
+    def _down(_logger: object, repo_dir: str = "", near: str = "", lease: str = "", services: object = None) -> None:
         seen.append(("down", lease))
 
     monkeypatch.setattr(runner, "ensure_stack", _up)

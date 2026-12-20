@@ -27,7 +27,7 @@ def stack_target(
     """The book whose stack this story's QA runs against, and the copy *lease* names there."""
     root = find_book_root(repo_dir)
     near = _qa_runner.story_near(root, services or (), find_book_package(repo_dir)) if story else ""
-    env = _qa_runner.stack_env(root, near=near, lease=lease, repo_dir=repo_dir)
+    env = _qa_runner.stack_env(root, near=near, lease=lease, repo_dir=repo_dir, services=services if story else None)
     logger.info("QA stack for %s: near=%s lease=%s", story, near or "(none)", lease or "(none)")
     return StackTarget(near=near, lease=lease, env=env)
 
@@ -46,10 +46,11 @@ def ensure_stack(
     repo_dir: str = "",
     near: str = "",
     lease: str = "",
+    services: list[str] | None = None,
 ) -> StackStatus:
     """Bring the durable QA stack up (or adopt one already serving) before the runner."""
     return _qa_runner.ensure_stack(
-        logger, repo_dir=repo_dir, near=near, lease=lease
+        logger, repo_dir=repo_dir, near=near, lease=lease, services=services
     )
 
 
@@ -71,10 +72,11 @@ def release_copy(
     repo_dir: str = "",
     near: str = "",
     lease: str = "",
+    services: list[str] | None = None,
 ) -> StackTornDown:
     """Tear down this run's copy of a per-run stack, so the next pass builds the code it QAs."""
     outcome = _qa_runner.release_copy(
-        logger, repo_dir=repo_dir, near=near, lease=lease
+        logger, repo_dir=repo_dir, near=near, lease=lease, services=services
     )
     if outcome is None:
         return StackTornDown(torn_down="skipped", notes="The stack is shared, so it stays serving.")

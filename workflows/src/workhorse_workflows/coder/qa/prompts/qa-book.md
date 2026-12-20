@@ -85,7 +85,7 @@ input so it passes. The end review judges each red play against the criteria.
    and story base of that service:
 {% for s in service_apps %}   - `ostler book affected {{ s.module }} --app {{ s.app }} --since {{ s.base }} --story <id>`
 {% endfor %}   Run every
-   `ostler book` and `ostler env` command from `{{ workhorse_var('book_root') }}`. A red
+   `ostler book` and `ostler env` command from the service's code checkout listed above (or from `{{ workhorse_var('book_root') }}` when no code checkout applies), keeping the leased stack environment variables intact. A red
    base is not yours to repair. Report `blocked` with the output.
 4. **List the claims.** First run `ostler book search <word> --kind company`, `ostler book search <word> --kind team`, `ostler book search <word> --kind product` and `ostler book search <word> --kind decision` once for each main noun of the story, and read what each finds. Run `ostler search <word> --root epics,specs` for the same nouns and read the earlier stories and specs that state the same behaviour, so a claim keeps what they settled. Write every book element in the product's words. Then list every claim the story makes that a call to the service can
    show. For each, find the record that states and checks it, or add it the way the skill

@@ -260,3 +260,20 @@ def test_the_holder_of_a_copy_is_named_and_released_with_the_code_checkout(
     runner.release_copy(LOG, str(repo), lease="story-1")
 
     assert seen == {"hold": repo.resolve(), "release": repo.resolve()}
+
+
+def test_hold_copy_requires_live_containers_and_stackless_services_stay_unneeded(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ostler_stack, "hold", lambda *_a, **_k: True)
+    monkeypatch.setattr(ostler_stack, "is_up", lambda *_a, **_k: False)
+    assert runner.hold_copy(str(repo), "story-1") is False
+
+    monkeypatch.setattr(ostler_stack, "is_up", lambda *_a, **_k: True)
+    assert runner.hold_copy(str(repo), "story-1") is True
+
+    monkeypatch.setattr(ostler_stack, "story_stacks", lambda *_a, **_k: [])
+    status = runner.ensure_stack(LOG, repo_dir=str(repo), near="", lease="story-1", services=["app"])
+    assert status.ready == "unneeded"
+    assert runner.stack_env(repo, near="", lease="story-1", repo_dir=str(repo), services=["app"]) == {}
+    assert runner.release_copy(LOG, repo_dir=str(repo), near="", lease="story-1", services=["app"]) is None
