@@ -77,16 +77,33 @@ def changed_symbols(root: str, path: str, old: str, new: str) -> list[str]:
 class CodeReach:
     """Every source file of a repository at one commit, and what each symbol in it reaches."""
 
-    def __init__(self, root: str, rev: str, ignore: tuple[str, ...] = (), keep: frozenset[str] = frozenset()) -> None:
+    def __init__(
+        self,
+        root: str,
+        rev: str,
+        ignore: tuple[str, ...] = (),
+        keep: frozenset[str] = frozenset(),
+        *,
+        units_cache: dict[str, Unit] | None = None,
+    ) -> None:
         self.root = root
         self.rev = rev
         self.tracked = frozenset(git(root, "ls-tree", "-r", "--name-only", rev).splitlines())
         sources = sorted(path for path in self.tracked if language_of(path) and (path in keep or not (TESTS.search(path) or ignored(path, ignore))))
         modules = sorted(path for path in self.tracked if PurePosixPath(path).name == "go.mod")
-        read = blobs(root, rev, [*sources, *modules])
+        missing_sources = [path for path in sources if units_cache is None or path not in units_cache]
+        read = blobs(root, rev, [*missing_sources, *modules]) if (missing_sources or modules) else {}
         self.modules = {line.split()[1]: PurePosixPath(path).parent.as_posix() for path in modules
                         for line in read[path].decode("utf-8", "replace").splitlines() if line.startswith("module ")}
-        self.units: dict[str, Unit] = {path: read_unit(path, read[path].decode("utf-8", "replace")) for path in sources}
+        self.units: dict[str, Unit] = {}
+        for path in sources:
+            if units_cache is not None and path in units_cache:
+                self.units[path] = units_cache[path]
+            else:
+                unit = read_unit(path, read[path].decode("utf-8", "replace"))
+                self.units[path] = unit
+                if units_cache is not None:
+                    units_cache[path] = unit
         self.by_scope: dict[str, dict[str, list[Symbol]]] = defaultdict(lambda: defaultdict(list))
         self.by_member: dict[tuple[str, str], list[Symbol]] = defaultdict(list)
         self.by_owner: dict[tuple[str, str], list[Symbol]] = defaultdict(list)

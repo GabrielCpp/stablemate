@@ -1,0 +1,156 @@
+"""Tests for per-run caching and ignore-pattern filtering in Format 1 stamping."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ostler.servicebook import stamp_cache
+from ostler.servicebook.loading import Library
+from ostler.servicebook.stamping import StampCache, code_of, marks_now_full, stale, stamp, verified
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout
+
+
+def _init_git(repo: Path, files: dict[str, str], msg: str = "init") -> str:
+    repo.mkdir(parents=True, exist_ok=True)
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "dev@example.com")
+    _git(repo, "config", "user.name", "Dev")
+    for rel, body in files.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", msg)
+    return _git(repo, "rev-parse", "HEAD").strip()
+
+
+def _write(root: Path, files: dict[str, str]) -> Path:
+    for rel, body in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    return root
+
+
+def _make_upstream_workspace(tmp_path: Path) -> tuple[Path, Path]:
+    app = tmp_path / "code_cache"
+    _init_git(app, {
+        "api/items.py": (
+            "def first_op():\n    return 1\n\n"
+            "def second_op():\n    return 2\n\n"
+            "def third_op():\n    return 3\n"
+        ),
+        "web/page.py": "def load_one():\n    return 1\n\ndef load_two():\n    return 2\n",
+        "legacy/old.py": "def obsolete():\n    return 0\n",
+        "legacy/referenced.py": "def still_called():\n    return 42\n",
+    })
+    root = _write(tmp_path / "artifacts", {
+        "services/acme_cache/shared/__init__.py": "format = 1\n",
+        "services/acme_cache/api/service.py": (
+            "from ostler.book import Entry, Service\n"
+            "service = Service('api', format=1, about='API.', app='api', ignore=('legacy/*',), "
+            "entries=(Entry('api', 'http', address='api'),))\n"
+        ),
+        "services/acme_cache/api/items.py": (
+            "from ostler.book import Action, Answer, Endpoint, From, Gives, Nothing\n"
+            "class FirstAction(Action):\n"
+            "    '''First.'''\n"
+            "    def result():\n"
+            "        return (Gives('ok'), Nothing('read'))\n"
+            "class FirstOp(Endpoint):\n"
+            "    '''First op.'''\n"
+            "    method, path, source = 'GET', '/first', 'api/items.py::first_op'\n"
+            "    action = From(FirstAction)\n"
+            "    def result(action):\n"
+            "        return Answer(200, 'ok')\n"
+            "class SecondOp(Endpoint):\n"
+            "    '''Second op.'''\n"
+            "    method, path, source = 'GET', '/second', 'api/items.py::second_op'\n"
+            "    action = From(FirstAction)\n"
+            "    def result(action):\n"
+            "        return Answer(200, 'ok')\n"
+            "class ThirdOp(Endpoint):\n"
+            "    '''Third op.'''\n"
+            "    method, path, source = 'GET', '/third', 'api/items.py::third_op'\n"
+            "    action = From(FirstAction)\n"
+            "    def result(action):\n"
+            "        return Answer(200, 'ok')\n"
+        ),
+        "services/acme_cache/web/service.py": (
+            "from ostler.book import Entry, Service\n"
+            "service = Service('web', format=1, about='Web.', app='web', ignore=('legacy/*',), "
+            "entries=(Entry('web', 'http', address='web'),))\n"
+        ),
+        "services/acme_cache/web/pages.py": (
+            "from ostler.book import Action, Answer, Endpoint, From, Gives, Nothing\n"
+            "from services.acme_cache.api.items import FirstOp, SecondOp, ThirdOp\n"
+            "class PageAction(Action):\n"
+            "    '''Loads page.'''\n"
+            "    first = From(FirstOp)\n"
+            "    second = From(SecondOp)\n"
+            "    third = From(ThirdOp)\n"
+            "    def result(first, second, third):\n"
+            "        return (Gives('ok'), Nothing('read'))\n"
+            "class PageOne(Endpoint):\n"
+            "    '''Page one.'''\n"
+            "    method, path, source = 'GET', '/one', ('web/page.py::load_one', 'legacy/referenced.py::still_called')\n"
+            "    action = From(PageAction)\n"
+            "    def result(action):\n"
+            "        return Answer(200, 'ok')\n"
+            "class PageTwo(Endpoint):\n"
+            "    '''Page two.'''\n"
+            "    method, path, source = 'GET', '/two', 'web/page.py::load_two'\n"
+            "    first = From(FirstOp)\n"
+            "    second = From(SecondOp)\n"
+            "    third = From(ThirdOp)\n"
+            "    def result(first, second, third):\n"
+            "        return Answer(200, 'ok')\n"
+        ),
+    })
+    return root, app
+
+
+def test_stamping_caches_upstream_codereach_and_respects_ignore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, app = _make_upstream_workspace(tmp_path)
+    lib = Library(root)
+    api_book = lib.book("services.acme_cache.api")
+    web_book = lib.book("services.acme_cache.web")
+    apps = {"acme_cache": str(app)}
+
+    assert stamp(api_book, str(app), [], audited=True, library=lib, apps=apps) == 0
+    assert stamp(web_book, str(app), [], audited=True, library=lib, apps=apps) == 0
+
+    reach_calls: list[tuple[str, tuple[str, ...]]] = []
+    real_reach = stamp_cache.CodeReach
+
+    class CountingReach(real_reach):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            reach_calls.append((args[0], args[2] if len(args) > 2 else ()))
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(stamp_cache, "CodeReach", CountingReach)
+
+    cache = StampCache()
+    marks_now_full(web_book, str(app), library=lib, apps=apps, cache=cache)
+    assert len(reach_calls) == 2
+
+    reach_calls.clear()
+    assert stale(web_book, str(app), library=lib, apps=apps) == 0
+    assert len(reach_calls) == 2
+
+    reach_calls.clear()
+    assert verified(web_book, str(app), library=lib, apps=apps) == 0
+    assert len(reach_calls) == 2
+
+    web_reach = code_of(web_book, str(app))
+    assert "legacy/old.py" not in web_reach.units
+    assert "legacy/referenced.py" in web_reach.units

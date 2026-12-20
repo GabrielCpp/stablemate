@@ -15,10 +15,11 @@ from ostler.book.codereach import CodeReach
 from ostler.book.codeunits import language_of
 from ostler.book.mentions import TESTS
 from ostler.book.sources import git
-from ostler.book.stamps import commits_between, read_pointer
+from ostler.book.stamps import read_pointer
 from ostler.servicebook import words
 from ostler.servicebook.conditions import validators_of
 from ostler.servicebook.loading import Book, BookError, Library
+from ostler.servicebook.stamp_cache import StampCache, kept_files
 from ostler.servicebook.states import From, declared
 
 STAMPS = "STAMPS"
@@ -94,33 +95,41 @@ def declaration_entries(
     return unique
 
 
-def code_of(book: Book, app: str) -> CodeReach:
-    kept = frozenset(pointer.partition("::")[0] for element in book.elements.values() for pointer in pointers(element))
-    return CodeReach(app, "HEAD", (), kept)
+def code_of(book: Book, app: str, *, cache: StampCache | None = None) -> CodeReach:
+    if cache is not None:
+        return cache.code_for(book, app, pointers)
+    return CodeReach(app, "HEAD", book.service.ignore, kept_files(book, pointers))
 
 
-def _upstream_digest(up_book: Book, up_name: str) -> str:
+def _upstream_digest(up_book: Book, up_name: str, *, cache: StampCache | None = None) -> str:
     element = up_book.elements.get(up_name)
     if element is None:
         raise BookError(f"{up_book.module} has no element named {up_name}")
+    kept = cache.kept_for(up_book, marks_kept) if cache is not None else marks_kept(up_book)
     parts = [up_book.file(element).read_text(encoding="utf-8")]
-    for mark in sorted(marks_kept(up_book).values(), key=lambda m: (m.element, m.source)):
+    for mark in sorted(kept.values(), key=lambda m: (m.element, m.source)):
         if mark.element == up_name or mark.element.startswith(f"{up_name}."):
             parts.append(f"{mark.element}:{mark.digest}:{mark.source}")
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:DIGITS]
 
 
-def _upstream_is_stale(up_book: Book, up_name: str, up_app: str) -> bool:
-    kept = marks_kept(up_book)
+def _upstream_is_stale(up_book: Book, up_name: str, up_app: str, *, cache: StampCache | None = None) -> bool:
+    key = (up_book.module, up_name, up_app)
+    if cache is not None and key in cache.upstream_stale:
+        return cache.upstream_stale[key]
+    kept = cache.kept_for(up_book, marks_kept) if cache is not None else marks_kept(up_book)
     if not kept:
-        return True
-    now, _ = marks_now_full(up_book, up_app)
-    for (label, ptr), (mark, _) in now.items():
-        if label == up_name or label.startswith(f"{up_name}."):
-            saved = kept.get((label, ptr))
-            if saved is None or saved.digest != mark.digest:
-                return True
-    return False
+        result = True
+    else:
+        now, _ = marks_now_full(up_book, up_app, cache=cache)
+        result = any(
+            (saved := kept.get((label, ptr))) is None or saved.digest != mark.digest
+            for (label, ptr), (mark, _) in now.items()
+            if label == up_name or label.startswith(f"{up_name}.")
+        )
+    if cache is not None:
+        cache.upstream_stale[key] = result
+    return result
 
 
 def marks_now_full(
@@ -129,9 +138,14 @@ def marks_now_full(
     *,
     library: Library | None = None,
     apps: Mapping[str, str] | None = None,
+    cache: StampCache | None = None,
 ) -> tuple[dict[tuple[str, str], tuple[Mark, set[str]]], dict[str, list[str]]]:
     """Compute current local and upstream marks, plus `unchecked` and `stale_upstream` diagnostics."""
-    code, head = code_of(book, app), git(app, "rev-parse", "--short", "HEAD").strip()
+    active = cache if cache is not None else StampCache()
+    cache_key = (book.module, app, library is not None)
+    if cache_key in active.marks:
+        return active.marks[cache_key]
+    code, head = code_of(book, app, cache=active), active.head_for(app)
     found: dict[tuple[str, str], tuple[Mark, set[str]]] = {}
     issues: dict[str, list[str]] = {"unchecked": [], "stale_upstream": []}
     app_map = dict(apps or {})
@@ -147,7 +161,7 @@ def marks_now_full(
             assert library is not None
             up_mod, _, up_name = pointer.partition("::")
             up_book = library.book(up_mod)
-            digest = _upstream_digest(up_book, up_name)
+            digest = _upstream_digest(up_book, up_name, cache=active)
             if up_book.vendor:
                 found[label, pointer] = Mark(label, digest, pointer, ""), set()
                 continue
@@ -157,10 +171,11 @@ def marks_now_full(
                     issues["unchecked"].append(up_book.repository)
                 found[label, pointer] = Mark(label, digest, pointer, ""), set()
                 continue
-            up_head = git(up_app, "rev-parse", "--short", "HEAD").strip()
-            if _upstream_is_stale(up_book, up_name, up_app):
+            up_head = active.head_for(up_app)
+            if _upstream_is_stale(up_book, up_name, up_app, cache=active):
                 issues["stale_upstream"].append(f"{label} -> {pointer}")
             found[label, pointer] = Mark(label, digest, pointer, up_head), set()
+    active.marks[cache_key] = (found, issues)
     return found, issues
 
 
@@ -192,8 +207,8 @@ class Unread:
     stale_upstream: list[str] = field(default_factory=list)
 
 
-def _since(app: str, base: str, files: set[str] | list[str]) -> str:
-    commits = commits_between(app, base, set(files)) if base else ()
+def _since(app: str, base: str, files: set[str] | list[str], cache: StampCache) -> str:
+    commits = cache.commits_for(app, base, files)
     return f"({len(commits)} commits: {', '.join(commits)})"
 
 
@@ -209,37 +224,46 @@ def unread(
     *,
     library: Library | None = None,
     apps: Mapping[str, str] | None = None,
+    cache: StampCache | None = None,
 ) -> Unread:
-    kept = marks_kept(book)
-    now, issues = marks_now_full(book, app, library=library, apps=apps)
+    active = cache if cache is not None else StampCache()
+    kept = active.kept_for(book, marks_kept)
+    now, issues = marks_now_full(book, app, library=library, apps=apps, cache=active)
     changed = [(mark, files) for key, (mark, files) in now.items() if key in kept and kept[key].digest != mark.digest]
     bases = [kept[mark.element, mark.source].commit for mark, _ in changed] or [mark.commit for mark in kept.values()]
     known = [base for base in dict.fromkeys(bases) if base]
-    base = max(known, key=lambda each: len(commits_between(app, each, set()))) if known else ""
+    base = max(known, key=lambda each: len(active.commits_for(app, each, ()))) if known else ""
     elements: list[str] = []
     for key, (mark, files) in now.items():
         if key not in kept:
-            elements += [f"- {mark.element}: {mark.source} {_since(app, base, files)}", "    never read: no stamp"]
+            elements += [f"- {mark.element}: {mark.source} {_since(app, base, files, active)}", "    never read: no stamp"]
     for mark, files in changed:
-        elements += [f"- {mark.element}: {mark.source} {_since(app, kept[mark.element, mark.source].commit, files)}", *(f"    changed {path}" for path in sorted(files))]
+        elements += [f"- {mark.element}: {mark.source} {_since(app, kept[mark.element, mark.source].commit, files, active)}", *(f"    changed {path}" for path in sorted(files))]
     for item in issues["stale_upstream"]:
         elements.append(f"- {item}: upstream element is stale in its own book")
     moved = set(git(app, "diff", "--name-only", f"{base}..HEAD").splitlines()) if base else set()
     reached = {path for _, files in now.values() for path in files}
     tracked, left = _sources(book, app, [])
-    files = [f"- {path} {_since(app, base, [path])}" for path in tracked if path in moved and path not in reached and not left[path]]
+    files = [f"- {path} {_since(app, base, [path], active)}" for path in tracked if path in moved and path not in reached and not left[path]]
     head = next((m.commit for m, _ in now.values() if m.commit), "")
     return Unread(base, head, elements, files, issues["unchecked"], issues["stale_upstream"])
 
 
-def stale(book: Book, app: str, *, library: Library | None = None, apps: Mapping[str, str] | None = None) -> int:
+def stale(
+    book: Book,
+    app: str,
+    *,
+    library: Library | None = None,
+    apps: Mapping[str, str] | None = None,
+    cache: StampCache | None = None,
+) -> int:
     if book.vendor:
         print(f"{book.module} has no code to compare: a play of the books that call it shows whether it holds")
         return 0
     if not (book.folder / STAMPS).is_file():
         print(f"{book.module} is not verified: stamp it with `stamp {book.module} --app {app} --audited` once every element is read")
         return 2
-    told = unread(book, app, library=library, apps=apps)
+    told = unread(book, app, library=library, apps=apps, cache=cache)
     for repo in told.unchecked:
         print(f"STAMPS: unchecked (repo {repo} not provided)")
     if not told.elements and not told.files:
@@ -307,10 +331,11 @@ def verified(
         if fmt == words.CURRENT_FORMAT - 1:
             print(f"warning: {book.module} is at format={fmt} (current is {words.CURRENT_FORMAT}); run `ostler book migrate`", file=sys.stderr)
         return _verified_story(book, app, story, library=library, apps=apps)
-    code = stale(book, app, library=library, apps=apps)
+    cache = StampCache()
+    code = stale(book, app, library=library, apps=apps, cache=cache)
     if code != 0:
         return code
-    told = unread(book, app, library=library, apps=apps)
+    told = unread(book, app, library=library, apps=apps, cache=cache)
     if told.unchecked:
         print(f"{book.module}: full verified blocks on absent upstream repos: {', '.join(told.unchecked)}")
         return 1
