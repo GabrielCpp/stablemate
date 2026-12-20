@@ -288,4 +288,4 @@ reasons = [
 unmapped = [".agents", "base-library", "core", "farrier", "groom", "ostler", "paddock", "saddlebag", "scripts", "workflows"]
 
 [check-production-callers]
-hooks = ["do_*", "log_message", "action_*", "on_*", "watch_*", "compose", "finish_request", "handle_error"]
+hooks = ["do_*", "log_message", "action_*", "on_*", "watch_*", "compose", "finish_request", "handle_error", "get_selection"]
