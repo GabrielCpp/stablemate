@@ -433,8 +433,8 @@ def _build(
     logger_provider = _build_logs(resource, settings.endpoint)
 
     def _shutdown() -> None:
-        tracer_provider.shutdown()
         meter_provider.shutdown()
+        tracer_provider.shutdown()
         if logger_provider is not None:
             logger_provider.shutdown()
 
