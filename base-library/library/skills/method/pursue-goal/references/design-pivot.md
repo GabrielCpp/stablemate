@@ -16,8 +16,8 @@ isolating-causes takes its design branch (`express`, `find`, `judge`, `foresee` 
 Time-slice handovers only locate decisions and keep `Design fault:` at `suspected`. Only an
 `express` failure proof or an ability stand-in loan sets `Design fault:` to `confirmed`. Once
 a ground is spent or fails `express`, no bet or track may repair stage bugs on that ground.
-Diagnosis serves only to confirm which ability replacement candidates in `explore-then-improve`
-must supply.
+Diagnosis serves only to confirm which ability replacement candidates in
+[mechanism-search.md](mechanism-search.md) must supply.
 
 While that line reads `suspected`, the **diagnosis** is the bet. Write it under `## Bet` with
 the fault as its sentence, today's figure and the figure each loan must reach, an end of one
@@ -49,7 +49,8 @@ Every bet in Improve mode records its ground:
   is a guess: the diagnosis above is the bet until the fault is confirmed, and no replacement
   is recommended to the operator before then. When a ground is spent and budget remains under
   `Worth:`, open either the diagnosis bet (while `Design fault:` reads `suspected`) or the
-  next non-fork replacement bet from `explore-then-improve` in the same turn, log the pivot
+  next non-fork replacement bet from [mechanism-search.md](mechanism-search.md) in the same
+  turn, log the pivot
   under `## Decisions`, and start its top track without waiting for operator approval. Pause
   under `## Open question` only when every remaining candidate is a fork or when the cheapest
   diagnosis exceeds the remaining `Worth:` budget. A new name, weight, measure, part or fix
@@ -58,8 +59,9 @@ Every bet in Improve mode records its ground:
 The current design in place is the bet only on Bet 1 when an exemplar passes its `express`
 check and its benchmark sits off the floor. Every bet after an ended bet (and any bet from
 nothing built, at the floor, or resumed with an empty `## Bet`) comes from
-`explore-then-improve`, holding the current design as control in `FIELD.md` beside candidates
-that differ in mechanism. Pass `BETS.md` to `explore-then-improve`: any candidate that keeps a
+[mechanism-search.md](mechanism-search.md), holding the current design as control in
+`FIELD.md` beside candidates that differ in mechanism. Pass `BETS.md` to mechanism search:
+any candidate that keeps a
 spent ground or repeats a recorded failure mode or refuted lever stays out of the field. While
 `Design fault:` reads `suspected`, the diagnosis bet runs before that search.
 
