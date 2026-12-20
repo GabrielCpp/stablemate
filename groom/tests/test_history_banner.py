@@ -241,3 +241,62 @@ def test_the_overview_route_carries_the_ending_banner_of_a_stopped_run_and_none_
             fine = client.get("/api/run/run-r2/overview").json()
     assert stopped["ending"]["head"] == "Ended at qa-story: WatchdogKilled"
     assert fine["ending"] is None
+
+
+def test_banner_is_hidden_when_live_telemetry_shows_the_run_is_running(tmp_path: Path) -> None:
+    from groom.models import RunTelemetry
+
+    now = time.time()
+    with _DB():
+        launched(tmp_path)
+        broken("run-live-tel", now - 3600, tmp_path, terminal="interrupted", error="KeyboardInterrupt")
+        refresh(now)
+        assert banner.banner("run-live-tel") is not None
+        state.RUNS["run-live-tel"] = RunTelemetry(
+            run_id="run-live-tel",
+            first_seen_ts=now - 3600,
+            last_beat_ts=now - 1,
+            current_node="play_base",
+        )
+        try:
+            assert banner.banner("run-live-tel") is None
+        finally:
+            state.RUNS.pop("run-live-tel", None)
+
+
+def test_resumed_run_with_heartbeat_past_grace_clears_ending_and_hides_banner(tmp_path: Path) -> None:
+    now = time.time()
+    base = now - 5000
+    with _DB():
+        launched(tmp_path)
+        broken("run-beat", base, tmp_path, terminal="interrupted", error="KeyboardInterrupt")
+        root_ts = base + 1000.0
+        store.insert_spans([
+            {**span("run-beat-startup", "run-beat-t2", "", "start", "ensure_stack", root_ts + 30.75, 0.01, {}, 2, "run-beat"), "run_dir": str(tmp_path)},
+        ])
+        refresh(now)
+        assert banner.banner("run-beat") is not None
+        with store.STORE.writing() as conn:
+            conn.execute("INSERT INTO run_beats (run_id, ts) VALUES (?, ?)", ("run-beat", root_ts + 3253.69))
+        assert banner.banner("run-beat") is None
+        summary = history.summarize("run-beat", now)
+        assert summary is not None and summary["ending"] == ""
+        returned = history.discover(now)
+        assert "run-beat" not in returned
+        row = history.stored("run-beat")
+        assert row is not None and row["ending"] == "" and row["ended_ts"] is None
+
+
+def test_shutdown_flush_beat_within_end_grace_keeps_banner_and_history(tmp_path: Path) -> None:
+    now = time.time()
+    base = now - 3600
+    with _DB():
+        launched(tmp_path)
+        broken("run-flush", base, tmp_path, terminal="interrupted", error="KeyboardInterrupt")
+        root_ts = base + 1000.0
+        with store.STORE.writing() as conn:
+            conn.execute("INSERT INTO run_beats (run_id, ts) VALUES (?, ?)", ("run-flush", root_ts + 2.0))
+        refresh(now)
+        assert banner.banner("run-flush") is not None
+        row = history.stored("run-flush")
+        assert row is not None and row["ending"] == "interrupted"

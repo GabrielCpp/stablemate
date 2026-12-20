@@ -29,6 +29,10 @@ def _versioned(store: Store, msg: Frame) -> Store:
     return replace(store, fleet_v=v) if isinstance(v, int) else store
 
 
+def reset_fleet_version(store: Store) -> Store:
+    return replace(store, fleet_v=0)
+
+
 def apply_state(store: Store, msg: Frame) -> Store:
     v = msg.get("v")
     if isinstance(v, int) and v < store.fleet_v:

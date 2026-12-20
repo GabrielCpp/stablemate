@@ -94,7 +94,7 @@ def _current_node() -> str:
 
 def _terminal() -> str:
     """The latest run's terminal state (non-empty ⇒ the workflow FINISHED), read from ``<latest>/run.json`` — the pull-side complement to the watch loop, which only ever reports the current node."""
-    return str(sidecar_identity.run_record(RUNS_DIR).get("terminal") or "")
+    return sidecar_identity.terminal_of(sidecar_identity.run_record(RUNS_DIR))
 
 
 _GATE_SCAN_HEAD = 512

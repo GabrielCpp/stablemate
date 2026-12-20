@@ -35,11 +35,7 @@ GONE_STATUS = 410
 class ActivityTab(RunTab):
     kind = "activity"
     can_focus = True
-    DEFAULT_CSS = """
-    ActivityTab { height: auto; }
-    ActivityTab Static { height: auto; }
-    ActivityTab #activity-search { height: 3; }
-    """
+    DEFAULT_CSS = "ActivityTab { height: auto; } ActivityTab Static { height: auto; } ActivityTab #activity-search { height: 3; }"
     BINDINGS = [
         Binding("j", "step(1)", "Down", show=False),
         Binding("k", "step(-1)", "Up", show=False),
@@ -95,7 +91,7 @@ class ActivityTab(RunTab):
         return self.query_one(RawView)
 
     def rev_of(self, subject: Subject) -> object:
-        rev = (subject.run_id, subject.detail.get("figures_rev"), subject.detail.get("activity_rev"))
+        rev = (subject.run_id, subject.alive, (subject.ended or {}).get("ending"), subject.detail.get("figures_rev"), subject.detail.get("activity_rev"))
         return (*rev, subject.detail.get("metrics_rev")) if self.raw else rev
 
     def focus_list(self) -> None:
@@ -239,6 +235,8 @@ class ActivityTab(RunTab):
             self.listing.retime()
 
     def _refresh_reading(self) -> None:
+        if self.subject is not None:
+            self.reading.set_alive(self.subject.alive)
         if self.selected and (self.selected != self.reading.key or self.reading.unsettled):
             self._open_reading()
 

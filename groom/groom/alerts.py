@@ -61,7 +61,7 @@ def _run(run_id: str, now: float) -> RunTelemetry:
 
 def _clear_stale_terminal(run: RunTelemetry, ts: float) -> None:
     """Drop a terminal verdict that a newer signal has outlived."""
-    if run.last_session is None and run.terminal and ts > run.terminal_ts:
+    if run.last_session is None and run.terminal and ts > run.terminal_ts + status.END_GRACE_S:
         run.terminal = ""
         run.terminal_ts = 0.0
         run.error_kind = run.error_class = run.interrupt_cause = ""

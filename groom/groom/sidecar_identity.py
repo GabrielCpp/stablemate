@@ -46,6 +46,12 @@ def run_record(runs_dir: Path) -> dict:
     return record if isinstance(record, dict) else {}
 
 
+def terminal_of(record: dict) -> str:
+    if record.get("terminal"):
+        return str(record["terminal"])
+    return "interrupted" if record.get("interrupted_at") else ""
+
+
 def identity(runs_dir: Path, dockerenv: Path) -> dict:
     """Who this run is, for the dashboard row and for joining it to telemetry: the latest run's record first, the environment while the record lacks the field."""
     record = run_record(runs_dir)

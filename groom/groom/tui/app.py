@@ -121,6 +121,7 @@ class GroomTui(GroomBase):
             attempt = 0
             self._open = True
             self._last_message = _now_ms()
+            self.store = client.reset_fleet_version(self.store)
             self.evaluate()
             if self.store.selected:
                 await self.link.send({"cmd": "watch", "run_id": self.store.selected})

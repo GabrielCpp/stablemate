@@ -174,3 +174,70 @@ def test_a_headless_run_sent_kill_9_reads_dead_after_sixty_seconds_of_silence(tm
     silent = last_beat + DEAD_AFTER_S + 1
     assert _row(silent)["status"] == "dead"
     assert "dead" in cli._format_status(alerts.live_status(now=silent), silent)
+
+
+def test_dead_run_projects_as_finished_not_running():
+    from groom.models import RunTelemetry, WorkflowContainer, WorkflowState
+    from groom.status import DEAD_AFTER_S
+
+    now = 1_700_000_000.0
+    wf = WorkflowContainer(
+        container_id="dead-1",
+        name="coder-dead",
+        workflow_type="coder",
+        repo_name="acme",
+        state=WorkflowState.RUNNING,
+        run_id="run-dead",
+        current_node="build",
+    )
+    tel = RunTelemetry(run_id="run-dead", first_seen_ts=now - 200.0, last_beat_ts=now - DEAD_AFTER_S - 10.0, current_node="build")
+    state.WORKFLOWS.clear()
+    state.RUNS.clear()
+    state.WORKFLOWS["dead-1"] = wf
+    state.RUNS["run-dead"] = tel
+    try:
+        row = projection.run_row(wf, tel, now=now)
+        assert row["status"] == "dead"
+        assert row["state"] == "finished"
+        bar = projection.status_bar([wf], now=now)
+        assert bar["counts"]["running"] == 0
+        assert projection.running_node(wf, tel, now=now) is None
+        assert projection.running_strip(wf, tel, now=now) is None
+        done_wf = WorkflowContainer(
+            container_id="done-1",
+            name="coder-done",
+            workflow_type="coder",
+            repo_name="acme",
+            state=WorkflowState.FINISHED,
+            run_id="run-done",
+            exit_code=0,
+        )
+        ordered = projection.fleet_rows([done_wf, wf], now=now)
+        assert [item["id"] for item in ordered] == ["dead-1", "done-1"]
+        events = projection.attention_events([wf])
+        assert all(event.event != "ended" for event in events)
+    finally:
+        state.WORKFLOWS.clear()
+        state.RUNS.clear()
+
+
+def test_clear_stale_terminal_respects_end_grace_window():
+    from groom.models import RunTelemetry
+    from groom.status import END_GRACE_S, RunStatus, of_run
+
+    now = 1_700_000_000.0
+    run = RunTelemetry(
+        run_id="run-int-grace",
+        first_seen_ts=now - 60.0,
+        last_beat_ts=now,
+        terminal="interrupted",
+        terminal_ts=now,
+        interrupt_cause="SIGINT",
+        last_session=None,
+    )
+    alerts._clear_stale_terminal(run, now + 0.5)
+    assert run.terminal == "interrupted"
+    assert of_run(run, now + 1.0) is RunStatus.INTERRUPTED
+
+    alerts._clear_stale_terminal(run, now + END_GRACE_S + 1.0)
+    assert run.terminal == ""

@@ -12,7 +12,7 @@ from typing import Any
 from groom import attend, attend_ledger, gates, localfs, norms, sidecar_hub, state, store
 from groom.attention import RULE_EVENTS, AttentionEvent
 from groom.models import GateInfo, RunTelemetry, WorkflowContainer, WorkflowState
-from groom.status import ENDED, RunStatus, label_of
+from groom.status import ENDED, FINAL, RunStatus, label_of
 from groom.status import of_run as run_status_of
 
 logger = logging.getLogger(__name__)
@@ -307,7 +307,7 @@ def run_row(
 
 def _row_state(wf: WorkflowContainer, tel: RunTelemetry | None, run_status: RunStatus) -> str:
     """The row's state: finished once the run ended or its process exited, blocked while it holds a question, else running."""
-    if wf.state == WorkflowState.FINISHED or run_status in ENDED:
+    if wf.state == WorkflowState.FINISHED or run_status in FINAL:
         return WorkflowState.FINISHED.value
     if run_status is RunStatus.BLOCKED:
         return WorkflowState.BLOCKED.value

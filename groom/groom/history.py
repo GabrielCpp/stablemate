@@ -11,7 +11,7 @@ from typing import Any
 
 from groom import alerts, archive, causes, figures, flows, medians, projection, state, store
 from groom.launch import command_of, record_of
-from groom.status import Records, is_listed
+from groom.status import END_GRACE_S, Records, is_listed
 from groom.store import STORE, read_connection, reading, register_table, resilient
 
 logger = logging.getLogger(__name__)
@@ -159,32 +159,33 @@ def _forget_ended(run_ids: list[str]) -> None:
 def discover(now: float | None = None) -> list[str]:
     """Find the runs whose summary is missing or out of date, give each a pending row, and return their ids newest first. A run that has records after its summary leaves History here."""
     now = now if now is not None else time.time()
-    last = _last_records()
-    roots = _latest_roots()
-    stored = _stored()
+    last, roots, stored, beats = _last_records(), _latest_roots(), _stored(), store.run_beats_map()
     wanted: list[tuple[float, str]] = []
     pending: list[tuple[str, str, str, str, float]] = []
     returned: list[str] = []
     for run_id, found in last.items():
-        last_ts = float(found["last_ts"] or 0.0)
+        last_ts, beat_ts = float(found["last_ts"] or 0.0), beats.get(run_id, 0.0)
+        activity_ts = max(last_ts, beat_ts)
         root_ts, terminal = roots.get(run_id, (0.0, ""))
-        ended = _closed(root_ts, last_ts) and ending_of(terminal) is not None
-        silent = _silent(last_ts, now)
+        resumed = bool(root_ts) and beat_ts > root_ts + END_GRACE_S
+        ended = _closed(root_ts, last_ts) and not resumed and ending_of(terminal) is not None
+        silent = _silent(activity_ts, now)
         row = stored.get(run_id)
         if row is None:
             if ended or silent:
-                repo = _named(found["repo"], found["workspace"])
-                branch = found["branch"] or found["branch_start"] or ""
-                pending.append((run_id, found["workflow"] or "", repo, branch, root_ts if ended else last_ts))
-                wanted.append((last_ts, run_id))
+                repo, branch = _named(found["repo"], found["workspace"]), found["branch"] or found["branch_start"] or ""
+                pending.append((run_id, found["workflow"] or "", repo, branch, root_ts if ended else activity_ts))
+                wanted.append((activity_ts, run_id))
             continue
         if row["state"] == PENDING or abs(float(row["last_ts"]) - last_ts) > 1e-6 or (row["ending"] in STOPPED and row["resume_read"] < RESUME_READ):
             if ended or silent:
-                wanted.append((last_ts, run_id))
+                wanted.append((activity_ts, run_id))
             elif row["ended_ts"] is not None or row["ending"]:
                 returned.append(run_id)
+        elif not ended and not silent and (row["ended_ts"] is not None or row["ending"]):
+            returned.append(run_id)
         elif row["ended_ts"] is None and silent:
-            wanted.append((last_ts, run_id))
+            wanted.append((activity_ts, run_id))
     if pending:
         _insert_pending(pending)
     if returned:
@@ -197,9 +198,7 @@ def _json_safe(value: Any) -> str:
 
 
 def _items(progress: tuple[int, int] | None, work_items: int) -> tuple[int | None, int | None]:
-    if progress is not None:
-        return progress
-    return (work_items, work_items) if work_items else (None, None)
+    return progress if progress is not None else (work_items, work_items) if work_items else (None, None)
 
 
 def summarize(run_id: str, now: float | None = None) -> dict[str, Any] | None:
@@ -209,16 +208,17 @@ def summarize(run_id: str, now: float | None = None) -> dict[str, Any] | None:
     if not spans:
         return None
     roots = [span for span in spans if span["name"].startswith("run:")]
-    last_ts = max(span["end_ts"] for span in spans)
+    last_ts, beat_ts = max(span["end_ts"] for span in spans), store.run_beat(run_id)
+    activity_ts = max(last_ts, beat_ts)
     root = max(roots, key=lambda span: span["end_ts"], default=None)
     terminal = str(root["attrs"].get("workhorse.terminal") or "") if root else ""
     giveup = alerts.giveup_nodes()
     gave_up = any(span["node"] in giveup for span in spans)
-    finished = root is not None and _closed(root["end_ts"], last_ts)
+    finished = root is not None and _closed(root["end_ts"], last_ts) and beat_ts <= root["end_ts"] + END_GRACE_S
     ending = ending_of(terminal, gave_up) if finished else None
     ended_ts: float | None = root["end_ts"] if ending is not None and root is not None else None
-    if ending is None and _silent(last_ts, now):
-        ending, ended_ts = "none", last_ts
+    if ending is None and _silent(activity_ts, now):
+        ending, ended_ts = "none", activity_ts
     costs, profile, progress = figures.read(run_id)
     result = store.run_flows(run_id)
     standing = result["standing"]

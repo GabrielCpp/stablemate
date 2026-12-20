@@ -469,7 +469,7 @@ def test_transcript_entries_render_a_truncation_marker_as_a_divider():
 
 def test_running_node_names_the_node_and_its_wait():
     wf = _wf()
-    tel = _tel(current_node="await_operator", node_elapsed_s=30.0, wait_kind="operator", wait_elapsed_s=125.0)
+    tel = _tel(current_node="await_operator", node_elapsed_s=30.0, wait_kind="operator", wait_elapsed_s=125.0, last_beat_ts=1000.0)
     assert projection.running_node(wf, tel, now=1000.0) == {
         "node": "await_operator",
         "flow": "",
@@ -487,7 +487,7 @@ def test_running_node_names_the_flow_and_state_its_step_runs_in():
         current_node="ensure_stack",
         current_flow="qa",
         current_state="start",
-        node_elapsed_s=5.0,
+        node_elapsed_s=5.0, last_beat_ts=1000.0,
     )
     running = projection.running_node(_wf(), tel, now=1000.0)
     assert running is not None
@@ -500,7 +500,7 @@ def test_running_node_is_none_when_the_run_finished_or_names_no_node():
 
 
 def test_run_detail_carries_the_running_node():
-    detail = projection.run_detail(_wf(), _tel(current_node="build", node_elapsed_s=12.0))
+    detail = projection.run_detail(_wf(), _tel(current_node="build", node_elapsed_s=12.0, last_beat_ts=time.time()))
     assert detail["running"]["node"] == "build"
     assert detail["running"]["wait_kind"] == ""
 

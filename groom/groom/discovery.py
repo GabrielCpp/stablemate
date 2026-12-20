@@ -7,7 +7,7 @@ import posixpath
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from groom import docker_io
+from groom import docker_io, sidecar_identity
 from groom.checkpoints import parse_position
 from groom.gates import AWAITING, extract_question, status_of
 from groom.models import GateInfo, WorkflowContainer, WorkflowState
@@ -87,9 +87,11 @@ def _current_run_state(runs_volume: str) -> tuple[str, str]:
     run_raw = docker_io.read_file(runs_volume, f"{latest}/run.json")
     if run_raw:
         try:
-            terminal = json.loads(run_raw).get("terminal") or ""
+            parsed = json.loads(run_raw)
         except json.JSONDecodeError:
-            pass
+            parsed = None
+        if isinstance(parsed, dict):
+            terminal = sidecar_identity.terminal_of(parsed)
 
     return current_node, terminal
 

@@ -272,3 +272,19 @@ def turn_last_seen() -> dict[str, float]:
         "SELECT run_id, MAX(ts) AS last FROM turns WHERE run_id != '' GROUP BY run_id"
     )
     return {row["run_id"]: float(row["last"] or 0.0) for row in rows}
+
+
+@reading
+def run_beats_map() -> dict[str, float]:
+    rows = read_connection().execute(
+        "SELECT run_id, ts FROM run_beats WHERE run_id != ''"
+    )
+    return {row["run_id"]: float(row["ts"] or 0.0) for row in rows}
+
+
+@reading
+def run_beat(run_id: str) -> float:
+    row = read_connection().execute(
+        "SELECT ts FROM run_beats WHERE run_id = ?", (run_id,)
+    ).fetchone()
+    return float(row["ts"] or 0.0) if row is not None else 0.0

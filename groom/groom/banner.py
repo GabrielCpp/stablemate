@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
-from groom import activity, archive, history
+from groom import activity, archive, history, state, status, store
 
 HEADS = {
     "failed": "{error}",
@@ -48,6 +49,13 @@ def banner(run_id: str) -> dict[str, Any] | None:
     row = history.stored(run_id)
     if row is None or row["state"] != history.READY or row["ending"] not in history.STOPPED:
         return None
+    if not row["archived"]:
+        tel = state.RUNS.get(run_id)
+        if tel is not None and status.of_run(tel, time.time()) not in status.FINAL:
+            return None
+        ended_ts = row["ended_ts"]
+        if ended_ts is not None and store.run_beat(run_id) > float(ended_ts) + status.END_GRACE_S:
+            return None
     ending, node = row["ending"], row["failing_node"]
     with archive.run_source(run_id):
         items = activity.timeline(run_id)["items"]

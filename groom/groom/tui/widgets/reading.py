@@ -46,6 +46,7 @@ class ReadingPane(Vertical):
         self._fresh: Callable[[float], Reading] | None = None
         self.key = ""
         self._reading: Reading | None = None
+        self._alive = False
         self._limit = ENTRY_PAGE
 
     def compose(self) -> ComposeResult:
@@ -87,6 +88,15 @@ class ReadingPane(Vertical):
         if self._fresh is not None:
             self.head(self._fresh(time.time()).head)
 
+    def set_alive(self, alive: bool) -> None:
+        if alive == self._alive:
+            return
+        self._alive = alive
+        if not alive:
+            self.unsettled = False
+        if self._fresh is not None:
+            self.head(self._fresh(time.time()).head)
+
     async def read(self, subject: Subject, key: str, turn: bool, line: Line | None) -> None:
         if not turn and not key.startswith(READABLE):
             if line is not None:
@@ -105,8 +115,10 @@ class ReadingPane(Vertical):
             self.unsettled = True
             return
 
+        self._alive = subject.alive
+
         def fresh(now: float) -> Reading:
-            return turn_reading(data, subject.alive, now) if turn else entry_reading(data, now)
+            return turn_reading(data, self._alive, now) if turn else entry_reading(data, now)
 
         await self.show(key, fresh(time.time()))
         self._fresh = fresh

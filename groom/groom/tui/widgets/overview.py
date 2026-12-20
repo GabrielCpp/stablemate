@@ -79,7 +79,7 @@ class OverviewTab(RunTab):
         return int(((self.data or {}).get("standing") or {}).get("problems") or 0)
 
     def rev_of(self, subject: Subject) -> object:
-        return (subject.run_id, subject.detail.get("figures_rev"))
+        return (subject.run_id, subject.alive, (subject.ended or {}).get("ending"), subject.detail.get("figures_rev"))
 
     def focus_list(self) -> None:
         listing = self.query_one("#overview-breakdown", OptionList)
@@ -133,7 +133,7 @@ class OverviewTab(RunTab):
         gone, finished = data.get("archive") == "gone", bool(data.get("finished"))
         running, strip = subject.detail.get("running"), subject.detail.get("strip")
         parts: list[RenderableType] = []
-        banner = overview.ending_banner(data.get("ending"))
+        banner = None if subject.alive else overview.ending_banner(data.get("ending"))
         if banner is not None:
             parts += [banner, ""]
         if strip and not gone:

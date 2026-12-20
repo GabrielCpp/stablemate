@@ -6,6 +6,7 @@ import _tui_support as support
 import pytest
 
 from groom import state
+from groom.models import WorkflowState
 from groom.tui.breakdown import breakdown_rows
 from groom.tui.widgets.overview import OverviewTab
 
@@ -137,6 +138,7 @@ def test_an_ending_says_how_to_continue_the_run():
     }
 
     async def scenario() -> None:
+        state.WORKFLOWS[support.GLOBEX].state = WorkflowState.FINISHED
         link = served(ending=ending)
         async with ch.booted(link) as (app, pilot):
             await ov.open_overview(app, pilot, link)
