@@ -21,7 +21,7 @@ from ostler.environments.graph import check_cycles, check_needs, check_shared
 from ostler.environments.keys import keys_at
 from ostler.qa import addresses
 from ostler.qa.phones import PhoneSpec
-from ostler.stack_detect import is_v1_stack, repo_under_services
+from ostler.stack_detect import is_v1_stack, scoped_repos
 
 STACK_FILE = "stack.yml"
 _OUTPUT_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
@@ -127,8 +127,7 @@ def stack_roots(root: Path, code: Path | None = None) -> list[Path]:
     base = root / BOOKS_DIR
     if not base.is_dir():
         return []
-    inside = repo_under_services(root, code)
-    known = {inside} if inside else (None if code is None or books.namespaced(code) else set(books.book_checkouts(code)))
+    known = scoped_repos(root, code)
     return sorted(c for c in base.iterdir() if c.is_dir() and not c.name.startswith((".", "_")) and not (c / "service.py").is_file() and (known is None or c.name in known))
 
 

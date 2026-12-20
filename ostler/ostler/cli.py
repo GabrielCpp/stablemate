@@ -1241,7 +1241,7 @@ def _main(argv: list[str] | None) -> int:
     if args.command in ("book", "dep"):
         return _cmd_book(cwd, book_args, handtools.main if args.command == "dep" else book_cli.main)
     if args.command == "env":
-        return env_cli.run(args, _env_root(cwd if cwd is not None else Path.cwd()))
+        return env_cli.run(args, _env_root(start := cwd if cwd is not None else Path.cwd()), code=start)
     if args.command == "system-design":
         return design_cli.run(args, cwd if cwd is not None else Path.cwd())
     if args.command == "layout":

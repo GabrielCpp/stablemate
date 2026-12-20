@@ -276,7 +276,7 @@ def test_env_from_a_member_worktree_reads_the_stacks_of_the_artifacts_worktree(
 ) -> None:
     _, book, member = _run_trees(tmp_path, monkeypatch)
     _api_stack(book)
-    _file(tmp_path / "code" / "todo-api", "Dockerfile", "FROM scratch\n")
+    _file(member, "Dockerfile", "FROM scratch\n")
     from ostler import cli as ostler_cli
     assert ostler_cli.main(["-C", str(member), "env", "check", "--json"]) == 0
     assert "api:api" in json.loads(capsys.readouterr().out)["services"]

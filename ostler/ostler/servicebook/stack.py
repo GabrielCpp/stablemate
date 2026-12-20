@@ -122,7 +122,7 @@ class Stack:
     def settings(self, name: str) -> dict[str, str]:
         return {key: str(value) for key, value in (self.definition(name).get("environment") or {}).items()}
 
-    def up(self) -> None:
+    def up(self, *, wait_seconds: int = WAIT_SECONDS) -> None:
         if (self.copy / "state.json").is_file():
             self.state = json.loads((self.copy / "state.json").read_text(encoding="utf-8"))
             if self._runs():
@@ -132,15 +132,15 @@ class Stack:
         self._prepare()
         first = [part for part in self.parts.values() if not part.program and not self._waits_on_output(part)]
         self._render()
-        self._compose("build", "--quiet")
-        self._compose("up", "--detach", "gate", *(part.name for part in first if not part.once))
+        self._compose("build", "--quiet", timeout=max(900, wait_seconds))
+        self._compose("up", "--detach", "gate", *(part.name for part in first if not part.once), timeout=max(900, wait_seconds))
         for part in first:
             if part.once:
-                self._once(part)
+                self._once(part, wait_seconds=wait_seconds)
         self._render()
-        self._compose("up", "--detach", *(p.name for p in self.parts.values() if not p.once and not p.program))
+        self._compose("up", "--detach", *(p.name for p in self.parts.values() if not p.once and not p.program), timeout=max(900, wait_seconds))
         for part in self.answering():
-            self.wait(part)
+            self.wait(part, wait_seconds=wait_seconds)
 
     def down(self) -> None:
         if not self.state:
@@ -171,8 +171,8 @@ class Stack:
     def calls(self, since: int = 0) -> list[dict[str, Any]]:
         return [{**call, "caller": self._called(call["caller"])} for call in self._gate("calls", str(since))]
 
-    def wait(self, part: Part) -> None:
-        for _ in patiently(WAIT_SECONDS):
+    def wait(self, part: Part, *, wait_seconds: int = WAIT_SECONDS) -> None:
+        for _ in patiently(wait_seconds):
             if self._gate("answers", part.name, str(self.port(part)))["ok"]:
                 return
         raise StackError(f"{part.name} does not answer: {self.said(part.name)}")
@@ -289,7 +289,7 @@ class Stack:
             text = engine.from_string(file.read_text(encoding="utf-8")).render(self._values(part))
             told = yaml.safe_load(text)
             if "build" in told:
-                told["image"] = f"{self.repository}-{part.name}:stablemate"
+                told["image"] = f"{self.project}-{part.name}:stablemate"
                 told["pull_policy"] = "never"
             services[part.name] = told
         (self.copy / "compose.yml").write_text(
@@ -306,30 +306,30 @@ class Stack:
             "networks": {"default": {"aliases": [f"{part.address}.localhost" for part in self.answering()]}},
         }
 
-    def _once(self, part: Part) -> None:
+    def _once(self, part: Part, *, wait_seconds: int = WAIT_SECONDS) -> None:
         for need in part.needs:
             if self.parts[need].address:
-                self.wait(self.parts[need])
+                self.wait(self.parts[need], wait_seconds=wait_seconds)
         command = [
             "run", "--rm", "--no-deps", "-T", "-e", f"STABLEMATE_OUTPUTS={OUTPUTS}",
             "-v", f"{self.copy / 'outputs'}:/stablemate", part.name,
         ]
-        self._compose(*command)
+        self._compose(*command, timeout=max(900, wait_seconds))
         missing = [name for name in part.outputs if name not in self.output()]
         if missing:
             raise StackError(f"{part.name} did not give {', '.join(missing)}")
 
     def _runs(self) -> bool:
         try:
-            self._gate("calls", "1000000000")
-        except OSError:
+            self._gate("calls", "1000000000", wait_seconds=1.0)
+        except (OSError, StackError):
             return False
         return True
 
-    def _gate(self, *words: str) -> Any:
-        for _ in patiently(30):
+    def _gate(self, *words: str, wait_seconds: float = 30.0) -> Any:
+        for _ in patiently(wait_seconds):
             try:
-                with urlopen(f"http://127.0.0.1:{self.state['ports']['gate']}/{'/'.join(words)}", timeout=30) as told:
+                with urlopen(f"http://127.0.0.1:{self.state['ports']['gate']}/{'/'.join(words)}", timeout=min(30.0, max(2.0, wait_seconds))) as told:
                     return json.load(told)
             except (ConnectionError, TimeoutError):
                 continue
@@ -338,8 +338,8 @@ class Stack:
                     raise
         raise StackError("the gate of the stack does not answer")
 
-    def _compose(self, *words: str) -> str:
-        done = _run(["docker", "compose", "-f", str(self.copy / "compose.yml"), *words], timeout=900)
+    def _compose(self, *words: str, timeout: float = 900) -> str:
+        done = _run(["docker", "compose", "-f", str(self.copy / "compose.yml"), *words], timeout=timeout)
         if done.code:
             raise StackError(f"docker compose {words[0]} failed:\n{(done.err or done.out).strip()[-2000:]}")
         return done.out

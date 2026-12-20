@@ -18,7 +18,7 @@ from ostler.environments import commands, runtime
 from ostler.environments.render import SHARED, Copy
 from ostler.qa import addresses
 from ostler.servicebook.stack import Stack, StackError, Told, _run, read_stack
-from ostler.stack_detect import V1_ROOT_KEYS, V1_SERVICE_KEYS, is_v1_stack, repo_under_services
+from ostler.stack_detect import V1_ROOT_KEYS, V1_SERVICE_KEYS, is_v1_stack, scoped_repos
 
 
 def v1_stack_files(root: Path, code: Path | None = None) -> list[Path]:
@@ -29,8 +29,7 @@ def v1_stack_files(root: Path, code: Path | None = None) -> list[Path]:
     if not books.namespaced(root):
         candidate = base / "stack" / "stack.yml"
         return [candidate] if is_v1_stack(candidate) else []
-    inside = repo_under_services(root, code)
-    known = {inside} if inside else (None if code is None or books.namespaced(code) else set(repositories_for(root, code)))
+    known = scoped_repos(root, code)
     found: list[Path] = []
     for child in sorted(base.iterdir()):
         if not child.is_dir() or child.name.startswith((".", "_")):
@@ -248,6 +247,7 @@ def up_v1(
     *,
     copy_name: str = SHARED,
     fresh: bool = False,
+    wait_seconds: int = commands.DEFAULT_WAIT_SECONDS,
     holder: int | None = None,
     code: Path | None = None,
     cwd: Path | None = None,
@@ -271,7 +271,7 @@ def up_v1(
         )
         if fresh:
             stack.down()
-        stack.up()
+        stack.up(wait_seconds=wait_seconds)
     except StackError as exc:
         return commands.EnvOutcome(False, str(exc), {"ok": False, "copy": copy.name})
     meta_cwd = cwd or (code if code is not None and not books.namespaced(code) else (None if previous.get("worktree") else code))
@@ -305,6 +305,19 @@ def up_v1(
 def is_v1_copy(copy: Copy) -> bool:
     manifest = runtime.read_manifest(copy.directory)
     return manifest.get("format") == 1 or (copy.directory / "state.json").is_file()
+
+
+def is_up_v1(copy: Copy) -> bool:
+    state_file = copy.directory / "state.json"
+    if not state_file.is_file():
+        return False
+    try:
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(state, dict) or not isinstance(state.get("ports"), dict) or "gate" not in state["ports"]:
+        return False
+    return Stack(copy.directory / "stack.yml", {}, copy.directory.parent, state=state, copy_dir=copy.directory)._runs()
 
 
 def down_v1(copy: Copy, *, keep_data: bool = False) -> commands.EnvOutcome:

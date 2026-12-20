@@ -128,12 +128,13 @@ def test_v1_leased_up_address_hold_and_down(tmp_path: Path, monkeypatch: pytest.
     assert env[addresses.LEASE_ENV] == "story-42"
     assert env[addresses.BOOK_ENV].endswith("addresses.json")
 
-    def fake_up(self: Stack) -> None:
+    def fake_up(self: Stack, *, wait_seconds: int = 120) -> None:
         self.copy.mkdir(parents=True, exist_ok=True)
         self.state = {
             "project": self.project_name or f"{self.repository}-fake",
             "secrets": {"db-pass": "generated"},
             "ports": {"db": 15432, "web": 18080, "cli": 18081, "gate": 19000},
+            "wait_seconds": wait_seconds,
         }
         (self.copy / "state.json").write_text(
             '{"project": "' + str(self.state["project"]) + '", "ports": {"web": 18080}}',
@@ -195,12 +196,13 @@ def test_v1_open_stack_and_reset_preserve_code_repo_and_lease_metadata(
     assert env is not None
     assert env[runtime.COPY_DIR_ENV].endswith("acme-story-77")
 
-    def fake_up(self: Stack) -> None:
+    def fake_up(self: Stack, *, wait_seconds: int = 120) -> None:
         self.copy.mkdir(parents=True, exist_ok=True)
         self.state = {
             "project": self.project_name or f"{self.repository}-fake",
             "secrets": {},
             "ports": {"web": 18080, "gate": 19000},
+            "wait_seconds": wait_seconds,
         }
         (self.copy / "state.json").write_text(
             '{"project": "' + str(self.state["project"]) + '", "ports": {"web": 18080}}',

@@ -12,15 +12,17 @@ from pathlib import Path
 from typing import Any
 
 from ostler._vendor.stablemate_core import books, config
-from ostler.environments import commands, runtime, spec
+from ostler.environments import commands, projects, runtime, spec
 from ostler.environments.render import SHARED
 from ostler.environments.runtime import Runner, run_command
 from ostler.qa import addresses
 from ostler.qa.outcome import QaOutcome
 from ostler.servicebook.stack import Stack, StackError
+from ostler.stack_detect import leased_copy_repos, v1_target_matches, v1_unknown_targets
 from ostler.stack_v1 import (
     check_all as _v1_check_all,
     down_v1 as _v1_down,
+    is_up_v1 as _v1_is_up,
     is_v1_copy as _is_v1_copy,
     ls_v1 as _v1_ls,
     render_v1 as _v1_render,
@@ -125,35 +127,54 @@ def books_near(root: Path, near: Path | None = None, code: Path | None = None) -
     return [max(inside, key=lambda name: len(found[name][0].parts))] if inside else []
 
 
-def _select_v1_target(
-    root: Path,
-    targets: Sequence[str],
-    *,
-    near: Path | None = None,
-    code: Path | None = None,
-    cwd: Path | None = None,
-) -> Path | None:
-    v1_map = _v1_by_repo(root, code)
-    if not v1_map:
-        return None
-    if targets:
-        names = [t.split(":", 1)[0] for t in targets]
-        if all(name in v1_map for name in names):
-            return v1_map[names[0]]
-        return None
+def story_stacks(root: Path, services: Sequence[str], package: str = spec.BOOKS_DIR, code: Path | None = None) -> list[str]:
+    """The stack books covering *services*, or an empty list when none of those services declares a stack."""
+    beside = list(dict.fromkeys(f for n in dict.fromkeys(services) if (f := service_stack_dir(root, package, n)) is not None))
+    if not beside:
+        return []
+    picked = beside[0] if len(beside) == 1 else _covering_folder(root, beside)
+    folders = [picked] if picked is not None else beside
+    return list(dict.fromkeys(name for folder in folders for name in books_near(root, folder, code)))
+
+
+def _scoped_v1_file(root: Path, v1_map: dict[str, Path], *, near: Path | None, code: Path | None, cwd: Path | None) -> Path | None:
     if near is not None:
         here = near.resolve()
-        for path in v1_map.values():
-            if here.is_relative_to(path.parent.parent.resolve()):
-                return path
-        return None
+        return next((p for p in v1_map.values() if here.is_relative_to(p.parent.parent.resolve())), None)
     probe = cwd or code or Path.cwd()
-    repo_name = config.repository_name(probe)
-    if repo_name in v1_map:
-        return v1_map[repo_name]
+    if not books.namespaced(probe):
+        repo_name = config.repository_name(probe)
+        if repo_name in v1_map:
+            return v1_map[repo_name]
+    else:
+        leased = leased_copy_repos() or set()
+        matched = [v1_map[r] for r in sorted(leased) if r in v1_map]
+        if len(matched) == 1:
+            return matched[0]
     if len(v1_map) == 1 and not spec.stack_files(root, code):
         return next(iter(v1_map.values()))
     return None
+
+
+def _select_v1_target(
+    root: Path, targets: Sequence[str], *, near: Path | None = None, code: Path | None = None, cwd: Path | None = None,
+) -> tuple[Path | None, str | None]:
+    v1_map = _v1_by_repo(root, code)
+    if not v1_map:
+        return None, None
+    scoped = _scoped_v1_file(root, v1_map, near=near, code=code, cwd=cwd)
+    if not targets:
+        return scoped, None
+    if scoped is not None:
+        repo = _v1_repo_name(root, scoped)
+        if all(v1_target_matches(scoped, repo, t) for t in targets):
+            return scoped, None
+    names = [t.split(":", 1)[0] for t in targets]
+    if len(set(names)) == 1 and names[0] in v1_map:
+        return v1_map[names[0]], None
+    if scoped is not None and not spec.stack_files(root, code):
+        return None, v1_unknown_targets(scoped, _v1_repo_name(root, scoped), targets)
+    return None, None
 
 
 def check(root: Path, *, runner: Runner = run_command, code: Path | None = None) -> commands.EnvOutcome:
@@ -182,45 +203,37 @@ def build_problems(root: Path, *, code: Path | None = None) -> list[str]:
 
 
 def render(
-    root: Path,
-    targets: Sequence[str] = (),
-    *,
-    copy_name: str = SHARED,
-    fixtures: Sequence[str] = (),
-    cwd: Path | None = None,
-    code: Path | None = None,
+    root: Path, targets: Sequence[str] = (), *, copy_name: str = SHARED,
+    fixtures: Sequence[str] = (), cwd: Path | None = None, code: Path | None = None,
 ) -> commands.EnvOutcome:
-    v1_file = _select_v1_target(root, targets, code=code, cwd=cwd)
+    v1_file, v1_error = _select_v1_target(root, targets, code=code, cwd=cwd)
+    if v1_error:
+        return commands.EnvOutcome(False, v1_error, {"ok": False, "copy": copy_name})
     if v1_file is not None:
         return _v1_render(root, v1_file, copy_name=copy_name, code=code, cwd=cwd)
     return commands.cmd_render(root, targets, copy_name=copy_name, fixtures=fixtures, cwd=cwd, code=code)
 
 
 def up(
-    root: Path,
-    targets: Sequence[str] = (),
-    *,
-    copy_name: str = SHARED,
-    fixtures: Sequence[str] = (),
-    fresh: bool = False,
-    wait_seconds: int = commands.DEFAULT_WAIT_SECONDS,
-    holder: int | None = None,
-    near: Path | None = None,
-    runner: Runner = run_command,
-    code: Path | None = None,
-    cwd: Path | None = None,
+    root: Path, targets: Sequence[str] = (), *, copy_name: str = SHARED,
+    fixtures: Sequence[str] = (), fresh: bool = False, wait_seconds: int = commands.DEFAULT_WAIT_SECONDS,
+    holder: int | None = None, near: Path | None = None, runner: Runner = run_command,
+    code: Path | None = None, cwd: Path | None = None,
 ) -> commands.EnvOutcome:
     """Bring up a Format 1 or Format 0 stack under *copy_name*."""
-    v1_file = _select_v1_target(root, targets, near=near, code=code, cwd=cwd)
+    v1_file, v1_error = _select_v1_target(root, targets, near=near, code=code, cwd=cwd)
+    if v1_error:
+        return commands.EnvOutcome(False, v1_error, {"ok": False, "copy": copy_name})
     if v1_file is not None:
         copy = runtime.copy_for(root, copy_name, code)
         commands.reclaim(keep=copy, runner=runner)
         if holder is None and os.environ.get(addresses.LEASE_ENV, "") == copy.name:
             holder = runtime.holder_from_env()
-        return _v1_up(root, v1_file, copy_name=copy_name, fresh=fresh, holder=holder, code=code, cwd=cwd)
+        return _v1_up(root, v1_file, copy_name=copy_name, fresh=fresh, wait_seconds=wait_seconds, holder=holder, code=code, cwd=cwd)
+    work_cwd = cwd or (code if code is not None and not books.namespaced(code) else None)
     return commands.cmd_up(
         root, targets, copy_name=copy_name, fixtures=fixtures, fresh=fresh,
-        wait_seconds=wait_seconds, holder=holder, cwd=cwd, runner=runner, code=code,
+        wait_seconds=wait_seconds, holder=holder, cwd=work_cwd, runner=runner, code=code,
     )
 
 
@@ -250,7 +263,7 @@ def reset(
     copy = runtime.copy_for(root, copy_name, code)
     manifest = runtime.read_manifest(copy.directory)
     if manifest.get("format") == 1 and isinstance(manifest.get("stack_file"), str):
-        outcome = _v1_up(root, Path(str(manifest["stack_file"])), copy_name=copy_name, fresh=True, code=code)
+        outcome = _v1_up(root, Path(str(manifest["stack_file"])), copy_name=copy_name, fresh=True, wait_seconds=wait_seconds, code=code)
         print(outcome.message)
         return 0 if outcome.ok else 1
     return commands.cmd_reset(root, copy_name, wait_seconds, runner=runner, code=code)
@@ -286,15 +299,21 @@ def ls(
     return commands.EnvOutcome(v0.ok, message, {**v0.data, "services": services})
 
 
+def is_up(root: Path, copy_name: str = SHARED, *, runner: Runner = run_command, code: Path | None = None) -> bool:
+    """Whether *copy_name* currently has running containers on this machine."""
+    copy = runtime.copy_for(root, copy_name, code)
+    if not copy.directory.is_dir():
+        return False
+    return _v1_is_up(copy) if _is_v1_copy(copy) else projects.project_states(runner).running(copy.project)
+
+
 def run_env(
-    root: Path,
-    lease: str = "",
-    near: Path | None = None,
-    holder: int | None = None,
-    code: Path | None = None,
+    root: Path, lease: str = "", near: Path | None = None, holder: int | None = None,
+    code: Path | None = None, targets: Sequence[str] | None = None,
 ) -> dict[str, str] | None:
     """Environment variables a command run against the leased copy reads."""
-    if not books_near(root, near, code):
+    resolved = list(targets) if targets is not None else books_near(root, near, code)
+    if not resolved:
         return None
     copy = runtime.copy_for(root, lease or SHARED, code)
     env = {addresses.LEASE_ENV: lease or SHARED}
@@ -306,19 +325,14 @@ def run_env(
 
 
 def lease_up(
-    root: Path,
-    *,
-    lease: str = "",
-    near: Path | None = None,
-    holder: int | None = None,
-    runner: Runner = run_command,
-    code: Path | None = None,
+    root: Path, *, lease: str = "", near: Path | None = None, holder: int | None = None,
+    runner: Runner = run_command, code: Path | None = None, targets: Sequence[str] | None = None,
 ) -> QaOutcome | None:
-    """Bring the stack near *near* up under *lease*, returning None when no stack covers *near*."""
-    targets = books_near(root, near, code)
-    if not targets:
+    """Bring the stack near *near* (or explicit *targets*) up under *lease*, or None when none covers it."""
+    chosen = list(targets) if targets is not None else books_near(root, near, code)
+    if not chosen:
         return None
-    outcome = up(root, targets, copy_name=lease or SHARED, holder=holder, near=near, runner=runner, code=code)
+    outcome = up(root, chosen, copy_name=lease or SHARED, holder=holder, near=near, runner=runner, code=code)
     data = {**outcome.data, "lease": lease, "ready": "yes" if outcome.ok else "no"}
     if not outcome.ok:
         return QaOutcome(False, f"stack bring-up failed: {outcome.message}", data)
@@ -327,15 +341,12 @@ def lease_up(
 
 
 def lease_down(
-    root: Path,
-    *,
-    lease: str = "",
-    near: Path | None = None,
-    runner: Runner = run_command,
-    code: Path | None = None,
+    root: Path, *, lease: str = "", near: Path | None = None,
+    runner: Runner = run_command, code: Path | None = None, targets: Sequence[str] | None = None,
 ) -> QaOutcome | None:
-    """Tear down the copy *lease* holds, returning None when no stack covers *near*."""
-    if not books_near(root, near, code):
+    """Tear down the copy *lease* holds, returning None when no stack covers *near* or *targets*."""
+    chosen = list(targets) if targets is not None else books_near(root, near, code)
+    if not chosen:
         return None
     outcome = down(root, copy_name=lease or SHARED, runner=runner, code=code)
     data = {**outcome.data, "lease": lease, "torn_down": "yes" if outcome.ok else "no"}
@@ -360,6 +371,7 @@ __all__ = [
     "compose_argv",
     "down",
     "hold",
+    "is_up",
     "lease_down",
     "lease_up",
     "ls",
@@ -370,5 +382,6 @@ __all__ = [
     "run_env",
     "service_stack_dir",
     "story_near",
+    "story_stacks",
     "up",
 ]
