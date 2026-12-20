@@ -7,7 +7,6 @@ from pathlib import Path
 
 from workhorse._vendor.stablemate_core import books
 from workhorse._vendor.stablemate_core import config as core_config
-from ostler.servicebook.loading import book_folder, is_new_form
 
 from workhorse_workflows.kit import find_book_package, find_book_root, find_repo_root, resolve_workspace
 from workhorse_workflows.kit.manifest import read_manifest
@@ -54,11 +53,6 @@ def book_modules(root: Path, package: str, service: str) -> tuple[str, ...]:
     if (folder / "service.py").is_file():
         return (base,)
     return tuple(sorted(f"{base}.{found.parent.name}" for found in folder.glob("*/service.py")))
-
-
-def old_form(root: Path, module: str) -> bool:
-    """Whether a book is in the old form, whose commands read a story and a base commit."""
-    return not is_new_form(book_folder(root, module) / "service.py")
 
 
 def members(repo_dir: str, workspace: str) -> list[tuple[str, Path]]:
