@@ -165,3 +165,93 @@ class CreateTicket(Rpc):
 @pytest.mark.parametrize(("element", "address"), [(Profile, "/profile"), (CreateTicket, "tickets.v1.Tickets/CreateTicket")])
 def test_an_element_is_listed_at_the_address_its_kind_names_whatever_its_parts_are_called(element: type, address: str) -> None:
     assert address_of(element) == address
+
+
+def test_reader_caches_introspection_across_combinations(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ostler.servicebook import case_parts, cases as cases_mod
+    from ostler.servicebook.cases import Reader
+    from ostler.servicebook.loading import Library
+    from ostler.servicebook.states import OneOf, Shows
+
+    calls = {"self_attrs": 0, "uses_self": 0}
+    orig_self_attrs = case_parts.self_attrs
+    orig_uses_self = case_parts.uses_self
+
+    def spy_self_attrs(element: object) -> set[str]:
+        calls["self_attrs"] += 1
+        return orig_self_attrs(element)
+
+    def spy_uses_self(element: object) -> bool:
+        calls["uses_self"] += 1
+        return orig_uses_self(element)
+
+    monkeypatch.setattr(case_parts, "self_attrs", spy_self_attrs)
+    monkeypatch.setattr(case_parts, "uses_self", spy_uses_self)
+    monkeypatch.setattr(cases_mod, "uses_self", spy_uses_self)
+
+    class ManyScreen(Screen):
+        path = "/many"
+        a = OneOf("a1", "a2", "a3", alone="a")
+        b = OneOf("b1", "b2", "b3", alone="b")
+        c = OneOf("c1", "c2", "c3", alone="c")
+        d = OneOf("d1", "d2", "d3", alone="d")
+        e = OneOf("e1", "e2", "e3", alone="e")
+        f = OneOf("f1", "f2", "f3", alone="f")
+
+        def result(self):
+            if self.actor == "anyone":
+                return Shows("anon")
+            if self.a == "a1":
+                return Shows("first")
+            return Shows("rest")
+
+    lib = Library(root)
+    reader = Reader(lib)
+    reader.rows(ManyScreen, frozenset(reader.groups(ManyScreen)))
+    assert calls["self_attrs"] <= 2
+    assert calls["uses_self"] <= 2
+
+
+def test_row_bucket_key_matches_row_bucket() -> None:
+    from ostler.servicebook import words
+    from ostler.servicebook.case_parts import Row, merged
+    from ostler.servicebook.conditions import CaseTarget, StateValue
+    from ostler.servicebook.states import Condition, Gives, Group
+    from ostler.servicebook.trust import row_bucket, row_bucket_key
+
+    class Widget(Record):
+        state = words.States("draft", "live", "archived")
+
+    class Op(words.Action):
+        pass
+
+    g_mode = OneOf("normal", "edge")
+    g_state = Group("draft", "live", "archived", of=Widget)
+    g_cond = Condition({"ok": "normal", "edge_u": words.Unseen(why="down", kind="runtime", proven_in="test_edge")})
+    varied = {("Op", "mode"): g_mode, ("Widget", "state"): g_state, ("Op", "cond"): g_cond}
+
+    rows = [
+        Row((frozenset({m}), frozenset({s}), frozenset({c})), (Gives(f"{m}-{c}"),))
+        for m in ("normal", "edge")
+        for s in ("draft", "live", "archived")
+        for c in ("ok", "edge_u")
+    ]
+    unseen_entries = [
+        words.Unseen(StateValue(Widget.state, "archived"), "archived skipped", kind="runtime"),
+        words.Unseen(CaseTarget(Op, (("mode", "edge"), ("cond", "ok"))), "case target", kind="device", proven_in="spec.ts"),
+    ]
+    untested = {("Op", "mode"): {"outage_mode"}}
+
+    expected = merged(
+        rows,
+        3,
+        bucket_of=lambda r: row_bucket(Op, varied, r.values, untested, unseen_entries),
+    )
+    key_fn = row_bucket_key(Op, varied, untested, unseen_entries)
+    actual = merged(rows, 3, bucket_of=key_fn)
+    assert [(r.values, r.outcome) for r in actual] == [(r.values, r.outcome) for r in expected]
+    varied_plain = {("Op", "mode"): g_mode, ("Widget", "state"): g_state}
+    assert row_bucket_key(Op, varied_plain, {}, []) is None
+    assert row_bucket_key(Op, varied_plain, {}, [words.Unseen(Op, "whole", kind="runtime")]) is None

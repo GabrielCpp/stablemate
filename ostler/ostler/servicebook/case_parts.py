@@ -236,9 +236,10 @@ def invoke_result(
     *,
     read_set: set[str] | None = None,
     touched: set[str] | None = None,
+    is_self: bool | None = None,
 ) -> Any:
     """Invoke `found.result`: instantiating `found` when `result` takes `self`, or calling directly otherwise."""
-    if uses_self(found):
+    if uses_self(found) if is_self is None else is_self:
         instance = object.__new__(found)
         object.__setattr__(instance, "_ostler_values", sent)
         object.__setattr__(instance, "_ostler_read_set", read_set)
@@ -255,9 +256,11 @@ def collect_effects(
     read_set: set[str],
     touched_attrs: set[str],
     matched_names: set[str],
+    *,
+    is_self: bool | None = None,
 ) -> list[Outcome]:
     """Collect side effects from every child outcome that `found.result` actually inspected."""
-    if uses_self(found):
+    if uses_self(found) if is_self is None else is_self:
         carried = [
             each
             for name, came in sent.items()
@@ -292,18 +295,22 @@ def merged(
 ) -> list[Row]:
     """Fold values that change nothing, never folding kept columns or crossing `(bucket, proven_in)`."""
     frozen = keep or set()
-    size = len(rows) + 1
-    while len(rows) < size:
-        size = len(rows)
+    items = [(row, row.outcome) for row in rows]
+    size = len(items) + 1
+    while len(items) < size:
+        size = len(items)
         for at in reversed(range(width)):
             if at in frozen:
                 continue
-            folded: dict[tuple[Any, ...], Row] = {}
-            for row in rows:
+            folded: dict[tuple[Any, ...], tuple[Row, str]] = {}
+            for row, outcome in items:
                 bkey = bucket_of(row) if bucket_of is not None else None
-                key = (row.values[:at], row.values[at + 1 :], row.outcome, bkey)
+                key = (row.values[:at], row.values[at + 1 :], outcome, bkey)
                 same = folded.get(key)
-                values = row.values[at] if same is None else same.values[at] | row.values[at]
-                folded[key] = Row((*key[0], values, *key[1]), row.out if same is None else same.out)
-            rows = list(folded.values())
-    return rows
+                if same is None:
+                    folded[key] = (Row((*key[0], row.values[at], *key[1]), row.out), outcome)
+                else:
+                    same_row, _ = same
+                    folded[key] = (Row((*key[0], same_row.values[at] | row.values[at], *key[1]), same_row.out), outcome)
+            items = list(folded.values())
+    return [row for row, _ in items]

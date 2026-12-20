@@ -87,6 +87,13 @@ def code_of(source: str) -> str:
     return " ".join(kept)
 
 
+def _preceded_by_dot(plain: str, pos: int) -> bool:
+    idx = pos - 1
+    while idx >= 0 and plain[idx].isspace():
+        idx -= 1
+    return idx >= 0 and plain[idx] == "."
+
+
 def refs_of(source: str) -> frozenset[Ref]:
     kept: list[str] = []
     for found in TOKEN.finditer(source):
@@ -98,7 +105,7 @@ def refs_of(source: str) -> frozenset[Ref]:
         else:
             kept.append(found.group())
     plain = "".join(kept)
-    return frozenset((before or ("?" if plain[: found.start()].rstrip().endswith(".") else ""), name)
+    return frozenset((before or ("?" if _preceded_by_dot(plain, found.start()) else ""), name)
                      for found in _overlapping(plain) for before, name in [(found.group(1), found.group(2))])
 
 
@@ -145,13 +152,19 @@ def extents(source: str, count: int, starts: list[int]) -> list[int | None]:
         if crossed and found.lastgroup == "text":
             edge[line + crossed] = (token, token)
         line += crossed
+    next_tok = [""] * (count + 1)
+    following = ""
+    for idx in range(count - 1, -1, -1):
+        next_tok[idx] = following
+        if edge[idx][0]:
+            following = edge[idx][0]
     out: list[int | None] = []
     for start in starts:
         held = 0
         end: int | None = None
         for at in range(start, count):
             held += depth[at]
-            following = next((edge[n][0] for n in range(at + 1, count) if edge[n][0]), "")
+            following = next_tok[at]
             if held <= 0 and edge[at][1] not in GOES_ON and following not in LEADS_ON:
                 end = at
                 break

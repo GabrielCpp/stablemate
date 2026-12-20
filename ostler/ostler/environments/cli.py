@@ -92,7 +92,7 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
 def _run_book(args: argparse.Namespace, copy_name: str) -> Path | None:
     """The address book the run that leased *copy_name* handed this command, unless `--copy` names another copy."""
     book = os.environ.get(addresses.BOOK_ENV, "")
-    if not book or getattr(args, "copy", "") or os.environ.get(addresses.LEASE_ENV, "") != copy_name:
+    if not book or os.environ.get(addresses.LEASE_ENV, "") != copy_name:
         return None
     return Path(book)
 

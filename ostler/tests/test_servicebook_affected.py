@@ -66,3 +66,175 @@ def test_a_change_no_declaration_names_asks_for_the_whole_book(root: Path, tmp_p
 
     report = written(tmp_path / "out")
     assert (report["plan"], report["owed"]) == ("whole", ["no declaration names app/notes.py::lonely"])
+
+
+def test_changed_symbols_batch_matches_single_and_batches_git_blobs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+    from ostler.book import codereach
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "dev@example.com"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Dev"], check=True)
+
+    def commit_files(files: dict[str, str | None], msg: str) -> str:
+        for rel, body in files.items():
+            target = repo / rel
+            if body is None:
+                target.unlink()
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(body, encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", msg], check=True)
+        return subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+    c1 = commit_files({
+        "a.py": "def alpha():\n    return 1\n",
+        "b.py": "def beta():\n    return 1\n",
+        "c.go": "package p\n\nfunc Gamma() int {\n\treturn 1\n}\n",
+        "d.py": "def delta():\n    return 1\n",
+    }, "c1")
+    c2 = commit_files({
+        "a.py": "def alpha():\n    return 2\n",
+        "d.py": None,
+        "e.py": "def epsilon():\n    return 1\n",
+    }, "c2")
+    c3 = commit_files({
+        "a.py": "def alpha():\n    return 3\n",
+    }, "c3")
+
+    paths = ["a.py", "b.py", "c.go", "d.py", "e.py"]
+    expected = {p: codereach.changed_symbols(str(repo), p, c1, c2) for p in paths}
+
+    blob_calls = 0
+    orig_blobs = codereach.blobs
+
+    def spy_blobs(root: str, rev: str, req_paths: list[str]) -> dict[str, bytes]:
+        nonlocal blob_calls
+        blob_calls += 1
+        return orig_blobs(root, rev, req_paths)
+
+    monkeypatch.setattr(codereach, "blobs", spy_blobs)
+
+    unit_cache: dict[tuple[str, bytes], dict[str, list[str]]] = {}
+    actual = codereach.changed_symbols_batch(str(repo), paths, c1, c2, unit_cache=unit_cache)
+    assert actual == expected
+    assert blob_calls == 2
+
+    unit_calls = 0
+    orig_read_unit = codereach.read_unit
+
+    def spy_read_unit(path: str, source: str):
+        nonlocal unit_calls
+        unit_calls += 1
+        return orig_read_unit(path, source)
+
+    monkeypatch.setattr(codereach, "read_unit", spy_read_unit)
+    codereach.changed_symbols_batch(str(repo), ["a.py", "b.py"], c2, c3, unit_cache=unit_cache)
+    assert unit_calls == 1
+
+
+def test_codeunits_refs_of_and_extents_preserve_results_in_linear_time() -> None:
+    import time
+    from ostler.book import codeunits
+
+    refs = codeunits.refs_of("foo().bar\nitems[0].baz\na.b.c;\n  .qux\nplain()\n")
+    assert ("?", "bar") in refs
+    assert ("?", "baz") in refs
+    assert ("b", "c") in refs
+    assert ("a", "b") in refs
+    assert ("?", "qux") in refs
+    assert ("", "plain") in refs
+
+    go_src = dedent("""\
+        package demo
+
+        func First(x int) int {
+        \treturn x +
+        \t\t1
+        }
+
+        func Second(y int) int {
+        \treturn y.
+        \t\tMethod()
+        }
+    """)
+    unit = codeunits.braced_unit("demo.go", go_src, codeunits.GO)
+    assert [s.name for s in unit.symbols if s.name] == ["First", "Second"]
+    assert codeunits.extents(go_src, len(go_src.splitlines()), [2, 7]) == [5, 10]
+
+    body = "\n".join(f"\tx = x.Step{i}().Apply({i})" for i in range(38))
+    big_src = "package big\n\n" + "\n\n".join(f"func Fn{i}(x int) int {{\n{body}\n\treturn x\n}}" for i in range(50))
+    assert len(big_src.splitlines()) > 2000
+
+    t0 = time.monotonic()
+    big_unit = codeunits.braced_unit("big.go", big_src, codeunits.GO)
+    elapsed = time.monotonic() - t0
+    assert elapsed < 0.5
+    assert len([s for s in big_unit.symbols if s.name]) == 50
+
+
+def test_changes_reaches_indexes_by_path_and_matches_method_suffix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+    from types import SimpleNamespace
+    from typing import Any, cast
+    from ostler.servicebook import changes as changes_mod
+    from ostler.servicebook.cases import Reader
+    from ostler.servicebook.loading import Library
+    from ostler.servicebook.words import Action
+
+    class EntryAction(Action):
+        """An entry action."""
+        source = "api/orders.go::Entry"
+
+    (tmp_path / "services/acme/api").mkdir(parents=True)
+    (tmp_path / "services/acme/api/service.py").write_text(
+        "from ostler.book import Service\nservice = Service('api', format=1, about='API', app='api')\n",
+        encoding="utf-8",
+    )
+    lib = Library(tmp_path)
+    reader = Reader(lib)
+
+    symbols = {
+        f"api/file{i}.go::Sym{j}": "x"
+        for i in range(50)
+        for j in range(4)
+    }
+    symbols["api/orders.go::OrderService.Build"] = "x"
+    symbols["api/orders.go::Helper"] = "x"
+
+    class StubCode:
+        def reach(self, path: str, name: str | None) -> SimpleNamespace:
+            return SimpleNamespace(symbols=symbols)
+
+    stub_code = cast(Any, StubCode())
+    tracker = changes_mod.Changes(reader, [EntryAction], stub_code)
+
+    same_calls = 0
+    orig_same = changes_mod.same
+
+    def spy_same(one: str, other: str) -> bool:
+        nonlocal same_calls
+        same_calls += 1
+        return orig_same(one, other)
+
+    monkeypatch.setattr(changes_mod, "same", spy_same)
+
+    assert tracker.reaches(stub_code, "api/orders.go::Entry", "api/orders.go::OrderService.Build") is True
+    assert tracker.reaches(stub_code, "api/orders.go::Entry", "api/orders.go::Build") is True
+    assert tracker.reaches(stub_code, "api/orders.go::Entry", "api/orders.go::Other.Build") is False
+    assert tracker.reaches(stub_code, "api/orders.go::Entry", "api/other.go::Build") is False
+
+    t0 = time.monotonic()
+    for i in range(10000):
+        assert tracker.reaches(stub_code, "api/orders.go::Entry", f"api/unrelated_{i}.go::Fn") is False
+    assert time.monotonic() - t0 < 0.1
+    assert same_calls == 0

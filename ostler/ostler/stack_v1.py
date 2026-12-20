@@ -65,11 +65,22 @@ def stack_for(
     copy_name: str = SHARED,
     code: Path | None = None,
     copy: Copy | None = None,
+    fallback_repositories: Mapping[str, Path] | None = None,
 ) -> Stack:
     target = copy or runtime.copy_for(root, copy_name, code)
+    manifest = runtime.read_manifest(target.directory)
+    repos: dict[str, Path] = {}
+    recorded = manifest.get("repositories")
+    if isinstance(recorded, Mapping):
+        for name, value in recorded.items():
+            if isinstance(name, str) and isinstance(value, str) and value:
+                repos[name] = Path(value)
+    if fallback_repositories:
+        repos.update(fallback_repositories)
+    repos.update(repositories_for(root, code))
     return read_stack(
         stack_file,
-        repositories_for(root, code),
+        repos,
         runtime.home(),
         copy_dir=target.directory,
         project_name=target.project,
@@ -120,7 +131,7 @@ def check_file(root: Path, stack_file: Path, *, code: Path | None = None) -> tup
     }
     sample_values: dict[str, Any] = {
         "repo": str(repo_checkout) if repo_checkout else "/repo",
-        "repos": {k: str(v) for k, v in repos.items()},
+        "repos": {**({repo: "/repo"} if repo_checkout is None else {}), **{k: str(v) for k, v in repos.items()}},
         "dir": "/copy",
         "certificate": "/copy/gate/cert.pem",
         "address": sample_addresses,
@@ -189,6 +200,7 @@ def write_v1_metadata(
     holder: int | None,
     cwd: Path | None,
     started: bool,
+    previous_manifest: Mapping[str, object] | None = None,
 ) -> dict[str, str]:
     repo = v1_repo_name(root, stack.file)
     book = stack.addresses() if started else {}
@@ -196,24 +208,36 @@ def write_v1_metadata(
         hosts = {f"{part.name}:{stack.port(part)}": f"localhost:{stack.port(part)}" for part in stack.answering()}
         addresses.write_books({copy.directory / runtime.ADDRESSES: book, copy.directory / runtime.HOSTS: hosts})
     now = datetime.now(UTC).isoformat()
+    kept_worktree = str(previous_manifest.get("worktree") or "") if previous_manifest else ""
+    worktree = runtime.worktree_of(cwd) if cwd is not None else (kept_worktree or runtime.worktree_of(Path.cwd()))
     manifest: dict[str, object] = {
         "repo": str(runtime.checkout_home(root)),
         "copy": copy.name,
         "project": stack.project if started else copy.project,
         "format": 1,
         "repository": repo,
+        "repositories": {k: str(v) for k, v in stack.repositories.items()},
         "stack_file": str(stack.file),
         "targets": [f"{repo}:{name}" for name in stack.parts],
         "rendered_at": now,
         "used_at": now,
-        "worktree": runtime.worktree_of(cwd or Path.cwd()),
+        "worktree": worktree,
     }
     if not copy.shared:
-        pid = holder or runtime.holder_from_env() or os.getpid()
-        manifest["holder"] = runtime.holder_stamp(pid)
-        manifest["started_by"] = runtime.holder_stamp(pid)
+        if holder is None and previous_manifest and previous_manifest.get("holder") is not None:
+            manifest["holder"] = previous_manifest["holder"]
+            if previous_manifest.get("started_by") is not None:
+                manifest["started_by"] = previous_manifest["started_by"]
+            else:
+                manifest["started_by"] = previous_manifest["holder"]
+        else:
+            pid = holder or runtime.holder_from_env() or os.getpid()
+            manifest["holder"] = runtime.holder_stamp(pid)
+            manifest["started_by"] = runtime.holder_stamp(pid)
     elif holder:
         manifest["started_by"] = runtime.holder_stamp(holder)
+    elif previous_manifest and previous_manifest.get("started_by") is not None:
+        manifest["started_by"] = previous_manifest["started_by"]
     runtime.write_manifest(copy, manifest)
     return book
 
@@ -229,14 +253,37 @@ def up_v1(
     cwd: Path | None = None,
 ) -> commands.EnvOutcome:
     copy = runtime.copy_for(root, copy_name, code)
+    previous = runtime.read_manifest(copy.directory) if fresh else {}
+    prev_repos: dict[str, Path] = {}
+    recorded = previous.get("repositories")
+    if isinstance(recorded, Mapping):
+        for name, value in recorded.items():
+            if isinstance(name, str) and isinstance(value, str) and value:
+                prev_repos[name] = Path(value)
     try:
-        stack = stack_for(root, stack_file, copy_name=copy_name, code=code, copy=copy)
+        stack = stack_for(
+            root,
+            stack_file,
+            copy_name=copy_name,
+            code=code,
+            copy=copy,
+            fallback_repositories=prev_repos or None,
+        )
         if fresh:
             stack.down()
         stack.up()
     except StackError as exc:
         return commands.EnvOutcome(False, str(exc), {"ok": False, "copy": copy.name})
-    book = write_v1_metadata(root, stack, copy, holder=holder, cwd=cwd or code, started=True)
+    meta_cwd = cwd or (code if code is not None and not books.namespaced(code) else (None if previous.get("worktree") else code))
+    book = write_v1_metadata(
+        root,
+        stack,
+        copy,
+        holder=holder,
+        cwd=meta_cwd,
+        started=True,
+        previous_manifest=previous if fresh else None,
+    )
     entry = next((book[part.address] for part in reversed(list(stack.parts.values())) if part.address and part.address in book), "")
     lines = [f"{name}: {url}" for name, url in sorted(book.items())]
     return commands.EnvOutcome(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -102,6 +102,88 @@ def row_bucket(
     if unseen_hit is not None:
         return unseen_hit
     return ("playable", None)
+
+
+def row_bucket_key(
+    element: Any,
+    varied: dict[Key, Group],
+    untested: Mapping[Key, set[str]],
+    unseen_entries: Sequence[words.Unseen] = (),
+    value_buckets: Mapping[tuple[Key, str], Bucket] | None = None,
+) -> Callable[[Any], Bucket] | None:
+    """Pre-indexed `row_bucket` key function for `merged()`, or None when all rows share one bucket."""
+    for entry in unseen_entries:
+        if entry.of is element:
+            return None
+    key_pos = {key[1]: idx for idx, key in enumerate(varied)}
+    case_targets: list[tuple[tuple[tuple[int, str], ...], Bucket]] = []
+    state_entries: list[tuple[Any, str, Bucket]] = []
+    for entry in unseen_entries:
+        bucket: Bucket = ("unseen_proven", entry.proven_in) if entry.proven_in else ("unseen_unproven", None)
+        if isinstance(entry.of, CaseTarget) and entry.of.element is element:
+            reqs: list[tuple[int, str]] = []
+            possible = True
+            for name, val in entry.of.as_dict().items():
+                pos = key_pos.get(name)
+                if pos is None:
+                    possible = False
+                    break
+                reqs.append((pos, str(val)))
+            if possible:
+                case_targets.append((tuple(reqs), bucket))
+        elif isinstance(entry.of, StateValue):
+            owner = getattr(entry.of.owner, "owner", None) or entry.of.owner
+            state_entries.append((owner, entry.of.name, bucket))
+
+    col_checks: list[tuple[int, Any, list[tuple[str, Bucket]], dict[str, Bucket], set[str]]] = []
+    for idx, (key, group) in enumerate(varied.items()):
+        cond_bindings = group.bindings if isinstance(group, Condition) and any(
+            isinstance(v, words.Unseen) for v in group.bindings.values()
+        ) else None
+        col_states = [(sname, bkt) for owner, sname, bkt in state_entries if owner in group.links]
+        col_vbuckets = {v: b for (k, v), b in value_buckets.items() if k == key} if value_buckets else {}
+        col_untested = untested.get(key, set())
+        if cond_bindings is not None or col_states or col_vbuckets or col_untested:
+            col_checks.append((idx, cond_bindings, col_states, col_vbuckets, col_untested))
+
+    if not case_targets and not col_checks:
+        return None
+
+    def _bucket(row: Any) -> Bucket:
+        vals_tuple = row.values
+        for reqs, bucket in case_targets:
+            if all(sval in vals_tuple[pos] for pos, sval in reqs):
+                return bucket
+        unseen_hit: Bucket | None = None
+        outage_hit = False
+        for idx, cond_bindings, col_states, col_vbuckets, col_untested in col_checks:
+            vals = vals_tuple[idx]
+            if cond_bindings is not None and all(isinstance(cond_bindings.get(v), words.Unseen) for v in vals):
+                proofs = [cond_bindings[v] for v in vals]
+                proven = next((p.proven_in for p in proofs if p.proven_in), None)
+                unseen_hit = ("unseen_proven", proven) if proven else ("unseen_unproven", None)
+                continue
+            for sname, sbkt in col_states:
+                if vals <= {sname}:
+                    unseen_hit = sbkt
+            if col_vbuckets:
+                matched = [col_vbuckets[v] for v in vals if v in col_vbuckets]
+                if matched and all(b[0] != "playable" for b in matched):
+                    first = matched[0]
+                    if first[0] == "outage":
+                        outage_hit = True
+                    else:
+                        unseen_hit = first
+                    continue
+            if col_untested and not (vals - col_untested):
+                outage_hit = True
+        if outage_hit:
+            return ("outage", None)
+        if unseen_hit is not None:
+            return unseen_hit
+        return ("playable", None)
+
+    return _bucket
 
 
 def bucket_heading(bucket: Bucket) -> str:
@@ -235,3 +317,50 @@ def collapse_value_buckets(
                 elif matched_buckets and all(b[0] != "playable" for b in matched_buckets):
                     result[(each.__name__, name), bucket_name] = sorted(matched_buckets)[0]
     return result
+
+
+ADDRESSES = (
+    (words.Command, "typed"),
+    (words.Endpoint, "route"),
+    (words.Rpc, "method"),
+    (words.Screen, "path"),
+    (words.Heard, "message"),
+    (words.Tick, "every"),
+)
+
+
+def address_of(element: Any) -> str:
+    return next((str(getattr(element, name)) for kind, name in ADDRESSES if isinstance(element, type) and issubclass(element, kind)), "")
+
+
+def tested(
+    found: Any,
+    untested: Mapping[Key, set[str]],
+    unseen_entries: list[words.Unseen] | None = None,
+    value_buckets: Mapping[tuple[Key, str], Bucket] | None = None,
+) -> list[tuple[Any, bool]]:
+    """Each case, and whether a test can bring it about."""
+    return [
+        (row, row_bucket(found.element, found.varied, row.values, untested, unseen_entries or [], value_buckets)[0] == "playable")
+        for row in found.rows
+    ]
+
+
+def listing(
+    found: Any,
+    untested: Mapping[Key, set[str]],
+    *,
+    unseen_entries: list[words.Unseen] | None = None,
+    value_buckets: Mapping[tuple[Key, str], Bucket] | None = None,
+    notes: Iterable[str] = (),
+) -> str:
+    """The cases of one element as a table a person reads, separated by playability bucket."""
+    return render_listing(
+        found,
+        address_of(found.element),
+        untested,
+        unseen_entries=unseen_entries,
+        value_buckets=value_buckets,
+        validation_rows=found.validation_rows,
+        notes=notes,
+    )

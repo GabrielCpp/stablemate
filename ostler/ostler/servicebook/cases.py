@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator
 from copy import copy
 from dataclasses import dataclass, replace
 from itertools import product
@@ -30,13 +30,14 @@ from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.states import ANSWERED, From, Gives, Group, Impossible, Outcome, Value, Writes, declared, said
 from ostler.servicebook.trust import (
     APART,
-    Bucket,
     Key,
     ValidationRow,
+    address_of,
     cell,
+    listing,
     names_of,
-    render_listing,
-    row_bucket,
+    row_bucket_key,
+    tested,
 )
 
 INTERFACES = (words.Operation, words.Screen, words.Interaction, words.Frame)
@@ -61,11 +62,34 @@ class Reader:
         self.given: dict[int, set[Any]] = {}
         self.read_params: dict[int, set[str]] = {}
         self._matched_params: dict[int, set[str]] = {}
+        self._effective: dict[int, dict[str, Group | From]] = {}
+        self._groups: dict[int, dict[Key, Group]] = {}
+        self._uses_self: dict[int, bool] = {}
+        self._record_state: dict[int, tuple[Key, Group] | None] = {}
+        self._unseen_by_found: dict[int, list[words.Unseen]] = {}
 
     def _match_subjects(self, found: Any) -> set[str]:
         if id(found) not in self._matched_params:
             self._matched_params[id(found)] = match_subjects(found)
         return self._matched_params[id(found)]
+
+    def _uses_self_of(self, found: Any) -> bool:
+        key = id(found)
+        if key not in self._uses_self:
+            self._uses_self[key] = uses_self(found)
+        return self._uses_self[key]
+
+    def _record_state_of(self, found: Any) -> tuple[Key, Group] | None:
+        key = id(found)
+        if key not in self._record_state:
+            self._record_state[key] = record_state_group(found)
+        return self._record_state[key]
+
+    def _unseen_for(self, found: Any) -> list[words.Unseen]:
+        key = id(found)
+        if key not in self._unseen_by_found:
+            self._unseen_by_found[key] = next((b.unseen for b in self.library.books.values() if key in b.homes), [])
+        return self._unseen_by_found[key]
 
     def interfaces(self, book: Book) -> list[Any]:
         return [
@@ -84,18 +108,25 @@ class Reader:
             yield from self.chain(sends.element)
 
     def effective_declared(self, found: Any) -> dict[str, Group | From]:
-        items = dict(declared(found))
-        if (actor := actor_group(found)) is not None:
-            items = {"actor": actor, **items}
-        if (sends := implicit_sends(found)) is not None:
-            items["sends"] = sends
-        return items
+        key = id(found)
+        if key not in self._effective:
+            items = dict(declared(found))
+            if (actor := actor_group(found)) is not None:
+                items = {"actor": actor, **items}
+            if (sends := implicit_sends(found)) is not None:
+                items["sends"] = sends
+            self._effective[key] = items
+        return self._effective[key]
 
     def groups(self, element: Any) -> dict[Key, Group]:
         """All that can vary in the outcome of an element, through every outcome it takes."""
         found = self.library.find(element)
+        key = id(found)
+        if key in self._groups:
+            return self._groups[key]
         if self.outside(found):
-            return {}
+            self._groups[key] = {}
+            return self._groups[key]
         if getattr(found, "result", None) is None:
             raise BookError(f"{found.__name__} gives an outcome to another element and has no result")
         groups: dict[Key, Group] = {}
@@ -109,10 +140,11 @@ class Reader:
                 groups[found.__name__, name] = each.lost
             if isinstance(each, From) and not each.state and not each.collapse:
                 groups |= self.groups(each.element)
-        if (extra := record_state_group(found)) is not None:
-            key, group = extra
-            if not any(key == existing or (existing[1] == "state" and group.of in g.links) for existing, g in groups.items()):
-                groups[key] = group
+        if (extra := self._record_state_of(found)) is not None:
+            ekey, group = extra
+            if not any(ekey == existing or (existing[1] == "state" and group.of in g.links) for existing, g in groups.items()):
+                groups[ekey] = group
+        self._groups[key] = groups
         return groups
 
     def outside(self, found: Any) -> bool:
@@ -149,7 +181,7 @@ class Reader:
         return list({id(each.state): each.state for row in rows for each in row.out if isinstance(each, Writes)}.values())
 
     def _keep_unfolded(self, found: Any, groups: dict[Key, Group]) -> set[int]:
-        extra = record_state_group(found)
+        extra = self._record_state_of(found)
         if extra is None:
             return set()
         record = extra[1].of
@@ -163,24 +195,27 @@ class Reader:
         known = id(found), frozenset(vary & groups.keys())
         if known not in self.known:
             here = {key: frozenset(group.names if key in vary else group.names[:1]) for key, group in groups.items()}
-            extra_state = record_state_group(found)
-            own_keys = {(found.__name__, n) for n in self.effective_declared(found)}
+            extra_state = self._record_state_of(found)
+            eff = self.effective_declared(found)
+            is_self = self._uses_self_of(found)
+            matched_names = set[str]() if is_self else self._match_subjects(found)
+            read_set = self.read_params.setdefault(id(found), set())
+            own_keys = {(found.__name__, n) for n in eff}
             extra_key = extra_state[0] if extra_state and extra_state[0] in groups and extra_state[0] not in own_keys else None
             told: list[Row] = []
             for parts in product(*self.parts(found, here, vary)):
                 if extra_key is not None:
                     for state_name in here[extra_key]:
-                        if (row := self.told(found, {**here, extra_key: frozenset({state_name})}, parts)):
+                        if (row := self.told(found, {**here, extra_key: frozenset({state_name})}, parts,
+                                             eff=eff, read_set=read_set, is_self=is_self, matched_names=matched_names)):
                             told.append(row)
-                elif (row := self.told(found, here, parts)):
+                elif (row := self.told(found, here, parts,
+                                       eff=eff, read_set=read_set, is_self=is_self, matched_names=matched_names)):
                     told.append(row)
             unfolded = self._keep_unfolded(found, groups)
-            unseen_entries = next((b.unseen for b in self.library.books.values() if id(found) in b.homes), [])
-
-            def _bkey(row: Row) -> Bucket:
-                return row_bucket(found, groups, row.values, {}, unseen_entries)
-
-            self.known[known] = merged(told, len(groups), keep=unfolded, bucket_of=_bkey), sum(prod(len(each) for each in row.values) for row in told)
+            unseen_entries = self._unseen_for(found)
+            bucket_of = row_bucket_key(found, groups, {}, unseen_entries)
+            self.known[known] = merged(told, len(groups), keep=unfolded, bucket_of=bucket_of), sum(prod(len(each) for each in row.values) for row in told)
         return self.known[known]
 
     def parts(self, found: Any, here: dict[Key, frozenset[str]], vary: frozenset[Key]) -> Iterator[list[tuple[dict[Key, frozenset[str]], Any]]]:
@@ -216,10 +251,21 @@ class Reader:
                 for value in mine if value.name != ANSWERED
             ]
 
-    def told(self, found: Any, here: dict[Key, frozenset[str]], parts: tuple[tuple[dict[Key, frozenset[str]], Any], ...]) -> Row | None:
+    def told(
+        self,
+        found: Any,
+        here: dict[Key, frozenset[str]],
+        parts: tuple[tuple[dict[Key, frozenset[str]], Any], ...],
+        *,
+        eff: dict[str, Group | From] | None = None,
+        read_set: set[str] | None = None,
+        is_self: bool | None = None,
+        matched_names: set[str] | None = None,
+    ) -> Row | None:
         """What comes out of one choice of values, or None when they never meet."""
-        eff = self.effective_declared(found)
-        read_set = self.read_params.setdefault(id(found), set())
+        eff = self.effective_declared(found) if eff is None else eff
+        read_set = self.read_params.setdefault(id(found), set()) if read_set is None else read_set
+        is_self = self._uses_self_of(found) if is_self is None else is_self
         fixed = dict(here)
         for held, _ in parts:
             fixed |= {key: fixed[key] & values for key, values in held.items()}
@@ -244,11 +290,12 @@ class Reader:
             else:
                 sent[name] = Came(self, value._link, value._out, read_set=read_set, param=name)
         touched_attrs: set[str] = set()
-        out = self.called(found, sent, read_set=read_set, touched=touched_attrs)
+        out = self.called(found, sent, read_set=read_set, touched=touched_attrs, is_self=is_self)
         if isinstance(out[0], Impossible):
             return None
-        matched_names = set[str]() if uses_self(found) else self._match_subjects(found)
-        carried = collect_effects(found, sent, typed_effects, out, read_set, touched_attrs, matched_names)
+        if matched_names is None:
+            matched_names = set[str]() if is_self else self._match_subjects(found)
+        carried = collect_effects(found, sent, typed_effects, out, read_set, touched_attrs, matched_names, is_self=is_self)
         return Row(tuple(fixed.values()), (out[0], *carried, *out[1:]))
 
     def called(
@@ -258,9 +305,10 @@ class Reader:
         *,
         read_set: set[str] | None = None,
         touched: set[str] | None = None,
+        is_self: bool | None = None,
     ) -> tuple[Outcome, ...]:
         try:
-            out = invoke_result(found, sent, read_set=read_set, touched=touched)
+            out = invoke_result(found, sent, read_set=read_set, touched=touched, is_self=is_self)
         except Exception as error:
             with_these = ", ".join(f"{name} is {said(value)}" for name, value in sent.items())
             raise BookError(f"{found.__name__}.result fails when {with_these}: {error}") from error
@@ -345,53 +393,6 @@ class Reader:
             )
             for number, one in enumerate(found.rows) for other in found.rows[:number]
         )
-
-
-ADDRESSES = (
-    (words.Command, "typed"),
-    (words.Endpoint, "route"),
-    (words.Rpc, "method"),
-    (words.Screen, "path"),
-    (words.Heard, "message"),
-    (words.Tick, "every"),
-)
-
-
-def address_of(element: Any) -> str:
-    return next((str(getattr(element, name)) for kind, name in ADDRESSES if isinstance(element, type) and issubclass(element, kind)), "")
-
-
-def tested(
-    found: Cases,
-    untested: Mapping[Key, set[str]],
-    unseen_entries: list[words.Unseen] | None = None,
-    value_buckets: Mapping[tuple[Key, str], Bucket] | None = None,
-) -> list[tuple[Row, bool]]:
-    """Each case, and whether a test can bring it about."""
-    return [
-        (row, row_bucket(found.element, found.varied, row.values, untested, unseen_entries or [], value_buckets)[0] == "playable")
-        for row in found.rows
-    ]
-
-
-def listing(
-    found: Cases,
-    untested: Mapping[Key, set[str]],
-    *,
-    unseen_entries: list[words.Unseen] | None = None,
-    value_buckets: Mapping[tuple[Key, str], Bucket] | None = None,
-    notes: Iterable[str] = (),
-) -> str:
-    """The cases of one element as a table a person reads, separated by playability bucket."""
-    return render_listing(
-        found,
-        address_of(found.element),
-        untested,
-        unseen_entries=unseen_entries,
-        value_buckets=value_buckets,
-        validation_rows=found.validation_rows,
-        notes=notes,
-    )
 
 
 __all__ = ["APART", "Cases", "INTERFACES", "Key", "Reader", "Row", "ValidationRow", "address_of", "cell", "listing", "merged", "names_of", "tested"]

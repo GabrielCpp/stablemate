@@ -290,3 +290,50 @@ def test_c5_project_check_summary_and_one_hop_affected(tmp_path: Path, capsys: p
     assert any(p["element"] == "WebSubmit" for p in web_report["promoted"])
     worker_report = json.loads((out_dir / "worker-affected.json").read_text(encoding="utf-8"))
     assert any(p["element"] == "OnItemCreated" for p in worker_report["promoted"])
+
+
+def test_check_parses_code_of_once_for_format_v1_book(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ostler.servicebook import checking, invariants_links, stamping
+    from ostler.servicebook.commands import stack_of
+
+    app = tmp_path / "code_once"
+    _init_git(app, {"api/items.py": "def create_item():\n    return 1\n"})
+    root = _write(tmp_path / "artifacts", {
+        "services/acme_once/shared/__init__.py": "format = 1\n",
+        "services/acme_once/stack/stack.yml": "services:\n  api:\n    about: api\n    address: api\n",
+        "services/acme_once/api/service.py": (
+            "from ostler.book import Entry, Service\n"
+            "service = Service('api', format=1, about='API.', app='api', entries=(Entry('api', 'http', address='api'),))\n"
+        ),
+        "services/acme_once/api/create.py": (
+            "from ostler.book import Action, Answer, Endpoint, From, Gives, Nothing\n"
+            "class CreateAction(Action):\n"
+            "    '''Creates item.'''\n"
+            "    source = 'api/items.py::create_item'\n"
+            "    def result():\n"
+            "        return Gives('created'), Nothing('in-memory test only')\n"
+            "class CreateItem(Endpoint):\n"
+            "    '''Creates item.'''\n"
+            "    route = 'POST /items'\n"
+            "    made = From(CreateAction)\n"
+            "    source = 'api/items.py::create_item'\n"
+            "    def result(made):\n"
+            "        _ = made == 'created'\n"
+            "        return Answer(201, 'created', name='Created'), Nothing('in-memory test only')\n"
+        ),
+    })
+
+    calls = 0
+    real_code_of = stamping.code_of
+
+    def counting_code_of(book, app_path, *, cache=None):
+        nonlocal calls
+        calls += 1
+        return real_code_of(book, app_path, cache=cache)
+
+    monkeypatch.setattr(checking, "code_of", counting_code_of, raising=False)
+    monkeypatch.setattr(invariants_links, "code_of", counting_code_of)
+
+    library = Library(root)
+    assert checking.check(library, library.book("services.acme_once.api"), stack_of, str(app)) == 0
+    assert calls == 1

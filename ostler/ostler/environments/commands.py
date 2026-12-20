@@ -603,7 +603,7 @@ def _check_problems(root: Path, catalog: spec.Catalog, runner: Runner,
     copy = runtime.copy_for(root, SHARED, code)
     try:
         rendered = render_mod.render(catalog, services, copy, repo=root,
-                                     fixtures=render_mod.fixture_sets(catalog, services, []), code=code)
+                                     fixtures=render_mod.fixture_sets(catalog, services, []), code=code, allow_missing_repos=True)
     except RenderError as exc:
         return [str(exc)], []
     return _name_problems(root, catalog, services, rendered, runner), _build_problems(rendered)
@@ -632,7 +632,7 @@ def _build_problems(rendered: render_mod.Rendered) -> list[str]:
         spec_pair = (build, "Dockerfile", False) if isinstance(build, str) else (
             (str(build.get("context", ".")), str(build.get("dockerfile") or "Dockerfile"), bool(build.get("dockerfile_inline")))
             if isinstance(build, dict) else None)
-        if spec_pair is None or "://" in spec_pair[0] or spec_pair[0].startswith("git@"):
+        if spec_pair is None or "://" in spec_pair[0] or spec_pair[0].startswith(("git@", str(render_mod.UNCHECKED_REPO_ROOT))):
             continue
         folder, target = base / spec_pair[0], (base / spec_pair[0]) / spec_pair[1]
         has_dir = folder.is_dir() or folder.resolve() in planned_dirs

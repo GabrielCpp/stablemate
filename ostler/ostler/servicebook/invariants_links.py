@@ -180,9 +180,8 @@ def duplicate_owners(library: Library, book: Book) -> Iterator[str]:
             yield f"duplicate storage Resource {res.__name__} mounted by {', '.join(f'{m}.{s}' for m, s in owners)}"
 
 
-def unseen_rules(library: Library, book: Book, reader: Reader, routes: Routes, app: str | None) -> Iterator[str]:
+def unseen_rules(library: Library, book: Book, reader: Reader, routes: Routes, app: str | None, *, code: Any = None) -> Iterator[str]:
     """Validate Unseen category, anti-hollowing, target validity, and `proven_in` existence."""
-    code = code_of(book, app) if app and not book.vendor else None
     all_unseen = list(book.unseen)
     for el in book.elements.values():
         if isinstance(el, type):
@@ -191,6 +190,8 @@ def unseen_rules(library: Library, book: Book, reader: Reader, routes: Routes, a
                     for proof in decl.bindings.values():
                         if isinstance(proof, words.Unseen):
                             all_unseen.append(proof)
+    if code is None and app and not book.vendor and any(entry.proven_in for entry in all_unseen):
+        code = code_of(book, app)
     for entry in all_unseen:
         if entry.kind not in UNSEEN_KINDS:
             yield f"Unseen({entry.of or entry.why!r}) must set kind= to one of {', '.join(UNSEEN_KINDS)}"

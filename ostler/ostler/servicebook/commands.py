@@ -106,12 +106,13 @@ def play(
         stack.up()
         kept = not stack.ours
         if fresh and kept:
-            stack.down()
-            stack.up()
             from ostler.environments import runtime as env_runtime
             from ostler.stack_v1 import write_v1_metadata
-            write_v1_metadata(library.root, stack, env_runtime.copy_for(library.root, _copy_name(copy_name), Path.cwd()),
-                              holder=None, cwd=Path.cwd(), started=True)
+            copy = env_runtime.copy_for(library.root, _copy_name(copy_name), Path.cwd())
+            previous = env_runtime.read_manifest(copy.directory)
+            stack.down()
+            stack.up()
+            write_v1_metadata(library.root, stack, copy, holder=None, cwd=None, started=True, previous_manifest=previous)
     except StackError as exc:
         print(f"could not judge: {exc}", file=sys.stderr)
         return 3

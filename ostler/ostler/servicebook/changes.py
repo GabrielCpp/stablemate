@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from ostler.book.codereach import CodeReach, changed_symbols
+from ostler.book.codereach import CodeReach, changed_symbols_batch
 from ostler.book.codeunits import language_of
 from ostler.book.sources import git, story_commits
 from ostler.servicebook import words
@@ -32,26 +32,42 @@ class Changes:
         self.reader, self.interfaces, self.code = reader, interfaces, code
         self.chains = {id(each): list(reader.chain(each)) for each in interfaces}
         self.places = [place for each in interfaces for of in self.chains[id(each)] for place in places_of(of)]
+        self.every = {place.pointer for place in self.places}
         self.reached: dict[str, set[str]] = {}
+        self.reached_by_path: dict[str, dict[str, set[str]]] = {}
 
     def landing(self, changed: str) -> set[str]:
         """The pointers nearest to one changed symbol: itself, else each that reaches it through no other."""
-        every = {place.pointer for place in self.places}
-        exact = {pointer for pointer in every if same(pointer, changed)}
+        exact = {pointer for pointer in self.every if same(pointer, changed)}
         if exact or self.code is None:
             return exact
-        near = {pointer for pointer in every if self.reaches(self.code, pointer, changed)}
+        near = {pointer for pointer in self.every if self.reaches(self.code, pointer, changed)}
         return {one for one in near if not any(
             other != one and self.reaches(self.code, one, other) and not self.reaches(self.code, other, one) for other in near)}
 
     def reaches(self, code: CodeReach, pointer: str, symbol: str) -> bool:
-        return any(same(one, symbol) for one in self.reach(code, pointer))
+        path, _, name = symbol.partition("::")
+        names = self.reach_by_path(code, pointer).get(path)
+        if not names:
+            return False
+        if name in names:
+            return True
+        return any(one.endswith(f".{name}") or name.endswith(f".{one}") for one in names)
 
     def reach(self, code: CodeReach, pointer: str) -> set[str]:
         if pointer not in self.reached:
             path, _, name = pointer.partition("::")
             self.reached[pointer] = set(code.reach(path, name or None).symbols)
         return self.reached[pointer]
+
+    def reach_by_path(self, code: CodeReach, pointer: str) -> dict[str, set[str]]:
+        if pointer not in self.reached_by_path:
+            by_path: dict[str, set[str]] = {}
+            for one in self.reach(code, pointer):
+                path, _, name = one.partition("::")
+                by_path.setdefault(path, set()).add(name)
+            self.reached_by_path[pointer] = by_path
+        return self.reached_by_path[pointer]
 
     def vary(self, interface: Any, pointers: set[str], things: set[int]) -> set[Key] | None:
         """What has to vary for one interface, or None when the change does not reach it."""
@@ -112,8 +128,10 @@ def places_of(element: Any) -> list[Place]:
 def changed_since(app: str, commit: str, under: Iterable[str]) -> list[str]:
     """Every symbol the code changed since a commit, as `path::name`, and each file no language reads as `path::`."""
     paths = git(app, "diff", "--name-only", "--relative", commit, "HEAD", "--", *under).splitlines()
+    code_paths = [path for path in paths if language_of(path)]
+    by_path = changed_symbols_batch(app, code_paths, commit, "HEAD")
     return [f"{path}::{name}" for path in paths
-            for name in (changed_symbols(app, path, commit, "HEAD") if language_of(path) else [""])]
+            for name in (by_path.get(path, []) if language_of(path) else [""])]
 
 
 def changed_for_story(
@@ -127,15 +145,20 @@ def changed_for_story(
     if not commits:
         return (changed_since(app, since, under) if since else []), []
     found: list[str] = []
+    seen: set[str] = set()
     under_list = list(under)
+    unit_cache: dict[tuple[str, bytes], dict[str, list[str]]] = {}
     for sha in commits:
         parents = git(app, "rev-list", "--parents", "-n", "1", sha).split()
         parent = parents[1] if len(parents) > 1 else ""
         paths = git(app, "diff-tree", "--no-commit-id", "--name-only", "-r", sha, "--", *under_list).splitlines()
+        code_paths = [path for path in paths if parent and language_of(path)]
+        by_path = changed_symbols_batch(app, code_paths, parent, sha, unit_cache=unit_cache)
         for path in paths:
-            names = changed_symbols(app, path, parent, sha) if parent and language_of(path) else [""]
+            names = by_path.get(path, []) if parent and language_of(path) else [""]
             for name in names:
                 entry = f"{path}::{name}"
-                if entry not in found:
+                if entry not in seen:
+                    seen.add(entry)
                     found.append(entry)
     return found, [sha[:7] for sha in commits]

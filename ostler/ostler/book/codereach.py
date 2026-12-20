@@ -61,17 +61,47 @@ def blobs(root: str, rev: str, paths: list[str]) -> dict[str, bytes]:
     return found
 
 
-def changed_symbols(root: str, path: str, old: str, new: str) -> list[str]:
-    """The symbols one file gained or changed between two commits, with "" for its code outside any symbol."""
-    def meanings(rev: str) -> dict[str, list[str]]:
+def changed_symbols_batch(
+    root: str,
+    paths: list[str],
+    old: str,
+    new: str,
+    *,
+    unit_cache: dict[tuple[str, bytes], dict[str, list[str]]] | None = None,
+) -> dict[str, list[str]]:
+    """The symbols each file gained or changed between two commits, batched across all paths."""
+    if not paths:
+        return {}
+    old_blobs = blobs(root, old, paths)
+    new_blobs = blobs(root, new, paths)
+
+    def meanings(path: str, raw: bytes) -> dict[str, list[str]]:
+        if unit_cache is not None and (path, raw) in unit_cache:
+            return unit_cache[path, raw]
         found: dict[str, list[str]] = defaultdict(list)
-        unit = read_unit(path, blobs(root, rev, [path]).get(path, b"").decode("utf-8", "replace"))
+        unit = read_unit(path, raw.decode("utf-8", "replace"))
         for symbol in unit.symbols:
             found[symbol.name].append(meaning(unit, symbol))
+        if unit_cache is not None:
+            unit_cache[path, raw] = found
         return found
 
-    before = meanings(old)
-    return [name for name, texts in meanings(new).items() if sorted(texts) != sorted(before.get(name, []))]
+    result: dict[str, list[str]] = {}
+    for path in paths:
+        b_old = old_blobs.get(path, b"")
+        b_new = new_blobs.get(path, b"")
+        if b_old == b_new:
+            result[path] = []
+            continue
+        before = meanings(path, b_old)
+        after = meanings(path, b_new)
+        result[path] = [name for name, texts in after.items() if sorted(texts) != sorted(before.get(name, []))]
+    return result
+
+
+def changed_symbols(root: str, path: str, old: str, new: str) -> list[str]:
+    """The symbols one file gained or changed between two commits, with "" for its code outside any symbol."""
+    return changed_symbols_batch(root, [path], old, new).get(path, [])
 
 
 class CodeReach:

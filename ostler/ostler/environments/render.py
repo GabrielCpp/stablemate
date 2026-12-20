@@ -23,6 +23,7 @@ OUTPUTS_FILE = "outputs.env"
 OUTPUTS_VAR = "STABLEMATE_OUTPUTS"
 OUTPUTS_MOUNT = "/stablemate/outputs"
 OWNED_KEYS = ("depends_on", "ports", "container_name")
+UNCHECKED_REPO_ROOT = Path("/__ostler_unchecked_repo__")
 _NAMED_VOLUME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
@@ -70,6 +71,7 @@ def fixture_sets(catalog: Catalog, services: Sequence[Service], chosen: Sequence
 def render(
     catalog: Catalog, services: Sequence[Service], copy: Copy, *, repo: Path,
     fixtures: Sequence[str], pinned: Mapping[str, int] | None = None, code: Path | None = None,
+    allow_missing_repos: bool = False,
 ) -> Rendered:
     """The compose file and helper files that bring *services* up as *copy*; a named copy publishes each service of *pinned* on its host port."""
     pinned = {**standin_ports(services, copy), **(pinned or {})}
@@ -78,7 +80,10 @@ def render(
     rendered = Rendered(compose={"name": copy.project, "services": {}, "volumes": {}})
     blocks: dict[str, dict[str, Any]] = {}
     for service in services:
-        context = _context(catalog, service, copy, repo=repo, fixtures=fixtures, code=code)
+        context = _context(
+            catalog, service, copy, repo=repo, fixtures=fixtures, code=code,
+            allow_missing_repos=allow_missing_repos,
+        )
         _place_files(rendered, environment, service, copy, context)
         block = _block(rendered, environment, service, context)
         rendered.compose["volumes"].update(_scope_volumes(service, block))
@@ -176,7 +181,7 @@ def _place_files(
 
 def _context(
     catalog: Catalog, service: Service, copy: Copy, *, repo: Path, fixtures: Sequence[str],
-    code: Path | None = None,
+    code: Path | None = None, allow_missing_repos: bool = False,
 ) -> dict[str, Any]:
     def service_name(ref: str) -> str:
         qualified = ref if ":" in ref else f"{service.book}:{ref}"
@@ -192,12 +197,23 @@ def _context(
                 raise RenderError(f"{service.ref} fixture set `{name}` names {path}, "
                                   "which does not exist")
             files.append(found)
+    repos_map = {name: str(path) for name, path in books.book_checkouts(code or repo).items()}
+    if allow_missing_repos:
+        for book in catalog.books.values():
+            if book.ops_dir.is_relative_to(repo):
+                rel = book.ops_dir.relative_to(repo)
+                if len(rel.parts) >= 2 and rel.parts[0] == "services":
+                    repos_map.setdefault(rel.parts[1], str(UNCHECKED_REPO_ROOT / rel.parts[1]))
+                    continue
+            fallback_repo = book.name.split("/")[0]
+            if fallback_repo:
+                repos_map.setdefault(fallback_repo, str(UNCHECKED_REPO_ROOT / fallback_repo))
     return {
         "copy": copy.name,
         "project": copy.project,
         "shared": copy.shared,
         "repo": str(repo),
-        "repos": {name: str(path) for name, path in books.book_checkouts(code or repo).items()},
+        "repos": repos_map,
         "ops_dir": str(service.ops_dir),
         "env_dir": str(copy.directory),
         "dir": str(copy.directory / service.compose_name),

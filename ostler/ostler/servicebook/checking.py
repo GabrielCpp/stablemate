@@ -70,9 +70,10 @@ def decisions_of(book: Book) -> dict[Path, tuple[list[str], str]]:
 
 def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack], app: str | None) -> int:
     fmt_errors, fmt_warnings = invariants.format_version(book)
-    broken = [*fmt_errors, *_refs(library, book), *_decisions(book), *_layers(library, book), *_results(library, book)]
+    reader = Reader(library)
+    code = code_of(book, app) if app is not None and not book.vendor else None
+    broken = [*fmt_errors, *_refs(library, book), *_decisions(book), *_layers(library, book, reader), *_results(library, book, reader)]
     if book.service.format >= 1:
-        reader = Reader(library)
         routes = Routes(reader, library.siblings(book.repository))
         broken += [
             *invariants.layout_and_names(book),
@@ -83,13 +84,13 @@ def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack
             *invariants_links.cross_book_calls(library, book, reader),
             *invariants_links.resource_grants_and_runs(library, book, reader),
             *invariants_links.duplicate_owners(library, book),
-            *invariants_links.unseen_rules(library, book, reader, routes, app),
+            *invariants_links.unseen_rules(library, book, reader, routes, app, code=code),
         ]
     if not book.vendor:
         broken += _addresses(library, book, stack_of)
     apart: list[str] = []
     if app is not None and not book.vendor:
-        gone, apart = _sources(book, app)
+        gone, apart = _sources(book, app, code=code)
         broken += gone
     for warn in fmt_warnings:
         print(warn, file=sys.stderr)
@@ -119,9 +120,9 @@ def _refs(library: Library, book: Book) -> Iterator[str]:
                 yield str(refused)
 
 
-def _results(library: Library, book: Book) -> Iterator[str]:
+def _results(library: Library, book: Book, reader: Reader | None = None) -> Iterator[str]:
     """What is missing from a declaration, and each result that fails on a combination."""
-    reader = Reader(library)
+    reader = Reader(library) if reader is None else reader
     for name, element in book.elements.items():
         for called, each in (declared(element) if isinstance(element, type) else {}).items():
             if not isinstance(each, (From, Condition)) and each.of is None and not each.alone:
@@ -157,9 +158,9 @@ def _travels(surface: Any) -> Iterator[str]:
                 yield f"{surface.__name__} sends metadata {name}: a metadata key is in lower case"
 
 
-def _layers(library: Library, book: Book) -> Iterator[str]:
+def _layers(library: Library, book: Book, reader: Reader | None = None) -> Iterator[str]:
     """Each state that does not say where it is, and each surface that goes past the action below it."""
-    reader = Reader(library)
+    reader = Reader(library) if reader is None else reader
     for state in book.of(words.State):
         places = held_in(state)
         if not places or not all(isinstance(each, (InMemory, InBrowser, words.Ref)) or (
@@ -226,9 +227,9 @@ def _addresses(library: Library, book: Book, stack_of: Callable[[Library, str], 
             yield f"the entry {entry.name} is at {entry.address}, and the stack has {', '.join(sorted(held))}"
 
 
-def _sources(book: Book, app: str) -> tuple[list[str], list[str]]:
+def _sources(book: Book, app: str, *, code: Any = None) -> tuple[list[str], list[str]]:
     """The sources that are gone, and the code files no element reaches."""
-    code = code_of(book, app)
+    code = code_of(book, app) if code is None else code
     gone, reached = list[str](), set[str]()
     for name, element in book.elements.items():
         for pointer in pointers(element):

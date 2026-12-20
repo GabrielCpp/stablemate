@@ -161,3 +161,142 @@ def test_v1_leased_up_address_hold_and_down(tmp_path: Path, monkeypatch: pytest.
     assert torn is not None and torn.ok
     assert torn.data["torn_down"] == "yes"
     assert not runtime.copy_for(root, "story-42").directory.exists()
+
+
+def test_v1_open_stack_and_reset_preserve_code_repo_and_lease_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(runtime.HOME_ENV, str(tmp_path / "env-home"))
+    root = _write(tmp_path / "artifacts", {
+        ".ostler/config.toml": '[book]\nhome = "artifacts"\nnamespaced = true\n',
+        "services/acme/web/service.py": (
+            "from ostler.book import Entry, Service\n"
+            "service = Service('web', format=1, about='Web app.', entries=(Entry('web', 'http', address='web'),))\n"
+        ),
+        "services/acme/stack/stack.yml": (
+            "services:\n"
+            "  web:\n"
+            "    about: web server\n"
+            "    address: web\n"
+        ),
+        "services/acme/stack/services/web.yml.j2": (
+            "build:\n"
+            "  context: {{ repo }}/app\n"
+            "image: acme-web:local\n"
+        ),
+    })
+    app_dir = tmp_path / "acme"
+    (app_dir / ".git").mkdir(parents=True)
+    (app_dir / "app").mkdir(parents=True)
+    (app_dir / "app" / "Dockerfile").write_text("FROM alpine:3.20\n", encoding="utf-8")
+    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(root))
+
+    env = unified_stack.run_env(root, lease="story-77", near=root / "services" / "acme", holder=4242, code=app_dir)
+    assert env is not None
+    assert env[runtime.COPY_DIR_ENV].endswith("acme-story-77")
+
+    def fake_up(self: Stack) -> None:
+        self.copy.mkdir(parents=True, exist_ok=True)
+        self.state = {
+            "project": self.project_name or f"{self.repository}-fake",
+            "secrets": {},
+            "ports": {"web": 18080, "gate": 19000},
+        }
+        (self.copy / "state.json").write_text(
+            '{"project": "' + str(self.state["project"]) + '", "ports": {"web": 18080}}',
+            encoding="utf-8",
+        )
+
+    def fake_down(self: Stack) -> None:
+        import shutil
+        shutil.rmtree(self.copy, ignore_errors=True)
+
+    monkeypatch.setattr(Stack, "up", fake_up)
+    monkeypatch.setattr(Stack, "down", fake_down)
+
+    brought = unified_stack.up(
+        root, ["acme:web"], copy_name="story-77", holder=4242, code=app_dir, cwd=app_dir
+    )
+    assert brought.ok, brought.message
+
+    copy = runtime.copy_for(root, "story-77", app_dir)
+    manifest = runtime.read_manifest(copy.directory)
+    repos = manifest.get("repositories")
+    assert isinstance(repos, dict) and repos.get("acme") == str(app_dir)
+    expected_holder = manifest["holder"]
+    expected_started_by = manifest["started_by"]
+    expected_worktree = manifest["worktree"]
+
+    monkeypatch.setenv(addresses.LEASE_ENV, "story-77")
+    monkeypatch.setenv(runtime.COPY_DIR_ENV, str(copy.directory))
+    reopened = unified_stack.open_v1_stack(root, "acme", copy_name="story-77", code=root)
+    assert reopened.repositories.get("acme") == app_dir
+
+    assert unified_stack.reset(root, "story-77", code=root) == 0
+    after_reset = runtime.read_manifest(copy.directory)
+    reset_repos = after_reset.get("repositories")
+    assert isinstance(reset_repos, dict) and reset_repos.get("acme") == str(app_dir)
+    assert after_reset.get("holder") == expected_holder
+    assert after_reset.get("started_by") == expected_started_by
+    assert after_reset.get("worktree") == expected_worktree
+
+
+def test_env_check_from_artifacts_root_handles_unchecked_out_format0_and_format1_repos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _write(tmp_path / "artifacts", {
+        ".ostler/config.toml": '[book]\nhome = "artifacts"\nnamespaced = true\n',
+        "services/unchecked0/app/ops/stack.yml": (
+            "services:\n"
+            "  firebase:\n"
+            "    about: emulator\n"
+            "    define: services/firebase.yml.j2\n"
+            "    address: auth\n"
+            "    port: 9099\n"
+        ),
+        "services/unchecked0/app/ops/services/firebase.yml.j2": (
+            "build:\n"
+            "  context: {{ repos['unchecked0'] }}/docker/firebase\n"
+        ),
+        "services/unchecked1/api/service.py": (
+            "from ostler.book import Entry, Service\n"
+            "service = Service('api', format=1, about='API.', entries=(Entry('api', 'http', address='api'),))\n"
+        ),
+        "services/unchecked1/stack/stack.yml": (
+            "services:\n"
+            "  api:\n"
+            "    about: api\n"
+            "    address: api\n"
+        ),
+        "services/unchecked1/stack/services/api.yml.j2": (
+            "image: alpine:3.20\n"
+            "environment:\n"
+            '  SELF_REPO: "{{ repos[\'unchecked1\'] }}"\n'
+        ),
+    })
+    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(root))
+
+    outcome = unified_stack.check(root, code=root)
+    assert outcome.ok, outcome.message
+
+    import subprocess
+    checked_app = tmp_path / "unchecked0"
+    checked_app.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(checked_app)], check=True)
+    missing_build = unified_stack.check(root, code=checked_app)
+    assert not missing_build.ok
+    assert "docker/firebase" in missing_build.message
+
+
+def test_env_run_book_keeps_address_book_when_copy_flag_matches_active_lease(
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import argparse
+    from ostler.environments import cli as env_cli
+
+    monkeypatch.setenv(addresses.LEASE_ENV, "qa-123")
+    monkeypatch.setenv(addresses.BOOK_ENV, "/tmp/qa-123-addresses.json")
+
+    assert env_cli._run_book(argparse.Namespace(copy=""), "qa-123") == Path("/tmp/qa-123-addresses.json")
+    assert env_cli._run_book(argparse.Namespace(copy="qa-123"), "qa-123") == Path("/tmp/qa-123-addresses.json")
+    assert env_cli._run_book(argparse.Namespace(copy="other"), "other") is None
