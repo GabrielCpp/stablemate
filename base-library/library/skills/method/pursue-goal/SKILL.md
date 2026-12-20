@@ -53,8 +53,9 @@ The `goal-steer` stop hook reads this folder in every session that loaded this s
 clock hook names `GOAL.md` as the purpose self-reflect tests. Keep these headings exact:
 
 - `## Bet` in `TRACKS.md` (Improve mode only): the approach in hand, as step 5 writes it,
-  with a line `Tracks: <ended> of <allowed>`. The hook names no track while the bet is missing
-  or its count is used up.
+  with a line `Tracks: <ended> of <allowed>`. Leave the section blank when no bet is active,
+  never placeholder text like `None`. The hook names no track while the bet is missing or its
+  count is used up.
 - `## Open tracks` in `TRACKS.md`: one bullet per track not yet worked, the next one first.
   The hook holds the turn open on the top bullet. A track that ends leaves this list for
   `TRIED.md`.
@@ -64,11 +65,14 @@ clock hook names `GOAL.md` as the purpose self-reflect tests. Keep these heading
   working assumptions, and parked forks while another track runs. Writing here never releases
   the steering hook.
 - `## Open question` in `GOAL.md`: strictly for hard blocks where no non-blocked work remains.
-  A non-empty body lets the turn end. When the operator answers, move the answer under step 1
-  and empty the section.
-- `## Ready for review` in `GOAL.md`: written by the agent once every use case reads `works`
-  with automated evidence on the built artifact, tests pass, and commits sit clean on the
-  feature branch. A non-empty body lets the turn end cleanly without waiting for the operator.
+  Leave it completely blank when no hard block exists, never `None.` or `N/A`. A non-empty body
+  lets the turn end. When the operator answers, move the answer under step 1 and empty the
+  section.
+- `## Ready for review` in `GOAL.md`: omit this heading (or leave it blank) until every use
+  case reads `works` with automated evidence on the built artifact, tests pass, and commits sit
+  clean on the feature branch. Never keep unchecked `- [ ]` items under it while work remains.
+  A non-empty body with no unchecked items lets the turn end cleanly without waiting for the
+  operator.
 - `## Met` in `GOAL.md`: the operator's words saying the goal is met. Only the operator's
   words go there, and the hook then lets every turn end.
 
@@ -90,7 +94,8 @@ refuses tool calls mid-step. On a goal with open tracks, keep working past a tim
 unless a hard block stops you.
 
 A turn ends with work left only on running background work, a non-empty `## Open question`,
-a non-empty `## Ready for review`, or `## Met`.
+a non-empty `## Ready for review` with no unchecked items, or `## Met`. Ending a bet never
+ends the turn while budget remains under `Worth:`.
 
 ## 1. The problem, use cases, and means
 
@@ -181,6 +186,9 @@ to it:
 - **Its figures.** The readings that move between today and the bar, in order, each with
   today's value and the value that says it moved.
 - **Its end.** The reading that ends the bet, as a figure. Copy any operator tripwire verbatim.
+  A bet's end reading stops only that bet and routes through step 8 back to step 4, never the
+  session. Only `Worth:` exhaustion, `## Ready for review`, `## Met`, or a true hard block
+  under `## Open question` ends the session.
 - `Tracks: 0 of <allowed>`. Set the allowed count before the first result.
 
 If the bet changes the means or swaps the product for something borrowed, it is a fork. Follow
@@ -237,10 +245,12 @@ In **Delivery mode**, if any use case is still unmet, take the next track under
 
 In **Improve mode**, rewrite the dimensions and profile with what the reading taught. End the
 bet when its end reading shows, its track count is used up, or a step-back finding naming the
-approach stands across two reviews. Move an ended bet under `## Spent bets` with the reading
-that ended it, empty `## Open tracks`, and follow
-[references/design-pivot.md](references/design-pivot.md) for the three-bet review, ground
-changes, and reviving dead `TRIED.md` lines. Return to step 4.
+approach stands across two reviews. Ending a bet ends only that approach, never the turn. Move
+an ended bet under `## Spent bets` with the reading that ended it, empty `## Open tracks`, and
+follow [references/design-pivot.md](references/design-pivot.md) for the three-bet review, ground
+changes, and reviving dead `TRIED.md` lines. While budget remains under `Worth:`, complete step
+4 and step 5 in the same turn, write the next non-fork bet under `## Bet`, log the pivot under
+`## Decisions`, and start its top track without waiting for operator approval.
 
 The loop ends when `## Ready for review` is populated (every use case proven on the built
 artifact) or when the operator fills `## Met`.

@@ -21,7 +21,10 @@ cheapest that can change the verdict first: a reading of records already paid fo
 loan that a switch already gives, then a loan that needs code. It needs no ground and no
 reach. Step 6 works its tracks. It ends on the confirmed line, it repairs nothing, and it
 never counts among the ended bets on a ground. Write the cost of its runs beside what is left
-of the worth. When they do not fit, record the trade-off under `## Open question`.
+of the worth. While budget remains under `Worth:`, open the diagnosis bet in the same turn,
+log the pivot under `## Decisions`, and start its top track without waiting for operator
+approval. Pause under `## Open question` only when every remaining candidate is a fork or
+when the cheapest diagnosis exceeds the remaining `Worth:` budget.
 
 ## Ground and spent grounds
 
@@ -38,8 +41,13 @@ Every bet in Improve mode records its ground:
   and names the `Design fault:` of `PROFILE.md` it removes. A count of ended bets says that a
   design is spent and never says why, so a replacement with no confirmed fault behind it is a
   guess: the diagnosis above is the bet until the fault is confirmed, and no replacement is
-  recommended to the operator before then. A new name, weight, measure, part or fix that leaves
-  the sentence true is the old bet again.
+  recommended to the operator before then. When a ground is spent and budget remains under
+  `Worth:`, open either the diagnosis bet (while `Design fault:` reads `suspected`) or the
+  next non-fork replacement bet from `explore-then-improve` in the same turn, log the pivot
+  under `## Decisions`, and start its top track without waiting for operator approval. Pause
+  under `## Open question` only when every remaining candidate is a fork or when the cheapest
+  diagnosis exceeds the remaining `Worth:` budget. A new name, weight, measure, part or fix
+  that leaves the sentence true is the old bet again.
 
 Where the bet comes from depends on reach. When the approach in place has a reach case that
 holds on paper and a benchmark off its floor, it is the bet. In every other case the bet
