@@ -8,7 +8,10 @@ from rich.text import Text
 from textual.binding import Binding, BindingType
 from textual.geometry import Size
 from textual.scroll_view import ScrollView
+from textual.selection import Selection
 from textual.strip import Strip
+
+from groom.tui.widgets.selectable import apply_selection, selection_rich_style
 
 STRIP_CACHE_ROWS = 256
 TAB_SIZE = 4
@@ -87,4 +90,19 @@ class CodeView(ScrollView):
         if row >= len(self.lines):
             return Strip.blank(width)
         left = self.scroll_offset.x
-        return self.strip_for(row).crop_extend(left, left + width, self.rich_style)
+        strip = self.strip_for(row)
+        start_char = len(strip.crop(0, left).text) if left > 0 else 0
+        cropped = strip.crop_extend(left, left + width, self.rich_style)
+        cropped = cropped.apply_offsets(start_char, row)
+        return apply_selection(
+            cropped,
+            row,
+            self.text_selection,
+            selection_rich_style(self.screen.selection_style),
+            start_char=start_char,
+        )
+
+    def get_selection(self, selection: Selection) -> tuple[str, str] | None:
+        if not self.lines:
+            return None
+        return selection.extract(self.plain), "\n"

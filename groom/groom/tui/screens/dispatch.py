@@ -16,6 +16,7 @@ from groom.tui.screens.confirm import Confirm
 from groom.tui.screens.enqueue import AddWorkflowForm, EnqueueForm
 from groom.tui.screens.panel import Panel
 from groom.tui.widgets.options import sync_options
+from groom.tui.widgets.selectable import SelectableOptionList
 
 BASE = "/api/dispatch"
 CHUNK = 100
@@ -60,10 +61,10 @@ class DispatchScreen(Panel):
     def compose(self) -> ComposeResult:
         with Horizontal():
             with Vertical(id="dispatch-queues-pane"):
-                yield OptionList(id="dispatch-queues")
+                yield SelectableOptionList(id="dispatch-queues")
                 yield Static(id="dispatch-queues-note", classes="dispatch-note")
             with Vertical(id="dispatch-items-pane"):
-                yield OptionList(id="dispatch-items")
+                yield SelectableOptionList(id="dispatch-items")
                 yield Static(id="dispatch-items-note", classes="dispatch-note")
             with VerticalScroll(id="dispatch-detail"):
                 yield Static(id="dispatch-detail-text")

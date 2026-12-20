@@ -19,6 +19,7 @@ from groom.tui.screens.panel import Panel
 from groom.tui.widgets.ended import EndedPane
 from groom.tui.widgets.picker import Picker
 from groom.tui.widgets.runfilter import RunFilter
+from groom.tui.widgets.selectable import SelectableDataTable
 
 HISTORY = "/api/history"
 TITLES = {"workflow": "Workflow", "repo": "Repo", "ending": "Ending", "range": "Range"}
@@ -66,7 +67,7 @@ class HistoryScreen(Panel):
         yield Static(id="history-totals")
         with Horizontal():
             with Vertical(id="history-left"):
-                yield DataTable(id="history-table", cursor_type="row")
+                yield SelectableDataTable(id="history-table", cursor_type="row")
                 yield Static(id="history-note")
             yield EndedPane(self.link)
         yield Footer()

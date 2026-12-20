@@ -27,6 +27,7 @@ from groom.tui.subject import Subject
 from groom.tui.tiles import strip_table, tiles, tiles_table
 from groom.tui.widgets.options import sync_options
 from groom.tui.widgets.run_tab import RunTab
+from groom.tui.widgets.selectable import SelectableOptionList, SelectableStatic
 
 RETRY_S = 5.0
 DEFAULT_WIDTH = 72
@@ -67,11 +68,11 @@ class OverviewTab(RunTab):
         self._cache: dict[str, Text] = {}
 
     def compose(self) -> ComposeResult:
-        yield Static(id="overview-top")
+        yield SelectableStatic(id="overview-top")
         yield Static(id="overview-views")
         yield Static(id="overview-heading")
-        yield OptionList(id="overview-breakdown")
-        yield Static(id="overview-rest")
+        yield SelectableOptionList(id="overview-breakdown")
+        yield SelectableStatic(id="overview-rest")
 
     @property
     def problems(self) -> int:

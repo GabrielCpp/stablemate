@@ -18,6 +18,7 @@ from groom.tui.link import Frame, Link
 from groom.tui.subject import Subject
 from groom.tui.widgets.checkout_tab import CheckoutTab
 from groom.tui.widgets.code import CodeView, highlight_lines
+from groom.tui.widgets.selectable import SelectableOptionList
 
 READING_TEXT = {"": "Reading the diff…", "branch": "Reading the change since the branch started…"}
 FAILED_TEXT = {
@@ -81,7 +82,7 @@ class DiffTab(CheckoutTab):
     def compose_body(self) -> ComposeResult:
         yield Static(id="diff-views")
         yield Static(id="diff-note")
-        yield OptionList(id="diff-files")
+        yield SelectableOptionList(id="diff-files")
         yield Static(id="diff-view-note")
         yield CodeView(id="diff-view")
         yield Static(id="diff-cap")

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from textual import on
+from textual import events, on
 from textual.app import App
 from textual.screen import Screen
 from textual.widgets import Button
 
-from groom.tui import store as client
+from groom.tui import clipboard, store as client
 from groom.tui.link import Frame, Link
 from groom.tui.widgets.detail import DetailPane
 from groom.tui.widgets.gate import GateBlock
@@ -16,6 +16,17 @@ from groom.tui.widgets.gate import GateBlock
 class GroomBase(App[None]):
     link: Link
     store: client.Store
+
+    def copy_to_clipboard(self, text: str) -> None:
+        super().copy_to_clipboard(text)
+        if not self.is_headless:
+            clipboard.write(text)
+
+    def on_text_selected(self, _: events.TextSelected) -> None:
+        selected = self.screen.get_selected_text()
+        if selected:
+            self.copy_to_clipboard(selected)
+            self.notify("Copied selection", timeout=2)
 
     @property
     def main(self) -> Screen[Any]:

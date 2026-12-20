@@ -16,6 +16,7 @@ from groom.tui.screens.panel import Panel
 from groom.tui.widgets.lines import ENTRY_PAGE, EarlierEntries, build_entry, entry_keys, windowed
 from groom.tui.widgets.reconcile import reconcile
 from groom.tui.widgets.options import sync_options
+from groom.tui.widgets.selectable import SelectableOptionList
 
 SESSIONS = "/api/attend/sessions"
 LOADING_DETAIL = "Loading…"
@@ -79,7 +80,7 @@ class AttendScreen(Panel):
         with Horizontal():
             with Vertical(id="attend-left"):
                 yield Static(id="attend-mode")
-                yield OptionList(id="attend-list")
+                yield SelectableOptionList(id="attend-list")
                 yield Static(id="attend-note")
             with VerticalScroll(id="attend-detail"):
                 yield Static(id="attend-head")

@@ -36,6 +36,7 @@ from groom.tui.widgets.options import sync_options
 from groom.tui.widgets.palette import FleetProvider
 from groom.tui.widgets.run_pane import RunPane
 from groom.tui.widgets.runfilter import RunFilter
+from groom.tui.widgets.selectable import SelectableOptionList
 
 
 SCREENS: dict[str, type[Panel]] = {
@@ -93,7 +94,7 @@ class GroomTui(GroomBase):
         with Horizontal():
             with Vertical(id="left"):
                 yield RunFilter("Filter runs", "#runs")
-                yield OptionList(id="runs")
+                yield SelectableOptionList(id="runs")
                 yield Static(id="runs-note")
             yield DetailPane(self.link)
         yield Footer()

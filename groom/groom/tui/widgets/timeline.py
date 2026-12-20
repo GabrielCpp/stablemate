@@ -4,14 +4,14 @@ import time
 from collections.abc import Mapping
 
 from rich.text import Text
-from textual.widgets import OptionList
 
 from groom.tui.activity import Filters, Follow, Line, Timeline, lines, newest_shown
 from groom.tui.activity_rows import line_text
 from groom.tui.widgets.options import sync_options
+from groom.tui.widgets.selectable import SelectableOptionList
 
 
-class TimelineList(OptionList):
+class TimelineList(SelectableOptionList):
     DEFAULT_CSS = """
     TimelineList { height: auto; max-height: 20; border: none; padding: 0; }
     """

@@ -14,6 +14,7 @@ from groom.tui.link import Frame, Link, LinkError
 from groom.tui.reading import raw_note
 from groom.tui.subject import Subject
 from groom.tui.widgets.options import sync_options
+from groom.tui.widgets.selectable import SelectableOptionList
 
 READING = "Reading this run's records…"
 FAILED = "The records of this run could not be read.\nThe timeline still works. Press R to try again."
@@ -53,7 +54,7 @@ class RawView(Vertical):
 
     def compose(self) -> ComposeResult:
         yield Static(id="raw-note")
-        yield OptionList(id="raw-list")
+        yield SelectableOptionList(id="raw-list")
 
     @property
     def listing(self) -> OptionList:

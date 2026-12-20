@@ -13,6 +13,7 @@ from groom.tui.clean import clean
 from groom.tui.figures import clock
 from groom.tui.link import Frame
 from groom.tui.widgets.reconcile import Reconcilable
+from groom.tui.widgets.selectable import SelectableStatic
 
 
 ENTRY_PAGE = 40
@@ -34,11 +35,11 @@ class DividerEntry(Reconcilable, Static):
         Static.__init__(self, Text(clean(entry.get("label")), style="dim italic"), classes="entry-divider")
 
 
-class MessageEntry(Reconcilable, Static):
+class MessageEntry(Reconcilable, SelectableStatic):
     def __init__(self, key: str, entry: Frame) -> None:
         Reconcilable.__init__(self, key, entry)
         role = Text(clean(entry.get("role")) or "assistant", style="bold dim")
-        Static.__init__(self, Group(role, _prose(entry.get("text"))), classes="entry-message")
+        SelectableStatic.__init__(self, Group(role, _prose(entry.get("text"))), classes="entry-message")
 
 
 class FoldedMessageEntry(Reconcilable, Collapsible):
@@ -46,7 +47,7 @@ class FoldedMessageEntry(Reconcilable, Collapsible):
         Reconcilable.__init__(self, key, entry)
         Collapsible.__init__(
             self,
-            Static(_prose(entry.get("text"))),
+            SelectableStatic(_prose(entry.get("text"))),
             title=_title(clean(entry.get("role")) or "user"),
             collapsed=True,
             classes="entry-message",
@@ -80,11 +81,11 @@ def _tool_head(entry: Frame) -> Text:
     return Text(_tool_title(entry), style="red" if entry.get("failed") else "")
 
 
-class PlainEntry(Reconcilable, Static):
+class PlainEntry(Reconcilable, SelectableStatic):
     def __init__(self, key: str, entry: Frame) -> None:
         Reconcilable.__init__(self, key, entry)
         role = Text(clean(entry["role"]), style="bold dim")
-        Static.__init__(self, Group(role, Text(clean(entry["text"]), style=entry["style"])), classes="entry-message")
+        SelectableStatic.__init__(self, Group(role, Text(clean(entry["text"]), style=entry["style"])), classes="entry-message")
 
 
 class LogsEntry(Reconcilable, Static):
