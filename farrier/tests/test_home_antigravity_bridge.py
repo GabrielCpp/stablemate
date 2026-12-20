@@ -369,3 +369,27 @@ def test_after_guard_registers_on_post_tool_use_and_translates_block_to_overwrit
     assert call(home, "PostToolUse", bad) == {
         "overwriteResult": "Blocked by guard after run_command:\nbad shape"
     }
+
+
+def test_direct_exec_handles_missing_binary_and_shell_operators_fall_back(
+    home: Path, library: Path
+) -> None:
+    add_guard(library, "missing", "cat >/dev/null\n", "watches: [shell]\n")
+    (library / "library/hooks/missing/hook.yml").write_text(
+        "command: definitely-missing-guard-binary --flag\nwatches: [shell]\ntimeout: 5\n",
+        encoding="utf-8",
+    )
+    add_guard(library, "envop", "cat >/dev/null\n", "watches: [shell]\n")
+    (library / "library/hooks/envop/hook.yml").write_text(
+        "command: FOO=1 sh -c 'cat >/dev/null && printf \"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"via-sh\\\"}\"'\n"
+        "watches: [shell]\ntimeout: 5\n",
+        encoding="utf-8",
+    )
+    assert install(home, library, '[user_library.antigravity]\nhooks = ["missing"]\n') == 0
+    assert call(home, "PreToolUse", tool_call("run_command", {"CommandLine": "ls"})) is None
+
+    assert install(home, library, '[user_library.antigravity]\nhooks = ["envop"]\n') == 0
+    assert call(home, "PreToolUse", tool_call("run_command", {"CommandLine": "ls"})) == {
+        "decision": "deny",
+        "reason": "via-sh",
+    }
