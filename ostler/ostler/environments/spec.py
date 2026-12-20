@@ -21,6 +21,7 @@ from ostler.environments.graph import check_cycles, check_needs, check_shared
 from ostler.environments.keys import keys_at
 from ostler.qa import addresses
 from ostler.qa.phones import PhoneSpec
+from ostler.stack_detect import is_v1_stack, repo_under_services
 
 STACK_FILE = "stack.yml"
 _OUTPUT_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
@@ -120,23 +121,21 @@ class Catalog:
 
 
 def stack_roots(root: Path, code: Path | None = None) -> list[Path]:
-    """The folders a book's `stack/stack.yml` is looked for under: `services/`, or each repository folder of the artifacts folder, only the repositories *code* knows when it is given a checkout outside the artifacts folder."""
+    """The folders a book's `stack/stack.yml` is looked for under."""
     if not books.namespaced(root):
         return [root / BOOKS_DIR]
     base = root / BOOKS_DIR
     if not base.is_dir():
         return []
-    known = None if code is None or books.namespaced(code) else set(books.book_checkouts(code))
-    return sorted(child for child in base.iterdir()
-                  if child.is_dir() and not child.name.startswith((".", "_"))
-                  and not (child / "service.py").is_file()
-                  and (known is None or child.name in known))
+    inside = repo_under_services(root, code)
+    known = {inside} if inside else (None if code is None or books.namespaced(code) else set(books.book_checkouts(code)))
+    return sorted(c for c in base.iterdir() if c.is_dir() and not c.name.startswith((".", "_")) and not (c / "service.py").is_file() and (known is None or c.name in known))
 
 
 def stack_files(root: Path, code: Path | None = None) -> list[Path]:
-    """The `stack/stack.yml` of the book at each stack root and of each book one level below it."""
+    """The Format 0 `stack/stack.yml` or `ops/stack.yml` of the book at each stack root and of each book one level below it."""
     bases = [base for base in stack_roots(root, code) if base.is_dir()]
-    return [stack for base in bases for folder in (base, *sorted(base.iterdir())) for stack in stacks_of(folder)]
+    return [s for b in bases for f in (b, *sorted(b.iterdir())) for s in stacks_of(f) if not is_v1_stack(s)]
 
 
 def stacks_of(folder: Path) -> list[Path]:

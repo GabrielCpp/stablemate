@@ -68,6 +68,8 @@ class Stack:
     seeds: dict[str, Seed] = field(default_factory=dict)
     state: dict[str, Any] = field(default_factory=dict)
     ours: bool = False
+    copy_dir: Path | None = None
+    project_name: str | None = None
 
     @property
     def folder(self) -> Path:
@@ -79,7 +81,7 @@ class Stack:
 
     @property
     def copy(self) -> Path:
-        return self.home / self.repository
+        return self.copy_dir if self.copy_dir is not None else self.home / self.repository
 
     @property
     def project(self) -> str:
@@ -224,7 +226,7 @@ class Stack:
             (self.copy / name).mkdir(exist_ok=True)
         taken = free_ports(len(self.parts) + 1)
         self.state = {
-            "project": f"{self.repository}-{secrets.token_hex(3)}",
+            "project": self.project_name or f"{self.repository}-{secrets.token_hex(3)}",
             "secrets": {name: new_secret() for name in self.generates},
             "ports": {**{name: taken.pop() for name in self.parts}, "gate": taken.pop()},
         }
@@ -379,7 +381,10 @@ def _run(command: Sequence[str], *, timeout: float = 120) -> Ran:
     return Ran(done.returncode, done.stdout, done.stderr)
 
 
-def read_stack(file: Path, repositories: Mapping[str, Path], home: Path) -> Stack:
+def read_stack(
+    file: Path, repositories: Mapping[str, Path], home: Path, *,
+    copy_dir: Path | None = None, project_name: str | None = None,
+) -> Stack:
     told = yaml.safe_load(file.read_text(encoding="utf-8"))
     seeds: dict[str, Seed] = {}
     for name, body in (told.get("seeds") or {}).items():
@@ -387,7 +392,7 @@ def read_stack(file: Path, repositories: Mapping[str, Path], home: Path) -> Stac
             raise StackError(f"{file}: seed job {name} must state a non-empty `why`")
         seeds[name] = Seed(name, str(body["why"]).strip(), str(body.get("about") or ""), str(body.get("define") or ""))
     stack = Stack(file, repositories, home, queues=told.get("queues") or {}, generates=tuple(told.get("generates") or ()),
-                  accounts=dict(told.get("accounts") or {}), seeds=seeds)
+                  accounts=dict(told.get("accounts") or {}), seeds=seeds, copy_dir=copy_dir, project_name=project_name)
     for name, body in told["services"].items():
         stack.parts[name] = Part(name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),
                                  body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),

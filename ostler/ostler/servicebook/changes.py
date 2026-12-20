@@ -8,7 +8,7 @@ from typing import Any
 
 from ostler.book.codereach import CodeReach, changed_symbols
 from ostler.book.codeunits import language_of
-from ostler.book.sources import git
+from ostler.book.sources import git, story_commits
 from ostler.servicebook import words
 from ostler.servicebook.cases import Key, Reader
 from ostler.servicebook.states import From, Group, InBrowser, InMemory, declared, held_in
@@ -114,3 +114,28 @@ def changed_since(app: str, commit: str, under: Iterable[str]) -> list[str]:
     paths = git(app, "diff", "--name-only", "--relative", commit, "HEAD", "--", *under).splitlines()
     return [f"{path}::{name}" for path in paths
             for name in (changed_symbols(app, path, commit, "HEAD") if language_of(path) else [""])]
+
+
+def changed_for_story(
+    app: str,
+    story: str,
+    since: str | None,
+    under: Iterable[str],
+) -> tuple[list[str], list[str]]:
+    """Every changed symbol across commits carrying `Story: <story>`, plus their short SHAs."""
+    commits = story_commits(app, story, since or None)
+    if not commits:
+        return (changed_since(app, since, under) if since else []), []
+    found: list[str] = []
+    under_list = list(under)
+    for sha in commits:
+        parents = git(app, "rev-list", "--parents", "-n", "1", sha).split()
+        parent = parents[1] if len(parents) > 1 else ""
+        paths = git(app, "diff-tree", "--no-commit-id", "--name-only", "-r", sha, "--", *under_list).splitlines()
+        for path in paths:
+            names = changed_symbols(app, path, parent, sha) if parent and language_of(path) else [""]
+            for name in names:
+                entry = f"{path}::{name}"
+                if entry not in found:
+                    found.append(entry)
+    return found, [sha[:7] for sha in commits]

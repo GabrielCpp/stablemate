@@ -11,10 +11,10 @@ from typing import Any
 
 from ostler.servicebook import proving, words
 from ostler.servicebook.cases import Key, Reader, listing
-from ostler.servicebook.changes import Changes, changed_since, same
+from ostler.servicebook.changes import Changes, changed_for_story, changed_since, same
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.routes import Routes
-from ostler.servicebook.stamping import code_of, pointers
+from ostler.servicebook.stamping import code_of, marks_kept, pointers
 from ostler.servicebook.states import From, Sends, declared, held_in
 from ostler.servicebook.trust import collapse_notes, collapse_value_buckets, row_bucket
 
@@ -28,23 +28,37 @@ class Reach:
     lost: list[str] = field(default_factory=list)
     changed: list[str] = field(default_factory=list)
     resources: list[type[words.Resource]] = field(default_factory=list)
+    commits: list[str] = field(default_factory=list)
 
 
-def reach(reader: Reader, opened: list[Book], changed: list[str], *, since: str | None, app: str | None) -> Reach:
+def reach(
+    reader: Reader,
+    opened: list[Book],
+    changed: list[str],
+    *,
+    since: str | None,
+    app: str | None,
+    story: str | None = None,
+) -> Reach:
     """Every surface of the books, or the ones a change of the code or of named elements reaches."""
-    if since and not app:
-        raise BookError("--since reads the code: give its root with --app")
+    if (since or story) and not app:
+        raise BookError("--since/--story reads the code: give its root with --app")
     interfaces = [each for book in opened for each in reader.interfaces(book)]
-    if not changed and not since:
+    if not changed and not since and not story:
         return Reach([(each, reader.groups(each)) for each in interfaces])
-    if app and since:
+    commits: list[str] = []
+    if app and (since or story):
         roots = sorted({str(book.service.app) for book in opened if book.service.app})
         if (opened[0].folder.parent / "shared").is_dir() and "shared" not in roots:
             roots.append("shared")
-        changed = [*changed, *changed_since(app, since, roots)]
+        if story:
+            story_changed, commits = changed_for_story(app, story, since, roots)
+            changed = [*changed, *story_changed]
+        elif since:
+            changed = [*changed, *changed_since(app, since, roots)]
     code = code_of(opened[0], app) if app else None
     changes = Changes(reader, interfaces, code)
-    found = Reach(changed=changed)
+    found = Reach(changed=changed, commits=commits)
     all_resources = [res for book in opened for res in book.of(words.Resource)]
     hit_resources: dict[int, type[words.Resource]] = {}
     ptr_set, things = set[str](), set[int]()
@@ -155,15 +169,20 @@ def affected(
     out: str | None,
     single_book: Book | None = None,
     apps: Mapping[str, str] | None = None,
+    story: str | None = None,
 ) -> int:
     """Write per-service `<service>-affected.json` (plus `affected.json` index for multi-book runs)."""
     resolved_app = app or (apps.get(books_list[0].repository) if apps and books_list else None)
-    if not resolved_app or not since:
-        raise BookError("affected reads the code that changed: give --app and --since")
+    resolved_since = since
+    if not resolved_since and not story and books_list:
+        kept = marks_kept(books_list[0])
+        resolved_since = next((m.commit for m in kept.values() if m.commit), None)
+    if not resolved_app or (not resolved_since and not story):
+        raise BookError("affected reads the code that changed: give --app and --since or --story")
     reader = Reader(library)
     repo = books_list[0].repository
     all_siblings = [library.book(m) for m in library.siblings(repo)]
-    found = reach(reader, books_list, [], since=since, app=resolved_app)
+    found = reach(reader, books_list, [], since=resolved_since, story=story, app=resolved_app)
     seed_surfaces = {id(s) for s, _ in found.surfaces}
     seed_resources = {id(r) for r in found.resources}
     promoted = promote_one_hop(library, reader, seed_surfaces, seed_resources, all_siblings)
@@ -184,7 +203,18 @@ def affected(
     index_entries: list[dict[str, Any]] = []
     for mod, items in sorted(per_book.items()):
         book = library.book(mod)
-        report, listings = _book_affected_report(reader, routes, book, items, found, promoted.get(mod, []))
+        dep_books = [
+            {
+                "book": dep_mod,
+                "book_kind": "service",
+                "only": sorted({s.__name__ for s, _ in dep_items}),
+                "elements": sorted({s.__name__ for s, _ in dep_items}),
+                "paths": [],
+            }
+            for dep_mod, dep_items in sorted(promoted.items())
+            if dep_mod != mod
+        ]
+        report, listings = _book_affected_report(reader, routes, book, items, found, promoted.get(mod, []), dep_books)
         written = folder / f"{book.service.name}-affected.json"
         written.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         index_entries.append({"service": book.service.name, "module": mod, "file": written.name, "plan": report["plan"]})
@@ -206,6 +236,7 @@ def _book_affected_report(
     items: list[tuple[Any, Iterable[Key]]],
     found: Reach,
     promoted_items: list[tuple[Any, str]],
+    dependent_books: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     surface_ids = {id(s) for s, _ in items}
     journeys = [
@@ -236,14 +267,19 @@ def _book_affected_report(
                 outages.append(f"{surface.__name__}: {row.outcome}")
     reason = "; ".join(f"no declaration names {one.removesuffix('::')}" for one in found.lost)
     plan = "whole" if found.lost else "partial" if journeys or items else "none"
+    causes = [{"cause": why, "calls": 1, "journeys": 0} for _, why in promoted_items]
     report = {
         "plan": plan,
         "only": only,
         "by_journey": journeys,
+        "direct_journeys": journeys,
+        "direct_only": only,
+        "dependent_books": dependent_books or [],
+        "commits": found.commits,
         "promoted": [{"element": s.__name__, "reason": why} for s, why in promoted_items],
         "reason": reason,
         "owed": [reason] if reason else [],
-        "reached": {"calls": len(items), "journeys": len(journeys), "causes": [why for _, why in promoted_items]},
+        "reached": {"calls": len(items), "journeys": len(journeys), "causes": causes},
         "uncovered": [],
         "untested": only,
         "unseen_proven": unseen_proven,

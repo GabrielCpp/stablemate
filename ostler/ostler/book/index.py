@@ -136,9 +136,16 @@ def text_of(root: str, name: str) -> str:
     if not stale(directory):
         with open(cache_path(directory), encoding="utf-8") as f:
             return f.read()
-    from ostler.book.cli import load
+    from ostler.servicebook.loading import Library, is_new_form
 
-    text = build(load(name), name)
+    if is_new_form(Path(directory) / "service.py"):
+        from ostler.servicebook.verbs import build_index
+
+        text = build_index(Library(Path(root)).book(name))
+    else:
+        from ostler.book.cli import load
+
+        text = build(load(name), name)
     try:
         store(cache_path(directory), text)
     except OSError:

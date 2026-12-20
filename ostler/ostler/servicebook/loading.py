@@ -75,6 +75,13 @@ class _BookFinder(importlib.abc.MetaPathFinder):
 def install(root: Path) -> None:
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
+    existing = sys.modules.get("services")
+    services_dir = str((root / "services").resolve())
+    if existing is not None:
+        paths = [str(Path(p).resolve()) for p in getattr(existing, "__path__", ())]
+        if services_dir not in paths:
+            for key in [k for k in sys.modules if k == "services" or k.startswith("services.")]:
+                del sys.modules[key]
     if not any(isinstance(found, _BookFinder) and found.root == root for found in sys.meta_path):
         sys.meta_path.insert(0, _BookFinder(root))
     importlib.invalidate_caches()

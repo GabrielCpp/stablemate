@@ -8,6 +8,8 @@ from typing import Any
 
 import pytest
 
+from servicebook_desk import alone
+
 from ostler.servicebook import stamp_cache
 from ostler.servicebook.loading import Library
 from ostler.servicebook.stamping import StampCache, code_of, marks_now_full, stale, stamp, verified
@@ -121,36 +123,37 @@ def test_stamping_caches_upstream_codereach_and_respects_ignore(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, app = _make_upstream_workspace(tmp_path)
-    lib = Library(root)
-    api_book = lib.book("services.acme_cache.api")
-    web_book = lib.book("services.acme_cache.web")
-    apps = {"acme_cache": str(app)}
+    with alone():
+        lib = Library(root)
+        api_book = lib.book("services.acme_cache.api")
+        web_book = lib.book("services.acme_cache.web")
+        apps = {"acme_cache": str(app)}
 
-    assert stamp(api_book, str(app), [], audited=True, library=lib, apps=apps) == 0
-    assert stamp(web_book, str(app), [], audited=True, library=lib, apps=apps) == 0
+        assert stamp(api_book, str(app), [], audited=True, library=lib, apps=apps) == 0
+        assert stamp(web_book, str(app), [], audited=True, library=lib, apps=apps) == 0
 
-    reach_calls: list[tuple[str, tuple[str, ...]]] = []
-    real_reach = stamp_cache.CodeReach
+        reach_calls: list[tuple[str, tuple[str, ...]]] = []
+        real_reach = stamp_cache.CodeReach
 
-    class CountingReach(real_reach):
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            reach_calls.append((args[0], args[2] if len(args) > 2 else ()))
-            super().__init__(*args, **kwargs)
+        class CountingReach(real_reach):
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                reach_calls.append((args[0], args[2] if len(args) > 2 else ()))
+                super().__init__(*args, **kwargs)
 
-    monkeypatch.setattr(stamp_cache, "CodeReach", CountingReach)
+        monkeypatch.setattr(stamp_cache, "CodeReach", CountingReach)
 
-    cache = StampCache()
-    marks_now_full(web_book, str(app), library=lib, apps=apps, cache=cache)
-    assert len(reach_calls) == 2
+        cache = StampCache()
+        marks_now_full(web_book, str(app), library=lib, apps=apps, cache=cache)
+        assert len(reach_calls) == 2
 
-    reach_calls.clear()
-    assert stale(web_book, str(app), library=lib, apps=apps) == 0
-    assert len(reach_calls) == 2
+        reach_calls.clear()
+        assert stale(web_book, str(app), library=lib, apps=apps) == 0
+        assert len(reach_calls) == 2
 
-    reach_calls.clear()
-    assert verified(web_book, str(app), library=lib, apps=apps) == 0
-    assert len(reach_calls) == 2
+        reach_calls.clear()
+        assert verified(web_book, str(app), library=lib, apps=apps) == 0
+        assert len(reach_calls) == 2
 
-    web_reach = code_of(web_book, str(app))
-    assert "legacy/old.py" not in web_reach.units
-    assert "legacy/referenced.py" in web_reach.units
+        web_reach = code_of(web_book, str(app))
+        assert "legacy/old.py" not in web_reach.units
+        assert "legacy/referenced.py" in web_reach.units

@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ostler import stack as unified_stack
 from ostler.environments import commands, process, spec
 from ostler.environments.render import SHARED
 from ostler.qa import addresses
@@ -103,7 +104,7 @@ def run(args: argparse.Namespace, root: Path) -> int:
     op = args.env_op
     if op == "compose":
         rest = args.compose_args[1:] if args.compose_args[:1] == ["--"] else args.compose_args
-        argv = commands.compose_argv(root, rest, copy_name=copy_name, code=Path.cwd())
+        argv = unified_stack.compose_argv(root, rest, copy_name=copy_name, code=Path.cwd())
         if isinstance(argv, commands.EnvOutcome):
             print(argv.message, file=sys.stderr)
             return 1
@@ -120,25 +121,25 @@ def run(args: argparse.Namespace, root: Path) -> int:
         print(json.dumps(spec.schema(), indent=2))
         return 0
     if op == "reset":
-        return commands.cmd_reset(root, copy_name, args.wait, code=Path.cwd())
+        return unified_stack.reset(root, copy_name, args.wait, code=Path.cwd())
     if op == "up":
-        outcome = commands.cmd_up(root, args.targets, copy_name=copy_name, fixtures=fixtures,
-                                  fresh=args.fresh, wait_seconds=args.wait, code=Path.cwd())
+        outcome = unified_stack.up(root, args.targets, copy_name=copy_name, fixtures=fixtures,
+                                   fresh=args.fresh, wait_seconds=args.wait, code=Path.cwd())
     elif op == "down":
-        outcome = commands.cmd_down(root, copy_name=copy_name, keep_data=args.keep_data,
-                                    code=Path.cwd())
+        outcome = unified_stack.down(root, copy_name=copy_name, keep_data=args.keep_data,
+                                     code=Path.cwd())
     elif op == "ls":
-        outcome = commands.cmd_ls_all() if args.all else commands.cmd_ls(root, code=Path.cwd())
+        outcome = unified_stack.ls(root, all_copies=args.all, code=Path.cwd())
     elif op == "prune":
-        outcome = commands.cmd_prune(dry_run=args.dry_run)
+        outcome = unified_stack.prune(dry_run=args.dry_run)
     elif op == "render":
-        outcome = commands.cmd_render(root, args.targets, copy_name=copy_name, fixtures=fixtures,
-                                   code=Path.cwd())
+        outcome = unified_stack.render(root, args.targets, copy_name=copy_name, fixtures=fixtures,
+                                       code=Path.cwd())
     elif op == "address":
-        outcome = commands.cmd_address(root, args.name, copy_name=copy_name, code=Path.cwd(),
-                                       book_file=_run_book(args, copy_name))
+        outcome = unified_stack.address(root, args.name, copy_name=copy_name, code=Path.cwd(),
+                                        book_file=_run_book(args, copy_name))
     else:
-        outcome = commands.cmd_check(root, code=Path.cwd())
+        outcome = unified_stack.check(root, code=Path.cwd())
     if args.json:
         print(json.dumps(outcome.data, indent=2))
     else:

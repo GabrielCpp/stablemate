@@ -125,8 +125,8 @@ def test_a_stamp_moves_only_the_elements_it_names(root: Path, capsys: pytest.Cap
 
 
 def test_a_verb_the_new_form_lacks_is_refused(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["cells", MODULE, "--app", ".", "--since", "HEAD"]) == 2
-    assert "has no `cells` yet" in capsys.readouterr().err
+    assert main(["graph", MODULE]) == 2
+    assert "has no `graph` yet" in capsys.readouterr().err
 
 
 def test_search_reads_a_book_that_declares_a_dependency(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -136,8 +136,6 @@ def test_search_reads_a_book_that_declares_a_dependency(root: Path, capsys: pyte
 
 
 @pytest.mark.parametrize(("argv", "flag"), [
-    (["stale", MODULE, "--app", ".", "--since", "HEAD"], "--since"),
-    (["stale", MODULE, "--app", ".", "--story", "S-1"], "--story"),
     (["missing", MODULE, "--app", ".", "--files"], "--files"),
     (["check", MODULE, "--env", "prod"], "--env"),
 ])

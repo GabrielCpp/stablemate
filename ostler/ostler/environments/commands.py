@@ -360,8 +360,7 @@ def _taken_line(service: spec.Service, occupant: runtime.Occupant | None,
             f"{project} holds")
 
 
-def cmd_down(root: Path, *, copy_name: str = SHARED, keep_data: bool = False,
-             runner: Runner = run_command, code: Path | None = None) -> EnvOutcome:
+def cmd_down(root: Path, *, copy_name: str = SHARED, keep_data: bool = False, runner: Runner = run_command, code: Path | None = None) -> EnvOutcome:
     """Stop the copy and delete its secrets, then its data and directory unless they are kept."""
     return _down(runtime.copy_for(root, copy_name, code), keep_data=keep_data, runner=runner)
 
@@ -418,18 +417,19 @@ def cmd_prune(*, dry_run: bool = False, runner: Runner = run_command) -> EnvOutc
 
 
 def _down(copy: Copy, *, keep_data: bool, runner: Runner) -> EnvOutcome:
+    from ostler.stack_v1 import down_v1, is_v1_copy
+    if is_v1_copy(copy):
+        return down_v1(copy, keep_data=keep_data)
     if not (copy.directory / render_mod.COMPOSE_FILE).is_file():
         runtime.remove(copy)
         return EnvOutcome(True, f"{copy.name} is not up", {"ok": True, "copy": copy.name})
     run_undo(copy.directory)
     outcome = Compose(copy, runner).down(keep_data=keep_data)
     if outcome.returncode != 0:
-        return _fail(f"docker compose could not tear {copy.name} down (exit {outcome.returncode})",
-                     copy=copy.name)
+        return _fail(f"docker compose could not tear {copy.name} down (exit {outcome.returncode})", copy=copy.name)
     if keep_data:
         runtime.remove_secrets(copy)
-        return EnvOutcome(True, f"tore {copy.name} down and kept its data; `ostler env down "
-                                f"--copy {copy.name}` drops it", {"ok": True, "copy": copy.name})
+        return EnvOutcome(True, f"tore {copy.name} down and kept its data; `ostler env down --copy {copy.name}` drops it", {"ok": True, "copy": copy.name})
     runtime.remove(copy)
     return EnvOutcome(True, f"tore {copy.name} down", {"ok": True, "copy": copy.name})
 

@@ -250,12 +250,8 @@ def unread(
 
 
 def stale(
-    book: Book,
-    app: str,
-    *,
-    library: Library | None = None,
-    apps: Mapping[str, str] | None = None,
-    cache: StampCache | None = None,
+    book: Book, app: str, *, library: Library | None = None, apps: Mapping[str, str] | None = None,
+    cache: StampCache | None = None, since: str | None = None, story: str | None = None,
 ) -> int:
     if book.vendor:
         print(f"{book.module} has no code to compare: a play of the books that call it shows whether it holds")
@@ -263,6 +259,8 @@ def stale(
     if not (book.folder / STAMPS).is_file():
         print(f"{book.module} is not verified: stamp it with `stamp {book.module} --app {app} --audited` once every element is read")
         return 2
+    if story or since:
+        return _scoped_stale(book, app, story=story, since=since, library=library, apps=apps, cache=cache)
     told = unread(book, app, library=library, apps=apps, cache=cache)
     for repo in told.unchecked:
         print(f"STAMPS: unchecked (repo {repo} not provided)")
@@ -314,12 +312,7 @@ def stamp(
 
 
 def verified(
-    book: Book,
-    app: str,
-    *,
-    story: str | None = None,
-    library: Library | None = None,
-    apps: Mapping[str, str] | None = None,
+    book: Book, app: str, *, story: str | None = None, library: Library | None = None, apps: Mapping[str, str] | None = None,
 ) -> int:
     if book.vendor:
         return stale(book, app, library=library, apps=apps)
@@ -330,7 +323,7 @@ def verified(
     if story is not None:
         if fmt == words.CURRENT_FORMAT - 1:
             print(f"warning: {book.module} is at format={fmt} (current is {words.CURRENT_FORMAT}); run `ostler book migrate`", file=sys.stderr)
-        return _verified_story(book, app, story, library=library, apps=apps)
+        return _scoped_stale(book, app, story=story, library=library, apps=apps)
     cache = StampCache()
     code = stale(book, app, library=library, apps=apps, cache=cache)
     if code != 0:
@@ -345,41 +338,44 @@ def verified(
     return 0
 
 
-def _verified_story(
-    book: Book,
-    app: str,
-    story: str,
-    *,
-    library: Library | None = None,
-    apps: Mapping[str, str] | None = None,
+def _scoped_stale(
+    book: Book, app: str, *, story: str | None = None, since: str | None = None,
+    library: Library | None = None, apps: Mapping[str, str] | None = None, cache: StampCache | None = None,
 ) -> int:
-    commits = git(app, "log", "--format=%H", f"--grep=Story: {story}").splitlines()
     changed_files: set[str] = set()
-    for sha in commits:
-        changed_files.update(git(app, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines())
+    if story:
+        commits = git(app, "log", "--format=%H", f"--grep=Story: {story}").splitlines()
+        for sha in commits:
+            changed_files.update(git(app, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines())
+        if not commits and since:
+            changed_files.update(git(app, "diff", "--name-only", f"{since}..HEAD").splitlines())
+    elif since:
+        changed_files.update(git(app, "diff", "--name-only", f"{since}..HEAD").splitlines())
     changed_files.update(git(app, "diff", "--name-only", "HEAD").splitlines())
-    kept = marks_kept(book)
-    now, issues = marks_now_full(book, app, library=library, apps=apps)
+    active = cache if cache is not None else StampCache()
+    kept = active.kept_for(book, marks_kept)
+    now, issues = marks_now_full(book, app, library=library, apps=apps, cache=active)
     tracked, left = _sources(book, app, [])
-    story_tracked = [p for p in tracked if p in changed_files and not left[p]]
+    scoped_tracked = [p for p in tracked if p in changed_files and not left[p]]
     reached = {path for _, files in now.values() for path in files}
-    unreached = [p for p in story_tracked if p not in reached]
-    stale_story: list[str] = []
+    unreached = [p for p in scoped_tracked if p not in reached]
+    stale_items: list[str] = []
     for key, (mark, files) in now.items():
         if not (files & changed_files) and "::" not in mark.source.split("::", 1)[0]:
             if not mark.source.startswith("services."):
                 continue
         saved = kept.get(key)
         if saved is None or saved.digest != mark.digest:
-            stale_story.append(f"- {mark.element}: {mark.source}")
-    stale_story.extend(f"- {s}: upstream stale" for s in issues["stale_upstream"])
-    if not stale_story and not unreached:
-        print(f"{book.module}: story {story} is current")
+            stale_items.append(f"- {mark.element}: {mark.source}")
+    stale_items.extend(f"- {s}: upstream stale" for s in issues["stale_upstream"])
+    label = f"story {story}" if story else f"since {since}"
+    if not stale_items and not unreached:
+        print(f"{book.module}: {label} is current")
         return 0
-    for line in stale_story:
+    for line in stale_items:
         print(line)
     for path in unreached:
-        print(f"- unreached story file: {path}")
+        print(f"- unreached file: {path}")
     return 1
 
 

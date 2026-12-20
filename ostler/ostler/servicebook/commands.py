@@ -9,8 +9,10 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
+from ostler import stack as unified_stack
 from ostler._vendor.stablemate_core import books
-from ostler.environments import runtime
+from ostler.environments.render import SHARED
+from ostler.qa import addresses
 from ostler.servicebook import migration, words
 from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.checking import check, explain, search
@@ -22,7 +24,7 @@ from ostler.servicebook.probes import Probes
 from ostler.servicebook.report import Report
 from ostler.servicebook.routes import Routes
 from ostler.servicebook.scope import affected, reach
-from ostler.servicebook.stack import Stack, StackError, read_stack
+from ostler.servicebook.stack import Stack, StackError
 from ostler.servicebook.stamping import STAMPS, missing, parse_apps, stale, stamp, unread, verified
 from ostler.servicebook.trust import (
     TrustCounts,
@@ -31,14 +33,23 @@ from ostler.servicebook.trust import (
     format_trust_summary,
     row_bucket,
 )
+from ostler.servicebook.verbs import (
+    cells_command,
+    cells_from_file,
+    decisions_command,
+    index_command,
+    write_play_report,
+)
 
 
 def add_parsers(sub: Any) -> None:
     up = sub.add_parser("up", help="start the stack of a repository's books, and print where each part answers")
     up.add_argument("target", nargs="?", help="the repository; omitted, the one you are in")
+    up.add_argument("--copy", default="", metavar="NAME", help="which copy: a run's own one, or `shared`")
     up.add_argument("--fresh", action="store_true", help="take the running copy down first, with its data")
     down = sub.add_parser("down", help="take that stack down, with its data and its secrets")
     down.add_argument("target", nargs="?", help="the repository; omitted, the one you are in")
+    down.add_argument("--copy", default="", metavar="NAME", help="which copy to take down")
     listed = sub.add_parser("cases", help="list every case the books declare, with no stack: what varies, and what comes out")
     listed.add_argument("target", nargs="?", help="one book; omitted, every book of the repository you are in")
     listed.add_argument("--changed", action="append", default=[], metavar="NAME",
@@ -48,51 +59,84 @@ def add_parsers(sub: Any) -> None:
     listed.add_argument("--summary", action="store_true", help="print only the per-service trust summary")
 
 
-def stack_of(library: Library, repository: str) -> Stack:
-    file = library.root / "services" / repository / "stack" / "stack.yml"
-    if not file.is_file():
-        raise StackError(f"the books of {repository} have no stack: {file} does not exist")
-    return read_stack(file, books.book_checkouts(Path.cwd()), runtime.home().parent / "stacks")
+def _copy_name(given: str = "") -> str:
+    return given or os.environ.get(addresses.LEASE_ENV, "") or SHARED
 
 
-def up(library: Library, repository: str, *, fresh: bool) -> int:
-    stack = stack_of(library, repository)
-    if fresh:
-        stack.down()
-    stack.up()
-    for name, address in sorted(stack.addresses().items()):
-        print(f"{name:<14} {address}")
+def stack_of(library: Library, repository: str, *, copy_name: str = "", code: Path | None = None) -> Stack:
+    return unified_stack.open_v1_stack(library.root, repository, copy_name=_copy_name(copy_name), code=code)
+
+
+def up(library: Library, repository: str, *, fresh: bool, copy_name: str = "") -> int:
+    outcome = unified_stack.up(
+        library.root,
+        [repository] if repository else (),
+        copy_name=_copy_name(copy_name),
+        fresh=fresh,
+        code=Path.cwd(),
+    )
+    if not outcome.ok:
+        raise StackError(outcome.message)
+    addrs = outcome.data.get("addresses") or {}
+    if addrs:
+        for name, address in sorted(addrs.items()):
+            print(f"{name:<14} {address}")
+    else:
+        print(outcome.message)
     return 0
 
 
-def play(library: Library, book: Book, *, only: tuple[str, ...], fresh: bool) -> int:
+def play(
+    library: Library, book: Book, *, only: tuple[str, ...] = (), skip: tuple[str, ...] = (),
+    fresh: bool = False, copy_name: str = "", out: str | None = None, cells_file: str | None = None,
+) -> int:
     if book.vendor:
         raise BookError(f"{book.module} is a vendor's book: it is played through the books that call it")
-    stack = stack_of(library, book.repository)
-    stack.up()
-    kept = not stack.ours
-    if fresh and kept:
-        stack.down()
-        stack.up()
+    selected = only
+    if cells_file:
+        selected = cells_from_file(cells_file)
+        if not selected:
+            report = Report(book.module, "local", print, unseen=len(book.unseen))
+            if out:
+                write_play_report(report, book, out)
+            print(report.text())
+            return 0
     try:
-        report = play_on(stack, library, book, only)
+        stack = stack_of(library, book.repository, copy_name=copy_name, code=Path.cwd())
+        stack.up()
+        kept = not stack.ours
+        if fresh and kept:
+            stack.down()
+            stack.up()
+            from ostler.environments import runtime as env_runtime
+            from ostler.stack_v1 import write_v1_metadata
+            write_v1_metadata(library.root, stack, env_runtime.copy_for(library.root, _copy_name(copy_name), Path.cwd()),
+                              holder=None, cwd=Path.cwd(), started=True)
+    except StackError as exc:
+        print(f"could not judge: {exc}", file=sys.stderr)
+        return 3
+    try:
+        report = play_on(stack, library, book, selected, skip=skip)
     finally:
         if not kept:
             stack.down()
+    if out:
+        write_play_report(report, book, out)
     print(report.text())
     return 1 if report.findings else 0
 
 
-def play_on(stack: Stack, library: Library, book: Book, only: tuple[str, ...]) -> Report:
+def play_on(stack: Stack, library: Library, book: Book, only: tuple[str, ...], *, skip: tuple[str, ...] = ()) -> Report:
     report = Report(book.module, "local", print, unseen=len(book.unseen))
     if not book.service.entries:
         return report
     player = Player(library, stack, report)
     player.pages = pages = Pages(player)
+    skipped = set(skip)
     try:
         for kind, of in (("journeys", words.Journey), ("promises", words.Promise)):
             for each in book.of(of):
-                if not only or each.__name__ in only:
+                if each.__name__ not in skipped and (not only or each.__name__ in only):
                     player.journey(each, kind)
         Probes(player, pages, book, only=only).play()
         if not only:
@@ -228,7 +272,7 @@ def check_project(library: Library, apps: Mapping[str, str], *, strict: bool, re
 
 
 UNREAD = {
-    "run": ("env",), "check": ("env",), "explain": ("env",), "stale": ("since", "story"), "missing": ("files",),
+    "run": ("env",), "check": ("env",), "explain": ("env",), "missing": ("files",),
 }
 
 
@@ -251,9 +295,12 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
     library = Library(root)
     if args.command in ("up", "down"):
         repository = args.target or here
+        copy_name = getattr(args, "copy", "")
         if args.command == "up":
-            return up(library, repository, fresh=args.fresh)
-        stack_of(library, repository).down()
+            return up(library, repository, fresh=args.fresh, copy_name=copy_name)
+        outcome = unified_stack.down(library.root, copy_name=_copy_name(copy_name), code=Path.cwd())
+        if not outcome.ok:
+            raise StackError(outcome.message)
         return 0
     if args.command == "search":
         modules = [args.service] if args.service else library.siblings(here)
@@ -285,12 +332,14 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
         if repo is None and not any(library.siblings(p.name) for p in (root / "services").iterdir() if p.is_dir()):
             return None
         return check_project(library, apps, strict=bool(getattr(args, "strict", False)), repository=repo)
+    if args.command in ("files", "pages"):
+        return None
     if args.command == "affected" and not getattr(args, "service", None):
         mods = library.siblings(here)
         if not mods:
             return None
         app, apps = _app_for(getattr(args, "app", None), here, cwd)
-        return affected(library, [library.book(m) for m in mods], app=app, since=args.since, out=args.out, apps=apps)
+        return affected(library, [library.book(m) for m in mods], app=app, since=args.since, story=getattr(args, "story", None), out=args.out, apps=apps)
     module = getattr(args, "service", None)
     if not module or not is_new_form(book_folder(library.root, module) / "service.py"):
         return None
@@ -299,14 +348,24 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
     book = library.book(module)
     app, apps = _app_for(getattr(args, "app", None), book.repository, cwd)
     verbs: dict[str, Callable[[], int]] = {
-        "run": lambda: play(library, book, only=_named(book, [*args.only, *(args.journey or ())]), fresh=args.fresh_data),
+        "run": lambda: play(library, book, only=_named(book, [*args.only, *(args.journey or ())]),
+                            skip=tuple(args.skip_journey or ()), fresh=args.fresh_data,
+                            copy_name=getattr(args, "copy", ""), out=getattr(args, "out", None),
+                            cells_file=getattr(args, "cells", None)),
         "check": lambda: check(library, book, stack_of, app),
         "explain": lambda: explain(library, book, args.name),
-        "stale": lambda: stale(book, app or ".", library=library, apps=apps),
+        "stale": lambda: stale(book, app or ".", library=library, apps=apps,
+                               since=getattr(args, "since", None), story=getattr(args, "story", None)),
         "stamp": lambda: stamp(book, app or ".", args.elements, audited=args.audited, library=library, apps=apps),
         "verified": lambda: verified(book, app or ".", story=getattr(args, "story", None), library=library, apps=apps),
         "missing": lambda: missing(book, app or ".", args.under),
-        "affected": lambda: affected(library, [book], app=app, since=args.since, out=args.out, single_book=book, apps=apps),
+        "affected": lambda: affected(library, [book], app=app, since=args.since, story=getattr(args, "story", None),
+                                     out=args.out, single_book=book, apps=apps),
+        "cells": lambda: cells_command(library, book, app=app or ".", since=getattr(args, "since", None),
+                                       story=getattr(args, "story", None)),
+        "index": lambda: index_command(book),
+        "decisions": lambda: decisions_command(book, story=getattr(args, "story", None), element=getattr(args, "element", None),
+                                               unexplained=bool(getattr(args, "unexplained", False)), kind=getattr(args, "kind", None)),
     }
     if args.command not in verbs:
         raise BookError(f"{module} is in the new form, which has no `{args.command}` yet. It has {', '.join(verbs)}, up, down")
