@@ -197,6 +197,8 @@ def antigravity_agent(agent: HelperAgent, role: PowerMapping) -> str:
     if agent.session_only:
         head["excludeDefaultComponents"] = True
         head["inheritCustomizations"] = False
+    elif not agent.delegates and "skills" not in agent.capabilities:
+        head["inheritCustomizations"] = False
     if agent.servers:
         head["mcpServers"] = [antigravity_server(server) for server in agent.servers]
     head["inheritMcp"] = bool(agent.session_servers)

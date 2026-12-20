@@ -238,3 +238,134 @@ def test_invoke_guard_refused_on_harness_without_invoke(
     with pytest.raises(SystemExit) as refused:
         install(home, library, '[user_library.claude]\nhooks = ["stub"]\n')
     assert "invoke" in str(refused.value) and "claude" in str(refused.value)
+
+
+def test_multiple_guards_batch_into_one_entry_with_union_matcher_and_max_timeout(
+    home: Path, library: Path
+) -> None:
+    seen_shell = home.parent / "shell.log"
+    seen_edit = home.parent / "edit.log"
+    add_guard(library, "alpha", f"cat >/dev/null; echo hit >> {seen_shell}\n", "watches: [shell]\n")
+    add_guard(library, "beta", f"cat >/dev/null; echo hit >> {seen_edit}\n", "watches: [edit, shell]\n")
+    (library / "library/hooks/alpha/hook.yml").write_text(
+        "command: sh {dir}/check.sh\nwatches: [shell]\ntimeout: 7\n", encoding="utf-8"
+    )
+    (library / "library/hooks/beta/hook.yml").write_text(
+        "command: sh {dir}/check.sh\nwatches: [edit, shell]\ntimeout: 19\n", encoding="utf-8"
+    )
+    assert install(home, library, '[user_library.antigravity]\nhooks = ["alpha", "beta"]\n') == 0
+
+    (group,) = hooks(home)["PreToolUse"]
+    assert group["matcher"] == "run_command|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content"
+    assert group["hooks"][0]["timeout"] == 19
+    assert group["hooks"][0]["command"].endswith("farrier-guards.py tool")
+
+    assert call(home, "PreToolUse", tool_call("edit_file", {"Path": "/p/a.py", "Target": "a", "Replacement": "b"})) is None
+    assert not seen_shell.exists()
+    assert seen_edit.read_text(encoding="utf-8").splitlines() == ["hit"]
+
+    assert call(home, "PreToolUse", tool_call("run_command", {"CommandLine": "ls"})) is None
+    assert seen_shell.read_text(encoding="utf-8").splitlines() == ["hit"]
+    assert seen_edit.read_text(encoding="utf-8").splitlines() == ["hit", "hit"]
+
+
+def test_batched_pre_tool_use_returns_first_deny_and_rechecks_after_rewrite(
+    home: Path, library: Path
+) -> None:
+    deny_first = "cat >/dev/null; echo first-deny >&2; exit 2\n"
+    deny_second = "cat >/dev/null; echo second-deny >&2; exit 2\n"
+    add_guard(library, "a_first", deny_first, "watches: [shell]\n")
+    add_guard(library, "b_second", deny_second, "watches: [shell]\n")
+    assert install(home, library, '[user_library.antigravity]\nhooks = ["a_first", "b_second"]\n') == 0
+    assert call(home, "PreToolUse", tool_call("run_command", {"CommandLine": "ls"})) == {
+        "decision": "deny",
+        "reason": "first-deny",
+    }
+
+    check_timeout = (
+        "python3 -c 'import json,sys; d=json.load(sys.stdin); "
+        "cmd=d[\"tool_input\"][\"command\"]; "
+        "sys.exit(0) if cmd.startswith(\"timeout \") else (sys.stderr.write(\"needs timeout\\n\"), sys.exit(2))'\n"
+    )
+    add_timeout = (
+        "python3 -c 'import json,sys; d=json.load(sys.stdin); "
+        "cmd=d[\"tool_input\"][\"command\"]; "
+        "print(json.dumps({\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\","
+        "\"permissionDecision\":\"allow\",\"updatedInput\":{\"command\":\"timeout 10 \"+cmd}}}))'\n"
+    )
+    add_guard(library, "c_check", check_timeout, "watches: [shell]\n")
+    add_guard(library, "d_wrap", add_timeout, "watches: [shell]\n")
+    assert install(home, library, '[user_library.antigravity]\nhooks = ["c_check", "d_wrap"]\n') == 0
+    assert call(home, "PreToolUse", tool_call("run_command", {"CommandLine": "ls"})) == {
+        "decision": "allow",
+        "overwrite": {"CommandLine": "timeout 10 ls"},
+    }
+
+
+def test_batched_pre_tool_use_composes_two_rewriters_in_declared_order(
+    home: Path, library: Path
+) -> None:
+    prefix_one = (
+        "python3 -c 'import json,sys; d=json.load(sys.stdin); "
+        "cmd=d[\"tool_input\"][\"command\"]; "
+        "print(json.dumps({\"hookSpecificOutput\":{\"permissionDecision\":\"allow\","
+        "\"updatedInput\":{\"command\":\"check && \"+cmd}}}))'\n"
+    )
+    prefix_two = (
+        "python3 -c 'import json,sys; d=json.load(sys.stdin); "
+        "cmd=d[\"tool_input\"][\"command\"]; "
+        "print(json.dumps({\"hookSpecificOutput\":{\"permissionDecision\":\"allow\","
+        "\"updatedInput\":{\"command\":\"timeout 30 \"+cmd}}}))'\n"
+    )
+    add_guard(library, "a_check", prefix_one, "watches: [shell]\n")
+    add_guard(library, "b_time", prefix_two, "watches: [shell]\n")
+    assert install(home, library, '[user_library.antigravity]\nhooks = ["a_check", "b_time"]\n') == 0
+    assert call(home, "PreToolUse", tool_call("run_command", {"CommandLine": "git commit"})) == {
+        "decision": "allow",
+        "overwrite": {"CommandLine": "timeout 30 check && git commit"},
+    }
+
+
+def test_after_guard_registers_on_post_tool_use_and_translates_block_to_overwrite_result(
+    home: Path, library: Path
+) -> None:
+    seen = home.parent / "after.json"
+    script = (
+        f"python3 -c 'import json,sys; d=json.load(sys.stdin); "
+        f"open(\"{seen}\",\"w\",encoding=\"utf-8\").write(json.dumps(d)); "
+        "cmd=d[\"tool_input\"][\"command\"]; "
+        "sys.exit(2) if \"bad\" in cmd and sys.stderr.write(\"bad shape\\n\") else sys.exit(0)'\n"
+    )
+    add_guard(library, "stub", script, "when: after\nwatches: [shell]\n")
+    (library / "library/hooks/stub/hook.yml").write_text(
+        "command: sh {dir}/check.sh\nwhen: after\nwatches: [shell]\ntimeout: 11\n",
+        encoding="utf-8",
+    )
+    assert install(home, library, GUARD) == 0
+    (group,) = hooks(home)["PostToolUse"]
+    assert group["matcher"] == "run_command"
+    assert group["hooks"][0]["timeout"] == 11
+
+    clean = {
+        "conversationId": "s",
+        "cwd": "/project",
+        "transcriptPath": "/t.jsonl",
+        "toolCall": {"id": "call-abc-123", "name": "run_command", "args": {"CommandLine": "echo ok"}},
+        "error": "",
+    }
+    assert call(home, "PostToolUse", clean) is None
+    assert json.loads(seen.read_text(encoding="utf-8")) == {
+        "hook_event_name": "PostToolUse",
+        "session_id": "s",
+        "cwd": "/project",
+        "transcript_path": "/t.jsonl",
+        "tool_name": "Bash",
+        "tool_input": {"command": "echo ok"},
+        "tool_use_id": "call-abc-123",
+        "error": "",
+    }
+
+    bad = dict(clean, toolCall={"id": "call-xyz-999", "name": "run_command", "args": {"CommandLine": "echo bad"}})
+    assert call(home, "PostToolUse", bad) == {
+        "overwriteResult": "Blocked by guard after run_command:\nbad shape"
+    }

@@ -163,6 +163,7 @@ def test_each_agent_lands_inheriting_the_model_unless_it_names_flash_or_pro(
         "model": "flash",
         "mainAgent": False,
         "subagent": True,
+        "inheritCustomizations": False,
         "inheritMcp": False,
     }
     assert lookup.endswith("You answer one question.\n")
@@ -229,8 +230,9 @@ def test_a_guard_lands_as_hooks_json_and_a_bridge(home: Path, library: Path) -> 
         [ANTIGRAVITY_TOOLS["shell"], ANTIGRAVITY_TOOLS["edit"]]
     )
     assert group["hooks"][0]["timeout"] == 5
-    assert str(home / ".agents/hooks/stub") in group["hooks"][0]["command"]
-    assert (home / ANTIGRAVITY_BRIDGE).is_file()
+    assert group["hooks"][0]["command"].endswith(f"{ANTIGRAVITY_BRIDGE} tool")
+    bridge_text = (home / ANTIGRAVITY_BRIDGE).read_text(encoding="utf-8")
+    assert str(home / ".agents/hooks/stub") in bridge_text
     assert install(home, library, GUARD, "--check") == 0
 
 
@@ -279,6 +281,7 @@ def test_the_bridge_hands_a_guard_the_call_in_claude_shape(
         "transcript_path": "/brain/s/transcript_full.jsonl",
         "tool_name": "Bash",
         "tool_input": {"command": "ls"},
+        "tool_use_id": "t1",
     }
 
 

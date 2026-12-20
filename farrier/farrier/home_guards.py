@@ -16,8 +16,9 @@ import yaml
 from farrier._vendor.stablemate_core.schema import HomeConfig, Selection
 from farrier.guard_build import built_files, folder_files, staged_text
 from farrier.antigravity_bridge import (
-    ANTIGRAVITY_BRIDGE, ANTIGRAVITY_BRIDGE_TEXT, ANTIGRAVITY_GUARDS,
-    ANTIGRAVITY_HOOK, ANTIGRAVITY_TOOLS,
+    ANTIGRAVITY_GUARDS,
+    ANTIGRAVITY_TOOLS,
+    antigravity_guard_files,
 )
 from farrier.copilot_bridge import COPILOT_BRIDGE, COPILOT_BRIDGE_TEXT, COPILOT_GUARDS
 from farrier.home_entries import AFTER_CONTAINER, DONE_CONTAINER, GUARD_CONTAINER, Entry
@@ -90,7 +91,14 @@ GUARD_DIALECTS = {
     "antigravity": GuardDialect(
         ANTIGRAVITY_GUARDS,
         ANTIGRAVITY_TOOLS,
-        bridge=lambda guards, harness, home: antigravity_guard_files(guards, harness, home),
+        bridge=lambda guards, harness, home: antigravity_guard_files(
+            guards,
+            home,
+            command_for=lambda guard: installed_command(guard, home, harness),
+            matcher_for=lambda guard: watched_tools(guard, harness),
+            default_timeout=BRIDGE_DEFAULT_SECONDS,
+        ),
+        after=True,
         invoke=True,
     ),
     "opencode": GuardDialect(
@@ -330,35 +338,6 @@ def copilot_guard_files(
     return {
         home / COPILOT_GUARDS: Rendered(document, verbatim=True, assumed=True),
         home / COPILOT_BRIDGE: Rendered(COPILOT_BRIDGE_TEXT, verbatim=True),
-    }
-
-
-def antigravity_hook(guard: Guard, harness: str, home: Path) -> dict[str, Any]:
-    """The Antigravity hook group that hands one call to *guard* through the bridge."""
-    bridge = shlex.quote(str(home / ANTIGRAVITY_BRIDGE))
-    moment = guard.when if guard.when in ("done", "invoke") else "tool"
-    handler: dict[str, Any] = {
-        "type": "command",
-        "command": f"python3 {bridge} {moment} {shlex.quote(installed_command(guard, home, harness))}",
-        "timeout": guard.timeout or BRIDGE_DEFAULT_SECONDS,
-    }
-    return handler if moment != "tool" else {"matcher": watched_tools(guard, harness), "hooks": [handler]}
-
-
-def antigravity_guard_files(
-    guards: list[Guard], harness: str, home: Path
-) -> dict[Path, Rendered]:
-    """Antigravity's hooks file, whose entries call each guard through the generated bridge."""
-    events = {"done": "Stop", "invoke": "PreInvocation"}
-    hooks: dict[str, list[dict[str, Any]]] = {}
-    for guard in guards:
-        hooks.setdefault(events.get(guard.when, "PreToolUse"), []).append(antigravity_hook(guard, harness, home))
-    document = (
-        json.dumps({ANTIGRAVITY_HOOK: hooks}, indent=2, ensure_ascii=False) + "\n"
-    )
-    return {
-        home / ANTIGRAVITY_GUARDS: Rendered(document, verbatim=True, assumed=True),
-        home / ANTIGRAVITY_BRIDGE: Rendered(ANTIGRAVITY_BRIDGE_TEXT, verbatim=True),
     }
 
 

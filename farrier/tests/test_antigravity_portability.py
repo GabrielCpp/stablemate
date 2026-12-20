@@ -153,3 +153,36 @@ def test_declarative_capabilities_map_to_claude_tools_without_leaking_onto_other
     agy_head, _ = _frontmatter(home / ".gemini/config/agents/orchestrator.md")
     assert "Skill" not in agy_head["tools"]
     assert "invoke_subagent" in agy_head["tools"]
+    assert "inheritCustomizations" not in agy_head
+
+
+def test_antigravity_inherit_customizations_only_omitted_for_skills_or_delegates(
+    home: Path, tmp_path: Path,
+) -> None:
+    library = tmp_path / "lib"
+    (library / "library/agents").mkdir(parents=True)
+    (library / "packs").mkdir()
+    (library / "library/agents/plain.md").write_text(
+        "---\ndescription: Plain.\nread_only: true\n---\n\nPlain.\n", encoding="utf-8"
+    )
+    (library / "library/agents/skilled.md").write_text(
+        "---\ndescription: Skilled.\nread_only: true\ncapabilities: [skills]\n---\n\nSkilled.\n", encoding="utf-8"
+    )
+    (library / "library/agents/lead.md").write_text(
+        "---\ndescription: Lead.\nread_only: true\ndelegates: [plain]\n---\n\nLead.\n", encoding="utf-8"
+    )
+    config = (
+        '[profiles.antigravity]\ncli = "antigravity"\n'
+        '[profiles.antigravity.delegates.plain]\nmodel = "flash"\n'
+        '[profiles.antigravity.delegates.skilled]\nmodel = "pro"\n'
+        '[profiles.antigravity.delegates.lead]\nmodel = "inherit"\n'
+        '[user_library.antigravity]\nagents = ["plain", "skilled", "lead"]\n'
+    )
+    assert install(home, library, config) == 0
+    plain_head, _ = _frontmatter(home / ".gemini/config/agents/plain.md")
+    skilled_head, _ = _frontmatter(home / ".gemini/config/agents/skilled.md")
+    lead_head, _ = _frontmatter(home / ".gemini/config/agents/lead.md")
+    assert plain_head["inheritCustomizations"] is False
+    assert "excludeDefaultComponents" not in plain_head
+    assert "inheritCustomizations" not in skilled_head
+    assert "inheritCustomizations" not in lead_head
