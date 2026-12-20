@@ -11,8 +11,13 @@ Ask the cause question at the right **height**. A loss that shows on every case,
 outlived three ended bets, is a question about the design: what can this design not do, that
 the goal needs? A why asked of one stage returns a fault in that stage, and the loop then
 repairs parts of a design that cannot win. Name this height in the hand-over, so
-isolating-causes takes its design branch. That answer is a `Design fault:` line, and it comes
-from runs on what exists today.
+isolating-causes takes its design branch (`express`, `find`, `judge`, `foresee` in
+`isolating-causes/references/design-faults.md`). Push an exemplar through `express` first.
+Time-slice handovers only locate decisions and keep `Design fault:` at `suspected`. Only an
+`express` failure proof or an ability stand-in loan sets `Design fault:` to `confirmed`. Once
+a ground is spent or fails `express`, no bet or track may repair stage bugs on that ground.
+Diagnosis serves only to confirm which ability replacement candidates in `explore-then-improve`
+must supply.
 
 While that line reads `suspected`, the **diagnosis** is the bet. Write it under `## Bet` with
 the fault as its sentence, today's figure and the figure each loan must reach, an end of one
@@ -36,12 +41,13 @@ Every bet in Improve mode records its ground:
   reader's answer kept under `## Spent bets`, because the writer of a bet finds the ground
   that suits the idea in hand. With no such answer, run that review first. Write
   `Ground: <the sentence>`.
-- **Spent ground.** When the reader names three ended bets on it, the ground is **spent**:
-  the next bet makes the sentence false, and the line `Changes: <what replaces it>` says how,
-  and names the `Design fault:` of `PROFILE.md` it removes. A count of ended bets says that a
-  design is spent and never says why, so a replacement with no confirmed fault behind it is a
-  guess: the diagnosis above is the bet until the fault is confirmed, and no replacement is
-  recommended to the operator before then. When a ground is spent and budget remains under
+- **Spent ground.** A ground is **spent** when either two consecutive `step-back` reviews name
+  the approach or three ended bets share that design choice, whichever happens first. Then the
+  next bet makes the sentence false, and the line `Changes: <what replaces it>` says how and
+  names the `Design fault:` ability of `PROFILE.md` it supplies. A count of ended bets says
+  that a design is spent and never says why, so a replacement with no confirmed fault behind it
+  is a guess: the diagnosis above is the bet until the fault is confirmed, and no replacement
+  is recommended to the operator before then. When a ground is spent and budget remains under
   `Worth:`, open either the diagnosis bet (while `Design fault:` reads `suspected`) or the
   next non-fork replacement bet from `explore-then-improve` in the same turn, log the pivot
   under `## Decisions`, and start its top track without waiting for operator approval. Pause
@@ -49,14 +55,17 @@ Every bet in Improve mode records its ground:
   diagnosis exceeds the remaining `Worth:` budget. A new name, weight, measure, part or fix
   that leaves the sentence true is the old bet again.
 
-Where the bet comes from depends on reach. When the approach in place has a reach case that
-holds on paper and a benchmark off its floor, it is the bet. In every other case the bet
-comes from explore-then-improve, which holds the approach in place in its field as a control
-beside candidates that differ in mechanism: a goal with nothing built, a benchmark at its
-floor, a resumed folder whose `TRACKS.md` has no `## Bet`, and every bet after one ended. Pass
-`BETS.md` to explore-then-improve: a candidate that keeps what an ended bet kept, or repeats a
-recorded failure mode or refuted lever, stays out of the field. While a design fault is
-suspected, the diagnosis comes before that search.
+The current design in place is the bet only on Bet 1 when an exemplar passes its `express`
+check and its benchmark sits off the floor. Every bet after an ended bet (and any bet from
+nothing built, at the floor, or resumed with an empty `## Bet`) comes from
+`explore-then-improve`, holding the current design as control in `FIELD.md` beside candidates
+that differ in mechanism. Pass `BETS.md` to `explore-then-improve`: any candidate that keeps a
+spent ground or repeats a recorded failure mode or refuted lever stays out of the field. While
+`Design fault:` reads `suspected`, the diagnosis bet runs before that search.
+
+Before Track 1 of any post-bet pivot, a fresh-context read-only checker verifies from
+`GOAL.md`, `BETS.md`, and code that `Changes:` falsifies the prior `Ground:` (and any spent
+ground), obeys `## The means`, and repeats no refuted lever.
 
 A bet that changes the ground is judged by the benchmark or a figure of the bet, because a
 score that belongs to the old ground favours the old ground.
@@ -75,8 +84,9 @@ product is.
 
 ## Fresh-reader review after three ended bets
 
-When three bets have ended since the last review, and on a resumed folder with three or more
-that no reader has judged, hand the ground to step-back before the next bet is written. The
+While pre-track `Changes:` verification already gates each post-bet pivot, also hand the
+ground to a periodic step-back audit when three bets have ended since the last review, and on
+a resumed folder with three or more that no reader has judged. The
 brief names `## Operator's words` first, `BETS.md` second, and `## Spent bets` third, and
 carries no idea for the next bet. It asks three things:
 
