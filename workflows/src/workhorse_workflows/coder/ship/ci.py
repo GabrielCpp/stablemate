@@ -33,6 +33,7 @@ AUTH_RE = re.compile(
 )
 
 NO_RUNS_POLL_LIMIT = 6
+PR_HEAD_SYNC_TIMEOUT = 120
 
 
 @blueprint.node
@@ -76,17 +77,88 @@ def poll_pr_checks(
         logger.info("no open PR for %s — cannot gate on CI", pr_ref)
         return CiChecks(status="unavailable", summary=f"no open PR for {pr_ref}")
 
-    try:
-        head_sha = pr.head.sha
-    except GithubException:
-        head_sha = ""
-    if not head_sha:
+    expected_sha = head_sha(root, f"refs/heads/{branch}") if branch_exists(root, branch) else ""
+    target_sha = _resolve_target_sha(
+        logger, repo, pr_ref, pr, branch, expected_sha, watch_timeout, poll_interval
+    )
+    if not target_sha:
         logger.warning("could not resolve head SHA for %s — CI was never gated", pr_ref)
         return CiChecks(
             status="blocked", summary=f"could not resolve head SHA for {pr_ref}"
         )
 
-    return _watch(logger, repo, branch, head_sha, watch_timeout, poll_interval)
+    return _watch(logger, repo, branch, target_sha, watch_timeout, poll_interval)
+
+
+def _pr_head_sha(pr) -> str:
+    """Return the PR head commit SHA, or an empty string if GitHub refuses the read."""
+    try:
+        return pr.head.sha or ""
+    except GithubException:
+        return ""
+
+
+def _remote_branch_sha(repo, branch: str) -> str:
+    """Return the remote branch tip SHA on GitHub, or an empty string if unreadable."""
+    try:
+        return repo.get_branch(branch).commit.sha or ""
+    except GithubException:
+        return ""
+
+
+def _resolve_target_sha(
+    logger: logging.Logger,
+    repo,
+    pr_ref: str,
+    pr,
+    branch: str,
+    expected_sha: str,
+    watch_timeout: int,
+    poll_interval: int,
+) -> str:
+    """Wait briefly when GitHub PR metadata lags behind an already-pushed local branch tip."""
+    pr_sha = _pr_head_sha(pr)
+    pr_branch = getattr(getattr(pr, "head", None), "ref", "") or ""
+    if not expected_sha or pr_sha == expected_sha or (pr_branch and pr_branch != branch):
+        return pr_sha
+
+    remote_sha = _remote_branch_sha(repo, branch)
+    if remote_sha != expected_sha:
+        logger.info(
+            "PR head for %s is %s (local branch %s is %s, remote is %s) — polling PR head",
+            pr_ref,
+            pr_sha or "unknown",
+            branch,
+            expected_sha,
+            remote_sha or "unknown",
+        )
+        return pr_sha
+
+    sync_timeout = min(watch_timeout, PR_HEAD_SYNC_TIMEOUT)
+    sync_step = min(poll_interval, 5)
+    logger.info(
+        "PR head for %s is still %s while remote %s is at %s — waiting for GitHub to sync",
+        pr_ref,
+        pr_sha or "unknown",
+        branch,
+        expected_sha,
+    )
+    start = time.monotonic()
+    while True:
+        if time.monotonic() - start >= sync_timeout:
+            logger.info(
+                "PR head for %s did not sync to %s within %ds — polling Actions for %s directly",
+                pr_ref,
+                expected_sha,
+                sync_timeout,
+                expected_sha,
+            )
+            return expected_sha
+        time.sleep(sync_step)
+        fresh_pr = _resolve_pr(repo, pr_ref)
+        if fresh_pr is not None and _pr_head_sha(fresh_pr) == expected_sha:
+            logger.info("PR head for %s synced to %s", pr_ref, expected_sha)
+            return expected_sha
 
 
 def _resolve_pr(repo, pr_ref: str):
