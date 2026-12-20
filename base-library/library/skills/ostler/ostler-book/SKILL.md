@@ -160,7 +160,7 @@ Read [references/commands.md](references/commands.md) for full flags, outputs, a
 | `ostler book check [service] [--app APP] [--strict] [--env ENV]` | Static format, link, grant, `Unseen`, secret, and code-pointer verification |
 | `ostler book cases [target] [--changed NAME] [--since COMMIT] [--app APP] [--summary]` | Outcome-grouped case tables and per-service trust summary |
 | `ostler book migrate [service] [--all] [--app APP] [--plan FILE]` | Inspect or execute format migration plan |
-| `ostler book run <module> [--only NAME] [--journey NAME] [--fresh-data]` | Play journeys, promises, and cases against the local stack |
+| `ostler book run <module> [--only NAME] [--journey NAME] [--copy NAME] [--out DIR] [--fresh-data]` | Play journeys, promises, and cases against the local stack copy |
 | `ostler book missing <module> --app <root>` | Tracked source files no element reaches |
 | `ostler book stale <module> --app <root>` | Elements whose stamped code changed |
 | `ostler book stamp <module> [ELEMENT...] --app <root> [--audited]` | Update `STAMPS` hashes |
@@ -168,5 +168,5 @@ Read [references/commands.md](references/commands.md) for full flags, outputs, a
 | `ostler book explain <module> <Element>` | Everything the books and decisions say about one element |
 | `ostler book search <term> [--service <module>] [--kind KIND]` | Search elements and decisions across books |
 | `ostler book pages [--level company\|team\|product] [--check\|--stale\|--stamp SLUG]` | List or check higher-level book pages |
-| `ostler book up [repo] [--fresh]` / `ostler book down [repo]` | Start or stop the local test stack |
+| `ostler env up [target] [--copy NAME] [--fresh]` / `ostler env down [--copy NAME]` | Start or stop a local stack copy (`ostler book up/down` delegate to the same stack owner) |
 | `ostler book branch` / `ostler book land` | Open or land the artifacts book branch |

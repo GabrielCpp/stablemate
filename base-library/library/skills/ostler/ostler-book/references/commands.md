@@ -62,9 +62,9 @@ Every command accepts a book module such as `services.event_viewer.viewer`. `--a
 - `ostler book search <term> [--service <module>] [--kind KIND]`: searches elements and decisions across books.
 - `ostler book pages [--level company|team|product] [--check | --stale | --stamp SLUG]`: lists or verifies company, team, and product pages and system views.
 
-## up and down
+## up, down, and address
 
-`ostler book up [repo] [--fresh]` starts and keeps the repository stack running so repeated plays reuse it. `ostler book down [repo]` stops the stack and clears its ephemeral secrets and data.
+`ostler env up [target] [--copy NAME] [--fresh]` starts and keeps a named local stack copy running so repeated `ostler book run --copy NAME` plays reuse it. `ostler env address <service> --copy NAME` prints where a service answers, and `ostler env down [--copy NAME]` stops the copy and clears its ephemeral secrets and data. `ostler book up` and `ostler book down` delegate to the same stack owner.
 
 ## branch and land
 
