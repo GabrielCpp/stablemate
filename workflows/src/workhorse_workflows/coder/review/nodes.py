@@ -139,11 +139,12 @@ def resolve_review_target(
     )
 
 
-def _digest(path: str) -> str:
+def _digest(path: str, porcelain: str | None = None) -> str:
     """One hash over a repo's head, branch, status, diff against HEAD and untracked file contents."""
     repo = open_repo(path)
+    status = _porcelain(path) if porcelain is None else porcelain
     digest = hashlib.sha256()
-    for part in (head_sha(path), current_branch(path), _porcelain(path), repo.git.diff("HEAD")):
+    for part in (head_sha(path), current_branch(path), status, repo.git.diff("HEAD")):
         digest.update(part.encode())
         digest.update(b"\0")
     for name in sorted(repo.untracked_files):
@@ -160,9 +161,10 @@ def _digest(path: str) -> str:
 @blueprint.node(stub=_stub_state)
 def checkout_state(logger: logging.Logger, paths: list[str]) -> CheckoutState:
     """A digest of each repository's head, branch and working tree, read and never changed."""
-    states = {path: _digest(path) for path in paths}
+    porcelain = {path: _porcelain(path) for path in paths}
+    states = {path: _digest(path, porcelain[path]) for path in paths}
     logger.info("read the checkout of %d repo(s)", len(states))
-    return CheckoutState(states=states)
+    return CheckoutState(states=states, porcelain=porcelain)
 
 
 @blueprint.node

@@ -161,8 +161,9 @@ def test_moved_checkout_fails_run(
 
     agent = ScriptedAgent({READ: [read()]}, on_turn=edit)
 
-    with pytest.raises(WorkflowFailed, match="changed the checkout"):
+    with pytest.raises(WorkflowFailed, match="changed the checkout") as exc_info:
         drive_as(Review(work=story_work(built)), env(), agent)
+    assert "mine" in str(exc_info.value)
 
 
 def test_reader_is_handed_story_not_plan(built: str, env: Env, drive_as: Drive) -> None:

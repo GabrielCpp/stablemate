@@ -187,6 +187,7 @@ class CheckoutState(CoderResult):
     """`checkout_state`: a digest of each repository's head and working tree."""
 
     states: dict[str, str] = {}
+    porcelain: dict[str, str] = {}
 
 
 class ReviewOutcome(CoderResult):

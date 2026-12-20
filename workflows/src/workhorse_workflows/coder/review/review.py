@@ -34,6 +34,7 @@ from workhorse_workflows.coder.run_branch.story_base import story_base
 from workhorse_workflows.coder.dev.result_check import ANSWERS_FILE, answer_sections
 from workhorse_workflows.coder.review.value import (
     Candidate,
+    CheckoutState,
     Reading,
     RepoRange,
     ReviewCategory,
@@ -186,10 +187,15 @@ class Review(Workflow):
     ) -> Done:
         """Fail when a reading moved a checkout, record what was read unless it was unread, and report."""
         before = self._before()
-        after = self.call(checkout_state, list(before)).states if before else {}
-        moved = [p for p, state in before.items() if after.get(p) != state]
+        after = self.call(checkout_state, list(before.states)) if before.states else CheckoutState()
+        moved = [p for p, state in before.states.items() if after.states.get(p) != state]
         if moved:
-            raise WorkflowFailed(f"the review changed the checkout of {', '.join(moved)}")
+            details = []
+            for p in moved:
+                before_lines = set(before.porcelain.get(p, "").splitlines())
+                added = [line for line in after.porcelain.get(p, "").splitlines() if line not in before_lines]
+                details.append(f"{p}: {'; '.join(added)}" if added else f"{p}: head, branch, or file contents changed")
+            raise WorkflowFailed(f"the review changed the checkout of {', '.join(moved)} ({'; '.join(details)})")
         report = ReviewOutcome(
             status=status,
             defects=defects or [],
@@ -205,12 +211,12 @@ class Review(Workflow):
         self.logger.info("%s", report.summary, extra={"activity": True})
         return Done(report).because(f"review {report.status}")
 
-    def _before(self) -> dict[str, str]:
+    def _before(self) -> CheckoutState:
         """The checkouts as `start` recorded them, or none when it recorded none."""
         try:
-            return self.output(checkout_state).states
+            return self.output(checkout_state)
         except NodeNotRunError:
-            return {}
+            return CheckoutState()
 
     def _args(self, ranges: list[RepoRange], **extra: object) -> dict[str, object]:
         """What every review prompt reads about the change, with the turn's own values."""
