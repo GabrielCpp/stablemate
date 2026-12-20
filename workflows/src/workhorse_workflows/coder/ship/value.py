@@ -58,6 +58,7 @@ class RunPrs(CoderResult):
     status: Literal["opened", "skipped"] = "skipped"
     pr_urls: list[str] = []
     repo_dirs: list[str] = []
+    failures: list[str] = []
     green: bool = False
 
 

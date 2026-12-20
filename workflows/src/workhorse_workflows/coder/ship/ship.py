@@ -41,6 +41,12 @@ class Ship(Workflow):
 
     def start(self) -> Continue | Done:
         prs = self.call(open_run_prs, branch=self.branch, base_branch=self.base_branch)
+        if prs.failures:
+            question = (
+                f"Could not push or open pull request(s) for {self.branch}: "
+                + "; ".join(prs.failures)
+            )
+            return Continue(prs, self.operator, question=question, state="start", value=CiChecks())
         if not prs.pr_urls:
             return Done(prs)
         return Continue(prs, self.poll)
@@ -93,6 +99,8 @@ class Ship(Workflow):
 
     def operator(self, question: str, state: str, value: CiChecks) -> Continue:
         answer = self.handoff(Resolve, ask=question)
+        if state == "start":
+            return Continue(None, self.start)
         if state == "poll":
             return Continue(None, self.poll)
         return Continue(None, self.fix, red=value.model_copy(update={"note": answer}))

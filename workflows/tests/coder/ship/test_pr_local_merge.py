@@ -152,3 +152,38 @@ def test_a_member_with_an_origin_is_not_merged_locally(
     git(api, "checkout", "-q", "main")
     assert not (api / "svc.py").exists()
     assert git(bare, "branch", "--list").stdout.strip() == ""
+
+
+def test_open_run_prs_reports_push_failure_and_keeps_book_branch(
+    workspace: dict[str, Path],
+    tmp_path: Path,
+    git: Git,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api, artifacts = workspace["api"], workspace["artifacts"]
+    bare = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    git(api, "remote", "add", "origin", str(bare))
+    _commit_on(git, api, "epic/x", "svc.py", create=True)
+    book = _book_branch(git, api, "epic.md")
+    monkeypatch.setattr(pr, "resolve_github_token", lambda _path: "token")
+    monkeypatch.setattr(pr, "resolve_repo", lambda _path, _token: (object(), "acme/api-service"))
+
+    def fail_push(*_args, errors=None, **_kwargs):
+        if errors is not None:
+            errors.append("remote rejected: permission denied")
+        return False
+
+    monkeypatch.setattr(pr, "push_branch", fail_push)
+
+    out = open_run_prs(
+        logging.getLogger("test.pr"), "epic/x", "main", repo_dir=str(api), workspace="acme"
+    )
+
+    assert out.status == "skipped"
+    assert out.pr_urls == []
+    assert len(out.failures) == 1
+    assert "remote rejected: permission denied" in out.failures[0]
+    assert book.is_dir()
+    assert git(artifacts, "branch", "--list", "epic/x").stdout.strip() != ""
+    assert not (artifacts / "epic.md").exists()

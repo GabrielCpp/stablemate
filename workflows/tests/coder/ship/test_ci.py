@@ -6,7 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from git.exc import GitCommandError
+
 from workhorse_workflows.coder.ship import ci as ci_module
+from workhorse_workflows.kit import github as github_kit
 
 
 class _FakeRepo:
@@ -137,3 +140,40 @@ def test_poll_pr_checks_polls_pr_head_when_branch_is_missing_locally(
     assert result.status == "passed"
     assert repo.get_branch_calls == []
     assert repo.polled_head_shas == ["sha-remote"]
+
+
+def test_push_branch_logs_sanitized_stderr_and_records_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret = "ghs_secret_token_value"
+
+    class _FakeGit:
+        def update_environment(self, **_kwargs) -> None:
+            return None
+
+        def __call__(self, **_kwargs):
+            return self
+
+        def push(self, *_args) -> None:
+            raise GitCommandError(
+                ["git", "push"],
+                128,
+                stderr=f"remote: Permission denied using {secret}".encode(),
+            )
+
+    monkeypatch.setattr(github_kit.git_kit, "origin_url", lambda _p: "https://github.com/acme/demo.git")
+    monkeypatch.setattr(github_kit.git_kit, "open_repo", lambda _p: SimpleNamespace(git=_FakeGit()))
+    caplog.set_level(logging.WARNING)
+    errors: list[str] = []
+
+    pushed = github_kit.push_branch(tmp_path, secret, "epic/demo", verify=False, errors=errors)
+
+    assert pushed is False
+    assert len(errors) == 1
+    assert secret not in errors[0]
+    assert "<redacted>" in errors[0]
+    assert "Permission denied" in errors[0]
+    assert secret not in caplog.text
+    assert "<redacted>" in caplog.text

@@ -163,3 +163,31 @@ def test_a_refused_push_asks_through_resolve_and_runs_again(
     assert shipped.green
     assert "Could not push the fix" in human.gates[0]
     assert len(owner.turns) == 2
+
+
+def test_a_failed_pr_open_asks_through_resolve_and_retries_start(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo: Path,
+    named_repo: Callable[[str, Path], Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    api = api_repo(named_repo, tmp_path)
+    hub = Hub(
+        monkeypatch,
+        [api],
+        open_failures=[["api: push of run/r1 failed: remote rejected"], []],
+    )
+    owner = Owner()
+    human = operator()
+
+    with patch.object(pyflow_park, "wait_for_answer", human):
+        shipped = drive_flow(Ship(branch=BRANCH, operator_mode="operator"), env(), owner)
+
+    assert shipped.green
+    assert len(human.gates) == 1
+    assert "Could not push or open pull request(s)" in human.gates[0]
+    assert "remote rejected" in human.gates[0]
+    assert hub.events == [("open", ""), ("open", ""), ("poll", "api")]
+    assert owner.turns == []

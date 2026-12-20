@@ -1,6 +1,7 @@
 """GitHub access for workflow scripts: PyGithub, never the ``gh`` CLI."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from git.exc import GitError
@@ -8,6 +9,8 @@ from github import Auth, Github, GithubException
 
 from workhorse_workflows.kit import credentials
 from workhorse_workflows.kit import git as git_kit
+
+_LOGGER = logging.getLogger(__name__)
 
 _GITHUB_URL_PREFIXES = (
     "git@github.com:",
@@ -69,6 +72,21 @@ def find_pr(gh_repo, branch: str):
     return found[0] if found else None
 
 
+def _sanitize_git_error(exc: GitError, token: str) -> str:
+    raw = getattr(exc, "stderr", "") or str(exc)
+    detail = raw.strip() if isinstance(raw, str) else raw.decode("utf-8", errors="replace").strip()
+    if token:
+        detail = detail.replace(token, "<redacted>")
+    return detail or type(exc).__name__
+
+
+def _record_push_failure(message: str, errors: list[str] | None) -> bool:
+    _LOGGER.warning("%s", message)
+    if errors is not None:
+        errors.append(message)
+    return False
+
+
 def push_branch(
     path: str | Path,
     token: str,
@@ -77,18 +95,22 @@ def push_branch(
     verify: bool = True,
     slug: str | None = None,
     force_lease: str | None = None,
+    errors: list[str] | None = None,
 ) -> bool:
     """Push ``branch`` to a github.com repo over HTTPS with a transient token; ``force_lease`` is the remote tip a rewrite may replace."""
     if slug is None:
         url = git_kit.origin_url(path)
         slug = repo_full_name_from_url(url) if url else None
     if not slug:
-        return False
+        return _record_push_failure("origin is not a github.com remote", errors)
     push_url = f"https://github.com/{slug}.git"
     try:
         git = git_kit.open_repo(path).git
-    except GitError:
-        return False
+    except GitError as exc:
+        return _record_push_failure(
+            f"git push {branch} to {push_url} failed: {_sanitize_git_error(exc, token)}",
+            errors,
+        )
     git.update_environment(**{credentials.GIT_TOKEN_VAR: token})
     cred = f"credential.helper={credentials.CREDENTIAL_HELPER}"
     try:
@@ -96,17 +118,28 @@ def push_branch(
             git(c=cred).push(f"--force-with-lease={branch}:{force_lease}", push_url, f"{branch}:{branch}")
         else:
             git(c=cred).push(push_url, f"{branch}:{branch}")
-    except GitError:
-        return False
+    except GitError as exc:
+        return _record_push_failure(
+            f"git push {branch} to {push_url} failed: {_sanitize_git_error(exc, token)}",
+            errors,
+        )
     if not verify:
         return True
     try:
         local_head = git.rev_parse(branch).strip()
         ls_remote = git(c=cred).ls_remote(push_url, f"refs/heads/{branch}")
-    except GitError:
-        return False
+    except GitError as exc:
+        return _record_push_failure(
+            f"git push {branch} to {push_url} failed: {_sanitize_git_error(exc, token)}",
+            errors,
+        )
     remote_head = ls_remote.split()[0] if ls_remote.split() else ""
-    return bool(remote_head) and remote_head == local_head
+    if bool(remote_head) and remote_head == local_head:
+        return True
+    return _record_push_failure(
+        f"remote head {remote_head or '<missing>'} did not match local head {local_head}",
+        errors,
+    )
 
 
 def sync_to_origin(path: str | Path, token: str, base: str) -> str | None:

@@ -57,6 +57,7 @@ def open_run_prs(
     pr_urls: list[str] = []
     repo_dirs: list[str] = []
     outcomes: list[str] = []
+    failures: list[str] = []
     stacked: list[tuple[str, Path, str]] = []
     for name, path, base in _targets(docs_root, base_branch, repos):
         if not local_branch_exists(path, branch):
@@ -78,13 +79,14 @@ def open_run_prs(
             continue
         parent, base = _stack_base(logger, path, branch, base)
         title = commit.subject("feat", commit.scope(name), description)
-        result, url = _push_and_pr(logger, path, branch, base, title, PR_BODY, token)
+        result, detail = _push_and_pr(logger, path, branch, base, title, PR_BODY, token)
         if result == "skipped":
             outcomes.append("failed")
+            failures.append(detail or f"{name}: failed to push {branch} or open PR")
             continue
         outcomes.append("pr")
-        if url:
-            pr_urls.append(url)
+        if detail:
+            pr_urls.append(detail)
             repo_dirs.append(str(path))
         if parent:
             stacked.append((name, path, parent))
@@ -92,7 +94,12 @@ def open_run_prs(
     for name, path, parent in stacked:
         _link_stack(logger, name, path, parent, branch)
     _deliver_book(logger, repo_dir, branch, outcomes)
-    return RunPrs(status="opened" if pr_urls else "skipped", pr_urls=pr_urls, repo_dirs=repo_dirs)
+    return RunPrs(
+        status="opened" if pr_urls else "skipped",
+        pr_urls=pr_urls,
+        repo_dirs=repo_dirs,
+        failures=failures,
+    )
 
 
 def _stack_base(logger: logging.Logger, path: Path, branch: str, base: str) -> tuple[str, str]:
@@ -163,19 +170,21 @@ def _push_and_pr(
     body: str,
     token: str,
 ) -> tuple[str, str]:
-    """Push one repo's run branch and open its PR: `(opened|exists|skipped, url)`."""
+    """Push one repo's run branch and open its PR: `(opened|exists|skipped, url_or_reason)`."""
     gh_repo, slug = resolve_repo(repo_path, token)
     if gh_repo is None:
         logger.warning(
             "%s: origin %s not a reachable github.com repo — skipping", repo_path.name, slug
         )
-        return "skipped", ""
+        return "skipped", f"{repo_path.name}: origin {slug} not a reachable github.com repo"
 
     held = stacking.on_origin_tip(repo_path, branch)
     lease = held if held and not stacking.ancestor(repo_path, held, branch) else None
-    if not push_branch(repo_path, token, branch, verify=False, force_lease=lease):
-        logger.warning("push failed for %s in %s", branch, repo_path.name)
-        return "skipped", ""
+    push_errors: list[str] = []
+    if not push_branch(repo_path, token, branch, verify=False, force_lease=lease, errors=push_errors):
+        detail = push_errors[0] if push_errors else "git push failed"
+        logger.warning("push failed for %s in %s: %s", branch, repo_path.name, detail)
+        return "skipped", f"{repo_path.name}: push of {branch} failed: {detail}"
     delivery.set_flag(repo_path, branch, delivery.SETTLE, "")
 
     existing = find_open_pr(gh_repo, branch)
@@ -194,7 +203,7 @@ def _push_and_pr(
         pr = gh_repo.create_pull(base=base, head=branch, title=title, body=body)
     except GithubException as exc:
         logger.warning("PR create failed in %s: %s", repo_path.name, exc)
-        return "skipped", ""
+        return "skipped", f"{repo_path.name}: PR create failed: {exc}"
 
     logger.info("opened PR for %s → %s in %s", branch, base, repo_path.name)
     return "opened", pr.html_url

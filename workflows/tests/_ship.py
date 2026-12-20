@@ -30,10 +30,12 @@ class Hub:
         repos: list[Path],
         verdicts: dict[str, list[CiStatus]] | None = None,
         pushes: list[PushStatus] | None = None,
+        open_failures: list[list[str]] | None = None,
     ) -> None:
         self.repos = repos
         self.verdicts = {name: list(found) for name, found in (verdicts or {}).items()}
         self.pushes: list[PushStatus] = list(pushes or ["pushed"])
+        self.open_failures: list[list[str]] = [list(item) for item in (open_failures or [])]
         self.events: list[tuple[str, str]] = []
         blueprint = Blueprint("ship-test")
         hub = self
@@ -43,6 +45,9 @@ class Hub:
             logger: Any, branch: str = "", base_branch: str = "main", repo_dir: str = "", workspace: str = "", run_id: str = ""
         ) -> RunPrs:
             hub.events.append(("open", base_branch))
+            current_failures = hub.open_failures.pop(0) if hub.open_failures else []
+            if current_failures:
+                return RunPrs(status="skipped", failures=current_failures)
             urls = [PR_URL.format(name=path.name) for path in hub.repos]
             return RunPrs(
                 status="opened" if urls else "skipped", pr_urls=urls, repo_dirs=[str(path) for path in hub.repos]
