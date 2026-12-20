@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from ostler.environments import leases, runtime
+from ostler import stack as ostler_stack
+from ostler.environments import runtime
 from ostler.qa import devices as qa_devices
 from ostler.qa.outcome import QaOutcome
 
@@ -34,7 +35,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_bring_up_boots_the_device_beside_the_copy_and_reports_a_failed_install(
     repo: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(leases, "up", lambda *_args, **_kw: QaOutcome(
+    monkeypatch.setattr(ostler_stack, "lease_up", lambda *_args, **_kw: QaOutcome(
         True, "stack brought up and healthy at http://localhost:49200",
         {"entry_url": "http://localhost:49200", "address_book": "/copy/addresses.json"}))
     seen: list[object] = []
@@ -57,7 +58,7 @@ def test_bring_up_boots_the_device_beside_the_copy_and_reports_a_failed_install(
 def test_bring_up_names_the_phone_plays_drive_and_a_phone_it_could_not_bring_up(
     repo: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(leases, "up", lambda *_args, **_kw: QaOutcome(
+    monkeypatch.setattr(ostler_stack, "lease_up", lambda *_args, **_kw: QaOutcome(
         True, "stack brought up and healthy at http://localhost:49200", {"entry_url": "http://localhost:49200"}))
     monkeypatch.setattr(qa_devices, "bring_up_book_devices", lambda *_a, **_kw: [
         {"ready": "yes", "said": "physical android phone R5CT1234", "source": "app"}])
@@ -79,7 +80,7 @@ def test_a_device_step_failing_after_compose_names_the_step_its_stderr_and_the_l
         "services": {"web": {"about": "the web app", "define": "web.yml.j2", "address": "web", "port": 80}},
         "device": [{"name": "reverse the gateway and proxy ports",
                     "run": "echo 'adb: error: more than one device' >&2; exit 1"}]}), encoding="utf-8")
-    monkeypatch.setattr(leases, "up", lambda *_args, **_kw: QaOutcome(
+    monkeypatch.setattr(ostler_stack, "lease_up", lambda *_args, **_kw: QaOutcome(
         True, "stack brought up and healthy at http://localhost:49200", {"entry_url": "http://localhost:49200"}))
     status = runner.ensure_stack(LOG, repo_dir=str(repo), lease="p3f2270db")
     assert status.ready == "no"

@@ -4,78 +4,22 @@ from __future__ import annotations
 import logging
 import os
 import re
-from collections.abc import Sequence
 from pathlib import Path
 
-from ostler.environments import commands, leases, runtime, spec
+from ostler import stack as ostler_stack
 from ostler.qa import devices, stack
 from ostler.qa.outcome import QaOutcome, StepFailure
-from workhorse._vendor.stablemate_core import books
 
 from workhorse_workflows.kit.qa.schemas import StackStatus
 from workhorse_workflows.kit import find_book_root, find_repo_root
 
-def _stack_beside_or_above(root: Path, base: Path, target: Path) -> Path | None:
-    if spec.stacks_of(target):
-        return target
-    if (base != root / spec.BOOKS_DIR or base in spec.stack_roots(root)) and spec.stacks_of(base):
-        return base
-    return None
-
-
-def _service_stack_dir(root: Path, package: str, service: str) -> Path | None:
-    books_root = root / spec.BOOKS_DIR
-    if "/" in service:
-        repo_name, _, leaf = service.partition("/")
-        base = books_root / repo_name
-        return _stack_beside_or_above(root, base, base / leaf)
-    base = root / books.package_folder(package)
-    target = base / service
-    if not target.is_dir() and books_root.is_dir():
-        holders = [
-            child
-            for child in sorted(books_root.iterdir())
-            if child.is_dir() and (child / service).is_dir()
-        ]
-        if len(holders) == 1:
-            return _stack_beside_or_above(root, holders[0], holders[0] / service)
-    return _stack_beside_or_above(root, base, target)
-
-
-def _covering_folder(root: Path, folders: Sequence[Path]) -> Path | None:
-    catalog = spec.load(root)
-    by_directory = {book.directory: book for book in catalog.books.values()}
-
-    def covers(folder: Path, other: Path) -> bool:
-        if folder == other:
-            return True
-        book = by_directory.get(folder)
-        if book is None:
-            return False
-        reached = (catalog.books.get(name) for name in book.reaches if ":" not in name)
-        return any(target is not None and other.is_relative_to(target.directory) for target in reached)
-
-    covering = [folder for folder in folders if all(covers(folder, other) for other in folders)]
-    return covering[0] if len(covering) == 1 else None
-
-
-def story_near(root: Path, services: Sequence[str] = (), package: str = spec.BOOKS_DIR) -> str:
-    """The one stack book folder covering the named services, else nothing."""
-    beside = list(dict.fromkeys(
-        found
-        for name in dict.fromkeys(services)
-        if (found := _service_stack_dir(root, package, name)) is not None
-    ))
-    if len(beside) == 1:
-        return str(beside[0])
-    picked = _covering_folder(root, beside) if beside else None
-    return str(picked) if picked is not None else ""
+_service_stack_dir = ostler_stack.service_stack_dir
+story_near = ostler_stack.story_near
 
 
 def stack_build_problems(repo_dir: str = "") -> list[str]:
     """Each service of the books' stacks that builds from a path the code checkout lacks, by `ostler env check`."""
-    outcome = commands.cmd_check(find_book_root(repo_dir), code=find_repo_root(repo_dir))
-    return list(outcome.data.get("build_problems", []))
+    return ostler_stack.build_problems(find_book_root(repo_dir), code=find_repo_root(repo_dir))
 
 
 def copy_lease(*parts: str) -> str:
@@ -87,8 +31,8 @@ def copy_lease(*parts: str) -> str:
 def stack_env(root: Path, near: str = "", lease: str = "", repo_dir: str = "") -> dict[str, str]:
     """What a command run against the stack *near* selects finds in its environment: the lease and its book."""
     code = find_repo_root(repo_dir)
-    return leases.run_env(root, lease, Path(near) if near else None, holder=os.getpid(),
-                          code=code) or {}
+    return ostler_stack.run_env(root, lease, Path(near) if near else None, holder=os.getpid(),
+                                code=code) or {}
 
 
 def release_copy(
@@ -101,16 +45,16 @@ def release_copy(
     root = find_book_root(repo_dir)
     near_path = Path(near) if near else None
     code = find_repo_root(repo_dir)
-    if not lease or not leases.books_near(root, near_path, code):
+    if not lease or not ostler_stack.books_near(root, near_path, code):
         return None
-    return leases.down(root, lease=lease, near=near_path, code=code)
+    return ostler_stack.lease_down(root, lease=lease, near=near_path, code=code)
 
 
 def hold_copy(repo_dir: str = "", lease: str = "") -> bool:
     """Name this process as the holder of the run's copy, so a resumed run keeps what it leased."""
     if not lease:
         return False
-    return runtime.hold(find_book_root(repo_dir), lease, os.getpid(), find_repo_root(repo_dir))
+    return ostler_stack.hold(find_book_root(repo_dir), lease, os.getpid(), find_repo_root(repo_dir))
 
 
 def ensure_stack(
@@ -123,7 +67,7 @@ def ensure_stack(
     root = find_book_root(repo_dir)
     near_path = Path(near) if near else None
     code = find_repo_root(repo_dir)
-    copied = leases.up(root, lease=lease, near=near_path, holder=os.getpid(), code=code)
+    copied = ostler_stack.lease_up(root, lease=lease, near=near_path, holder=os.getpid(), code=code)
     if copied is None:
         return StackStatus(
             ready="unneeded",
@@ -134,7 +78,7 @@ def ensure_stack(
         return _copy_status(copied)
     booted = devices.bring_up_book_devices(
         root, near=near_path, code=code,
-        env=leases.run_env(root, lease, near_path, holder=os.getpid(), code=code), logger=logger)
+        env=ostler_stack.run_env(root, lease, near_path, holder=os.getpid(), code=code), logger=logger)
     if booted and booted[-1].get("ready") != "yes":
         last = booted[-1]
         return StackStatus(

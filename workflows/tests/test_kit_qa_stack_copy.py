@@ -8,7 +8,8 @@ import pytest
 import yaml
 
 from _workspace import cut_run_worktrees, lay_out, run_git, write_book
-from ostler.environments import leases, runtime
+from ostler import stack as ostler_stack
+from ostler.environments import runtime
 from ostler.qa import addresses, devices as qa_devices
 from ostler.qa.outcome import QaOutcome
 
@@ -46,12 +47,12 @@ def test_a_run_copy_is_released_and_the_shared_copy_stays(repo: Path) -> None:
 
 
 def test_bring_up_reports_the_copys_front_address(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(leases, "up", lambda *_args, **_kw: QaOutcome(
+    monkeypatch.setattr(ostler_stack, "lease_up", lambda *_args, **_kw: QaOutcome(
         True, "stack brought up and healthy at http://localhost:49200",
         {"entry_url": "http://localhost:49200"}))
     status = runner.ensure_stack(LOG, repo_dir=str(repo), lease="story-1")
     assert (status.ready, status.entry_url) == ("yes", "http://localhost:49200")
-    monkeypatch.setattr(leases, "up", lambda *_args, **_kw: QaOutcome(False, "stack bring-up failed: x"))
+    monkeypatch.setattr(ostler_stack, "lease_up", lambda *_args, **_kw: QaOutcome(False, "stack bring-up failed: x"))
     assert runner.ensure_stack(LOG, repo_dir=str(repo), lease="story-1").ready == "no"
 
 
@@ -65,7 +66,7 @@ def test_a_book_with_a_stack_file_brings_its_stack_copy_up(
         return QaOutcome(True, "stack brought up and healthy at http://localhost:49200",
                          {"entry_url": "http://localhost:49200"})
 
-    monkeypatch.setattr(leases, "up", up)
+    monkeypatch.setattr(ostler_stack, "lease_up", up)
     status = runner.ensure_stack(LOG, repo_dir=str(repo), lease="story-1")
     assert (status.ready, status.entry_url, leased) == ("yes", "http://localhost:49200", ["story-1"])
 
@@ -212,7 +213,7 @@ def test_the_stack_is_rendered_with_the_code_checkout(repo: Path, monkeypatch: p
         seen["devices"] = kw["code"]
         return []
 
-    monkeypatch.setattr(leases, "up", up)
+    monkeypatch.setattr(ostler_stack, "lease_up", up)
     monkeypatch.setattr(qa_devices, "bring_up_book_devices", devices)
     runner.ensure_stack(LOG, repo_dir=str(repo), lease="story-1")
 
@@ -232,8 +233,8 @@ def test_the_copy_is_released_and_its_environment_read_with_the_code_checkout(
         seen["env"] = kw["code"]
         return {}
 
-    monkeypatch.setattr(leases, "down", down)
-    monkeypatch.setattr(leases, "run_env", run_env)
+    monkeypatch.setattr(ostler_stack, "lease_down", down)
+    monkeypatch.setattr(ostler_stack, "run_env", run_env)
     runner.release_copy(LOG, repo_dir=str(repo), lease="story-1")
     runner.stack_env(repo, lease="story-1", repo_dir=str(repo))
 
@@ -252,9 +253,9 @@ def test_the_holder_of_a_copy_is_named_and_released_with_the_code_checkout(
     def down(_root: Path, *, code: Path | None = None, **_kw: object) -> None:
         seen["release"] = code
 
-    monkeypatch.setattr(runtime, "hold", hold)
-    monkeypatch.setattr(leases, "down", down)
-    monkeypatch.setattr(leases, "books_near", lambda *_a, **_k: ["acme"])
+    monkeypatch.setattr(ostler_stack, "hold", hold)
+    monkeypatch.setattr(ostler_stack, "lease_down", down)
+    monkeypatch.setattr(ostler_stack, "books_near", lambda *_a, **_k: ["acme"])
     runner.hold_copy(str(repo), "story-1")
     runner.release_copy(LOG, str(repo), lease="story-1")
 
