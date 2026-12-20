@@ -53,9 +53,10 @@ Where the bet comes from depends on reach. When the approach in place has a reac
 holds on paper and a benchmark off its floor, it is the bet. In every other case the bet
 comes from explore-then-improve, which holds the approach in place in its field as a control
 beside candidates that differ in mechanism: a goal with nothing built, a benchmark at its
-floor, a resumed folder whose `TRACKS.md` has no `## Bet`, and every bet after one ended. A
-candidate that keeps what an ended bet kept is that ended bet, and it stays out of the field.
-While a design fault is suspected, the diagnosis comes before that search.
+floor, a resumed folder whose `TRACKS.md` has no `## Bet`, and every bet after one ended. Pass
+`BETS.md` to explore-then-improve: a candidate that keeps what an ended bet kept, or repeats a
+recorded failure mode or refuted lever, stays out of the field. While a design fault is
+suspected, the diagnosis comes before that search.
 
 A bet that changes the ground is judged by the benchmark or a figure of the bet, because a
 score that belongs to the old ground favours the old ground.
@@ -76,8 +77,8 @@ product is.
 
 When three bets have ended since the last review, and on a resumed folder with three or more
 that no reader has judged, hand the ground to step-back before the next bet is written. The
-brief names `## Operator's words` first and `## Spent bets` second, and carries no idea for
-the next bet. It asks three things:
+brief names `## Operator's words` first, `BETS.md` second, and `## Spent bets` third, and
+carries no idea for the next bet. It asks three things:
 
 1. Which design choice the most ended bets left standing, with their names.
 2. Whether each `Changes:` line came true in what was built.

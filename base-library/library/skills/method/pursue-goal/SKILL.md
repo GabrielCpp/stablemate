@@ -23,11 +23,12 @@ outside any tracked tree:
 - `TRIED.md`: one plain-words line per track or fix that ended, with its result, why, and
   what read the result (the measure and the cases it was read on).
 - `PROFILE.md`: Improve mode only. Record reading and cause answer.
-- `ARCHIVE.md`: older readings and spent bets moved out once `GOAL.md` or `TRACKS.md` passes
+- `BETS.md`: Improve mode only. Permanent post-mortem log of every ended bet and diagnosis: its ground, measured result, failure mode (why it failed or closed), and what survived or was refuted. Never archived into `ARCHIVE.md`.
+- `ARCHIVE.md`: older readings and spent-bet summaries moved out once `GOAL.md` or `TRACKS.md` passes
   about 150 lines.
 
 A resumed goal starts by reading `GOAL.md`, `TRACKS.md`, and `TRIED.md`, plus `PROFILE.md`
-in Improve mode. Read `ARCHIVE.md` only when looking up a past reading or spent bet.
+and `BETS.md` in Improve mode. Read `ARCHIVE.md` only when looking up a past reading.
 
 ## Two modes: Delivery and Improve
 
@@ -171,6 +172,9 @@ for and against it from the record (plus `Design fault:` when asked at design he
 
 ## 5. The bet, then its tracks (Improve mode)
 
+Read `BETS.md` first (and `## Spent bets` in `TRACKS.md`, plus `ARCHIVE.md` if older bets
+predate `BETS.md`) to review every past bet's ground, failure mode, and refuted levers.
+
 Write the bet under `## Bet` in `TRACKS.md` before opening tracks, so every result is charged
 to it:
 
@@ -179,6 +183,8 @@ to it:
 - **Its ground.** One sentence a change of design would make false. For spent grounds,
   `Changes:`, and fresh-reader review rules, read
   [references/design-pivot.md](references/design-pivot.md).
+- **Past failure modes cleared.** Name the past bets and failure modes in `BETS.md` that
+  threaten this approach, and state what this bet changes so it will not repeat them.
 - **The remark it answers.** Quote the line of `## Operator's words` about the approach that
   this bet acts on.
 - **Its reach.** The case, on paper, that this approach meets the first use case when every
@@ -194,12 +200,12 @@ to it:
 If the bet changes the means or swaps the product for something borrowed, it is a fork. Follow
 the fork rule in [references/design-pivot.md](references/design-pivot.md).
 
-Hand the bet, the question, the profile, and the dimension list to brainstorm for the tracks.
-Each track names the figure it moves, its check, and the dimension it protects. Checks that
-split causes between producers go ahead of fixes.
+Hand the bet, the question, the profile, `BETS.md`, and the dimension list to brainstorm for
+the tracks. Each track names the figure it moves, its check, and the dimension it protects.
+Checks that split causes between producers go ahead of fixes.
 
-Done when `TRACKS.md` holds the bet under `## Bet` and the ranked tracks under
-`## Open tracks`.
+Done when `BETS.md` was reviewed, `TRACKS.md` holds the bet under `## Bet` with past failure
+modes cleared, and the ranked tracks sit under `## Open tracks`.
 
 ## 6. Work tracks
 
@@ -245,8 +251,10 @@ In **Delivery mode**, if any use case is still unmet, take the next track under
 
 In **Improve mode**, rewrite the dimensions and profile with what the reading taught. End the
 bet when its end reading shows, its track count is used up, or a step-back finding naming the
-approach stands across two reviews. Ending a bet ends only that approach, never the turn. Move
-an ended bet under `## Spent bets` with the reading that ended it, empty `## Open tracks`, and
+approach stands across two reviews. Ending a bet ends only that approach, never the turn.
+Record a post-mortem entry in `BETS.md` naming its ground, measured result, failure mode (the
+causal reason it failed, regressed, or closed), and what survived or was refuted. Move an
+ended bet under `## Spent bets` with the reading that ended it, empty `## Open tracks`, and
 follow [references/design-pivot.md](references/design-pivot.md) for the three-bet review, ground
 changes, and reviving dead `TRIED.md` lines. While budget remains under `Worth:`, complete step
 4 and step 5 in the same turn, write the next non-fork bet under `## Bet`, log the pivot under
@@ -271,6 +279,9 @@ Checkable from the goal directory alone:
 - In Improve mode: `PROFILE.md` cites the record for every dimension and holds the cause
   question and answer; `TRACKS.md` holds one bet under `## Bet` with its ground, reach,
   figures, end, and count, plus `## Spent bets` and ranked `## Open tracks`.
+- In Improve mode: `BETS.md` holds a post-mortem with ground, measured result, failure mode,
+  and survived or refuted parts for every ended bet, and the active bet under `## Bet` names
+  the past failure modes it clears.
 - In Improve mode: the bet's `Tracks:` count equals the `TRIED.md` lines written under it,
   and no track ran after the count was used up.
 - `TRIED.md` has a line for every track or fix that ended, in plain words, naming the figure
