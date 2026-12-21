@@ -5,9 +5,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import Any
 
+from groom import run_stops
 from groom.store import work
 
 
@@ -33,17 +35,32 @@ def _line(name: str, spend: work.Spend) -> str:
     return f"  {name:<44} {spend.turns:>6} {spend.cost_usd:>10.2f} {spend.agent_hours:>8.1f}"
 
 
-def _format(found: work.WorkSpend) -> str:
+def _when(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%d %H:%M")
+
+
+def _stopped(stops: run_stops.RunStops | None) -> str:
+    if stops is None:
+        return "    stops: run folder not on this machine"
+    causes = ", ".join(f"{cause} {count}" for cause, count in sorted(stops.stops.items())) or "none"
+    return f"    stops: {causes}; rewinds {stops.rewinds}"
+
+
+def _format(found: work.WorkSpend, stops: dict[str, run_stops.RunStops | None]) -> str:
     header = f"  {'':<44} {'turns':>6} {'cost $':>10} {'hours':>8}"
     lines = [f"{found.unit.kind}={found.unit.value}", header, _line("total", found.total)]
-    by_run = {PurePosixPath(run).name: spend for run, spend in found.by_run.items()}
-    for title, split in (
-        ("by repository", found.by_repository),
-        ("by workflow", found.by_workflow),
-        ("by run", by_run),
-    ):
+    for title, split in (("by repository", found.by_repository), ("by workflow", found.by_workflow)):
         lines.append(title)
         lines.extend(_line(name or "(unknown)", spend) for name, spend in split.items())
+    lines.append("runs, in the order they took it up")
+    for visit in found.runs:
+        lines.append(_line(PurePosixPath(visit.run_dir).name or visit.run_id, visit.spend))
+        lines.append(
+            f"    {_when(visit.first_ts)} to {_when(visit.last_ts)}, {visit.processes} processes,"
+            f" ended {visit.ending or 'not yet'}; waited {visit.cap_wait_s / 3600:.1f} h on usage limits,"
+            f" {visit.operator_wait_s / 3600:.1f} h on the operator"
+        )
+        lines.append(_stopped(stops[visit.run_dir]))
     return "\n".join(lines)
 
 
@@ -60,4 +77,12 @@ def run(args: argparse.Namespace) -> None:
     if found.total.turns == 0:
         print(f"no turn is filed under {args.unit.kind}={args.unit.value}", file=sys.stderr)
         raise SystemExit(1)
-    print(json.dumps(found.to_dict(), indent=2) if args.as_json else _format(found))
+    stops = {visit.run_dir: run_stops.read(visit.run_dir, visit.processes) for visit in found.runs}
+    if args.as_json:
+        answer = found.to_dict()
+        for visit in answer["runs"]:
+            read = stops[visit["run_dir"]]
+            visit["stops"] = read.to_dict() if read is not None else None
+        print(json.dumps(answer, indent=2))
+        return
+    print(_format(found, stops))

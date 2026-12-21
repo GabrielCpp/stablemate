@@ -170,12 +170,40 @@ class Spend:
 
 
 @dataclass(frozen=True, slots=True)
+class RunVisit:
+    """One run that served a unit of work: when it first and last worked on it, the processes it took, how it ended and what it waited on."""
+
+    run_dir: str
+    run_id: str
+    first_ts: float
+    last_ts: float
+    processes: int
+    ending: str
+    cap_wait_s: float
+    operator_wait_s: float
+    spend: Spend
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "run_dir": self.run_dir,
+            "run_id": self.run_id,
+            "first_ts": self.first_ts,
+            "last_ts": self.last_ts,
+            "processes": self.processes,
+            "ending": self.ending,
+            "cap_wait_s": round(self.cap_wait_s),
+            "operator_wait_s": round(self.operator_wait_s),
+            **self.spend.to_dict(),
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class WorkSpend:
-    """A unit of work's spend, whole and split by run, repository and workflow."""
+    """A unit of work's spend, whole, split by repository and workflow, and run by run in the order the runs took it up."""
 
     unit: Unit
     total: Spend
-    by_run: dict[str, Spend]
+    runs: list[RunVisit]
     by_repository: dict[str, Spend]
     by_workflow: dict[str, Spend]
 
@@ -183,20 +211,17 @@ class WorkSpend:
         return {
             "unit": f"{self.unit.kind}={self.unit.value}",
             "total": self.total.to_dict(),
-            **{
-                name: {key: spend.to_dict() for key, spend in split.items()}
-                for name, split in (
-                    ("by_run", self.by_run),
-                    ("by_repository", self.by_repository),
-                    ("by_workflow", self.by_workflow),
-                )
-            },
+            "runs": [run.to_dict() for run in self.runs],
+            "by_repository": {key: spend.to_dict() for key, spend in self.by_repository.items()},
+            "by_workflow": {key: spend.to_dict() for key, spend in self.by_workflow.items()},
         }
 
 
 @dataclass(frozen=True, slots=True)
 class _Turn:
-    run: str
+    run_dir: str
+    run_id: str
+    start_ts: float
     repository: str
     workflow: str
     cost_usd: float
@@ -226,7 +251,7 @@ def _unit_turns(unit: Unit) -> list[_Turn]:
     params = (unit.kind, unit.value)
     rows = read_connection().execute(
         f"{_charges(f'run_id IN (SELECT run_id FROM spans WHERE {scope})')}"  # noqa: S608 — scope is a literal clause
-        "SELECT run_id, run_dir, workflow, repositories_start, workspace_start,"
+        "SELECT run_id, run_dir, start_ts, workflow, repositories_start, workspace_start,"
         f" {_charge} AS cost_usd, est_cost_usd, {_duration} AS ms"
         f" FROM spans LEFT JOIN charges USING (span_id)"
         f" WHERE name = 'agent_turn' AND {scope}"
@@ -235,7 +260,9 @@ def _unit_turns(unit: Unit) -> list[_Turn]:
     )
     return [
         _Turn(
-            run=row["run_dir"] or row["run_id"],
+            run_dir=row["run_dir"] or "",
+            run_id=row["run_id"],
+            start_ts=row["start_ts"],
             repository=repository(row["repositories_start"], row["workspace_start"]),
             workflow=row["workflow"] or "",
             cost_usd=row["cost_usd"] or 0.0,
@@ -246,13 +273,50 @@ def _unit_turns(unit: Unit) -> list[_Turn]:
     ]
 
 
+_WAITED = "CASE WHEN json_extract(attrs_json, '$.\"workhorse.wait_kind\"') = ? THEN end_ts - start_ts ELSE 0 END"
+
+_FACTS = (
+    "SELECT MAX(resume_generation) AS processes,"  # noqa: S608 — the wait expression is a literal
+    f" SUM({_WAITED}) AS cap_wait_s, SUM({_WAITED}) AS operator_wait_s,"
+    " (SELECT ending FROM run_summary WHERE run_id = ?) AS ending"
+    " FROM spans WHERE run_id = ? AND run_dir = ?"
+)
+
+
+@reading
+def _facts(run_id: str, run_dir: str) -> sqlite3.Row:
+    return read_connection().execute(_FACTS, ("cap", "operator", run_id, run_id, run_dir)).fetchone()
+
+
+def _visit(run_dir: str, run_id: str, turns: list[_Turn]) -> RunVisit:
+    facts = _facts(run_id, run_dir)
+    return RunVisit(
+        run_dir=run_dir,
+        run_id=run_id,
+        first_ts=turns[0].start_ts,
+        last_ts=turns[-1].start_ts,
+        processes=int(facts["processes"] or 1),
+        ending=facts["ending"] or "",
+        cap_wait_s=facts["cap_wait_s"] or 0.0,
+        operator_wait_s=facts["operator_wait_s"] or 0.0,
+        spend=_sum(turns),
+    )
+
+
+def _runs(turns: list[_Turn]) -> list[RunVisit]:
+    groups: dict[tuple[str, str], list[_Turn]] = {}
+    for turn in turns:
+        groups.setdefault((turn.run_dir, turn.run_id), []).append(turn)
+    return [_visit(run_dir, run_id, group) for (run_dir, run_id), group in groups.items()]
+
+
 def work_spend(unit: Unit) -> WorkSpend:
     """What one unit of work cost, summed over every run, repository and workflow that served it."""
     turns = _unit_turns(unit)
     return WorkSpend(
         unit=unit,
         total=_sum(turns),
-        by_run=_split(turns, lambda turn: turn.run),
+        runs=_runs(turns),
         by_repository=_split(turns, lambda turn: turn.repository),
         by_workflow=_split(turns, lambda turn: turn.workflow),
     )

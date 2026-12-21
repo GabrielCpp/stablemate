@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from groom import digest, store
+from groom import cli, digest, store
 from groom.store import work
 
 START = 1_000_000.0
@@ -103,7 +103,7 @@ def test_a_story_sums_its_session_charges_across_runs_and_repositories() -> None
         "api-service": pytest.approx(3.0),
         "web-app": pytest.approx(2.0),
     }
-    assert sorted(found.by_run) == [
+    assert [run.run_dir for run in found.runs] == [
         "/w/api-service/.agents/runs/coder-run-a",
         "/w/api-service/.agents/runs/coder-run-b",
     ]
@@ -171,8 +171,38 @@ def test_the_digest_charges_a_run_what_the_cost_view_and_the_ledger_charge() -> 
 
     window = digest.build_digest("run-a", START - 1, START + 1000, now=START + 1000).window
     charged = sum(row["cost_usd"] for row in store.node_costs(run="run-a"))
-    filed = work.work_spend(work.Unit("epic", "E1")).by_run["/w/api-service/.agents/runs/coder-run-a"]
+    filed = work.work_spend(work.Unit("epic", "E1")).runs[0].spend
 
     assert window.cost_usd == pytest.approx(charged)
     assert window.cost_usd == pytest.approx(filed.cost_usd)
     assert window.cost_usd == pytest.approx(6.0)
+
+
+def test_the_runs_of_a_unit_come_in_the_order_they_took_it_up_with_their_waits() -> None:
+    _seed()
+    late = _turn("b4", "run-b", START + 1300, "s-b", 5.0, {"story": "S1"})
+    late["resume_generation"] = 3
+    wait = {**_node("w1", "run-b", START + 1250, {"workhorse.span_kind": "wait", "workhorse.wait_kind": "cap"}),
+            "end_ts": START + 1250 + 1800}
+    store.insert_spans([late, wait])
+    work.catch_up()
+
+    runs = work.work_spend(work.Unit("story", "S1")).runs
+
+    assert [(run.run_id, run.processes, run.spend.turns) for run in runs] == [("run-a", 1, 2), ("run-b", 3, 2)]
+    assert runs[1].cap_wait_s == 1800
+    assert runs[1].operator_wait_s == 0
+
+
+def test_groom_work_prints_a_unit_and_refuses_one_with_no_turn(capsys: pytest.CaptureFixture[str]) -> None:
+    _seed()
+
+    cli.main(["work", "epic=E1"])
+    shown = capsys.readouterr().out
+    assert "epic=E1" in shown
+    assert "coder-run-a" in shown
+    assert "stops: run folder not on this machine" in shown
+
+    with pytest.raises(SystemExit):
+        cli.main(["work", "epic=E404"])
+    assert "no turn is filed under epic=E404" in capsys.readouterr().err
