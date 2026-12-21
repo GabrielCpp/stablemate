@@ -261,7 +261,6 @@ def run_row(
     run_status = status_of(wf, tel, now, wait_kind)
     row_state = _row_state(wf, tel, run_status)
     gate_path = found_gates[0].file_path if found_gates else ""
-    hint = exit_hint(wf)
     return {
         "id": wf.container_id,
         "run_id": run_id_of(wf),
@@ -293,13 +292,15 @@ def run_row(
         "gate_path": gate_path,
         "gate_count": len(found_gates),
         "exit_code": wf.exit_code,
-        "exit_hint": hint,
+        "exit_hint": exit_hint(wf),
         "pid": tel.pid if (tel and tel.pid) else wf.pid,
         "native": bool(wf.native),
         "containerless": bool(wf.containerless),
         "sidecar": sidecar_hub.get(wf.container_id) is not None,
         "checkout": bool(wf.native) and localfs.is_local_dir(wf.workspace_volume),
         "figures": tel.figures if tel else None,
+        "labels": tel.worked.get("labels", []) if tel else [],
+        "places": tel.worked.get("places", []) if tel else [],
         "ended": ended_of(tel),
         "rank": FLEET_RANK[run_status],
     }
@@ -857,5 +858,3 @@ def file_lang(path: str) -> str:
         return "makefile"
     _, dot, ext = base.rpartition(".")
     return EXT_LANG.get(ext, "") if dot else ""
-
-

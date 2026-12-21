@@ -12,6 +12,8 @@ from groom import (
     alerts,
     gates,
     otlp,
+    pools,
+    run_labels,
     state,
     store,
     turn_series,
@@ -67,6 +69,7 @@ async def otlp_traces(request: Request) -> Response:
         return Response(content=b"", status_code=400, media_type="application/x-protobuf")
     try:
         await _store_history_batch(spans, store.insert_spans)
+        await pools.INGEST.run(run_labels.record, spans)
     except sqlite3.Error:
         return _store_unavailable()
     await alerting._dispatch_alerts(alerts.ingest_spans(spans))

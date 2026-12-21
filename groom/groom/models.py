@@ -131,4 +131,5 @@ class RunTelemetry:
     node_labels: dict[str, tuple[tuple[str, str], ...]] = field(default_factory=dict)
     fired: set[str] = field(default_factory=set)
     figures: dict[str, Any] | None = None
+    worked: dict[str, list[Any]] = field(default_factory=dict)
     gauge_ts: dict[str, float] = field(default_factory=dict)

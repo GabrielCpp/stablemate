@@ -22,6 +22,7 @@ from groom import (
     banner,
     docker_io,
     history,
+    labelled_history,
     live,
     localfs,
     overview,
@@ -101,8 +102,8 @@ async def archive_overview(run_id: Annotated[str, PathParameter()]) -> dict:
 
 @get("/api/history", include_in_schema=False)
 async def api_history(archives: Annotated[int, QueryParameter()] = 0) -> dict:
-    """The runs that ended in the retention window, newest first, with the totals above the table, or every summary there is with ``archives=1``. Reads the stored summaries and nothing else, and asks the worker to give any archive without a row one."""
-    found = await pools.QUERY.run(history.listing, alerts.open_run_ids(), None, bool(archives))
+    """The runs that ended in the retention window, newest first, with the totals above the table, or every summary there is with ``archives=1``. Each run carries its labels and places, and ``older`` holds the ended runs the window leaves out. Reads the stored summaries and labels and nothing else, and asks the worker to give any archive without a row one."""
+    found = await pools.QUERY.run(labelled_history.listing, alerts.open_run_ids(), None, bool(archives))
     if found["unlisted"]:
         _wake_summaries()
     return found

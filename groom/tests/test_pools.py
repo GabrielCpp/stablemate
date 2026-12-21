@@ -120,7 +120,7 @@ def test_the_trace_receiver_stores_through_the_ingest_pool():
         finally:
             client.__exit__(None, None, None)
     assert response.status_code == 200
-    assert used == ["insert_spans"]
+    assert used == ["insert_spans", "record"]
 
 
 def test_worker_count_reads_the_environment_and_refuses_zero():

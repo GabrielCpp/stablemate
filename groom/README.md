@@ -263,8 +263,8 @@ pending. Nothing in it may raise into groom's tick.
 
 `groom purge` deletes every run whose latest record is older than a number of
 days, wherever groom keeps it: its archive folders, its transcripts folder, its
-spans, logs, metrics and turn index rows, and its History row. There is no undo,
-so preview first:
+spans, logs, metrics and turn index rows, its labels, and its History row. There
+is no undo, so preview first:
 
 ```bash
 groom purge --older-than 30 --dry-run   # which runs, and how much disk they hold
@@ -362,6 +362,29 @@ Read it like this:
 | `alive`, active turn, agent `idle` large | **wedged** agent/tool/API inside the node |
 | `alive`, no turn or wait, node age large | **wedged deterministic work** inside the node |
 | no heartbeat (`DEAD?`) | the process is gone — SIGKILL, OOM, crashed host |
+
+## Which run worked on this? (`groom where`)
+
+```bash
+groom where ACME-42                    # a story, epic or service id, a run id, a repository or a branch
+groom where ACME-42 --key epic         # only runs that carry it under this label
+groom where ACME-42 --workflow coder   # only this workflow's runs
+groom where ACME-42 --json             # every match, for a script
+```
+
+Each match names the workflow, the run, its dates, the label that matched, and the
+repository and branch the work landed on. Whole matches come first, then partial
+ones, newest first in each.
+
+A place marked `(ran here)` is a checkout the run started from and never committed
+to. A place marked `(also moved)` took a commit while the run was going, in a
+checkout the run shares with other work, so the commit may be someone else's.
+
+A workflow decides what its runs can be found by. Workhorse marks each value its
+`state_labels` returns, and groom indexes every marked value without knowing its
+name. The index outlives the cleanup of old spans, and `groom purge` removes a run
+from it. The filter boxes of the run list and of History, and the command palette,
+search the same labels in the browser and in the TUI.
 
 ## Follow a run: events and a periodic digest (`/feed`)
 

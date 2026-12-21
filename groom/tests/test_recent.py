@@ -1,4 +1,4 @@
-"""Tests for :func:`groom.cli.recent` and :func:`groom.store.recent_runs`."""
+"""Tests for :func:`groom.cli_recent.recent` and :func:`groom.store.recent_runs`."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from groom import alerts, projection, state, store
-from groom.cli import recent
+from groom.cli_recent import recent
 from groom.store import recent_runs
 
 
@@ -343,10 +343,10 @@ def test_recent_cli_refuses_an_ending_it_does_not_know(capsys: pytest.CaptureFix
 
 
 def test_recent_command_passes_the_ending_option_through(monkeypatch: pytest.MonkeyPatch) -> None:
-    from groom import cli
+    from groom import cli, cli_recent
 
     seen: dict[str, object] = {}
-    monkeypatch.setattr(cli, "recent", lambda **kwargs: seen.update(kwargs))
+    monkeypatch.setattr(cli_recent, "recent", lambda **kwargs: seen.update(kwargs))
     cli.main(["recent", "--ending", "interrupted"])
     assert seen["ending"] == "interrupted"
 

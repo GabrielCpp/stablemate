@@ -7,8 +7,8 @@ import io
 import ipaddress
 import sys
 
+from groom import cli_recent, cli_where
 from groom.cli_archive import format_bytes, archive_ls, archive_now, archive_show, archive_status
-from groom.cli_recent import recent
 from groom.status_lines import (
     process_lines as _process_lines,
     question_lines as _question_lines,
@@ -820,31 +820,8 @@ def _main(argv: list[str] | None) -> None:
         "--json", action="store_true", dest="as_json", help="Machine-readable output."
     )
 
-    recent_parser = subparsers.add_parser(
-        "recent",
-        help="List runs ordered by most-recent telemetry, each with its status and how it ended.",
-    )
-    recent_parser.add_argument(
-        "-n",
-        "--limit",
-        type=int,
-        default=10,
-        dest="limit",
-        help="How many runs to show (default 10; 0 = every run).",
-    )
-    recent_parser.add_argument(
-        "--workflow",
-        default="",
-        help="Limit to one workflow name.",
-    )
-    recent_parser.add_argument(
-        "--ending",
-        default="",
-        help="Limit to runs that ended this way: success, gave-up, failed, interrupted, crashed or none.",
-    )
-    recent_parser.add_argument(
-        "--json", action="store_true", dest="as_json", help="Machine-readable output."
-    )
+    cli_recent.register_subparser(subparsers)
+    cli_where.register_subparser(subparsers)
 
     prices_parser = subparsers.add_parser(
         "prices",
@@ -1125,12 +1102,14 @@ def _main(argv: list[str] | None) -> None:
             as_json=args.as_json,
         )
     elif args.command == "recent":
-        recent(
+        cli_recent.recent(
             limit=args.limit,
             workflow=args.workflow,
             as_json=args.as_json,
             ending=args.ending,
         )
+    elif args.command == "where":
+        cli_where.where(args.value, key=args.key, workflow=args.workflow, as_json=args.as_json)
     elif args.command == "profile":
         profile(run=args.run, as_json=args.as_json)
     elif args.command == "transcript":

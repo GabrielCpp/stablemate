@@ -366,6 +366,10 @@ carries no bodies: it is the index over the archive above, keyed by
 friends). Nothing reads their history, so `insert_metrics` keeps only the newest one per
 run, in `run_beats`.
 
+`run_labels` is the index behind `groom where`: one row per run folder, label value and
+place the work landed on. Groom fills it from every span attribute that starts with
+`workhorse.label.`, and the prune of old spans leaves it alone.
+
 ### What a run sends every 10 seconds
 
 A run restates its open state on every heartbeat: the node, the turn, the wait and the

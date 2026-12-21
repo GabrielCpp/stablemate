@@ -16,6 +16,7 @@ from groom import (
     dispatch,
     dispatch_ledger,
     history,
+    run_labels,
     store,
     turns,
 )
@@ -193,6 +194,7 @@ def purge(older_than_days: float, now: float | None = None, dry_run: bool = Fals
         return result
     result.rows = store.delete_runs(result.runs)
     result.summaries = history.forget(result.runs)
+    run_labels.forget(result.runs)
     result.attend_sessions = attend_ledger.attend_forget_ended(cutoff)
     result.dispatch_items = dispatch_ledger.dispatch_forget_ended(cutoff)
     _purge_dispatch_receipts(cutoff)

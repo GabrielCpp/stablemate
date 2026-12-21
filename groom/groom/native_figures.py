@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Any
 
 from groom import (
     figures,
@@ -9,6 +10,7 @@ from groom import (
     norms,
     pools,
     projection,
+    run_labels,
     state,
     tasks,
 )
@@ -37,8 +39,12 @@ _FIGURES_DIRTY: set[str] = set()
 _FIGURES_TASKS: set[asyncio.Task] = set()
 
 
+def _row_facts(run_id: str) -> tuple[dict[str, Any], dict[str, list[Any]]]:
+    return figures.run_figures(run_id), run_labels.by_run([run_id])[run_id]
+
+
 async def _refresh_figures(run_id: str) -> None:
-    """Recompute one run's row figures through the query pool, with at most one pass running per run and one rerun queued behind it."""
+    """Recompute one run's row figures, labels and places through the query pool, with at most one pass running per run and one rerun queued behind it."""
     if run_id in _FIGURES_RUNNING:
         _FIGURES_DIRTY.add(run_id)
         return
@@ -47,13 +53,13 @@ async def _refresh_figures(run_id: str) -> None:
         while True:
             _FIGURES_DIRTY.discard(run_id)
             try:
-                computed = await pools.QUERY.run(figures.run_figures, run_id)
+                computed, worked = await pools.QUERY.run(_row_facts, run_id)
             except Exception:
                 logger.warning("row figures for %s could not be read", run_id, exc_info=True)
             else:
                 run = state.RUNS.get(run_id)
-                if run is not None and run.figures != computed:
-                    run.figures = computed
+                if run is not None and (run.figures, run.worked) != (computed, worked):
+                    run.figures, run.worked = computed, worked
                     live.mark_fleet()
             if run_id not in _FIGURES_DIRTY:
                 return

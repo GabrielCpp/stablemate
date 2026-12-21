@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
+from typing import Any
 
 
 def recent(
@@ -94,3 +96,32 @@ def recent(
         )
     print("\n".join(lines))
     print(f"\n{len(rows)} run(s).")
+
+
+def register_subparser(subparsers: argparse._SubParsersAction[Any]) -> None:
+    """Attach `groom recent` to the root CLI parser."""
+    recent_parser = subparsers.add_parser(
+        "recent",
+        help="List runs ordered by most-recent telemetry, each with its status and how it ended.",
+    )
+    recent_parser.add_argument(
+        "-n",
+        "--limit",
+        type=int,
+        default=10,
+        dest="limit",
+        help="How many runs to show (default 10; 0 = every run).",
+    )
+    recent_parser.add_argument(
+        "--workflow",
+        default="",
+        help="Limit to one workflow name.",
+    )
+    recent_parser.add_argument(
+        "--ending",
+        default="",
+        help="Limit to runs that ended this way: success, gave-up, failed, interrupted, crashed or none.",
+    )
+    recent_parser.add_argument(
+        "--json", action="store_true", dest="as_json", help="Machine-readable output."
+    )
