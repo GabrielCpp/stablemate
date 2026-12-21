@@ -1547,7 +1547,7 @@ def test_a_states_flagged_log_line_becomes_the_run_activity():
             otel.install(previous)
 
         assert fake.labels[-1] == {
-            "work_id": "ACME-9",
+            "work_id": "ACME-9", "workhorse.label.work_id": "ACME-9",
             "activity": "assessing legacy/report/list",
         }, fake.labels
 
@@ -1598,7 +1598,7 @@ def test_a_zero_argument_labels_override_keeps_working():
         finally:
             otel.install(previous)
 
-        assert fake.labels[-1] == {"work_id": "ACME-1"}
+        assert fake.labels[-1] == {"work_id": "ACME-1", "workhorse.label.work_id": "ACME-1"}
 
 
 def test_a_labels_override_that_raises_costs_only_its_own_labels():

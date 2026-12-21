@@ -234,6 +234,11 @@ that renders empty is dropped rather than stamped blank, and a `labels()` that r
 costs the labels for that transition and nothing else — never the run. A sub-flow gets
 its own class's `labels()`.
 
+Each pair reaches a span twice: under its own name, and under `workhorse.label.<name>`.
+The second name tells a reader of the spans which attributes the workflow declared, with
+no list of names to keep. `groom where` finds a run by any of them. The activity below is
+not a declared label, so it has no second name.
+
 For a dimension that depends on the arguments the *next state* was bound with, override
 `state_labels(params)` instead — which is how a bounded retry budget becomes a span
 dimension. It defaults to `labels()`:

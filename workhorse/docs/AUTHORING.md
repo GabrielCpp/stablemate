@@ -800,6 +800,10 @@ before every transition, so it reads whatever the instance can already see — i
 Values that render empty are dropped rather than stamped blank, and a `labels()` that
 raises costs the labels for that transition and nothing else — never the run.
 
+Name what a person would search for: a story id, an epic id, a service. Each label is
+also sent as `workhorse.label.<name>`, so `groom where <value>` finds the run by it with
+nothing to register in groom.
+
 ### Reporting which attempt this is
 
 For a dimension that depends on the arguments the *next state* was bound with, override

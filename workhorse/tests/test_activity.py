@@ -80,6 +80,7 @@ def test_a_flagged_log_record_becomes_the_activity_label():
         log.info("assessing %s", "legacy/report/list", extra={"activity": True})
         assert t._labels == {
             "work_id": "ACME-1",
+            "workhorse.label.work_id": "ACME-1",
             "activity": "assessing legacy/report/list",
         }, t._labels
 
@@ -96,6 +97,7 @@ def test_the_activity_survives_a_transitions_rebase():
         tracker.rebase({"work_id": "ACME-2"})
         assert t._labels == {
             "work_id": "ACME-2",
+            "workhorse.label.work_id": "ACME-2",
             "activity": "freezing the unit list",
         }, t._labels
 
@@ -105,7 +107,7 @@ def test_a_rebase_replaces_the_declared_labels():
         tracker = pyflow_activity.install(_logger("rebase"))
         tracker.rebase({"work_id": "ACME-A", "phase": "survey"})
         tracker.rebase({"work_id": "ACME-B"})
-        assert t._labels == {"work_id": "ACME-B"}, t._labels
+        assert t._labels == {"work_id": "ACME-B", "workhorse.label.work_id": "ACME-B"}, t._labels
 
 
 def test_a_bad_format_string_costs_the_activity_and_nothing_else():
@@ -139,3 +141,20 @@ if __name__ == "__main__":
             print(f"FAIL  {fn.__name__}: {type(e).__name__}: {e}")
     print(f"\n{len(fns) - failed}/{len(fns)} passed")
     raise SystemExit(1 if failed else 0)
+
+
+def test_node_and_turn_spans_carry_each_declared_label_marked_and_the_activity_unmarked():
+    t, tracer, _meter, _sd = test_otel._telemetry()
+    with test_otel.installed(t):
+        log = _logger("marked")
+        pyflow_activity.install(log).rebase({"work_id": "ACME-1"})
+        log.info("reviewing", extra={"activity": True})
+        t.record_event(test_otel._event("impl", 1, "enter"))
+        t.turn_start("impl", "opus", "high", 3600.0)
+
+    for name in ("impl", "agent_turn"):
+        attrs = tracer.by_name(name).attrs
+        marked = {k: v for k, v in attrs.items() if k.startswith(pyflow_activity.MARK)}
+        assert marked == {"workhorse.label.work_id": "ACME-1"}, (name, attrs)
+        assert attrs["work_id"] == "ACME-1", (name, attrs)
+        assert attrs["activity"] == "reviewing", (name, attrs)

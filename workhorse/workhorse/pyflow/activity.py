@@ -9,6 +9,8 @@ FLAG = "activity"
 
 LABEL = "activity"
 
+MARK = "workhorse.label."
+
 
 class ActivityLog(logging.Filter):
     """Publishes the last flagged log message as the `activity` label."""
@@ -19,7 +21,7 @@ class ActivityLog(logging.Filter):
         self._text = ""
 
     def rebase(self, labels: dict[str, str]) -> None:
-        """Replace the workflow's declared labels, keeping the current activity."""
+        """Replace the workflow's declared labels, each also under `MARK`, keeping the current activity."""
         self._base = dict(labels)
         self._publish()
 
@@ -35,7 +37,7 @@ class ActivityLog(logging.Filter):
         return True
 
     def _publish(self) -> None:
-        labels = dict(self._base)
+        labels = self._base | {f"{MARK}{key}": value for key, value in self._base.items()}
         if self._text:
             labels[LABEL] = self._text
         otel.set_labels(labels)
@@ -51,4 +53,4 @@ def install(log: logging.Logger) -> ActivityLog:
     return tracker
 
 
-__all__ = ["FLAG", "LABEL", "ActivityLog", "install"]
+__all__ = ["FLAG", "LABEL", "MARK", "ActivityLog", "install"]
