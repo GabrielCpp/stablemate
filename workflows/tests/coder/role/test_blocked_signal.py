@@ -92,7 +92,7 @@ def test_a_reading_parses_loose_candidates() -> None:
             "candidates": [
                 {"target": "api/db.go:20", "issue": "n+1", "repair": "batch the query",
                  "category": "Bug", "severity": "high"},
-                {"issue": "naming", "category": "Standard"},
+                {"issue": "naming", "category": "Style"},
             ],
         }
     )
