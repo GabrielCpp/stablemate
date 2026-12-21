@@ -123,7 +123,7 @@ class Book:
             matched = next((e for e in self.service.entries if e is explicit or e.name == explicit), None)
             if matched is None:
                 raise BookError(f"{element.__name__} names entry {explicit!r}, which {self.module} does not declare")
-            if kind is not None and matched.kind != kind:
+            if kind is not None and matched.kind not in FITS.get(kind, (kind,)):
                 raise BookError(f"{element.__name__} names entry {matched.name} of kind {matched.kind!r}, expected {kind!r}")
             return matched
         feature = self.homes[id(element)].split(".")[len(self.module.split(".")):]
@@ -131,7 +131,7 @@ class Book:
         for entry in self.service.entries:
             if feature and entry.name == feature[0]:
                 return entry
-        fitting = [entry for entry in self.service.entries if entry.kind == kind]
+        fitting = [entry for entry in self.service.entries if entry.kind in FITS.get(str(kind), (kind,))]
         if len(fitting) == 1:
             return fitting[0]
         if len(fitting) > 1:
@@ -153,6 +153,7 @@ KINDS = (
     (words.Interaction, "page"),
     (words.Frame, "page"),
 )
+FITS = {"page": ("page", "desktop")}
 PLACED = (words.Operation, words.Screen, words.Interaction, words.Frame)
 
 

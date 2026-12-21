@@ -155,7 +155,7 @@ exclude = [
 ]
 
 [tool.ty.environment]
-extra-paths = ["ostler/ostler/qa/harness"]
+extra-paths = ["ostler/ostler/qa/harness", "ostler/plays/book"]
 python-platform = "linux"
 
 # basedpyright — pyright's inference and its bundled third-party stubs, run from this
@@ -173,7 +173,7 @@ python-platform = "linux"
 [tool.basedpyright]
 typeCheckingMode = "standard"
 pythonVersion = "3.12"
-extraPaths = ["ostler/ostler/qa/harness"]
+extraPaths = ["ostler/ostler/qa/harness", "ostler/plays/book"]
 strict = [
     "workflows/src/workhorse_workflows/okf_book",
     "workflows/tests/okf_book",

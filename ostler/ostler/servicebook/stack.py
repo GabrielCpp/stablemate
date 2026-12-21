@@ -6,8 +6,6 @@ import json
 import os
 import secrets
 import shutil
-import socket
-import string
 import subprocess
 import time
 from collections.abc import Iterator, Mapping, Sequence
@@ -18,6 +16,8 @@ from urllib.request import urlopen
 
 import yaml
 from jinja2 import Environment, StrictUndefined
+
+from ostler.servicebook.fresh import free_ports, new_secret
 
 IMAGE = "python:3.12-slim"
 OUTPUTS = "/stablemate/outputs.env"
@@ -37,6 +37,7 @@ class Part:
     scheme: str = "http"
     once: bool = False
     program: bool = False
+    desktop: bool = False
     needs: tuple[str, ...] = ()
     outputs: tuple[str, ...] = ()
 
@@ -130,7 +131,7 @@ class Stack:
             self.down()
         self.ours = True
         self._prepare()
-        first = [part for part in self.parts.values() if not part.program and not self._waits_on_output(part)]
+        first = [part for part in self.parts.values() if not part.program and not part.desktop and not self._waits_on_output(part)]
         self._render()
         self._compose("build", "--quiet", timeout=max(900, wait_seconds))
         self._compose("up", "--detach", "gate", *(part.name for part in first if not part.once), timeout=max(900, wait_seconds))
@@ -138,7 +139,8 @@ class Stack:
             if part.once:
                 self._once(part, wait_seconds=wait_seconds)
         self._render()
-        self._compose("up", "--detach", *(p.name for p in self.parts.values() if not p.once and not p.program), timeout=max(900, wait_seconds))
+        self._compose("up", "--detach", *(p.name for p in self.parts.values() if not (p.once or p.program or p.desktop)),
+                      timeout=max(900, wait_seconds))
         for part in self.answering():
             self.wait(part, wait_seconds=wait_seconds)
 
@@ -282,12 +284,8 @@ class Stack:
                     engine.from_string(file.read_text(encoding="utf-8")).render(self._values(None)), encoding="utf-8"
                 )
         services: dict[str, Any] = {"gate": self._gate_service()}
-        for part in self.parts.values():
-            file = self.folder / part.define
-            if not file.is_file():
-                raise StackError(f"{self.file}: {part.name} has no definition at {part.define}")
-            text = engine.from_string(file.read_text(encoding="utf-8")).render(self._values(part))
-            told = yaml.safe_load(text)
+        for part in (each for each in self.parts.values() if not each.desktop):
+            told = self.launch(part.name)
             if "build" in told:
                 told["image"] = f"{self.project}-{part.name}:stablemate"
                 told["pull_policy"] = "never"
@@ -295,6 +293,14 @@ class Stack:
         (self.copy / "compose.yml").write_text(
             yaml.safe_dump({"name": self.project, "services": services}, sort_keys=False), encoding="utf-8"
         )
+
+    def launch(self, name: str) -> dict[str, Any]:
+        """What the template of one service gives: a container's definition, or what a desktop app launches with."""
+        part, engine = self.parts[name], Environment(undefined=StrictUndefined, keep_trailing_newline=True, autoescape=False)
+        file = self.folder / part.define
+        if not file.is_file():
+            raise StackError(f"{self.file}: {part.name} has no definition at {part.define}")
+        return dict(yaml.safe_load(engine.from_string(file.read_text(encoding="utf-8")).render(self._values(part))) or {})
 
     def _gate_service(self) -> dict[str, Any]:
         ports = [f"127.0.0.1:{self.port(part)}:{self.port(part)}" for part in self.answering()]
@@ -352,21 +358,6 @@ class Told(dict[str, str]):
         return ""
 
 
-def new_secret() -> str:
-    letters = string.ascii_letters + string.digits
-    return "Aa1-" + "".join(secrets.choice(letters) for _ in range(28))
-
-
-def free_ports(count: int) -> list[int]:
-    held = [socket.socket() for _ in range(count)]
-    for each in held:
-        each.bind(("127.0.0.1", 0))
-    ports = [int(each.getsockname()[1]) for each in held]
-    for each in held:
-        each.close()
-    return ports
-
-
 def patiently(seconds: float, step: float = 0.1) -> Iterator[None]:
     """Tries again until `seconds` have passed, and always at least once."""
     end = time.monotonic() + seconds
@@ -396,5 +387,5 @@ def read_stack(
     for name, body in told["services"].items():
         stack.parts[name] = Part(name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),
                                  body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
-                                 tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()))
+                                 bool(body.get("desktop")), tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()))
     return stack

@@ -15,7 +15,7 @@ from ostler.servicebook import words
 from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
-from ostler.servicebook.outcomes import parts_of
+from ostler.servicebook.outcomes import parts_of, touched
 from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen, Sight, read_snapshot
 from ostler.servicebook.stack import patiently
@@ -24,6 +24,7 @@ from ostler.servicebook.values import PLACE, Asked, Mismatch, View, short
 from ostler.servicebook.wire import Said
 
 SHOWS_SECONDS = 20
+TYPED = ("textbox", "searchbox", "spinbutton")
 TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "button", "textbox", "link", "paragraph", "dialog"}
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
 
@@ -46,6 +47,8 @@ def route_matches(route: str, method: str, path: str) -> bool:
 
 
 class Pages:
+    told_roles = TOLD_ROLES
+
     def __init__(self, player: Player) -> None:
         self.player, self.open_for = player, dict[int, Open]()
         self.driver: Any = None
@@ -64,8 +67,11 @@ class Pages:
             return self.show(of, actor)
         account = self.player.account(actor)
         window = self.window(account)
-        self.touch(window, of, {**_known_of(account), **sends})
-        return self.read(window, of.leads_to or of.on, actor)
+        self.touch(window, of, {**known_of(account), **sends})
+        return self.after(window, of, account)
+
+    def after(self, window: Open, of: type[words.Interaction], account: Account) -> View:
+        return self.read(window, of.leads_to or of.on, account.actor)
 
     def show(self, of: type[words.Screen], actor: words.Actor) -> View:
         """Opens a screen the way a person does, signing in on the way, and judges what it shows."""
@@ -119,7 +125,7 @@ class Pages:
         if acts is None:
             raise BookError(f"{book.module} has no interaction on {target.__name__}")
         self._parts_only(window, target)
-        self.touch(window, acts, _known_of(account))
+        self.touch(window, acts, known_of(account))
         for _ in patiently(SHOWS_SECONDS):
             if urlsplit(window.page.url).path == of.path:
                 return
@@ -127,10 +133,9 @@ class Pages:
             f"comes back to {of.__name__}", f"stayed on {window.page.url}"), str(acts.source))
 
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
-        touched = of.touches if isinstance(of.touches, tuple) else (of.touches,)
-        for part in touched:
+        for part in touched(of):
             found = window.page.get_by_role(part.role, name=part.called, exact=True)
-            if part.role in ("textbox", "searchbox", "spinbutton"):
+            if part.role in TYPED:
                 found.fill(str(sends[part.name]))
             else:
                 found.click()
@@ -347,7 +352,7 @@ class Pages:
     def _nothing_else(self, of: type[words.Screen], seen: list[Seen]) -> None:
         known = [part for part in of.parts().values() if not part.lists]
         for each in seen:
-            if each.role in TOLD_ROLES and not any(part_shown(part, each) for part in known):
+            if each.role in self.told_roles and not any(part_shown(part, each) for part in known):
                 raise Mismatch(f'names no {each.role} "{short(each.name, 60)}"', "showed it", kind="Missing")
 
     def _parts_only(self, window: Open, of: type[words.Screen]) -> None:
@@ -362,14 +367,14 @@ class Pages:
             f'shows {missing[0].role} "{missing[0].called}"', f"showed {self._told(seen)}"), str(of.source))
 
     def _told(self, seen: list[Seen]) -> str:
-        return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in TOLD_ROLES) or "nothing")
+        return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in self.told_roles) or "nothing")
 
 
 def part_shown(part: words.Part, seen: Seen) -> bool:
     return seen.role == part.role and (part.called is None or " ".join(seen.name.split()) == " ".join(part.called.split()))
 
 
-def _known_of(account: Account) -> dict[str, Any]:
+def known_of(account: Account) -> dict[str, Any]:
     """What a person can type without being told: how they sign in, and what their account holds."""
     return {**account.told, **(account.record.known() if account.record is not None else {})}
 

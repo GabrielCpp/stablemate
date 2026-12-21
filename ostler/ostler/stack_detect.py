@@ -14,8 +14,8 @@ from ostler.servicebook.loading import is_new_form
 
 V1_ROOT_KEYS = frozenset({"services", "generates", "accounts", "seeds", "queues"})
 V1_ONLY_ROOT_KEYS = frozenset({"generates", "accounts", "seeds", "queues"})
-V1_SERVICE_KEYS = frozenset({"about", "define", "address", "scheme", "once", "program", "needs", "outputs", "clock"})
-V1_ONLY_SERVICE_KEYS = frozenset({"program", "clock"})
+V1_SERVICE_KEYS = frozenset({"about", "define", "address", "scheme", "once", "program", "desktop", "needs", "outputs", "clock"})
+V1_ONLY_SERVICE_KEYS = frozenset({"program", "desktop", "clock"})
 V0_ONLY_ROOT_KEYS = frozenset({"secrets", "default-fixtures", "device", "phone", "reaches"})
 V0_ONLY_SERVICE_KEYS = frozenset({"port", "host-port", "fixtures", "files", "browser", "host"})
 _COPY_DIR_ENV = "STABLEMATE_COPY_DIR"

@@ -18,7 +18,6 @@ from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.checking import check, explain, search
 from ostler.servicebook.loading import Book, BookError, Library, book_folder, is_new_form
 from ostler.servicebook.outcomes import Outcomes
-from ostler.servicebook.pages import Pages
 from ostler.servicebook.play import Player
 from ostler.servicebook.probes import Probes
 from ostler.servicebook.report import Report
@@ -41,6 +40,7 @@ from ostler.servicebook.verbs import (
     index_command,
     write_play_report,
 )
+from ostler.servicebook.windows import surfaces
 
 
 def add_parsers(sub: Any) -> None:
@@ -136,7 +136,7 @@ def play_on(stack: Stack, library: Library, book: Book, only: tuple[str, ...], *
     if not book.service.entries:
         return report
     player = Player(library, stack, report)
-    player.pages = pages = Pages(player)
+    player.pages = pages = surfaces(player, book)
     skipped = set(skip)
     try:
         for kind, of in (("journeys", words.Journey), ("promises", words.Promise)):

@@ -221,7 +221,7 @@ def _addresses(library: Library, book: Book, stack_of: Callable[[Library, str], 
         yield str(refused)
         return
     held = {part.address for part in stack.parts.values() if part.address} | {
-        part.name for part in stack.parts.values() if part.program}
+        part.name for part in stack.parts.values() if part.program or part.desktop}
     for entry in book.service.entries:
         if entry.address not in held:
             yield f"the entry {entry.name} is at {entry.address}, and the stack has {', '.join(sorted(held))}"

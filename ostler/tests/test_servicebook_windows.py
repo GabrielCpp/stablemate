@@ -1,0 +1,137 @@
+"""A format 1 book plays a desktop app's window: the stack says how to launch it, and the play reads its tree."""
+
+from __future__ import annotations
+
+import shutil
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from importlib import import_module
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from ostler.book.nodes import Node
+from ostler.servicebook import pages, windows
+from ostler.servicebook.judging import Failed
+from ostler.servicebook.loading import Library
+from ostler.servicebook.pages import Open
+from ostler.servicebook.play import Player
+from ostler.servicebook.report import Report
+from ostler.servicebook.stack import Stack, read_stack
+from ostler.servicebook.windows import Windows, seen_of, surfaces
+from servicebook_desk import alone
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "plays" / "book" / "services"
+MODULE = "services.stablemate.notes"
+CONTROLS = [("Title", "entry"), ("Save", "push button"), ("Refuse", "push button"), ("More", "push button"),
+            ("Keep token", "push button"), ("Pinned", "check box"), ("640 by 480", "label"), ("token: none", "label")]
+
+
+@dataclass
+class Window:
+    """A notes window as its tree reads, with what a screen reader would say of it."""
+
+    saves: bool = True
+    faults: list[str] = field(default_factory=list)
+    title: str = ""
+    shown: list[tuple[str, str]] = field(default_factory=lambda: [("last note: none", "label")])
+    app: object = True
+    acted: list[str] = field(default_factory=list)
+
+    def nodes(self) -> list[Node]:
+        return [Node(name, (name,), kind, (0, 0, 1, 1), True, "") for name, kind in [*CONTROLS, *self.shown]]
+
+    def fill(self, component: Any, value: str) -> None:
+        self.acted.append(f"typed {value} into {component.label['']}")
+        self.title = value
+
+    def press(self, component: Any) -> None:
+        self.acted.append(f"pressed {component.label['']}")
+        if component.label[""] == "Save" and self.saves:
+            self.shown = [(f"last note: {self.title}", "label"), (f"Saved {self.title}", "label")]
+
+    def announcement_faults(self) -> list[str]:
+        return self.faults
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Iterator[Path]:
+    shutil.copytree(EXAMPLE, tmp_path / "services")
+    with alone():
+        yield tmp_path
+
+
+def opened(root: Path) -> tuple[Library, Stack]:
+    stack = read_stack(root / "services" / "stablemate" / "stack" / "stack.yml", {"stablemate": Path("/code")}, root / "copies")
+    stack.state = {"project": "notes-play", "secrets": {}, "ports": {"notes": 1, "gate": 2}}
+    return Library(root), stack
+
+
+def player_with(root: Path, window: Window, monkeypatch: pytest.MonkeyPatch) -> tuple[Windows, Any, Any]:
+    monkeypatch.setattr(windows, "SHOWS_SECONDS", 0.2)
+    monkeypatch.setattr(pages, "SHOWS_SECONDS", 0.2)
+    library, stack = opened(root)
+    book = library.book(MODULE)
+    played = surfaces(Player(library, stack, Report(MODULE, "local", lambda _: None)), book)
+    assert isinstance(played, Windows)
+    played.open_for[0] = Open(None, window)
+    return played, book.elements, import_module("services.stablemate.shared.actors").writer
+
+
+def test_a_desktop_service_of_the_stack_gives_its_launch_and_is_no_container(root: Path) -> None:
+    _, stack = opened(root)
+    stack.copy.mkdir(parents=True)
+
+    stack._render()
+
+    told = yaml.safe_load((stack.copy / "compose.yml").read_text(encoding="utf-8"))
+    assert sorted(told["services"]) == ["gate"]
+    assert stack.launch("notes") == {"command": ["python3", "/code/ostler/plays/desktop_notes.py"], "keyring": True,
+                                     "secrets": "ostler-desktop-notes"}
+
+
+def test_a_screen_of_a_desktop_book_is_under_its_desktop_entry(root: Path) -> None:
+    library, _ = opened(root)
+    book = library.book(MODULE)
+
+    assert book.entry(book.elements["Notes"]).kind == "desktop"
+
+
+def test_an_interaction_types_presses_and_holds_the_window_to_what_follows(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = Window()
+    played, elements, writer = player_with(root, window, monkeypatch)
+
+    played.perform(elements["SaveNote"], writer, {"title": "Milk"})
+
+    assert window.acted == ["typed Milk into Title", "pressed Save"]
+
+
+def test_a_window_that_leaves_out_what_the_book_says_follows_fails(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    played, elements, writer = player_with(root, Window(saves=False), monkeypatch)
+
+    with pytest.raises(Failed) as failed:
+        played.perform(elements["SaveNote"], writer, {"title": "Milk"})
+
+    assert 'text "last note: none"' in str(failed.value)
+
+
+def test_what_a_screen_reader_hears_wrongly_fails_the_step(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    played, elements, writer = player_with(root, Window(faults=["Saved Milk appeared and a screen reader heard nothing"]), monkeypatch)
+
+    with pytest.raises(Failed) as failed:
+        played.perform(elements["SaveNote"], writer, {"title": "Milk"})
+
+    assert "a screen reader heard nothing" in str(failed.value)
+
+
+def test_a_text_the_book_states_as_heard_reads_with_the_role_the_book_gives_it(root: Path) -> None:
+    library, _ = opened(root)
+    notes = library.book(MODULE).elements["Notes"]
+    tree = [Node("", (name,), kind, (0, 0, 1, 1), True, "") for name, kind in
+            [("Saved Milk", "label"), ("Refused Milk", "label"), ("token: none", "label"), ("Save", "push button"), ("Pinned", "check box")]]
+
+    seen = seen_of(tree, list(notes.parts().values()))
+
+    assert [(each.role, each.name) for each in seen] == [
+        ("status", "Saved Milk"), ("alert", "Refused Milk"), ("text", "token: none"), ("button", "Save"), ("checkbox", "Pinned")]

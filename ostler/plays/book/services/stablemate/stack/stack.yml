@@ -1,0 +1,4 @@
+services:
+  notes:
+    about: the notes window, launched by a play in its desktop session
+    desktop: true

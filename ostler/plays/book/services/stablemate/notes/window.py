@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+from ostler.servicebook import Interaction, Part, Screen, Shows
+
+
+class Notes(Screen):
+    """The notes window as it opens: an empty title, its buttons, and no note saved yet."""
+
+    title = Part("textbox", "Title")
+    save = Part("button", "Save")
+    refuse = Part("button", "Refuse")
+    more = Part("button", "More")
+    keep = Part("button", "Keep token")
+    pinned = Part("checkbox", "Pinned")
+    size = Part("text", "640 by 480")
+    none_saved = Part("text", "last note: none")
+    milk_saved = Part("text", "last note: Milk")
+    no_token = Part("text", "token: none")
+    saved = Part("status", "Saved Milk")
+    refused = Part("alert", "Refused Milk")
+    source = "ostler/plays/desktop_notes.py::Notes"
+
+    def result(self) -> Shows:
+        return Shows(*CONTROLS, Notes.none_saved)
+
+
+CONTROLS = (Notes.title, Notes.save, Notes.refuse, Notes.more, Notes.keep, Notes.pinned, Notes.size, Notes.no_token)
+
+
+class SaveNote(Interaction):
+    """Types a title and saves it. A screen reader hears it saved, politely, and the window shows it as the last note."""
+
+    on = Notes
+    touches = (Notes.title, Notes.save)
+    source = "ostler/plays/desktop_notes.py::Notes.press"
+
+    def result(self) -> Shows:
+        return Shows(*CONTROLS, Notes.milk_saved, Notes.saved)
+
+
+class RefuseNote(Interaction):
+    """Types a title and refuses it. A screen reader hears the refusal at once, and nothing is saved."""
+
+    on = Notes
+    touches = (Notes.title, Notes.refuse)
+    source = "ostler/plays/desktop_notes.py::Notes.press"
+
+    def result(self) -> Shows:
+        return Shows(*CONTROLS, Notes.none_saved, Notes.refused)

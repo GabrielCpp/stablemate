@@ -54,7 +54,7 @@ TState = TypeVar("TState")
 TMost = TypeVar("TMost")
 
 CURRENT_FORMAT = 1
-type Kind = Literal["http", "grpc", "page", "mobile", "command", "event", "clock"]
+type Kind = Literal["http", "grpc", "page", "mobile", "desktop", "command", "event", "clock"]
 _UNSET = object()
 
 

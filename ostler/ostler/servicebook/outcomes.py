@@ -335,3 +335,8 @@ def parts_of(shown: Shows, of: type[words.Screen]) -> list[words.Part]:
     given = [each for each in shown.given if isinstance(each, words.Part)]
     inside = {each.name for each in given}
     return [each for each in of.parts().values() if each in given or each.inside in given or each.inside in inside]
+
+
+def touched(of: type[words.Interaction]) -> tuple[words.Part, ...]:
+    """The parts an interaction acts on, in the order it acts."""
+    return of.touches if isinstance(of.touches, tuple) else (of.touches,)
