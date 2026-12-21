@@ -121,6 +121,14 @@ class Outcomes:
         rows = self.reader.rows(of, frozenset(self.reader.groups(of)))[0]
         return any(isinstance(row.out[0], Answer) and row.out[0].stays_open for row in rows)
 
+    def proof(self, of: Any) -> str:
+        """The field of a sign-in's answer that proves who the caller is."""
+        for row in self.reader.rows(of, frozenset(self.reader.groups(of)))[0]:
+            fields = row.out[0].fields if isinstance(row.out[0], Answer) else {}
+            if found := next((name for name, each in fields.items() if isinstance(each, words.Opaque)), None):
+                return found
+        raise BookError(f"{of.__name__} answers no Opaque field: a sign-in gives a proof")
+
     def told(self, of: Any, asked: Asked) -> Made | None:
         """The record a message leaves once it is heard, or None when the book keeps none of it."""
         kind = asking.told_of(of)
@@ -175,7 +183,7 @@ class Outcomes:
             raw = said.raw if said.raw or not said.text else said.text.encode()
             return View(said.code, said.text, {"body": of_type(answer.shape, raw)})
         if answer.shape is not None:
-            told = fit(answer.shape, said.body, Fit(asked, bool), {})
+            told = fit(answer.shape, said.body, self._use(of, asked), {})
             values = told if isinstance(told, dict) else {"items": told} if isinstance(told, list) else told.known()
             return View(said.code, said.text, values)
         if not answer.fields:
@@ -186,9 +194,9 @@ class Outcomes:
             return View(said.code, said.text)
         for reply in replies[:-1]:
             earlier = self._shape(of, answer, asked, reply)
-            fit(earlier.body, reply, Fit(asked, bool), earlier.when)
+            fit(earlier.body, reply, self._use(of, asked), earlier.when)
         shape = self._shape(of, answer, asked, replies[-1])
-        told = fit(shape.body, replies[-1], Fit(asked, bool), shape.when)
+        told = fit(shape.body, replies[-1], self._use(of, asked), shape.when)
         for name, value in shape.lists.items():
             self._counted(value, len(told[name]))
         flags = {name: value for name, value in answer.fields.items() if isinstance(value, bool)}
@@ -259,6 +267,9 @@ class Outcomes:
     def _field(self, count: Value, name: str) -> bool:
         each = count.group.of.each
         return each is not None and name in each.fields() and each.fields()[name].type is not bool
+
+    def _use(self, of: Any, asked: Asked) -> Fit:
+        return Fit(asked, bool, strict=not self.library.home(of).vendor)
 
     def _counted(self, value: Value, count: int) -> None:
         if not isinstance(value.group, Newest):

@@ -102,8 +102,9 @@ class Pages:
     def perform(self, of: Any, actor: words.Actor, sends: Mapping[str, Any]) -> View:
         if issubclass(of, words.Screen):
             return self.show(of, actor)
-        window = self.window(self.player.account(actor))
-        self.touch(window, of, sends)
+        account = self.player.account(actor)
+        window = self.window(account)
+        self.touch(window, of, {**_known_of(account), **sends})
         return self.read(window, of.leads_to or of.on, actor)
 
     def show(self, of: type[words.Screen], actor: words.Actor) -> View:
@@ -155,8 +156,7 @@ class Pages:
         if acts is None:
             raise BookError(f"{book.module} has no interaction on {target.__name__}")
         self._parts_only(window, target)
-        told = {**account.told, **(account.record.known() if account.record is not None else {})}
-        self.touch(window, acts, told)
+        self.touch(window, acts, _known_of(account))
         for _ in patiently(SHOWS_SECONDS):
             if urlsplit(window.page.url).path == of.path:
                 return
@@ -376,6 +376,11 @@ class Pages:
 
 def part_shown(part: words.Part, seen: Seen) -> bool:
     return seen.role == part.role and (part.called is None or " ".join(seen.name.split()) == " ".join(part.called.split()))
+
+
+def _known_of(account: Account) -> dict[str, Any]:
+    """What a person can type without being told: how they sign in, and what their account holds."""
+    return {**account.told, **(account.record.known() if account.record is not None else {})}
 
 
 def _same_cell(value: Any, cell: str) -> bool:

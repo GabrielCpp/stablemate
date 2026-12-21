@@ -282,8 +282,11 @@ class Player:
     def _open_account(self, actor: words.Actor) -> Account:
         module = next((getattr(of, "__module__", "") for of in (actor.signs_in,) if of), "")
         told = {name: self.value(given, module) for name, given in actor.told.items()}
+        known = self._known_email(actor)
+        if known:
+            told = {"email": known, **told}
         record = None
-        if actor.made_by is not None:
+        if not known and actor.made_by is not None:
             fixture = self.library.find(actor.made_by)
             given = inspect.signature(fixture.steps).parameters
             chosen = {"email": words.unique(f"{actor.role}-{{}}@example.com"), "password": words.secret()}
@@ -299,9 +302,23 @@ class Player:
             told = {**{name: getattr(record, each.name) for name, each in own.items()}, **told}
             person = next((str(getattr(record, each.name)) for each in own.values() if each.name in record.unique), "")
         answer = self.ask(of, None, told)
-        success = next(each for each in of.answers if not each.refuses)
-        name = next(name for name, each in success.shape.items() if isinstance(each, words.Opaque))
+        if asking.layered(of):
+            name = self.judge.outcomes.proof(of)
+        else:
+            success = next(each for each in of.answers if not each.refuses)
+            name = next(name for name, each in success.shape.items() if isinstance(each, words.Opaque))
         return Account(actor, str(getattr(answer, name)), record, person, told)
+
+    def _known_email(self, actor: words.Actor) -> str:
+        """The email that `accounts` of stack.yml gives a role, or nothing when the play makes the account."""
+        known = self.stack.accounts.get(actor.role)
+        if known is None:
+            return ""
+        if not isinstance(known, str) or not known:
+            raise BookError(f"accounts of stack.yml gives {actor.role} {known!r}: write the email of the account")
+        if actor.fresh:
+            raise BookError(f"accounts of stack.yml names an account for {actor.role}, which is fresh: a known account has a history")
+        return known
 
     def _setting(self, of: Any, name: str, each: words.Field, account: Account | None) -> Any:
         if isinstance(each.type, words.Actor):
