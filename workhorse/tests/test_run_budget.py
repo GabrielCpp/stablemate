@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from _fakes import FakeBackend, FakeClock
 from workhorse.artifacts import ArtifactWriter
-from workhorse import gates
+from workhorse import control, gates, reload
 from workhorse.config_run import RunConfig
 from workhorse.pyflow import run as run_mod
 from workhorse.pyflow.driver import drive
@@ -225,6 +225,34 @@ def test_the_ladder_records_each_cap_sleep_on_the_run():
 
         assert env.writer.cap_waited_s == 100
         assert ArtifactWriter.resume(env.writer.run_dir).cap_waited_s == 100
+
+
+def test_a_cap_wait_cut_by_a_reload_records_only_the_time_slept():
+    with tempfile.TemporaryDirectory() as tmp:
+        env, _ = _env(tmp, FakeClock(), 600.0)
+
+        def capped(*args: Any, **kwargs: Any) -> Any:
+            raise BackendInvocationError("spending cap reached", transient=True)
+
+        runner = env.agent_runner
+        assert runner is not None
+        runner = replace(
+            runner,
+            backend=FakeBackend(capped),
+            resilience=runner.resilience.with_overrides(
+                cap_default_wait_s=8 * 24 * 3600, cap_wait_margin_s=0, cap_probe_s=0
+            ),
+        )
+        control.arm(control.FakeChannel(control.Request(action="reload", core=True)))
+        try:
+            runner.turn("p", "n", None, timeout=runner.resilience.result_timeout_s)
+            raise AssertionError("expected the cap wait to be cut by the reload")
+        except reload.ReloadRequested:
+            pass
+        finally:
+            control.arm(None)
+
+        assert ArtifactWriter.resume(env.writer.run_dir).cap_waited_s == 0
 
 
 class AnsweringClock(FakeClock):

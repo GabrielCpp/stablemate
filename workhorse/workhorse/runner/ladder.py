@@ -604,18 +604,21 @@ class AgentRunner:
                         probing=probing,
                     )
                     budget.consume("cap", sleep_s)
-                    if self.on_cap_wait is not None:
-                        self.on_cap_wait(sleep_s)
-                    with otel.wait("cap", node_id):
-                        interrupted = sleep_with_notice(
-                            sleep_s,
-                            node_id,
-                            "cap probe" if probing else "cap reset",
-                            resilience=resilience,
-                            clock=self.clock,
-                            channel=control.armed(),
-                            honour=reload.cut_by,
-                        )
+                    asleep_since = self.clock.monotonic()
+                    try:
+                        with otel.wait("cap", node_id):
+                            interrupted = sleep_with_notice(
+                                sleep_s,
+                                node_id,
+                                "cap probe" if probing else "cap reset",
+                                resilience=resilience,
+                                clock=self.clock,
+                                channel=control.armed(),
+                                honour=reload.cut_by,
+                            )
+                    finally:
+                        if self.on_cap_wait is not None:
+                            self.on_cap_wait(self.clock.monotonic() - asleep_since)
                     self._reenter_on(interrupted, node_id, "a cap wait")
                     print(
                         f"[{node_id}] ▶ cap probe interval elapsed — re-attempting "
