@@ -148,8 +148,7 @@ class Windows(Pages):
                                                                      "; ".join(faults)), str(of.source))
 
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
-        if window.page.app is None:
-            window.page.launch()
+        self.fit(window, of.viewport)
         for part in touched(of):
             if part.role in TYPED:
                 window.page.fill(component(part), str(sends[part.name]))

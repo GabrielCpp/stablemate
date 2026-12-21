@@ -79,7 +79,6 @@ class Pages:
             return self.show(of, actor)
         account = self.player.account(actor)
         window = self.window(account)
-        self.fit(window, of.viewport)
         self.touch(window, of, {**known_of(account), **sends})
         return self.after(window, of, account)
 
@@ -155,6 +154,7 @@ class Pages:
             f"comes back to {of.__name__}", f"stayed on {window.page.url}"), str(acts.source))
 
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
+        self.fit(window, of.viewport)
         for part in touched(of):
             found = window.page.get_by_role(part.role, name=part.called, exact=True)
             if part.role in TYPED:
