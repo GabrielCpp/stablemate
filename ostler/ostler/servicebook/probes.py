@@ -15,7 +15,8 @@ from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.wire import route_matches
 from ostler.servicebook.judging import Account, Failed
-from ostler.servicebook.play import WRONG_PROOF, Player
+from ostler.servicebook.play import Player
+from ostler.servicebook.proofs import WRONG_PROOF, proof_sent
 from ostler.servicebook.report import Finding
 from ostler.servicebook.stack import Part
 from ostler.servicebook.waiting import patiently
@@ -84,7 +85,7 @@ class Probes:
         left = {name: None for name, each in self._settings(of).items() if not each.required}
         if left:
             tries.append(Try("without its optional settings", account, left))
-        if account and account.proof:
+        if account and proof_sent(self.book.entry(of), account):
             tries += self._unproven(of, account)
         for each in tries:
             self.tried("boxes", of, each.label, lambda each=each: self._ask(of, each))

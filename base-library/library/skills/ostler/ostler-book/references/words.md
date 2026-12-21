@@ -23,7 +23,7 @@ Every symbol a Format v1 book imports from `ostler.servicebook`, its parameters,
 - `format`: `1` (must match `format = 1` in `services/<repo>/shared/__init__.py`).
 - `about`: one sentence describing what the service does.
 - `app` or `documentation`: code subfolder in the repository, or documentation URLs for a vendor book under `services/third_party/<vendor>/`. Give exactly one.
-- `entries`: tuple of `Entry(name, kind, *, address)`. `kind` is `"http"`, `"grpc"`, `"page"`, `"mobile"`, `"desktop"`, `"command"`, `"event"`, or `"clock"`. A `"desktop"` entry's `address` names a stack service marked `desktop: true`, and its Screens and Interactions play in the app's window. Export each `Entry` as a module variable so `infra` `Resource.runs` can import it directly.
+- `entries`: tuple of `Entry(name, kind, *, address, proof=None)`. `kind` is `"http"`, `"grpc"`, `"page"`, `"mobile"`, `"desktop"`, `"command"`, `"event"`, or `"clock"`. A `"desktop"` entry's `address` names a stack service marked `desktop: true`, and its Screens and Interactions play in the app's window. An http or grpc entry sends the actor's proof as `Bearer`. `proof=Basic("email", "token")` makes it HTTP Basic from the two `told` values with those names. Export each `Entry` as a module variable so `infra` `Resource.runs` can import it directly.
 - `ignore`: glob patterns for non-product files left out on purpose (tests, generated code, configs).
 
 ## Fields, lists, and records
@@ -108,7 +108,7 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 - `answer.seen`: what the page shows. `.rows`, `.text`, `.has(role, name)`, `.value(role, name)`.
 - `until(request, shows, *, within)`, `restart(entry)`, `clear(entry)`, `later(...)`, `seed(...)`. `restart` on a desktop entry relaunches the app and keeps what it saved. `clear` on a desktop entry forgets the app's folders and keyring, and on a page entry closes every browser.
 - `Unseen(of=None, why="", *, kind=..., proven_in=None)`: `kind` must be one of `"runtime"`, `"device"`, `"clock"`, `"cost"`, `"external"`. Target `Element.case(...)`, `State.<value>`, `Record.field`, or a value inside `Condition`.
-- `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`.
+- `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`. A step of a request or of a screen takes each of them as a value sent.
 
 ## Retired format=0 constructs
 

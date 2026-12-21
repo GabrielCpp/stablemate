@@ -59,9 +59,16 @@ type Kind = Literal["http", "grpc", "page", "mobile", "desktop", "command", "eve
 _UNSET = object()
 
 
+class Basic:
+    """HTTP Basic, made of two values an actor is told."""
+
+    def __init__(self, user: str, password: str) -> None:
+        self.user, self.password = user, password
+
+
 class Entry:
-    def __init__(self, name: str, kind: Kind, *, address: str) -> None:
-        self.name, self.kind, self.address = name, kind, address
+    def __init__(self, name: str, kind: Kind, *, address: str, proof: Basic | None = None) -> None:
+        self.name, self.kind, self.address, self.proof = name, kind, address, proof
 
 
 class Service:

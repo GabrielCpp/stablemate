@@ -12,6 +12,7 @@ from ostler.servicebook import bugs, asking, proving, supplied, words
 from ostler.servicebook.fresh import new_secret
 from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
 from ostler.servicebook.loading import Book, BookError, Library
+from ostler.servicebook.proofs import WRONG_PROOF, proof_sent
 from ostler.servicebook.report import Finding, Report
 from ostler.servicebook.stack import Part, Stack
 from ostler.servicebook.waiting import patiently
@@ -21,7 +22,6 @@ from ostler.servicebook.wire import Cloud, Said, arguments, grpc_ask, http_ask, 
 SETTLING_SECONDS = 15
 OPEN_SECONDS = 1.5
 ASK_SECONDS = 30
-WRONG_PROOF = "not-a-proof"
 
 
 class Player:
@@ -236,8 +236,8 @@ class Player:
             return Said(ran.code, f"{ran.out}{ran.err}")
         beside = asking.beside(of)
         told = {name: str(sent[name]) for name in beside if sent.get(name) is not None}
-        if account and account.proof:
-            told[asking.proof_key(of)] = f"Bearer {account.proof}"
+        if proof := proof_sent(entry, account):
+            told[asking.proof_key(of)] = proof
         main = {name: value for name, value in sent.items() if name not in beside}
         address = self.stack.addresses()[entry.address]
         if issubclass(of, words.Rpc):

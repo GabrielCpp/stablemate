@@ -223,6 +223,8 @@ def _addresses(library: Library, book: Book, stack_of: Callable[[Library, str], 
     held = {part.address for part in stack.parts.values() if part.address} | {
         part.name for part in stack.parts.values() if part.program or part.desktop}
     for entry in book.service.entries:
+        if entry.proof is not None and entry.kind not in ("http", "grpc"):
+            yield f"the entry {entry.name} states a proof, and a {entry.kind} entry carries none"
         if entry.address not in held:
             yield f"the entry {entry.name} is at {entry.address}, and the stack has {', '.join(sorted(held))}"
 
