@@ -217,3 +217,19 @@ def test_a_part_whose_healthcheck_starts_slowly_is_waited_on_past_the_floor() ->
     slow = {"healthcheck": {"start_period": "5m", "interval": "10s", "retries": 6}}
 
     assert (waiting.patience(slow, 120), sb_stack.patience({}, 120)) == (360.0, 120.0)
+
+
+def test_a_play_that_joins_a_stack_still_starting_waits_for_its_parts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _write(tmp_path / "stack", {"stack.yml": (
+        "services:\n  api:\n    about: api\n    address: api\n  worker:\n    about: worker\n"
+    )})
+    joined = sb_stack.read_stack(root / "stack.yml", {}, tmp_path / "copies")
+    joined.copy.mkdir(parents=True)
+    (joined.copy / "state.json").write_text(json.dumps({"project": "shared", "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
+    waited: list[str] = []
+    monkeypatch.setattr(joined, "_runs", lambda: True)
+    monkeypatch.setattr(joined, "wait", lambda part, **_: waited.append(part.name))
+
+    joined.up()
+
+    assert (waited, joined.ours) == (["api"], False)

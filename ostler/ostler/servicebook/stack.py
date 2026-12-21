@@ -128,6 +128,7 @@ class Stack:
         if (self.copy / "state.json").is_file():
             self.state = json.loads((self.copy / "state.json").read_text(encoding="utf-8"))
             if self._runs():
+                self._wait_for_answers(wait_seconds)
                 return
             self.down()
         self.ours = True
@@ -142,6 +143,9 @@ class Stack:
         self._render()
         self._compose("up", "--detach", *(p.name for p in self.parts.values() if not (p.once or p.program or p.desktop)),
                       timeout=max(900, wait_seconds))
+        self._wait_for_answers(wait_seconds)
+
+    def _wait_for_answers(self, wait_seconds: int) -> None:
         for part in self.answering():
             self.wait(part, wait_seconds=wait_seconds)
 
