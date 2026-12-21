@@ -227,3 +227,10 @@ def own_queues(queues: Iterable[tuple[str, Cloud]], settings: Mapping[str, str])
     finally:
         for cloud, url in made:
             cloud.drop_queue(url)
+
+
+def route_matches(route: str, method: str, path: str) -> bool:
+    wanted, pattern = route.split(" ", 1)
+    pieces = PLACE.split(pattern.split("?")[0])
+    made = "".join(re.escape(piece) if at % 2 == 0 else "[^/]+" for at, piece in enumerate(pieces))
+    return wanted == method and re.fullmatch(made, path.split("?")[0]) is not None

@@ -36,6 +36,10 @@ class Account:
     person: str = ""
     told: dict[str, Any] = field(default_factory=dict)
 
+    def known(self) -> dict[str, Any]:
+        """What a person can type without being told: how they sign in, and what their account holds."""
+        return {**self.told, **(self.record.known() if self.record is not None else {})}
+
 
 @dataclass
 class Expected:

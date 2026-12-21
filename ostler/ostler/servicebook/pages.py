@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import inspect
 import json
-import re
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -22,13 +21,14 @@ from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen, Sight, focused_on, hold_claims, part_shown, read_snapshot
 from ostler.servicebook.stack import patiently
 from ostler.servicebook.states import Shows
-from ostler.servicebook.values import PLACE, Asked, Mismatch, View, short
-from ostler.servicebook.wire import Said
+from ostler.servicebook.values import Asked, Mismatch, View, short
+from ostler.servicebook.wire import Said, route_matches
 
 SHOWS_SECONDS = 20
 TYPED = ("textbox", "searchbox", "spinbutton")
 TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "button", "textbox", "link", "paragraph", "dialog"}
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
+
 
 @dataclass
 class Open:
@@ -40,13 +40,6 @@ class Open:
     answers: list[Any] = field(default_factory=list)
     asked: list[tuple[str, str]] = field(default_factory=list)
     viewport: Viewport | None = None
-
-
-def route_matches(route: str, method: str, path: str) -> bool:
-    wanted, pattern = route.split(" ", 1)
-    pieces = PLACE.split(pattern.split("?")[0])
-    made = "".join(re.escape(piece) if at % 2 == 0 else "[^/]+" for at, piece in enumerate(pieces))
-    return wanted == method and re.fullmatch(made, path.split("?")[0]) is not None
 
 
 class Pages:
@@ -79,7 +72,7 @@ class Pages:
             return self.show(of, actor)
         account = self.player.account(actor)
         window = self.window(account)
-        self.touch(window, of, {**known_of(account), **sends})
+        self.touch(window, of, {**account.known(), **sends})
         return self.after(window, of, account)
 
     def after(self, window: Open, of: type[words.Interaction], account: Account) -> View:
@@ -146,7 +139,7 @@ class Pages:
         if acts is None:
             raise BookError(f"{book.module} has no interaction on {target.__name__}")
         self._parts_only(window, target)
-        self.touch(window, acts, known_of(account))
+        self.touch(window, acts, account.known())
         for _ in patiently(SHOWS_SECONDS):
             if urlsplit(window.page.url).path == of.path:
                 return
@@ -393,11 +386,6 @@ class Pages:
 
     def _told(self, seen: list[Seen]) -> str:
         return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in self.told_roles) or "nothing")
-
-
-def known_of(account: Account) -> dict[str, Any]:
-    """What a person can type without being told: how they sign in, and what their account holds."""
-    return {**account.told, **(account.record.known() if account.record is not None else {})}
 
 
 def _same_cell(value: Any, cell: str) -> bool:

@@ -12,7 +12,8 @@ from typing import Any
 from ostler.servicebook import bugs, case_play, proving, words
 from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
-from ostler.servicebook.pages import Pages, route_matches
+from ostler.servicebook.pages import Pages
+from ostler.servicebook.wire import route_matches
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.play import WRONG_PROOF, Player
 from ostler.servicebook.report import Finding
