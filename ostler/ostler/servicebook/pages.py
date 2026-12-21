@@ -17,7 +17,7 @@ from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.outcomes import parts_of, touched
 from ostler.servicebook.play import Player
-from ostler.servicebook.seen import Seen, Sight, read_snapshot
+from ostler.servicebook.seen import Seen, Sight, focused_on, hold_claims, part_shown, read_snapshot
 from ostler.servicebook.stack import patiently
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import PLACE, Asked, Mismatch, View, short
@@ -241,6 +241,7 @@ class Pages:
                 raise Mismatch(f'shows {part.role} "{part.called}"', f"showed {self._told(seen)}")
             if shown and part not in due:
                 raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
+        hold_claims(case, due, seen)
         for name, value in case.fields.items():
             lists = next((each for each in raw if answer.cells.get(each) is value), None)
             if lists is not None:
@@ -249,7 +250,9 @@ class Pages:
         self._nothing_else(of, seen)
 
     def snapshot(self, window: Open) -> list[Seen]:
-        return read_snapshot(window.page.locator("body").aria_snapshot())
+        focus = window.page.locator("*:focus")
+        held = read_snapshot(focus.first.aria_snapshot()) if focus.count() else []
+        return focused_on(read_snapshot(window.page.locator("body").aria_snapshot()), held)
 
     def address(self, of: Any) -> str:
         return self.player.stack.addresses()[self.player.library.home(of).entry(of).address]
@@ -368,10 +371,6 @@ class Pages:
 
     def _told(self, seen: list[Seen]) -> str:
         return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in self.told_roles) or "nothing")
-
-
-def part_shown(part: words.Part, seen: Seen) -> bool:
-    return seen.role == part.role and (part.called is None or " ".join(seen.name.split()) == " ".join(part.called.split()))
 
 
 def known_of(account: Account) -> dict[str, Any]:

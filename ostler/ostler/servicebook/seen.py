@@ -1,4 +1,4 @@
-"""What a page shows a person, read from the browser's own account of it."""
+"""What a screen showed, in a book's role words, and how it is held to the states a case claims of its parts."""
 
 from __future__ import annotations
 
@@ -10,7 +10,14 @@ from typing import Any
 
 import yaml
 
-ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?')
+from ostler.servicebook import words
+from ostler.servicebook.loading import BookError
+from ostler.servicebook.states import Shows
+from ostler.servicebook.values import Mismatch
+
+ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?(?P<states>(?: \[[^\]]*\])*)')
+FOCUSED = "focused"
+CLAIMED = {"focus": FOCUSED}
 
 
 @dataclass
@@ -19,6 +26,8 @@ class Seen:
     name: str
     inside: list[Seen] = field(default_factory=list)
     value: str = ""
+    states: frozenset[str] = frozenset()
+    unread: frozenset[str] = frozenset()
 
     def all(self) -> Iterator[Seen]:
         yield self
@@ -59,6 +68,8 @@ class Sight:
         return self.text
 
 
+
+
 def read_snapshot(text: str) -> list[Seen]:
     return list(_seen(yaml.safe_load(text) or []))
 
@@ -84,4 +95,41 @@ def _seen(items: Any) -> Iterator[Seen]:
 
 def _one(text: str) -> Seen | None:
     found = ITEM.match(text)
-    return Seen(found["role"], json.loads(found["name"]) if found["name"] else "") if found else None
+    if found is None:
+        return None
+    states = frozenset(each.strip("[]") for each in found["states"].split())
+    return Seen(found["role"], json.loads(found["name"]) if found["name"] else "", states=states)
+
+
+def focused_on(seen: list[Seen], focus: list[Seen]) -> list[Seen]:
+    """The page as seen, with the part that holds the focus marked focused."""
+    if focus:
+        for each in (one for item in seen for one in item.all()):
+            if (each.role, each.name) == (focus[0].role, focus[0].name):
+                each.states = each.states | {FOCUSED}
+    return seen
+
+
+def part_shown(part: words.Part, seen: Seen) -> bool:
+    return seen.role == part.role and (part.called is None or " ".join(seen.name.split()) == " ".join(part.called.split()))
+
+
+def hold_claims(case: Shows, due: list[words.Part], seen: list[Seen]) -> None:
+    """Holds each part the case shows to the states it claims: a part it names is in the state, and every other is not."""
+    for word, parts in case.claims.items():
+        state = CLAIMED[word]
+        for part in parts:
+            if part not in due:
+                raise BookError(f"{case} claims {part.name} {state} and does not show it")
+        for part in sorted(due, key=lambda each: each not in parts):
+            matches = [each for each in seen if part_shown(part, each)]
+            if not matches:
+                continue
+            told = f'{part.role} "{part.called}"'
+            if any(state in each.unread for each in matches):
+                raise Mismatch(f"{told} {state}", f"the system's accessibility service carries no {state} state")
+            wanted, has = part in parts, any(state in each.states for each in matches)
+            if wanted and not has:
+                raise Mismatch(f"{told} {state}", f"showed it not {state}")
+            if has and not wanted:
+                raise Mismatch(f"{told} not {state}", f"showed it {state}")

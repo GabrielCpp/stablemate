@@ -11,11 +11,12 @@ from typing import Any
 
 import pytest
 import yaml
+from ostler.book.desktop import Accessible
 from ostler.book.nodes import Node
 from ostler.servicebook import pages, windows
 from ostler.servicebook.judging import Failed
 from ostler.servicebook.loading import Library
-from ostler.servicebook.pages import Open
+from ostler.servicebook.pages import Open, Pages
 from ostler.servicebook.play import Player
 from ostler.servicebook.report import Report
 from ostler.servicebook.stack import Stack, read_stack
@@ -38,9 +39,12 @@ class Window:
     shown: list[tuple[str, str]] = field(default_factory=lambda: [("last note: none", "label")])
     app: object = True
     acted: list[str] = field(default_factory=list)
+    focus: str = "Title"
+    takes_focus: bool = True
 
     def nodes(self) -> list[Node]:
-        return [Node(name, (name,), kind, (0, 0, 1, 1), True, "") for name, kind in [*CONTROLS, *self.shown]]
+        return [Accessible(name, (name,), kind, (0, 0, 1, 1), True, "", (), kind, frozenset({"focused"} if name == self.focus else ()))
+                for name, kind in [*CONTROLS, *self.shown]]
 
     def fill(self, component: Any, value: str) -> None:
         self.acted.append(f"typed {value} into {component.label['']}")
@@ -48,6 +52,8 @@ class Window:
 
     def press(self, component: Any) -> None:
         self.acted.append(f"pressed {component.label['']}")
+        if self.takes_focus:
+            self.focus = component.label[""]
         if component.label[""] == "Save" and self.saves:
             self.shown = [(f"last note: {self.title}", "label"), (f"Saved {self.title}", "label")]
 
@@ -135,3 +141,35 @@ def test_a_text_the_book_states_as_heard_reads_with_the_role_the_book_gives_it(r
 
     assert [(each.role, each.name) for each in seen] == [
         ("status", "Saved Milk"), ("alert", "Refused Milk"), ("text", "token: none"), ("button", "Save"), ("checkbox", "Pinned")]
+
+
+def test_a_part_the_case_puts_the_focus_on_holds_it(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    played, elements, writer = player_with(root, Window(takes_focus=False), monkeypatch)
+
+    with pytest.raises(Failed) as failed:
+        played.perform(elements["SaveNote"], writer, {"title": "Milk"})
+
+    assert 'button "Save" focused' in str(failed.value)
+
+
+@dataclass
+class Page:
+    """A browser page that answers with its whole snapshot and the snapshot of its focused element."""
+
+    body: str
+    focused: str
+
+    def locator(self, selector: str) -> Any:
+        told = self.focused if selector == "*:focus" else self.body
+        return type("Found", (), {"first": property(lambda found: found), "count": lambda found: int(bool(told)),
+                                  "aria_snapshot": lambda found: told})()
+
+
+def test_a_browser_page_marks_the_part_that_holds_the_focus(root: Path) -> None:
+    library, stack = opened(root)
+    page = Page('- textbox "Title"\n- button "Save" [disabled]\n- checkbox "Pinned" [checked]', '- textbox "Title"')
+
+    seen = Pages(Player(library, stack, Report(MODULE, "local", lambda _: None))).snapshot(Open(None, page))
+
+    assert [(each.name, sorted(each.states)) for each in seen] == [
+        ("Title", ["focused"]), ("Save", ["disabled"]), ("Pinned", ["checked"])]

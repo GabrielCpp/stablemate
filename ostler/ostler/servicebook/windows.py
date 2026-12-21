@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ostler.book.desktop import KINDS, Desktop
+from ostler.book.desktop import KINDS, Accessible, Desktop
 from ostler.book.labels import as_label
 from ostler.book.nodes import Node
 from ostler.book.phases import ASSERTIVE, POLITE
@@ -16,8 +16,9 @@ from ostler.servicebook import words
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.outcomes import touched
-from ostler.servicebook.pages import SHOWS_SECONDS, TOLD_ROLES, TYPED, Open, Pages, Seen
+from ostler.servicebook.pages import SHOWS_SECONDS, TOLD_ROLES, TYPED, Open, Pages
 from ostler.servicebook.play import Player
+from ostler.servicebook.seen import Seen
 from ostler.servicebook.stack import patiently
 from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.values import Mismatch, View
@@ -44,7 +45,8 @@ def seen_of(nodes: list[Node], parts: list[words.Part]) -> list[Seen]:
     for node in nodes:
         name = node.names[0] if node.names else ""
         role = ROLE_OF.get(node.kind, node.kind)
-        seen.append(Seen(heard.get(name, role) if role == "text" else role, name))
+        states, unread = (node.states, node.unread) if isinstance(node, Accessible) else (frozenset(), frozenset())
+        seen.append(Seen(heard.get(name, role) if role == "text" else role, name, states=states, unread=unread))
     return seen
 
 

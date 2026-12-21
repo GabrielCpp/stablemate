@@ -8,10 +8,12 @@ import secrets
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ostler.servicebook import words
-from ostler.servicebook.seen import Sight
+
+if TYPE_CHECKING:
+    from ostler.servicebook.seen import Sight
 
 PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 

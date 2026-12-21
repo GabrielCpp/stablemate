@@ -209,9 +209,16 @@ class Shows(Outcome):
 
     verb = "shows"
 
-    def __init__(self, *given: Any, hides: Sequence[Any] = (), **fields: Any) -> None:
+    def __init__(self, *given: Any, hides: Sequence[Any] = (), focus: Any = None, **fields: Any) -> None:
         super().__init__(*given, **fields)
         self.hides = tuple(hides)
+        claimed = {"focus": focus}
+        self.claims = {word: tuple(each) if isinstance(each, (tuple, list)) else (each,)
+                       for word, each in claimed.items() if each is not None}
+
+    def __str__(self) -> str:
+        claims = "".join(f"; {word} {', '.join(said(each) for each in parts) or 'nothing'}" for word, parts in self.claims.items())
+        return super().__str__() + claims
 
 
 class GoesTo(Outcome):

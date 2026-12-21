@@ -4,7 +4,7 @@ from ostler.servicebook import Interaction, Part, Screen, Shows
 
 
 class Notes(Screen):
-    """The notes window as it opens: an empty title, its buttons, and no note saved yet."""
+    """The notes window as it opens: an empty title that holds the focus, its buttons, and no note saved yet."""
 
     title = Part("textbox", "Title")
     save = Part("button", "Save")
@@ -21,21 +21,21 @@ class Notes(Screen):
     source = "ostler/plays/desktop_notes.py::Notes"
 
     def result(self) -> Shows:
-        return Shows(*CONTROLS, Notes.none_saved)
+        return Shows(*CONTROLS, Notes.none_saved, focus=Notes.title)
 
 
 CONTROLS = (Notes.title, Notes.save, Notes.refuse, Notes.more, Notes.keep, Notes.pinned, Notes.size, Notes.no_token)
 
 
 class SaveNote(Interaction):
-    """Types a title and saves it. A screen reader hears it saved, politely, and the window shows it as the last note."""
+    """Types a title and saves it. A screen reader hears it saved, politely, the window shows it as the last note, and Save keeps the focus."""
 
     on = Notes
     touches = (Notes.title, Notes.save)
     source = "ostler/plays/desktop_notes.py::Notes.press"
 
     def result(self) -> Shows:
-        return Shows(*CONTROLS, Notes.milk_saved, Notes.saved)
+        return Shows(*CONTROLS, Notes.milk_saved, Notes.saved, focus=Notes.save)
 
 
 class RefuseNote(Interaction):
@@ -46,4 +46,4 @@ class RefuseNote(Interaction):
     source = "ostler/plays/desktop_notes.py::Notes.press"
 
     def result(self) -> Shows:
-        return Shows(*CONTROLS, Notes.none_saved, Notes.refused)
+        return Shows(*CONTROLS, Notes.none_saved, Notes.refused, focus=Notes.refuse)
