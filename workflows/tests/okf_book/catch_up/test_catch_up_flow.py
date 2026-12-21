@@ -390,3 +390,9 @@ def test_the_summary_of_a_book_with_nothing_ignored_reads_as_before(tmp_path: Pa
     walk(flow, step, "summarize")
 
     assert summarized(flow).summary == "ledger: caught up in 1 laps, 2 elements changed, 0 added"
+
+
+def test_a_state_that_works_one_book_is_labelled_with_its_service(tmp_path: Path) -> None:
+    flow, _runner, _env = build_flow(tmp_path)
+    assert flow.state_labels({"service": "ledger"}) == {"service": "ledger"}
+    assert flow.state_labels({}) == {"service": ""}

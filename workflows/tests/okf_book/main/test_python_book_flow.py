@@ -356,3 +356,8 @@ def test_an_old_form_book_is_set_aside_and_the_owner_upgrades_it_from_the_code(t
     assert f"`{old.as_posix()}/`" in rendered
     assert isinstance(committed, Done)
     assert git(repo, "show", "--name-status", "--format=", "HEAD").split() == ["D", "services/ledger/model/records.py", "M", "services/ledger/service.py"]
+
+
+def test_the_run_is_labelled_with_the_service_whose_book_it_writes(tmp_path: Path) -> None:
+    flow, _runner = build_flow(tmp_path, {})
+    assert flow.labels() == {"service": "ledger"}

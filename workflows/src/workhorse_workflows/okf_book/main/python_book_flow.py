@@ -86,6 +86,10 @@ class WritePythonBook(BookFlow):
         """The book's one module, whatever the number of entry points."""
         return (book_module(books.service_package(self.code_root), self.service),)
 
+    def labels(self) -> dict[str, str]:
+        """The service whose book this run writes."""
+        return {"service": self.service}
+
     def _stack_services(self) -> tuple[str, ...]:
         return (self.service,) if self.service else ()
 

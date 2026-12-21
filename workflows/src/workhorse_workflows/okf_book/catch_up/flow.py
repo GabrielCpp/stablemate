@@ -49,6 +49,10 @@ class CatchUpBooks(BookFlow):
     batch_notes: int = 15
     batches: int = 1
 
+    def state_labels(self, params: dict[str, object]) -> dict[str, str]:
+        """The service whose book the state works, and nothing in a state that works no one book."""
+        return {"service": str(params.get("service") or "")}
+
     def _stack_services(self) -> tuple[str, ...]:
         return tuple(self.services) or books.book_settings(self.code_root).services or tuple(sorted(book_modules(self.root, find_book_package(self.repo_dir))))
 
