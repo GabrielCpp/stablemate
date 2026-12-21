@@ -173,9 +173,9 @@ def test_codeunits_refs_of_and_extents_preserve_results_in_linear_time() -> None
     big_src = "package big\n\n" + "\n\n".join(f"func Fn{i}(x int) int {{\n{body}\n\treturn x\n}}" for i in range(50))
     assert len(big_src.splitlines()) > 2000
 
-    t0 = time.monotonic()
+    t0 = time.process_time()
     big_unit = codeunits.braced_unit("big.go", big_src, codeunits.GO)
-    elapsed = time.monotonic() - t0
+    elapsed = time.process_time() - t0
     assert elapsed < 0.5
     assert len([s for s in big_unit.symbols if s.name]) == 50
 
