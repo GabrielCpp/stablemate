@@ -4,9 +4,11 @@ from __future__ import annotations
 import logging
 import re
 import time
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Literal
 
+import yaml
 from github import GithubException
 from workhorse_workflows.kit import find_repo_root
 from workhorse_workflows.coder import blueprint
@@ -34,6 +36,7 @@ AUTH_RE = re.compile(
 
 NO_RUNS_POLL_LIMIT = 6
 PR_HEAD_SYNC_TIMEOUT = 120
+PR_PUSH_TYPES = frozenset({"opened", "synchronize", "reopened"})
 
 
 @blueprint.node
@@ -87,7 +90,62 @@ def poll_pr_checks(
             status="blocked", summary=f"could not resolve head SHA for {pr_ref}"
         )
 
-    return _watch(logger, repo, branch, target_sha, watch_timeout, poll_interval)
+    checks = _watch(logger, repo, branch, target_sha, watch_timeout, poll_interval)
+    base = getattr(getattr(pr, "base", None), "ref", "") or ""
+    if checks.status == "unavailable" and not _branch_has_ci(root, branch, base):
+        logger.info("no workflow file of %s runs on a pull request or on %s", root.name, branch)
+        return CiChecks(status="none", summary="no workflow runs on this branch")
+    return checks
+
+
+def _branch_has_ci(root: Path, branch: str, base: str) -> bool:
+    """Whether a workflow file of the checkout runs on this branch or its pull request. A file that does not parse counts as one that does."""
+    folder = root / ".github" / "workflows"
+    for path in sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]):
+        try:
+            loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            return True
+        if not isinstance(loaded, dict):
+            return True
+        declared = loaded.get("on", loaded.get(True))
+        names = [declared] if isinstance(declared, str) else declared or []
+        triggers = names if isinstance(names, dict) else dict.fromkeys(names)
+        if "push" in triggers and _push_reaches(triggers["push"] or {}, branch):
+            return True
+        for event in ("pull_request", "pull_request_target"):
+            if event in triggers and _pull_request_reaches(triggers[event] or {}, base):
+                return True
+    return False
+
+
+def _push_reaches(rule: dict, branch: str) -> bool:
+    """Whether a push of `branch` starts the workflow. A rule that names tags alone never starts on a branch."""
+    names_tags = "tags" in rule or "tags-ignore" in rule
+    names_branches = "branches" in rule or "branches-ignore" in rule
+    return _ref_passes(rule, branch) and (names_branches or not names_tags)
+
+
+def _pull_request_reaches(rule: dict, base: str) -> bool:
+    """Whether opening or pushing a pull request on `base` starts the workflow."""
+    types = rule.get("types") or PR_PUSH_TYPES
+    kinds = {types} if isinstance(types, str) else set(types)
+    return bool(kinds & PR_PUSH_TYPES) and (not base or _ref_passes(rule, base))
+
+
+def _ref_passes(rule: dict, ref: str) -> bool:
+    """Apply `branches` and `branches-ignore`, where the last matching pattern wins."""
+    wanted, ignored = (
+        [value] if isinstance(value, str) else value or []
+        for value in (rule.get("branches"), rule.get("branches-ignore"))
+    )
+    if any(fnmatchcase(ref, pattern) for pattern in ignored):
+        return False
+    passes = not wanted
+    for pattern in wanted:
+        if fnmatchcase(ref, pattern.removeprefix("!")):
+            passes = not pattern.startswith("!")
+    return passes
 
 
 def _pr_head_sha(pr) -> str:
@@ -212,7 +270,7 @@ def _watch(
                 no_runs_polls += 1
                 if no_runs_polls >= NO_RUNS_POLL_LIMIT:
                     logger.info(
-                        "no Actions runs for %s@%s after %d polls — treating as no CI configured",
+                        "no Actions runs for %s@%s after %d polls",
                         branch, head_sha, no_runs_polls,
                     )
                     return CiChecks(

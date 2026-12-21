@@ -19,18 +19,20 @@ class _FakeRepo:
         pr_shas: list[str],
         remote_branch_sha: str,
         branch: str = "epic/demo",
+        runs: list[SimpleNamespace] | None = None,
     ) -> None:
         self.owner = SimpleNamespace(login="acme")
         self._pr_shas = list(pr_shas)
         self._remote_branch_sha = remote_branch_sha
         self._branch = branch
+        self._runs = [SimpleNamespace(name="ci", id=1, status="completed", conclusion="success")] if runs is None else runs
         self.get_branch_calls: list[str] = []
         self.polled_head_shas: list[str] = []
 
     def get_pulls(self, state: str = "open", head: str = ""):
         del state, head
         sha = self._pr_shas.pop(0) if len(self._pr_shas) > 1 else self._pr_shas[0]
-        return [SimpleNamespace(head=SimpleNamespace(sha=sha, ref=self._branch))]
+        return [SimpleNamespace(head=SimpleNamespace(sha=sha, ref=self._branch), base=SimpleNamespace(ref="main"))]
 
     def get_branch(self, branch: str):
         self.get_branch_calls.append(branch)
@@ -38,7 +40,7 @@ class _FakeRepo:
 
     def get_workflow_runs(self, head_sha: str):
         self.polled_head_shas.append(head_sha)
-        return [SimpleNamespace(name="ci", id=1, status="completed", conclusion="success")]
+        return self._runs
 
 
 def _wire_repo(
@@ -140,6 +142,39 @@ def test_poll_pr_checks_polls_pr_head_when_branch_is_missing_locally(
     assert result.status == "passed"
     assert repo.get_branch_calls == []
     assert repo.polled_head_shas == ["sha-remote"]
+
+
+@pytest.mark.parametrize(
+    ("workflow", "status"),
+    [
+        (None, "none"),
+        ("on: workflow_dispatch", "none"),
+        ("on:\n  push:\n    branches: [main]", "none"),
+        ("on:\n  push:\n    tags: ['v*']", "none"),
+        ("on:\n  push:\n    branches: ['**', '!epic/**']", "none"),
+        ("on:\n  pull_request:\n    types: [closed]", "none"),
+        ("on:\n  pull_request:\n    branches: [release]", "none"),
+        ("on: push", "unavailable"),
+        ("on: [workflow_dispatch, pull_request]", "unavailable"),
+        ("on:\n  push:\n    branches: ['epic/**']", "unavailable"),
+        ("on:\n  push:\n    branches-ignore: [main]", "unavailable"),
+        ("on:\n  pull_request:\n    branches: [main]", "unavailable"),
+        ("on: [push", "unavailable"),
+    ],
+)
+def test_a_branch_nothing_ran_on_is_told_from_a_repo_with_no_branch_ci(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, workflow: str | None, status: str
+) -> None:
+    repo = _FakeRepo(pr_shas=["sha-head"], remote_branch_sha="sha-head", runs=[])
+    _wire_repo(monkeypatch, tmp_path, repo, local_sha="sha-head")
+    if workflow is not None:
+        folder = tmp_path / ".github" / "workflows"
+        folder.mkdir(parents=True)
+        (folder / "ci.yml").write_text(workflow, encoding="utf-8")
+
+    checks = ci_module.poll_pr_checks(logging.getLogger("test"), str(tmp_path), "epic/demo")
+
+    assert checks.status == status, checks
 
 
 def test_push_branch_logs_sanitized_stderr_and_records_errors(

@@ -215,6 +215,26 @@ def test_ci_with_no_reading_asks_once_and_never_ends_green(
     assert hub.events == [("open", ""), ("poll", "api"), ("poll", "api")]
 
 
+def test_a_repo_with_no_branch_ci_ends_without_a_question_and_not_green(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo: Path,
+    named_repo: Callable[[str, Path], Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    repos = [named_repo("web", tmp_path / "ws"), api_repo(named_repo, tmp_path)]
+    hub = Hub(monkeypatch, repos, {"web": ["none"], "api": ["passed"]})
+    human = operator()
+
+    with patch.object(pyflow_park, "wait_for_answer", human):
+        shipped = drive_flow(Ship(branch=BRANCH, operator_mode="operator"), env(), Owner())
+
+    assert not shipped.green
+    assert human.gates == []
+    assert hub.events == [("open", ""), ("poll", "web"), ("poll", "api")]
+
+
 def test_ci_that_starts_after_the_answer_ends_green(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

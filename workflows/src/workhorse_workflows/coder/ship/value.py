@@ -10,7 +10,7 @@ from workhorse_workflows.coder.role.result import CoderResult
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 
 
-type CiStatus = Literal["passed", "failed", "unavailable", "blocked"]
+type CiStatus = Literal["passed", "failed", "unavailable", "none", "blocked"]
 
 
 class CiChecks(CoderResult):
