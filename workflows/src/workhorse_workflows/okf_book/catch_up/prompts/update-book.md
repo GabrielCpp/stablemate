@@ -158,7 +158,9 @@ Name each element you add in `added`, spelled as its class.{% if app_changed %} 
 changed elements and those you name, so a name left out goes unplayed.{% endif %} Name each
 pattern you added to `Service(ignore=...)` in `ignored`, as written there.
 
-You are done when, for each module below, `check` exits 0{% if notes %}, every note listed above is stated or declined,{% endif %} and `stale` prints nothing under
+{% include "shared/prompts/_scenarios.md" %}
+
+You are done when, for each module below, `scenarios` and `check` exit 0{% if notes %}, every note listed above is stated or declined,{% endif %} and `stale` prints nothing under
 `## Changed files no element names`.
 {% if stamped %}
 `## Stale elements` is empty too in {{ stamped | join(", ") }}, once each claim is read and stamped as above.
@@ -166,6 +168,7 @@ You are done when, for each module below, `check` exits 0{% if notes %}, every n
 
 ```
 {% for module in modules %}
+python -m ostler.book scenarios {{ module }}
 python -m ostler.book check {{ module }} --app {{ app_root }}
 python -m ostler.book stale {{ module }} --app {{ app_root }}
 {% endfor %}
@@ -177,7 +180,7 @@ and each of its waits on a play rebuilds that context.
 
 {% if app_changed %}
 Before you reply, play the changed elements and those you added, with their names, comma
-separated, after `--only`, and repair the book until it reads 0 fail. `run` brings up the
+separated, after `--only`, and repair the book until only `Bug` findings are left. `run` brings up the
 repository's stack from `stack/stack.yml` and leaves it up. Run one play at a time, as your shell
 tool's own background command, and wait on its exit.
 
@@ -186,7 +189,8 @@ python -m ostler.book run <module> --only <names> --out <a scratch folder>
 ```
 
 A run that fails names the case the app answered differently. The code is the source of truth of
-this pass, a bug included. Read the source and correct the book until it states what the app does. A run that exits 3 could not judge the environment.
+this pass, a bug included. Read the source and correct the book until it states what the app does.
+A scenario is the exception, as said above. A run that exits 3 could not judge the environment.
 Do not repair the book for it. Say so in `blocked`.
 
 {% endif %}

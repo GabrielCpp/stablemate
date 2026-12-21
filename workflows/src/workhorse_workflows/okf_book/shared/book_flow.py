@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict
 from workhorse.pyflow import AgentTimeout, AgentTurnFailed, Await, Continue, Transition, Workflow, WorkflowFailed
@@ -21,6 +23,7 @@ from workhorse_workflows.okf_book.shared.blockers import Phase
 from workhorse_workflows.okf_book.shared.blueprint import blueprint
 from workhorse_workflows.kit.leased_env import scoped_envs
 from workhorse_workflows.kit.qa import runner as qa_runner
+from workhorse_workflows.okf_book.shared.book_gates import PlaySaid
 from workhorse_workflows.okf_book.shared.book_stack import book_stack_down, book_stack_up, run_copy, stack_near
 from workhorse_workflows.okf_book.shared.metrics import record_turn, turn_metric
 
@@ -33,6 +36,7 @@ RED_GATE = "python-book-red.md"
 BLOCKED_GATE = "python-book-blocked.md"
 ENVIRONMENT_GATE = "python-book-environment.md"
 FORMAT_GATE = "python-book-format.md"
+APP_BUGS = "app-bugs"
 ANSWER_LIMIT_CHARS = 8000
 MAX_LAPS = 3
 COULD_NOT_JUDGE = 3
@@ -162,6 +166,17 @@ class BookFlow(Workflow):
     def _release_stack_copy(self) -> None:
         if self.stack_copy:
             _ = self.call(book_stack_down, self.repo_dir, self._stack_services(), self.stack_copy)
+
+    def _keep_bugs(self, play: str, gate: PlaySaid) -> None:
+        """Hold what one play found wrong in the app, in place of what the same play found before."""
+        file = self.run_dir / APP_BUGS / f"{play}.json"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        _ = file.write_text(json.dumps(gate.bugs), encoding="utf-8")
+
+    def _app_bugs(self) -> tuple[str, ...]:
+        """Every step of a manual that the last plays saw the app not do, each once."""
+        held = (cast("list[str]", json.loads(file.read_text(encoding="utf-8"))) for file in sorted((self.run_dir / APP_BUGS).glob("*.json")))
+        return tuple(dict.fromkeys(bug for bugs in held for bug in bugs))
 
     def _owner_gate(self, question: str, gate_name: str) -> str:
         """What the owner's next prompt opens on after an operator gate: the question, then the operator's answer when there is one."""

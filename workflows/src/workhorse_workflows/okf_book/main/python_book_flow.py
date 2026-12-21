@@ -12,7 +12,7 @@ from workhorse.pyflow import Await, Continue, Done, Transition, dry_run
 from ostler.servicebook.loading import is_new_form
 from workhorse_workflows.okf_book.shared.blueprint import blueprint
 from workhorse_workflows.okf_book.shared.book_format import book_format_delta, mark_book_format
-from workhorse_workflows.okf_book.shared.book_gates import BookGate, python_book_check, python_book_audited, python_book_missing, python_book_run, python_book_verified, run_flags
+from workhorse_workflows.okf_book.shared.book_gates import BookGate, PlaySaid, python_book_check, python_book_audited, python_book_missing, python_book_run, python_book_scenarios, python_book_verified, run_flags
 from workhorse_workflows.okf_book.shared.book_commits import book_commit_subject
 from workhorse_workflows.okf_book.shared.book_flow import (
     BLOCKED_GATE,
@@ -167,7 +167,7 @@ class WritePythonBook(BookFlow):
         return Continue(gate, self.write, gate=gate, lap=lap).because("the operator answered")
 
     def check(self, lap: int, seen: list[str] | None = None) -> Continue[...] | Await[...]:
-        """Run the check of each of the book's modules. A pass sends the book through the repo's commit checks, and the first fail sends the owner another lap."""
+        """Draft a scenario for each use case of the manuals that has none, then run the check of each of the book's modules. A pass sends the book through the repo's commit checks, and the first fail sends the owner another lap."""
         gate, red = self._checked(lap)
         return red or Continue(gate, self.checks, lap=lap, seen=seen or []).because("the check passes")
 
@@ -177,7 +177,7 @@ class WritePythonBook(BookFlow):
         return waiting or Continue(None, self.play, lap=lap).because("the commit checks pass")
 
     def play(self, lap: int) -> Continue[...] | Await[...]:
-        """Play each of the book's modules against the live app. A pass commits the book, and the first fail sends the owner another lap."""
+        """Play each of the book's modules against the live app. A pass commits the book, and the first fail sends the owner another lap. A play whose only findings are bugs of the app passes the book, and the run's outcome names them."""
         gate, red = self._played(lap)
         return red or Continue(gate, self.account, lap=lap).because("the book plays green")
 
@@ -190,15 +190,21 @@ class WritePythonBook(BookFlow):
         gate = BookGate(exit_code=0)
         for module in self.modules:
             gate = ask(module)
-            if gate.exit_code != 0:
+            if not gate.passes:
                 return gate, self._judged(verb, module, gate, lap, retry)
         return gate, None
 
     def _checked(self, lap: int) -> tuple[BookGate, Continue[...] | Await[...] | None]:
-        return self._each("check", self.check, lap, lambda module: self.call(python_book_check, self.root, module, self.code_root))
+        gate, red = self._each("scenarios", self.check, lap, lambda module: self.call(python_book_scenarios, self.root, module))
+        return (gate, red) if red else self._each("check", self.check, lap, lambda module: self.call(python_book_check, self.root, module, self.code_root))
 
     def _played(self, lap: int) -> tuple[BookGate, Continue[...] | Await[...] | None]:
-        return self._each("run", self.play, lap, lambda module: self.call(python_book_run, self.code_root, module, self.run_dir / "book-run" / module, run_flags(self.stack_copy, fresh=True)))
+        return self._each("run", self.play, lap, self._play)
+
+    def _play(self, module: str) -> PlaySaid:
+        gate = self.call(python_book_run, self.code_root, module, self.run_dir / "book-run" / module, run_flags(self.stack_copy, fresh=True))
+        self._keep_bugs(module, gate)
+        return gate
 
     def _accounted(self, lap: int) -> tuple[BookGate, Continue[...] | Await[...] | None]:
         return self._each("missing", self.account, lap, lambda module: self.call(python_book_missing, self.root, module, self.code_root, self.source_folder))
@@ -255,4 +261,4 @@ class WritePythonBook(BookFlow):
         unmarked = self.run_dir / FORMAT_UNMARKED
         why = unmarked.read_text(encoding="utf-8") if unmarked.is_file() else ""
         said = f"the format mark was not written, because the format history could not be read: {why}" if why else ""
-        return Done(PythonBookOutcome(service=self.service, laps=lap, unmarked=said)).because("the book is committed")
+        return Done(PythonBookOutcome(service=self.service, laps=lap, unmarked=said, app_bugs=self._app_bugs())).because("the book is committed")

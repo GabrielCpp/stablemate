@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,9 @@ GATE_LINE_CHARS = 2000
 PROGRESS_TAIL_LINES = 20
 AFFECTED_PLANNED = (0, 1)
 NOTE_LINE = "NOTE "
+BOOK_DISAGREES = 1
+BUG_LINE = "Bug "
+BUG_COUNT = re.compile(r"^  app bugs: (\d+) of (\d+) findings$", re.MULTILINE)
 STAMPS = "STAMPS"
 
 
@@ -30,6 +34,21 @@ class BookGate(BaseModel):
 
     exit_code: int
     output: str = ""
+
+    @property
+    def passes(self) -> bool:
+        return self.exit_code == 0
+
+
+class PlaySaid(BookGate):
+    """What a play said. Its bugs are the steps of a manual the app does not do, and no edit of the book repairs one."""
+
+    bugs: tuple[str, ...] = ()
+    others: int = 0
+
+    @property
+    def passes(self) -> bool:
+        return self.exit_code == 0 or (self.exit_code == BOOK_DISAGREES and bool(self.bugs) and not self.others)
 
 
 class MissingList(BookGate):
@@ -50,6 +69,10 @@ def _green(_logger: logging.Logger, *_args: object) -> BookGate:
 
 def _check_green(_logger: logging.Logger, *_args: object) -> CheckSaid:
     return CheckSaid(exit_code=0, output="dry run")
+
+
+def _play_green(_logger: logging.Logger, *_args: object) -> PlaySaid:
+    return PlaySaid(exit_code=0, output="dry run")
 
 
 def _missing_green(_logger: logging.Logger, *_args: object) -> MissingList:
@@ -105,13 +128,29 @@ def run_flags(stack_copy: str = "", only: tuple[str, ...] = (), fresh: bool = Fa
     return (*(("--only", ",".join(only)) if only else ()), *titled, *(("--copy", stack_copy) if stack_copy else ()), *(("--fresh-data",) if fresh else ()))
 
 
-def _played(done: subprocess.CompletedProcess[str]) -> BookGate:
+def _bugs(stdout: str) -> tuple[tuple[str, ...], int]:
+    counted = BUG_COUNT.search(stdout)
+    if counted is None:
+        return (), 0
+    blocks = tuple(block.strip() for block in stdout.split("\n\n") if block.lstrip("\n").startswith(BUG_LINE))
+    return blocks, int(counted.group(2)) - int(counted.group(1))
+
+
+def _played(done: subprocess.CompletedProcess[str]) -> PlaySaid:
     progress = "\n".join(_narrow(line) for line in done.stderr.splitlines()[-PROGRESS_TAIL_LINES:])
-    return BookGate(exit_code=done.returncode, output=f"{progress}\n\n{tail(done.stdout)}".strip())
+    bugs, others = _bugs(done.stdout)
+    return PlaySaid(exit_code=done.returncode, output=f"{progress}\n\n{tail(done.stdout)}".strip(), bugs=bugs, others=others)
 
 
 @blueprint.node(stub=_green)
-def python_book_run(logger: logging.Logger, root: Path, module: str, out_dir: Path, flags: tuple[str, ...] = ()) -> BookGate:
+def python_book_scenarios(logger: logging.Logger, root: Path, module: str) -> BookGate:
+    """Draft a scenario in one of the book's modules for each use case of the repository's manuals that has none, and say which use cases still prove nothing."""
+    done = run_tool(book_command("scenarios", module, "--write"), cwd=root, logger=logger, env=BOOK_ENV)
+    return BookGate(exit_code=done.returncode, output=tail(f"{done.stdout}\n{done.stderr}".strip()))
+
+
+@blueprint.node(stub=_play_green)
+def python_book_run(logger: logging.Logger, root: Path, module: str, out_dir: Path, flags: tuple[str, ...] = ()) -> PlaySaid:
     """Play one of the book's modules against the live app from the folder `root` names, which a run passes as its code checkout, with the flags the run names, and keep the last lines of its progress and the tail of its report."""
     return _played(run_tool([*book_command("run", module, "--out", str(out_dir)), *flags], cwd=root, logger=logger, env=BOOK_ENV))
 

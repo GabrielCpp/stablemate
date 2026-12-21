@@ -127,3 +127,32 @@ def test_the_calls_of_a_three_layer_book_are_its_elements(tmp_path: Path) -> Non
     held = book_gates.python_book_calls(logging.getLogger("t"), tmp_path, "services.desk.notes")
 
     assert "Pad" in held
+
+
+BUG = """services.ledger on local: {total} findings
+  scenarios 1 of 2, unseen 0
+  app bugs: 1 of {total} findings
+
+Bug      LedgerPageU1, step 2
+  manual   The newest entry is first.
+  app      the newest entry is last
+"""
+
+
+@pytest.mark.parametrize(("exit_code", "total", "passes"), [(1, 1, True), (1, 2, False), (2, 1, False), (3, 1, False)])
+def test_a_play_passes_the_book_only_when_every_finding_is_a_bug_of_the_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, exit_code: int, total: int, passes: bool) -> None:
+    other = "\nCase     ListEntries\n  book     200\n  service  500\n" if total > 1 else ""
+
+    def _run(argv: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, exit_code, stdout=BUG.format(total=total) + other, stderr="")
+
+    monkeypatch.setattr(book_gates, "run_tool", _run)
+
+    said = book_gates.python_book_run(logging.getLogger("test"), tmp_path, "services.ledger", tmp_path / "out")
+
+    assert said.passes is passes
+    assert ["the newest entry is last" in bug for bug in said.bugs] == [True]
+
+
+def test_a_red_play_with_no_bug_fails_the_book() -> None:
+    assert not book_gates.PlaySaid(exit_code=1, output="one finding").passes

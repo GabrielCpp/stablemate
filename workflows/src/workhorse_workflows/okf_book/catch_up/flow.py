@@ -21,7 +21,7 @@ from workhorse_workflows.okf_book.shared.book_commits import caught_up_book_comm
 from workhorse_workflows.okf_book.shared.book_flow import BLOCKED_GATE, COULD_NOT_JUDGE, ENVIRONMENT_GATE, MAX_LAPS, RED_GATE, BookFlow, blocked_question, environment_question, owed_question, red_question
 from workhorse_workflows.okf_book.shared.book_format import mark_book_format
 from workhorse_workflows.okf_book.shared.metrics import read_metrics
-from workhorse_workflows.okf_book.shared.book_gates import AFFECTED_PLANNED, BookGate, CheckSaid, python_book_affected, python_book_calls, python_book_check, python_book_run, python_book_verified, run_flags, stamps_file
+from workhorse_workflows.okf_book.shared.book_gates import AFFECTED_PLANNED, BookGate, CheckSaid, python_book_affected, python_book_calls, python_book_check, python_book_run, python_book_scenarios, python_book_verified, run_flags, stamps_file
 
 UPDATE_PROMPT = "catch_up/prompts/update-book.md"
 STALE_GATE = "catch-up-stale.md"
@@ -199,6 +199,9 @@ class CatchUpBooks(BookFlow):
         gate = CheckSaid(exit_code=0)
         after: list[ModuleCheck] = []
         for module in self._modules(service):
+            drafted = self.call(python_book_scenarios, self.root, module)
+            if not drafted.passes:
+                return CheckSaid(exit_code=drafted.exit_code, output=drafted.output), self._judged("scenarios", module, drafted, Lap(service, lap, added, ignored), self.check)
             gate = self.call(python_book_check, self.root, module, self.code_root)
             if gate.exit_code != 0:
                 return gate, self._judged("check", module, gate, Lap(service, lap, added, ignored), self.check)
@@ -227,7 +230,8 @@ class CatchUpBooks(BookFlow):
             if not names:
                 continue
             gate = self.call(python_book_run, self.code_root, module.module, self.run_dir / "book-run" / module.module, run_flags(self.stack_copy, names))
-            if gate.exit_code != 0:
+            self._keep_bugs(module.module, gate)
+            if not gate.passes:
                 return gate, self._judged("run", module.module, gate, Lap(service, lap, added, ignored), self.play)
             played += len(names)
         if report.for_format:
@@ -251,7 +255,8 @@ class CatchUpBooks(BookFlow):
             for number, flags in enumerate(plays):
                 folder = module if number == 0 else f"{module}.journeys"
                 gate = self.call(python_book_run, self.code_root, module, self.run_dir / "book-run" / folder, flags)
-                if gate.exit_code != 0:
+                self._keep_bugs(folder, gate)
+                if not gate.passes:
                     return gate, self._judged("run", module, gate, Lap(service, lap, added, ignored), self.play)
             calls += len(selected.only)
             journeys += len(selected.journeys)
@@ -365,10 +370,11 @@ class CatchUpBooks(BookFlow):
         return Continue(said, self.write, service=lap.service, gate=said, lap=lap.number + 1, added=lap.added, ignored=lap.ignored).because("the book is red")
 
     def summarize(self) -> Done:
-        """End on the book's lines, which are logged one record each as the last thing the run says: one line per book, and for a book moved onto the format a line per batch, one per kind of note and one for what remains."""
+        """End on the book's lines, which are logged one record each as the last thing the run says: one line per book, and for a book moved onto the format a line per batch, one per kind of note and one for what remains. Each step of a manual the app does not do follows them."""
         self._release_stack_copy()
         outcomes = self.call(catch_up_outcomes, self.run_dir)
-        lines = [line for outcome in outcomes for line in outcome_lines(outcome)]
+        bugs = self._app_bugs()
+        lines = [*(line for outcome in outcomes for line in outcome_lines(outcome)), *bugs]
         for line in lines:
             self.logger.info("%s", line)
-        return Done(CatchUpOutcome(books=outcomes, summary="\n".join(lines))).because("every book is judged")
+        return Done(CatchUpOutcome(books=outcomes, summary="\n".join(lines), app_bugs=bugs)).because("every book is judged")

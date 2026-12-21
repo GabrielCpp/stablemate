@@ -136,7 +136,7 @@ def test_the_owner_plays_its_own_change_before_it_replies(tmp_path: Path, monkey
     unchanged = templates.render("catch_up/prompts/update-book.md", {**args, "app_changed": False}, root)
 
     assert "python -m ostler.book run <module> --only <names> --out <a scratch folder>" in told
-    assert "reads 0 fail" in told
+    assert "until only `Bug` findings are left" in told
     assert "exits 3 could not judge the environment" in told
     assert "--only <names>" not in unchanged
 
@@ -163,7 +163,7 @@ def test_a_book_whose_gates_pass_is_stamped_verified_and_committed(tmp_path: Pat
     step = walk(flow, advance(flow, step), "books")
 
     verbs = [argv[3] if argv[1] != "-c" else "calls" for argv in seen]
-    assert verbs == ["stale", "check", "check", "calls", "run", "verified"]
+    assert verbs == ["stale", "check", "scenarios", "check", "calls", "run", "verified"]
     assert seen[-1][3:] == ["verified", "services.ledger", "--app", str(flow.code_root)]
     assert git(flow.root, "rev-parse", "HEAD") != head
     assert git(flow.root, "log", "-1", "--format=%s") == "docs(ledger): catch the ledger book up with the app\n"

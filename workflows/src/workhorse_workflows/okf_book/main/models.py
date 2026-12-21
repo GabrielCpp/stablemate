@@ -14,10 +14,11 @@ class PythonBookReply(BaseModel):
 
 
 class PythonBookOutcome(BaseModel):
-    """The book the run committed, and how many laps it took."""
+    """The book the run committed, how many laps it took, and each step of a manual the app does not do."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     service: str
     laps: int
     unmarked: str = ""
+    app_bugs: tuple[str, ...] = ()

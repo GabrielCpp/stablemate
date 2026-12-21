@@ -103,7 +103,8 @@ def test_a_green_check_sends_the_book_to_the_commit_checks_and_play_runs_it_into
 
     assert isinstance(checked, Continue) and checked.state == "checks"
     assert isinstance(played, Continue) and played.state == "account"
-    assert seen[1][3:] == ["run", "services.ledger", "--out", str(flow.run_dir / "book-run" / "services.ledger"), "--fresh-data"]
+    assert [each[3] for each in seen] == ["scenarios", "check", "run"]
+    assert seen[2][3:] == ["run", "services.ledger", "--out", str(flow.run_dir / "book-run" / "services.ledger"), "--fresh-data"]
 
 
 def test_a_missing_list_that_is_not_empty_sends_the_owner_another_lap_with_the_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

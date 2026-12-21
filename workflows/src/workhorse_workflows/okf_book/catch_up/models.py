@@ -271,3 +271,4 @@ class CatchUpOutcome(BaseModel):
 
     books: list[BookOutcome] = Field(default_factory=list)
     summary: str = ""
+    app_bugs: tuple[str, ...] = ()
