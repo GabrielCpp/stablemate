@@ -233,3 +233,24 @@ def test_a_play_that_joins_a_stack_still_starting_waits_for_its_parts(tmp_path: 
     joined.up()
 
     assert (waited, joined.ours) == (["api"], False)
+
+
+def test_a_container_that_stopped_is_told_at_once_with_what_it_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Silent(Stack):
+        def _gate(self, *words: str, wait_seconds: float = 30.0) -> dict[str, bool]:
+            return {"ok": False}
+
+    def docker(command: list[str], **_: object) -> sb_stack.Ran:
+        return sb_stack.Ran(0, "exited\n" if command[1] == "inspect" else "", "" if command[1] == "inspect" else "no crate")
+
+    (tmp_path / "compose.yml").write_text("services: {api: {image: alpine}}\n", encoding="utf-8")
+    api = sb_stack.Part("api", "The api.", "services/api.yml.j2", address="api")
+    stack = Silent(tmp_path / "stack.yml", {}, tmp_path, parts={"api": api}, copy_dir=tmp_path)
+    stack.state = {"project": "acme", "ports": {"api": 1}}
+    monkeypatch.setattr(sb_stack, "_run", docker)
+    monkeypatch.setattr(sb_stack, "patiently", lambda _: iter([None]))
+
+    with pytest.raises(sb_stack.StackError, match="api stopped before it answered: no crate"):
+        stack.wait(api)

@@ -182,7 +182,13 @@ class Stack:
         for _ in patiently(patience(self.definition(part.name), wait_seconds)):
             if self._gate("answers", part.name, str(self.port(part)))["ok"]:
                 return
+            if self._stopped(part.name):
+                raise StackError(f"{part.name} stopped before it answered: {self.said(part.name)}")
         raise StackError(f"{part.name} does not answer: {self.said(part.name)}")
+
+    def _stopped(self, name: str) -> bool:
+        told = _run(["docker", "inspect", "--format", "{{.State.Status}}", f"{self.project}-{name}-1"])
+        return told.out.strip() in ("exited", "dead")
 
     def said(self, name: str, *, lines: int = 20) -> str:
         told = _run(["docker", "logs", "--tail", str(lines), f"{self.project}-{name}-1"])
