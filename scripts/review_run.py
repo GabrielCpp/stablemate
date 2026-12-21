@@ -11,7 +11,7 @@ from review_state import GateState
 from review_verdict import Reviewer, ReviewError, Verdict
 
 PRIMARY_MODEL = "claude-sonnet-5"
-TIEBREAK_MODEL = "claude-opus-5-5"
+TIEBREAK_MODEL = "claude-opus-5-6"
 ROUNDS_BEFORE_TIEBREAK = 2
 PROMPT_BUDGET_TOKENS = 60_000
 MAX_BATCHES = 4
