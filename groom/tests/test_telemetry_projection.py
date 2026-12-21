@@ -52,7 +52,7 @@ def test_detail_uses_current_telemetry_instead_of_stale_workflow():
     wf = WorkflowContainer(container_id="r", name="test", state=WorkflowState.BLOCKED,
                            current_node="old", activity="old", pid=4)
     wf.gates["old"] = GateInfo(workflow_id="r", file_path="old")
-    tel = RunTelemetry(run_id="r", current_node="new", activity="new", pid=5)
+    tel = RunTelemetry(run_id="r", current_node="new", activity="new", pid=5, first_seen_ts=time.time())
     detail = projection.run_detail(wf, tel)
     assert detail["state"] == "running"
     assert detail["node"] == "new"
