@@ -20,6 +20,8 @@ ReviewCategory = Literal[
     "Style",
 ]
 
+ReviewWeight = Literal["blocking", "remark"]
+
 
 class ReviewContext(CoderResult):
     """`resolve-review-context.py` — where the review turns run, and what they may read."""
@@ -122,21 +124,27 @@ class Verdict(Result):
         description="On `confirmed`, one of `Bug`, `Security`, `Contract`, `Performance`, `Test`, "
         "`Reuse` or `Style`. Empty on `dropped`.",
     )
+    weight: ReviewWeight | None = Field(
+        default=None,
+        description="On `confirmed`, `blocking` when the change as it is leaves a person or a caller "
+        "with a wrong result, or when you cannot tell. `remark` when the defect holds and gives nobody "
+        "a wrong result. Empty on `dropped`.",
+    )
     merged: list[int] = Field(
         default=[],
         description="The numbers of the other candidates that name the same defect, folded into this "
         "verdict. Empty when none do.",
     )
 
-    @field_validator("category", mode="before")
+    @field_validator("category", "weight", mode="before")
     @classmethod
-    def _empty_category_is_none(cls, value: object) -> object:
-        """A verifier that follows the description sends an empty string where it has no category."""
+    def _empty_choice_is_none(cls, value: object) -> object:
+        """A verifier that follows the description sends an empty string where it has no category or weight."""
         return None if value == "" else value
 
     @model_validator(mode="after")
     def _confirmed_is_complete(self) -> Verdict:
-        """A confirmed verdict names its place, its repair, its category and what was read."""
+        """A confirmed verdict names its place, its repair, its category, its weight and what was read."""
         if self.outcome == "confirmed":
             missing = [
                 name
@@ -145,6 +153,8 @@ class Verdict(Result):
             ]
             if self.category is None:
                 missing.append("category")
+            if self.weight is None:
+                missing.append("weight")
             if missing:
                 raise ValueError(
                     f"verdict {self.number} is confirmed and leaves out: {', '.join(missing)}"
@@ -191,22 +201,28 @@ class CheckoutState(CoderResult):
 
 
 class ReviewOutcome(CoderResult):
-    """`review(work)`'s reply: what the reading found, and which answered defects it closed."""
+    """`review(work)`'s reply: what the reading found, and which answered defects it closed. A remark is a confirmed finding that blocks nothing."""
 
     status: Literal["clean", "findings", "unread"] = "clean"
     defects: list[Item] = []
+    remarks: list[Item] = []
     closed: list[str] = []
     still_open: list[str] = []
     summary: str = ""
 
 
 class StoryReview(CoderResult):
-    """`<spec_dir>/review.json`: the story's latest review report, every report before it, and the head each repo was read to."""
+    """`<spec_dir>/review.json`: the story's latest review report, every report before it, the head each repo was read to first and last, and the count of what every reading found."""
 
     summary: str = ""
     report: ReviewOutcome = ReviewOutcome()
     earlier: list[ReviewOutcome] = []
     heads: dict[str, str] = {}
+    first_heads: dict[str, str] = {}
+    readings: int = 0
+    confirmed: int = 0
+    closed: int = 0
+    remarks: int = 0
 
 
 class Feedback(CoderResult):

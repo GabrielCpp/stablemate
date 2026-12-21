@@ -19,6 +19,7 @@ from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
 from workhorse_workflows.coder.story_line.defects import file_report, keep_answer, open_defects, spent_question
+from workhorse_workflows.coder.story_line.remark import file_remarks
 from workhorse_workflows.coder.run_branch.branch import (
     held_question,
     hold_workspace,
@@ -219,6 +220,8 @@ class Coder(Workflow):
                 mode=self.operator_mode,
             )
         file_report(self._worklist, report)
+        if report.remarks:
+            self.call(file_remarks, report.remarks, self._story.story_id)
         if report.defects or report.still_open:
             return Continue(report, self.dev, work=work)
         return Continue(report, self.qa, work=work)

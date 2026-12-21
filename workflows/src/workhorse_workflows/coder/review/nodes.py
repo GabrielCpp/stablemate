@@ -201,13 +201,19 @@ def stored_review(spec_dir: str) -> StoryReview | None:
 def record_review(
     logger: logging.Logger, report: ReviewOutcome, heads: dict[str, str], spec_dir: str
 ) -> StoryReview:
-    """Save a story's latest review report as `review.json` after every earlier one, with the head each repo was read to over the heads an earlier reading recorded."""
-    held = stored_review(spec_dir)
+    """Save a story's latest review report as `review.json` after every earlier one, with the head each repo was read to and the counts of this reading added to the earlier ones."""
+    before = stored_review(spec_dir)
+    held = before or StoryReview()
     review = StoryReview(
         summary=report.summary,
         report=report,
-        earlier=[*held.earlier, held.report] if held else [],
-        heads={**(held.heads if held else {}), **heads},
+        earlier=[*held.earlier, held.report] if before else [],
+        heads={**held.heads, **heads},
+        first_heads={**heads, **held.first_heads},
+        readings=held.readings + 1,
+        confirmed=held.confirmed + len(report.defects),
+        closed=held.closed + len(report.closed),
+        remarks=held.remarks + len(report.remarks),
     )
     _save(spec_dir, review)
     logger.info("recorded the review of the story in %s", spec_dir)

@@ -152,6 +152,7 @@ class Review(Workflow):
             return self._done("unread", ranges, summary=f"the verification failed twice: {reason(ended)}")
         covered: set[int] = set()
         defects: list[WorkItem] = []
+        remarks: list[WorkItem] = []
         filtered = 0
         for verdict in verification.verdicts:
             if not 1 <= verdict.number <= len(candidates) or verdict.number in covered:
@@ -162,7 +163,12 @@ class Review(Workflow):
                 if verdict.category in _IGNORED_CATEGORIES:
                     filtered += 1
                     continue
-                defects.append(defect(self.work, verdict.target, verdict.issue, verdict.repair))
+                found = defect(self.work, verdict.target, verdict.issue, verdict.repair)
+                if verdict.weight == "blocking":
+                    defects.append(found)
+                    continue
+                found.payload.update(target=verdict.target, category=verdict.category)
+                remarks.append(found)
         if filtered:
             self.logger.info("filtered %d confirmed finding(s) in ignored categories", filtered)
         if len(covered) < len(candidates):
@@ -173,7 +179,7 @@ class Review(Workflow):
         closed = [fid for fid in sorted(problems) if marks.get(fid) == "closed"]
         still_open = [fid for fid in sorted(problems) if marks.get(fid) != "closed"]
         status = "findings" if defects or still_open else "clean"
-        return self._done(status, ranges, defects=defects, closed=closed, still_open=still_open)
+        return self._done(status, ranges, defects=defects, remarks=remarks, closed=closed, still_open=still_open)
 
     def _done(
         self,
@@ -181,6 +187,7 @@ class Review(Workflow):
         ranges: list[RepoRange] | None = None,
         *,
         defects: list[WorkItem] | None = None,
+        remarks: list[WorkItem] | None = None,
         closed: list[str] | None = None,
         still_open: list[str] | None = None,
         summary: str = "",
@@ -199,6 +206,7 @@ class Review(Workflow):
         report = ReviewOutcome(
             status=status,
             defects=defects or [],
+            remarks=remarks or [],
             closed=closed or [],
             still_open=still_open or [],
             summary=summary,

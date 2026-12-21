@@ -56,6 +56,7 @@ def confirmed(
     number: int,
     target: str = "api/main.go:3",
     category: str = "Bug",
+    weight: str = "blocking",
 ) -> dict[str, Any]:
     """A verdict that keeps candidate `number`."""
     return {
@@ -66,6 +67,7 @@ def confirmed(
         "issue": "the loop never ends",
         "repair": "bound the loop",
         "category": category,
+        "weight": weight,
     }
 
 

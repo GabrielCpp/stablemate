@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _epics import spec_dir
 from workhorse.pyflow import WorkflowFailed
 from workhorse.pyflow.engine import RunEnv
 from workhorse.worklist import WorkItem
@@ -24,7 +25,9 @@ from coder.review.scripted import (
     unavailable,
     verified,
 )
+from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.coder.review.review import Review
+from workhorse_workflows.coder.review.value import Verdict
 from workhorse_workflows.coder.work_item import DEFECT, STORY, Work
 
 Drive = Callable[..., Any]
@@ -242,3 +245,42 @@ def test_blocking_categories_become_defects(
 
     assert report.status == "findings", report
     assert len(report.defects) == 1
+
+
+def test_a_remark_is_reported_beside_a_clean_review(built: str, env: Env, drive_as: Drive) -> None:
+    """A confirmed finding that leaves nobody with a wrong result sends no one back to the code."""
+    agent = ScriptedAgent(
+        {READ: [read(candidate(category="Reuse"))], VERIFY: [verified(confirmed(1, category="Reuse", weight="remark"))]}
+    )
+
+    report = drive_as(Review(work=story_work(built)), env(), agent)
+
+    assert (report.status, report.defects) == ("clean", []), report
+    [remark] = report.remarks
+    assert remark.payload["target"] == "api/main.go:3", remark
+    assert remark.payload["category"] == "Reuse", remark
+
+
+def test_a_confirmed_verdict_with_no_weight_is_refused() -> None:
+    with pytest.raises(ValueError, match="leaves out: weight"):
+        Verdict.model_validate(confirmed(1, weight=""))
+
+
+def test_the_stored_review_counts_every_reading_and_keeps_the_first_head(
+    built: str, env: Env, drive_as: Drive, workspace: dict[str, Path], git: Git, write: Write
+) -> None:
+    api = workspace["api"]
+    first_head = git(api, "rev-parse", "HEAD").stdout.strip()
+    found = verified(confirmed(1), confirmed(2, weight="remark"))
+    drive_as(Review(work=story_work(built)), env(), ScriptedAgent({READ: [read(candidate(), candidate())], VERIFY: [found]}))
+    commit(git, write, api, "repair", built)
+    problem = f"{built}/defect-1: the loop never ends"
+    answered = verified(marks=[mark(f"{built}/defect-1")])
+    drive_as(Review(work=story_work(built, (problem,))), env(), ScriptedAgent({READ: [read()], VERIFY: [answered]}))
+
+    held = stored_review(str(spec_dir(built)))
+
+    assert held is not None
+    assert (held.readings, held.confirmed, held.closed, held.remarks) == (2, 1, 1, 1), held
+    assert held.first_heads[str(api)] == first_head, held
+    assert held.heads[str(api)] != first_head, held

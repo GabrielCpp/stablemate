@@ -10,17 +10,19 @@ def top_line(report: ReviewOutcome, repos: int) -> str:
         return f"Unread: {report.summary}" if report.summary else "Unread."
     return (
         f"Read {repos} repo(s): {len(report.defects)} defect(s) confirmed, "
+        f"{len(report.remarks)} remark(s), "
         f"{len(report.closed)} closed, {len(report.still_open)} still open."
     )
 
 
 def render(report: ReviewOutcome) -> str:
-    """The report as markdown: the top line, the defects it confirmed and the ids it closed or left open."""
+    """The report as markdown: the top line, the defects it confirmed, the remarks beside them and the ids it closed or left open."""
     out = [report.summary, "", "## Defects", ""]
     if not report.defects:
         out.append("None.")
     for defect in report.defects:
         out += [f"### {defect.payload.get('summary', defect.id)}", "", f"- Id: {defect.id}", f"- Cause: {defect.payload.get('cause', '')}", ""]
+    out += ["## Remarks", ""] + ([f"- {item.payload.get('summary', item.id)}" for item in report.remarks] or ["None."]) + [""]
     out += ["## Closed", ""] + ([f"- {fid}" for fid in report.closed] or ["None."])
     out += ["", "## Still open", ""] + ([f"- {fid}" for fid in report.still_open] or ["None."])
     out.append("")
