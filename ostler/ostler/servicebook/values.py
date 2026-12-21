@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any
 
 from ostler.servicebook import words
+from ostler.servicebook.seen import Sight
 
 PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -37,6 +38,7 @@ class View:
         self.made: list[words.Record]
         self.met: Mapping[tuple[str, str], frozenset[str]] = {}
         self.cells: Mapping[str, Any] = {}
+        self.seen: Sight | None = None
         self.__dict__.update(values or {})
 
     def __iter__(self) -> Iterator[str]:

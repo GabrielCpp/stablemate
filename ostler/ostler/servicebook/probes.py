@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ostler.servicebook import case_play, proving, words
+from ostler.servicebook import bugs, case_play, proving, words
 from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.pages import Pages, route_matches
@@ -64,7 +64,7 @@ class Probes:
         try:
             play()
         except Exception as error:
-            finding = self.player.failure(label, error)
+            finding = bugs.failure(label, error)
             finding.element = finding.element if isinstance(error, Failed) else of.__name__
             self.report.found(finding)
             self.report.played(kind, f"{of.__name__}, {label}", ok=False)
@@ -286,7 +286,7 @@ class Probes:
 
     def _put_aside(self, of: type[words.Heard], rule: type[words.Rule], sent: Mapping[str, Any]) -> None:
         """A refused message lands where the book says, and the service says why."""
-        request, stack = self.player.request_line(of, sent, None), self.player.stack
+        request, stack = bugs.request_line(of, sent, None), self.player.stack
         address = self.book.entry(of).address
         through = stack.queues[address]
         cloud = self.player.cloud(through["through"])

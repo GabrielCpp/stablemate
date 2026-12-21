@@ -5,15 +5,22 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 from textwrap import dedent
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from servicebook_desk import BOOK, MODULE, Notes, alone, desk_stack, lay, served
 
+from ostler.servicebook import Actor, Part, Screen, pages
 from ostler.servicebook.commands import play_on
+from ostler.servicebook.judging import Failed, NeverShown
 from ostler.servicebook.loading import BookError, Library
+from ostler.servicebook.pages import Pages
 from ostler.servicebook.report import Report
 from ostler.servicebook.scenarios import faults, read_manual, scenarios
+from ostler.servicebook.seen import Seen, Sight, read_snapshot
+from ostler.servicebook.values import View
 
 MANUAL = """
     # Notes
@@ -212,3 +219,136 @@ def test_a_play_names_the_use_cases_nothing_plays(root: Path) -> None:
     report = play(root, Notes(), "")
 
     assert any("notes.md: U1 has no scenario" in note for note in report.notes), report.notes
+
+
+def test_a_scenario_reads_what_the_page_shows() -> None:
+    page = Sight([each for item in read_snapshot(dedent("""
+        - heading "Events" [level=1]
+        - textbox "Filter": late
+        - table "Events":
+          - rowgroup:
+            - row "Type Source":
+              - columnheader "Type"
+              - columnheader "Source"
+          - rowgroup:
+            - row "OrderPlaced orders":
+              - cell "OrderPlaced"
+              - cell "orders"
+        - paragraph: 1 event
+        """)) for each in item.all()])
+
+    assert page.rows == [{"Type": "OrderPlaced", "Source": "orders"}]
+    assert page.has("heading", "Events") and not page.has("alert")
+    assert page.value("textbox", "Filter") == "late"
+    assert "1 event" in page.text
+
+
+def test_a_flag_a_scenario_turns_on_is_off_again_after_it(root: Path) -> None:
+    flagged = SCENARIO.replace("import Journey, step", "import Flag, Journey, step, turned").replace(
+        "    class NotesU1", '    loud = Flag("loud", turned_by=lambda key, person, on: AddNote.by(writer, text=f"{key} {on}"))\n\n    class NotesU1'
+    ).replace("            note = yield", "            yield turned(loud, writer)\n            note = yield")
+    notes = Notes()
+
+    report = play(root, notes, flagged)
+
+    assert report.findings == []
+    assert [each["text"] for each in notes.kept if each["text"].startswith("loud")] == ["loud True", "loud False"]
+
+
+def test_a_scenario_judges_the_app_by_its_manual_where_the_book_disagrees_too(root: Path) -> None:
+    manual(root, "U1. A writer wants the latest note at hand.\n\n1. Add two notes.\n\nResult: the newest note is first.\n")
+
+    report = play(root, Notes(extra={"mood": "glad"}), ORDERED)
+
+    assert "AddNote" in {each.element for each in report.findings if each.kind != "Bug"}
+    (bug,) = [each for each in report.findings if each.kind == "Bug"]
+    assert bug.book == "Result: the newest note is first."
+    assert "app bugs: 1 of " in report.text()
+
+
+def test_a_scenario_whose_manual_holds_is_not_ok_while_the_book_disagrees(root: Path) -> None:
+    report = play(root, Notes(extra={"mood": "glad"}))
+
+    assert "Bug" not in {each.kind for each in report.findings}
+    assert [each.element for each in report.findings if "NotesU1" in each.where] == ["ListNotes"]
+    assert report.counts["scenarios"] == [0, 1]
+
+
+def test_only_a_scenario_goes_past_an_answer_the_book_does_not_give(root: Path) -> None:
+    report = play(root, Notes(extra={"mood": "glad"}), SCENARIO.replace('        manual = "systems/desk/manuals/notes.md#U1"\n', ""))
+
+    assert report.findings
+    assert not [each for each in report.findings if each.element == "ListNotes" and "NotesU1" in each.where]
+
+
+class Newsstand(Screen):
+    path = "/"
+    news = Part("table", "News")
+
+
+class Newspaper(Pages):
+    """Pages over what a test says the browser shows, one snapshot a look, the last one staying."""
+
+    def __init__(self, player: Any, shown: list[str]) -> None:
+        super().__init__(player)
+        self.shown_next, self.looks = shown, 0
+
+    def opened(self, of: Any, actor: Any) -> Any:
+        return SimpleNamespace(screen=of)
+
+    def window(self, account: Any) -> Any:
+        return SimpleNamespace(screen=Newsstand)
+
+    def snapshot(self, window: Any) -> list[Seen]:
+        self.looks += 1
+        return read_snapshot(self.shown_next.pop(0) if len(self.shown_next) > 1 else self.shown_next[0])
+
+    def _answer(self, window: Any, of: Any, account: Any) -> tuple[View, dict[str, Any]]:
+        return View(None, ""), {}
+
+
+def newspaper(shown: list[str], *, scenario: bool) -> tuple[Newspaper, list[Failed]]:
+    aside: list[Failed] = []
+
+    def past(error: Failed) -> View:
+        if not scenario or error.view is None:
+            raise error
+        aside.append(error)
+        return error.view
+
+    player = SimpleNamespace(account=lambda _: None, asked=lambda *_: None, past=past, aside=aside.append if scenario else None)
+    return Newspaper(player, shown), aside
+
+
+OLD, NEW = '- heading "Old"', '- heading "Old"\n- heading "Late"'
+
+
+def test_a_scenario_waits_on_what_the_page_shows_though_the_book_disagrees(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pages, "SHOWS_SECONDS", 0.2)
+    paper, aside = newspaper([OLD, OLD, NEW], scenario=True)
+
+    view = paper.watch(Newsstand, Actor("reader"), lambda page: page.seen.has("heading", "Late"), 5, "5 seconds")
+
+    assert view.seen is not None and view.seen.has("heading", "Late")
+    assert [each.mismatch.book for each in aside] == ['shows table "News"']
+
+
+def test_a_page_that_never_shows_what_the_manual_says_is_told_as_never_shown() -> None:
+    paper, aside = newspaper([OLD], scenario=True)
+
+    with pytest.raises(NeverShown):
+        paper.watch(Newsstand, Actor("reader"), lambda page: page.seen.has("heading", "Late"), 0.3, "0.3 seconds")
+    with pytest.raises(AttributeError):
+        paper.watch(Newsstand, Actor("reader"), lambda page: page.events, 0.3, "0.3 seconds")
+
+    assert aside == []
+
+
+def test_a_journey_with_no_manual_stops_where_the_page_leaves_the_book(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pages, "SHOWS_SECONDS", 0.2)
+    paper, _aside = newspaper([NEW], scenario=False)
+
+    with pytest.raises(Failed) as stopped:
+        paper.watch(Newsstand, Actor("reader"), lambda page: page.seen.has("heading", "Late"), 5, "5 seconds")
+
+    assert not isinstance(stopped.value, NeverShown)

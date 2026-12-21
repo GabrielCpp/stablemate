@@ -45,6 +45,16 @@ def restart(entry: str) -> Any:
     return Restart(entry)
 
 
+class Turned:
+    def __init__(self, flag: Any, actor: Any, on: bool) -> None:
+        self.flag, self.actor, self.on = flag, actor, on
+
+
+def turned(flag: Any, actor: Any, *, on: bool = True) -> Any:
+    """Turns a flag on or off for one person, until the journey ends."""
+    return Turned(flag, actor, on)
+
+
 class Step:
     def __init__(self, text: str, missing: str) -> None:
         self.text, self.missing = " ".join(text.split()), missing

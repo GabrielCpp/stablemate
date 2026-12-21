@@ -6,11 +6,10 @@ import inspect
 import json
 import re
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
-
-import yaml
 
 from ostler.servicebook import words
 from ostler.servicebook.asking import layered
@@ -18,6 +17,7 @@ from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.outcomes import parts_of
 from ostler.servicebook.play import Player
+from ostler.servicebook.seen import Seen, Sight, read_snapshot
 from ostler.servicebook.stack import patiently
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import PLACE, Asked, Mismatch, View, short
@@ -26,20 +26,6 @@ from ostler.servicebook.wire import Said
 SHOWS_SECONDS = 20
 TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "button", "textbox", "link", "paragraph", "dialog"}
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
-ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?')
-
-
-@dataclass
-class Seen:
-    role: str
-    name: str
-    inside: list[Seen] = field(default_factory=list)
-
-    def all(self) -> Iterator[Seen]:
-        yield self
-        for each in self.inside:
-            yield from each.all()
-
 
 @dataclass
 class Open:
@@ -59,33 +45,6 @@ def route_matches(route: str, method: str, path: str) -> bool:
     return wanted == method and re.fullmatch(made, path.split("?")[0]) is not None
 
 
-def read_snapshot(text: str) -> list[Seen]:
-    return list(_seen(yaml.safe_load(text) or []))
-
-
-def _seen(items: Any) -> Iterator[Seen]:
-    for item in items if isinstance(items, list) else [items]:
-        if isinstance(item, Mapping):
-            for key, inside in item.items():
-                told = _one(str(key))
-                if told is None:
-                    continue
-                if isinstance(inside, list):
-                    told.inside = list(_seen(inside))
-                elif told.name == "":
-                    told.name = str(inside)
-                yield told
-        else:
-            told = _one(str(item))
-            if told is not None:
-                yield told
-
-
-def _one(text: str) -> Seen | None:
-    found = ITEM.match(text)
-    return Seen(found["role"], json.loads(found["name"]) if found["name"] else "") if found else None
-
-
 class Pages:
     def __init__(self, player: Player) -> None:
         self.player, self.open_for = player, dict[int, Open]()
@@ -93,6 +52,7 @@ class Pages:
         self.browser: Any = None
         self.uncompared: set[str] = set()
         self.shown: set[int] = set()
+        self.glanced = View(None, "")
 
     def close(self) -> None:
         if self.driver is not None:
@@ -109,12 +69,15 @@ class Pages:
 
     def show(self, of: type[words.Screen], actor: words.Actor) -> View:
         """Opens a screen the way a person does, signing in on the way, and judges what it shows."""
+        return self.read(self.opened(of, actor), of, actor)
+
+    def opened(self, of: type[words.Screen], actor: words.Actor) -> Open:
         account = self.player.account(actor)
         window = self.window(account)
         self.go(window, of)
         if of.others_see is not None and self.arrives(window, self.player.library.find(of.others_see), of):
             self.sign_in(window, of, account)
-        return self.read(window, of, actor)
+        return window
 
     def go(self, window: Open, of: type[words.Screen]) -> None:
         window.answers.clear()
@@ -177,13 +140,18 @@ class Pages:
     ) -> View:
         """Waits on a page that is already open. It is never loaded again."""
         window = self.window(self.player.account(actor))
+        if self.player.aside is not None:
+            return self._watched(window if window.screen is of else self.opened(of, actor), of, actor, shows, limit, within)
         if window.screen is not of:
             self.show(of, actor)
         for _ in patiently(limit):
             answer = self.read(window, of, actor)
             if shows(answer):
                 return answer
-        raise NeverShown(of.__name__, f"as {actor.role}", Mismatch(
+        raise self._never(of, actor, shows, within)
+
+    def _never(self, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], within: str) -> NeverShown:
+        return NeverShown(of.__name__, f"as {actor.role}", Mismatch(
             f"{inspect.getsource(shows).strip()} within {within}", "never showed it"), str(of.source))
 
     def read(self, window: Open, of: type[words.Screen], actor: words.Actor) -> View:
@@ -196,11 +164,34 @@ class Pages:
             except Mismatch as mismatch:
                 last = mismatch
         assert last is not None
-        raise Failed(of.__name__, f"as {actor.role}", last, str(of.source))
+        failed = Failed(of.__name__, f"as {actor.role}", last, str(of.source))
+        failed.view = self.glanced
+        return self.player.past(failed)
+
+    def _watched(
+        self, window: Open, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], limit: float, within: str
+    ) -> View:
+        """Waits on what the page shows, whether or not the book agrees with it, and holds the page to the book once it shows."""
+        account, unread = self.player.account(actor), None
+        for _ in patiently(limit):
+            with suppress(Mismatch):
+                self.judge(window, of, account)
+            try:
+                if shows(self.glanced):
+                    return self.read(window, of, actor)
+                unread = None
+            except AttributeError as error:
+                unread = error
+        if unread is not None:
+            raise unread
+        raise self._never(of, actor, shows, within)
 
     def judge(self, window: Open, of: type[words.Screen], account: Account) -> View:
         seen = [each for item in self.snapshot(window) for each in item.all()]
+        self.glanced = View(None, "")
+        self.glanced.seen = Sight(seen)
         answer, raw = self._answer(window, of, account)
+        answer.seen, self.glanced = self.glanced.seen, answer
         asked = self.player.asked(of, account, {})
         if layered(of):
             self._one_case(of, asked, seen, answer, raw)
@@ -312,7 +303,7 @@ class Pages:
                 body = json.loads(text) if text.startswith(("{", "[")) else None
                 asked = self.player.asked(read, account, {})
                 view = self.player.judge.hold(read, asked, Said(response.status, text, body))
-                told.__dict__.update({k: v for k, v in view.__dict__.items() if k not in ("made", "met", "cells")})
+                told.__dict__.update({k: v for k, v in view.__dict__.items() if k not in ("made", "met", "cells", "seen")})
                 told.met, told.cells = {**told.met, **view.met}, {**told.cells, **view.cells}
                 raw.update(body if isinstance(body, dict) else {})
                 break

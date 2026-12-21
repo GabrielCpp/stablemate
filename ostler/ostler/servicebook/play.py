@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import inspect
-import secrets
 import time
-import traceback
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
@@ -15,8 +13,8 @@ from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.report import Finding, Report
 from ostler.servicebook.stack import Part, Stack, new_secret, patiently
-from ostler.servicebook.values import Asked, Mismatch, View, fill, sample, seconds, short
-from ostler.servicebook.wire import Cloud, Said, arguments, grpc_ask, http_ask, message, positional
+from ostler.servicebook.values import Asked, Mismatch, View, sample, seconds, short
+from ostler.servicebook.wire import Cloud, Said, arguments, grpc_ask, http_ask, message, own_queues, positional
 
 SETTLING_SECONDS = 15
 OPEN_SECONDS = 1.5
@@ -33,6 +31,8 @@ class Player:
         self.settled = 0.0
         self.pages: Any = None
         self.quoted: list[proving.Step] = []
+        self.lent: list[tuple[words.Flag, Account, bool]] = []
+        self.aside: Callable[[Failed], None] | None = None
 
     def ask(
         self,
@@ -58,16 +58,34 @@ class Player:
             try:
                 return self.judge.hold(of, asked, said, expect=expect, strict=strict)
             except Mismatch as mismatch:
-                failed = Failed(of.__name__, self.request_line(of, sent, account), mismatch, str(of.source))
+                failed = Failed(of.__name__, bugs.request_line(of, sent, account), mismatch, str(of.source))
+                failed.view = bugs.as_answered(said, sent)
                 if self.judge.changes(of, asked) or time.monotonic() >= self.settled:
                     break
         assert failed is not None
-        raise failed
+        return self.past(failed)
+
+    def past(self, error: Failed) -> View:
+        """What the app gave where the book says otherwise. Only a scenario goes past that, because its manual is the judge."""
+        if self.aside is None or error.view is None:
+            raise error
+        self.aside(error)
+        return error.view
+
+    @contextmanager
+    def setting_up(self) -> Iterator[None]:
+        """Steps that no manual judges, so the first answer the book does not give stops them."""
+        aside, self.aside = self.aside, None
+        try:
+            yield
+        finally:
+            self.aside = aside
 
     def account(self, actor: words.Actor) -> Account:
         """The account of a role. The first ask makes it and signs it in."""
         if id(actor) not in self.accounts:
-            self.accounts[id(actor)] = self._open_account(actor)
+            with self.setting_up():
+                self.accounts[id(actor)] = self._open_account(actor)
         return self.accounts[id(actor)]
 
     def drive(self, steps: proving.Steps, heard: Callable[[int], None] = lambda _: None) -> Any:
@@ -97,6 +115,10 @@ class Player:
             if step.missing:
                 raise proving.NotInApp(step.missing)
             return None
+        if isinstance(step, proving.Turned):
+            account = self.account(step.actor)
+            self.lent.append((step.flag, account, self.flags.get((step.flag.name, account.person), False)))
+            return self.turn(step.flag, account, on=step.on)
         if isinstance(step, proving.Until):
             return self._until(step)
         of = self.library.find(step.of)
@@ -112,7 +134,8 @@ class Player:
             name: self.value(call.sends.get(name, given.default), fixture.__module__)
             for name, given in taken.parameters.items()
         }
-        made = self.drive(self._within(fixture.__module__, fixture.steps(**values)))
+        with self.setting_up():
+            made = self.drive(self._within(fixture.__module__, fixture.steps(**values)))
         if isinstance(made, View):
             wanted = self.library.find(fixture.record)
             for record in reversed(made.made):
@@ -134,7 +157,8 @@ class Player:
         key = (flag.name, account.person)
         if self.flags.get(key, False) == on:
             return
-        self.perform(flag.turned_by(key=flag.name, person=account.person, on=on))
+        with self.setting_up():
+            self.perform(flag.turned_by(key=flag.name, person=account.person, on=on))
         self.flags[key] = on
         self.unsettle()
 
@@ -192,7 +216,7 @@ class Player:
             settings = {name: str(value) for name, value in {**self.stack.settings(part.name), **given}.items() if value is not None}
             typed = arguments(asking.typed(of), sent)[1 if asking.layered(of) else 0:]
             if self._stays_open(of):
-                with self._own_queues(settings) as own:
+                with own_queues([(self.stack.output()[each["at"]], self.cloud(each["through"])) for each in self.stack.queues.values()], settings) as own:
                     ran = self.stack.opens(part.name, typed, own, seconds=OPEN_SECONDS)
                 if ran is None:
                     return Said(0, "", open=True)
@@ -241,49 +265,6 @@ class Player:
                 self.judge.waiting.remove(first)
                 raise Failed(type(first.record).__name__, f"read with {reader.__name__}", Mismatch(
                     f"{first.record} shows within {first.within}", "never showed it"), str(reader.source))
-
-    def request_line(self, of: Any, sent: Mapping[str, Any], account: Account | None) -> str:
-        who = f" as {account.actor.role}" if account else " with no account"
-        if issubclass(of, words.Endpoint):
-            return f"{fill(of.route, sent)}{who}"
-        if issubclass(of, words.Rpc):
-            return f"{of.method} {short(dict(sent))}{who}"
-        if issubclass(of, words.Command):
-            left = [name for name in asking.settings(of) if sent.get(name) is None]
-            typed = " ".join(arguments(asking.typed(of), sent))
-            return f"`{typed}`{who}{f', without {", ".join(left)}' if left else ''}"
-        return f"message {short(dict(sent))}{who}"
-
-    def failure(self, where: str, error: BaseException) -> Finding:
-        """One finding for whatever stopped a journey, a promise or a box."""
-        if isinstance(error, Failed):
-            return Finding(error.mismatch.kind, error.element, f"{where}, {error.request}" if where else error.request,
-                           error.mismatch.book, error.mismatch.service, error.source)
-        last = traceback.extract_tb(error.__traceback__)
-        book = next((frame for frame in reversed(last) if "/services/" in frame.filename), None)
-        if book is None:
-            if isinstance(error, (NameError, TypeError, AttributeError, LookupError)):
-                raise error
-            book = last[-1]
-        said = str(error) or f"{type(error).__name__}"
-        return Finding("Wrong", where, "", f"{book.line}", said if not isinstance(error, AssertionError) else
-                       "did not hold", f"{book.filename.split('/services/')[-1]}:{book.lineno}")
-
-    @contextmanager
-    def _own_queues(self, settings: Mapping[str, str]) -> Iterator[dict[str, str]]:
-        """The same settings with an empty queue in place of each of the stack's. A second copy of a
-        program would take messages meant for the first."""
-        own, made = dict(settings), []
-        for queue in self.stack.queues.values():
-            url, cloud = self.stack.output()[queue["at"]], self.cloud(queue["through"])
-            for name in [name for name, value in settings.items() if value == url]:
-                own[name] = cloud.make_queue(f"play-{secrets.token_hex(4)}")
-                made.append((cloud, own[name]))
-        try:
-            yield own
-        finally:
-            for cloud, url in made:
-                cloud.drop_queue(url)
 
     def _open_account(self, actor: words.Actor) -> Account:
         module = next((getattr(of, "__module__", "") for of in (actor.signs_in,) if of), "")
@@ -380,12 +361,27 @@ class Player:
         self.quoted = []
         manual = getattr(of, "manual", "")
         kind = "scenarios" if manual else kind
+        differed: list[Failed] = []
+
+        def told(error: Exception) -> Finding:
+            return bugs.failure(f'{of.__name__} "{short(sentence, 60)}", step {at[0]}', error)
+
+        def aside(error: Failed) -> None:
+            differed.append(error)
+            self.report.found(told(error))
+
+        self.aside = aside if manual else None
         try:
             self.drive(self._within(of.__module__, of().steps()), lambda count: at.__setitem__(0, count))
-            self.arrive()
+            with self.setting_up():
+                self.arrive()
         except Exception as error:
             bug = bugs.found(of.__name__, manual, self.quoted, error) if manual else None
-            self.report.found(bug or self.failure(f'{of.__name__} "{short(sentence, 60)}", step {at[0]}', error))
+            self.report.found(bug or told(error))
             self.report.played(kind, f"{of.__name__}  {sentence}", ok=False)
         else:
-            self.report.played(kind, f"{of.__name__}  {sentence}")
+            self.report.played(kind, f"{of.__name__}  {sentence}", ok=not differed)
+        self.aside = None
+        while self.lent:
+            flag, account, before = self.lent.pop()
+            self.turn(flag, account, on=before)

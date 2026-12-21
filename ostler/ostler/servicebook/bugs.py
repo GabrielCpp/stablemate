@@ -6,12 +6,15 @@ import ast
 import linecache
 import traceback
 from collections.abc import Iterator, Mapping, Sequence
+from types import SimpleNamespace
 from typing import Any
 
-from ostler.servicebook import proving
-from ostler.servicebook.judging import NeverShown
+from ostler.servicebook import asking, proving, words
+from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.report import BUG, Finding
-from ostler.servicebook.values import View, short
+from ostler.servicebook.seen import Sight
+from ostler.servicebook.values import View, fill, short
+from ostler.servicebook.wire import Said, arguments
 
 
 def found(name: str, manual: str, quoted: Sequence[proving.Step], error: Exception) -> Finding | None:
@@ -26,6 +29,49 @@ def found(name: str, manual: str, quoted: Sequence[proving.Step], error: Excepti
     if isinstance(error, AssertionError) and (told := broken_claim(error)):
         return Finding(BUG, name, where, step.text, *told)
     return None
+
+
+def failure(where: str, error: BaseException) -> Finding:
+    """One finding for whatever stopped a journey, a promise or a box."""
+    if isinstance(error, Failed):
+        return Finding(error.mismatch.kind, error.element, f"{where}, {error.request}" if where else error.request,
+                       error.mismatch.book, error.mismatch.service, error.source)
+    last = traceback.extract_tb(error.__traceback__)
+    book = next((frame for frame in reversed(last) if "/services/" in frame.filename), None)
+    if book is None:
+        if isinstance(error, (NameError, TypeError, AttributeError, LookupError)):
+            raise error
+        book = last[-1]
+    said = str(error) or f"{type(error).__name__}"
+    return Finding("Wrong", where, "", f"{book.line}", said if not isinstance(error, AssertionError) else
+                   "did not hold", f"{book.filename.split('/services/')[-1]}:{book.lineno}")
+
+
+def request_line(of: Any, sent: Mapping[str, Any], account: Account | None) -> str:
+    who = f" as {account.actor.role}" if account else " with no account"
+    if issubclass(of, words.Endpoint):
+        return f"{fill(of.route, sent)}{who}"
+    if issubclass(of, words.Rpc):
+        return f"{of.method} {short(dict(sent))}{who}"
+    if issubclass(of, words.Command):
+        left = [name for name in asking.settings(of) if sent.get(name) is None]
+        typed = " ".join(arguments(asking.typed(of), sent))
+        return f"`{typed}`{who}{f', without {", ".join(left)}' if left else ''}"
+    return f"message {short(dict(sent))}{who}"
+
+
+def as_answered(said: Said, sent: Mapping[str, Any]) -> View | None:
+    """What the app answered, read without the book. Nothing when no answer came."""
+    if said.code is None:
+        return None
+    body = _named(said.body)
+    return View(said.code, said.text, {**sent, **(vars(body) if isinstance(body, SimpleNamespace) else {})})
+
+
+def _named(value: Any) -> Any:
+    if isinstance(value, dict):
+        return SimpleNamespace(**{str(name): _named(each) for name, each in value.items()})
+    return [_named(each) for each in value] if isinstance(value, list) else value
 
 
 def broken_claim(error: AssertionError) -> tuple[str, str] | None:
@@ -62,4 +108,10 @@ def _values(test: ast.expr, names: Mapping[str, Any]) -> Iterator[tuple[str, str
         value = names[node.id]
         for part in reversed(path):
             value = getattr(value, part, None)
-        yield name, short(value.text if isinstance(value, View) else value)
+        yield name, short(_told(value))
+
+
+def _told(value: Any) -> Any:
+    if isinstance(value, View):
+        return _told(value.seen) if value.seen is not None else value.text
+    return value.text if isinstance(value, Sight) else value

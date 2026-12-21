@@ -6,9 +6,11 @@ import http.client
 import json
 import os
 import re
+import secrets
 import ssl
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
@@ -209,3 +211,19 @@ class Cloud:
 
     def drop_queue(self, url: str) -> None:
         self.ask("AmazonSQS.DeleteQueue", "1.0", {"QueueUrl": url}, service="sqs")
+
+
+@contextmanager
+def own_queues(queues: Iterable[tuple[str, Cloud]], settings: Mapping[str, str]) -> Iterator[dict[str, str]]:
+    """The same settings with an empty queue in place of each of the stack's. A second copy of a
+    program would take messages meant for the first."""
+    own, made = dict(settings), []
+    for url, cloud in queues:
+        for name in [name for name, value in settings.items() if value == url]:
+            own[name] = cloud.make_queue(f"play-{secrets.token_hex(4)}")
+            made.append((cloud, own[name]))
+    try:
+        yield own
+    finally:
+        for cloud, url in made:
+            cloud.drop_queue(url)

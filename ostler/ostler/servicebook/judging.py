@@ -21,6 +21,7 @@ class Failed(Exception):
     def __init__(self, element: str, request: str, mismatch: Mismatch, source: str) -> None:
         super().__init__(str(mismatch))
         self.element, self.request, self.mismatch, self.source = element, request, mismatch, source
+        self.view: View | None = None
 
 
 class NeverShown(Failed):
