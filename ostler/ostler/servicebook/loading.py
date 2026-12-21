@@ -72,6 +72,14 @@ class _BookFinder(importlib.abc.MetaPathFinder):
         return any(is_new_form(front) for front in self.root.joinpath(*parts[:2]).glob("*/service.py"))
 
 
+def _spread(services_dir: str) -> ModuleType:
+    others = [str(Path(entry, "services").resolve()) for entry in sys.path if entry and Path(entry, "services").is_dir()]
+    portions = [services_dir, *(other for other in others if other != services_dir and not Path(other, "__init__.py").is_file())]
+    spec = importlib.machinery.ModuleSpec("services", None, is_package=True)
+    spec.submodule_search_locations = list(dict.fromkeys(portions))
+    return importlib.util.module_from_spec(spec)
+
+
 def install(root: Path) -> None:
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
@@ -82,6 +90,8 @@ def install(root: Path) -> None:
         if services_dir not in paths:
             for key in [k for k in sys.modules if k == "services" or k.startswith("services.")]:
                 del sys.modules[key]
+    if "services" not in sys.modules and not (root / "services" / "__init__.py").is_file():
+        sys.modules["services"] = _spread(services_dir)
     if not any(isinstance(found, _BookFinder) and found.root == root for found in sys.meta_path):
         sys.meta_path.insert(0, _BookFinder(root))
     importlib.invalidate_caches()
