@@ -156,7 +156,7 @@ def test_a_run_killed_in_qa_resumes_on_qa_without_replaying_dev(
     assert [c.work.item.payload["epic"] for c in sub.calls_to("Qa")] == [EPIC], "the epic is read back, not carried"
 
 
-def test_the_first_spent_limit_goes_to_the_resolver_with_the_open_defects(
+def test_the_second_repair_starts_with_a_look_back_with_the_open_defects(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -166,7 +166,7 @@ def test_the_first_spent_limit_goes_to_the_resolver_with_the_open_defects(
     sub = _Sub(repo, resolve_text="cover every answer in one pass").install(monkeypatch)
     sub.reports = [
         ReviewOutcome(status="findings", defects=[_defect("STORY-1", n, f"src/links.py:{n}: case {n} is missed")])
-        for n in range(1, 6)
+        for n in range(1, 3)
     ]
 
     drive_flow(Coder(), env(), _Agent())
@@ -174,38 +174,37 @@ def test_the_first_spent_limit_goes_to_the_resolver_with_the_open_defects(
     asked = sub.calls_to("Resolve")
     assert len(asked) == 1, sub.calls
     assert asked[0].operator_mode == "auto"
-    assert asked[0].ask.note.startswith("dev was entered 5 times for STORY-1"), asked[0].ask
-    assert "STORY-1/defect-5: src/links.py:5: case 5 is missed" in asked[0].ask.note
+    assert asked[0].ask.note.startswith("dev was entered 2 times for STORY-1"), asked[0].ask
+    assert "STORY-1/defect-2: src/links.py:2: case 2 is missed" in asked[0].ask.note
     devs = sub.calls_to("Dev")
-    assert [d.work.note for d in devs] == [""] * 5 + ["cover every answer in one pass"]
+    assert [d.work.note for d in devs] == [""] * 2 + ["cover every answer in one pass"]
 
 
-def test_the_second_spent_limit_of_a_story_goes_to_the_operator_with_the_first_answer(
+def test_the_fifth_look_back_of_a_story_goes_to_the_operator_with_every_earlier_answer(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo = epic()
-    spent: list[OutcomeStatus] = ["refix", "refix", "refix", "refix", "refix"]
-    sub = _Sub(repo, qa_statuses=[*spent, *spent, "passed"], resolve_text="cover every answer in one pass").install(monkeypatch)
+    spent: list[OutcomeStatus] = ["refix"] * 10
+    sub = _Sub(repo, qa_statuses=[*spent, "passed"], resolve_text="cover every answer in one pass").install(monkeypatch)
 
     drive_flow(Coder(), env(), _Agent())
 
     asked = sub.calls_to("Resolve")
-    assert [a.operator_mode for a in asked] == ["auto", "operator"], sub.calls
-    assert "cover every answer in one pass" not in asked[0].ask.note
-    assert "cover every answer in one pass" in asked[1].ask.note
+    assert [a.operator_mode for a in asked] == ["auto"] * 4 + ["operator"], sub.calls
+    assert [a.ask.note.count("cover every answer in one pass") for a in asked] == [0, 1, 2, 3, 4]
 
 
-def test_each_story_has_its_own_first_spent_limit(
+def test_each_story_has_its_own_look_backs(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo = epic(count=2)
-    story: list[OutcomeStatus] = ["refix", "refix", "refix", "refix", "refix", "passed"]
+    story: list[OutcomeStatus] = ["refix", "refix", "passed"]
     sub = _Sub(repo, qa_statuses=story * 2, resolve_text="cover every answer").install(monkeypatch)
 
     drive_flow(Coder(), env(), _Agent())
@@ -216,7 +215,7 @@ def test_each_story_has_its_own_first_spent_limit(
 
 
 @pytest.mark.parametrize("mode", ["human", "operator"])
-def test_a_run_a_person_answers_keeps_the_spent_limit_for_them(
+def test_a_run_a_person_answers_keeps_the_look_back_for_them(
     mode: Any,
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
@@ -224,7 +223,7 @@ def test_a_run_a_person_answers_keeps_the_spent_limit_for_them(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo = epic()
-    laps: list[OutcomeStatus] = ["refix", "refix", "refix", "refix", "refix", "passed"]
+    laps: list[OutcomeStatus] = ["refix", "refix", "passed"]
     sub = _Sub(repo, qa_statuses=laps, resolve_text="keep the url relative").install(monkeypatch)
 
     drive_flow(Coder(operator_mode=mode), env(), _Agent())

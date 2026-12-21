@@ -49,7 +49,9 @@ digraph Coder {
       label="operator"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
+      f0__operator__0 [label="story_growth\nOne sentence with the lines the\nstory changed at its first reading\nand the lines it changes now, or\nnothing before a reading.", shape=box, fillcolor=white];
+      f0__operator__1 [label="handoff → Resolve", shape=box, fillcolor=plum];
+      f0__operator__0 -> f0__operator__1 [style=invis];
     }
     f0__pick [label="pick"];
     subgraph cluster_f0__qa {
@@ -64,13 +66,17 @@ digraph Coder {
       node [style="filled", fontsize=10];
       f0__review__0 [label="handoff → Review", shape=box, fillcolor=plum];
       f0__review__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__review__2 [label="file_remarks\nFile each remark as debt under an id\nits place and issue fix, and say how\nmany are new.", shape=box, fillcolor=white];
       f0__review__0 -> f0__review__1 [style=invis];
+      f0__review__1 -> f0__review__2 [style=invis];
     }
     subgraph cluster_f0__ship {
       label="ship"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__ship__0 [label="handoff → Ship", shape=box, fillcolor=plum];
+      f0__ship__0 [label="run_proof\nThe proof of every story the run\nclosed, or nothing when it closed\nnone.", shape=box, fillcolor=white];
+      f0__ship__1 [label="handoff → Ship", shape=box, fillcolor=plum];
+      f0__ship__0 -> f0__ship__1 [style=invis];
     }
     subgraph cluster_f0__specify {
       label="specify"; fontsize=12;
@@ -102,16 +108,16 @@ digraph Coder {
     f0__dev__1 -> f0__operator__0 [ltail=cluster_f0__dev, lhead=cluster_f0__operator];
     f0__open__4 -> f0__specify__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__specify];
     f0__open__4 -> f0__open__0 [tooltip="work", style=dashed, color=darkorange];
-    f0__operator__0 -> f0__dev__0 [ltail=cluster_f0__operator, lhead=cluster_f0__dev];
-    f0__operator__0 -> f0__review__0 [ltail=cluster_f0__operator, lhead=cluster_f0__review];
+    f0__operator__1 -> f0__dev__0 [ltail=cluster_f0__operator, lhead=cluster_f0__dev];
+    f0__operator__1 -> f0__review__0 [ltail=cluster_f0__operator, lhead=cluster_f0__review];
     f0__pick -> f0__ship__0 [lhead=cluster_f0__ship];
     f0__pick -> f0__open__0 [tooltip="work", lhead=cluster_f0__open];
     f0__qa__0 -> f0__close__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__close];
     f0__qa__0 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__dev];
-    f0__review__1 -> f0__qa__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__qa];
-    f0__review__1 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__review, lhead=cluster_f0__operator];
-    f0__review__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__dev];
-    f0__ship__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__ship];
+    f0__review__2 -> f0__qa__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__qa];
+    f0__review__2 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__review, lhead=cluster_f0__operator];
+    f0__review__2 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__dev];
+    f0__ship__1 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__ship];
     f0__specify__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__specify, lhead=cluster_f0__dev];
     f0__start__4 -> f0__pick [ltail=cluster_f0__start];
     f0__start__4 -> f0__start__0 [label="settle holds the branch", style=dashed, color=darkorange];

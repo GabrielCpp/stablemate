@@ -17,7 +17,7 @@ from workhorse_workflows.coder.work_item import Item, Work
 
 EPIC = "EPIC-1"
 STORY = "STORY-1"
-QUESTION = "dev was entered 5 times for STORY-1 and still came back"
+QUESTION = "dev was entered 2 times for STORY-1 and still came back"
 DECISION = "keep the url relative"
 OPERATOR = "use the staging account"
 

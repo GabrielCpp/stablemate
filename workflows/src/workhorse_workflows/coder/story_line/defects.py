@@ -1,11 +1,17 @@
-"""The defects open against one work item, and what its first spent limit was told."""
+"""The defects open against one work item, and what its look backs were told."""
 from __future__ import annotations
+
+import re
 
 from workhorse import worklist as wl
 
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse_workflows.coder.work_item import DEFECT
+
+
+LOOK_BACKS = 4
+_ANSWER = re.compile(r"^## Look back \d+$", re.MULTILINE)
 
 
 def open_defects(board: wl.WorkList, item_id: str) -> list[str]:
@@ -20,20 +26,29 @@ def open_defects(board: wl.WorkList, item_id: str) -> list[str]:
     return [f"{it.id}: {it.payload.get('summary') or ''}" for it in defects]
 
 
-def spent_question(board: wl.WorkList, item_id: str, question: str) -> tuple[str, bool]:
-    """The question a spent limit asks about one story, with its open defects, and whether the limit was already answered once."""
-    said = next((it.note for it in board.items(listing.STORY) if it.id == item_id), "") or ""
+def _answers(board: wl.WorkList, item_id: str) -> str:
+    """What the earlier look backs of one story were told, each under its own heading."""
+    return next((it.note for it in board.items(listing.STORY) if it.id == item_id), "") or ""
+
+
+def spent_question(board: wl.WorkList, item_id: str, question: str, growth: str) -> tuple[str, bool]:
+    """The question a look back asks about one story, with its growth and its open defects, and whether the agent turns had their share."""
+    said = _answers(board, item_id)
     parts = [question]
+    if growth:
+        parts.append(growth)
     if defects := open_defects(board, item_id):
         parts.append("Open defects:\n" + "\n".join(f"- {line}" for line in defects))
     if said:
-        parts.append(f"This limit was spent before on this story, and the answer was:\n\n{said}")
-    return "\n\n".join(parts), bool(said)
+        parts.append(f"This story was looked back on before, and the answers were:\n\n{said}")
+    return "\n\n".join(parts), len(_ANSWER.findall(said)) >= LOOK_BACKS
 
 
 def keep_answer(board: wl.WorkList, item_id: str, answer: str) -> None:
-    """Keep the answer to a spent limit on its story, so the next one knows it was asked."""
-    board.mark(item_id, listing.ACTIVE, listing.STORY, note=answer or "no answer text")
+    """Keep the answer to a look back on its story after the earlier ones, so the next one reads them all."""
+    said = _answers(board, item_id)
+    entry = f"## Look back {len(_ANSWER.findall(said)) + 1}\n\n{answer or 'no answer text'}"
+    board.mark(item_id, listing.ACTIVE, listing.STORY, note=f"{said}\n\n{entry}" if said else entry)
 
 
 def file_report(board: wl.WorkList, report: ReviewOutcome) -> None:

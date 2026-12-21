@@ -97,6 +97,12 @@ defect, write down the round it came from, the file and the cause.
 
 Answer when one of these holds, and quote the commits that show it in `## Grounded in`:
 
+- **Only one repair ran.** Two rounds show no trend. `## Decision` takes the open defects one
+  by one and says what to change for each. Look for a shared cause first.
+- **A repair cost more than its defect.** The question says how much the story grew. When a
+  repair added code that brought the open defects, and its own defect is small, `## Decision`
+  names that commit and asks for it to be reverted, then says the smallest change that closes
+  its defect. When the repair is needed but too wide, `## Decision` names the simpler shape.
 - **The defects share a cause.** Each round repaired one case of a rule, and the next round
   found another. Search the code for every case yourself. `## Decision` states the rule, lists
   every case with its file, says which are still missing, and asks for all of them in one

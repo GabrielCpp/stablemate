@@ -19,6 +19,7 @@ from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
 from workhorse_workflows.coder.story_line.defects import file_report, keep_answer, open_defects, spent_question
+from workhorse_workflows.coder.story_line.growth import story_growth
 from workhorse_workflows.coder.story_line.remark import file_remarks
 from workhorse_workflows.coder.run_branch.branch import (
     held_question,
@@ -194,7 +195,7 @@ class Coder(Workflow):
         self._clean_after("spec")
         return Continue(outcome, self.dev, work=work)
 
-    @churn_detector(max=5, key=lambda work: work.item.id)
+    @churn_detector(max=2, key=lambda work: work.item.id)
     def dev(self, work: Work) -> Continue:
         """Hand the item to its dev owner, which builds it or repairs the defects open against it and answers each."""
         item = work.item
@@ -236,11 +237,12 @@ class Coder(Workflow):
             raise WorkflowFailed(f"{subflow} left uncommitted changes: {', '.join(state.dirty)}")
 
     def operator(self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] | None = None) -> Continue:
-        """Ask through resolve, then enter the state that asked again, with the answer as the work's note. A spent limit names no mode: the run's mode answers the first of a story, and the operator the rest."""
+        """Ask through resolve, then enter the state that asked again, with the answer as the work's note. A spent limit names no mode: the run's mode answers the first look backs of a story, and the operator the rest."""
         if mode is not None:
             answer = self.handoff(Resolve, ask=value.told(question), operator_mode=mode)
             return Continue(None, getattr(self, state), work=value.told(answer))
-        asked, again = spent_question(self._worklist, value.item.id, question)
+        growth = self.call(story_growth, self._story.spec_dir, [self._story.story_id, self._story.story_slug])
+        asked, again = spent_question(self._worklist, value.item.id, question, growth)
         answer = self.handoff(Resolve, ask=value.told(asked), operator_mode="operator" if again else self.operator_mode)
         keep_answer(self._worklist, value.item.id, answer)
         return Continue(None, getattr(self, state), work=value.told(answer))
