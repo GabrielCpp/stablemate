@@ -23,6 +23,10 @@ class Failed(Exception):
         self.element, self.request, self.mismatch, self.source = element, request, mismatch, source
 
 
+class NeverShown(Failed):
+    """A wait that ran out before the app showed what it waited for."""
+
+
 @dataclass
 class Account:
     actor: words.Actor

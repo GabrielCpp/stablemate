@@ -11,7 +11,7 @@ from typing import Any
 
 from ostler.book.codeunits import language_of
 from ostler.book.stamps import read_pointer
-from ostler.servicebook import asking, invariants, invariants_links, proving, words
+from ostler.servicebook import asking, invariants, invariants_links, proving, scenarios, words
 from ostler.servicebook.cases import INTERFACES, Reader
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.routes import Routes, is_record, taken_by
@@ -72,7 +72,7 @@ def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack
     fmt_errors, fmt_warnings = invariants.format_version(book)
     reader = Reader(library)
     code = code_of(book, app) if app is not None and not book.vendor else None
-    broken = [*fmt_errors, *_refs(library, book), *_decisions(book), *_layers(library, book, reader), *_results(library, book, reader)]
+    broken = [*fmt_errors, *_refs(library, book), *_decisions(book), *_layers(library, book, reader), *_results(library, book, reader), *scenarios.faults(library, book)]
     if book.service.format >= 1:
         routes = Routes(reader, library.siblings(book.repository))
         broken += [

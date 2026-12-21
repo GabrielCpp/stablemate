@@ -15,7 +15,7 @@ import yaml
 from ostler.servicebook import words
 from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
-from ostler.servicebook.judging import Account, Failed
+from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.outcomes import parts_of
 from ostler.servicebook.play import Player
 from ostler.servicebook.stack import patiently
@@ -183,7 +183,7 @@ class Pages:
             answer = self.read(window, of, actor)
             if shows(answer):
                 return answer
-        raise Failed(of.__name__, f"as {actor.role}", Mismatch(
+        raise NeverShown(of.__name__, f"as {actor.role}", Mismatch(
             f"{inspect.getsource(shows).strip()} within {within}", "never showed it"), str(of.source))
 
     def read(self, window: Open, of: type[words.Screen], actor: words.Actor) -> View:

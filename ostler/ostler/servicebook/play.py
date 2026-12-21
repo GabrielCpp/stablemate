@@ -10,8 +10,8 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
-from ostler.servicebook import asking, proving, supplied, words
-from ostler.servicebook.judging import Account, Failed, Judge
+from ostler.servicebook import bugs, asking, proving, supplied, words
+from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.report import Finding, Report
 from ostler.servicebook.stack import Part, Stack, new_secret, patiently
@@ -32,6 +32,7 @@ class Player:
         self.flags: dict[tuple[str, str], bool] = {}
         self.settled = 0.0
         self.pages: Any = None
+        self.quoted: list[proving.Step] = []
 
     def ask(
         self,
@@ -91,6 +92,11 @@ class Player:
             raise BookError(f"later({step.time!r}) requires a clock-enabled stack service")
         if isinstance(step, proving.Restart):
             raise BookError("restart names an entry point of the journey's own book")
+        if isinstance(step, proving.Step):
+            self.quoted = [*self.quoted, step]
+            if step.missing:
+                raise proving.NotInApp(step.missing)
+            return None
         if isinstance(step, proving.Until):
             return self._until(step)
         of = self.library.find(step.of)
@@ -349,7 +355,7 @@ class Player:
             answer = self.ask(of, step.request.actor, step.request.sends)
             if step.shows(answer):
                 return answer
-        raise Failed(of.__name__, "until", Mismatch(
+        raise NeverShown(of.__name__, "until", Mismatch(
             f"{inspect.getsource(step.shows).strip()} within {step.within}", f"answered {short(answer.text)}"), str(of.source))
 
     def _within(self, module: str, steps: proving.Steps) -> proving.Steps:
@@ -371,11 +377,15 @@ class Player:
             del self.accounts[actor_id]
         at = [0]
         sentence = of.sentence()
+        self.quoted = []
+        manual = getattr(of, "manual", "")
+        kind = "scenarios" if manual else kind
         try:
             self.drive(self._within(of.__module__, of().steps()), lambda count: at.__setitem__(0, count))
             self.arrive()
         except Exception as error:
-            self.report.found(self.failure(f'{of.__name__} "{short(sentence, 60)}", step {at[0]}', error))
+            bug = bugs.found(of.__name__, manual, self.quoted, error) if manual else None
+            self.report.found(bug or self.failure(f'{of.__name__} "{short(sentence, 60)}", step {at[0]}', error))
             self.report.played(kind, f"{of.__name__}  {sentence}", ok=False)
         else:
             self.report.played(kind, f"{of.__name__}  {sentence}")

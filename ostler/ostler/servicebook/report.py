@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-KINDS = ("journeys", "boxes", "promises", "rules", "limits", "screens", "dependencies")
+BUG = "Bug"
+KINDS = ("scenarios", "journeys", "boxes", "promises", "rules", "limits", "screens", "dependencies")
 
 
 @dataclass
@@ -18,9 +19,9 @@ class Finding:
     source: str = ""
 
     def text(self) -> str:
-        lines = [f"{self.kind:<8} {self.element}{', ' if self.where else ''}{self.where}", f"  book     {self.book}"]
+        lines = [f"{self.kind:<8} {self.element}{', ' if self.where else ''}{self.where}", f"  {'manual  ' if self.kind == BUG else 'book    '} {self.book}"]
         if self.service:
-            lines.append(f"  service  {self.service}")
+            lines.append(f"  {'app     ' if self.kind == BUG else 'service '} {self.service}")
         if self.source:
             lines.append(f"  source   {self.source}")
         return "\n".join(lines)
@@ -52,6 +53,8 @@ class Report:
         counts = [f"{kind} {self.counts[kind][0]} of {self.counts[kind][1]}" for kind in KINDS if kind in self.counts]
         lines = [f"{self.module} on {self.place}: {total} finding{'' if total == 1 else 's'}"]
         lines.append(f"  {', '.join([*counts, f'unseen {self.unseen}'])}")
+        if bugs := sum(each.kind == BUG for each in self.findings):
+            lines.append(f"  app bugs: {bugs} of {total} findings")
         lines += [f"  {note}" for note in self.notes]
         for finding in self.findings:
             lines += ["", finding.text()]

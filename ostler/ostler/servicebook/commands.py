@@ -23,6 +23,7 @@ from ostler.servicebook.play import Player
 from ostler.servicebook.probes import Probes
 from ostler.servicebook.report import Report
 from ostler.servicebook.routes import Routes
+from ostler.servicebook.scenarios import scenarios, unplayed
 from ostler.servicebook.scope import affected, reach
 from ostler.servicebook.stack import Stack, StackError
 from ostler.servicebook.stamping import STAMPS, missing, parse_apps, stale, stamp, unread, verified
@@ -57,6 +58,9 @@ def add_parsers(sub: Any) -> None:
     listed.add_argument("--since", metavar="COMMIT", help="only the cases the code changed since this commit touches; needs --app")
     listed.add_argument("--app", action="append", default=[], help="the app's root (or repo=path); repeatable")
     listed.add_argument("--summary", action="store_true", help="print only the per-service trust summary")
+    acted = sub.add_parser("scenarios", help="list each use case of the repository's manuals with the scenario that plays it, and fail on one with none")
+    acted.add_argument("service")
+    acted.add_argument("--write", action="store_true", help="write a scenario for each use case that has none, with its steps quoted and nothing shown yet")
 
 
 def _copy_name(given: str = "") -> str:
@@ -142,6 +146,7 @@ def play_on(stack: Stack, library: Library, book: Book, only: tuple[str, ...], *
         Probes(player, pages, book, only=only).play()
         if not only:
             report.notes += covered(player.judge.outcomes, library, book)
+            report.notes += unplayed(library, book)
     finally:
         pages.close()
     return report
@@ -364,6 +369,7 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
                                      out=args.out, single_book=book, apps=apps),
         "cells": lambda: cells_command(library, book, app=app or ".", since=getattr(args, "since", None),
                                        story=getattr(args, "story", None)),
+        "scenarios": lambda: scenarios(library, book, write=bool(getattr(args, "write", False))),
         "index": lambda: index_command(book),
         "decisions": lambda: decisions_command(book, story=getattr(args, "story", None), element=getattr(args, "element", None),
                                                unexplained=bool(getattr(args, "unexplained", False)), kind=getattr(args, "kind", None)),

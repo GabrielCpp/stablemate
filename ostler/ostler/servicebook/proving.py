@@ -45,6 +45,20 @@ def restart(entry: str) -> Any:
     return Restart(entry)
 
 
+class Step:
+    def __init__(self, text: str, missing: str) -> None:
+        self.text, self.missing = " ".join(text.split()), missing
+
+
+def step(text: str, *, missing: str = "") -> Any:
+    """Opens one step of a use case, in the words of the manual. `missing` says why the app has no way to do it."""
+    return Step(text, missing)
+
+
+class NotInApp(Exception):
+    """The app has no way to do a step of its manual, and the message says what is not there."""
+
+
 class Later:
     def __init__(self, time: str) -> None:
         if not time.strip():

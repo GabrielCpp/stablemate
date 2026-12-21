@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, TypeVar
 
 from ostler.servicebook.conditions import States, Validate
-from ostler.servicebook.proving import Steps, fixture, later, restart, seed, until
+from ostler.servicebook.proving import Steps, fixture, later, restart, seed, step, until
 from ostler.servicebook.states import (
     Answer,
     Condition,
@@ -285,6 +285,8 @@ class Tick(Operation):
 
 
 class Journey(Element):
+    manual: ClassVar[str] = ""
+
     def steps(self) -> Steps:
         raise NotImplementedError
 
@@ -354,5 +356,5 @@ __all__ = [
     "InBrowser", "InMemory", "Interaction", "Journey", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
     "Option", "Part", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
     "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Whole", "Writes", "address", "derived",
-    "fixture", "later", "restart", "secret", "seed", "unique", "until", "wrong_secret",
+    "fixture", "later", "restart", "secret", "seed", "step", "unique", "until", "wrong_secret",
 ]
