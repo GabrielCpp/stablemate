@@ -28,7 +28,7 @@ from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Mismatch, View
 
 BUILD_SECONDS = 1800
-ROLE_OF = {kind: role for role, kinds in KINDS.items() for kind in kinds} | {"label": "text", "static": "text", "status bar": "status"}
+ROLE_OF = {kind: role for role, kinds in KINDS.items() for kind in kinds} | {"label": "text", "static": "text", "status bar": "text"}
 KIND_OF = {role: kind for kind, role in reversed(ROLES.items())}
 HEARD = {"status": POLITE, "alert": ASSERTIVE}
 
@@ -78,6 +78,7 @@ class Windows(Pages):
         self.book, self.app = book, app
         self.parts = [part for kind in (words.Frame, words.Screen) for of in book.of(kind) for part in of.parts().values()]
         self.desktop: Desktop | None = None
+        self.opening = False
 
     @staticmethod
     def tries(window: Any, seconds: float) -> Iterator[None]:
@@ -110,6 +111,7 @@ class Windows(Pages):
 
     def restart(self) -> None:
         self.window(None).page.restart()
+        self.opening = True
 
     def clear(self) -> None:
         self.window(None).page.clear()
@@ -125,10 +127,12 @@ class Windows(Pages):
         """Opens the app as it starts: anything it saved is forgotten and it is launched again."""
         window.page.clear()
         window.page.launch()
+        self.opening = True
         window.screen = of
 
     def after(self, window: Open, of: type[words.Interaction], account: Account) -> View:
         """Holds the window against what the interaction says follows it."""
+        self.opening = False
         outcomes = self.player.judge.outcomes
         rows = outcomes.meant(of, self.player.asked(of, account, {}))
         if not rows:
@@ -161,8 +165,13 @@ class Windows(Pages):
         raise Failed(of.__name__, f"as {account.actor.role}", last, str(of.source))
 
     def read(self, window: Open, of: type[words.Screen], actor: words.Actor) -> View:
+        """Reads a screen. What stands on the screen the app opens at is where a screen reader starts, so none of it is news."""
         answer = super().read(window, of, actor)
-        self.heard(window, of, actor)
+        if self.opening:
+            self.opening = False
+            window.page.listen()
+        else:
+            self.heard(window, of, actor)
         return answer
 
     def heard(self, window: Open, of: Any, actor: words.Actor) -> None:

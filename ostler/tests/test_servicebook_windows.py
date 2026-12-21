@@ -13,7 +13,7 @@ import pytest
 import yaml
 from ostler.book.desktop import Accessible
 from ostler.book.nodes import Node
-from ostler.servicebook import Viewport, clear, pages, restart, windows
+from ostler.servicebook import Viewport, clear, pages, restart, windows, words
 from ostler.servicebook.judging import Failed
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.pages import Open, Pages
@@ -67,6 +67,12 @@ class Window:
 
     def announcement_faults(self) -> list[str]:
         return self.faults
+
+    def launch(self) -> None:
+        self.acted.append("launched")
+
+    def listen(self) -> None:
+        self.faults = []
 
     def restart(self) -> None:
         self.acted.append("restarted")
@@ -255,12 +261,11 @@ def test_a_browser_page_takes_the_viewport_size_and_its_own_size_back() -> None:
     assert sizes == [{"width": 500, "height": 420}, {"width": 1280, "height": 720}]
 
 
-def test_a_status_bar_reads_as_the_status_role_of_the_book() -> None:
-    bar = Node("", ("3 issues",), "status bar", (0, 0, 1, 1), True, "")
+def test_a_status_bar_reads_as_text_until_the_book_states_it_as_heard() -> None:
+    bar = Accessible("count", ("7 notes",), "status bar", (0, 0, 1, 1), True, "", (), "status bar", frozenset())
 
-    seen = seen_of([bar], [])
-
-    assert (seen[0].role, seen[0].name) == ("status", "3 issues")
+    assert [each.role for each in seen_of([bar], [])] == ["text"]
+    assert [each.role for each in seen_of([bar], [words.Part("status", "7 notes")])] == ["status"]
 
 
 class Launched:
@@ -292,3 +297,13 @@ def test_a_build_that_fails_names_the_app_and_what_the_build_said(root: Path, mo
 
     with pytest.raises(BookError, match=r"notes did not build, exit 3:\nno linker"):
         played.window(None)
+
+
+def test_a_text_that_stands_when_the_app_opens_is_no_news_to_a_screen_reader(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = Window(faults=["last note: Milk appeared and a screen reader heard nothing"])
+    played, elements, writer = player_with(root, window, monkeypatch)
+
+    played.go(played.open_for[0], elements["Notes"])
+    played.read(played.open_for[0], elements["Notes"], writer)
+
+    assert window.faults == []
