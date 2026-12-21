@@ -293,7 +293,7 @@ class Newspaper(Pages):
         super().__init__(player)
         self.shown_next, self.looks = shown, 0
 
-    def opened(self, of: Any, actor: Any) -> Any:
+    def opened(self, of: Any, actor: Any, sends: Any = None) -> Any:
         return SimpleNamespace(screen=of)
 
     def window(self, account: Any) -> Any:

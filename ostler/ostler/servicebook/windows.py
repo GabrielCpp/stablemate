@@ -102,7 +102,7 @@ class Windows(Pages):
             window.page.launch()
         window.page.resize(viewport)
 
-    def go(self, window: Open, of: type[words.Screen]) -> None:
+    def go(self, window: Open, of: type[words.Screen], sends: Mapping[str, Any] | None = None) -> None:
         """Opens the app as it starts: anything it saved is forgotten and it is launched again."""
         window.page.clear()
         window.page.launch()

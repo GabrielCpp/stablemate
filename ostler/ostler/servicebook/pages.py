@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ostler.book.browser import DEFAULT_SIZE
-from ostler.servicebook import words
+from ostler.servicebook import landing, words
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
@@ -21,7 +21,7 @@ from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen, Sight, focused_on, hold_claims, part_shown, read_snapshot
 from ostler.servicebook.stack import patiently
 from ostler.servicebook.states import Shows
-from ostler.servicebook.values import Asked, Mismatch, View, short
+from ostler.servicebook.values import Asked, Mismatch, View, fill, short
 from ostler.servicebook.wire import Said, route_matches
 
 SHOWS_SECONDS = 20
@@ -69,31 +69,31 @@ class Pages:
 
     def perform(self, of: Any, actor: words.Actor, sends: Mapping[str, Any]) -> View:
         if issubclass(of, words.Screen):
-            return self.show(of, actor)
+            return self.show(of, actor, sends)
         account = self.player.account(actor)
         window = self.window(account)
         self.touch(window, of, {**account.known(), **sends})
         return self.after(window, of, account)
 
     def after(self, window: Open, of: type[words.Interaction], account: Account) -> View:
-        return self.read(window, of.leads_to or of.on, account.actor)
+        return landing.land(self, window, of, account) if layered(of) else self.read(window, of.leads_to or of.on, account.actor)
 
-    def show(self, of: type[words.Screen], actor: words.Actor) -> View:
+    def show(self, of: type[words.Screen], actor: words.Actor, sends: Mapping[str, Any] | None = None) -> View:
         """Opens a screen the way a person does, signing in on the way, and judges what it shows."""
-        return self.read(self.opened(of, actor), of, actor)
+        return self.read(self.opened(of, actor, sends), of, actor)
 
-    def opened(self, of: type[words.Screen], actor: words.Actor) -> Open:
+    def opened(self, of: type[words.Screen], actor: words.Actor, sends: Mapping[str, Any] | None = None) -> Open:
         account = self.player.account(actor)
         window = self.window(account)
-        self.go(window, of)
+        self.go(window, of, sends)
         self.fit(window, of.viewport)
         if of.others_see is not None and self.arrives(window, self.player.library.find(of.others_see), of):
             self.sign_in(window, of, account)
         return window
 
-    def go(self, window: Open, of: type[words.Screen]) -> None:
+    def go(self, window: Open, of: type[words.Screen], sends: Mapping[str, Any] | None = None) -> None:
         window.answers.clear()
-        window.page.goto(self.address(of) + of.path)
+        window.page.goto(self.address(of) + fill(of.path, sends or {}))
         window.screen = of
 
     @staticmethod

@@ -1,0 +1,151 @@
+"""Where a person lands after acting on a page is the screen the interaction's result names."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from ostler.servicebook import Actor, GoesTo, Interaction, Part, Screen, Shows, landing, pages
+from ostler.servicebook.judging import Failed
+from ostler.servicebook.pages import Pages
+from ostler.servicebook.seen import Seen, read_snapshot
+from ostler.servicebook.values import View
+
+reader = Actor("reader")
+
+
+class Door(Screen):
+    """Asks who is there."""
+
+    path = "/door"
+    knock = Part("button", "Knock")
+
+
+class Hall(Screen):
+    """Shows the hall of one house."""
+
+    path = "/houses/{house}"
+    lamp = Part("heading", "Lamp")
+
+
+class Refusal(Screen):
+    """Shows the door with a refusal on it."""
+
+    path = "/door"
+    alert = Part("alert", "Go away")
+
+
+class Knock(Interaction):
+    """Knocks."""
+
+    on = Door
+    touches = (Door.knock,)
+
+    def result(self) -> GoesTo:
+        return GoesTo(Hall)
+
+
+class Tab:
+    """A browser's page whose address and content move on each time its address is read."""
+
+    def __init__(self, looks: list[tuple[str, str]]) -> None:
+        self.looks = looks
+
+    @property
+    def url(self) -> str:
+        if len(self.looks) > 1:
+            self.looks.pop(0)
+        return f"https://house.test{self.looks[0][0]}"
+
+
+class Browser(Pages):
+    """Pages over what a test says the browser holds: an address and a snapshot a look, the last one staying."""
+
+    def __init__(self, looks: list[tuple[str, str]], outs: list[Any]) -> None:
+        self.told: list[Failed] = []
+        self.met: list[Any] = []
+        rows = [SimpleNamespace(out=(each,)) for each in outs]
+        outcomes = SimpleNamespace(meant=lambda *_: rows, see=lambda _, row: self.met.append(row.out[0]))
+        player: Any = SimpleNamespace(
+            account=lambda actor: SimpleNamespace(actor=actor), asked=lambda *_: None, past=self._past,
+            judge=SimpleNamespace(outcomes=outcomes), library=SimpleNamespace(find=lambda of: of))
+        super().__init__(player)
+        self.page: Any = SimpleNamespace(page=Tab(looks), screen=Door)
+
+    def _past(self, error: Failed) -> View:
+        self.told.append(error)
+        raise error
+
+    def snapshot(self, window: Any) -> list[Seen]:
+        return read_snapshot(self.page.page.looks[0][1])
+
+    def judge(self, window: Any, of: Any, account: Any) -> View:
+        answer = View(None, "")
+        shown = {each.name for item in self.snapshot(window) for each in item.all()}
+        for part in of.parts().values():
+            if part.called not in shown:
+                raise pages.Mismatch(f'shows "{part.called}"', f"showed {shown}")
+        answer.__dict__["screen"] = of
+        return answer
+
+
+@pytest.fixture(autouse=True)
+def quick(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pages, "SHOWS_SECONDS", 0.6)
+    monkeypatch.setattr(landing, "SHOWS_SECONDS", 0.6)
+
+
+DOOR = ("/door", '- button "Knock"')
+HALL = ("/houses/7", '- heading "Lamp"')
+
+
+def after(browser: Browser) -> Any:
+    account: Any = SimpleNamespace(actor=reader)
+    return browser.after(browser.page, Knock, account)
+
+
+def test_a_person_who_moves_on_is_read_on_the_screen_they_reach() -> None:
+    browser = Browser([DOOR, DOOR, HALL], [Shows(Door.knock), GoesTo(Hall)])
+
+    view = after(browser)
+
+    assert view.screen is Hall
+    assert browser.page.screen is Hall
+    assert [type(each) for each in browser.met] == [GoesTo]
+
+
+def test_a_screen_at_the_same_address_is_told_apart_by_what_it_shows() -> None:
+    browser = Browser([DOOR, ("/door", '- alert "Go away"')], [GoesTo(Hall), GoesTo(Refusal)])
+
+    assert after(browser).screen is Refusal
+
+
+def test_a_person_who_stays_is_read_on_the_screen_they_acted_on() -> None:
+    browser = Browser([DOOR], [Shows(Door.knock), GoesTo(Hall)])
+
+    assert after(browser).screen is Door
+    assert browser.page.screen is Door
+
+
+def test_a_person_who_never_moves_on_fails_with_the_page_they_are_on() -> None:
+    browser = Browser([DOOR], [GoesTo(Hall)])
+
+    with pytest.raises(Failed) as stopped:
+        after(browser)
+
+    assert stopped.value.element == "Knock"
+    assert "goes to Hall" in stopped.value.mismatch.book
+    assert "/door" in stopped.value.mismatch.service
+
+
+def test_a_screen_address_takes_the_values_a_step_sends() -> None:
+    went: list[str] = []
+    window: Any = SimpleNamespace(answers=[], page=SimpleNamespace(goto=went.append), screen=None)
+    player: Any = SimpleNamespace()
+    shown: Any = Pages(player)
+    shown.address = lambda of: "http://web"
+    shown.go(window, Hall, {"house": "7"})
+    shown.go(window, Hall)
+    assert went == ["http://web/houses/7", "http://web/houses/{house}"]

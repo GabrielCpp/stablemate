@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from ostler.servicebook import proving, words
+from ostler.servicebook.values import PLACE
 from ostler.servicebook.cases import Reader
 from ostler.servicebook.conditions import StateValue, States, is_constrained_string, validators_of
 from ostler.servicebook.loading import Book
@@ -139,7 +140,7 @@ def action_and_surface_rules(library: Any, book: Book, reader: Reader) -> Iterat
         if getattr(element, "result", None) is None:
             continue
         reader.cases(element)
-        read = reader.read_params.get(id(element), set())
+        read = reader.read_params.get(id(element), set()) | set(PLACE.findall(getattr(element, "path", "") or ""))
         for dname in declared(element):
             if dname not in read:
                 yield f"{element.__name__} declares {dname}, which no branch of result() ever reads"
