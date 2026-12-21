@@ -1050,9 +1050,9 @@ def _main(argv: list[str] | None) -> None:
         "--json", action="store_true", dest="as_json", help="Machine-readable."
     )
 
-    from groom import dispatch_cli
-
+    from groom import cli_work, dispatch_cli
     dispatch_cli.register_subparser(subparsers)
+    cli_work.register_subparser(subparsers)
 
     args = parser.parse_args(argv)
     if args.command == "serve":
@@ -1153,9 +1153,9 @@ def _main(argv: list[str] | None) -> None:
         purge_tests(dry_run=args.dry_run, vacuum=args.vacuum)
     elif args.command == "purge":
         purge_older(older_than=args.older_than, dry_run=args.dry_run, vacuum=args.vacuum, as_json=args.as_json)
+    elif args.command == "work":
+        cli_work.run(args)
     elif args.command == "dispatch":
-        from groom import dispatch_cli
-
         if args.verb == "queues":
             dispatch_cli.queues(as_json=args.as_json)
         elif args.verb == "reload":
