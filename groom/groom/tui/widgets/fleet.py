@@ -8,6 +8,7 @@ from groom.tui import store as client
 from groom.tui.clean import clean
 from groom.tui.connection import Connection
 from groom.tui.figures import span, usd
+from groom.tui.found import why
 from groom.tui.link import Frame
 
 PHASE_GLYPH = {"live": "●", "stale": "◐", "reconnecting": "◌", "offline": "○"}
@@ -71,7 +72,7 @@ def _figures(figures: Frame) -> Text:
     return text
 
 
-def row_text(row: Frame, now: float | None = None) -> Text:
+def row_text(row: Frame, now: float | None = None, query: str = "") -> Text:
     at = time.time() if now is None else now
     text = Text(no_wrap=True, overflow="ellipsis")
     if int(row.get("gate_count") or 0) > 0:
@@ -81,6 +82,7 @@ def row_text(row: Frame, now: float | None = None) -> Text:
     text.append(f"{status_label(row) or 'unknown':<12}")
     text.append(clean(row.get("name")), style="bold")
     lines = [_doing(row, at), Text(clean(row.get("question")).split("\n")[0], style="yellow")]
+    lines.append(Text(why(row, client.row_words(row), query), style="cyan"))
     if row.get("figures"):
         lines.append(_figures(row["figures"]))
     for line in lines:

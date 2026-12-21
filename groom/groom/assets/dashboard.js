@@ -98,8 +98,8 @@ const store = {
     },
     settings: { status: "idle", attend: null, saving: false },
     historySeen: readHistorySeen(),
-    history: { status: "idle", runs: [], totals: null, medians: {}, endings: [], filters: NO_HISTORY_FILTERS, selected: null, detail: null },
-    palette: { open: false, query: "", active: 0 },
+    history: { status: "idle", runs: [], older: [], totals: null, medians: {}, endings: [], filters: NO_HISTORY_FILTERS, selected: null, detail: null },
+    palette: { open: false, query: "", active: 0, ended: [] },
   },
   listeners: new Set(),
   get() {
@@ -566,7 +566,7 @@ function StatusChip({ status, label }) {
   return html`<span class="pulse ${status}">${label}</span>`;
 }
 
-function RunRow({ run, selected, narrow }) {
+function RunRow({ run, selected, narrow, query }) {
   const ended = run.ended;
   const cls = "row" + (run.state === "blocked" ? " blocked" : "") + (ended ? " ended" : "") + (selected ? " selected" : "");
   return html`
@@ -590,6 +590,7 @@ function RunRow({ run, selected, narrow }) {
         ${ended ? html`<${EndedAgo} ts=${ended.ended_ts} />` : html`<${MiniClock} clock=${run.clock} mini=${run.mini} />`}
       </span>
       ${run.question ? html`<span class="q">${run.question}</span>` : null}
+      <${FoundBy} text=${foundBy(run, rowWords(run), query)} />
       ${run.figures ? html`<${RowFigures} figures=${run.figures} narrow=${narrow} />` : null}
     </button>
   `;
@@ -611,13 +612,33 @@ function Fleet() {
     }
     return html`<div class="empty">No workhorse runs — nothing is running.</div>`;
   }
-  return shown.map((run) => html`<${RunRow} key=${run.id} run=${run} selected=${run.id === selected} narrow=${Boolean(selected)} />`);
+  return shown.map((run) => html`<${RunRow} key=${run.id} run=${run} selected=${run.id === selected} narrow=${Boolean(selected)} query=${q} />`);
+}
+
+function rowWords(run) {
+  return [run.name, run.repo, run.type, run.node, run.activity, run.doing, run.question, run.run_id].join(" ");
+}
+
+function workedOn(run) {
+  return (run.labels || []).map(([, value]) => value).concat(run.places || []).join(" ");
 }
 
 function rowHaystack(run) {
-  return [run.name, run.repo, run.type, run.node, run.activity, run.doing, run.question, run.run_id]
-    .join(" ")
-    .toLowerCase();
+  return (rowWords(run) + " " + workedOn(run)).toLowerCase();
+}
+
+/** The label or the place that answers the query on a run whose own text does not hold it. */
+function foundBy(run, own, query) {
+  const q = query.trim().toLowerCase();
+  if (!q || own.toLowerCase().includes(q)) return "";
+  const labels = run.labels || [];
+  const label = labels.find(([, value]) => value.toLowerCase() === q) || labels.find(([, value]) => value.toLowerCase().includes(q));
+  if (label) return label[0] + " " + (label[1].split(/\s+/).find((word) => word.toLowerCase().includes(q)) || label[1]);
+  return (run.places || []).find((place) => place.toLowerCase().includes(q)) || "";
+}
+
+function FoundBy({ text }) {
+  return text ? html`<span class="found-by" title=${text}>${text}</span>` : null;
 }
 
 const CONN_TITLE = {
@@ -3227,9 +3248,13 @@ function settleHistoryOpen() {
   if (!pendingHistoryOpen) return;
   const { history } = store.get();
   const run = history.runs.find((one) => one.run_id === pendingHistoryOpen);
+  if (!run && history.older.some((one) => one.run_id === pendingHistoryOpen)) setHistoryFilters({ ...NO_HISTORY_FILTERS, days: EVERYTHING });
   if (!run) return;
   pendingHistoryOpen = "";
-  if (!historyShown([run], history.filters).length) setHistoryFilters(NO_HISTORY_FILTERS);
+  if (!historyShown([run], history.filters).length) {
+    const inRange = history.filters.days !== EVERYTHING && historyShown([run], NO_HISTORY_FILTERS).length;
+    setHistoryFilters({ ...NO_HISTORY_FILTERS, days: inRange ? NO_HISTORY_FILTERS.days : EVERYTHING });
+  }
   openHistoryRun(run.run_id);
 }
 
@@ -4389,7 +4414,7 @@ function loadHistory() {
       if (seq !== historySeq) return;
       const runs = body.runs || [];
       const open = runs.find((one) => one.run_id === store.get().history.selected);
-      setIn("history", { status: "ready", runs, totals: body.totals, medians: body.medians || {}, endings: body.endings || [], ...(open ? { detail: endedDetail(open) } : {}) });
+      setIn("history", { status: "ready", runs, older: body.older || [], totals: body.totals, medians: body.medians || {}, endings: body.endings || [], ...(open ? { detail: endedDetail(open) } : {}) });
       settleHistoryOpen();
     })
     .catch(() => {
@@ -4414,6 +4439,10 @@ function historyRepoText(run) {
   return run.repo ? run.repo + (run.branch ? "@" + run.branch : "") : "";
 }
 
+function historyWords(run) {
+  return run.run_id + " " + historyRepoText(run);
+}
+
 function historyShown(runs, filters) {
   const text = filters.text.trim().toLowerCase();
   const since = Date.now() / 1000 - filters.days * 86400;
@@ -4422,7 +4451,19 @@ function historyShown(runs, filters) {
     && (!filters.repo || run.repo === filters.repo)
     && (!filters.ending || run.ending === filters.ending)
     && (filters.days === EVERYTHING || (run.ended_ts || 0) >= since)
-    && (!text || (run.run_id + " " + historyRepoText(run)).toLowerCase().includes(text)));
+    && (!text || (historyWords(run) + " " + workedOn(run)).toLowerCase().includes(text)));
+}
+
+function historyOlderMatches({ runs, older, filters }) {
+  if (filters.days === EVERYTHING || !filters.text.trim()) return 0;
+  return historyShown(runs.concat(older), { ...filters, days: EVERYTHING }).length - historyShown(runs, filters).length;
+}
+
+function HistoryOlder({ history }) {
+  const count = historyOlderMatches(history);
+  return html`<div class="h-older" role="status">${count
+    ? html`${plural(count, "older run matches", "older runs match")}. <button type="button" class="btn ghost" onClick=${() => setHistoryFilters({ days: EVERYTHING })}>${count === 1 ? "Show it" : "Show them"}</button>`
+    : null}</div>`;
 }
 
 function historySums(runs) {
@@ -4481,7 +4522,7 @@ function HistoryChoice({ label, all, value, values, onChange }) {
 function HistoryFilters({ history, narrow }) {
   const { filters, runs, endings } = history;
   const distinct = (pick) => Array.from(new Set(runs.map(pick).filter(Boolean))).sort().map((one) => [one, one]);
-  const box = html`<input class="filter" type="search" placeholder="Filter by run or repo…" aria-label="Filter history" value=${filters.text} onInput=${(e) => setHistoryFilters({ text: e.target.value })} />`;
+  const box = html`<input class="filter" type="search" placeholder="Filter by run, repo, branch or label…" aria-label="Filter history" value=${filters.text} onInput=${(e) => setHistoryFilters({ text: e.target.value })} />`;
   if (narrow) return html`<div class="h-top narrow">${box}<span class="dim scope">${historyScope(history)}</span></div>`;
   return html`<div class="h-top">${box}
     <${HistoryChoice} label="Workflow" all="All workflows" value=${filters.workflow} values=${distinct((run) => run.workflow)} onChange=${(workflow) => setHistoryFilters({ workflow })} />
@@ -4557,10 +4598,10 @@ function historyOpenKey(event, id) {
   openHistoryRun(id);
 }
 
-function HistoryRow({ run, tabIndex }) {
+function HistoryRow({ run, tabIndex, query }) {
   const repoText = historyRepoText(run);
   const repo = run.repo ? html`${run.repo}<span class="dim">${run.branch ? "@" + run.branch : ""}</span>` : html`<span class="dim">—</span>`;
-  const who = html`<td class="l clip" title=${run.run_id}><span class="who"><${TypeBadge} type=${run.workflow} hue=${run.type_hue} /><span class="id">${run.run_id}</span>${run.archived ? html`<span class="chip">archived</span>` : null}</span></td>`;
+  const who = html`<td class="l clip" title=${run.run_id}><span class="who"><${TypeBadge} type=${run.workflow} hue=${run.type_hue} /><span class="id">${run.run_id}</span>${run.archived ? html`<span class="chip">archived</span>` : null}</span><${FoundBy} text=${foundBy(run, historyWords(run), query)} /></td>`;
   const when = html`<td class="l">${fmtWhen(run.ended_ts)}</td>`;
   if (!run.ready) {
     return html`<tr class="hrow" data-run=${run.run_id} tabindex=${tabIndex} onClick=${() => openHistoryRun(run.run_id)} onKeyDown=${(e) => historyOpenKey(e, run.run_id)}>
@@ -4596,13 +4637,14 @@ function historyKey(event) {
   if (rows[to]) rows[to].focus();
 }
 
-function HistoryNarrowRow({ run, selected }) {
+function HistoryNarrowRow({ run, selected, query }) {
   const repoText = historyRepoText(run);
   const cost = run.cost_usd != null
     ? html`${fmtUsdLong(run.cost_usd)}${run.priced_turns < run.turns ? html` <span class="dim">${run.priced_turns}/${run.turns}</span>` : null}`
     : run.est_usd != null ? html`<span class="dim">est ${fmtUsdLong(run.est_usd)}</span>` : html`<span class="dim">—</span>`;
   return html`<button type="button" class=${"row" + (selected ? " selected" : "")} data-run=${run.run_id} aria-current=${selected ? "true" : null} onClick=${() => openHistoryRun(run.run_id)}>
     <span class="line1"><${TypeBadge} type=${run.workflow} hue=${run.type_hue} /><span class="repo-branch" title=${repoText}>${repoText || "—"}</span><span class="wid" title=${run.run_id}>#${run.run_id}</span>${run.archived ? html`<span class="chip">archived</span>` : null}</span>
+    <${FoundBy} text=${foundBy(run, historyWords(run), query)} />
     ${run.ready
       ? html`<span class="line3"><span class="nw">${cost}</span><span class="nw">${fmtLong(run.active_s)}</span><span class="nw dim">${run.ended_ts ? fmtWhen(run.ended_ts) : "—"}</span><span class=${"chip " + historyEndingClass(run.ending)} style="margin-left:auto">${run.ending_label}</span></span>`
       : run.unreadable
@@ -4619,10 +4661,11 @@ function HistoryNarrow({ history }) {
   }, [history.selected]);
   const shown = historyShown(history.runs, history.filters);
   return html`<${HistoryFilters} history=${history} narrow=${true} />
+    <${HistoryOlder} history=${history} />
     <div class="h-list" ref=${list} role="list" aria-label="Runs that ended, newest first">
       ${shown.length
-        ? shown.map((run) => html`<div role="listitem" key=${run.run_id}><${HistoryNarrowRow} run=${run} selected=${run.run_id === history.selected} /></div>`)
-        : html`<${HistoryNoMatch} />`}
+        ? shown.map((run) => html`<div role="listitem" key=${run.run_id}><${HistoryNarrowRow} run=${run} selected=${run.run_id === history.selected} query=${history.filters.text} /></div>`)
+        : historyOlderMatches(history) ? null : html`<${HistoryNoMatch} />`}
     </div>`;
 }
 
@@ -4649,11 +4692,13 @@ function HistoryPane() {
           <th scope="col" class="l">Run</th><th scope="col" class="l">Repo</th><th scope="col" class="l">Ending</th><th scope="col" class="l sorted" aria-sort="descending">Ended ▾</th>
           <th scope="col">Active</th><th scope="col">Wall</th><th scope="col">Cost</th><th scope="col">Items</th><th scope="col" title="Per finished item, against the median of successful runs of the same workflow. A failed run is not compared, and fewer than five comparable runs show none.">$/item vs median</th><th scope="col">Turns</th><th scope="col">Gates</th><th scope="col">Problems</th>
         </tr></thead>
-        <tbody>${shown.map((run, i) => html`<${HistoryRow} key=${run.run_id} run=${run} tabIndex=${i === 0 ? 0 : -1} />`)}</tbody>
+        <tbody>${shown.map((run, i) => html`<${HistoryRow} key=${run.run_id} run=${run} tabIndex=${i === 0 ? 0 : -1} query=${history.filters.text} />`)}</tbody>
       </table>`
+    : historyOlderMatches(history) ? null
     : history.runs.length ? html`<${HistoryNoMatch} />` : html`<div class="empty-big">No run has ended in the last ${RETENTION_DAYS} days.</div>`;
   return html`<${HistoryFilters} history=${history} />
     <div class="h-sum">${cells.map(([big, text, title]) => html`<span title=${title}><b>${big}</b>${text}</span>`)}</div>
+    <${HistoryOlder} history=${history} />
     <div class="h-list">${table}</div>`;
 }
 
@@ -4832,24 +4877,37 @@ const PALETTE_COMMANDS = [
   ...OPTIONS.actions.map(({ id, label }) => ({ key: "action-" + id, text: label, hint: "action", choose: OPTION_ACTIONS[id] })),
 ];
 
-function paletteRows(runs, query) {
+function paletteRows({ runs, palette }) {
+  const { query, ended } = palette;
   const q = query.trim().toLowerCase();
   const found = paletteHits(runs, query).map((run) => ({
     key: run.id,
     state: run.state,
-    text: [run.repo, "#" + run.row_id, run.doing].filter(Boolean).join(" "),
+    text: [run.repo, "#" + run.row_id, run.doing, foundBy(run, rowWords(run), query)].filter(Boolean).join(" "),
     hint: run.state === "blocked" ? "gate" : run.status || run.state,
     choose: () => {
       setMode("runs");
       select(run.id);
     },
   }));
-  return found.concat(PALETTE_COMMANDS.filter((command) => command.text.toLowerCase().includes(q)));
+  const live = new Set(runs.map((run) => run.run_id));
+  const past = q ? historyShown(ended, { ...NO_HISTORY_FILTERS, text: q, days: EVERYTHING }).filter((run) => !live.has(run.run_id)) : [];
+  return found.concat(
+    PALETTE_COMMANDS.filter((command) => command.text.toLowerCase().includes(q)),
+    past.map((run) => ({
+      key: "ended-" + run.run_id,
+      state: "finished",
+      text: [run.workflow, historyWords(run), foundBy(run, historyWords(run), q)].filter(Boolean).join(" "),
+      hint: "History",
+      choose: () => openInHistory(run.run_id),
+    })),
+  );
 }
 
 function PaletteResults() {
-  const { runs, palette } = useStore();
-  const hits = paletteRows(runs, palette.query);
+  const snap = useStore();
+  const { palette } = snap;
+  const hits = paletteRows(snap);
   const active = Math.max(0, Math.min(hits.length - 1, palette.active));
   useEffect(() => {
     if (!hits.length) {
@@ -4880,8 +4938,21 @@ function openPalette(invoker) {
   syncModalInert();
   palIn.setAttribute("aria-expanded", "true");
   palIn.value = "";
-  setIn("palette", { open: true, query: "", active: 0 });
+  setIn("palette", { open: true, query: "", active: 0, ended: [] });
   palIn.focus();
+  readEndedRuns();
+}
+
+let endedSeq = 0;
+
+function readEndedRuns() {
+  const seq = ++endedSeq;
+  fetch("/api/history")
+    .then((r) => (r.ok ? r.json() : { runs: [] }))
+    .then((body) => {
+      if (seq === endedSeq) setIn("palette", { ended: (body.runs || []).concat(body.older || []) });
+    })
+    .catch(() => {});
 }
 
 function closePalette() {
@@ -5027,7 +5098,7 @@ function trapModalTab(modal, e) {
 
 function movePaletteActive(delta) {
   const snap = store.get();
-  const hits = paletteRows(snap.runs, snap.palette.query);
+  const hits = paletteRows(snap);
   if (!hits.length) return;
   const active = Math.max(0, Math.min(hits.length - 1, snap.palette.active + delta));
   setIn("palette", { active });
@@ -5200,7 +5271,7 @@ function wireEvents() {
     }
     if (open === pal && e.key === "Enter") {
       const snap = store.get();
-      const hits = paletteRows(snap.runs, snap.palette.query);
+      const hits = paletteRows(snap);
       const hit = hits[Math.max(0, Math.min(hits.length - 1, snap.palette.active))];
       if (hit) {
         e.preventDefault();

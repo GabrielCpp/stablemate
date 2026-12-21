@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
+from groom.tui.found import worked_on
 from groom.tui.link import Frame
 
 
@@ -105,8 +106,12 @@ def answered_gate(store: Store, msg: Frame) -> str:
 HAYSTACK_FIELDS = ("name", "repo", "type", "node", "activity", "doing", "question", "run_id")
 
 
+def row_words(row: Frame) -> str:
+    return " ".join("" if row.get(name) is None else str(row[name]) for name in HAYSTACK_FIELDS)
+
+
 def row_haystack(row: Frame) -> str:
-    return " ".join("" if row.get(name) is None else str(row[name]) for name in HAYSTACK_FIELDS).lower()
+    return f"{row_words(row)} {worked_on(row)}".lower()
 
 
 def filter_runs(runs: Sequence[Frame], query: str) -> tuple[Frame, ...]:

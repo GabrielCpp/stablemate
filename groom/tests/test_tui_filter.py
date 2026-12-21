@@ -20,6 +20,7 @@ from groom import state
 from groom.models import WorkflowState
 from groom.tui import store as client
 from groom.tui.app import GroomTui
+from groom.tui.found import why
 
 ASSETS = Path(__file__).resolve().parents[1] / "groom" / "assets"
 NODE = shutil.which("node")
@@ -29,13 +30,15 @@ ROW = {
     "doing": "Zeta", "question": "Eta", "run_id": "Theta", "id": "Iota", "state": "Kappa",
 }
 
+LABELS = [["stories", "S-12 S-13"], ["story", "S-1"], ["epic", "B-2"]]
+
 _HARNESS = """
 import { readFileSync } from "node:fs";
 const src = readFileSync(process.env.GROOM_JS, "utf8");
-const start = src.indexOf("function rowHaystack");
-const end = src.indexOf("}\\n", start) + 1;
-const rowHaystack = new Function(src.slice(start, end) + "\\nreturn rowHaystack;")();
-console.log(JSON.stringify(JSON.parse(process.env.GROOM_ROWS).map((row) => rowHaystack(row))));
+const slice = src.slice(src.indexOf("function rowWords"), src.indexOf("function FoundBy"));
+const { rowHaystack, foundBy, rowWords } = new Function(slice + "\\nreturn { rowHaystack, foundBy, rowWords };")();
+const queries = JSON.parse(process.env.GROOM_QUERIES);
+console.log(JSON.stringify(JSON.parse(process.env.GROOM_ROWS).map((row) => [rowHaystack(row), ...queries.map((query) => foundBy(row, rowWords(row), query))])));
 """
 
 
@@ -107,32 +110,35 @@ def test_a_query_matches_across_the_joined_fields_only_with_the_separator():
 
 
 def test_a_missing_or_null_field_adds_nothing_to_the_haystack():
-    assert client.row_haystack({"name": "a", "repo": None}) == "a " + " " * 6
-    assert client.row_haystack({}) == " " * 7
+    assert client.row_haystack({"name": "a", "repo": None}) == "a " + " " * 7
+    assert client.row_haystack({}) == " " * 8
 
 
 def test_the_field_list_equals_the_dashboards_row_haystack():
     src = (ASSETS / "dashboard.js").read_text()
-    start = src.index("function rowHaystack")
+    start = src.index("function rowWords")
     body = src[start:src.index("\n}\n", start)]
-    listed = re.search(r"return \[(.*?)\]\s*\.join\(\" \"\)\s*\.toLowerCase\(\)", body, re.S)
+    listed = re.search(r"return \[(.*?)\]\s*\.join\(\" \"\)", body, re.S)
     assert listed is not None
     fields = tuple(part.strip().removeprefix("run.") for part in listed.group(1).split(","))
     assert fields == client.HAYSTACK_FIELDS
 
 
-def test_the_haystack_equals_the_dashboards_on_sample_rows():
+def test_the_haystack_and_the_reason_a_row_matched_equal_the_dashboards_on_sample_rows():
     if NODE is None:
         print("SKIP  node not on PATH — haystack parity not exercised", file=sys.stderr)
         return
-    rows = [ROW, {**ROW, "question": None}, {"name": "Only"}, {**ROW, "run_id": 7}]
+    rows = [ROW, {**ROW, "question": None}, {"name": "Only"}, {**ROW, "run_id": 7}, {**ROW, "labels": LABELS, "places": ["acme@epic/B-2"]}]
+    queries = ["", "s-1", "S-12", "b-2", "epic/", "alpha", "nothing"]
     result = subprocess.run(
         [NODE, "--input-type=module", "-e", _HARNESS],
         capture_output=True, text=True, timeout=30,
-        env={**os.environ, "GROOM_JS": str(ASSETS / "dashboard.js"), "GROOM_ROWS": json.dumps(rows)},
+        env={**os.environ, "GROOM_JS": str(ASSETS / "dashboard.js"), "GROOM_ROWS": json.dumps(rows), "GROOM_QUERIES": json.dumps(queries)},
     )
     assert result.returncode == 0, result.stderr
-    assert [client.row_haystack(row) for row in rows] == json.loads(result.stdout)
+    expected = [[client.row_haystack(row), *(why(row, client.row_words(row), query) for query in queries)] for row in rows]
+    assert expected == json.loads(result.stdout)
+    assert expected[-1][2:6] == ["story S-1", "stories S-12", "epic B-2", "acme@epic/B-2"]
 
 
 def test_slash_and_typing_filter_the_list_and_keep_the_highlight():

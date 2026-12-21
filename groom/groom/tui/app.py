@@ -93,7 +93,7 @@ class GroomTui(GroomBase):
         yield Static(id="status")
         with Horizontal():
             with Vertical(id="left"):
-                yield RunFilter("Filter runs", "#runs")
+                yield RunFilter("Filter by run, repo, branch or label", "#runs")
                 yield SelectableOptionList(id="runs")
                 yield Static(id="runs-note")
             yield DetailPane(self.link)
@@ -281,7 +281,7 @@ class GroomTui(GroomBase):
         runs = client.filter_runs(self.store.runs, self.store.query)
         self._show_note(runs)
         listing = self.main.query_one("#runs", OptionList)
-        self._row_cache = sync_options(listing, [(str(row["id"]), row_text(row)) for row in runs], self._row_cache)
+        self._row_cache = sync_options(listing, [(str(row["id"]), row_text(row, query=self.store.query)) for row in runs], self._row_cache)
 
     def _show_note(self, shown: tuple[Frame, ...]) -> None:
         query = self.store.query.strip()
@@ -319,6 +319,13 @@ class GroomTui(GroomBase):
         except LinkError:
             return
         await self.handle_frame({"type": "detail", "id": run_id, "detail": body})
+
+    def open_ended(self, run_id: str) -> None:
+        if isinstance(self.screen, HistoryScreen):
+            self.screen.find(run_id)
+            return
+        found = HistoryScreen(self.link, self.history, self._rev("history"), run_id)
+        self.push_screen(found) if self.screen is self.main else self.switch_screen(found)
 
     async def action_open_run(self) -> None:
         listing = self.main.query_one("#runs", OptionList)

@@ -7,6 +7,7 @@ from rich.text import Text
 
 from groom.tui.clean import clean
 from groom.tui.figures import NONE, cell, long_span, plural, signed, span, usd, usd_each, when
+from groom.tui.found import why, worked_on
 from groom.tui.link import Frame
 from groom.tui.subject import Subject
 
@@ -22,8 +23,9 @@ COLUMNS = (
     "Run", "Repo", "Ending", "Ended", "Active", "Wall", "Cost", "Items", "$/item vs median", "Turns", "Gates", "Problems",
 )
 NARROW_COLUMNS = ("Run", "Ending", "Ended", "Active", "Cost")
-WIDE = {"Run": 30, "Repo": 24, "Ending": 25}
-NARROW = {"Run": 26, "Ending": 17}
+MATCHED = "Matched"
+WIDE = {"Run": 30, "Repo": 24, "Ending": 25, MATCHED: 44}
+NARROW = {"Run": 26, "Ending": 17, MATCHED: 34}
 ENDING_STYLE = {
     "success": "green", "gave_up": "yellow", "gave-up": "yellow", "interrupted": "yellow", "failed": "red", "crashed": "red",
 }
@@ -98,6 +100,14 @@ def ended_subject(run: Frame) -> Subject:
     return Subject(run_id, row, detail, archived=bool(run.get("archived")))
 
 
+def own_text(run: Frame) -> str:
+    return f"{run['run_id']} {repo_text(run)}"
+
+
+def matched(run: Frame, filters: HistoryFilters) -> str:
+    return why(run, own_text(run), filters.text)
+
+
 def shown_runs(runs: Sequence[Frame], filters: HistoryFilters, now: float) -> list[Frame]:
     needle = filters.text.strip().lower()
     since = now - filters.days * DAY_S
@@ -108,14 +118,26 @@ def shown_runs(runs: Sequence[Frame], filters: HistoryFilters, now: float) -> li
         and filters.repo in ("", run.get("repo"))
         and filters.ending in ("", run.get("ending"))
         and (filters.archives or (run.get("ended_ts") or 0) >= since)
-        and needle in f"{run['run_id']} {repo_text(run)}".lower()
+        and needle in f"{own_text(run)} {worked_on(run)}".lower()
     ]
 
 
 def filters_holding(run: Frame, filters: HistoryFilters, now: float) -> HistoryFilters:
     if shown_runs([run], filters, now):
         return filters
-    return HistoryFilters(days=EVERYTHING if run.get("archived") else 30)
+    recent = HistoryFilters()
+    return recent if shown_runs([run], recent, now) and not run.get("archived") else HistoryFilters(days=EVERYTHING)
+
+
+def matches_out_of_range(runs: Sequence[Frame], older: Sequence[Frame], filters: HistoryFilters, now: float) -> int:
+    if filters.archives or not filters.text.strip():
+        return 0
+    every = {str(run["run_id"]) for run in shown_runs([*runs, *older], replace(filters, days=EVERYTHING), now)}
+    return len(every - {str(run["run_id"]) for run in shown_runs(runs, filters, now)})
+
+
+def older_text(count: int) -> str:
+    return f"{plural(count, 'older run matches', 'older runs match')}. Press a to show {'it' if count == 1 else 'them'}." if count else ""
 
 
 def choices(runs: Sequence[Frame], endings: Sequence[Sequence[str]], name: str) -> list[tuple[str, str]]:
@@ -234,12 +256,18 @@ def _fitted(text: Text, limit: int | None) -> Text:
     return text
 
 
-def run_cells(run: Frame, columns: Sequence[str]) -> list[Text]:
+def columns_for(shown: Sequence[Frame], filters: HistoryFilters, narrow: bool) -> tuple[str, ...]:
+    columns = NARROW_COLUMNS if narrow else COLUMNS
+    return (columns[0], MATCHED, *columns[1:]) if any(matched(run, filters) for run in shown) else columns
+
+
+def run_cells(run: Frame, columns: Sequence[str], match: str = "") -> list[Text]:
     who = Text.assemble((clean(run["workflow"]), "bold"), f" {clean(run['run_id'])}")
     if run.get("archived"):
         who.append(" archived", style="dim")
     cells = {
         "Run": who,
+        MATCHED: Text(match, style="cyan"),
         "Repo": Text(repo_text(run) or NONE),
         "Ending": _ending(run),
         "Ended": Text(when(run["ended_ts"]) if run.get("ended_ts") else NONE),

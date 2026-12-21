@@ -42,6 +42,7 @@ class HistoryScreen(Panel):
         Binding("e", "choose('ending')", "Ending"),
         Binding("u", "choose('range')", "Range"),
         Binding("c", "clear_filters", "Clear filters"),
+        Binding("a", "show_older", "Older matches", show=False),
         Binding("o", "show_tab('overview')", "Overview"),
         Binding("t", "show_tab('activity')", "Activity"),
         Binding("x", "problems", "Problems"),
@@ -56,13 +57,14 @@ class HistoryScreen(Panel):
         self.wanted = run_id
         self.opened = ""
         self.runs: list[Frame] | None = None
+        self.older: list[Frame] = []
         self.medians: Frame = {}
         self.endings: list[list[str]] = []
         self.failed = False
         self._columns: tuple[str, ...] = ()
 
     def compose(self) -> ComposeResult:
-        yield RunFilter("Filter by run or repo", "#history-table", self.view.filters.text)
+        yield RunFilter("Filter by run, repo, branch or label", "#history-table", self.view.filters.text)
         yield Static(id="history-scope")
         yield Static(id="history-totals")
         with Horizontal():
@@ -105,8 +107,13 @@ class HistoryScreen(Panel):
         else:
             self.failed = False
             self.runs = list(body.get("runs") or [])
+            self.older = list(body.get("older") or [])
             self.medians = body.get("medians") or {}
             self.endings = list(body.get("endings") or [])
+        beyond = next((run for run in self.older if str(run["run_id"]) == self.wanted), None)
+        if beyond is not None:
+            self._filter(history.filters_holding(beyond, self.view.filters, time.time()))
+            return
         wanted = self._run(self.wanted)
         if wanted is not None:
             self.wanted = ""
@@ -117,6 +124,10 @@ class HistoryScreen(Panel):
         run = self._run(self.opened)
         if run is not None:
             await self.pane.show(run)
+
+    def find(self, run_id: str) -> None:
+        self.wanted = run_id
+        self._reload()
 
     def _run(self, run_id: str) -> Frame | None:
         return next((run for run in self.runs or [] if str(run["run_id"]) == run_id), None)
@@ -132,9 +143,13 @@ class HistoryScreen(Panel):
             return said(history.FAILED)
         if self.runs is None:
             return Text(history.LOADING, style="dim")
-        if shown:
-            return Text()
+        older = history.older_text(self._out_of_range())
+        if shown or older:
+            return Text(older, style="bold")
         return Text(history.NO_MATCH if self.runs else history.NONE_ENDED)
+
+    def _out_of_range(self) -> int:
+        return history.matches_out_of_range(self.runs or [], self.older, self.view.filters, time.time())
 
     def _draw(self) -> None:
         shown = history.shown_runs(self.runs or [], self.view.filters, time.time())
@@ -148,14 +163,14 @@ class HistoryScreen(Panel):
 
     def _draw_table(self, shown: list[Frame]) -> None:
         table, at = self.table, self.opened or self._highlighted()
-        columns = history.NARROW_COLUMNS if self.opened else history.COLUMNS
+        columns = history.columns_for(shown, self.view.filters, bool(self.opened))
         table.clear(columns=columns != self._columns)
         if columns != self._columns:
             self._columns = columns
             for name in columns:
                 table.add_column(name, key=name)
         for run in shown:
-            table.add_row(*history.run_cells(run, columns), key=str(run["run_id"]))
+            table.add_row(*history.run_cells(run, columns, history.matched(run, self.view.filters)), key=str(run["run_id"]))
         table.display = bool(shown)
         row = next((index for index, run in enumerate(shown) if str(run["run_id"]) == at), 0)
         table.move_cursor(row=row, animate=False)
@@ -207,6 +222,10 @@ class HistoryScreen(Panel):
 
     def action_clear_filters(self) -> None:
         self._filter(HistoryFilters())
+
+    def action_show_older(self) -> None:
+        if self._out_of_range():
+            self._filter(history.choose(self.view.filters, "range", str(history.EVERYTHING)))
 
     def action_show_tab(self, tab: str) -> None:
         if self.opened:
