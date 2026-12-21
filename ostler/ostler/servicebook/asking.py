@@ -66,8 +66,10 @@ def field_of(group: Group) -> words.Field:
 
 
 def settings(of: Any) -> dict[str, words.Field]:
-    written = dict(getattr(of, "settings", {}))
-    if not layered(of) or not issubclass(of, words.Command):
+    if not isinstance(of, type) or not issubclass(of, words.Command):
+        return {}
+    written = dict(of.settings)
+    if not layered(of):
         return written
     given = taken(of)
     signs = {name: words.Field(each, required=False) for name, each in given.items() if isinstance(each, words.Actor)}

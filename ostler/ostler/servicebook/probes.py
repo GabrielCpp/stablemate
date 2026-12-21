@@ -17,7 +17,8 @@ from ostler.servicebook.wire import route_matches
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.play import WRONG_PROOF, Player
 from ostler.servicebook.report import Finding
-from ostler.servicebook.stack import Part, patiently
+from ostler.servicebook.stack import Part
+from ostler.servicebook.waiting import patiently
 from ostler.servicebook.values import PLACE, Mismatch, sample, short
 
 PUT_ASIDE_SECONDS = 40
@@ -235,7 +236,7 @@ class Probes:
         return self.player.account(_usual(of)) if of.role is not None else None
 
     def _settings(self, of: Any) -> dict[str, words.Field]:
-        return dict(getattr(of, "settings", {}))
+        return dict(of.settings) if isinstance(of, type) and issubclass(of, words.Command) else {}
 
     def _spoken(self, of: Any) -> set[str]:
         return set(PLACE.findall(of.words)) if issubclass(of, words.Command) else set(of.fields())
