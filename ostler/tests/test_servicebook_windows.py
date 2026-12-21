@@ -253,3 +253,11 @@ def test_a_browser_page_takes_the_viewport_size_and_its_own_size_back() -> None:
     Pages.fit(window, None)
 
     assert sizes == [{"width": 500, "height": 420}, {"width": 1280, "height": 720}]
+
+
+def test_a_status_bar_reads_as_the_status_role_of_the_book() -> None:
+    bar = Node("", ("3 issues",), "status bar", (0, 0, 1, 1), True, "")
+
+    seen = seen_of([bar], [])
+
+    assert (seen[0].role, seen[0].name) == ("status", "3 issues")

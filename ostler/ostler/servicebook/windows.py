@@ -21,12 +21,12 @@ from ostler.servicebook.outcomes import touched
 from ostler.servicebook.pages import SHOWS_SECONDS, TOLD_ROLES, TYPED, Open, Pages
 from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen
-from ostler.servicebook.stack import patiently
+from ostler.servicebook.waiting import patiently
 from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Mismatch, View
 
-ROLE_OF = {kind: role for role, kinds in KINDS.items() for kind in kinds} | {"label": "text", "static": "text"}
+ROLE_OF = {kind: role for role, kinds in KINDS.items() for kind in kinds} | {"label": "text", "static": "text", "status bar": "status"}
 KIND_OF = {role: kind for kind, role in reversed(ROLES.items())}
 HEARD = {"status": POLITE, "alert": ASSERTIVE}
 
