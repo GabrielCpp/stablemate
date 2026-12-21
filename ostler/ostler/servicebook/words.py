@@ -46,6 +46,7 @@ from ostler.servicebook.surfaces import (
     State,
     Unreachable,
     Unseen,
+    Viewport,
     derived,
 )
 
@@ -334,6 +335,7 @@ class Screen(Askable):
     others_see: ClassVar[Any] = None
     frame: ClassVar[Any] = _UNSET
     reads: ClassVar[tuple[Any, ...]] = ()
+    viewport: ClassVar[Viewport | None] = None
     actor: Any = None
 
     @classmethod
@@ -348,6 +350,7 @@ class Interaction(Askable):
     sends: Any = None
     leads_to: ClassVar[Any] = None
     code: ClassVar[Any] = ()
+    viewport: ClassVar[Viewport | None] = None
 
 
 __all__ = [
@@ -355,6 +358,6 @@ __all__ = [
     "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo", "Grant", "Group", "Heard", "Image", "Impossible",
     "InBrowser", "InMemory", "Interaction", "Journey", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
     "Option", "Part", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
-    "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Whole", "Writes", "address", "derived",
+    "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Viewport", "Whole", "Writes", "address", "derived",
     "clear", "fixture", "later", "restart", "secret", "seed", "step", "turned", "unique", "until", "wrong_secret",
 ]

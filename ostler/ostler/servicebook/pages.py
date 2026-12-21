@@ -11,7 +11,9 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
+from ostler.book.browser import DEFAULT_SIZE
 from ostler.servicebook import words
+from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.asking import layered
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
@@ -37,6 +39,7 @@ class Open:
     screen: type[words.Screen] | None = None
     answers: list[Any] = field(default_factory=list)
     asked: list[tuple[str, str]] = field(default_factory=list)
+    viewport: Viewport | None = None
 
 
 def route_matches(route: str, method: str, path: str) -> bool:
@@ -76,6 +79,7 @@ class Pages:
             return self.show(of, actor)
         account = self.player.account(actor)
         window = self.window(account)
+        self.fit(window, of.viewport)
         self.touch(window, of, {**known_of(account), **sends})
         return self.after(window, of, account)
 
@@ -90,6 +94,7 @@ class Pages:
         account = self.player.account(actor)
         window = self.window(account)
         self.go(window, of)
+        self.fit(window, of.viewport)
         if of.others_see is not None and self.arrives(window, self.player.library.find(of.others_see), of):
             self.sign_in(window, of, account)
         return window
@@ -98,6 +103,14 @@ class Pages:
         window.answers.clear()
         window.page.goto(self.address(of) + of.path)
         window.screen = of
+
+    @staticmethod
+    def fit(window: Open, viewport: Viewport | None) -> None:
+        """Lays the page out at the viewport's size, or at the browser's own size for None."""
+        if viewport != window.viewport:
+            width, height = (viewport.width, viewport.height) if viewport is not None else DEFAULT_SIZE
+            window.page.set_viewport_size({"width": width, "height": height})
+            window.viewport = viewport
 
     def window(self, account: Account | None) -> Open:
         key = id(account.actor) if account else 0

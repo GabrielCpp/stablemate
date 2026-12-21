@@ -7,18 +7,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
 from ostler.book.errors import BookError
+from ostler.servicebook.surfaces import Viewport
 
 if TYPE_CHECKING:
     from ostler.book.screen import Component
-
-
-@dataclass(frozen=True)
-class Viewport:
-    """A page size a step plays at, such as a phone's. The app lays its pages out for it, and a phase may hold only there."""
-
-    name: str
-    width: int
-    height: int
 
 
 @dataclass(frozen=True)

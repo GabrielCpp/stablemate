@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ostler.servicebook import Interaction, Part, Screen, Shows
+from ostler.servicebook import Interaction, Part, Screen, Shows, Viewport
 
 
 class Notes(Screen):
@@ -13,6 +13,7 @@ class Notes(Screen):
     keep = Part("button", "Keep token")
     pinned = Part("checkbox", "Pinned")
     size = Part("text", "640 by 480")
+    small = Part("text", "500 by 420")
     none_saved = Part("text", "last note: none")
     milk_saved = Part("text", "last note: Milk")
     no_token = Part("text", "token: none")
@@ -21,10 +22,10 @@ class Notes(Screen):
     source = "ostler/plays/desktop_notes.py::Notes"
 
     def result(self) -> Shows:
-        return Shows(*CONTROLS, Notes.none_saved, focus=Notes.title, disabled=Notes.pinned, checked=())
+        return Shows(*CONTROLS, Notes.size, Notes.none_saved, focus=Notes.title, disabled=Notes.pinned, checked=())
 
 
-CONTROLS = (Notes.title, Notes.save, Notes.refuse, Notes.more, Notes.keep, Notes.pinned, Notes.size, Notes.no_token)
+CONTROLS = (Notes.title, Notes.save, Notes.refuse, Notes.more, Notes.keep, Notes.pinned, Notes.no_token)
 
 
 class SaveNote(Interaction):
@@ -35,18 +36,19 @@ class SaveNote(Interaction):
     source = "ostler/plays/desktop_notes.py::Notes.press"
 
     def result(self) -> Shows:
-        return Shows(*CONTROLS, Notes.milk_saved, Notes.saved, focus=Notes.save, disabled=())
+        return Shows(*CONTROLS, Notes.size, Notes.milk_saved, Notes.saved, focus=Notes.save, disabled=())
 
 
 class RefuseNote(Interaction):
-    """Types a title and refuses it. A screen reader hears the refusal at once, and nothing is saved."""
+    """Types a title and refuses it in a small window. A screen reader hears the refusal at once, and nothing is saved."""
 
     on = Notes
     touches = (Notes.title, Notes.refuse)
+    viewport = Viewport("small", 500, 420)
     source = "ostler/plays/desktop_notes.py::Notes.press"
 
     def result(self) -> Shows:
-        return Shows(*CONTROLS, Notes.none_saved, Notes.refused, focus=Notes.refuse)
+        return Shows(*CONTROLS, Notes.small, Notes.none_saved, Notes.refused, focus=Notes.refuse)
 
 
 class PinNote(Interaction):
@@ -57,5 +59,5 @@ class PinNote(Interaction):
     source = "ostler/plays/desktop_notes.py::Notes.press"
 
     def result(self) -> Shows:
-        return Shows(*CONTROLS, Notes.milk_saved, focus=Notes.pinned, checked=Notes.pinned)
+        return Shows(*CONTROLS, Notes.size, Notes.milk_saved, focus=Notes.pinned, checked=Notes.pinned)
 

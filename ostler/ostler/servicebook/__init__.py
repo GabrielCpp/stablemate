@@ -51,6 +51,7 @@ from ostler.servicebook.words import (
     Unreachable,
     Unseen,
     Validate,
+    Viewport,
     Whole,
     Writes,
     address,
@@ -123,6 +124,6 @@ __all__ = [
     "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo", "Grant", "Group", "Heard", "Image", "Impossible",
     "InBrowser", "InMemory", "Interaction", "Journey", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
     "Option", "Part", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
-    "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Whole", "Writes", "address", "derived",
+    "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Viewport", "Whole", "Writes", "address", "derived",
     "clear", "fixture", "later", "restart", "secret", "seed", "step", "turned", "unique", "until", "wrong_secret",
 ]

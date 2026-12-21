@@ -13,7 +13,7 @@ import pytest
 import yaml
 from ostler.book.desktop import Accessible
 from ostler.book.nodes import Node
-from ostler.servicebook import clear, pages, restart, windows
+from ostler.servicebook import Viewport, clear, pages, restart, windows
 from ostler.servicebook.judging import Failed
 from ostler.servicebook.loading import Library
 from ostler.servicebook.pages import Open, Pages
@@ -26,7 +26,7 @@ from servicebook_desk import alone
 EXAMPLE = Path(__file__).resolve().parents[1] / "plays" / "book" / "services"
 MODULE = "services.stablemate.notes"
 CONTROLS = [("Title", "entry"), ("Save", "push button"), ("Refuse", "push button"), ("More", "push button"),
-            ("Keep token", "push button"), ("Pinned", "check box"), ("640 by 480", "label"), ("token: none", "label")]
+            ("Keep token", "push button"), ("Pinned", "check box"), ("token: none", "label")]
 
 
 @dataclass
@@ -43,11 +43,12 @@ class Window:
     takes_focus: bool = True
     states: dict[str, set[str]] = field(default_factory=dict)
     toggles: bool = True
+    size: str = "640 by 480"
 
     def nodes(self) -> list[Node]:
         return [Accessible(name, (name,), kind, (0, 0, 1, 1), not (name == "Pinned" and not self.title), "", (), kind,
                            frozenset({*self.states.get(name, ()), *({"focused"} if name == self.focus else ())}))
-                for name, kind in [*CONTROLS, *self.shown]]
+                for name, kind in [*CONTROLS, (self.size, "label"), *self.shown]]
 
     def fill(self, component: Any, value: str) -> None:
         self.acted.append(f"typed {value} into {component.label['']}")
@@ -59,6 +60,8 @@ class Window:
             self.focus = component.label[""]
         if self.toggles and component.label[""] in ("Pinned", "More"):
             self.states.setdefault(component.label[""], set()).add("checked" if component.label[""] == "Pinned" else "expanded")
+        if component.label[""] == "Refuse":
+            self.shown = [*self.shown, (f"Refused {self.title}", "label")]
         if component.label[""] == "Save" and self.saves:
             self.shown = [(f"last note: {self.title}", "label"), (f"Saved {self.title}", "label")]
 
@@ -67,6 +70,12 @@ class Window:
 
     def restart(self) -> None:
         self.acted.append("restarted")
+
+    def resize(self, viewport: Any) -> None:
+        size = f"{viewport.width} by {viewport.height}" if viewport else "640 by 480"
+        if size != self.size:
+            self.size = size
+            self.acted.append(f"resized to {size}")
 
     def clear(self) -> None:
         self.acted.append("cleared")
@@ -222,3 +231,25 @@ def test_a_step_on_the_desktop_entry_restarts_or_clears_the_app_and_no_container
     played.player.restart(played.book, clear("app"))
 
     assert window.acted == ["restarted", "cleared"]
+
+
+def test_an_interaction_plays_at_the_viewport_it_states_and_the_next_at_the_opened_size(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = Window()
+    played, elements, writer = player_with(root, window, monkeypatch)
+
+    played.perform(elements["RefuseNote"], writer, {"title": "Milk"})
+    played.perform(elements["SaveNote"], writer, {"title": "Milk"})
+
+    assert window.acted == ["resized to 500 by 420", "typed Milk into Title", "pressed Refuse",
+                            "resized to 640 by 480", "typed Milk into Title", "pressed Save"]
+
+
+def test_a_browser_page_takes_the_viewport_size_and_its_own_size_back() -> None:
+    sizes: list[dict[str, int]] = []
+    window = Open(None, type("Sized", (), {"set_viewport_size": lambda page, size: sizes.append(size)})())
+
+    Pages.fit(window, Viewport("small", 500, 420))
+    Pages.fit(window, Viewport("small", 500, 420))
+    Pages.fit(window, None)
+
+    assert sizes == [{"width": 500, "height": 420}, {"width": 1280, "height": 720}]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, ClassVar, Generic, TypeVar, get_args, get_origin
 
@@ -17,6 +18,15 @@ TWhere = TypeVar("TWhere")
 
 def defined_in() -> str:
     return str(sys._getframe(2).f_globals.get("__name__", ""))
+
+
+@dataclass(frozen=True)
+class Viewport:
+    """A page size a step plays at, such as a phone's. The app lays its pages out for it, and a phase may hold only there."""
+
+    name: str
+    width: int
+    height: int
 
 
 class Image:

@@ -22,6 +22,7 @@ from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen
 from ostler.servicebook.stack import patiently
 from ostler.servicebook.states import GoesTo, Shows
+from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Mismatch, View
 
 ROLE_OF = {kind: role for role, kinds in KINDS.items() for kind in kinds} | {"label": "text", "static": "text"}
@@ -93,6 +94,13 @@ class Windows(Pages):
 
     def clear(self) -> None:
         self.window(None).page.clear()
+
+    @staticmethod
+    def fit(window: Open, viewport: Viewport | None) -> None:
+        """Gives the window the viewport's size, or the size the app opened it at for None, launching the app first."""
+        if window.page.app is None:
+            window.page.launch()
+        window.page.resize(viewport)
 
     def go(self, window: Open, of: type[words.Screen]) -> None:
         """Opens the app as it starts: anything it saved is forgotten and it is launched again."""
