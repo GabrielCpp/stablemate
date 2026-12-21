@@ -191,3 +191,20 @@ def test_a_story_worktree_of_the_artifacts_repo_is_the_root_the_book_tools_run_f
     assert found is not None
     assert found.cwd == story.resolve()
     assert found.app == workspace.api.resolve()
+
+
+def test_the_books_of_a_repo_whose_name_has_a_hyphen_sit_in_the_folder_an_import_can_name(
+    workspace: Workspace, git: Git, write: Callable[[Path, str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workhorse_workflows.coder.qa import apps
+
+    _book(workspace, git, write, "services/acme_shop/api")
+    config = tmp_path / "hyphen-config.toml"
+    config.write_text(f'[workspaces]\nacme = [{{ path = "{workspace.api}", name = "acme-shop" }}]\n', encoding="utf-8")
+    monkeypatch.setenv("STABLEMATE_CONFIG", str(config))
+
+    found = apps.service_app(str(workspace.artifacts), "acme", "api")
+
+    assert found is not None
+    assert (found.package, found.app) == ("services.acme_shop", workspace.api)
+    assert apps.booked_services(str(workspace.artifacts), "acme") == ["api"]

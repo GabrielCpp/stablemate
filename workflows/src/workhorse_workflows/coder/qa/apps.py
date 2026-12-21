@@ -70,6 +70,10 @@ def members(repo_dir: str, workspace: str) -> list[tuple[str, Path]]:
     return [(name, path) for name, path in found if path.resolve() != home]
 
 
+def _package(home: Path, repository: str) -> str:
+    return f"services.{books.folder_in(home, repository)}"
+
+
 def _declares(path: Path, service: str) -> bool:
     manifest = read_manifest(path)
     return manifest is not None and service in manifest.services
@@ -102,20 +106,20 @@ def service_app(repo_dir: str, workspace: str, service: str) -> ServiceApp | Non
     if "/" in service:
         repo_name, _, leaf = service.partition("/")
         for name, path in found:
-            if name == repo_name and book_modules(home, f"services.{name}", leaf):
-                return ServiceApp(f"services.{name}", path, home)
+            if name == repo_name and book_modules(home, _package(home, name), leaf):
+                return ServiceApp(_package(home, name), path, home)
         return None
-    holders = [(name, path) for name, path in found if book_modules(home, f"services.{name}", service)]
+    holders = [(name, path) for name, path in found if book_modules(home, _package(home, name), service)]
     if holders:
         declaring = [holder for holder in holders if _declares(holder[1], service)]
         name, path = (declaring or holders)[0]
         if len(holders) > 1:
             LOGGER.warning(
                 "the book of %s sits under %s; the code is read from %s",
-                service, ", ".join(f"services/{held}" for held, _ in holders), name,
+                service, ", ".join(books.package_folder(_package(home, held)) for held, _ in holders), name,
             )
-        return ServiceApp(f"services.{name}", path, home)
-    if _flat(home, service, {name for name, _ in found}):
+        return ServiceApp(_package(home, name), path, home)
+    if _flat(home, service, {books.folder_in(home, name) for name, _ in found}):
         holding = [path for _, path in found if _declares(path, service)]
         holding = holding or [path for _, path in found if path.resolve() == home.resolve()]
         if holding:
@@ -131,8 +135,9 @@ def booked_services(repo_dir: str, workspace: str) -> list[str]:
         return _booked(home, find_book_package(repo_dir))
     names = {name for name, _ in members(repo_dir, workspace)}
     folder = home / "services"
-    flat = [found.name for found in sorted(folder.iterdir()) if found.is_dir() and _flat(home, found.name, names)] if folder.is_dir() else []
-    by_repo = {name: _booked(home, f"services.{name}") for name in sorted(names)}
+    folders = {books.folder_in(home, name) for name in names}
+    flat = [found.name for found in sorted(folder.iterdir()) if found.is_dir() and _flat(home, found.name, folders)] if folder.is_dir() else []
+    by_repo = {name: _booked(home, _package(home, name)) for name in sorted(names)}
     counts: dict[str, int] = {}
     for item in flat:
         counts[item] = counts.get(item, 0) + 1
