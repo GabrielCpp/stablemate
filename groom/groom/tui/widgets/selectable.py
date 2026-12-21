@@ -7,7 +7,7 @@ from rich.protocol import rich_cast
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
-from textual import events
+from textual import events, on
 from textual.app import RenderResult
 from textual.content import Content
 from textual.selection import Selection
@@ -131,11 +131,11 @@ class SelectableOptionList(OptionList):
             rendered.append(strips[line_offset].text if line_offset < len(strips) else "")
         return selection.extract("\n".join(rendered)), "\n"
 
-    async def _on_click(self, event: events.Click) -> None:
+    @on(events.Click)
+    def _drop_click_ending_a_drag(self, event: events.Click) -> None:
         if self.text_selection is not None:
             event.stop()
-            return
-        await super()._on_click(event)
+            event.prevent_default()
 
 
 class SelectableDataTable(DataTable[Any]):
@@ -181,8 +181,8 @@ class SelectableDataTable(DataTable[Any]):
         ]
         return selection.extract("\n".join(lines)), "\n"
 
-    async def _on_click(self, event: events.Click) -> None:
+    @on(events.Click)
+    def _drop_click_ending_a_drag(self, event: events.Click) -> None:
         if self.text_selection is not None:
             event.stop()
-            return
-        await super()._on_click(event)
+            event.prevent_default()

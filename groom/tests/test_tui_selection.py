@@ -136,6 +136,69 @@ def test_runs_option_list_drag_copies_without_selecting_and_click_still_opens() 
     pane.run(scenario)
 
 
+def test_each_click_on_a_timeline_heading_flips_its_fold_once_and_a_drag_leaves_it() -> None:
+    async def scenario() -> None:
+        link = support.FakeLink()
+        activity_support.serve(link)
+        async with activity_support.opened(link) as (app, pilot):
+            listing = activity_support.tab(app).listing
+            await support.until(lambda: listing.region.height > 0)
+            await pilot.pause()
+
+            def first_item() -> tuple[int, bool]:
+                return next(
+                    (at, line.open)
+                    for at, line in enumerate(listing.lines_shown)
+                    if line.kind == "item" and "first-item" in line.key
+                )
+
+            seen = [first_item()[1]]
+            for column in (4, 8):
+                await pilot.click(listing, offset=Offset(column, first_item()[0] + 1))
+                await pilot.pause()
+                seen.append(first_item()[1])
+            assert seen == [False, True, False]
+
+            row = first_item()[0] + 1
+            await _drag_widget(pilot, listing, Offset(2, row), Offset(12, row))
+            assert app.clipboard.strip()
+            assert first_item()[1] is False
+
+    pane.run(scenario)
+
+
+def test_history_table_click_chooses_a_row_once_and_a_drag_chooses_none() -> None:
+    from textual.app import ComposeResult
+
+    from groom.tui.base import GroomBase
+    from groom.tui.widgets.selectable import SelectableDataTable
+
+    chosen: list[int] = []
+
+    class _TableApp(GroomBase):
+        def compose(self) -> ComposeResult:
+            yield SelectableDataTable(id="table", cursor_type="row")
+
+        def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+            chosen.append(event.cursor_row)
+
+    async def scenario() -> None:
+        app = _TableApp()
+        async with app.run_test(size=(40, 10)) as pilot:
+            table = app.query_one("#table", DataTable)
+            table.add_column("run")
+            table.add_rows([("first run",), ("second run",)])
+            await pilot.pause()
+            await _drag_widget(pilot, table, Offset(1, 1), Offset(6, 1))
+            assert app.clipboard.strip()
+            assert chosen == []
+            await pilot.click(table, offset=Offset(2, 1))
+            await pilot.pause()
+            assert chosen == [0]
+
+    pane.run(scenario)
+
+
 def test_history_table_selects_and_copies() -> None:
     async def scenario() -> None:
         link = history_support.stock()
