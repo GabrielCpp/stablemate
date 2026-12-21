@@ -152,6 +152,9 @@ def check_file(root: Path, stack_file: Path, *, code: Path | None = None) -> tup
         for need in body.get("needs") or ():
             if str(need) not in names:
                 errors.append(f"{where}: service `{name}` needs unknown service `{need}`")
+        for path, target in (body.get("forwards") or {}).items():
+            if str(target).partition("/")[0] not in sample_addresses:
+                errors.append(f"{where}: service `{name}` forwards `{path}` to unknown address `{target}`")
         define = str(body.get("define") or f"services/{name}.yml.j2")
         tpl = stack_file.parent / define
         if not tpl.is_file():

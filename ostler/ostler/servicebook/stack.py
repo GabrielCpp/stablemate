@@ -40,6 +40,7 @@ class Part:
     desktop: bool = False
     needs: tuple[str, ...] = ()
     outputs: tuple[str, ...] = ()
+    forwards: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -387,5 +388,6 @@ def read_stack(
     for name, body in told["services"].items():
         stack.parts[name] = Part(name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),
                                  body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
-                                 bool(body.get("desktop")), tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()))
+                                 bool(body.get("desktop")), tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()),
+                                 body.get("forwards") or {})
     return stack

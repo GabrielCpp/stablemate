@@ -13,6 +13,7 @@ from ostler.book.browser import DEFAULT_SIZE
 from ostler.servicebook import landing, words
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.asking import layered
+from ostler.servicebook.forwarding import arrived
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.outcomes import parts_of, touched
@@ -273,12 +274,11 @@ class Pages:
             vendor = self.player.library.home(self.player.library.find(of.others_see)) if of.others_see else None
             signing = {self.player.stack.addresses()[entry.address] for entry in vendor.service.entries} if vendor else set()
             for method, url in window.asked:
-                place = urlsplit(url)
-                origin = f"{place.scheme}://{place.netloc}"
+                origin, path = arrived(self.player.stack, url)
                 if origin in signing:
                     continue
-                if not any(origin == address and route_matches(route, method, place.path) for address, route in known):
-                    yield of, method, f"{origin}{place.path}"
+                if not any(origin == address and route_matches(route, method, path) for address, route in known):
+                    yield of, method, f"{origin}{path}"
 
     def _new_window(self) -> Open:
         if self.driver is None:
@@ -310,8 +310,8 @@ class Pages:
                 continue
             origin = self.address(read)
             for response in reversed(window.answers):
-                place = urlsplit(response.url)
-                if f"{place.scheme}://{place.netloc}" != origin or not route_matches(read.route, response.request.method, place.path):
+                address, path = arrived(self.player.stack, response.url)
+                if address != origin or not route_matches(read.route, response.request.method, path):
                     continue
                 text = self._text(read, response)
                 body = json.loads(text) if text.startswith(("{", "[")) else None
