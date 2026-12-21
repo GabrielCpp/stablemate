@@ -7,6 +7,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from ostler.servicebook import words
 from ostler.servicebook.conditions import validators_of
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.stamp_cache import StampCache, kept_files
+from ostler.servicebook.stamp_scope import files_changed, upstream_changed
 from ostler.servicebook.states import From, declared
 
 STAMPS = "STAMPS"
@@ -268,11 +270,15 @@ def stale(
         print(f"{book.module} is current")
         return 0
     print(f"verified at {told.base}, app at {told.head}")
-    print("\n## Stale elements")
-    print("".join(f"{line}\n" for line in told.elements), end="")
-    print("\n## Changed files no element names")
-    print("".join(f"{line}\n" for line in told.files), end="")
+    _print_sections(told.elements, told.files)
     return 1
+
+
+def _print_sections(elements: list[str], files: list[str]) -> None:
+    print("\n## Stale elements")
+    print("".join(f"{line}\n" for line in elements), end="")
+    print("\n## Changed files no element names")
+    print("".join(f"{line}\n" for line in files), end="")
 
 
 def _matches_read(label: str, read: list[str]) -> bool:
@@ -342,16 +348,7 @@ def _scoped_stale(
     book: Book, app: str, *, story: str | None = None, since: str | None = None,
     library: Library | None = None, apps: Mapping[str, str] | None = None, cache: StampCache | None = None,
 ) -> int:
-    changed_files: set[str] = set()
-    if story:
-        commits = git(app, "log", "--format=%H", f"--grep=Story: {story}").splitlines()
-        for sha in commits:
-            changed_files.update(git(app, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines())
-        if not commits and since:
-            changed_files.update(git(app, "diff", "--name-only", f"{since}..HEAD").splitlines())
-    elif since:
-        changed_files.update(git(app, "diff", "--name-only", f"{since}..HEAD").splitlines())
-    changed_files.update(git(app, "diff", "--name-only", "HEAD").splitlines())
+    changed_files = files_changed(app, story, since)
     active = cache if cache is not None else StampCache()
     kept = active.kept_for(book, marks_kept)
     now, issues = marks_now_full(book, app, library=library, apps=apps, cache=active)
@@ -359,23 +356,22 @@ def _scoped_stale(
     scoped_tracked = [p for p in tracked if p in changed_files and not left[p]]
     reached = {path for _, files in now.values() for path in files}
     unreached = [p for p in scoped_tracked if p not in reached]
+    app_map = {book.repository: app, **(apps or {})}
+    moved = upstream_changed(now, library, app, app_map, story, since, partial(marks_now_full, cache=active)) if library is not None else set()
     stale_items: list[str] = []
     for key, (mark, files) in now.items():
-        if not (files & changed_files) and "::" not in mark.source.split("::", 1)[0]:
-            if not mark.source.startswith("services."):
-                continue
+        if not files & changed_files and mark.source not in moved:
+            continue
         saved = kept.get(key)
         if saved is None or saved.digest != mark.digest:
             stale_items.append(f"- {mark.element}: {mark.source}")
-    stale_items.extend(f"- {s}: upstream stale" for s in issues["stale_upstream"])
+    stale_items.extend(f"- {s}: upstream stale" for s in issues["stale_upstream"] if s.partition(" -> ")[2] in moved)
     label = f"story {story}" if story else f"since {since}"
     if not stale_items and not unreached:
         print(f"{book.module}: {label} is current")
         return 0
-    for line in stale_items:
-        print(line)
-    for path in unreached:
-        print(f"- unreached file: {path}")
+    print(label)
+    _print_sections(stale_items, [f"- {path}" for path in unreached])
     return 1
 
 

@@ -121,8 +121,36 @@ def test_declaration_stamps_upstream_propagation_and_verified_story(tmp_path: Pa
     assert stale(web, str(app), library=library, apps=apps) == 1
     assert "upstream element is stale" in capsys.readouterr().out
     assert verified(api, str(app), story="S-99", library=library, apps=apps) == 1
+    capsys.readouterr()
+    assert stale(api, str(app), library=library, apps=apps, story="S-99") == 1
+    elements = capsys.readouterr().out.partition("\n## Stale elements\n")[2].partition("\n## Changed files no element names\n")[0]
+    assert "- ListAction: api/items.py::list_items" in elements.splitlines()
     assert stamp(api, str(app), ["ListAction", "ListItems"], audited=False, library=library, apps=apps) == 0
     assert verified(api, str(app), story="S-99", library=library, apps=apps) == 0
+
+    (app / "api/export.py").write_text("def export():\n    return 1\n", encoding="utf-8")
+    _git(app, "add", "api/export.py")
+    _git(app, "commit", "-q", "-m", "feat: export items\n\nStory: S-100")
+    capsys.readouterr()
+    assert stale(api, str(app), library=library, apps=apps, story="S-100") == 1
+    files = capsys.readouterr().out.partition("\n## Changed files no element names\n")[2]
+    assert files.splitlines() == ["- api/export.py"]
+
+    capsys.readouterr()
+    assert stale(web, str(app), library=library, apps=apps) == 1
+    assert stale(web, str(app), library=library, apps=apps, story="S-100") == 0
+    assert stale(web, str(app), library=library, apps=apps, story="S-99") == 1
+    assert "- LoadPage.items: services.acme_c4a.api::ListItems" in capsys.readouterr().out.splitlines()
+
+    _git(root, "init", "-q")
+    _git(root, "config", "user.email", "dev@example.com")
+    _git(root, "config", "user.name", "Dev")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "docs: add the books")
+    items = root / "services/acme_c4a/api/items.py"
+    items.write_text(items.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    _git(root, "commit", "-qam", "docs: restate the items\n\nStory: S-100")
+    assert stale(web, str(app), library=library, apps=apps, story="S-100") == 1
 
 
 def test_migrate_all_proposes_applies_and_rolls_back_atomically(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

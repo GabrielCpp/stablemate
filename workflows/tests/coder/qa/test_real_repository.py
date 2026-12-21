@@ -247,6 +247,45 @@ def test_a_foreign_commit_after_the_story_does_not_widen_the_covered_books(
     assert covered.services == ["a", "b"], covered
 
 
+NEW_FORM = """from ostler.book import Entry, Service
+
+service = Service("n", format=1, about="Notes.", app="src/n", entries=(Entry("api", "http", address="n"),))
+"""
+
+NEW_FORM_ENDPOINT = """from ostler.book import Answer, Endpoint
+
+
+class ListNotes(Endpoint):
+    '''Lists notes.'''
+
+    route = "GET /notes"
+    source = "src/n/notes.py::list_notes"
+
+    def result():
+        return Answer(200, "ok", name="Ok")
+"""
+
+
+def test_a_story_that_names_no_service_covers_the_new_form_book_its_commits_touched(
+    repo: Path, git: Git, logger: logging.Logger
+) -> None:
+    _write(repo, "services/__init__.py", "")
+    _write(repo, "services/acme/__init__.py", "")
+    _write(repo, "services/acme/n/__init__.py", "")
+    _write(repo, "services/acme/n/service.py", NEW_FORM)
+    _write(repo, "services/acme/n/notes.py", NEW_FORM_ENDPOINT)
+    _write(repo, "src/n/notes.py", "def list_notes():\n    return []\n")
+    _commit(git, repo, "chore: add the book", "services", "src")
+    subprocess.run([sys.executable, "-m", "ostler.book", "stamp", "services.acme.n", "--app", ".", "--audited"], cwd=repo, check=True, capture_output=True)
+    _commit(git, repo, "chore: stamp the book", "services")
+    _write(repo, "src/n/notes.py", "def list_notes():\n    return [1]\n")
+    _commit(git, repo, "feat: change n for the story\n\nStory: S-1", "src/n/notes.py")
+
+    covered = book_nodes.covered_services(logger, [], repo_dir=str(repo), story_slug="s-1", story_id="S-1")
+
+    assert covered.services == ["acme"], covered
+
+
 OUTSIDE = """from ostler.book import Documentation, Environment, Screen, Service, State
 
 
