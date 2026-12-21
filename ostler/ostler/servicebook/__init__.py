@@ -54,6 +54,7 @@ from ostler.servicebook.words import (
     Whole,
     Writes,
     address,
+    clear,
     derived,
     fixture,
     later,
@@ -123,5 +124,5 @@ __all__ = [
     "InBrowser", "InMemory", "Interaction", "Journey", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
     "Option", "Part", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
     "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Whole", "Writes", "address", "derived",
-    "fixture", "later", "restart", "secret", "seed", "step", "turned", "unique", "until", "wrong_secret",
+    "clear", "fixture", "later", "restart", "secret", "seed", "step", "turned", "unique", "until", "wrong_secret",
 ]

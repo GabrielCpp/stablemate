@@ -15,4 +15,6 @@ STABLEMATE_ARTIFACTS_DIR=/tmp/notes-book uv run --group desktop ostler book run 
 ```
 
 The journey `KeepANote` saves a note and hears it saved. The journey `LoseANote` refuses one and hears the refusal
-at once. The journey `PinANote` pins a saved note, and reads the focus and whether Pinned is off or checked.
+at once. The journey `PinANote` pins a saved note, and reads the focus and whether Pinned is off or checked. The journey
+`KeepANoteThroughARestart` restarts the app and finds the note kept. The journey `ForgetANote` clears the app and
+finds no note.

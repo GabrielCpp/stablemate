@@ -13,7 +13,7 @@ import pytest
 import yaml
 from ostler.book.desktop import Accessible
 from ostler.book.nodes import Node
-from ostler.servicebook import pages, windows
+from ostler.servicebook import clear, pages, restart, windows
 from ostler.servicebook.judging import Failed
 from ostler.servicebook.loading import Library
 from ostler.servicebook.pages import Open, Pages
@@ -64,6 +64,12 @@ class Window:
 
     def announcement_faults(self) -> list[str]:
         return self.faults
+
+    def restart(self) -> None:
+        self.acted.append("restarted")
+
+    def clear(self) -> None:
+        self.acted.append("cleared")
 
 
 @pytest.fixture
@@ -204,3 +210,15 @@ def test_a_text_box_reads_no_disabled_state_where_the_system_tells_none() -> Non
     seen = seen_of([box], [], fields_read=False)
 
     assert "disabled" in seen[0].unread and "disabled" not in seen[0].states
+
+
+def test_a_step_on_the_desktop_entry_restarts_or_clears_the_app_and_no_container(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = Window()
+    played, _, _ = player_with(root, window, monkeypatch)
+    played.player.pages = played
+    monkeypatch.setattr(played.player.stack, "restart", lambda part: window.acted.append(f"restarted {part.name}"))
+
+    played.player.restart(played.book, restart("app"))
+    played.player.restart(played.book, clear("app"))
+
+    assert window.acted == ["restarted", "cleared"]

@@ -110,7 +110,7 @@ class Player:
         if isinstance(step, proving.Later):
             raise BookError(f"later({step.time!r}) requires a clock-enabled stack service")
         if isinstance(step, proving.Restart):
-            raise BookError("restart names an entry point of the journey's own book")
+            raise BookError("restart and clear name an entry point of the journey's own book")
         if isinstance(step, proving.Step):
             self.quoted = [*self.quoted, step]
             if step.missing:
@@ -144,11 +144,18 @@ class Player:
                     return record
         return made
 
-    def restart(self, book: Book, entry: str) -> None:
-        named = next((each for each in book.service.entries if each.name == entry), None)
+    def restart(self, book: Book, step: proving.Restart) -> None:
+        """Restarts the app behind the entry and keeps what it saved, or for a `clear` forgets it."""
+        named = next((each for each in book.service.entries if each.name == step.entry), None)
         if named is None:
-            raise BookError(f"{book.module} has no entry point named {entry}")
-        self.stack.restart(self.stack.behind(named.address))
+            raise BookError(f"{book.module} has no entry point named {step.entry}")
+        forgets = isinstance(step, proving.Clear)
+        if named.kind == "desktop" or (forgets and named.kind == "page"):
+            (self.pages.clear if forgets else self.pages.restart)()
+        elif forgets:
+            raise BookError(f"clear({step.entry!r}) names neither a page nor a desktop entry")
+        else:
+            self.stack.restart(self.stack.behind(named.address))
         self.unsettle()
 
     def unsettle(self) -> None:
@@ -341,7 +348,7 @@ class Player:
             f"{inspect.getsource(step.shows).strip()} within {step.within}", f"answered {short(answer.text)}"), str(of.source))
 
     def _within(self, module: str, steps: proving.Steps) -> proving.Steps:
-        """The same steps, with a restart bound to the book they are written in."""
+        """The same steps, with a restart or a clear bound to the book they are written in."""
         answer: Any = None
         while True:
             try:
@@ -349,7 +356,7 @@ class Player:
             except StopIteration as end:
                 return end.value
             if isinstance(step, proving.Restart):
-                self.restart(self.library.book(".".join(module.split(".")[:3])), step.entry)
+                self.restart(self.library.book(".".join(module.split(".")[:3])), step)
                 answer = None
             else:
                 answer = yield step

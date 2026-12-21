@@ -88,6 +88,12 @@ class Windows(Pages):
         if self.desktop is not None:
             self.desktop.stop()
 
+    def restart(self) -> None:
+        self.window(None).page.restart()
+
+    def clear(self) -> None:
+        self.window(None).page.clear()
+
     def go(self, window: Open, of: type[words.Screen]) -> None:
         """Opens the app as it starts: anything it saved is forgotten and it is launched again."""
         window.page.clear()

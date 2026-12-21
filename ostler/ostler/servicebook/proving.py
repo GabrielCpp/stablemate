@@ -45,6 +45,14 @@ def restart(entry: str) -> Any:
     return Restart(entry)
 
 
+class Clear(Restart):
+    """Quits the app behind an entry and forgets everything it saved."""
+
+
+def clear(entry: str) -> Any:
+    return Clear(entry)
+
+
 class Turned:
     def __init__(self, flag: Any, actor: Any, on: bool) -> None:
         self.flag, self.actor, self.on = flag, actor, on

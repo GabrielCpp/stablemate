@@ -62,6 +62,15 @@ class Pages:
             self.browser.close()
             self.driver.stop()
 
+    def restart(self) -> None:
+        raise BookError("a page entry restarts with the server behind its address, and no browser restarts")
+
+    def clear(self) -> None:
+        """Closes every person's browser, so the next step opens one with nothing kept."""
+        for window in self.open_for.values():
+            window.context.close()
+        self.open_for.clear()
+
     def perform(self, of: Any, actor: words.Actor, sends: Mapping[str, Any]) -> View:
         if issubclass(of, words.Screen):
             return self.show(of, actor)
