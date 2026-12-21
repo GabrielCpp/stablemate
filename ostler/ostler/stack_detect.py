@@ -53,7 +53,7 @@ def _checkout_repos(code: Path) -> set[str]:
         members = config.resolve_workspace(ws_name)
         if any(_matches_member(identity, member) for member in members):
             found.update(member.name for member in members)
-    return found
+    return found | {books.folder_name(name) for name in found}
 
 
 def leased_copy_repos() -> set[str] | None:

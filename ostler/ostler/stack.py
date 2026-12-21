@@ -143,9 +143,9 @@ def _scoped_v1_file(root: Path, v1_map: dict[str, Path], *, near: Path | None, c
         return next((p for p in v1_map.values() if here.is_relative_to(p.parent.parent.resolve())), None)
     probe = cwd or code or Path.cwd()
     if not books.namespaced(probe):
-        repo_name = config.repository_name(probe)
-        if repo_name in v1_map:
-            return v1_map[repo_name]
+        folder = books.folder_in(root, config.repository_name(probe))
+        if folder in v1_map:
+            return v1_map[folder]
     else:
         leased = leased_copy_repos() or set()
         matched = [v1_map[r] for r in sorted(leased) if r in v1_map]

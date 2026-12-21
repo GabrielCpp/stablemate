@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ostler import stack as unified_stack
+from ostler import stack_v1
 from ostler.environments import runtime
 from ostler.qa import addresses
+from ostler.servicebook import stamping
 from ostler.servicebook.stack import Stack
 
 
@@ -302,3 +305,18 @@ def test_env_run_book_keeps_address_book_when_copy_flag_matches_active_lease(
     assert env_cli._run_book(argparse.Namespace(copy=""), "qa-123") == Path("/tmp/qa-123-addresses.json")
     assert env_cli._run_book(argparse.Namespace(copy="qa-123"), "qa-123") == Path("/tmp/qa-123-addresses.json")
     assert env_cli._run_book(argparse.Namespace(copy="other"), "other") is None
+
+
+def test_a_code_repo_with_a_hyphen_finds_its_stack_and_its_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _mixed_artifacts(tmp_path)
+    (root / "services/acme").rename(root / "services/acme_shop")
+    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(root))
+    code = tmp_path / "acme-shop"
+    subprocess.run(["git", "init", "-q", str(code)], check=True)
+    monkeypatch.chdir(code)
+
+    stack = root / "services/acme_shop/stack/stack.yml"
+    assert stack_v1.v1_stack_files(root, code) == [stack]
+    assert stack_v1.repositories_for(root, code)["acme_shop"] == code
+    assert stamping.parse_apps(None, code)["acme_shop"] == str(code)
+    assert stamping.parse_apps("acme-shop=/srv/shop", code)["acme_shop"] == "/srv/shop"

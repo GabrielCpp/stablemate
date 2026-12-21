@@ -71,7 +71,7 @@ def _plan(args: argparse.Namespace, start: Path) -> Plan:
     else:
         root = config.resolve_artifacts_dir()
     inside = books.namespaced(start) or start.resolve().is_relative_to(root)
-    repo = args.repo or (None if inside else config.repository_name(start))
+    repo = args.repo or (None if inside else books.folder_in(root, config.repository_name(start)))
     if not repo:
         raise Refused("name the repository with --repo")
     if "." in repo or "/" in repo:

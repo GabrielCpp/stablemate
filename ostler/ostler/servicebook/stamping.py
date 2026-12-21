@@ -46,7 +46,7 @@ def parse_apps(raw: str | Sequence[str] | None, cwd: Path, default_repo: str = "
             found[repo.strip()] = path.strip()
         elif default_repo:
             found[default_repo] = item
-    return found
+    return repo_books.by_folder(found)
 
 
 def pointers(element: Any) -> list[str]:

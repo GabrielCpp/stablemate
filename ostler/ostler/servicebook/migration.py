@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import ast
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ostler._vendor.stablemate_core import books as repo_books
 from ostler.servicebook import words
 from ostler.servicebook.loading import Book, BookError, Library, is_new_form
 from ostler.servicebook.states import Matches, Newest, Text, Whole, declared
 from ostler.servicebook.stamping import stamp
 
 FORMAT_RE = re.compile(r"\bformat\s*=\s*\d+")
+SKIPPED_PARTS = frozenset({"__pycache__", ".git"})
 SERVICE_CALL_RE = re.compile(r"(Service\s*\([^)]*?)(\))", re.DOTALL)
 
 
@@ -48,6 +51,11 @@ class Snapshot:
             else:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
+        for path in (path for path, data in self.saved.items() if data is None):
+            for folder in path.parents:
+                if folder == self.root or not folder.is_dir() or any(folder.iterdir()):
+                    break
+                folder.rmdir()
 
 
 def _is_dirty(root: Path, rel: Path) -> bool:
@@ -127,6 +135,41 @@ def parse_plan(text: str) -> list[PlanItem]:
     return items
 
 
+def _files(folder: Path) -> list[Path]:
+    return [path for path in sorted(folder.rglob("*")) if path.is_file() and not SKIPPED_PARTS & set(path.parts)]
+
+
+def _move_repository(root: Path, source: str, target: str, snap: Snapshot) -> list[str]:
+    """Move one repository's books, and spell the new folder in every file under services/ that names the old one."""
+    old, new = root / source, root / target
+    if not old.is_dir():
+        raise BookError(f"cannot move {source}: folder does not exist")
+    if new.exists():
+        raise BookError(f"cannot move {source} to {target}: target exists")
+    named = re.compile(rb"(services[./])" + re.escape(old.name.encode()) + rb"(?![\w-])")
+    touched: list[str] = []
+    for path in _files(root / "services"):
+        content = path.read_bytes()
+        renamed = named.sub(rb"\g<1>" + new.name.encode(), content)
+        inside = path.is_relative_to(old)
+        if not inside and renamed == content:
+            continue
+        place = new / path.relative_to(old) if inside else path
+        mode = path.stat().st_mode
+        snap.write(place, renamed)
+        place.chmod(mode)
+        if inside:
+            snap.write(path, None)
+        touched.append(place.relative_to(root).as_posix())
+    return touched
+
+
+def _drop_empty(folder: Path) -> None:
+    """Remove what a moved repository folder leaves when it holds nothing but caches."""
+    if folder.is_dir() and not _files(folder):
+        shutil.rmtree(folder)
+
+
 def _bump_service_format(text: str, version: int) -> str:
     if FORMAT_RE.search(text):
         return FORMAT_RE.sub(f"format={version}", text, count=1)
@@ -153,6 +196,8 @@ def _apply_plan(root: Path, items: list[PlanItem], snap: Snapshot) -> list[str]:
             updated = _bump_service_format(src.read_text(encoding="utf-8"), int(item.target))
             snap.write(src, updated.encode("utf-8"))
             touched.append(item.source)
+        elif item.action == "repository":
+            touched.extend(_move_repository(root, item.source, item.target, snap))
         elif item.action == "remove":
             snap.write(src, None)
             touched.append(item.source)
@@ -192,6 +237,9 @@ def migrate(
             raise BookError("give a book module or pass `--all`")
         repo = module.split(".")[1]
         modules = [module]
+        if not repo.isidentifier():
+            raise BookError(f"no import can name services/{repo}: move the whole repository with `migrate --all`")
+    folder = repo_books.folder_name(repo)
     books = [library.book(m) for m in modules]
     include_shared = repo != "third_party" and (all_repo or any(b.service.format < words.CURRENT_FORMAT for b in books))
     if plan_file is None:
@@ -201,6 +249,8 @@ def migrate(
             b_items, b_questions = propose_book(book)
             all_items.extend(b_items)
             all_questions.extend(b_questions)
+        if folder != repo:
+            all_items.append(PlanItem("repository", f"services/{repo}", f"services/{folder}"))
         if not all_items and not all_questions:
             print(f"services/{repo} is already at format={words.CURRENT_FORMAT} (no migration left)")
             return 0
@@ -210,6 +260,11 @@ def migrate(
     if _is_dirty(library.root, scope_rel):
         raise BookError(f"{scope_rel.as_posix()} has uncommitted changes: commit or stash before migrating")
     items = parse_plan(Path(plan_file).read_text(encoding="utf-8"))
+    if any(item.action == "repository" for item in items):
+        if _is_dirty(library.root, Path("services")):
+            raise BookError("services has uncommitted changes: commit or stash before moving a repository folder")
+        modules = [f"services.{folder}.{m.rsplit('.', 1)[-1]}" for m in modules]
+        repo = folder
     snap = Snapshot(library.root)
     try:
         touched = _apply_plan(library.root, items, snap)
@@ -226,5 +281,8 @@ def migrate(
         snap.rollback()
         print(f"error: {failed}\nevery file under {scope_rel.as_posix()} was rolled back", file=sys.stderr)
         return 1
+    for item in items:
+        if item.action == "repository":
+            _drop_empty(library.root / item.source)
     print(f"migrated {len(touched)} paths to format={words.CURRENT_FORMAT}; 0 migrations left")
     return 0

@@ -218,9 +218,21 @@ def test_product_folder_is_products_name_in_artifacts_and_product_beside_service
 def test_a_repository_with_no_key_names_its_books_under_its_repository_folder(world):
     code = world["code"]
 
-    assert books.service_package(code) == "services.acme-app"
-    assert books.service_module(code, "api") == "services.acme-app.api"
-    assert books.service_folder(code, "api") == "services/acme-app/api"
+    assert books.service_package(code) == "services.acme_app"
+    assert books.service_module(code, "api") == "services.acme_app.api"
+    assert books.service_folder(code, "api") == "services/acme_app/api"
+    assert books.systems_home(code) == world["artifacts"] / "services" / "acme_app" / "systems"
+
+
+def test_a_folder_already_spelled_with_a_hyphen_is_read_until_the_importable_one_exists(world):
+    code, services = world["code"], world["artifacts"] / "services"
+    (services / "acme-app").mkdir(parents=True)
+
+    assert books.repository_folder(code) == "acme-app"
+
+    (services / "acme_app").mkdir()
+
+    assert books.repository_folder(code) == "acme_app"
 
 
 def test_a_repository_that_keeps_its_book_names_its_books_under_services(world):

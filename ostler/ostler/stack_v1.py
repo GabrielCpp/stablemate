@@ -54,7 +54,7 @@ def repositories_for(root: Path, code: Path | None = None) -> dict[str, Path]:
         found[config.repository_name(code)] = code
     if not books.namespaced(root):
         found.setdefault(root.name, root)
-    return found
+    return books.by_folder(found)
 
 
 def stack_for(

@@ -36,7 +36,7 @@ Every command accepts a book module such as `services.event_viewer.viewer`. `--a
 
 - Without `--plan`: inspects the book(s) and prints the proposed moves and manual conversion items without modifying files.
 - With `--plan FILE`: executes the reviewed migration plan.
-- With `--all`: migrates every service book of the repository together.
+- With `--all`: migrates every service book of the repository together. A repository folder no import can name, such as `services/acme-shop`, gets a `repository` line that moves it to `services/acme_shop` and rewrites the references under `services/`.
 
 ## run
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -110,11 +111,33 @@ def namespaced(root: Path) -> bool:
     return _under(root, config.resolve_artifacts_dir()) or _in_artifacts_repo(root, config.artifacts_toplevel())
 
 
+def folder_name(repository: str) -> str:
+    """The folder a repository's books take under ``services/``: its name, spelled so an import statement can name it."""
+    return repository.replace("-", "_")
+
+
+def folder_in(root: Path, repository: str) -> str:
+    """The folder under ``root``/services that holds the books of ``repository``: the importable name, or the plain one where only that exists."""
+    importable = folder_name(repository)
+    services = root / "services"
+    return repository if (services / repository).is_dir() and not (services / importable).is_dir() else importable
+
+
+def repository_folder(start: Path) -> str:
+    """The folder under ``services/`` of the repository holding ``start``, in the book root it reads."""
+    return folder_in(book_home(start), config.repository_name(start))
+
+
+def by_folder[Checkout](checkouts: Mapping[str, Checkout]) -> dict[str, Checkout]:
+    """``checkouts`` with each one also under the folder its books take."""
+    return {**{folder_name(name): checkout for name, checkout in checkouts.items()}, **checkouts}
+
+
 def service_package(start: Path) -> str:
     """The package holding the service books of the code at ``start``: ``services`` beside the code, in the artifacts folder or a checkout of it, else ``services.<repo>``."""
     if namespaced(start) or book_in_repo(start):
         return "services"
-    return f"services.{config.repository_name(start)}"
+    return f"services.{repository_folder(start)}"
 
 
 def package_folder(package: str) -> str:

@@ -297,7 +297,7 @@ def _app_for(raw: Any, repo: str, cwd: Path) -> tuple[str | None, dict[str, str]
 
 def _read(args: argparse.Namespace, root: Path) -> int | None:
     cwd = Path.cwd()
-    here = books.config.repository_name(cwd)
+    here = books.repository_folder(cwd)
     library = Library(root)
     if args.command in ("up", "down"):
         repository = args.target or here
