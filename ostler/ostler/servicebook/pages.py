@@ -153,12 +153,12 @@ class Pages:
     def watch(
         self, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], limit: float, within: str
     ) -> View:
-        """Waits on a page that is already open. It is never loaded again."""
+        """Waits on the window the person has open, which is never loaded again. A screen another one leads to arrives there."""
         window = self.window(self.player.account(actor))
-        if self.player.aside is not None:
-            return self._watched(window if window.screen is of else self.opened(of, actor), of, actor, shows, limit, within)
-        if window.screen is not of:
-            self.show(of, actor)
+        if window.screen is None:
+            window = self.opened(of, actor)
+        if self.player.aside is not None or window.screen is not of:
+            return self._watched(window, of, actor, shows, limit, within)
         for _ in self.tries(window, limit):
             answer = self.read(window, of, actor)
             if shows(answer):

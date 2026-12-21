@@ -316,3 +316,25 @@ def test_a_text_that_stands_when_the_app_opens_is_no_news_to_a_screen_reader(roo
     played.read(played.open_for[0], elements["Notes"], writer)
 
     assert window.faults == []
+
+
+def test_a_screen_that_comes_after_a_wait_is_read_in_the_window_that_is_open(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = Window(shown=[])
+    played, elements, writer = player_with(root, window, monkeypatch)
+    played.open_for[0].screen = SignInFirst
+    looks: list[bool] = []
+
+    def arrived(page: Any) -> bool:
+        looks.append(page.seen.has("text", "last note: none"))
+        if len(looks) == 2:
+            window.shown = [("last note: none", "label")]
+        return looks[-1]
+
+    played.watch(elements["Notes"], writer, arrived, 5, "5 seconds")
+
+    assert looks == [False, False, True]
+    assert window.acted == []
+
+
+class SignInFirst(words.Screen):
+    path = "/"
