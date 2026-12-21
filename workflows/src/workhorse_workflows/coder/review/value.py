@@ -201,10 +201,11 @@ class ReviewOutcome(CoderResult):
 
 
 class StoryReview(CoderResult):
-    """`<spec_dir>/review.json`: the story's latest review report and the head each repo was read to."""
+    """`<spec_dir>/review.json`: the story's latest review report, every report before it, and the head each repo was read to."""
 
     summary: str = ""
     report: ReviewOutcome = ReviewOutcome()
+    earlier: list[ReviewOutcome] = []
     heads: dict[str, str] = {}
 
 

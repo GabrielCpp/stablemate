@@ -10,9 +10,10 @@ from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, dry_run
 from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.dev.gates import first_failure
-from workhorse_workflows.coder.dev.report import findings_text, plan_arg, repeats_text, report_text
+from workhorse_workflows.coder.dev.report import earlier_text, findings_text, plan_arg, repeats_text, report_text
 from workhorse_workflows.coder.dev.settling import settle_failures
 from workhorse_workflows.coder.resolve.resolve import Resolve
+from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.run_branch.branch import resolve_trunk
@@ -278,7 +279,11 @@ class Dev(Workflow):
     def redesign(self, work: Work) -> Continue:
         """Plan one fix for the whole code a defect came back to, and leave the story's plan as it stands."""
         self.logger.info("redesigning %s", work.item.id, extra={"activity": True})
-        said = {"findings": findings_text(work.problems), "repeats": self._repeats(work)}
+        said = {
+            "findings": findings_text(work.problems),
+            "repeats": self._repeats(work),
+            "earlier": earlier_text(work.problems, stored_review(self.ctx.spec_dir)),
+        }
         try:
             result = self._turn("redesign", work, said)
         except AgentTimeout as exc:

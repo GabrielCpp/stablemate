@@ -14,6 +14,6 @@ The reader is handed the story and never the plan, because a plan can misread th
 
 ## Reports
 
-A report is `unread` when nothing could be read, a turn failed or ran out of time, the reader replied unavailable, or the verification left a candidate undecided. The owner asks the operator and reads again. A clean or findings report records the heads each repo was read to in `review.json` in the spec folder, so the next reading starts where this one ended. The flow fails when a reading changed a checkout.
+A report is `unread` when nothing could be read, a turn failed or ran out of time, the reader replied unavailable, or the verification left a candidate undecided. The owner asks the operator and reads again. A clean or findings report records the heads each repo was read to in `review.json` in the spec folder, so the next reading starts where this one ended. The file keeps every report of the story, so a defect a later reading closed can still be read. The flow fails when a reading changed a checkout.
 
 `top_line` and `render` in `report.py` write the one-line summary and the `review.md` the run leaves under its run directory.

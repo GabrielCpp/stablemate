@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import logging
 import subprocess
 from collections.abc import Callable
 from dataclasses import replace
@@ -12,16 +13,34 @@ from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
 
+from _epics import epics_root
 from coder.dev.conftest import ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent, git_head
 from coder.dev.story import STORY, make_dev
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import CUT_CONTINUE_NOTE
-from workhorse_workflows.coder.work_item import Outcome
+from workhorse_workflows.coder.review.nodes import record_review
+from workhorse_workflows.coder.review.value import ReviewOutcome
+from workhorse_workflows.coder.work_item import Item, Outcome
 
 DEFECT = f"{STORY}/defect-1"
 PROBLEM = f"{DEFECT}: a destination starting with // passes as internal"
+
+
+def save_reviews() -> None:
+    """Record three reviews of the story: each confirms one defect, and the last is the one handed over."""
+    spec_dir = next(epics_root().rglob("review-answers.md")).parent
+    found = {
+        f"{STORY}/defect-0": "api/routes.go:3: an unknown path answers 200",
+        DEFECT: "a destination starting with // passes as internal",
+        f"{STORY}/defect-2": "a destination starting with a backslash passes as internal",
+    }
+    for fid, summary in found.items():
+        report = ReviewOutcome(
+            status="findings", defects=[Item(id=fid, kind="defect", status="pending", payload={"summary": summary})]
+        )
+        record_review(logging.getLogger(__name__), report, {}, str(spec_dir))
 
 
 def test_a_fresh_item_plans_implements_and_lints_clean(
@@ -71,6 +90,7 @@ def test_a_defect_where_an_earlier_answer_made_a_repair_reopens_the_design_first
     drive_flow(make_dev(docs), env(), FakeAgent(workspace))
     drive_flow(make_dev(docs, problems=(PROBLEM,)), env(), FakeAgent(workspace))
     fixed = git_head(workspace["api"])
+    save_reviews()
     agent = FakeAgent(workspace)
     problem = f"{STORY}/defect-2: {target}: a destination starting with a backslash passes as internal"
 
@@ -83,6 +103,10 @@ def test_a_defect_where_an_earlier_answer_made_a_repair_reopens_the_design_first
         assert "api/links.go" in told
         assert DEFECT in told
         assert fixed in told
+        assert str(redesign["earlier"]).splitlines() == [
+            f"- `{STORY}/defect-0`: api/routes.go:3: an unknown path answers 200",
+            f"- `{DEFECT}`: a destination starting with // passes as internal",
+        ]
         assert f"{STORY}/defect-2" in str(redesign["findings"])
         assert f"{STORY}/defect-2" in str(agent.args_for("repair")[0]["findings"])
     else:

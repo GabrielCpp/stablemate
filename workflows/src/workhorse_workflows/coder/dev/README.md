@@ -9,7 +9,7 @@ The dev subflow of the coder workflow. It takes one work item to code that passe
 | `start` | forgets which conversation each phase was briefed on, and reads the problems of its work | `redesign` when a defect sits in a file an earlier round repaired, `repair` for any other defect, else `plan` |
 | `plan` | one turn on the profile's highest tier writes the plan, and the run records and commits it | `implement` |
 | `implement` | one turn builds the plan, with the code repos branched first | `lint` |
-| `redesign` | one turn on the highest tier plans one fix for the whole code a defect came back to, in `redesign.md`, and leaves the plan as it stands | `repair` |
+| `redesign` | one turn on the highest tier plans one fix for the whole code a defect came back to, in `redesign.md`, from the open defects and every one the story's earlier reviews confirmed, and leaves the plan as it stands | `repair` |
 | `repair` | one turn fixes and answers each open defect in the answer file | `lint` |
 | `lint` | runs every declared gate, then checks that each answer holds | `fix` with the problems, or done |
 | `fix` | one turn fixes what lint named and nothing else | `lint` |

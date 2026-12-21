@@ -8,6 +8,7 @@ from typing import Any
 from ostler.answers import parse_answers
 
 from workhorse_workflows.coder.dev.value import FailureReport, PlanFields
+from workhorse_workflows.coder.review.value import StoryReview
 
 
 def plan_arg(result: PlanFields) -> dict[str, Any]:
@@ -63,6 +64,15 @@ def repeats_text(problems: Sequence[str], answers: str) -> str:
     return "\n".join(f"- `{path}`: {'; '.join(made)}" for path, made in repairs.items())
 
 
+def earlier_text(problems: Sequence[str], review: StoryReview | None) -> str:
+    """Every defect an earlier review of the story confirmed that is not handed over now, one line each."""
+    if review is None:
+        return ""
+    handed = {problem.split(": ", 1)[0] for problem in problems}
+    found = {d.id: d.payload.get("summary") or "" for report in [*review.earlier, review.report] for d in report.defects}
+    return "\n".join(f"- `{fid}`: {summary}" for fid, summary in found.items() if fid not in handed)
+
+
 def rejected_text(rejected: dict[str, str], errors: Sequence[str]) -> str:
     """Why the last sign-off pass kept answers open, as the dev owner's next turn reads it."""
     lines = [f"- `{fid}`: {why}" for fid, why in rejected.items()]
@@ -70,4 +80,4 @@ def rejected_text(rejected: dict[str, str], errors: Sequence[str]) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["findings_text", "plan_arg", "rejected_text", "repeats_text", "report_text"]
+__all__ = ["earlier_text", "findings_text", "plan_arg", "rejected_text", "repeats_text", "report_text"]

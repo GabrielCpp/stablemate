@@ -26,15 +26,22 @@ finding and commit:
 
 {{ workhorse_var('repeats') }}
 
+## Every defect earlier reviews confirmed
+
+Each one is closed. Together with the defects above, they are every case the reviews of this
+story found, in any file:
+
+{{ workhorse_var('earlier') }}
+
 ## How to work
 
 1. **State the whole first.** Read the story, the plan and all the code that holds those files'
    behaviour, with its callers. Before you study a defect, write down everything that code
    owes: each criterion it serves, each behaviour it has today, and each caller. The defects
    are a few cases of that whole, and the design answers to all of it.
-2. **Find the rule.** Read the commits above and what each earlier finding reported. A finding
-   is one case of a broken rule. State the rule the cases share in one sentence, and the
-   decision in the code that lets it break. Search for every place the rule applies, and list
+2. **Find the rule.** Read the earlier defects and the commits above. A finding is
+   one case of a broken rule. State the rule the cases share in one sentence, and the decision
+   in the code that lets it break. Search for every place the rule applies, and list
    every case, reported or not. Defects with separate causes get separate rules.
 3. **Choose the design.** Find the design where a missed case cannot occur: one owner of the
    state, one path every caller takes, or a type that cannot hold the bad value. Among designs
