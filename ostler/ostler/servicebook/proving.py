@@ -64,17 +64,24 @@ def turned(flag: Any, actor: Any, *, on: bool = True) -> Any:
 
 
 class Step:
-    def __init__(self, text: str, missing: str) -> None:
-        self.text, self.missing = " ".join(text.split()), missing
+    def __init__(self, text: str, missing: str, due: str) -> None:
+        self.text, self.missing, self.due = " ".join(text.split()), missing, due
 
 
-def step(text: str, *, missing: str = "") -> Any:
-    """Opens one step of a use case, in the words of the manual. `missing` says why the app has no way to do it."""
-    return Step(text, missing)
+def step(text: str, *, missing: str = "", due: str = "") -> Any:
+    """Opens one step of a use case, in the words of the manual. `missing` says why the app has no way to do it, and
+    `due` names the folder of the milestone that will deliver it, such as `products/acme/milestones/0002-lists`."""
+    if missing and due:
+        raise ValueError("a step is missing from the app or due with a milestone, and never both")
+    return Step(text, missing, due)
 
 
 class NotInApp(Exception):
     """The app has no way to do a step of its manual, and the message says what is not there."""
+
+
+class Due(Exception):
+    """A step of the manual that a milestone still has to deliver, and the message names the milestone."""
 
 
 class Later:

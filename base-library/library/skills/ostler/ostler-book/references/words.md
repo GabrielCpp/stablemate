@@ -103,7 +103,7 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 
 - `@fixture(Record)` generator yielding `.by(...)` calls and returning a `Record`.
 - `Journey` and `Promise(kind=...)` (`always`, `repeated`, `lasting`, `arriving`, `timed`) with `steps(self)`.
-- `Journey.manual = "systems/<system>/manuals/<page>.md#U1"` makes a journey the scenario of that use case. `step(text, *, missing=None)` quotes a manual step; `missing` says what the app lacks to do it.
+- `Journey.manual = "systems/<system>/manuals/<page>.md#U1"` makes a journey the scenario of that use case. `step(text, *, missing="", due="")` quotes a manual step. `missing` says what the app lacks to do it, and a play reports a bug. `due="products/<product>/milestones/<slug>"` names the milestone that will deliver it. A play proves the steps before it, lists the scenario under `due later` and reports no bug. `check` refuses a milestone that is absent, delivered or superseded.
 - `turned(flag, actor, *, on=True)` turns a flag for one person until the journey ends.
 - `answer.seen`: what the page shows. `.rows`, `.text`, `.has(role, name)`, `.value(role, name)`.
 - `until(request, shows, *, within)`, `restart(entry)`, `clear(entry)`, `later(...)`, `seed(...)`. `restart` on a desktop entry relaunches the app and keeps what it saved. `clear` on a desktop entry forgets the app's folders and keyring, and on a page entry closes every browser.

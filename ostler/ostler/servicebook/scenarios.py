@@ -11,6 +11,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ostler import markdown
 from ostler.servicebook import words
 from ostler.servicebook.loading import Book, BookError, Library
 
@@ -20,6 +21,7 @@ _RESULT = re.compile(r"^(?:\*\*)?Result:(?:\*\*)?\s*(?P<text>\S.*)?$")
 _POINTER = re.compile(r"\s*\(\[[^\]]*\]\([^)]*\)(?:,? (?:and )?\[[^\]]*\]\([^)]*\))*\)")
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 FILE = "proving/scenarios.py"
+OVER = ("delivered", "superseded")
 
 
 @dataclass(frozen=True)
@@ -151,6 +153,7 @@ def unplayed(library: Library, book: Book) -> Iterator[str]:
 class _Section:
     text: str
     missing: bool
+    due: ast.expr | None
     body: list[ast.stmt] = field(default_factory=list)
 
 
@@ -159,7 +162,8 @@ def _quoted(statement: ast.stmt) -> _Section | None:
     if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "step"):
         return None
     text = call.args[0].value if call.args and isinstance(call.args[0], ast.Constant) else ""
-    return _Section(plain(str(text)), any(each.arg == "missing" for each in call.keywords))
+    given = {each.arg: each.value for each in call.keywords}
+    return _Section(plain(str(text)), "missing" in given, given.get("due"))
 
 
 def _sections(scenario: type[words.Journey]) -> tuple[list[_Section], set[str]]:
@@ -209,7 +213,23 @@ def _shows(section: _Section, answered: set[str]) -> bool:
     return any(_waits(each) or (isinstance(each, ast.Assert) and bool(_names(each.test) & answered)) for each in section.body)
 
 
-def _told(scenario: type[words.Journey], case: UseCase) -> Iterator[str]:
+def _milestone(scenario: type[words.Journey], due: ast.expr) -> str:
+    """The folder a step names, written in the step or in a name of its file."""
+    if isinstance(due, ast.Name):
+        return str(getattr(inspect.getmodule(scenario), due.id, due.id))
+    return str(due.value) if isinstance(due, ast.Constant) else ast.unparse(due)
+
+
+def _over(library: Library, milestone: str) -> str:
+    """Why nothing can wait on a milestone, or an empty text while it still has work to deliver."""
+    page = library.root / milestone / "milestone.md"
+    if not milestone or not page.is_file():
+        return "no milestone is there"
+    status = str((markdown.split(page.read_text(encoding="utf-8")).frontmatter or {}).get("status") or "")
+    return f"it is {status}: prove the step, or say with `missing` what the app lacks" if status in OVER else ""
+
+
+def _told(library: Library, scenario: type[words.Journey], case: UseCase) -> Iterator[str]:
     sections, answered = _sections(scenario)
     name = scenario.__name__
     for number, wanted in enumerate(case.steps, start=1):
@@ -220,6 +240,11 @@ def _told(scenario: type[words.Journey], case: UseCase) -> Iterator[str]:
         if section.text != wanted:
             yield f'{name}, step {number} reads "{section.text}", and {case.at} says "{wanted}"'
         if section.missing:
+            return
+        if section.due is not None:
+            milestone = _milestone(scenario, section.due)
+            if why := _over(library, milestone):
+                yield f"{name}, step {number} waits on {milestone}, and {why}"
             return
         if not _shows(section, answered):
             yield f'{name}, step {number} shows nothing: after "{wanted}", assert what an answer of the app holds, or wait for it with `until`'
@@ -238,7 +263,7 @@ def faults(library: Library, book: Book) -> Iterator[str]:
         if case is None:
             yield f"{scenario.__name__} plays {scenario.manual}, and no manual has that use case"
         else:
-            yield from _told(scenario, case)
+            yield from _told(library, scenario, case)
 
 
 def scenarios(library: Library, book: Book, *, write: bool = False) -> int:

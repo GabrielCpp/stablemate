@@ -35,6 +35,7 @@ class Report:
     findings: list[Finding] = field(default_factory=list)
     counts: dict[str, list[int]] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    due: list[tuple[str, str]] = field(default_factory=list)
     unseen: int = 0
 
     def played(self, kind: str, what: str, *, ok: bool = True) -> None:
@@ -42,6 +43,11 @@ class Report:
         count[0] += ok
         count[1] += 1
         self.say(f"  {'ok' if ok else 'NO'}  {what}")
+
+    def waits(self, what: str, milestone: str) -> None:
+        """A scenario that holds up to a step a milestone still has to deliver."""
+        self.due.append((what, milestone))
+        self.say(f"  due {what}")
 
     def found(self, finding: Finding) -> None:
         if not any((each.element, each.book, each.service) == (finding.element, finding.book, finding.service)
@@ -55,6 +61,9 @@ class Report:
         lines.append(f"  {', '.join([*counts, f'unseen {self.unseen}'])}")
         if bugs := sum(each.kind == BUG for each in self.findings):
             lines.append(f"  app bugs: {bugs} of {total} findings")
+        if self.due:
+            lines.append(f"  due later: {len(self.due)} scenario{'' if len(self.due) == 1 else 's'}")
+            lines += [f"    {what} waits on {milestone}" for what, milestone in self.due]
         lines += [f"  {note}" for note in self.notes]
         for finding in self.findings:
             lines += ["", finding.text()]

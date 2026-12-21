@@ -22,6 +22,10 @@ Fill each drafted scenario from the manual and the names of the book's elements:
 - The numbers, the order and the time limits come from the step's own words. Where the code says
   another number, the manual's number stays in the scenario.
 - A step the app has no way to do is `step("<the step>", missing="<what the app lacks>")`.
+- A step that a page of an open milestone promises is
+  `step("<the step>", due="products/<product>/milestones/<slug>")`. Name the milestone only when one
+  of its pages states the behaviour. With no such page, the step is a bug and takes `missing` or an
+  assert.
 
 The manual is the source of truth of a scenario, and the code is not. A play prints a step the app
 does not do as a `Bug` finding. Check that the scenario does what the step says. When it does, the

@@ -115,6 +115,8 @@ class Player:
             self.quoted = [*self.quoted, step]
             if step.missing:
                 raise proving.NotInApp(step.missing)
+            if step.due:
+                raise proving.Due(step.due)
             return None
         if isinstance(step, proving.Turned):
             account = self.account(step.actor)
@@ -383,6 +385,8 @@ class Player:
             self.drive(self._within(of.__module__, of().steps()), lambda count: at.__setitem__(0, count))
             with self.setting_up():
                 self.arrive()
+        except proving.Due as due:
+            self.report.waits(f"{of.__name__}, step {len(self.quoted)}", str(due))
         except Exception as error:
             bug = bugs.found(of.__name__, manual, self.quoted, error) if manual else None
             self.report.found(bug or told(error))
