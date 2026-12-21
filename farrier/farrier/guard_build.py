@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -21,10 +22,22 @@ def folder_files(folder: Path) -> dict[Path, Path]:
     return files
 
 
+def posix_shell() -> str:
+    """The `sh` a build runs in. Git for Windows carries one in its own folder and puts only `git` on the PATH."""
+    found = shutil.which("sh")
+    if found:
+        return found
+    git = shutil.which("git")
+    beside = Path(git).parent.parent / "bin" / "sh.exe" if git else None
+    if beside is None or not beside.is_file():
+        raise SystemExit("error: a guard's build is written for sh, and this machine has none. Install Git, which carries it.")
+    return str(beside)
+
+
 def built_files(name: str, folder: Path, build: str, staging: Path) -> dict[Path, Path]:
     """The files the build of guard *name* writes into *staging*, run from the guard's *folder*."""
     command = build.replace("{target}", shlex.quote(str(staging)))
-    done = subprocess.run(command, shell=True, cwd=folder, capture_output=True, text=True, check=False)
+    done = subprocess.run([posix_shell(), "-c", command], cwd=folder, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         said = (done.stderr or done.stdout).strip()[-2000:]
         raise SystemExit(
