@@ -120,5 +120,5 @@ queues:
 - `once: true`: setup job run to completion before dependent services start; `outputs` lists `NAME=value` keys written to `$STABLEMATE_OUTPUTS`.
 - `forwards`: the paths a gateway passes on, each with the address that answers it. `/api: api` sends `/api/items` to `/items` at `api`. `/auth: auth/auth` keeps `/auth` in the path. A page that calls through a gateway needs it, because `run` matches each call to the book of the service that answers.
 - `program: true`: CLI container invoked one command at a time.
-- `desktop: true`: a desktop app, not a container. Its template gives `command`, `environment` (`{home}` is the session's home folder), `keyring` and `secrets`, and a play launches it in its own desktop session.
+- `desktop: true`: a desktop app, not a container. Its template gives `command`, `environment` (`{home}` is the session's home folder), `keyring` and `secrets`, and a play launches it in its own desktop session. `build` is the command that compiles the app. The play runs it to its end before the launch, so a cold build never counts as a window that did not open.
 - Templates live at `stack/services/<name>.yml.j2` (override with `define:`) and use `{{ repo }}`, `{{ port }}`, `{{ address.x }}`, `{{ output.X }}`, `{{ secret["name"] }}`, and `{{ certificate }}`. Never place real credentials in templates.

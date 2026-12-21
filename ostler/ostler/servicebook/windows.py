@@ -3,6 +3,7 @@ through its accessibility tree, and it reads what the window shows and what a sc
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Iterator, Mapping
 from typing import Any
 
@@ -26,6 +27,7 @@ from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Mismatch, View
 
+BUILD_SECONDS = 1800
 ROLE_OF = {kind: role for role, kinds in KINDS.items() for kind in kinds} | {"label": "text", "static": "text", "status bar": "status"}
 KIND_OF = {role: kind for kind, role in reversed(ROLES.items())}
 HEARD = {"status": POLITE, "alert": ASSERTIVE}
@@ -58,6 +60,16 @@ def seen_of(nodes: list[Node], parts: list[words.Part], *, fields_read: bool = T
     return seen
 
 
+def built(name: str, command: list[str]) -> None:
+    """Builds a desktop app to its end, so the wait for its window counts only the app's own start."""
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=BUILD_SECONDS, check=False)
+    except subprocess.TimeoutExpired as late:
+        raise BookError(f"{name} did not build within {BUILD_SECONDS} seconds") from late
+    if done.returncode:
+        raise BookError(f"{name} did not build, exit {done.returncode}:\n{(done.stderr or done.stdout).strip()[-2000:]}")
+
+
 class Windows(Pages):
     told_roles = TOLD_ROLES | {"text", "checkbox"}
 
@@ -82,6 +94,8 @@ class Windows(Pages):
         told = stack.launch(stack.behind(self.app.address).name)
         if not told.get("command"):
             raise BookError(f"{stack.file}: {self.app.address} gives no command to launch")
+        if told.get("build"):
+            built(str(self.app.address), [str(each) for each in told["build"]])
         desktop = Desktop(tuple(str(each) for each in told["command"]),
                           {name: str(value) for name, value in (told.get("environment") or {}).items()},
                           keyring=bool(told.get("keyring")), secrets=str(told.get("secrets") or ""))

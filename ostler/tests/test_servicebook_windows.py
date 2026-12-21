@@ -15,7 +15,7 @@ from ostler.book.desktop import Accessible
 from ostler.book.nodes import Node
 from ostler.servicebook import Viewport, clear, pages, restart, windows
 from ostler.servicebook.judging import Failed
-from ostler.servicebook.loading import Library
+from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.pages import Open, Pages
 from ostler.servicebook.play import Player
 from ostler.servicebook.report import Report
@@ -261,3 +261,34 @@ def test_a_status_bar_reads_as_the_status_role_of_the_book() -> None:
     seen = seen_of([bar], [])
 
     assert (seen[0].role, seen[0].name) == ("status", "3 issues")
+
+
+class Launched:
+    def __init__(self, command: tuple[str, ...], env: dict[str, str], **_: Any) -> None:
+        self.command, self.announcements = command, type("Heard", (), {"stated": {}})()
+
+    def start(self) -> None:
+        assert Path(self.command[0]).is_file()
+
+
+def told_to_build(root: Path, build: list[str], monkeypatch: pytest.MonkeyPatch) -> Windows:
+    library, stack = opened(root)
+    book = library.book(MODULE)
+    monkeypatch.setattr(windows, "Desktop", Launched)
+    monkeypatch.setattr(stack, "launch", lambda _: {"build": build, "command": [str(root / "notes")]})
+    played = surfaces(Player(library, stack, Report(MODULE, "local", lambda _: None)), book)
+    assert isinstance(played, Windows)
+    return played
+
+
+def test_a_desktop_app_is_built_before_the_play_waits_for_its_window(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    played = told_to_build(root, ["touch", str(root / "notes")], monkeypatch)
+
+    assert played.window(None).page.command == (str(root / "notes"),)
+
+
+def test_a_build_that_fails_names_the_app_and_what_the_build_said(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    played = told_to_build(root, ["sh", "-c", "echo no linker >&2; exit 3"], monkeypatch)
+
+    with pytest.raises(BookError, match=r"notes did not build, exit 3:\nno linker"):
+        played.window(None)
