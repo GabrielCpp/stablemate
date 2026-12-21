@@ -16,6 +16,7 @@ from ostler.book.screen import Component
 from ostler.servicebook import words
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, BookError
+from ostler.servicebook.framing import framed, named
 from ostler.servicebook.outcomes import touched
 from ostler.servicebook.pages import SHOWS_SECONDS, TOLD_ROLES, TYPED, Open, Pages
 from ostler.servicebook.play import Player
@@ -63,7 +64,7 @@ class Windows(Pages):
     def __init__(self, player: Player, book: Book, app: words.Entry) -> None:
         super().__init__(player)
         self.book, self.app = book, app
-        self.parts = [part for of in book.of(words.Screen) for part in of.parts().values()]
+        self.parts = [part for kind in (words.Frame, words.Screen) for of in book.of(kind) for part in of.parts().values()]
         self.desktop: Desktop | None = None
 
     @staticmethod
@@ -124,12 +125,17 @@ class Windows(Pages):
             return self.read(window, self.player.library.find(goes.given[0]), account.actor)
         last: Mismatch | None = None
         for _ in self.tries(window, SHOWS_SECONDS):
-            seen = self.snapshot(window)
+            seen, answer = self.snapshot(window), View(None, "")
+            try:
+                beside = framed(outcomes, of.on, self.player.asked(of.on, account, {}), account.known().get("email"), seen, answer)
+            except Mismatch as mismatch:
+                last = mismatch
+                continue
             for row, case in ((each, each.out[0]) for each in rows):
                 if not isinstance(case, Shows):
                     continue
                 try:
-                    self._shows(of.on, case, seen, View(None, ""), {})
+                    self._shows(of.on, case, seen, answer, {}, beside)
                 except Mismatch as mismatch:
                     last = mismatch
                     continue
@@ -153,7 +159,7 @@ class Windows(Pages):
 
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
         self.fit(window, of.viewport)
-        for part in touched(of):
+        for part in (named(each, sends.get("email")) for each in touched(of)):
             if part.role in TYPED:
                 window.page.fill(component(part), str(sends[part.name]))
             else:

@@ -11,7 +11,7 @@ from typing import Any
 from ostler.servicebook import asking, words
 from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
 from ostler.servicebook.loading import BookError, Library
-from ostler.servicebook.states import MISSING, Answer, From, Group, Matches, Newest, Sends, Shows, Value, Writes, declared
+from ostler.servicebook.states import MISSING, Answer, Condition, From, Group, Matches, Newest, Sends, Shows, Value, Writes, declared
 from ostler.servicebook.values import Asked, Fit, Mismatch, View, fit, of_type, short
 from ostler.servicebook.wire import Said
 
@@ -19,6 +19,7 @@ BLANK = re.compile(r"<([^<>]+)>")
 PER_RECORD = re.compile(r"a line per [^:]+: (.+)")
 NO_LINE = "no line"
 ANYTHING = words.Field(object)
+REPLY = ""
 
 
 @dataclass
@@ -53,16 +54,21 @@ class Outcomes:
         self.seen_rows: dict[int, set[tuple[tuple[frozenset[str], ...], str]]] = {}
         self.state_values: dict[int, str] = {}
 
-    def meant(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None = None) -> list[Row]:
-        """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost."""
-        groups, fixed, known = self.reader.groups(of), self._sent(of, asked), met or {}
-        allowed = {key: self._may_be(group, fixed.get(id(group)), asked) & known.get(key, {*group.names}) for key, group in groups.items()}
+    def meant(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None = None, *, overheard: bool = False) -> list[Row]:
+        """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost.
+        What an earlier answer settled stands, and a call a page made itself may meet any value of a condition."""
+        groups, fixed, known = self.reader.groups(of), self._sent(of, asked), {**(met or {}), **self._collapsed(of, met or {})}
+        allowed = {
+            key: {*known[key]} if key in known and _unsent(group, fixed)
+            else {*group.names} - {*group.failures} if overheard and isinstance(group, Condition) and _unsent(group, fixed)
+            else self._may_be(group, fixed.get(id(group)), asked) & known.get(key, {*group.names})
+            for key, group in groups.items()}
         rows, _ = self.reader.rows(of, frozenset(groups))
         return [row for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
 
-    def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False) -> Met:
+    def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False, overheard: bool = False) -> Met:
         """Finds the case an answer is, or raises with the closest one."""
-        rows = [(row, row.out[0]) for row in self.meant(of, asked) if isinstance(row.out[0], Answer)]
+        rows = [(row, row.out[0]) for row in self.meant(of, asked, overheard=overheard) if isinstance(row.out[0], Answer)]
         if expect is not None:
             rows = [
                 (row, ans) for row, ans in rows
@@ -89,6 +95,7 @@ class Outcomes:
                     self.state_values[id(self.library.find(effect.state))] = effect.now
             same = [each.values for each, other in rows if str(other) == str(answer)]
             view.met = {key: frozenset().union(*(values[at] for values in same)) for at, key in enumerate(self.reader.groups(of))}
+            view.met = {**view.met, (of.__name__, REPLY): frozenset({str(answer.case_name), str(answer.code)})}
             view.cells = dict(answer.fields)
             return Met(view, self._whole_lists(of, asked, answer), list(self._made(of, row, answer, asked, view)))
         if not missed:
@@ -140,6 +147,19 @@ class Outcomes:
             self.see(of, row)
         kept = any(self._leaves(each, kind) for row in rows for each in row.out)
         return Made(kind(**sent), of) if kept else None
+
+    def _collapsed(self, of: Any, met: Mapping[Key, frozenset[str]]) -> dict[Key, frozenset[str]]:
+        """The names an element gives the replies its calls got, where it folds a call's replies under names of its own."""
+        found = dict[Key, frozenset[str]]()
+        for below in self.reader.chain(of):
+            for name, each in declared(below).items():
+                if not isinstance(each, From) or not each.collapse:
+                    continue
+                reply = met.get((self.library.find(each.element).__name__, REPLY))
+                if reply is not None:
+                    found[below.__name__, name] = frozenset(
+                        bucket for bucket, replies in each.collapse.items() if reply & {str(item) for item in replies})
+        return found
 
     def _may_be(self, group: Group, sent: set[str] | None, asked: Asked) -> set[str]:
         if sent is not None:
@@ -330,7 +350,12 @@ def listed(value: Value) -> words.Listed:
     return words.Listed(each or ANYTHING, order=times[0] if len(times) == 1 else None, newest_first=True, most=getattr(value.group, "most", None))
 
 
-def parts_of(shown: Shows, of: type[words.Screen]) -> list[words.Part]:
+def _unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
+    """Whether a value is neither the caller's to give nor a state the play keeps."""
+    return id(group) not in fixed and not (isinstance(group.of, type) and issubclass(group.of, words.State))
+
+
+def parts_of(shown: Shows, of: type[words.Screen | words.Frame]) -> list[words.Part]:
     """The parts a case shows, each with the parts inside it."""
     given = [each for each in shown.given if isinstance(each, words.Part)]
     inside = {each.name for each in given}

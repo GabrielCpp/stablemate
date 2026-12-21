@@ -14,6 +14,7 @@ from ostler.servicebook import landing, words
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.asking import layered
 from ostler.servicebook.forwarding import arrived
+from ostler.servicebook.framing import framed, introduced, named, same_part
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.outcomes import parts_of, touched
@@ -140,12 +141,13 @@ class Pages:
 
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
         self.fit(window, of.viewport)
-        for part in touched(of):
+        for part in (named(each, window.email or sends.get("email")) for each in touched(of)):
             found = window.page.get_by_role(part.role, name=part.called, exact=True)
             if part.role in TYPED:
                 found.fill(str(sends[part.name]))
             else:
                 found.click()
+        window.email = introduced(of, sends) or window.email
 
     def watch(
         self, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], limit: float, within: str
@@ -205,8 +207,9 @@ class Pages:
         answer, raw = self._answer(window, of, account)
         answer.seen, self.glanced = self.glanced.seen, answer
         asked = self.player.asked(of, account, {})
+        beside = framed(self.player.judge.outcomes, of, asked, window.email or account.known().get("email"), seen, answer)
         if layered(of):
-            self._one_case(of, asked, seen, answer, raw)
+            self._one_case(of, asked, seen, answer, raw, beside)
             return answer
         for part in of.parts().values():
             due = self._due(part, asked, answer)
@@ -217,22 +220,22 @@ class Pages:
                 self.shown.add(id(part))
             if due and not shown:
                 raise Mismatch(f'shows {part.role} "{part.called}"', f"showed {self._told(seen)}")
-            if shown and not due:
+            if shown and not due and not same_part(part, beside):
                 raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
         for part in of.parts().values():
             if part.lists and hasattr(answer, part.lists):
                 self._rows(of, part, seen, raw[part.lists])
-        self._nothing_else(of, seen)
+        self._nothing_else(of, seen, beside)
         return answer
 
-    def _one_case(self, of: type[words.Screen], asked: Asked, seen: list[Seen], answer: View, raw: dict[str, Any]) -> None:
+    def _one_case(self, of: type[words.Screen], asked: Asked, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         """Holds the page against the cases its last answer leaves, until one is what it shows."""
         outcomes, missed = self.player.judge.outcomes, list[Mismatch]()
         for row in outcomes.meant(of, asked, answer.met):
             if not isinstance(row.out[0], Shows):
                 continue
             try:
-                self._shows(of, row.out[0], seen, answer, raw)
+                self._shows(of, row.out[0], seen, answer, raw, beside)
             except Mismatch as mismatch:
                 missed.append(mismatch)
                 continue
@@ -240,13 +243,13 @@ class Pages:
             return
         raise missed[0] if missed else Mismatch("opens another screen", f"showed {self._told(seen)}")
 
-    def _shows(self, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any]) -> None:
+    def _shows(self, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         due = parts_of(case, of)
         for part in of.parts().values():
             shown = any(part_shown(part, each) for each in seen)
             if part in due and not shown:
                 raise Mismatch(f'shows {part.role} "{part.called}"', f"showed {self._told(seen)}")
-            if shown and part not in due:
+            if shown and part not in due and not same_part(part, beside):
                 raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
         hold_claims(case, due, seen)
         for name, value in case.fields.items():
@@ -254,7 +257,7 @@ class Pages:
             if lists is not None:
                 blank = {each.removeprefix("in_"): text for each, text in case.fields.items() if each.startswith("in_")}
                 self._rows(of, words.Part(name.removesuffix("s"), lists=lists), seen, [{**blank, **each} for each in raw[lists]])
-        self._nothing_else(of, seen)
+        self._nothing_else(of, seen, beside)
 
     def snapshot(self, window: Open) -> list[Seen]:
         focus = window.page.locator("*:focus")
@@ -316,7 +319,7 @@ class Pages:
                 text = self._text(read, response)
                 body = json.loads(text) if text.startswith(("{", "[")) else None
                 asked = self.player.asked(read, account, {})
-                view = self.player.judge.hold(read, asked, Said(response.status, text, body))
+                view = self.player.judge.hold(read, asked, Said(response.status, text, body), overheard=True)
                 told.__dict__.update({k: v for k, v in view.__dict__.items() if k not in ("made", "met", "cells", "seen")})
                 told.met, told.cells = {**told.met, **view.met}, {**told.cells, **view.cells}
                 raw.update(body if isinstance(body, dict) else {})
@@ -358,8 +361,8 @@ class Pages:
                 elif not _same_cell(entry[name], cell):
                     raise Mismatch(f"shows {name} {short(entry[name])}", f"showed {short(cell)}")
 
-    def _nothing_else(self, of: type[words.Screen], seen: list[Seen]) -> None:
-        known = [part for part in of.parts().values() if not part.lists]
+    def _nothing_else(self, of: type[words.Screen], seen: list[Seen], beside: list[words.Part]) -> None:
+        known = [*beside, *(part for part in of.parts().values() if not part.lists)]
         for each in seen:
             if each.role in self.told_roles and not any(part_shown(part, each) for part in known):
                 raise Mismatch(f'names no {each.role} "{short(each.name, 60)}"', "showed it", kind="Missing")

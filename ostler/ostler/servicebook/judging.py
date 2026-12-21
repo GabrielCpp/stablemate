@@ -70,9 +70,9 @@ class Judge:
         self.proven: set[int] = set()
         self.broke: set[tuple[int, int]] = set()
 
-    def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False) -> View:
+    def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False, overheard: bool = False) -> View:
         if layered(of):
-            met = self.outcomes.hold(of, asked, said, expect=expect, strict=strict)
+            met = self.outcomes.hold(of, asked, said, expect=expect, strict=strict, overheard=overheard)
             for name, shape in met.lists.items():
                 self._reconcile(shape, getattr(met.view, name), self.records)
             met.view.made = [self._keep(each) for each in met.made]

@@ -21,6 +21,7 @@ class Open:
     answers: list[Any] = field(default_factory=list)
     asked: list[tuple[str, str]] = field(default_factory=list)
     viewport: Viewport | None = None
+    email: str | None = None
 
 
 def browsing(window: Any, seconds: float, step: float = 0.1) -> Iterator[None]:
