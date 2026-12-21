@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from groom import cli, digest, store
-from groom.store import work
+from groom.store import run_cache, work
 
 START = 1_000_000.0
 
@@ -173,7 +173,10 @@ def test_the_digest_charges_a_run_what_the_cost_view_and_the_ledger_charge() -> 
     charged = sum(row["cost_usd"] for row in store.node_costs(run="run-a"))
     filed = work.work_spend(work.Unit("epic", "E1")).runs[0].spend
 
+    profiled = sum(span["profile_cost_usd"] or 0.0 for span in run_cache.run_spans("run-a") if span["name"] == "agent_turn")
+
     assert window.cost_usd == pytest.approx(charged)
+    assert window.cost_usd == pytest.approx(profiled)
     assert window.cost_usd == pytest.approx(filed.cost_usd)
     assert window.cost_usd == pytest.approx(6.0)
 
