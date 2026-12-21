@@ -34,6 +34,8 @@ from workhorse_workflows.kit import (
 )
 
 PR_BODY = "---\n*Opened by the coder workflow. It waits for CI to pass and leaves the merge to a reviewer.*"
+_PROOF_START = "<!-- coder proof -->"
+_PROOF_END = "<!-- coder proof ends -->"
 
 
 @blueprint.node
@@ -44,8 +46,9 @@ def open_run_prs(
     repo_dir: str = "",
     workspace: str = "",
     run_id: str = "",
+    proof: str = "",
 ) -> RunPrs:
-    """Push the run's branch and open or update its one PR in the docs repo and in every code repo it changed."""
+    """Push the run's branch and open or update its one PR in the docs repo and in every code repo it changed, each opening on `proof`."""
     if not branch:
         logger.info("no run branch — nothing to PR")
         return RunPrs()
@@ -79,7 +82,7 @@ def open_run_prs(
             continue
         parent, base = _stack_base(logger, path, branch, base)
         title = commit.subject("feat", commit.scope(name), description)
-        result, detail = _push_and_pr(logger, path, branch, base, title, PR_BODY, token)
+        result, detail = _push_and_pr(logger, path, branch, base, title, proof, token)
         if result == "skipped":
             outcomes.append("failed")
             failures.append(detail or f"{name}: failed to push {branch} or open PR")
@@ -161,13 +164,23 @@ def _targets(docs_root: Path, base_branch: str, repos: dict) -> list[tuple[str, 
     return targets
 
 
+def _with_proof(body: str, proof: str) -> str:
+    """`body` opening on `proof`. A proof it already holds is replaced where it stands, and the words around it stay."""
+    if not proof:
+        return body
+    block = f"{_PROOF_START}\n{proof}\n{_PROOF_END}"
+    before, start, rest = body.partition(_PROOF_START)
+    _, end, after = rest.partition(_PROOF_END)
+    return f"{before}{block}{after}" if start and end else f"{block}\n\n{body}".rstrip()
+
+
 def _push_and_pr(
     logger: logging.Logger,
     repo_path: Path,
     branch: str,
     base: str,
     title: str,
-    body: str,
+    proof: str,
     token: str,
 ) -> tuple[str, str]:
     """Push one repo's run branch and open its PR: `(opened|exists|skipped, url_or_reason)`."""
@@ -197,10 +210,16 @@ def _push_and_pr(
                 logger.warning("PR base edit to %s failed in %s: %s", base, repo_path.name, exc)
             else:
                 logger.info("PR of %s now targets %s in %s", branch, base, repo_path.name)
+        held = existing.body or ""
+        if (body := _with_proof(held, proof)) != held:
+            try:
+                existing.edit(body=body)
+            except GithubException as exc:
+                logger.warning("the PR text of %s was not refreshed in %s: %s", branch, repo_path.name, exc)
         return "exists", existing.html_url
 
     try:
-        pr = gh_repo.create_pull(base=base, head=branch, title=title, body=body)
+        pr = gh_repo.create_pull(base=base, head=branch, title=title, body=_with_proof(PR_BODY, proof))
     except GithubException as exc:
         logger.warning("PR create failed in %s: %s", repo_path.name, exc)
         return "skipped", f"{repo_path.name}: PR create failed: {exc}"

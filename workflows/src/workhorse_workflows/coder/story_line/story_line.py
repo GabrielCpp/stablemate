@@ -20,6 +20,7 @@ from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
 from workhorse_workflows.coder.story_line.defects import file_report, keep_answer, open_defects, spent_question
 from workhorse_workflows.coder.story_line.growth import story_growth
+from workhorse_workflows.coder.story_line.proof import run_proof
 from workhorse_workflows.coder.story_line.remark import file_remarks
 from workhorse_workflows.coder.run_branch.branch import (
     held_question,
@@ -298,7 +299,9 @@ class Coder(Workflow):
         if opened is None:
             self.logger.info("no story was opened — nothing to deliver")
             return Done(None)
-        shipped = self.handoff(Ship, branch=opened.story_branch, base_branch=opened.base_branch)
+        done = [listing.story_of(it) for it in self._worklist.items(listing.STORY) if it.status == listing.DONE]
+        proof = self.call(run_proof, done)
+        shipped = self.handoff(Ship, branch=opened.story_branch, base_branch=opened.base_branch, proof=proof)
         return Done(shipped)
 
     def _story_epic(self, item: Item | None = None) -> str:

@@ -42,7 +42,7 @@ class Hub:
 
         @blueprint.node
         def open_run_prs(
-            logger: Any, branch: str = "", base_branch: str = "main", repo_dir: str = "", workspace: str = "", run_id: str = ""
+            logger: Any, branch: str = "", base_branch: str = "main", repo_dir: str = "", workspace: str = "", run_id: str = "", proof: str = ""
         ) -> RunPrs:
             hub.events.append(("open", base_branch))
             current_failures = hub.open_failures.pop(0) if hub.open_failures else []

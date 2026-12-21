@@ -18,6 +18,7 @@ from workhorse_workflows.coder.review.nodes import REPORT_JSON
 from workhorse_workflows.coder.review.value import ReviewOutcome, StoryReview
 from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.story_line.growth import story_growth
+from workhorse_workflows.coder.story_line.proof import run_proof
 from workhorse_workflows.coder.work_item import DEFECT
 
 Git = Callable[..., subprocess.CompletedProcess]
@@ -85,3 +86,48 @@ def test_a_story_no_review_read_has_no_growth(epic: Callable[..., Path], logger:
     epic()
 
     assert story_growth(logger, str(spec_dir("STORY-1")), ["STORY-1"]) == ""
+
+
+def test_the_proof_opens_on_who_read_the_change_and_names_what_nothing_proved(
+    epic: Callable[..., Path], logger: logging.Logger
+) -> None:
+    repo = epic()
+    folder = _store(StoryReview(readings=3, confirmed=4, closed=4, remarks=2))
+    (folder / "qa-review.md").write_text(
+        "# QA\n\n| criterion | verdict | evidence |\n| --- | --- | --- |\n"
+        "| 1. the thing exists | played | run 1 |\n"
+        "| 2. the thing \\| is fast | unobserved | |\n\n## Notes\n\n| 3. not a criterion | none | |\n",
+        encoding="utf-8",
+    )
+
+    said = run_proof(logger, ["STORY-1"], repo_dir=str(repo))
+
+    first = said.splitlines()[0]
+    assert first.startswith("Fresh agent sessions that did not write this change read it 3 time(s)."), said
+    assert "confirmed 4 defect(s), saw 4 closed and filed 2 remark(s)" in first, said
+    assert "- **STORY-1**: 2 acceptance criteria. 1 played." in said, said
+    assert "  - Not proven: 2. the thing \\| is fast" in said, said
+    assert "not a criterion" not in said, said
+
+
+def test_a_story_nothing_read_or_checked_is_said_to_be_so(epic: Callable[..., Path], logger: logging.Logger) -> None:
+    repo = epic()
+
+    said = run_proof(logger, ["STORY-1"], repo_dir=str(repo))
+
+    assert said.startswith("No recorded review read 1 of its 1 story(ies)."), said
+    assert "- **STORY-1**: QA left no verdict." in said, said
+
+
+def test_ship_is_handed_the_proof_of_the_stories_the_run_closed(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sub = _Sub(epic(count=2)).install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    (lane,) = sub.ship_seen
+    assert "**STORY-1**" in lane.proof and "**STORY-2**" in lane.proof, lane.proof

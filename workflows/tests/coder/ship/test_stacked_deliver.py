@@ -138,23 +138,42 @@ def test_an_existing_pr_with_another_base_is_edited_to_the_rule_and_a_new_one_is
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     created: list[str] = []
+    bodies: list[str] = []
     gh = SimpleNamespace(
-        create_pull=lambda *, base, head, title, body: created.append(base) or SimpleNamespace(html_url="u")
+        create_pull=lambda *, base, head, title, body: created.append(base) or bodies.append(body) or SimpleNamespace(html_url="u")
     )
     monkeypatch.setattr(pr, "resolve_repo", lambda path, token=None: (gh, "o/r"))
     monkeypatch.setattr(pr, "push_branch", lambda *args, **kwargs: True)
     monkeypatch.setattr(pr, "find_open_pr", lambda _gh, branch: hub.prs.get((stack.api.name, branch)))
     hub.open(stack.api, CHILD, "sha", base="main")
 
-    kept = pr._push_and_pr(logger, stack.api, CHILD, PARENT, "t", "b", "token")
+    kept = pr._push_and_pr(logger, stack.api, CHILD, PARENT, "t", "read twice", "token")
 
     assert kept == ("exists", f"https://example.com/{stack.api.name}/{CHILD}")
     assert hub.edits == [(CHILD, PARENT)]
+    assert len(hub.bodies) == 1, hub.bodies
     hub.close(stack.api, CHILD)
 
-    assert pr._push_and_pr(logger, stack.api, CHILD, PARENT, "t", "b", "token") == (
+    assert pr._push_and_pr(logger, stack.api, CHILD, PARENT, "t", "read twice", "token") == (
         "opened",
         "u",
     )
     assert created == [PARENT]
+    assert bodies[0].splitlines()[1] == "read twice" and pr.PR_BODY in bodies[0], bodies
 
+
+def test_a_new_proof_replaces_the_old_one_and_keeps_the_words_a_person_wrote(
+    stack: Workspace, logger: logging.Logger, hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pr, "resolve_repo", lambda path, token=None: (SimpleNamespace(), "o/r"))
+    monkeypatch.setattr(pr, "push_branch", lambda *args, **kwargs: True)
+    monkeypatch.setattr(pr, "find_open_pr", lambda _gh, branch: hub.prs.get((stack.api.name, branch)))
+    opened = hub.open(stack.api, CHILD, "sha", base="main")
+    opened.body = "a person's words"
+
+    for proof in ("read once", "read twice", "read twice"):
+        pr._push_and_pr(logger, stack.api, CHILD, "main", "t", proof, "token")
+
+    assert "read twice" in opened.body and "read once" not in opened.body, opened.body
+    assert opened.body.endswith("a person's words"), opened.body
+    assert len(hub.bodies) == 2, hub.bodies

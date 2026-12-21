@@ -30,6 +30,7 @@ class Ship(Workflow):
 
     branch: str
     base_branch: str = ""
+    proof: str = ""
     operator_mode: Literal["auto", "human", "operator"] = "auto"
     turn_minutes: PositiveInt = TURN_MINUTES
 
@@ -40,7 +41,7 @@ class Ship(Workflow):
         return self.call(resolve_workspace_dirs)
 
     def start(self) -> Continue | Done:
-        prs = self.call(open_run_prs, branch=self.branch, base_branch=self.base_branch)
+        prs = self.call(open_run_prs, branch=self.branch, base_branch=self.base_branch, proof=self.proof)
         if prs.failures:
             question = (
                 f"Could not push or open pull request(s) for {self.branch}: "

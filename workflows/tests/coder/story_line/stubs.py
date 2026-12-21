@@ -83,6 +83,7 @@ class _StubFlow(Workflow):
     branch: str = ""
     base: str = ""
     base_branch: str = ""
+    proof: str = ""
     work_id: str = ""
     note: str = ""
     worklist_dir: str = ""

@@ -28,14 +28,24 @@ class Hub:
     def __init__(self) -> None:
         self.prs: dict[tuple[str, str], SimpleNamespace] = {}
         self.edits: list[tuple[str, str]] = []
+        self.bodies: list[str] = []
 
     def open(self, repo: Path, branch: str, sha: str, base: str = "main") -> SimpleNamespace:
         found = SimpleNamespace(
             head=SimpleNamespace(sha=sha),
             base=SimpleNamespace(ref=base),
             html_url=f"https://example.com/{repo.name}/{branch}",
+            body="",
         )
-        found.edit = lambda *, base: self.edits.append((branch, base))
+
+        def edit(*, base: str = "", body: str = "") -> None:
+            if base:
+                self.edits.append((branch, base))
+            if body:
+                self.bodies.append(body)
+                found.body = body
+
+        found.edit = edit
         self.prs[(repo.name, branch)] = found
         return found
 

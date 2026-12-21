@@ -93,24 +93,23 @@ def test_an_epic_opens_one_pr_per_repo_from_the_epic_branch(
 
     recorded: list[tuple[str, str, str, str, str]] = []
 
-    def record_pr(_logger, path, branch_name, base_name, title, body, _token):
-        recorded.append((Path(path).name, branch_name, base_name, title, body))
+    def record_pr(_logger, path, branch_name, base_name, title, proof, _token):
+        recorded.append((Path(path).name, branch_name, base_name, title, proof))
         return "opened", f"https://example.com/{Path(path).name}/pull/1"
 
     monkeypatch.setattr(pr, "_push_and_pr", record_pr)
     monkeypatch.setattr(pr, "resolve_github_token", lambda _path: "token")
 
     out = open_run_prs(
-        logger, "epic/ACME-1", "main", repo_dir=str(workspace.api), workspace="acme"
+        logger, "epic/ACME-1", "main", repo_dir=str(workspace.api), workspace="acme", proof="read twice"
     )
 
     assert out.status == "opened"
-    by_repo = {name: (head_b, base_b, title, body) for name, head_b, base_b, title, body in recorded}
+    by_repo = {name: (head_b, base_b, title, proof) for name, head_b, base_b, title, proof in recorded}
     assert by_repo[workspace.api.name][:2] == ("epic/ACME-1", "main")
     assert by_repo[workspace.web.name][:2] == ("epic/ACME-1", "main")
-    assert all("Stacked on" not in body for _, _, _, body in by_repo.values())
     assert by_repo[workspace.api.name][2] == "feat(api): epic/ACME-1"
-    assert all(body == pr.PR_BODY for _, _, _, body in by_repo.values())
+    assert all(proof == "read twice" for _, _, _, proof in by_repo.values())
     assert sorted(out.repo_dirs) == sorted([str(workspace.api), str(workspace.web)])
     assert len(out.pr_urls) == len(out.repo_dirs)
 

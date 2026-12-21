@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 from pathlib import Path
 
@@ -85,6 +86,17 @@ def read_base_play(logger: logging.Logger, spec_dir: str) -> BasePlay:
     if not kept.is_file():
         return BasePlay()
     return BasePlay.model_validate_json(kept.read_text(encoding="utf-8"))
+
+
+def criterion_rows(folder: Path) -> list[tuple[str, str]]:
+    """Each acceptance criterion of the `qa-review.md` in `folder` with its verdict, or none when no review was written."""
+    try:
+        text = (folder / REVIEW_FILE).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    table = text.split("\n## ", 1)[0]
+    rows = [re.split(r"(?<!\\)\|", line) for line in table.splitlines() if re.match(r"\| \d+\. ", line)]
+    return [(row[1].strip(), row[2].strip()) for row in rows]
 
 
 def _first_line(text: str) -> str:
