@@ -328,7 +328,7 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
         mod = getattr(args, "service", None)
         all_flag = bool(getattr(args, "all", False))
         if all_flag or (mod and is_new_form(book_folder(library.root, mod) / "service.py")):
-            repo = mod.split(".")[1] if mod else here
+            repo = migration.repository_of(mod) if mod else here
             _, apps = _app_for(getattr(args, "app", None), repo, cwd)
             return migration.migrate(library, mod, all_repo=all_flag, repository=repo, apps=apps, plan_file=args.plan)
         return None

@@ -13,13 +13,13 @@ from pathlib import Path
 
 from ostler._vendor.stablemate_core import books as repo_books
 from ostler.servicebook import words
-from ostler.servicebook.loading import Book, BookError, Library, is_new_form
+from ostler.servicebook.loading import Book, BookError, Library, forget, is_new_form
+from ostler.servicebook.moved_imports import follow_moves
 from ostler.servicebook.states import Matches, Newest, Text, Whole, declared
 from ostler.servicebook.stamping import stamp
 
 FORMAT_RE = re.compile(r"\bformat\s*=\s*\d+")
 SKIPPED_PARTS = frozenset({"__pycache__", ".git"})
-SERVICE_CALL_RE = re.compile(r"(Service\s*\([^)]*?)(\))", re.DOTALL)
 
 
 @dataclass
@@ -173,16 +173,45 @@ def _drop_empty(folder: Path) -> None:
 def _bump_service_format(text: str, version: int) -> str:
     if FORMAT_RE.search(text):
         return FORMAT_RE.sub(f"format={version}", text, count=1)
-    tree = ast.parse(text)
-    for node in tree.body:
+    for node in ast.parse(text).body:
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "service" for t in node.targets):
             if isinstance(node.value, ast.Call):
-                return SERVICE_CALL_RE.sub(rf"\1, format={version}\2", text, count=1)
+                return _with_format(text, node.value, version)
     return text
 
 
-def _apply_plan(root: Path, items: list[PlanItem], snap: Snapshot) -> list[str]:
+def _with_format(text: str, call: ast.Call, version: int) -> str:
+    """``text`` with ``format`` as the last argument of ``call``, on its own line where the call spreads over several."""
+    lines = text.encode("utf-8").splitlines(keepends=True)
+    end = sum(map(len, lines[: (call.end_lineno or 1) - 1])) + (call.end_col_offset or 0) - 1
+    whole = b"".join(lines)
+    said = whole[:end].rstrip()
+    gap = whole[len(said):end]
+    if not said.endswith(b","):
+        added = f", format={version}"
+    elif b"\n" in gap and call.keywords:
+        added = f"\n{' ' * call.keywords[0].col_offset}format={version},"
+    else:
+        added = f" format={version},"
+    return (said + added.encode() + gap + whole[end:]).decode("utf-8")
+
+
+def _follow_moves(root: Path, items: list[PlanItem], snap: Snapshot) -> list[str]:
+    """Rewrite the imports of every book beside the moved files, while each file still sits where it was."""
+    moves = {item.source: item.target for item in items if item.action == "move"}
     touched: list[str] = []
+    for folder in sorted({Path(*Path(source).parts[:2]) for source in moves}):
+        for file in sorted((root / folder).rglob("*.py")):
+            rel, text = file.relative_to(root).as_posix(), file.read_text(encoding="utf-8")
+            followed = follow_moves(text, rel, moves)
+            if followed != text:
+                snap.write(file, followed.encode("utf-8"))
+                touched.append(moves.get(rel, rel))
+    return touched
+
+
+def _apply_plan(root: Path, items: list[PlanItem], snap: Snapshot) -> list[str]:
+    touched = _follow_moves(root, items, snap)
     for item in items:
         src = root / item.source
         if item.action == "shared":
@@ -215,6 +244,14 @@ def _apply_plan(root: Path, items: list[PlanItem], snap: Snapshot) -> list[str]:
     return touched
 
 
+def repository_of(module: str) -> str:
+    """The repository whose books ``module`` is one of."""
+    parts = module.split(".")
+    if len(parts) != 3 or parts[0] != "services":
+        raise BookError(f"{module!r} names no book: write it services.REPOSITORY.NAME")
+    return parts[1]
+
+
 def migrate(
     library: Library,
     module: str | None,
@@ -226,7 +263,7 @@ def migrate(
 ) -> int:
     """Propose or apply a new-form format migration, rolling back atomically on failure."""
     if all_repo:
-        repo = repository or (module.split(".")[1] if module else "")
+        repo = repository or (repository_of(module) if module else "")
         if not repo:
             raise BookError("`migrate --all` needs a repository name or book module")
         modules = library.siblings(repo)
@@ -235,7 +272,7 @@ def migrate(
     else:
         if not module:
             raise BookError("give a book module or pass `--all`")
-        repo = module.split(".")[1]
+        repo = repository_of(module)
         modules = [module]
         if not repo.isidentifier():
             raise BookError(f"no import can name services/{repo}: move the whole repository with `migrate --all`")
@@ -271,6 +308,7 @@ def migrate(
         for mod in modules:
             if not is_new_form(library.root.joinpath(*mod.split("."), "service.py")):
                 raise BookError(f"{mod}/service.py is no longer a valid new-form book")
+        forget("services")
         if all_repo and apps:
             fresh = Library(library.root)
             for mod in modules:
@@ -284,5 +322,5 @@ def migrate(
     for item in items:
         if item.action == "repository":
             _drop_empty(library.root / item.source)
-    print(f"migrated {len(touched)} paths to format={words.CURRENT_FORMAT}; 0 migrations left")
+    print(f"migrated {len(set(touched))} paths to format={words.CURRENT_FORMAT}; 0 migrations left")
     return 0

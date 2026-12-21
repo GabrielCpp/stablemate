@@ -33,6 +33,12 @@ def _opened(name: str) -> ModuleType:
         raise BookError(f"{name} does not load: {type(broken).__name__}: {broken}") from broken
 
 
+def forget(package: str) -> None:
+    """Have the next import of ``package`` and of all it holds read the files again."""
+    for name in [name for name in sys.modules if name == package or name.startswith(f"{package}.")]:
+        del sys.modules[name]
+
+
 def is_new_form(front: Path) -> bool:
     return front.is_file() and "about=" in front.read_text(encoding="utf-8")
 
@@ -90,8 +96,7 @@ def install(root: Path) -> None:
     if existing is not None:
         paths = [str(Path(p).resolve()) for p in getattr(existing, "__path__", ())]
         if services_dir not in paths:
-            for key in [k for k in sys.modules if k == "services" or k.startswith("services.")]:
-                del sys.modules[key]
+            forget("services")
     if "services" not in sys.modules and not (root / "services" / "__init__.py").is_file():
         sys.modules["services"] = _spread(services_dir)
     if not any(isinstance(found, _BookFinder) and found.root == root for found in sys.meta_path):

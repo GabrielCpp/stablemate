@@ -63,3 +63,20 @@ def test_a_failed_plan_puts_a_moved_repository_folder_back(tmp_path: Path, capsy
 def test_one_book_of_a_hyphenated_repository_is_sent_to_all(tmp_path: Path) -> None:
     with pytest.raises(BookError, match="--all"):
         migrate(Library(_hyphenated(tmp_path)), "services.acme-shop.api")
+
+
+def test_the_format_goes_on_the_service_and_not_on_its_first_entry(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = _hyphenated(tmp_path)
+    front = root / "services/acme-shop/api/service.py"
+    front.write_text(
+        "from ostler.servicebook import Entry, Service\n\nservice = Service(\n    'api',\n    about='É.',\n    app='api',\n    entries=(\n"
+        "        Entry('api', 'http', address='api'),\n        Entry('cli', 'command', address='api'),\n    ),\n)\n",
+        encoding="utf-8",
+    )
+    assert migrate(Library(root), None, all_repo=True, repository="acme-shop") == 0
+    plan = tmp_path / "plan"
+    plan.write_text(capsys.readouterr().out, encoding="utf-8")
+
+    assert migrate(Library(root), None, all_repo=True, repository="acme-shop", plan_file=str(plan)) == 0, capsys.readouterr().err
+    moved = (root / "services/acme_shop/api/service.py").read_text(encoding="utf-8")
+    assert moved.endswith("address='api'),\n    ),\n    format=1,\n)\n")
