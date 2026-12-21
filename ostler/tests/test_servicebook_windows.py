@@ -139,6 +139,15 @@ def test_an_interaction_types_presses_and_holds_the_window_to_what_follows(root:
     assert window.acted == ["typed Milk into Title", "pressed Save"]
 
 
+def test_an_interaction_types_the_value_a_book_leaves_to_the_run(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = Window()
+    played, elements, writer = player_with(root, window, monkeypatch)
+
+    played.perform(elements["SaveNote"], writer, {"title": words.unique("Milk")})
+
+    assert window.acted == ["typed Milk into Title", "pressed Save"]
+
+
 def test_a_window_that_leaves_out_what_the_book_says_follows_fails(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     played, elements, writer = player_with(root, Window(saves=False), monkeypatch)
 

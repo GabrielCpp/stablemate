@@ -65,7 +65,8 @@ class Pages:
             return self.show(of, actor, sends)
         account = self.player.account(actor)
         window = self.window(account)
-        self.touch(window, of, {**account.known(), **sends})
+        given = {name: self.player.value(each, of.__module__) for name, each in sends.items()}
+        self.touch(window, of, {**account.known(), **given})
         return self.after(window, of, account)
 
     def after(self, window: Open, of: type[words.Interaction], account: Account) -> View:

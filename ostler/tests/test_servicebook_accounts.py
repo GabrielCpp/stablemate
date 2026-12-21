@@ -142,7 +142,7 @@ def test_a_person_types_what_they_sign_in_with_unless_the_step_says_otherwise() 
     class LogIn(Interaction):
         on = Screen
 
-    pages = Typing(cast("Player", SimpleNamespace(account=lambda _: person)))
+    pages = Typing(cast("Player", SimpleNamespace(account=lambda _: person, value=lambda given, _: given)))
     pages.perform(LogIn, person.actor, {})
     pages.perform(LogIn, person.actor, {"password": "wrong"})
 
