@@ -23,7 +23,7 @@ Every symbol a Format v1 book imports from `ostler.servicebook`, its parameters,
 - `format`: `1` (must match `format = 1` in `services/<repo>/shared/__init__.py`).
 - `about`: one sentence describing what the service does.
 - `app` or `documentation`: code subfolder in the repository, or documentation URLs for a vendor book under `services/third_party/<vendor>/`. Give exactly one.
-- `entries`: tuple of `Entry(name, kind, *, address)`. `kind` is `"http"`, `"grpc"`, `"page"`, `"mobile"`, `"command"`, `"event"`, or `"clock"`. Export each `Entry` as a module variable so `infra` `Resource.runs` can import it directly.
+- `entries`: tuple of `Entry(name, kind, *, address)`. `kind` is `"http"`, `"grpc"`, `"page"`, `"mobile"`, `"desktop"`, `"command"`, `"event"`, or `"clock"`. A `"desktop"` entry's `address` names a stack service marked `desktop: true`, and its Screens and Interactions play in the app's window. Export each `Entry` as a module variable so `infra` `Resource.runs` can import it directly.
 - `ignore`: glob patterns for non-product files left out on purpose (tests, generated code, configs).
 
 ## Fields, lists, and records

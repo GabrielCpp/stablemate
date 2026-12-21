@@ -119,4 +119,5 @@ queues:
 - `address`: name referenced by `Entry(..., address=...)`.
 - `once: true`: setup job run to completion before dependent services start; `outputs` lists `NAME=value` keys written to `$STABLEMATE_OUTPUTS`.
 - `program: true`: CLI container invoked one command at a time.
+- `desktop: true`: a desktop app, not a container. Its template gives `command`, `environment` (`{home}` is the session's home folder), `keyring` and `secrets`, and a play launches it in its own desktop session.
 - Templates live at `stack/services/<name>.yml.j2` (override with `define:`) and use `{{ repo }}`, `{{ port }}`, `{{ address.x }}`, `{{ output.X }}`, `{{ secret["name"] }}`, and `{{ certificate }}`. Never place real credentials in templates.
