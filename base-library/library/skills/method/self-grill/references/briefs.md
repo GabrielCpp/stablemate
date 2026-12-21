@@ -128,3 +128,70 @@ stuck: <each flow you could not finish, and the screen it died on>
 first: <the one change that helps this person most>
 Skip the keeps that need no comment. Judge what a person sees, not how it is built.
 ```
+
+## Case writer
+
+Carries the request, its area pages, its manuals, and the owner's choices and rejected options
+with their reasons.
+
+```text
+Separate what people need from how the design answers it. Write Markdown with these sections:
+## Goal: two sentences.
+## Request lines: each copied word for word.
+## Today: facts about how things work now, the people, sizes, counts and outside services.
+## Limits: non-goals, release rules, the owner's choices, and each option tried and rejected
+  with why.
+## Cases: C<n>, grouped by person. One line each: who, the situation, what must be true
+  afterwards. Cover every acceptance line, constraint and manual use case. A case never names a
+  record, state, screen, id or mechanism of the design unless a request line names it.
+## Dropped: each line left out because it only serves the design's mechanism, and which.
+Hint at the design nowhere above Dropped.
+```
+
+## Rival
+
+Carries the cases, and nothing of the design.
+
+```text
+Design the whole system these cases need. Find the smallest set of parts from which every case
+follows. A rule that serves one case is a sign a part is missing. Draw a first whole, then try
+the same with fewer parts, and keep the smaller one when it still holds every case. At most
+1200 words, with these sections:
+## The whole in five sentences
+## Parts: each with its name, what it is, what it owns, what it never knows. Hide no two parts
+  under one name.
+## Connections: one line per interface.
+## Cases for free: the cases that need no rule of their own, under the part that makes them true.
+## Rules that remain: each rule you could not remove, and the cases that force it.
+## Cost: what this design gives up, and the cases it holds weakly or not at all.
+```
+
+## Judge
+
+Carries the cases, every design page and manual of the scope as W, and the rivals as P and Q.
+
+```text
+Check each design against each case. A design's own claim to hold a case is no evidence: work
+out from its parts and rules whether the case comes true, and try to break it with a concrete
+situation. For each case give each design one verdict: H, the page makes it true; A, one rule or
+field inside an existing part makes it true; N, it needs a new part or a new connection; X, the
+design contradicts it. Being short is not a fault and being long is no proof. Judge W as
+strictly as the others. Return only JSON:
+{"cases":[{"id":"C1","W":"H","P":"H","Q":"A","why":"<design and situation for each N or X>"}]}
+```
+
+## Auditor
+
+Carries W, P, Q and the judge's verdicts.
+
+```text
+W is the current design, P and Q are rivals for the same cases. At most 700 words.
+1. Count the parts a builder would own as units in each design, by one standard. Split a name
+   that hides several parts, and say which.
+2. For each part of W no rival has, say which case needs it, or that none does.
+3. List each rival idea that removes a part or a rule W carries: what it removes, the cases it
+   must still hold, and its strongest risk. Leave out an idea that renames or moves work.
+4. Name what a rival quietly drops that a request line asks for.
+Say plainly when W is the better design.
+```
+

@@ -1,6 +1,6 @@
 ---
 name: self-grill
-description: "Load before a milestone or a design goes to its owner, or when asked to self-grill a design, challenge its mockups, or find features nobody asked for. Divides the design into components and grills each one, its features as the business and then the mechanism of each feature: one agent asks, a stronger agent answers, the surviving features become use cases and manuals, three small models say back each manual and how the design carries it, and a product manager challenges the mockups against similar software."
+description: "Load before a milestone or a design goes to its owner, or when asked to self-grill a design, challenge its mockups, or find features nobody asked for. Divides the design into components, sets two blind rival designs drawn from the cases alone against it, and grills each component, its features as the business and then the mechanism of each feature: one agent asks, a stronger agent answers, the surviving features become use cases and manuals, three small models say back each manual and how the design carries it, and a product manager challenges the mockups against similar software."
 tags: [design, planning, review, grill]
 ---
 
@@ -24,6 +24,10 @@ answer to the pages and writes the manuals. Each agent is fresh and reads one br
 | **Answerer** | {{ power_model("high") }} | answers each question and decides what no page settles |
 | **Readers**, three per manual | {{ power_model("low") }} | say back the manual and how the design carries it |
 | **Product manager** | {{ power_model("high") }} | challenges the mockups through [[design-lenses]] |
+| **Case writer** | {{ power_model("medium") }} | restates the request as cases with no word of the design |
+| **Rivals**, two | {{ power_model("high") }} | each draws a whole design from the cases alone |
+| **Judge** | {{ power_model("high") }} | marks each case held or broken by each design |
+| **Auditor** | {{ power_model("high") }} | keeps the rival ideas that remove a part of the design |
 
 When the subagent tool takes a short model name, pass the one for that model. When a model is
 missing, take the next stronger one, and keep the answerer stronger than the griller, by its model
@@ -64,7 +68,34 @@ read the code.
 Done when: every page, screen and record in the scope belongs to one component, and each
 component carries its today.
 
-## 2. Grill the features from the root down
+## 2. Set two blind designs against it
+
+The designer grills the design it drew. A part the whole never needed then survives every round,
+because each question takes the parts as given. Two agents who never saw the design each draw
+one, and only what removes a part of the design reaches the grill.
+
+1. The **case writer** reads the request, the area pages and the manuals, and writes the cases.
+   Each case says who, the situation, and what must be true afterwards, in the person's words.
+   No case names a record, a state, a screen or a mechanism of the design. The cases also carry
+   today, the owner's choices already made, and the options tried and rejected with why. Read
+   the cases against the design yourself, and add each case it missed.
+2. The two **rivals** each read the cases alone and write a whole design. Neither reads the
+   pages, the code or the other rival.
+3. The **judge** reads every design page and every manual of the scope, both rivals and the
+   cases. It marks each case held, held with a small addition, needing a new part, or broken,
+   for each design.
+4. The **auditor** reads the three designs and the verdicts. It keeps each rival idea that
+   removes a part or a rule of the design while every case the design held still holds. It
+   drops an idea that renames work or moves it to another part.
+5. Each kept idea becomes a question of the root grill in step 3: can the design drop this part
+   by that idea? An answer that takes it changes the pages before the components are grilled.
+
+The count of ideas a rival names proves nothing. A rival with many ideas has often split one
+part in several names. Judge it by the parts of the design it removes.
+
+Done when: each kept idea is a question of the root grill, or the audit kept none and says why.
+
+## 3. Grill the features from the root down
 
 Grill the root first: is each component needed for what was asked, and is any missing? An answer
 that cuts a component saves its whole grill. Then grill the components in parallel.
@@ -109,7 +140,7 @@ Mechanism grill done when: each feature's griller returns no question whose answ
 what is stored or what the person sees on the way. After three rounds, its remaining questions go
 to the owner.
 
-## 3. List the features and write their manuals
+## 4. List the features and write their manuals
 
 List what each component offers now, one line per feature: who uses it, the request line it
 serves, and the record it reads or changes. A feature with no request line is unasked. Cut it,
@@ -120,7 +151,7 @@ says what the person does, what they see, and links the design item that does it
 
 Done when: every feature is used by a flow, and every step links a design item.
 
-## 4. Ask three readers about each manual
+## 5. Ask three readers about each manual
 
 Send three readers the manual of one flow, its routes included, and the design pages it links.
 Each says in its own words what the flow is for, what each step does, and which design item and
@@ -128,7 +159,7 @@ which stored record carry it. Compare the three with the design and with each ot
 **passes** when all three say the same correct thing with no question.
 
 - **A question, or a wrong telling.** The manual is unclear. Rewrite the step.
-- **A step no reader can tie to the design.** The design misses a part. It goes back to step 2
+- **A step no reader can tie to the design.** The design misses a part. It goes back to step 3
   as a question on that component.
 - **Three different tellings.** The design offers too much at that step. Simplify the design
   before the words.
@@ -139,7 +170,7 @@ readers.
 Done when: every manual passes. One that fails three rounds goes to the owner with a simpler
 design beside it.
 
-## 5. Have a product manager challenge the mockups
+## 6. Have a product manager challenge the mockups
 
 Screens come last, because they draw the features that survived. First gather the evidence. Name
 three to five products whose people do the same job, and find each one's own documentation of
@@ -162,11 +193,11 @@ each value to its stored field.
 Done when: a fresh product manager returns no cut and no flow it could not finish, and the trace
 has no NONE.
 
-## 6. Join the parts
+## 7. Join the parts
 
 Each component now holds alone. Grill the joins once: every record one component writes and
 another reads, every word two components use, every flow that crosses them. A join that fails
-goes back to step 2 on both sides.
+goes back to step 3 on both sides.
 
 Before the record, send every page changed since its last check to a fresh seat of that check:
 a manual to new readers, a screen to a new product manager. The record ends on a check.
@@ -175,7 +206,7 @@ Write `artifacts/self-grill.md` in the milestone, or the session's result: the t
 component the questions asked, what was decided and cut, the rounds its manuals took, the mockup
 verdicts with their evidence, and what waits for the owner. Each open line names the request line it holds up.
 
-## 7. Brief the owner on why
+## 8. Brief the owner on why
 
 Work in the owner's workspace, on the branch it has checked out, so the owner reads each change
 where they always read their pages. Before the first edit, write the commit the grill starts from
@@ -207,6 +238,8 @@ the page's opening and its path in the closing message.
 - An answerer decided a question that a book, a decision or a product page settles.
 - A page changed after the last seat that checked it.
 - The whole design went to one griller.
+- A rival read the design or the code, or a case named a part of the design.
+- The judge read part of the design, or an idea that renames work reached the grill.
 - A feature griller asked how something is stored, or a mechanism griller reopened why a feature exists.
 - The griller's recommendation reached the answerer.
 - The answerer is no stronger than the griller.
