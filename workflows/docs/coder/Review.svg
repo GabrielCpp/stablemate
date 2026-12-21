@@ -102,13 +102,13 @@
 <!-- f0__read__4 -->
 <g id="node6" class="node">
 <title>f0__read__4</title>
-<polygon fill="white" stroke="black" points="424.5,-679.71 223.5,-679.71 223.5,-605.71 424.5,-605.71 424.5,-679.71"/>
+<polygon fill="white" stroke="black" points="420.5,-679.71 227.5,-679.71 227.5,-605.71 420.5,-605.71 420.5,-679.71"/>
 <text text-anchor="middle" x="324" y="-667.71" font-family="Times,serif" font-size="10.00">record_review</text>
 <text text-anchor="middle" x="324" y="-656.71" font-family="Times,serif" font-size="10.00">Save a story&#39;s latest review report</text>
-<text text-anchor="middle" x="324" y="-645.71" font-family="Times,serif" font-size="10.00">as `review.json`, with the head each</text>
-<text text-anchor="middle" x="324" y="-634.71" font-family="Times,serif" font-size="10.00">repo was read to and the counts of</text>
-<text text-anchor="middle" x="324" y="-623.71" font-family="Times,serif" font-size="10.00">this reading added to the earlier</text>
-<text text-anchor="middle" x="324" y="-612.71" font-family="Times,serif" font-size="10.00">ones.</text>
+<text text-anchor="middle" x="324" y="-645.71" font-family="Times,serif" font-size="10.00">as `review.json` after every earlier</text>
+<text text-anchor="middle" x="324" y="-634.71" font-family="Times,serif" font-size="10.00">one, with the head each repo was</text>
+<text text-anchor="middle" x="324" y="-623.71" font-family="Times,serif" font-size="10.00">read to and the counts of this</text>
+<text text-anchor="middle" x="324" y="-612.71" font-family="Times,serif" font-size="10.00">reading added to the earlier ones.</text>
 </g>
 <!-- f0__read__3&#45;&gt;f0__read__4 -->
 <!-- f0__verify__0 -->
@@ -175,20 +175,20 @@
 <!-- f0__start__4 -->
 <g id="node11" class="node">
 <title>f0__start__4</title>
-<polygon fill="white" stroke="black" points="437.5,-1153.71 236.5,-1153.71 236.5,-1079.71 437.5,-1079.71 437.5,-1153.71"/>
+<polygon fill="white" stroke="black" points="433.5,-1153.71 240.5,-1153.71 240.5,-1079.71 433.5,-1079.71 433.5,-1153.71"/>
 <text text-anchor="middle" x="337" y="-1141.71" font-family="Times,serif" font-size="10.00">record_review</text>
 <text text-anchor="middle" x="337" y="-1130.71" font-family="Times,serif" font-size="10.00">Save a story&#39;s latest review report</text>
-<text text-anchor="middle" x="337" y="-1119.71" font-family="Times,serif" font-size="10.00">as `review.json`, with the head each</text>
-<text text-anchor="middle" x="337" y="-1108.71" font-family="Times,serif" font-size="10.00">repo was read to and the counts of</text>
-<text text-anchor="middle" x="337" y="-1097.71" font-family="Times,serif" font-size="10.00">this reading added to the earlier</text>
-<text text-anchor="middle" x="337" y="-1086.71" font-family="Times,serif" font-size="10.00">ones.</text>
+<text text-anchor="middle" x="337" y="-1119.71" font-family="Times,serif" font-size="10.00">as `review.json` after every earlier</text>
+<text text-anchor="middle" x="337" y="-1108.71" font-family="Times,serif" font-size="10.00">one, with the head each repo was</text>
+<text text-anchor="middle" x="337" y="-1097.71" font-family="Times,serif" font-size="10.00">read to and the counts of this</text>
+<text text-anchor="middle" x="337" y="-1086.71" font-family="Times,serif" font-size="10.00">reading added to the earlier ones.</text>
 </g>
 <!-- f0__start__3&#45;&gt;f0__start__4 -->
 <!-- f0__start__4&#45;&gt;f0__read__0 -->
 <g id="edge16" class="edge">
 <title>f0__start__4&#45;&gt;f0__read__0</title>
 <g id="a_edge16"><a xlink:title="ranges">
-<path fill="none" stroke="darkblue" d="M228,-1084.66C219.05,-1078.37 211.11,-1070.81 205,-1061.71 197.2,-1050.09 199.29,-1040.24 207.15,-1031.96"/>
+<path fill="none" stroke="darkblue" d="M228,-1084.66C219.04,-1078.37 211.11,-1070.81 205,-1061.71 197.2,-1050.09 199.29,-1040.24 207.15,-1031.96"/>
 <polygon fill="darkblue" stroke="darkblue" points="209.59,-1034.48 215,-1025.38 205.09,-1029.12 209.59,-1034.48"/>
 </a>
 </g>
@@ -223,13 +223,13 @@
 <!-- f0__verify__3 -->
 <g id="node15" class="node">
 <title>f0__verify__3</title>
-<polygon fill="white" stroke="black" points="229.5,-283.71 28.5,-283.71 28.5,-209.71 229.5,-209.71 229.5,-283.71"/>
+<polygon fill="white" stroke="black" points="225.5,-283.71 32.5,-283.71 32.5,-209.71 225.5,-209.71 225.5,-283.71"/>
 <text text-anchor="middle" x="129" y="-271.71" font-family="Times,serif" font-size="10.00">record_review</text>
 <text text-anchor="middle" x="129" y="-260.71" font-family="Times,serif" font-size="10.00">Save a story&#39;s latest review report</text>
-<text text-anchor="middle" x="129" y="-249.71" font-family="Times,serif" font-size="10.00">as `review.json`, with the head each</text>
-<text text-anchor="middle" x="129" y="-238.71" font-family="Times,serif" font-size="10.00">repo was read to and the counts of</text>
-<text text-anchor="middle" x="129" y="-227.71" font-family="Times,serif" font-size="10.00">this reading added to the earlier</text>
-<text text-anchor="middle" x="129" y="-216.71" font-family="Times,serif" font-size="10.00">ones.</text>
+<text text-anchor="middle" x="129" y="-249.71" font-family="Times,serif" font-size="10.00">as `review.json` after every earlier</text>
+<text text-anchor="middle" x="129" y="-238.71" font-family="Times,serif" font-size="10.00">one, with the head each repo was</text>
+<text text-anchor="middle" x="129" y="-227.71" font-family="Times,serif" font-size="10.00">read to and the counts of this</text>
+<text text-anchor="middle" x="129" y="-216.71" font-family="Times,serif" font-size="10.00">reading added to the earlier ones.</text>
 </g>
 <!-- f0__verify__2&#45;&gt;f0__verify__3 -->
 <!-- f0__verify__4 -->
