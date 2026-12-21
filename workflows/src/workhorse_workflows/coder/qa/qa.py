@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFailed, dry_run
 
-from workhorse_workflows.coder.qa.apps import module_name, service_app, service_apps
+from workhorse_workflows.coder.qa.apps import module_name, service_app, service_apps, unproven_changes
 from workhorse_workflows.coder.qa.base import play_base, read_base_play, write_qa_review
 from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text, read_flag_differences
 from workhorse_workflows.coder.qa.dependents import play_dependents
@@ -29,7 +29,7 @@ from workhorse_workflows.coder.qa.nodes import (
     story_base_of,
     write_qa_plan,
 )
-from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overran_text, reported_red, uncovered_text, unnarrowed_text, unselected_text
+from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overran_text, reported_red, uncovered_text, unnarrowed_text, unproven_text, unselected_text
 from workhorse_workflows.coder.qa.review import (
     flag_findings,
     regression_findings,
@@ -130,21 +130,26 @@ class Qa(Workflow):
         return {"returns": turn.returns, **self._owner_options(), "args": turn.args | args}
 
     def operator(
-        self, question: str, state: str, value: Work, carry: dict[str, Any] | None = None
+        self, question: str, state: str, value: Work, carry: dict[str, Any] | None = None,
+        mode: Literal["auto", "human", "operator"] = "auto",
     ) -> Continue:
         """Ask through resolve, then enter the state again with the answer as the work's note."""
-        answer = self.handoff(Resolve, ask=value.told(question))
+        answer = self.handoff(Resolve, ask=value.told(question), operator_mode=mode)
         return Continue(None, getattr(self, state), work=value.told(answer), **(carry or {}))
 
     def start(self, work: Work | None = None) -> Continue | Done:
-        """Find the story's covered services, bring a stack copy up for them, and play the old books once."""
-        work = work or self.work
+        """Find the story's covered services, bring a stack copy up for them, and play the old books once. A story that changed product files no book covers goes to the operator, never past the proof."""
         covered = self.call(
             covered_services, self.ctx.story_services, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id
         )
         if not covered.services:
-            self.logger.info("no service of %s has an executable book", self.ctx.story_slug)
+            unproven = self.call(unproven_changes, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id).paths
+            if unproven and work is None:
+                question = gate("the books this story needs", unproven_text(unproven))
+                return Continue(covered, self.operator, question=question, state="start", value=self.work, mode="operator")
+            self.logger.info("no service of %s has an executable book, and %s", self.ctx.story_slug, "the operator accepted it" if unproven else "it changed no product file")
             return Done(Outcome(status="passed"))
+        work = work or self.work
         self.call(snapshot_worktree_state)
         self.call(resolve_impl_context, self.ctx.spec_dir)
         self.call(story_base_of, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id, services=covered.services)

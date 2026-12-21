@@ -179,11 +179,12 @@ def _touched(
             continue
         for module in book_modules(root, sa.package, name):
             done = run_tool(_stale_argv(module, str(sa.app), base, story), cwd=sa.cwd, env=BOOK_ENV)
-            if done.returncode == STALE_EXIT and _names_a_change(done.stdout):
+            unread = done.returncode not in (0, STALE_EXIT) and "not verified" not in done.stdout
+            if unread:
+                logger.warning("book stale of %s exited %d: %s", module, done.returncode, _tail(done.stdout + done.stderr))
+            if unread or (done.returncode == STALE_EXIT and _names_a_change(done.stdout)):
                 touched.append(name)
                 break
-            if done.returncode not in (0, STALE_EXIT, 2):
-                logger.warning("book stale of %s exited %d: %s", module, done.returncode, _tail(done.stdout + done.stderr))
     return touched
 
 
@@ -294,7 +295,7 @@ def stamp_books_verified(
             if pending.returncode == 0 and not stamped:
                 logger.info("the book of %s %s, nothing to stamp", module, "describes an outside system" if OUTSIDE_SYSTEM in pending.stdout else "is current")
                 continue
-            if pending.returncode == UNVERIFIED_EXIT and pending.stdout.startswith("not verified"):
+            if pending.returncode == UNVERIFIED_EXIT and "not verified" in pending.stdout:
                 logger.info("the book of %s has no verified commit and belongs to the book-writing flow", module)
                 continue
             if pending.returncode not in (0, STALE_EXIT):

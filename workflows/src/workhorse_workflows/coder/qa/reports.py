@@ -55,6 +55,16 @@ def uncovered_text(name: str, plan: BookPlan) -> str:
     )
 
 
+def unproven_text(paths: list[str]) -> str:
+    """The question to the operator about a story whose changes no book covers."""
+    listing = "\n".join(f"- `{path}`" for path in paths)
+    return (
+        f"No service book covers this story, so nothing was played. These are what it changed, or why that is unknown:\n\n{listing}\n\n"
+        "Write the missing book or repair the one that should cover it, then answer, and QA looks again. "
+        "When it still finds no book, your answer accepts the story as it stands."
+    )
+
+
 def unnarrowed_text(owed_reasons: list[str]) -> str:
     """Nothing was played because the change could not be narrowed to a play."""
     return (

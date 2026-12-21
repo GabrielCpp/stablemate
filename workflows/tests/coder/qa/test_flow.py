@@ -366,28 +366,6 @@ def _commits(repo: Path, git: Callable[..., subprocess.CompletedProcess[str]]) -
     return git(repo, "log", "--format=%s%n%b%x00").stdout.split("\0")[:-1]
 
 
-def test_a_story_with_no_covered_service_passes_with_no_seat_and_no_stack(
-    lane: Path,
-    git: Callable[..., subprocess.CompletedProcess[str]],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A service whose `service.py` is absent is not covered, so the lane must cost nothing there."""
-    (lane / "services" / "api" / "service.py").unlink()
-    git(lane, "commit", "-qam", "chore: drop the api book")
-    scripted = book()
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert (result.status, result.defects) == ("passed", [])
-    assert agent.calls == [], agent.calls
-    assert (stack.targets, stack.ensured, stack.released) == (0, 0, 0)
-    assert scripted.argv["check"] == [] and scripted.argv["run"] == []
-
-
 def test_a_green_pass_plays_the_named_calls_and_lands_the_book(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],

@@ -19,6 +19,7 @@ class _Resolve:
         self.answer = "Use the staging bucket."
         self.park = False
         self.asked: list[Work] = []
+        self.modes: list[str] = []
         outer = self
 
         class Resolve(Workflow):
@@ -27,6 +28,7 @@ class _Resolve:
 
             def start(self) -> Done:
                 outer.asked.append(self.ask)
+                outer.modes.append(self.operator_mode)
                 if outer.park:
                     raise _Parked
                 return Done(outer.answer)

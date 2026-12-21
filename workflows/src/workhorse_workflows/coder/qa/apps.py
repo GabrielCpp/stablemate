@@ -2,12 +2,18 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from git.exc import GitError
 from workhorse._vendor.stablemate_core import books
 from workhorse._vendor.stablemate_core import config as core_config
 
+from workhorse_workflows.coder import blueprint
+from workhorse_workflows.coder.dev.value import ChangedFiles
+from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots
+from workhorse_workflows.coder.run_branch.story_base import story_change
 from workhorse_workflows.kit import find_book_package, find_book_root, find_repo_root, resolve_workspace
 from workhorse_workflows.kit.manifest import read_manifest
 
@@ -150,3 +156,31 @@ def service_apps(repo_dir: str, workspace: str, names: list[str], bases: dict[st
         if sa is not None:
             found.append({"name": name, "module": module_name(sa.package, name), "app": str(sa.app), "base": bases.get(name, "")})
     return found
+
+
+@blueprint.node
+def unproven_changes(
+    logger: logging.Logger, repo_dir: str = "", workspace: str = "", story_slug: str = "", story_id: str = ""
+) -> ChangedFiles:
+    """The product files the story changed, or why they cannot be read; empty only when its commits exist and change none."""
+    refs = tuple(dict.fromkeys(ref for ref in (story_id, story_slug) if ref))
+    excluded = not_product_roots(repo_dir)
+    booked = [service_app(repo_dir, workspace, name) for name in booked_services(repo_dir, workspace)]
+    named = [path for _, path in members(repo_dir, workspace)] if workspace else []
+    checkouts = dict.fromkeys(path.resolve() for path in [find_repo_root(repo_dir), *(sa.app for sa in booked if sa), *named])
+    found: list[str] = []
+    committed = False
+    for checkout in checkouts:
+        try:
+            change = story_change(checkout, refs)
+        except (GitError, ValueError, OSError, subprocess.SubprocessError) as exc:
+            found.append(f"{checkout.name}: the story's commits could not be read: {exc}")
+            continue
+        if not change.commits:
+            continue
+        committed = True
+        found += [f"{checkout.name}/{rel}" for rel in change.files if is_product(checkout, rel, excluded)]
+    if not found and not committed:
+        found.append("no commit carries the story's trailer")
+    logger.info("%d change(s) of the story have no book to prove them", len(found))
+    return ChangedFiles(paths=found)
