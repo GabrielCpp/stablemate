@@ -13,6 +13,7 @@ from groom.store.connection import STORE, read_connection, reading, register_tab
 from groom.store.costs import _charge, _charges, _duration
 
 MARK = "workhorse.label."
+SUCCESS = "success"
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS turn_work (
@@ -207,9 +208,21 @@ class WorkSpend:
     by_repository: dict[str, Spend]
     by_workflow: dict[str, Spend]
 
+    @property
+    def outcome(self) -> str:
+        """How the run that last worked on the unit ended, or an empty string when no run recorded an ending."""
+        return self.runs[-1].ending if self.runs else ""
+
+    @property
+    def unfinished_cost_usd(self) -> float:
+        """What the unit cost in runs that ended in any way but success, or have not ended."""
+        return sum(run.spend.cost_usd for run in self.runs if run.ending != SUCCESS)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "unit": f"{self.unit.kind}={self.unit.value}",
+            "outcome": self.outcome,
+            "unfinished_cost_usd": round(self.unfinished_cost_usd, 6),
             "total": self.total.to_dict(),
             "runs": [run.to_dict() for run in self.runs],
             "by_repository": {key: spend.to_dict() for key, spend in self.by_repository.items()},

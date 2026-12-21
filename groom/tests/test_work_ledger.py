@@ -13,6 +13,7 @@ import pytest
 
 from groom import cli, digest, store
 from groom.store import run_cache, work
+from groom.store.connection import STORE
 
 START = 1_000_000.0
 
@@ -209,3 +210,25 @@ def test_groom_work_prints_a_unit_and_refuses_one_with_no_turn(capsys: pytest.Ca
     with pytest.raises(SystemExit):
         cli.main(["work", "epic=E404"])
     assert "no turn is filed under epic=E404" in capsys.readouterr().err
+
+
+def test_a_unit_reads_its_outcome_from_the_last_run_and_counts_what_unfinished_runs_spent() -> None:
+    _seed()
+    work.catch_up()
+    with STORE.writing() as conn:
+        conn.execute("INSERT INTO run_summary (run_id, state, last_ts, ending) VALUES ('run-a', 'ready', 0, 'interrupted'), ('run-b', 'ready', 0, 'success')")
+
+    found = work.work_spend(work.Unit("story", "S1"))
+
+    assert found.outcome == "success"
+    assert found.unfinished_cost_usd == pytest.approx(found.runs[0].spend.cost_usd)
+
+
+def test_a_unit_whose_runs_recorded_no_ending_has_no_outcome() -> None:
+    _seed()
+    work.catch_up()
+
+    found = work.work_spend(work.Unit("story", "S1"))
+
+    assert found.outcome == ""
+    assert found.unfinished_cost_usd == pytest.approx(found.total.cost_usd)

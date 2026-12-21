@@ -48,7 +48,12 @@ def _stopped(stops: run_stops.RunStops | None) -> str:
 
 def _format(found: work.WorkSpend, stops: dict[str, run_stops.RunStops | None]) -> str:
     header = f"  {'':<44} {'turns':>6} {'cost $':>10} {'hours':>8}"
-    lines = [f"{found.unit.kind}={found.unit.value}", header, _line("total", found.total)]
+    lines = [
+        f"{found.unit.kind}={found.unit.value}",
+        f"outcome: {found.outcome or 'status unknown'}; ${found.unfinished_cost_usd:.2f} spent in runs that did not end in success",
+        header,
+        _line("total", found.total),
+    ]
     for title, split in (("by repository", found.by_repository), ("by workflow", found.by_workflow)):
         lines.append(title)
         lines.extend(_line(name or "(unknown)", spend) for name, spend in split.items())
