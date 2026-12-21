@@ -142,6 +142,7 @@ def test_a_present_but_empty_corpus_fails(
     guard: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "gold").mkdir()
+    (tmp_path / "gold" / guard.paths.TASKS).write_text("", encoding="utf-8")
     monkeypatch.setattr(guard.paths, "root", lambda: tmp_path)
 
     assert guard.main() == 1
