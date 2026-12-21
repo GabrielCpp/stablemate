@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ostler.servicebook import words
-from ostler.servicebook.asking import layered
+from ostler.servicebook.asking import layered, taken
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.outcomes import Made, Outcomes
 from ostler.servicebook.values import Asked, Fit, Mismatch, View, fill, fit, read_text, seconds, short
@@ -69,13 +69,16 @@ class Judge:
         self.given: set[int] = set()
         self.proven: set[int] = set()
         self.broke: set[tuple[int, int]] = set()
+        self.makers: dict[int, tuple[words.Record, Any]] = {}
 
     def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False, overheard: bool = False) -> View:
         if layered(of):
             met = self.outcomes.hold(of, asked, said, expect=expect, strict=strict, overheard=overheard)
             for name, shape in met.lists.items():
-                self._reconcile(shape, getattr(met.view, name), self.records)
+                self._reconcile(shape, getattr(met.view, name), self._due(of, asked, shape))
             met.view.made = [self._keep(each) for each in met.made]
+            for each in met.view.made:
+                self.makers.setdefault(id(each), (each, asked.actor))
             return met.view
         captured = self._captured(of, asked, said)
         full = Asked(asked.actor, {**captured, **{k: v for k, v in asked.__dict__.items() if v is not None or k not in captured}}, asked.flags)
@@ -86,6 +89,15 @@ class Judge:
         self.note(of, expected)
         self._learn(view)
         return view
+
+    def _due(self, of: Any, asked: Asked, shape: words.Listed) -> words.Records:
+        """The records a list must hold: what a filter sent names, and no record another person made when the book names its state."""
+        if shape.state is None:
+            return self.records
+        sent = {name: value for name in taken(of) if (value := asked.__dict__.get(name)) is not None}
+        return words.Records([each for each in self.records.held
+                              if self.makers.get(id(each), (each, None))[1] in (None, asked.actor)
+                              and all(each.known().get(name) == value for name, value in sent.items())])
 
     def told(self, of: Any, asked: Asked) -> list[words.Record]:
         """What a message that was just sent makes, which a later read must show."""

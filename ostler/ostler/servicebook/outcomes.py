@@ -45,7 +45,7 @@ class Shape:
 
     body: dict[str, Any] = field(default_factory=dict)
     when: dict[str, bool] = field(default_factory=dict)
-    lists: dict[str, Value] = field(default_factory=dict)
+    lists: dict[str, Any] = field(default_factory=dict)
 
 
 class Outcomes:
@@ -269,8 +269,8 @@ class Outcomes:
         """The body its fields describe. A yes or no with the name of a field of the records listed says whether they carry it."""
         shape, sent = Shape(), {id(each): name for name, each in asking.taken(of).items()}
         for name, value in answer.fields.items():
-            if isinstance(value, Value) and isinstance(value.group, Newest):
-                shape.lists[name], shape.body[name] = value, listed(value)
+            if (whole := listed(value)) is not None:
+                shape.lists[name], shape.body[name] = value, whole
             elif isinstance(value, Value):
                 given = asked.__dict__.get(sent.get(id(value.group), ""))
                 shape.body[name] = ANYTHING if given is None else given
@@ -281,22 +281,22 @@ class Outcomes:
         for name, value in answer.fields.items():
             if not isinstance(value, bool):
                 continue
-            carried = [each for each, count in shape.lists.items() if self._field(count, name)]
+            carried = [each for each in shape.lists if self._field(shape.body[each], name)]
             if carried:
                 shape.when |= {f"{each}.{name}": value for each in carried}
             elif value or isinstance(body, dict) and name in body:
                 shape.body[name] = value
         return shape
 
-    def _field(self, count: Value, name: str) -> bool:
-        each = count.group.of.each
-        return each is not None and name in each.fields() and each.fields()[name].type is not bool
+    def _field(self, whole: words.Listed, name: str) -> bool:
+        each = whole.of
+        return isinstance(each, type) and name in each.fields() and each.fields()[name].type is not bool
 
     def _use(self, of: Any, asked: Asked) -> Fit:
         return Fit(asked, bool, strict=not self.library.home(of).vendor)
 
-    def _counted(self, value: Value, count: int) -> None:
-        if not isinstance(value.group, Newest):
+    def _counted(self, value: Any, count: int) -> None:
+        if not isinstance(value, Value) or not isinstance(value.group, Newest):
             return
         most = value.group.most
         due = {"some": 1 <= count < most, "none": count == 0}.get(value.name, count == most)
@@ -306,11 +306,13 @@ class Outcomes:
 
     def _whole_lists(self, of: Any, asked: Asked, answer: Answer) -> dict[str, words.Listed]:
         """The lists of an answer that no filter cut, so every record the play knows belongs in them."""
-        filtered = any(isinstance(each, Matches) and asked.__dict__.get(name) is not None for name, each in asking.taken(of).items())
+        sent = {name for name in asking.taken(of) if asked.__dict__.get(name) is not None}
+        filtered = any(isinstance(each, Matches) and name in sent for name, each in asking.taken(of).items())
         if filtered or isinstance(answer.shape, str):
             return {}
-        return {name: listed(value) for name, value in answer.fields.items()
-                if isinstance(value, Value) and isinstance(value.group, Newest) and value.group.of.each is not None}
+        found = {name: whole for name, value in answer.fields.items()
+                 if (whole := listed(value)) is not None and isinstance(whole.of, type)}
+        return {name: whole for name, whole in found.items() if whole.state is None or sent <= whole.of.fields().keys()}
 
     def _made(self, of: Any, row: Row, answer: Answer, asked: Asked, view: View) -> Iterator[Made]:
         sent = {id(each): asked.__dict__.get(name) for name, each in asking.taken(of).items()}
@@ -347,11 +349,17 @@ def known(value: Any, sent: Mapping[int, Any]) -> Any:
     return None if isinstance(value, (words.Field, type)) or isinstance(value, str) and BLANK.search(value) else value
 
 
-def listed(value: Value) -> words.Listed:
-    """The list a state's newest records make, in the order of the one time each of them carries."""
-    each = value.group.of.each
-    times = [name for name, field in each.fields().items() if field.type is datetime] if each else []
-    return words.Listed(each or ANYTHING, order=times[0] if len(times) == 1 else None, newest_first=True, most=getattr(value.group, "most", None))
+def listed(value: Any) -> words.Listed | None:
+    """The list a state's records make, in the order of the one time each of them carries when none is said."""
+    if isinstance(value, words.Listed) and value.state is not None:
+        each, most, newest, order, state = value.of, value.most, value.newest_first, value.order, value.state
+    elif isinstance(value, Value) and isinstance(value.group, Newest):
+        each, most, newest, order, state = value.group.of.each, getattr(value.group, "most", None), True, None, None
+    else:
+        return None
+    times = [name for name, one in each.fields().items() if one.type is datetime] if each and newest else []
+    return words.Listed(each or ANYTHING, state, order=order or (times[0] if len(times) == 1 else None), newest_first=newest, most=most,
+                        least=getattr(value, "least", None))
 
 
 def _unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
