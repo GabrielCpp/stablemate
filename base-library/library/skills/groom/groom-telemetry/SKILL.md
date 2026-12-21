@@ -1,6 +1,6 @@
 ---
 name: groom-telemetry
-description: "Investigating a workhorse run from groom's telemetry store and turn archive. Load when asked why a run is stuck, why a loop repeats, what a run cost, what a node said, or why a coder run gave up on a QA gate."
+description: "Investigating a workhorse run from groom's telemetry store and turn archive. Load when asked why a run is stuck, why a loop repeats, what a run cost, what a node said, which run worked on a story, an epic, a repository or a branch, or why a coder run gave up on a QA gate."
 tags: [cli, backend, standards]
 ---
 
@@ -55,6 +55,7 @@ Corollary: an empty `spans` result for a live run is not a broken exporter.
 | Where is every live run right now? | `groom status` |
 | Is it wedged or just slow? | `groom status` — read the idle column, below |
 | What was alive recently, and how did each run end (alive + dead, ordered by recency)? | `groom recent [-n N] [--workflow NAME] [--ending ENDING] [--json]` |
+| Which run worked on this story, epic, service, repository or branch, and where did it commit? | `groom where VALUE [--key LABEL] [--workflow NAME] [--json]` |
 | What was it *doing* on the way here? | `groom logs --run RUN` |
 | What did this run cost, and where? | `groom cost --run RUN` |
 | What would it have cost (unpriced harness)? | `groom prices --reprice`, then `cost`'s `est$` |
