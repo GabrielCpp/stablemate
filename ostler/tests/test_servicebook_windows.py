@@ -41,9 +41,12 @@ class Window:
     acted: list[str] = field(default_factory=list)
     focus: str = "Title"
     takes_focus: bool = True
+    states: dict[str, set[str]] = field(default_factory=dict)
+    toggles: bool = True
 
     def nodes(self) -> list[Node]:
-        return [Accessible(name, (name,), kind, (0, 0, 1, 1), True, "", (), kind, frozenset({"focused"} if name == self.focus else ()))
+        return [Accessible(name, (name,), kind, (0, 0, 1, 1), not (name == "Pinned" and not self.title), "", (), kind,
+                           frozenset({*self.states.get(name, ()), *({"focused"} if name == self.focus else ())}))
                 for name, kind in [*CONTROLS, *self.shown]]
 
     def fill(self, component: Any, value: str) -> None:
@@ -54,6 +57,8 @@ class Window:
         self.acted.append(f"pressed {component.label['']}")
         if self.takes_focus:
             self.focus = component.label[""]
+        if self.toggles and component.label[""] in ("Pinned", "More"):
+            self.states.setdefault(component.label[""], set()).add("checked" if component.label[""] == "Pinned" else "expanded")
         if component.label[""] == "Save" and self.saves:
             self.shown = [(f"last note: {self.title}", "label"), (f"Saved {self.title}", "label")]
 
@@ -167,9 +172,35 @@ class Page:
 
 def test_a_browser_page_marks_the_part_that_holds_the_focus(root: Path) -> None:
     library, stack = opened(root)
-    page = Page('- textbox "Title"\n- button "Save" [disabled]\n- checkbox "Pinned" [checked]', '- textbox "Title"')
+    page = Page('- textbox "Title"\n- button "Save" [disabled]\n- checkbox "Pinned" [checked]\n- button "More" [expanded]', '- textbox "Title"')
 
     seen = Pages(Player(library, stack, Report(MODULE, "local", lambda _: None))).snapshot(Open(None, page))
 
     assert [(each.name, sorted(each.states)) for each in seen] == [
-        ("Title", ["focused"]), ("Save", ["disabled"]), ("Pinned", ["checked"])]
+        ("Title", ["focused"]), ("Save", ["disabled"]), ("Pinned", ["checked"]), ("More", ["expanded"])]
+
+
+def test_a_box_the_case_says_is_checked_reads_checked(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = Window(title="Milk", toggles=False, shown=[("last note: Milk", "label")])
+    played, elements, writer = player_with(root, window, monkeypatch)
+
+    with pytest.raises(Failed) as failed:
+        played.perform(elements["PinNote"], writer, {})
+
+    assert 'checkbox "Pinned" checked' in str(failed.value)
+
+
+def test_a_part_that_takes_no_input_reads_disabled(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    played, _, _ = player_with(root, Window(), monkeypatch)
+
+    seen = {each.name: each for each in played.snapshot(played.open_for[0])}
+
+    assert "disabled" in seen["Pinned"].states and "disabled" not in seen["Refuse"].states
+
+
+def test_a_text_box_reads_no_disabled_state_where_the_system_tells_none() -> None:
+    box = Accessible("", ("Title",), "entry", (0, 0, 1, 1), False, "", (), "entry", frozenset())
+
+    seen = seen_of([box], [], fields_read=False)
+
+    assert "disabled" in seen[0].unread and "disabled" not in seen[0].states

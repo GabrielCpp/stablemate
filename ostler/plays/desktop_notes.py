@@ -76,6 +76,8 @@ class Notes:
         nodes[MORE].set_expanded(self.more)
         nodes[PINNED] = self.node(role.CHECK_BOX, PINNED, label="Pinned", acts=True)
         nodes[PINNED].set_toggled(accesskit.Toggled.TRUE if self.pinned else accesskit.Toggled.FALSE)
+        if self.last == "none":
+            nodes[PINNED].set_disabled()
         width, height = pygame.display.get_window_size()
         for at, text in ((SIZE, f"{width} by {height}"), (LAST, f"last note: {self.last}"), (TOKEN, f"token: {self.token}")):
             nodes[at] = self.node(role.LABEL, at, value=text)
@@ -105,13 +107,15 @@ class Notes:
             events.raise_events()
 
     def press(self, target: int) -> None:
+        if target in (PINNED, MORE):
+            self.said = self.wrong = ""
         if target == SAVE:
             self.last = self.title
             self.saved.write_text(self.title, encoding="utf-8")
             self.said = f"Saved {self.title}"
         elif target == REFUSE:
             self.wrong = f"Refused {self.title}"
-        elif target == PINNED:
+        elif target == PINNED and self.last != "none":
             self.pinned = not self.pinned
         elif target == MORE:
             self.more = not self.more

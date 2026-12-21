@@ -4,7 +4,7 @@ from ostler.servicebook import Interaction, Part, Screen, Shows
 
 
 class Notes(Screen):
-    """The notes window as it opens: an empty title that holds the focus, its buttons, and no note saved yet."""
+    """The notes window as it opens: an empty title that holds the focus, Pinned off until a note is saved, and no note saved yet."""
 
     title = Part("textbox", "Title")
     save = Part("button", "Save")
@@ -21,7 +21,7 @@ class Notes(Screen):
     source = "ostler/plays/desktop_notes.py::Notes"
 
     def result(self) -> Shows:
-        return Shows(*CONTROLS, Notes.none_saved, focus=Notes.title)
+        return Shows(*CONTROLS, Notes.none_saved, focus=Notes.title, disabled=Notes.pinned, checked=())
 
 
 CONTROLS = (Notes.title, Notes.save, Notes.refuse, Notes.more, Notes.keep, Notes.pinned, Notes.size, Notes.no_token)
@@ -35,7 +35,7 @@ class SaveNote(Interaction):
     source = "ostler/plays/desktop_notes.py::Notes.press"
 
     def result(self) -> Shows:
-        return Shows(*CONTROLS, Notes.milk_saved, Notes.saved, focus=Notes.save)
+        return Shows(*CONTROLS, Notes.milk_saved, Notes.saved, focus=Notes.save, disabled=())
 
 
 class RefuseNote(Interaction):
@@ -47,3 +47,15 @@ class RefuseNote(Interaction):
 
     def result(self) -> Shows:
         return Shows(*CONTROLS, Notes.none_saved, Notes.refused, focus=Notes.refuse)
+
+
+class PinNote(Interaction):
+    """Ticks Pinned on the saved note. The box reads checked, takes the focus, and the message of the save goes away."""
+
+    on = Notes
+    touches = Notes.pinned
+    source = "ostler/plays/desktop_notes.py::Notes.press"
+
+    def result(self) -> Shows:
+        return Shows(*CONTROLS, Notes.milk_saved, focus=Notes.pinned, checked=Notes.pinned)
+

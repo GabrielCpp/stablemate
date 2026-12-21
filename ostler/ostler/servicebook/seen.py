@@ -17,7 +17,7 @@ from ostler.servicebook.values import Mismatch
 
 ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?(?P<states>(?: \[[^\]]*\])*)')
 FOCUSED = "focused"
-CLAIMED = {"focus": FOCUSED}
+CLAIMED = {"focus": FOCUSED, "checked": "checked", "disabled": "disabled", "expanded": "expanded"}
 
 
 @dataclass
@@ -115,7 +115,8 @@ def part_shown(part: words.Part, seen: Seen) -> bool:
 
 
 def hold_claims(case: Shows, due: list[words.Part], seen: list[Seen]) -> None:
-    """Holds each part the case shows to the states it claims: a part it names is in the state, and every other is not."""
+    """Holds each part the case shows to the states it claims: a part it names is in the state, and every other is not.
+    A part whose state the system tells nothing of fails a claim that names it and is left out of the rest."""
     for word, parts in case.claims.items():
         state = CLAIMED[word]
         for part in parts:
@@ -125,10 +126,12 @@ def hold_claims(case: Shows, due: list[words.Part], seen: list[Seen]) -> None:
             matches = [each for each in seen if part_shown(part, each)]
             if not matches:
                 continue
-            told = f'{part.role} "{part.called}"'
+            told, wanted = f'{part.role} "{part.called}"', part in parts
             if any(state in each.unread for each in matches):
-                raise Mismatch(f"{told} {state}", f"the system's accessibility service carries no {state} state")
-            wanted, has = part in parts, any(state in each.states for each in matches)
+                if wanted:
+                    raise Mismatch(f"{told} {state}", f"the system's accessibility service carries no {state} state")
+                continue
+            has = any(state in each.states for each in matches)
             if wanted and not has:
                 raise Mismatch(f"{told} {state}", f"showed it not {state}")
             if has and not wanted:

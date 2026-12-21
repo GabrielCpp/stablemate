@@ -31,4 +31,4 @@ def test_the_notes_book_plays_its_window_green(tmp_path: Path) -> None:
         sys.path.remove(str(tmp_path))
 
     assert report.findings == []
-    assert report.counts == {"journeys": [2, 2]}
+    assert report.counts == {"journeys": [3, 3]}

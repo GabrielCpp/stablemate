@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ostler.book.desktop import KINDS, Accessible, Desktop
+from ostler.book.desktopsession import session_of
 from ostler.book.labels import as_label
 from ostler.book.nodes import Node
 from ostler.book.phases import ASSERTIVE, POLITE
@@ -38,14 +39,19 @@ def component(part: words.Part, announced: str = "") -> Component:
     return Component(None, KIND_OF.get(part.role, part.role), as_label(part.called), announced=announced)
 
 
-def seen_of(nodes: list[Node], parts: list[words.Part]) -> list[Seen]:
-    """The window's tree in a book's role words. A text the screen states as heard carries the role the book gives it."""
+def seen_of(nodes: list[Node], parts: list[words.Part], *, fields_read: bool = True) -> list[Seen]:
+    """The window's tree in a book's role words. A text the screen states as heard carries the role the book gives it. A
+    node that takes no input reads disabled, except a text box on a system that tells nothing of whether one does."""
     heard = {(part.called or ""): part.role for part in parts if part.role in HEARD}
     seen = []
     for node in nodes:
         name = node.names[0] if node.names else ""
         role = ROLE_OF.get(node.kind, node.kind)
         states, unread = (node.states, node.unread) if isinstance(node, Accessible) else (frozenset(), frozenset())
+        if role == "textbox" and not fields_read:
+            unread = unread | {"disabled"}
+        elif not node.enabled:
+            states = states | {"disabled"}
         seen.append(Seen(heard.get(name, role) if role == "text" else role, name, states=states, unread=unread))
     return seen
 
@@ -137,4 +143,4 @@ class Windows(Pages):
                 window.page.press(component(part))
 
     def snapshot(self, window: Open) -> list[Seen]:
-        return seen_of(window.page.nodes(), self.parts)
+        return seen_of(window.page.nodes(), self.parts, fields_read=session_of().reads_disabled_fields)
