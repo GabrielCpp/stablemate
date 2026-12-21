@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -10,7 +11,7 @@ from typing import Any
 import pytest
 
 from ostler.servicebook import words
-from ostler.servicebook.judging import Judge
+from ostler.servicebook.judging import Account, Judge
 from ostler.servicebook.loading import Library
 from ostler.servicebook.pages import Open, Pages
 from ostler.servicebook.seen import Seen, read_snapshot
@@ -150,16 +151,13 @@ class Held(Pages):
 
     def __init__(self, library: Library, look: str) -> None:
         self.look = look
-        stack = SimpleNamespace(url=lambda _: "http://api.test", parts={}, addresses={})
+        stack = SimpleNamespace(addresses=lambda: defaultdict(lambda: "http://api.test"), answering=list)
         player: Any = SimpleNamespace(library=library, judge=Judge(library, lambda *_: View(None, "")), stack=stack,
                                       asked=lambda of, account, sent: Asked(account, sent))
         super().__init__(player)
 
     def snapshot(self, window: Any) -> list[Seen]:
         return read_snapshot(self.look)
-
-    def address(self, of: Any) -> str:
-        return "http://api.test"
 
 
 @pytest.fixture
@@ -171,16 +169,13 @@ def library(tmp_path: Path) -> Library:
     return Library(tmp_path)
 
 
-def judged(
-    library: Library, monkeypatch: pytest.MonkeyPatch, reply: dict[str, Any], look: str, *typed: tuple[str, str]
-) -> View:
+def judged(library: Library, reply: dict[str, Any], look: str, *typed: tuple[str, str]) -> View:
     """What the player says of the home page, after each (interaction, email) a person typed in the same browser."""
-    monkeypatch.setattr("ostler.servicebook.pages.arrived", lambda _, url: ("http://api.test", "/plan"))
     book = library.book("services.acme.web")
     home = next(each for each in book.of(words.Screen) if each.__name__ == "Home")
     text = json.dumps(reply)
-    answer = SimpleNamespace(url="http://api.test/plan", status=200, text=lambda: text, request=SimpleNamespace(method="GET"))
-    account: Any = SimpleNamespace(known=lambda: {"email": "ann@example.com"})
+    answer = SimpleNamespace(url="http://api.test/plan", status=200, text=lambda: text, request=SimpleNamespace(method="GET", url="http://api.test/plan", headers={}, post_data=None))
+    account = Account(words.Actor("member"), None, told={"email": "ann@example.com"})
     window = Open(None, Controls(), answers=[answer])
     pages = Held(library, look)
     for name, email in typed:
@@ -191,9 +186,9 @@ def judged(
 @pytest.mark.parametrize(("reply", "heading"), [(PICKED, "Your plan"), (NOT_PICKED, "Pick a plan")])
 @pytest.mark.parametrize("frame", [SKIP, SKIP + LEAVE])
 def test_a_page_fits_its_frame_and_the_reply_it_got(
-    library: Library, monkeypatch: pytest.MonkeyPatch, reply: dict[str, Any], heading: str, frame: str
+    library: Library, reply: dict[str, Any], heading: str, frame: str
 ) -> None:
-    assert judged(library, monkeypatch, reply, f'{frame}- heading "{heading}"\n').picked is reply["picked"]
+    assert judged(library, reply, f'{frame}- heading "{heading}"\n').picked is reply["picked"]
 
 
 @pytest.mark.parametrize(("reply", "look", "fault"), [
@@ -202,18 +197,18 @@ def test_a_page_fits_its_frame_and_the_reply_it_got(
     (PICKED, SKIP + '- heading "Your plan"\n- button "Log out - bob@example.com"\n', "names no button"),
 ])
 def test_a_page_that_strays_from_its_frame_or_its_reply_is_refused(
-    library: Library, monkeypatch: pytest.MonkeyPatch, reply: dict[str, Any], look: str, fault: str
+    library: Library, reply: dict[str, Any], look: str, fault: str
 ) -> None:
     with pytest.raises(Mismatch) as refused:
-        judged(library, monkeypatch, reply, look)
+        judged(library, reply, look)
     assert fault in str(refused.value)
 
 
-def test_the_frame_names_whoever_signed_in_through_that_browser(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_frame_names_whoever_signed_in_through_that_browser(library: Library) -> None:
     look = SKIP + '- button "Log out - bob@example.com"\n- heading "Your plan"\n'
-    judged(library, monkeypatch, PICKED, look, ("Enter", "bob@example.com"))
+    judged(library, PICKED, look, ("Enter", "bob@example.com"))
     with pytest.raises(Mismatch):
-        judged(library, monkeypatch, PICKED, look, ("Invite", "bob@example.com"))
+        judged(library, PICKED, look, ("Invite", "bob@example.com"))
 
 
 def test_a_frame_button_is_pressed_under_the_name_the_person_sees(library: Library) -> None:

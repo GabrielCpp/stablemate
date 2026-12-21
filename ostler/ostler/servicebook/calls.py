@@ -1,0 +1,171 @@
+"""What a page asked the services behind it, read back from the browser and held against each call's own book."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field, replace
+from typing import Any
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+from ostler.servicebook import asking, words
+from ostler.servicebook.case_parts import Row
+from ostler.servicebook.forwarding import arrived
+from ostler.servicebook.judging import Account, Failed
+from ostler.servicebook.loading import Book, Library
+from ostler.servicebook.play import Player
+from ostler.servicebook.seen import Seen
+from ostler.servicebook.states import From, GoesTo, declared
+from ostler.servicebook.values import PLACE, Mismatch, View
+from ostler.servicebook.wire import Said, route_matches
+
+
+class NotThere(Mismatch):
+    """What an action itself did not do: ask a call, or open the screen it leads to."""
+
+
+def named_in(seen: list[Seen]) -> set[tuple[str, str]]:
+    return {(each.role, each.name) for each in seen}
+
+
+@dataclass
+class Heard:
+    """What the calls of an action answered so far: the view of them together, their raw fields, and what each one was."""
+
+    since: int
+    stood: set[tuple[str, str]] = field(default_factory=set)
+    view: View = field(default_factory=lambda: View(None, ""))
+    raw: dict[str, Any] = field(default_factory=dict)
+    cases: dict[int, View] = field(default_factory=dict)
+
+    def may_move_on(self, rows: list[Row], seen: list[Seen]) -> bool:
+        """Whether the page is as it was before the action, while a case the action leaves goes to another screen."""
+        return any(isinstance(each.out[0], GoesTo) for each in rows) and named_in(seen) == self.stood
+
+    def add(self, of: Any, view: View, body: Any) -> None:
+        self.cases[id(of)] = view
+        self.view.__dict__.update({k: v for k, v in view.__dict__.items() if k not in ("made", "met", "cells", "seen")})
+        self.view.met, self.view.cells = {**self.view.met, **view.met}, {**self.view.cells, **view.cells}
+        self.raw.update(body if isinstance(body, dict) else {})
+
+
+class Calls:
+    def __init__(self, player: Player) -> None:
+        self.player = player
+
+    @property
+    def library(self) -> Library:
+        return self.player.library
+
+    def reads(self, of: Any) -> list[Any]:
+        """The calls a screen or an interaction makes itself."""
+        named = [self.library.named(each.dependency, each.operation) if isinstance(each, words.Call) else each
+                 for each in getattr(of, "reads", ())]
+        return named + (self.player.judge.outcomes.asks(of) if asking.layered(of) else [])
+
+    def address(self, of: Any) -> str:
+        return self.player.stack.addresses()[self.library.home(of).entry(of).address]
+
+    def reached(self, read: Any, method: str, url: str) -> str | None:
+        """The path a request reached a call by, through the gateway it was made to, or None for another call."""
+        address, path = arrived(self.player.stack, url)
+        return path if address == self.address(read) and route_matches(read.route, method, path) else None
+
+    def newest(self, answers: list[Any], of: type[words.Screen], account: Account) -> tuple[View, dict[str, Any]]:
+        """The newest answer of each call the screen reads, held against that call's own book."""
+        told = Heard(0)
+        for read in self.reads(of):
+            if self.library.home(read).vendor:
+                continue
+            for response in reversed(answers):
+                if (path := self.reached(read, response.request.method, response.url)) is not None:
+                    told.add(read, *self._held(read, response, path, account))
+                    break
+            else:
+                raise Mismatch(f"asks {read.__name__}", "never asked it")
+        return told.view, told.raw
+
+    def follow(self, answers: list[Any], of: Any, heard: Heard, account: Account) -> None:
+        """Holds each answer that came since the action began, once, so the records it changed are known from here on."""
+        while heard.since < len(answers):
+            response = answers[heard.since]
+            heard.since += 1
+            for asked in self.reads(of):
+                path = None if self.library.home(asked).vendor else self.reached(asked, response.request.method, response.url)
+                if path is None:
+                    continue
+                try:
+                    heard.add(asked, *self._held(asked, response, path, account))
+                except Mismatch as mismatch:
+                    raise Failed(asked.__name__, f"asked by {of.__name__}", mismatch, str(asked.source)) from None
+                break
+
+    def rows(self, of: Any, heard: Heard, account: Account) -> list[Row]:
+        """The cases of an action that its calls' answers leave."""
+        return self.player.judge.outcomes.meant(of, self.player.asked(of, account, {}), heard.view.met)
+
+    def unasked(self, of: Any, row: Row, heard: Heard) -> Any:
+        """A call that this case tells apart by its answer and that the page never made."""
+        reader = self.player.judge.outcomes.reader
+        groups = reader.groups(of)
+        told = {key for key, group, values in zip(groups, groups.values(), row.values, strict=True) if values != {*group.names}}
+        for owner, link, below in self._links(of):
+            if id(below) in heard.cases or self.library.home(below).vendor:
+                continue
+            if told & ({(owner.__name__, link.name)} if link.collapse else {*reader.groups(below)}):
+                return below
+        return None
+
+    def undeclared(self, asked: list[tuple[str, str]], used: list[Any], book: Book) -> Iterator[tuple[Any, str, str]]:
+        """Each request a page made that nothing it showed or did states."""
+        mine = [each for each in used if self.library.home(each) is book]
+        known = [read for of in mine for read in self.reads(of)]
+        known += [read for of in mine if of.others_see is not None
+                  for read in self.library.home(self.library.find(of.others_see)).of(words.Endpoint)]
+        for method, url in asked if mine else []:
+            if not any(self.reached(read, method, url) is not None for read in known):
+                yield mine[-1], method, "".join(arrived(self.player.stack, url))
+
+    def _links(self, of: Any) -> Iterator[tuple[Any, From, Any]]:
+        for each in declared(of).values():
+            if isinstance(each, From) and not each.state:
+                below = self.library.find(each.element)
+                if issubclass(below, words.Endpoint):
+                    yield of, each, below
+                elif not issubclass(below, words.Operation):
+                    yield from self._links(below)
+
+    def _held(self, of: Any, response: Any, path: str, account: Account) -> tuple[View, Any]:
+        text = self._text(of, response)
+        body = json.loads(text) if text.startswith(("{", "[")) else None
+        if asking.layered(of):
+            account = replace(account, proof=response.request.headers.get(asking.proof_key(of).lower()))
+        asked = self.player.asked(of, account, self._sent(of, response, path) if asking.layered(of) else {})
+        return self.player.judge.hold(of, asked, Said(response.status, text, body), overheard=True), body
+
+    @staticmethod
+    def _sent(of: Any, response: Any, path: str) -> dict[str, Any]:
+        """The values a request carried, by the names the call's book gives them."""
+        request, template = response.request, of.route.split(" ", 1)[1].split("?")[0]
+        sent: dict[str, Any] = {
+            name: unquote(value) for piece, value in zip(template.split("/"), path.split("/"), strict=True)
+            for name in PLACE.findall(piece)}
+        sent |= dict(parse_qsl(urlsplit(request.url).query, keep_blank_values=True))
+        fields = asking.fields(of)
+        sent = {name: int(value) if name in fields and fields[name].type is int and value.lstrip("-").isdigit() else value
+                for name, value in sent.items()}
+        carried = request.post_data
+        if carried and carried.startswith(("{", "[")):
+            body = json.loads(carried)
+            sent |= body if isinstance(body, dict) and getattr(of, "body", None) is None else {"body": body}
+        headers: Mapping[str, str] = request.headers
+        return sent | {name: headers[name.lower()] for name in asking.beside(of) if name.lower() in headers}
+
+    @staticmethod
+    def _text(read: Any, response: Any) -> str:
+        from playwright.sync_api import Error
+
+        try:
+            return str(response.text())
+        except Error as error:
+            raise Mismatch(f"asks {read.__name__}", f"its answer was not kept: {error}") from None

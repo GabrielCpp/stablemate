@@ -7,8 +7,9 @@ from typing import Any
 
 import pytest
 
-from ostler.servicebook import Actor, GoesTo, Interaction, Part, Screen, Shows, landing, pages
-from ostler.servicebook.judging import Failed
+from ostler.servicebook import Actor, GoesTo, Interaction, Part, Screen, Shows, pages
+from ostler.servicebook.calls import Heard
+from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.seen import Seen, read_snapshot
 from ostler.servicebook.values import View
@@ -75,13 +76,14 @@ class Browser(Pages):
     def __init__(self, looks: list[tuple[str, str]], outs: list[Any]) -> None:
         self.told: list[Failed] = []
         self.met: list[Any] = []
-        rows = [SimpleNamespace(out=(each,)) for each in outs]
-        outcomes = SimpleNamespace(meant=lambda *_: rows, see=lambda _, row: self.met.append(row.out[0]))
+        rows = [SimpleNamespace(out=(each,), values=()) for each in outs]
+        outcomes = SimpleNamespace(reader=SimpleNamespace(groups=lambda _: {}), meant=lambda *_: rows, see=lambda _, row: self.met.append(row.out[0]))
         player: Any = SimpleNamespace(
             account=lambda actor: SimpleNamespace(actor=actor), asked=lambda *_: None, past=self._past,
             judge=SimpleNamespace(outcomes=outcomes), library=SimpleNamespace(find=lambda of: of))
         super().__init__(player)
-        self.page: Any = SimpleNamespace(page=Tab(looks), screen=Door)
+        self.page: Any = SimpleNamespace(page=Tab(looks), screen=Door, answers=[], used=[], email=None)
+        self.before = {(each.role, each.name) for item in self.snapshot(self.page) for each in item.all()}
 
     def _past(self, error: Failed) -> View:
         self.told.append(error)
@@ -103,7 +105,6 @@ class Browser(Pages):
 @pytest.fixture(autouse=True)
 def quick(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pages, "SHOWS_SECONDS", 0.6)
-    monkeypatch.setattr(landing, "SHOWS_SECONDS", 0.6)
 
 
 DOOR = ("/door", '- button "Knock"')
@@ -111,8 +112,8 @@ HALL = ("/houses/7", '- heading "Lamp"')
 
 
 def after(browser: Browser) -> Any:
-    account: Any = SimpleNamespace(actor=reader)
-    return browser.after(browser.page, Knock, account)
+    account: Any = Account(reader, None)
+    return browser.after(browser.page, Knock, account, Heard(0, stood=browser.before))
 
 
 def test_a_person_who_moves_on_is_read_on_the_screen_they_reach() -> None:
@@ -140,8 +141,10 @@ def test_a_screen_whose_link_carries_a_code_is_reached_by_its_path() -> None:
 def test_a_person_who_stays_is_read_on_the_screen_they_acted_on() -> None:
     browser = Browser([DOOR], [Shows(Door.knock), GoesTo(Hall)])
 
-    assert after(browser).screen is Door
+    after(browser)
+
     assert browser.page.screen is Door
+    assert [type(each) for each in browser.met] == [Shows]
 
 
 def test_a_person_who_never_moves_on_fails_with_the_page_they_are_on() -> None:
@@ -157,10 +160,10 @@ def test_a_person_who_never_moves_on_fails_with_the_page_they_are_on() -> None:
 
 def test_a_screen_address_takes_the_values_a_step_sends() -> None:
     went: list[str] = []
-    window: Any = SimpleNamespace(answers=[], page=SimpleNamespace(goto=went.append), screen=None)
+    window: Any = SimpleNamespace(answers=[], page=SimpleNamespace(goto=went.append), screen=None, used=[])
     player: Any = SimpleNamespace()
     shown: Any = Pages(player)
-    shown.address = lambda of: "http://web"
+    shown.calls.address = lambda of: "http://web"
     shown.go(window, Hall, {"house": "7"})
     shown.go(window, Hall)
     assert went == ["http://web/houses/7", "http://web/houses/{house}"]

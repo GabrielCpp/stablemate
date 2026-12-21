@@ -18,6 +18,7 @@ class Open:
     context: Any
     page: Any
     screen: type[words.Screen] | None = None
+    used: list[Any] = field(default_factory=list)
     answers: list[Any] = field(default_factory=list)
     asked: list[tuple[str, str]] = field(default_factory=list)
     viewport: Viewport | None = None

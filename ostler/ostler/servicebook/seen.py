@@ -13,7 +13,7 @@ import yaml
 from ostler.servicebook import words
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.states import Shows
-from ostler.servicebook.values import Mismatch
+from ostler.servicebook.values import Mismatch, short
 
 ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?(?P<states>(?: \[[^\]]*\])*)')
 FOCUSED = "focused"
@@ -136,3 +136,30 @@ def hold_claims(case: Shows, due: list[words.Part], seen: list[Seen]) -> None:
                 raise Mismatch(f"{told} {state}", f"showed it not {state}")
             if has and not wanted:
                 raise Mismatch(f"{told} not {state}", f"showed it {state}")
+
+
+def rows_shown(of: type[words.Screen], part: words.Part, seen: list[Seen], due: list[dict[str, Any]]) -> set[str]:
+    """Holds a table's rows against the list they show, and says which columns it could not compare."""
+    uncompared = set[str]()
+    rows = [each for each in seen if each.role == part.role and any(cell.role != "columnheader" for cell in each.inside)]
+    heads = [each.name for each in seen if each.role == "columnheader"]
+    if len(rows) != len(due):
+        raise Mismatch(f"shows {len(due)} rows, one for each of {part.lists}", f"showed {len(rows)}")
+    for row, entry in zip(rows, due, strict=True):
+        cells = [each.name for each in row.inside if each.role == "cell"]
+        for head, cell in zip(heads, cells, strict=False):
+            name = next((name for name in entry if name.lower().startswith(head.lower())), None)
+            if name is None:
+                uncompared.add(f"{of.__name__}: column {head} names no field of {part.lists}, its cells were not compared")
+            elif not _same_cell(entry[name], cell):
+                raise Mismatch(f"shows {name} {short(entry[name])}", f"showed {short(cell)}")
+    return uncompared
+
+
+def _same_cell(value: Any, cell: str) -> bool:
+    if isinstance(value, str):
+        return " ".join(value.split()) == cell
+    try:
+        return json.loads(cell) == value
+    except ValueError:
+        return False

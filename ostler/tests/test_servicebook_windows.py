@@ -101,7 +101,6 @@ def opened(root: Path) -> tuple[Library, Stack]:
 
 
 def player_with(root: Path, window: Window, monkeypatch: pytest.MonkeyPatch) -> tuple[Windows, Any, Any]:
-    monkeypatch.setattr(windows, "SHOWS_SECONDS", 0.2)
     monkeypatch.setattr(pages, "SHOWS_SECONDS", 0.2)
     library, stack = opened(root)
     book = library.book(MODULE)
@@ -197,7 +196,7 @@ class Page:
     def locator(self, selector: str) -> Any:
         told = self.focused if selector == "*:focus" else self.body
         return type("Found", (), {"first": property(lambda found: found), "count": lambda found: int(bool(told)),
-                                  "aria_snapshot": lambda found: told})()
+                                  "aria_snapshot": lambda found, **_: told})()
 
 
 def test_a_browser_page_marks_the_part_that_holds_the_focus(root: Path) -> None:

@@ -3,29 +3,30 @@
 from __future__ import annotations
 
 import inspect
-import json
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import suppress
 from typing import Any
 from urllib.parse import urlsplit
 
 from ostler.book.browser import DEFAULT_SIZE
-from ostler.servicebook import landing, words
+from ostler.servicebook import words
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.asking import layered
-from ostler.servicebook.forwarding import arrived
+from ostler.servicebook.browsing import Open, browsing
+from ostler.servicebook.calls import Calls, Heard, NotThere, named_in
+from ostler.servicebook.case_parts import Row
 from ostler.servicebook.framing import framed, introduced, named, same_part
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.outcomes import parts_of, touched
 from ostler.servicebook.play import Player
-from ostler.servicebook.seen import Seen, Sight, focused_on, hold_claims, part_shown, read_snapshot
-from ostler.servicebook.browsing import Open, browsing
-from ostler.servicebook.states import Shows
+from ostler.servicebook.seen import Seen, Sight, focused_on, hold_claims, part_shown, read_snapshot, rows_shown
+from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.values import Asked, Mismatch, View, fill, short
-from ostler.servicebook.wire import Said, route_matches
+from ostler.servicebook.wire import route_matches
 
 SHOWS_SECONDS = 20
+MOVED_MS = 500
 TYPED = ("textbox", "searchbox", "spinbutton")
 TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "button", "textbox", "link", "paragraph", "dialog"}
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
@@ -41,6 +42,7 @@ class Pages:
         self.uncompared: set[str] = set()
         self.shown: set[int] = set()
         self.glanced = View(None, "")
+        self.calls = Calls(player)
 
     @staticmethod
     def tries(window: Any, seconds: float) -> Iterator[None]:
@@ -66,11 +68,72 @@ class Pages:
         account = self.player.account(actor)
         window = self.window(account)
         given = {name: self.player.value(each, of.__module__) for name, each in sends.items()}
+        heard = Heard(len(window.answers), stood=named_in(self.glance(window)) if layered(of) else set())
         self.touch(window, of, {**account.known(), **given})
-        return self.after(window, of, account)
+        return self.after(window, of, account, heard)
 
-    def after(self, window: Open, of: type[words.Interaction], account: Account) -> View:
-        return landing.land(self, window, of, account) if layered(of) else self.read(window, of.leads_to or of.on, account.actor)
+    def after(self, window: Open, of: type[words.Interaction], account: Account, heard: Heard) -> View:
+        """Holds what follows an action against the cases its calls' answers leave, until one is what the person has."""
+        if not layered(of):
+            return self.read(window, of.leads_to or of.on, account.actor)
+        window.used.append(of)
+        rested, case, missed = None, f"as {account.actor.role}", Failed(of.__name__, "", Mismatch("gives a case", "gave none"), str(of.source))
+        for _ in self.tries(window, SHOWS_SECONDS):
+            self.glance(window)
+            self.calls.follow(window.answers, of, heard, account)
+            rows = self.calls.rows(of, heard, account)
+            if not rows:
+                raise BookError(f"{of.__name__}.result gives no case for what its calls answered")
+            for row in rows:
+                target = self._leads(row) or of
+                try:
+                    answer = self._fits(window, of, row, heard, account)
+                except Mismatch as mismatch:
+                    blamed = of if isinstance(mismatch, NotThere) else target
+                    missed = Failed(blamed.__name__, case, mismatch, str(blamed.source))
+                    continue
+                if target is of and heard.may_move_on(rows, self.glance(window)):
+                    rested = row, answer
+                    continue
+                return self._land(window, of, row, answer)
+        if rested is not None:
+            return self._land(window, of, *rested)
+        missed.view = self.glanced
+        return self.player.past(missed)
+
+    def _fits(self, window: Open, of: type[words.Interaction], row: Row, heard: Heard, account: Account) -> View:
+        if (call := self.calls.unasked(of, row, heard)) is not None:
+            raise NotThere(f"asks {call.__name__}", "never asked it")
+        if (target := self._leads(row)) is not None:
+            self.stands_at(window, target)
+            return self.judge(window, target, account)
+        if isinstance(goes := row.out[0], Shows):
+            seen = self.glance(window)
+            beside = self._beside(window, of.on, self.player.asked(of.on, account, {}), account, seen, heard.view)
+            self._shows(of.on, goes, seen, heard.view, heard.raw, beside)
+            return self.glanced
+        raise BookError(f"{of.__name__}.result gives {goes}, and an interaction shows or goes to a screen")
+
+    def _leads(self, row: Row) -> type[words.Screen] | None:
+        return self.player.library.find(row.out[0].given[0]) if isinstance(row.out[0], GoesTo) else None
+
+    def _land(self, window: Open, of: type[words.Interaction], row: Row, answer: View) -> View:
+        self.player.judge.outcomes.see(of, row)
+        self.stay(window, self._leads(row) or of.on)
+        return answer
+
+    def _beside(self, window: Open, of: type[words.Screen], asked: Asked, account: Account, seen: list[Seen], answer: View) -> list[words.Part]:
+        return framed(self.player.judge.outcomes, of, asked, window.email or account.known().get("email"), seen, answer)
+
+    @staticmethod
+    def stay(window: Open, of: type[words.Screen]) -> None:
+        window.screen = of
+        window.used.append(of)
+
+    def stands_at(self, window: Open, of: type[words.Screen]) -> None:
+        at, path = urlsplit(window.page.url).path, urlsplit(of.path).path
+        if not route_matches(f"GET {path}", "GET", at):
+            raise NotThere(f"goes to {of.__name__}, which opens {of.path}", f"stayed on {at}")
 
     def show(self, of: type[words.Screen], actor: words.Actor, sends: Mapping[str, Any] | None = None) -> View:
         """Opens a screen the way a person does, signing in on the way, and judges what it shows."""
@@ -87,8 +150,8 @@ class Pages:
 
     def go(self, window: Open, of: type[words.Screen], sends: Mapping[str, Any] | None = None) -> None:
         window.answers.clear()
-        window.page.goto(self.address(of) + fill(of.path, sends or {}))
-        window.screen = of
+        window.page.goto(self.calls.address(of) + fill(of.path, sends or {}))
+        self.stay(window, of)
 
     @staticmethod
     def fit(window: Open, viewport: Viewport | None) -> None:
@@ -202,13 +265,11 @@ class Pages:
         raise self._never(of, actor, shows, within)
 
     def judge(self, window: Open, of: type[words.Screen], account: Account) -> View:
-        seen = [each for item in self.snapshot(window) for each in item.all()]
-        self.glanced = View(None, "")
-        self.glanced.seen = Sight(seen)
-        answer, raw = self._answer(window, of, account)
+        seen = self.glance(window)
+        answer, raw = self.calls.newest(window.answers, of, account)
         answer.seen, self.glanced = self.glanced.seen, answer
         asked = self.player.asked(of, account, {})
-        beside = framed(self.player.judge.outcomes, of, asked, window.email or account.known().get("email"), seen, answer)
+        beside = self._beside(window, of, asked, account, seen, answer)
         if layered(of):
             self._one_case(of, asked, seen, answer, raw, beside)
             return answer
@@ -225,9 +286,15 @@ class Pages:
                 raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
         for part in of.parts().values():
             if part.lists and hasattr(answer, part.lists):
-                self._rows(of, part, seen, raw[part.lists])
+                self.uncompared |= rows_shown(of, part, seen, raw[part.lists])
         self._nothing_else(of, seen, beside)
         return answer
+
+    def glance(self, window: Open) -> list[Seen]:
+        seen = [each for item in self.snapshot(window) for each in item.all()]
+        self.glanced = View(None, "")
+        self.glanced.seen = Sight(seen)
+        return seen
 
     def _one_case(self, of: type[words.Screen], asked: Asked, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         """Holds the page against the cases its last answer leaves, until one is what it shows."""
@@ -257,32 +324,29 @@ class Pages:
             lists = next((each for each in raw if answer.cells.get(each) is value), None)
             if lists is not None:
                 blank = {each.removeprefix("in_"): text for each, text in case.fields.items() if each.startswith("in_")}
-                self._rows(of, words.Part(name.removesuffix("s"), lists=lists), seen, [{**blank, **each} for each in raw[lists]])
+                self.uncompared |= rows_shown(of, words.Part(name.removesuffix("s"), lists=lists), seen, [{**blank, **each} for each in raw[lists]])
         self._nothing_else(of, seen, beside)
 
     def snapshot(self, window: Open) -> list[Seen]:
-        focus = window.page.locator("*:focus")
-        held = read_snapshot(focus.first.aria_snapshot()) if focus.count() else []
+        held = self._focused(window)
         return focused_on(read_snapshot(window.page.locator("body").aria_snapshot()), held)
 
-    def address(self, of: Any) -> str:
-        return self.player.stack.addresses()[self.player.library.home(of).entry(of).address]
+    def _focused(self, window: Open) -> list[Seen]:
+        """The element that holds the focus, read again when the page moved on between finding it and reading it."""
+        from playwright.sync_api import TimeoutError as Moved
+
+        focus = window.page.locator("*:focus")
+        for _ in self.tries(window, SHOWS_SECONDS):
+            if not focus.count():
+                break
+            with suppress(Moved):
+                return read_snapshot(focus.first.aria_snapshot(timeout=MOVED_MS))
+        return []
 
     def undeclared(self, book: Book) -> Iterator[tuple[type[words.Screen], str, str]]:
-        """Each request a page made that its screen does not read."""
+        """Each request a page made that no screen it showed and no action on it states."""
         for window in self.open_for.values():
-            of = window.screen
-            if of is None or self.player.library.home(of) is not book:
-                continue
-            known = [(self.address(each), each.route) for each in self._reads(of)]
-            vendor = self.player.library.home(self.player.library.find(of.others_see)) if of.others_see else None
-            signing = {self.player.stack.addresses()[entry.address] for entry in vendor.service.entries} if vendor else set()
-            for method, url in window.asked:
-                origin, path = arrived(self.player.stack, url)
-                if origin in signing:
-                    continue
-                if not any(origin == address and route_matches(route, method, path) for address, route in known):
-                    yield of, method, f"{origin}{path}"
+            yield from self.calls.undeclared(window.asked, window.used, book)
 
     def _new_window(self) -> Open:
         if self.driver is None:
@@ -301,42 +365,6 @@ class Pages:
         if request.resource_type in CALLING and made not in window.asked:
             window.asked.append(made)
 
-    def _reads(self, of: type[words.Screen]) -> list[Any]:
-        library = self.player.library
-        return [library.named(each.dependency, each.operation) if isinstance(each, words.Call) else each for each in of.reads] + (
-            self.player.judge.outcomes.asks(of) if layered(of) else [])
-
-    def _answer(self, window: Open, of: type[words.Screen], account: Account) -> tuple[View, dict[str, Any]]:
-        """The newest answer of each call the screen reads, held against that call's own book."""
-        told, raw = View(None, ""), {}
-        for read in self._reads(of):
-            if self.player.library.home(read).vendor:
-                continue
-            origin = self.address(read)
-            for response in reversed(window.answers):
-                address, path = arrived(self.player.stack, response.url)
-                if address != origin or not route_matches(read.route, response.request.method, path):
-                    continue
-                text = self._text(read, response)
-                body = json.loads(text) if text.startswith(("{", "[")) else None
-                asked = self.player.asked(read, account, {})
-                view = self.player.judge.hold(read, asked, Said(response.status, text, body), overheard=True)
-                told.__dict__.update({k: v for k, v in view.__dict__.items() if k not in ("made", "met", "cells", "seen")})
-                told.met, told.cells = {**told.met, **view.met}, {**told.cells, **view.cells}
-                raw.update(body if isinstance(body, dict) else {})
-                break
-            else:
-                raise Mismatch(f"asks {read.__name__}", "never asked it")
-        return told, raw
-
-    def _text(self, read: Any, response: Any) -> str:
-        from playwright.sync_api import Error
-
-        try:
-            return str(response.text())
-        except Error as error:
-            raise Mismatch(f"asks {read.__name__}", f"its answer was not kept: {error}") from None
-
     def _due(self, part: words.Part, asked: Asked, answer: View | None) -> bool | None:
         """Whether a part shows now. None when nothing the play knows can tell."""
         if part.when is None:
@@ -347,20 +375,6 @@ class Pages:
             return self.player.judge.shown(part.when, asked, answer)
         except AttributeError:
             return None
-
-    def _rows(self, of: type[words.Screen], part: words.Part, seen: list[Seen], due: list[dict[str, Any]]) -> None:
-        rows = [each for each in seen if each.role == part.role and any(cell.role != "columnheader" for cell in each.inside)]
-        heads = [each.name for each in seen if each.role == "columnheader"]
-        if len(rows) != len(due):
-            raise Mismatch(f"shows {len(due)} rows, one for each of {part.lists}", f"showed {len(rows)}")
-        for row, entry in zip(rows, due, strict=True):
-            cells = [each.name for each in row.inside if each.role == "cell"]
-            for head, cell in zip(heads, cells, strict=False):
-                name = next((name for name in entry if name.lower().startswith(head.lower())), None)
-                if name is None:
-                    self.uncompared.add(f"{of.__name__}: column {head} names no field of {part.lists}, its cells were not compared")
-                elif not _same_cell(entry[name], cell):
-                    raise Mismatch(f"shows {name} {short(entry[name])}", f"showed {short(cell)}")
 
     def _nothing_else(self, of: type[words.Screen], seen: list[Seen], beside: list[words.Part]) -> None:
         known = [*beside, *(part for part in of.parts().values() if not part.lists)]
@@ -381,12 +395,3 @@ class Pages:
 
     def _told(self, seen: list[Seen]) -> str:
         return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in self.told_roles) or "nothing")
-
-
-def _same_cell(value: Any, cell: str) -> bool:
-    if isinstance(value, str):
-        return " ".join(value.split()) == cell
-    try:
-        return json.loads(cell) == value
-    except ValueError:
-        return False

@@ -301,17 +301,14 @@ class Newspaper(Pages):
         self.shown_next, self.looks = shown, 0
 
     def opened(self, of: Any, actor: Any, sends: Any = None) -> Any:
-        return SimpleNamespace(screen=of, page=Still(), email=None)
+        return SimpleNamespace(screen=of, page=Still(), email=None, answers=[], used=[])
 
     def window(self, account: Any) -> Any:
-        return SimpleNamespace(screen=Newsstand, page=Still(), email=None)
+        return SimpleNamespace(screen=Newsstand, page=Still(), email=None, answers=[], used=[])
 
     def snapshot(self, window: Any) -> list[Seen]:
         self.looks += 1
         return read_snapshot(self.shown_next.pop(0) if len(self.shown_next) > 1 else self.shown_next[0])
-
-    def _answer(self, window: Any, of: Any, account: Any) -> tuple[View, dict[str, Any]]:
-        return View(None, ""), {}
 
 
 def newspaper(shown: list[str], *, scenario: bool) -> tuple[Newspaper, list[Failed]]:
@@ -324,7 +321,7 @@ def newspaper(shown: list[str], *, scenario: bool) -> tuple[Newspaper, list[Fail
         return error.view
 
     player = SimpleNamespace(account=lambda _: SimpleNamespace(known=dict), asked=lambda *_: None, past=past,
-                             judge=SimpleNamespace(outcomes=None), aside=aside.append if scenario else None)
+                             judge=SimpleNamespace(outcomes=None), library=None, aside=aside.append if scenario else None)
     return Newspaper(player, shown), aside
 
 

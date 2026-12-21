@@ -15,15 +15,15 @@ from ostler.book.phases import ASSERTIVE, POLITE
 from ostler.book.roles import ROLES
 from ostler.book.screen import Component
 from ostler.servicebook import words
+from ostler.servicebook.calls import Heard
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, BookError
-from ostler.servicebook.framing import framed, named
+from ostler.servicebook.framing import named
 from ostler.servicebook.outcomes import touched
-from ostler.servicebook.pages import SHOWS_SECONDS, TOLD_ROLES, TYPED, Open, Pages
+from ostler.servicebook.pages import TOLD_ROLES, TYPED, Open, Pages
 from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen
 from ostler.servicebook.waiting import patiently
-from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Mismatch, View
 
@@ -128,41 +128,16 @@ class Windows(Pages):
         window.page.clear()
         window.page.launch()
         self.opening = True
-        window.screen = of
+        self.stay(window, of)
 
-    def after(self, window: Open, of: type[words.Interaction], account: Account) -> View:
-        """Holds the window against what the interaction says follows it."""
+    def after(self, window: Open, of: type[words.Interaction], account: Account, heard: Heard) -> View:
         self.opening = False
-        outcomes = self.player.judge.outcomes
-        rows = outcomes.meant(of, self.player.asked(of, account, {}))
-        if not rows:
-            raise BookError(f"{of.__name__}.result gives no case")
-        goes = rows[0].out[0]
-        if isinstance(goes, GoesTo):
-            outcomes.see(of, rows[0])
-            return self.read(window, self.player.library.find(goes.given[0]), account.actor)
-        last: Mismatch | None = None
-        for _ in self.tries(window, SHOWS_SECONDS):
-            seen, answer = self.snapshot(window), View(None, "")
-            try:
-                beside = framed(outcomes, of.on, self.player.asked(of.on, account, {}), account.known().get("email"), seen, answer)
-            except Mismatch as mismatch:
-                last = mismatch
-                continue
-            for row, case in ((each, each.out[0]) for each in rows):
-                if not isinstance(case, Shows):
-                    continue
-                try:
-                    self._shows(of.on, case, seen, answer, {}, beside)
-                except Mismatch as mismatch:
-                    last = mismatch
-                    continue
-                outcomes.see(of, row)
-                window.screen = of.on
-                self.heard(window, of, account.actor)
-                return View(None, "")
-        assert last is not None
-        raise Failed(of.__name__, f"as {account.actor.role}", last, str(of.source))
+        answer = super().after(window, of, account, heard)
+        self.heard(window, of, account.actor)
+        return answer
+
+    def stands_at(self, window: Open, of: type[words.Screen]) -> None:
+        """A window has no address, so what it shows says which screen it is."""
 
     def read(self, window: Open, of: type[words.Screen], actor: words.Actor) -> View:
         """Reads a screen. What stands on the screen the app opens at is where a screen reader starts, so none of it is news."""

@@ -131,7 +131,7 @@ def test_a_person_types_what_they_sign_in_with_unless_the_step_says_otherwise() 
 
     class Typing(Pages):
         def window(self, account: Any) -> Any:
-            return None
+            return SimpleNamespace(answers=[])
 
         def touch(self, window: Any, of: Any, sends: Any) -> None:
             typed.append(dict(sends))

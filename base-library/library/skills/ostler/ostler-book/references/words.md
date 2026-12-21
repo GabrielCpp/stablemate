@@ -74,7 +74,7 @@ Every surface element is invoked in journeys/fixtures with `.by(actor, expect=An
 - `Frame`: shared shell with `Part`s, optional `reads = (Call(Op), ...)`, and `def result(self) -> Shows:` checking `self.actor` before rendering `{actor.email}`. Evaluated once in `cases`. A play holds every page to one case of its frame, and fills `{actor.email}` from whoever signed in through that browser.
 - `Screen`: `path`, `by`, `frame` (`Frame` class or `None`; required when multiple `Frame`s exist), `Part`s, `reads`, and `def result(self) -> Shows | GoesTo:`. Screens with `by=` must read `self.actor` in `result(self)`. Page-load actions may write only `InBrowser` states.
 - `Part(role, name=None, *, lists=None, when=None, inside=None, code=())`: `inside` must be a typed parent `Part`, never a string.
-- `Interaction`: `on` (`Screen` or `Frame`), `touches` (`Part` or tuple), `takes`, optional `sends: ResultType = From(OpOrAction)`, and mandatory `def result(self) -> GoesTo | Shows:`.
+- `Interaction`: `on` (`Screen` or `Frame`), `touches` (`Part` or tuple), `takes`, optional `sends: ResultType = From(OpOrAction)`, and mandatory `def result(self) -> GoesTo | Shows:`. The play holds each call the page makes against that call's own book, then holds the window to the case those answers leave. A `GoesTo` must open the target's `path`, and the target's reads are held too, so a change the app dropped fails there. A call reaches its service at the service's address, or through a gateway's `forwards` in `stack.yml`.
 
 ## Declarations
 

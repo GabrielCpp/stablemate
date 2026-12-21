@@ -1,0 +1,197 @@
+"""A play of web screens in a real browser: what an action leads to is judged, and so is the record it was to change."""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from servicebook_desk import DeskStack, LAYERED, LOOPBACK, MODULE, Notes, alone, desk_stack, lay
+
+from ostler.servicebook.commands import play_on
+from ostler.servicebook.loading import Library
+from ostler.servicebook.report import Report
+from ostler.servicebook.stack import Part
+
+PAGE = """<!doctype html><title>Notes</title><main></main><script>
+const main = document.querySelector("main")
+const send = {send}
+const refused = {refused}
+const prefix = "{prefix}"
+async function board() {{
+  history.pushState(null, "", "{lands}")
+  const told = await (await fetch(prefix + "/notes")).json()
+  main.innerHTML = "<h1>Notes</h1><ul></ul>"
+  for (const each of told.notes) {{
+    const line = document.createElement("li")
+    line.textContent = each.text
+    main.querySelector("ul").append(line)
+  }}
+}}
+async function keep() {{
+  const text = document.querySelector("input").value
+  if (send) {{
+    const said = await fetch(prefix + "/notes", {{method: "POST", body: JSON.stringify({{text}})}})
+    if (!said.ok || refused) {{
+      const alert = document.createElement("p")
+      alert.setAttribute("role", "alert")
+      alert.textContent = "Not kept"
+      main.append(alert)
+      return
+    }}
+  }}
+  await board()
+}}
+main.innerHTML = '<h1>New note</h1><label>Text <input></label><button>Keep</button>'
+document.querySelector("button").onclick = keep
+</script>"""
+WEB = {
+    **LAYERED,
+    "service.py": """
+        from ostler.book import Entry, Service
+
+        service = Service("notes", about="Keeps short notes.", app="app",
+                          entries=(Entry("api", "http", address="notes"), Entry("ui", "page", address="{front}")))
+        """,
+    "surface/web/notes.py": """
+        from ostler.servicebook import From, GoesTo, Interaction, Part, Screen, Shows
+        from ...model import writer
+        from ..api.notes import AddNote, ListNotes
+
+        class Compose(Screen):
+            \"\"\"Asks for the words of a note.\"\"\"
+            path = "/"
+            by = writer
+            title = Part("heading", "New note")
+            text = Part("textbox", "Text")
+            keep = Part("button", "Keep")
+            refused = Part("alert")
+            source = "app/notes.py::add"
+            def result(self):
+                return Shows(Compose.title, Compose.text, Compose.keep)
+
+        class Board(Screen):
+            \"\"\"Shows every note.\"\"\"
+            path = "/board"
+            by = writer
+            title = Part("heading", "Notes")
+            listed = From(ListNotes)
+            source = "app/notes.py::listed"
+            def result(listed):
+                return Shows(Board.title)
+
+        class KeepIt(Interaction):
+            \"\"\"Types a note and keeps it.\"\"\"
+            on = Compose
+            touches = (Compose.text, Compose.keep)
+            kept = From(AddNote)
+            source = "app/notes.py::add"
+            def result(kept):
+                if kept.code == 201:
+                    return GoesTo(Board)
+                return Shows(Compose.title, Compose.text, Compose.keep, Compose.refused)
+        """,
+    "proving/journeys.py": """
+        from ostler.book import Journey
+        from ..model import writer
+        from ..surface.web.notes import Compose, KeepIt
+
+        class KeepOne(Journey):
+            \"\"\"A writer keeps a note and sees the board.\"\"\"
+            def steps(self):
+                yield Compose.by(writer)
+                yield KeepIt.by(writer, text="{text}")
+        """,
+}
+
+
+class Fronted(DeskStack):
+    """The desk behind a gateway: the browser reaches the notes at the gateway's address alone."""
+
+    def addresses(self) -> dict[str, str]:
+        return {**super().addresses(), "notes": "http://notes.invalid", "front": self.address}
+
+
+@contextmanager
+def site(notes: Notes, page: str, prefix: str) -> Iterator[str]:
+    class Site(BaseHTTPRequestHandler):
+        def answer(self, code: int, kind: str, body: str) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body.encode())))
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def do_GET(self) -> None:
+            if self.path == f"{prefix}/notes":
+                self.answer(200, "application/json", json.dumps({"notes": notes.kept}))
+            else:
+                self.answer(200, "text/html", page)
+
+        def do_POST(self) -> None:
+            code, body = notes.add(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.answer(code, "application/json", body if isinstance(body, str) else json.dumps(body))
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        yield LOOPBACK.format(server.server_port)
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def play(root: Path, monkeypatch: pytest.MonkeyPatch, notes: Notes, *, text: str = "buy milk", **page: str) -> Report:
+    monkeypatch.setattr("ostler.servicebook.pages.SHOWS_SECONDS", 5)
+    told = {"send": "true", "refused": "false", "prefix": "", "lands": "/board", **page}
+    way = "front" if told["prefix"] else "notes"
+    lay(root, {name: each.replace("{text}", text).replace("{front}", way) for name, each in WEB.items()})
+    with alone(), site(notes, PAGE.format(**told), told["prefix"]) as address:
+        library = Library(root)
+        stack = desk_stack(root, address)
+        if told["prefix"]:
+            front = Part("front", "The way in.", "", address="front", needs=("notes",), forwards={"/api": "notes"})
+            stack = Fronted(stack.file, {}, stack.home, parts={**stack.parts, "front": front})
+            stack.address = address
+        return play_on(stack, library, library.book(MODULE), ("KeepOne",))
+
+
+def told(report: Report) -> list[tuple[str, str]]:
+    return [(each.element, f"{each.book} / {each.service}") for each in report.findings]
+
+
+@pytest.mark.parametrize("prefix", ["", "/api"])
+@pytest.mark.parametrize("text", ["buy milk", "buy milk and bread"])
+def test_an_action_is_held_to_the_screen_its_answer_leads_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str, prefix: str
+) -> None:
+    report = play(tmp_path, monkeypatch, Notes(), text=text, prefix=prefix)
+
+    assert told(report) == [], report.text()
+    assert report.counts["journeys"] == [1, 1]
+
+
+@pytest.mark.parametrize(("notes", "page", "part"), [
+    (Notes(loses=True), {}, "listed 0 without it"),
+    (Notes(), {"send": "false"}, "asks AddNote / never asked it"),
+    (Notes(), {"refused": "true"}, "opens /board"),
+    (Notes(loses=True), {"prefix": "/api"}, "listed 0 without it"),
+    (Notes(), {"lands": "/elsewhere"}, "opens /board"),
+], ids=["loses the note", "never sends it", "says it failed", "loses it behind a gateway", "lands elsewhere"])
+def test_an_app_that_does_not_do_what_the_action_says_is_a_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, notes: Notes, page: dict[str, str], part: str
+) -> None:
+    found = told(play(tmp_path, monkeypatch, notes, **page))
+
+    assert any(part in said for _, said in found), found

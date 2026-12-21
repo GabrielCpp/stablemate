@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from ostler.servicebook import Screen
+from ostler.servicebook import Endpoint, Screen
+from ostler.servicebook.calls import Calls
 from ostler.servicebook.forwarding import arrived
-from ostler.servicebook.pages import Pages
 from ostler.servicebook.stack import Stack, read_stack
 from ostler.servicebook.values import View
 from ostler.stack_v1 import check_file
@@ -52,7 +52,9 @@ def test_a_call_arrives_where_the_longest_forwarded_path_sends_it(stack: Stack, 
     assert arrived(stack, asked) == reached
 
 
-class ListItems:
+class ListItems(Endpoint):
+    """Lists the items."""
+
     route = "GET /items"
 
 
@@ -60,10 +62,11 @@ class Items(Screen):
     """Lists the items."""
 
     path = "/items"
+    reads = (ListItems,)
 
 
-class Reads(Pages):
-    """Pages of a book whose one screen reads the items."""
+class Reads(Calls):
+    """The calls of a book whose one screen reads the items."""
 
     def __init__(self, stack: Stack) -> None:
         home = SimpleNamespace(vendor=False, entry=lambda _: SimpleNamespace(address="api"))
@@ -72,17 +75,13 @@ class Reads(Pages):
                                       library=SimpleNamespace(home=lambda _: home))
         super().__init__(player)
 
-    def _reads(self, of: Any) -> list[Any]:
-        return [ListItems]
-
 
 def test_a_screen_finds_the_answer_its_page_got_through_the_gateway(stack: Stack) -> None:
     answer = SimpleNamespace(url="http://gateway.localhost:3/api/items", status=200, text=lambda: '{"count": 2}',
                              request=SimpleNamespace(method="GET"))
-    window: Any = SimpleNamespace(answers=[answer])
 
     account: Any = SimpleNamespace()
-    _, raw = Reads(stack)._answer(window, Items, account)
+    _, raw = Reads(stack).newest([answer], Items, account)
 
     assert raw == {"count": 2}
 
