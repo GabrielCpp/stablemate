@@ -70,6 +70,7 @@ class Coder(Workflow):
         item = self._active
         return {
             "work_id": item.id if item else self.story,
+            "story": str(item.payload.get("story_id") or "") if item else "",
             "epic": self._epic_of(item),
             "mode": self._mode,
             "progress": listing.progress(self._worklist, item.id if item else None).progress,

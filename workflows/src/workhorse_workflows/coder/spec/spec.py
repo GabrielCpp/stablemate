@@ -32,7 +32,7 @@ from workhorse_workflows.coder.run_branch.story_commit import (
     commit_book_delta,
     commit_leftovers,
 )
-from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, story_of
+from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, labels_of, story_of
 from workhorse_workflows.kit import find_book_package, find_book_root, find_docs_root
 
 
@@ -100,7 +100,7 @@ class Spec(Workflow):
         return story
 
     def labels(self) -> dict[str, str]:
-        return {"work_id": self.work.item.id}
+        return labels_of(self.work.item)
 
     def start(self) -> Continue | Done:
         self.call(snapshot_worktree_state)

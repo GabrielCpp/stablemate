@@ -43,7 +43,7 @@ from workhorse_workflows.coder.review.value import (
 )
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
-from workhorse_workflows.coder.work_item import Work, defect, epic_of, story_of
+from workhorse_workflows.coder.work_item import Work, defect, epic_of, labels_of, story_of
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.kit.workspace import resolve_workspace
 
@@ -68,7 +68,7 @@ class Review(Workflow):
 
     def labels(self) -> dict[str, str]:
         """Which work item this run is on: what the run's activity line shows."""
-        return {"work_id": self.work.item.id}
+        return labels_of(self.work.item)
 
     def _starts(self, heads: dict[str, str], story_id: str, story_slug: str) -> dict[str, str]:
         """Where each repo's reading starts: the head a reading recorded, else where the story's own work begins there."""

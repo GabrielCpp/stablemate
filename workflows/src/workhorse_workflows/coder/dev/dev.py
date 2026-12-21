@@ -53,7 +53,7 @@ from workhorse_workflows.coder.run_branch.story_commit import (
     commit_plan_record,
 )
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
-from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, story_of
+from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, labels_of, story_of
 from workhorse_workflows.kit import (
     current_branch,
     book_args,
@@ -90,7 +90,7 @@ class Dev(Workflow):
 
     def labels(self) -> dict[str, str]:
         """Which work item this run is on: what the run's activity line shows."""
-        return {"work_id": self.work.item.id}
+        return labels_of(self.work.item)
 
     @property
     def _turn_s(self) -> float:

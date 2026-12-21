@@ -49,6 +49,11 @@ def epic_of(item: Item) -> str:
     return str(item.payload.get("epic") or "")
 
 
+def labels_of(item: Item) -> dict[str, str]:
+    """What a flow working on this item is on: the item, its story's id and its epic."""
+    return {"work_id": item.id, "story": str(item.payload.get("story_id") or ""), "epic": epic_of(item)}
+
+
 def defect(work: Work, target: str, issue: str, repair: str) -> Item:
     """The defect item open against `work`, under an id its target and issue fix."""
     key = hashlib.sha256(f"{target}{issue}".encode()).hexdigest()[:8]

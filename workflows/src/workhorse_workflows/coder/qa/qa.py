@@ -44,7 +44,7 @@ from workhorse_workflows.coder.dev.plan import resolve_impl_context
 from workhorse_workflows.coder.qa.value import BaseRed, BookDecisions, BookPlan, QaFinding, QaOwnerResult, QaReviewResult
 from workhorse_workflows.coder.qa.stack import ensure_stack, hold_copy, release_copy, stack_target
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
-from workhorse_workflows.coder.work_item import Outcome, Work, defect, epic_of, story_folder, story_of
+from workhorse_workflows.coder.work_item import Outcome, Work, defect, epic_of, labels_of, story_folder, story_of
 from workhorse_workflows.coder.work_item.story import prepare_story, story_criteria
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.kit import book_args, find_book_package
@@ -75,7 +75,7 @@ class Qa(Workflow):
 
     def labels(self) -> dict[str, str]:
         """Which work item this run is on: what the run's activity line shows."""
-        return {"work_id": self.work.item.id}
+        return labels_of(self.work.item)
 
     @property
     def _session(self) -> str:

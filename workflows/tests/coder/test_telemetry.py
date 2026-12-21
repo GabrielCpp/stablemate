@@ -1,9 +1,18 @@
 """The rework budgets, as span dimensions."""
 from __future__ import annotations
 
+from collections.abc import Callable
 
+import pytest
+from workhorse.pyflow import Workflow
+from workhorse.pyflow.engine import Engine, RunEnv
+from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.qa.qa import Qa
+from workhorse_workflows.coder.review.review import Review
+from workhorse_workflows.coder.spec.spec import Spec
+from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.work_item import Item, Work
+from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.kit.telemetry import (
     progress_verdict,
     verdict_labels,
@@ -44,6 +53,20 @@ def test_an_empty_baseline_is_a_first_pass_not_a_reduction():
     assert progress_verdict([], ["G:a.py::b"]) == "first_pass"
 
 
-def test_qa_labels_its_run_with_the_work_item():
-    flow = Qa(work=Work(item=Item(id="04-tabs", kind="story")))
-    assert flow.labels() == {"work_id": "04-tabs"}
+WORK = Work(item=Item(id="04-tabs", kind="story", payload={"story_id": "ACME-4", "epic": "ACME-1"}))
+
+
+@pytest.mark.parametrize("flow", [Spec(work=WORK), Dev(work=WORK), Review(work=WORK), Qa(work=WORK)], ids=lambda flow: type(flow).__name__)
+def test_a_story_flow_labels_its_run_with_the_item_the_story_and_the_epic(flow: Workflow):
+    assert flow.labels() == {"work_id": "04-tabs", "story": "ACME-4", "epic": "ACME-1"}
+
+
+def test_the_coder_labels_its_run_with_the_story_it_took(env: Callable[..., RunEnv]):
+    flow = Coder()
+    flow._bind(Engine(env()))  # pyright: ignore[reportPrivateUsage]
+    held = listing.worklist(flow.run_dir)
+    _ = listing.file(held, listing.story_items([{"slug": "04-tabs", "id": "ACME-4", "epic": "ACME-1"}]), by="launch")
+    _ = held.claim(1, kind=listing.STORY, strict=True)
+
+    labels = flow.labels()
+    assert (labels["work_id"], labels["story"], labels["epic"]) == ("04-tabs", "ACME-4", "ACME-1")
