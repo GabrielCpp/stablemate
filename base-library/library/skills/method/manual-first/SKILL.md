@@ -97,7 +97,8 @@ change or undo what they did.
 Under each use case write its **route**: numbered steps, each one thing the person does and
 what they see, each linking the contract item whose rule tells them, by the item's name, such as
 `([run](../running/run.md#run))`. The route ends on what the person observes when
-the goal is met, and how they know it is met. A step no rule supports is a rule missing from
+the goal is met, and how they know it is met. The service book plays each step on the running app,
+so write what they see with the order, the number and the time limit a play can check. A step no rule supports is a rule missing from
 the system. Add it, and step 4 prices it.
 
 Done when: every person, input and choice starts at least one use case, and

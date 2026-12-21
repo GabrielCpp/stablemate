@@ -102,6 +102,9 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 
 - `@fixture(Record)` generator yielding `.by(...)` calls and returning a `Record`.
 - `Journey` and `Promise(kind=...)` (`always`, `repeated`, `lasting`, `arriving`, `timed`) with `steps(self)`.
+- `Journey.manual = "systems/<system>/manuals/<page>.md#U1"` makes a journey the scenario of that use case. `step(text, *, missing=None)` quotes a manual step; `missing` says what the app lacks to do it.
+- `turned(flag, actor, *, on=True)` turns a flag for one person until the journey ends.
+- `answer.seen`: what the page shows. `.rows`, `.text`, `.has(role, name)`, `.value(role, name)`.
 - `until(request, shows, *, within)`, `restart(entry)`, `later(...)`, `seed(...)`.
 - `Unseen(of=None, why="", *, kind=..., proven_in=None)`: `kind` must be one of `"runtime"`, `"device"`, `"clock"`, `"cost"`, `"external"`. Target `Element.case(...)`, `State.<value>`, `Record.field`, or a value inside `Condition`.
 - `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`.

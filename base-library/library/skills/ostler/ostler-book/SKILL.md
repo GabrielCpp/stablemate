@@ -27,7 +27,8 @@ A book is held to these at once. Fall back on them when no rule below covers the
 Settle this before judging any finding.
 
 - **Building a story: the written intent is true.** Intent is the story, its review answers, the decisions, and the product pages. Fix whichever side contradicts it. A seat that may not edit the app keeps the intent in the book, leaves the play red, and reports the finding.
-- **Any other pass: the code is true.** Writing, migrating, or catching up a book states what the app does, bugs included.
+- **Any other pass: the code is true for the elements.** Writing, migrating, or catching up a book states what the app does, bugs included.
+- **A scenario: the manual is true, on every pass.** Its steps, numbers, order and time limits come from the use case it plays, never from the code. A play reports a step the app breaks as a `Bug`. Check that the scenario does what the step says, then leave it red and report the bug. Never loosen it.
 
 What a pass cannot settle goes to `QUESTIONS.md` or to the operator.
 
@@ -134,6 +135,28 @@ class ListEvents(Action):
 - **Journeys assert domain fields, not transport internals.** Pass `expect=AnswerClass` to `.by(...)`; never assert raw `.code` or `.text`.
 - **Secrets stay out of Python files.** Use `secret("name")`, `wrong_secret()`, or `unique(...)`; never hardcode passwords, tokens, keys, or email addresses in `Actor(...)` or dicts.
 
+## Scenarios: the manual played on the app
+
+When the artifacts folder holds manuals at `systems/<system>/manuals/*.md` for the book's repository, every use case (`## U1.`) has one scenario. `ostler book scenarios <module> --write` drafts the missing ones into `proving/scenarios.py`, and `check` refuses one that skips, rewords or proves nothing under a step.
+
+```python
+class EventsPageU1(Journey):
+    """A reader wants to see the latest thing that happened first."""
+    manual = "systems/event-viewer/manuals/events-page.md#U1"
+
+    def steps(self):
+        yield step("Two events happen, one after the other.")
+        yield new_event(source="first")
+        yield new_event(source="second")
+        yield step("Open the page.")
+        page = yield EventList.by(reader)
+        yield step("Result: the later event is above the earlier one.")
+        sources = [row["Source"] for row in page.seen.rows]
+        assert sources.index("second") < sources.index("first")
+```
+
+Assert on `answer.seen`, which is what the page shows. The answer's other fields are what the server said. Where the page orders or trims rows otherwise than the server gave them, the `Shows` states that as plain text for `rows`, such as `rows="some"`. A play may report a `Wrong` and a `Bug` for one scenario: repair the book for the `Wrong`, and leave the `Bug`.
+
 ## Decisions, questions, and the four books
 
 A decision lives at `decisions/<slug>.md` with header lines `story:`, `date:`, `elements:`, `status:`, a blank line, then prose stating the path taken, the rejected alternative, and why. `check` refuses any unknown element name in `elements:`.
@@ -161,6 +184,7 @@ Read [references/commands.md](references/commands.md) for full flags, outputs, a
 | `ostler book cases [target] [--changed NAME] [--since COMMIT] [--app APP] [--summary]` | Outcome-grouped case tables and per-service trust summary |
 | `ostler book migrate [service] [--all] [--app APP] [--plan FILE]` | Inspect or execute format migration plan |
 | `ostler book run <module> [--only NAME] [--journey NAME] [--copy NAME] [--out DIR] [--fresh-data]` | Play journeys, promises, and cases against the local stack copy |
+| `ostler book scenarios <module> [--write]` | Each manual use case with its scenario; `--write` drafts the missing ones |
 | `ostler book missing <module> --app <root>` | Tracked source files no element reaches |
 | `ostler book stale <module> --app <root>` | Elements whose stamped code changed |
 | `ostler book stamp <module> [ELEMENT...] --app <root> [--audited]` | Update `STAMPS` hashes |
