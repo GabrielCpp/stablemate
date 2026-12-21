@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from groom import store
+from groom import digest, store
 from groom.store import work
 
 START = 1_000_000.0
@@ -155,3 +155,24 @@ def test_a_unit_is_kind_equals_id() -> None:
     assert work.Unit.parse(" story = PRED-1 ") == work.Unit("story", "PRED-1")
     with pytest.raises(ValueError, match="KIND=ID"):
         work.Unit.parse("PRED-1")
+
+
+def test_the_digest_charges_a_run_what_the_cost_view_and_the_ledger_charge() -> None:
+    _seed()
+    idle = _turn("a4", "run-a", START + 300, "s-a", 2.0, {"story": "S2", "epic": "E1"})
+    idle["attrs"].update({
+        "usage.input_tokens": 0,
+        "usage.output_tokens": 0,
+        "usage.cache_read_input_tokens": 0,
+        "usage.cache_creation_input_tokens": 0,
+    })
+    store.insert_spans([idle])
+    work.catch_up()
+
+    window = digest.build_digest("run-a", START - 1, START + 1000, now=START + 1000).window
+    charged = sum(row["cost_usd"] for row in store.node_costs(run="run-a"))
+    filed = work.work_spend(work.Unit("epic", "E1")).by_run["/w/api-service/.agents/runs/coder-run-a"]
+
+    assert window.cost_usd == pytest.approx(charged)
+    assert window.cost_usd == pytest.approx(filed.cost_usd)
+    assert window.cost_usd == pytest.approx(6.0)

@@ -81,7 +81,7 @@ def _window(
             continue
         visit = visits.setdefault(node, NodeVisit(node=node))
         if span["name"] == "agent_turn":
-            turn_cost = float(charges.get(span["span_id"], attrs.get("total_cost_usd")) or 0.0)
+            turn_cost = charges[span["span_id"]]
             turn_tokens = int(attrs.get("usage.output_tokens") or 0)
             visit.turns += 1
             visit.cost_usd += turn_cost

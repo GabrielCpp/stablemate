@@ -81,14 +81,17 @@ _ESTIMABLE = (
 
 @reading
 def turn_charges(run: str) -> dict[str, float]:
+    """What each agent turn of ``run`` cost, by the one charge every groom figure uses."""
     rows = (
         read_connection()
         .execute(
-            f"{_charges('run_id = ?')}SELECT span_id, charge_usd FROM charges", (run,)
+            f"{_charges('run_id = ?')}SELECT span_id, {_charge} AS charge_usd"  # noqa: S608 — scope is a literal clause
+            " FROM spans LEFT JOIN charges USING (span_id) WHERE run_id = ? AND name = 'agent_turn'",
+            (run, run),
         )
         .fetchall()
     )
-    return {row["span_id"]: row["charge_usd"] for row in rows}
+    return {row["span_id"]: row["charge_usd"] or 0.0 for row in rows}
 
 
 @reading

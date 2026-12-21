@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import PurePosixPath
 from typing import Any
 
 from groom.store import work
@@ -35,10 +36,11 @@ def _line(name: str, spend: work.Spend) -> str:
 def _format(found: work.WorkSpend) -> str:
     header = f"  {'':<44} {'turns':>6} {'cost $':>10} {'hours':>8}"
     lines = [f"{found.unit.kind}={found.unit.value}", header, _line("total", found.total)]
+    by_run = {PurePosixPath(run).name: spend for run, spend in found.by_run.items()}
     for title, split in (
         ("by repository", found.by_repository),
         ("by workflow", found.by_workflow),
-        ("by run", found.by_run),
+        ("by run", by_run),
     ):
         lines.append(title)
         lines.extend(_line(name or "(unknown)", spend) for name, spend in split.items())
