@@ -94,7 +94,8 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 
 - **Typed `Gives` subclasses** (`@dataclass_transform(frozen_default=True)`): `class EventsListed(Gives): events: Listed[Event, StoredEvents, Literal[20]]`. Plain `Gives("name", **fields)` stays supported for untyped cases.
 - **Typed `Answer` subclasses** (`@dataclass_transform(frozen_default=True)`): `class EventsResponse(Answer, code=200): ...` or `class NotFound(Answer, code=404, shape="not found"): pass`. Avoid field names `code` or `fields` on `Answer` subclasses (use `shape={...}` when a JSON body carries keys literally named `"code"` or `"fields"`).
-- `Shows(*parts, hides=(), **fields)` and `GoesTo(TargetScreen, **params)`: UI outcomes.
+- `Shows(*parts, hides=(), focus=None, checked=None, disabled=None, expanded=None, **fields)` and `GoesTo(TargetScreen, **params)`: UI outcomes. `focus` names the part that holds the focus. `checked`, `disabled` and `expanded` take a part or a tuple, and `()` says no part shown is in that state. Every other shown part is held to not having it, and a keyword left out says nothing.
+- `viewport = Viewport(name, width, height)` on a `Screen` or an `Interaction`: the size the step plays at. Left out, the step plays at the browser's own size or the size the app opened its window at.
 - `Writes(State, State.Value.X)`, `Sends(operation, **fields)`, `Logs(text)`: side effects. Non-refusal outcomes of mutating operations (`POST`/`PUT`/`PATCH`/`DELETE`, `Heard`, `Tick`) must emit `Writes`, `Sends`, an external mutation, or `Nothing(why)`.
 - `Nothing(why)` and `Impossible(why)`.
 
@@ -105,7 +106,7 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 - `Journey.manual = "systems/<system>/manuals/<page>.md#U1"` makes a journey the scenario of that use case. `step(text, *, missing=None)` quotes a manual step; `missing` says what the app lacks to do it.
 - `turned(flag, actor, *, on=True)` turns a flag for one person until the journey ends.
 - `answer.seen`: what the page shows. `.rows`, `.text`, `.has(role, name)`, `.value(role, name)`.
-- `until(request, shows, *, within)`, `restart(entry)`, `later(...)`, `seed(...)`.
+- `until(request, shows, *, within)`, `restart(entry)`, `clear(entry)`, `later(...)`, `seed(...)`. `restart` on a desktop entry relaunches the app and keeps what it saved. `clear` on a desktop entry forgets the app's folders and keyring, and on a page entry closes every browser.
 - `Unseen(of=None, why="", *, kind=..., proven_in=None)`: `kind` must be one of `"runtime"`, `"device"`, `"clock"`, `"cost"`, `"external"`. Target `Element.case(...)`, `State.<value>`, `Record.field`, or a value inside `Condition`.
 - `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`.
 
