@@ -7,7 +7,6 @@ from urllib.parse import urlsplit
 
 from ostler.servicebook import words
 from ostler.servicebook.judging import Account, Failed
-from ostler.servicebook.stack import patiently
 from ostler.servicebook.states import GoesTo
 from ostler.servicebook.values import Mismatch, View
 from ostler.servicebook.wire import route_matches
@@ -25,7 +24,7 @@ def land(pages: Pages, window: Open, of: type[words.Interaction], account: Accou
     leaves = [(row, find(row.out[0].given[0])) for row in rows if isinstance(row.out[0], GoesTo)]
     if not leaves:
         return pages.read(window, of.on, account.actor)
-    for _ in patiently(SHOWS_SECONDS):
+    for _ in pages.tries(window, SHOWS_SECONDS):
         for row, screen in leaves:
             if not _at(window, screen):
                 continue
@@ -42,7 +41,7 @@ def land(pages: Pages, window: Open, of: type[words.Interaction], account: Accou
 
 
 def _at(window: Any, screen: type[words.Screen]) -> bool:
-    return route_matches(f"GET {screen.path}", "GET", urlsplit(window.page.url).path)
+    return route_matches(f"GET {urlsplit(screen.path).path}", "GET", urlsplit(window.page.url).path)
 
 
 def _shown(pages: Pages, window: Open, screen: type[words.Screen], account: Account) -> bool:

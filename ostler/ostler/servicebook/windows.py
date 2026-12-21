@@ -3,7 +3,7 @@ through its accessibility tree, and it reads what the window shows and what a sc
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from ostler.book.desktop import KINDS, Accessible, Desktop
@@ -66,6 +66,10 @@ class Windows(Pages):
         self.parts = [part for of in book.of(words.Screen) for part in of.parts().values()]
         self.desktop: Desktop | None = None
 
+    @staticmethod
+    def tries(window: Any, seconds: float) -> Iterator[None]:
+        return patiently(seconds)
+
     def window(self, account: Account | None) -> Open:
         if 0 not in self.open_for:
             self.desktop = self._started()
@@ -119,7 +123,7 @@ class Windows(Pages):
             outcomes.see(of, rows[0])
             return self.read(window, self.player.library.find(goes.given[0]), account.actor)
         last: Mismatch | None = None
-        for _ in patiently(SHOWS_SECONDS):
+        for _ in self.tries(window, SHOWS_SECONDS):
             seen = self.snapshot(window)
             for row, case in ((each, each.out[0]) for each in rows):
                 if not isinstance(case, Shows):

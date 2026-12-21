@@ -6,7 +6,6 @@ import inspect
 import json
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import suppress
-from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -19,7 +18,7 @@ from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.outcomes import parts_of, touched
 from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen, Sight, focused_on, hold_claims, part_shown, read_snapshot
-from ostler.servicebook.stack import patiently
+from ostler.servicebook.browsing import Open, browsing
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Asked, Mismatch, View, fill, short
 from ostler.servicebook.wire import Said, route_matches
@@ -28,18 +27,6 @@ SHOWS_SECONDS = 20
 TYPED = ("textbox", "searchbox", "spinbutton")
 TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "button", "textbox", "link", "paragraph", "dialog"}
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
-
-
-@dataclass
-class Open:
-    """One person's browser: the page it shows and what that page asked for."""
-
-    context: Any
-    page: Any
-    screen: type[words.Screen] | None = None
-    answers: list[Any] = field(default_factory=list)
-    asked: list[tuple[str, str]] = field(default_factory=list)
-    viewport: Viewport | None = None
 
 
 class Pages:
@@ -52,6 +39,10 @@ class Pages:
         self.uncompared: set[str] = set()
         self.shown: set[int] = set()
         self.glanced = View(None, "")
+
+    @staticmethod
+    def tries(window: Any, seconds: float) -> Iterator[None]:
+        return browsing(window, seconds)
 
     def close(self) -> None:
         if self.driver is not None:
@@ -125,7 +116,7 @@ class Pages:
     def arrives(self, window: Open, target: type[words.Screen], of: type[words.Screen]) -> bool:
         """Whether the person is sent to `target` before the screen shows."""
         first = next((part for part in of.parts().values() if part.when is None and not part.lists), None)
-        for _ in patiently(SHOWS_SECONDS):
+        for _ in self.tries(window, SHOWS_SECONDS):
             if urlsplit(window.page.url).path == target.path:
                 return True
             if first and any(part_shown(first, each) for item in self.snapshot(window) for each in item.all()):
@@ -140,7 +131,7 @@ class Pages:
             raise BookError(f"{book.module} has no interaction on {target.__name__}")
         self._parts_only(window, target)
         self.touch(window, acts, account.known())
-        for _ in patiently(SHOWS_SECONDS):
+        for _ in self.tries(window, SHOWS_SECONDS):
             if urlsplit(window.page.url).path == of.path:
                 return
         raise Failed(acts.__name__, f"as {account.actor.role}", Mismatch(
@@ -164,7 +155,7 @@ class Pages:
             return self._watched(window if window.screen is of else self.opened(of, actor), of, actor, shows, limit, within)
         if window.screen is not of:
             self.show(of, actor)
-        for _ in patiently(limit):
+        for _ in self.tries(window, limit):
             answer = self.read(window, of, actor)
             if shows(answer):
                 return answer
@@ -178,7 +169,7 @@ class Pages:
         """Holds the open page against the book until the two agree or the time is up."""
         account = self.player.account(actor)
         last: Mismatch | None = None
-        for _ in patiently(SHOWS_SECONDS):
+        for _ in self.tries(window, SHOWS_SECONDS):
             try:
                 return self.judge(window, of, account)
             except Mismatch as mismatch:
@@ -193,7 +184,7 @@ class Pages:
     ) -> View:
         """Waits on what the page shows, whether or not the book agrees with it, and holds the page to the book once it shows."""
         account, unread = self.player.account(actor), None
-        for _ in patiently(limit):
+        for _ in self.tries(window, limit):
             with suppress(Mismatch):
                 self.judge(window, of, account)
             try:
@@ -376,7 +367,7 @@ class Pages:
     def _parts_only(self, window: Open, of: type[words.Screen]) -> None:
         seen: list[Seen] = []
         missing: list[words.Part] = []
-        for _ in patiently(SHOWS_SECONDS):
+        for _ in self.tries(window, SHOWS_SECONDS):
             seen = [each for item in self.snapshot(window) for each in item.all()]
             missing = [part for part in of.parts().values() if not any(part_shown(part, each) for each in seen)]
             if not missing:

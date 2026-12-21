@@ -286,6 +286,13 @@ class Newsstand(Screen):
     news = Part("table", "News")
 
 
+class Still:
+    """A browser's page on which nothing happens while the player waits."""
+
+    def wait_for_timeout(self, _: float) -> None:
+        return
+
+
 class Newspaper(Pages):
     """Pages over what a test says the browser shows, one snapshot a look, the last one staying."""
 
@@ -294,10 +301,10 @@ class Newspaper(Pages):
         self.shown_next, self.looks = shown, 0
 
     def opened(self, of: Any, actor: Any, sends: Any = None) -> Any:
-        return SimpleNamespace(screen=of)
+        return SimpleNamespace(screen=of, page=Still(), email=None)
 
     def window(self, account: Any) -> Any:
-        return SimpleNamespace(screen=Newsstand)
+        return SimpleNamespace(screen=Newsstand, page=Still(), email=None)
 
     def snapshot(self, window: Any) -> list[Seen]:
         self.looks += 1
@@ -316,7 +323,8 @@ def newspaper(shown: list[str], *, scenario: bool) -> tuple[Newspaper, list[Fail
         aside.append(error)
         return error.view
 
-    player = SimpleNamespace(account=lambda _: None, asked=lambda *_: None, past=past, aside=aside.append if scenario else None)
+    player = SimpleNamespace(account=lambda _: SimpleNamespace(known=dict), asked=lambda *_: None, past=past,
+                             judge=SimpleNamespace(outcomes=None), aside=aside.append if scenario else None)
     return Newspaper(player, shown), aside
 
 

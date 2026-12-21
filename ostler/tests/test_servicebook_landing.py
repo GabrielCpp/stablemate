@@ -37,6 +37,13 @@ class Refusal(Screen):
     alert = Part("alert", "Go away")
 
 
+class Mailed(Screen):
+    """Opens from a link that carries a code."""
+
+    path = "/mailed?code={code}"
+    note = Part("heading", "Note")
+
+
 class Knock(Interaction):
     """Knocks."""
 
@@ -48,15 +55,17 @@ class Knock(Interaction):
 
 
 class Tab:
-    """A browser's page whose address and content move on each time its address is read."""
+    """A browser's page whose address and content move on only while the player lets the browser wait."""
 
     def __init__(self, looks: list[tuple[str, str]]) -> None:
         self.looks = looks
 
-    @property
-    def url(self) -> str:
+    def wait_for_timeout(self, _: float) -> None:
         if len(self.looks) > 1:
             self.looks.pop(0)
+
+    @property
+    def url(self) -> str:
         return f"https://house.test{self.looks[0][0]}"
 
 
@@ -120,6 +129,12 @@ def test_a_screen_at_the_same_address_is_told_apart_by_what_it_shows() -> None:
     browser = Browser([DOOR, ("/door", '- alert "Go away"')], [GoesTo(Hall), GoesTo(Refusal)])
 
     assert after(browser).screen is Refusal
+
+
+def test_a_screen_whose_link_carries_a_code_is_reached_by_its_path() -> None:
+    browser = Browser([DOOR, ("/mailed?code=abc", '- heading "Note"')], [GoesTo(Mailed)])
+
+    assert after(browser).screen is Mailed
 
 
 def test_a_person_who_stays_is_read_on_the_screen_they_acted_on() -> None:
