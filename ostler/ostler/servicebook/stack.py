@@ -7,8 +7,7 @@ import os
 import secrets
 import shutil
 import subprocess
-import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -18,6 +17,7 @@ import yaml
 from jinja2 import Environment, StrictUndefined
 
 from ostler.servicebook.fresh import free_ports, new_secret
+from ostler.servicebook.waiting import patience, patiently
 
 IMAGE = "python:3.12-slim"
 OUTPUTS = "/stablemate/outputs.env"
@@ -175,7 +175,7 @@ class Stack:
         return [{**call, "caller": self._called(call["caller"])} for call in self._gate("calls", str(since))]
 
     def wait(self, part: Part, *, wait_seconds: int = WAIT_SECONDS) -> None:
-        for _ in patiently(wait_seconds):
+        for _ in patiently(patience(self.definition(part.name), wait_seconds)):
             if self._gate("answers", part.name, str(self.port(part)))["ok"]:
                 return
         raise StackError(f"{part.name} does not answer: {self.said(part.name)}")
@@ -357,15 +357,6 @@ class Told(dict[str, str]):
 
     def __missing__(self, name: str) -> str:
         return ""
-
-
-def patiently(seconds: float, step: float = 0.1) -> Iterator[None]:
-    """Tries again until `seconds` have passed, and always at least once."""
-    end = time.monotonic() + seconds
-    yield
-    while time.monotonic() < end:
-        time.sleep(step)
-        yield
 
 
 def _run(command: Sequence[str], *, timeout: float = 120) -> Ran:

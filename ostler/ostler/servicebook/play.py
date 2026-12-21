@@ -13,7 +13,8 @@ from ostler.servicebook.fresh import new_secret
 from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.report import Finding, Report
-from ostler.servicebook.stack import Part, Stack, patiently
+from ostler.servicebook.stack import Part, Stack
+from ostler.servicebook.waiting import patiently
 from ostler.servicebook.values import Asked, Mismatch, View, sample, seconds, short
 from ostler.servicebook.wire import Cloud, Said, arguments, grpc_ask, http_ask, message, own_queues, positional
 

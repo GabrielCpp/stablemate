@@ -13,6 +13,7 @@ from ostler._vendor.stablemate_core import config as core_config
 from ostler.environments import runtime
 from ostler.servicebook import stack as sb_stack
 from ostler.servicebook.stack import Stack
+from ostler.servicebook import waiting
 
 
 def _write(root: Path, files: dict[str, str]) -> Path:
@@ -210,3 +211,9 @@ def test_format1_copy_scoped_image_tags_dead_gate_recovery_and_wait_seconds(
     )
     assert up_res.ok, up_res.message
     assert seen_waits == [600]
+
+
+def test_a_part_whose_healthcheck_starts_slowly_is_waited_on_past_the_floor() -> None:
+    slow = {"healthcheck": {"start_period": "5m", "interval": "10s", "retries": 6}}
+
+    assert (waiting.patience(slow, 120), sb_stack.patience({}, 120)) == (360.0, 120.0)
