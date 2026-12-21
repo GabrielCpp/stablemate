@@ -79,3 +79,10 @@ def test_a_read_turn_that_changed_a_file_fails_the_run(
     write_milestone(repo, journeys=4)
     with pytest.raises(WorkflowFailed, match="judge changed files: stray.txt"):
         drive_flow(Judge(split=Epics(epics=[_epic("epic-a", "R1", "R2")])), env(), Strays())
+
+
+def test_the_judged_epic_and_its_stories_label_the_run() -> None:
+    stories = [Story(id=sid, title=sid, path=f"/{sid}/story.md", lines=["R1"]) for sid in ("ACME-2", "ACME-3")]
+    split = StoriesSplit(epic=_epic("ACME-1", "R1"), stories=stories)
+    assert Judge(split=split).labels() == {"epic": "ACME-1", "stories": "ACME-2 ACME-3"}
+    assert Judge(split=Epics(epics=[_epic("ACME-1", "R1")])).labels() == {}

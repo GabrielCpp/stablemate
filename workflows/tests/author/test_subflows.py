@@ -93,3 +93,8 @@ def test_a_story_turn_that_changed_a_file_outside_its_folder_fails_the_run(
     epic = _epic_on_disk(repo)
     with pytest.raises(WorkflowFailed, match="story split changed files outside"):
         drive_flow(StorySplit(epic=epic), env(), Strays())
+
+
+def test_the_story_split_labels_its_run_with_the_epic() -> None:
+    epic = Epic(id="ACME-1", title="One", change="It changes.", lines=["R1"])
+    assert StorySplit(epic=epic).labels() == {"epic": "ACME-1"}

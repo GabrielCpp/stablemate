@@ -27,6 +27,10 @@ class StorySplit(Split):
         self.call(read_request, milestone.folder)
         return milestone
 
+    def labels(self) -> dict[str, str]:
+        """The epic whose stories are written."""
+        return {"epic": self.epic.id}
+
     def write(self) -> Continue:
         """Run one turn that writes the stories of the epic, or repairs them for the defects."""
         folder = self.call(folder_of, epic=self.epic.id).path

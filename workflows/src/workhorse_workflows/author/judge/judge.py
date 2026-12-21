@@ -49,6 +49,12 @@ class Judge(Workflow):
         self.call(read_request, milestone.folder)
         return milestone
 
+    def labels(self) -> dict[str, str]:
+        """The epic whose stories are judged, and the id of each story, so a run is found by any story it wrote."""
+        if isinstance(self.split, Epics):
+            return {}
+        return {"epic": self.split.epic.id, "stories": " ".join(story.id for story in self.split.stories)}
+
     def check(self) -> Continue | Done:
         """Report the faults that need no turn, and read the split only when none stands."""
         request = self.output(read_request)
