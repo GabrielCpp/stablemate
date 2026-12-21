@@ -51,8 +51,9 @@ class Ship(Workflow):
             return Done(prs)
         return Continue(prs, self.poll)
 
-    def poll(self) -> Continue | Done:
+    def poll(self, asked: bool = False) -> Continue | Done:
         prs = self.output(open_run_prs)
+        unread: list[str] = []
         for repo_dir in prs.repo_dirs:
             checks = self.call(poll_pr_checks, repo_dir, self.branch).model_copy(update={"repo_dir": repo_dir})
             if checks.status == "blocked":
@@ -65,6 +66,17 @@ class Ship(Workflow):
                 )
             if checks.status == "failed":
                 return Continue(checks, self.fix, red=checks)
+            if checks.status == "unavailable":
+                unread.append(f"{Path(repo_dir).name}: {checks.summary}")
+        if unread and not asked:
+            question = (
+                f"CI gave no reading on {'; '.join(unread)}. Start its checks, then answer and they are read again. "
+                "When they still give no reading, the run ends and says the branch is not green."
+            )
+            return Continue(prs, self.operator, question=question, state="poll", value=CiChecks(status="unavailable"))
+        if unread:
+            self.logger.warning("%s is not green, CI gave no reading on %s", self.branch, "; ".join(unread))
+            return Done(prs)
         return Done(prs.model_copy(update={"green": True}))
 
     @churn_detector(max=3, key=lambda red: red.repo_dir)
@@ -102,7 +114,7 @@ class Ship(Workflow):
         if state == "start":
             return Continue(None, self.start)
         if state == "poll":
-            return Continue(None, self.poll)
+            return Continue(None, self.poll, asked=value.status == "unavailable")
         return Continue(None, self.fix, red=value.model_copy(update={"note": answer}))
 
 

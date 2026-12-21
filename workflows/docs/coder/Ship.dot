@@ -35,7 +35,7 @@ digraph Ship {
       label="start"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__start__0 [label="open_run_prs\nPush the run's branch and open or\nupdate its one PR in the docs repo\nand in every code repo it changed.", shape=box, fillcolor=white];
+      f0__start__0 [label="open_run_prs\nPush the run's branch and open or\nupdate its one PR in the docs repo\nand in every code repo it changed,\neach opening on `proof`.", shape=box, fillcolor=white];
     }
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
@@ -43,11 +43,13 @@ digraph Ship {
     f0__fix__1 -> f0__poll__0 [ltail=cluster_f0__fix, lhead=cluster_f0__poll];
     f0__fix__1 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__fix, lhead=cluster_f0__operator];
     f0__operator__0 -> f0__fix__0 [tooltip="red", ltail=cluster_f0__operator, lhead=cluster_f0__fix];
-    f0__operator__0 -> f0__poll__0 [ltail=cluster_f0__operator, lhead=cluster_f0__poll];
+    f0__operator__0 -> f0__start__0 [ltail=cluster_f0__operator, lhead=cluster_f0__start];
+    f0__operator__0 -> f0__poll__0 [tooltip="asked", ltail=cluster_f0__operator, lhead=cluster_f0__poll];
     f0__poll__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__poll];
     f0__poll__0 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__poll, lhead=cluster_f0__operator];
     f0__poll__0 -> f0__fix__0 [tooltip="red", ltail=cluster_f0__poll, lhead=cluster_f0__fix];
     f0__start__0 -> f0__poll__0 [ltail=cluster_f0__start, lhead=cluster_f0__poll];
+    f0__start__0 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__start, lhead=cluster_f0__operator];
     f0__start__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__start];
   }
 

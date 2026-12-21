@@ -191,3 +191,60 @@ def test_a_failed_pr_open_asks_through_resolve_and_retries_start(
     assert "remote rejected" in human.gates[0]
     assert hub.events == [("open", ""), ("open", ""), ("poll", "api")]
     assert owner.turns == []
+
+
+def test_ci_with_no_reading_asks_once_and_never_ends_green(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo: Path,
+    named_repo: Callable[[str, Path], Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    api = api_repo(named_repo, tmp_path)
+    hub = Hub(monkeypatch, [api], {"api": ["unavailable"]})
+    human = operator()
+
+    with patch.object(pyflow_park, "wait_for_answer", human):
+        shipped = drive_flow(Ship(branch=BRANCH, operator_mode="operator"), env(), Owner())
+
+    assert not shipped.green
+    assert shipped.pr_urls == [PR_URL.format(name="api")]
+    assert len(human.gates) == 1
+    assert "CI gave no reading on api: api is unavailable" in human.gates[0]
+    assert hub.events == [("open", ""), ("poll", "api"), ("poll", "api")]
+
+
+def test_ci_that_starts_after_the_answer_ends_green(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo: Path,
+    named_repo: Callable[[str, Path], Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    api = api_repo(named_repo, tmp_path)
+    Hub(monkeypatch, [api], {"api": ["unavailable", "passed"]})
+
+    assert _ship(drive_flow, env, Owner()).green
+
+
+def test_a_red_repo_is_fixed_before_an_unread_one_is_asked_about(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo: Path,
+    named_repo: Callable[[str, Path], Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    repos = [named_repo("web", tmp_path / "ws"), api_repo(named_repo, tmp_path)]
+    Hub(monkeypatch, repos, {"web": ["unavailable"], "api": ["failed", "passed"]})
+    owner = Owner()
+    human = operator()
+
+    with patch.object(pyflow_park, "wait_for_answer", human):
+        shipped = drive_flow(Ship(branch=BRANCH, operator_mode="operator"), env(), owner)
+
+    assert not shipped.green
+    assert len(owner.turns) == 1
+    assert len(human.gates) == 1
