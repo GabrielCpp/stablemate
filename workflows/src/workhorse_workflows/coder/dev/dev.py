@@ -36,7 +36,7 @@ from workhorse_workflows.coder.role.turn_limit import (
 from workhorse_workflows.coder.dev.plan import record_plan, resolve_impl_context
 from workhorse_workflows.coder.resolve.resolution import product_dir
 from workhorse_workflows.coder.dev.result_check import ANSWERS_FILE
-from workhorse_workflows.coder.dev.result import BuildResult, DevResult, PlanResult
+from workhorse_workflows.coder.dev.result import BuildResult, DevResult, PlanResult, RedesignResult
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.dev.service_check import declared_services
 from workhorse_workflows.coder.qa.stack import ensure_stack, release_copy, stack_builds
@@ -125,16 +125,21 @@ class Dev(Workflow):
         }
 
     def start(self) -> Continue:
-        """Repair the defects the owner handed over, or plan the item when it handed none."""
+        """Plan the item, or repair the defects the owner handed over, with a redesign first where one came back to a repaired file."""
         reset_briefs(self._state_dir, self.work.item.id)
         self.call(snapshot_worktree_state)
         if self.work.problems:
-            return Continue(None, self.repair, work=self.work)
+            return Continue(None, self.redesign if self._repeats(self.work) else self.repair, work=self.work)
         return Continue(None, self.plan, work=self.work)
 
+    def _repeats(self, work: Work) -> str:
+        """Each file a defect of `work` sits in that an earlier answer already repaired."""
+        answers = Path(self.ctx.spec_dir) / ANSWERS_FILE
+        return repeats_text(work.problems, answers.read_text(encoding="utf-8") if answers.is_file() else "")
+
     def _power(self, phase: str) -> str:
-        """The plan runs on the profile's highest tier; the other turns run cheaper only when an advisor can answer their design calls."""
-        if phase == "plan" or not self.has_delegate("advisor"):
+        """The plan and the redesign run on the profile's highest tier; the other turns run cheaper only when an advisor can answer their design calls."""
+        if phase in ("plan", "redesign") or not self.has_delegate("advisor"):
             return "max"
         return "high"
 
@@ -148,6 +153,8 @@ class Dev(Workflow):
         turn = (
             role.turn(self, "dev-plan", returns=PlanResult)
             if phase == "plan"
+            else role.turn(self, "dev-redesign", returns=RedesignResult)
+            if phase == "redesign"
             else role.turn(self, "dev-implement", returns=BuildResult)
             if phase == "implement"
             else role.turn(self, "dev-repair", returns=DevResult)
@@ -268,14 +275,22 @@ class Dev(Workflow):
             return self._ask(result.notes, "implement", work)
         return Continue(result, self.lint, work=work)
 
+    def redesign(self, work: Work) -> Continue:
+        """Plan one fix for the whole code a defect came back to, and leave the story's plan as it stands."""
+        self.logger.info("redesigning %s", work.item.id, extra={"activity": True})
+        said = {"findings": findings_text(work.problems), "repeats": self._repeats(work)}
+        try:
+            result = self._turn("redesign", work, said)
+        except AgentTimeout as exc:
+            return self._cut(exc, work, "The redesign turn", "redesign")
+        if result.status == "blocked":
+            return self._ask(result.notes, "redesign", work)
+        return Continue(result, self.repair, work=work.told(""))
+
     def repair(self, work: Work) -> Continue:
         """Run one turn that fixes each defect handed to it and answers it in the answer file."""
         self.logger.info("repairing %s", work.item.id, extra={"activity": True})
-        answers = Path(self.ctx.spec_dir) / ANSWERS_FILE
-        said = {
-            "findings": findings_text(work.problems),
-            "repeats": repeats_text(work.problems, answers.read_text(encoding="utf-8") if answers.is_file() else ""),
-        }
+        said = {"findings": findings_text(work.problems)}
         try:
             result = self._turn("repair", work, said, REVIEW_REFERENCES)
         except AgentTimeout as exc:

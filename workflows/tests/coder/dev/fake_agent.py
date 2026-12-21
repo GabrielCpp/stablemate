@@ -19,7 +19,7 @@ TEST_NAME = "TestRejectsRelativeDestination"
 
 BLOCK_NOTE = "nobody has said whether a protocol-relative link counts as relative"
 
-PHASES = ("plan", "implement", "repair", "fix")
+PHASES = ("plan", "redesign", "implement", "repair", "fix")
 
 
 def git_head(repo: Path) -> str:
@@ -33,7 +33,7 @@ def git_head(repo: Path) -> str:
 
 
 class FakeAgent:
-    """The dev owner's four turns, scripted by phase."""
+    """The dev owner's turns, scripted by phase."""
 
     def __init__(
         self,
@@ -80,6 +80,8 @@ class FakeAgent:
         nth = Counter(self.turns)[phase]
         if nth <= self.blocked.get(phase, 0):
             return f"(scripted) {node.prompt}", {"status": "blocked", "notes": BLOCK_NOTE}
+        if phase == "redesign":
+            return f"(scripted) {node.prompt}", {"status": "ready", "notes": "redesigned"}
         if phase == "plan":
             return f"(scripted) {node.prompt}", self._plan(data)
         self._code(data)

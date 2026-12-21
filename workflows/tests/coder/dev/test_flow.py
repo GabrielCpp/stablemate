@@ -60,7 +60,7 @@ def test_problems_handed_start_in_repair(
     ("target", "repeated"),
     [("api/links.go:9", True), ("links.go:9", True), ("api/other_links.go:9", False)],
 )
-def test_a_defect_where_an_earlier_answer_made_a_repair_is_told_to_the_turn(
+def test_a_defect_where_an_earlier_answer_made_a_repair_reopens_the_design_first(
     target: str,
     repeated: bool,
     docs: Path,
@@ -76,13 +76,38 @@ def test_a_defect_where_an_earlier_answer_made_a_repair_is_told_to_the_turn(
 
     drive_flow(make_dev(docs, problems=(problem,)), env(), agent)
 
-    told = str(agent.args_for("repair")[0]["repeats"])
     if repeated:
+        assert agent.turns == ["redesign", "repair"], agent.turns
+        redesign = agent.args_for("redesign")[0]
+        told = str(redesign["repeats"])
         assert "api/links.go" in told
         assert DEFECT in told
         assert fixed in told
+        assert f"{STORY}/defect-2" in str(redesign["findings"])
+        assert f"{STORY}/defect-2" in str(agent.args_for("repair")[0]["findings"])
     else:
-        assert told == ""
+        assert agent.turns == ["repair"], agent.turns
+
+
+def test_a_blocked_redesign_resumes_with_the_answer_and_still_holds_its_defects(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    resolve: ResolveStandIn,
+) -> None:
+    drive_flow(make_dev(docs), env(), FakeAgent(workspace))
+    drive_flow(make_dev(docs, problems=(PROBLEM,)), env(), FakeAgent(workspace))
+    agent = FakeAgent(workspace, blocked={"redesign": 1})
+    problem = f"{STORY}/defect-2: api/links.go:9: a destination starting with a backslash passes as internal"
+
+    result = drive_flow(make_dev(docs, problems=(problem,)), env(), agent)
+
+    assert result.status == "passed", result
+    assert agent.turns == ["redesign", "redesign", "repair"], agent.turns
+    resumed = agent.args_for("redesign")[1]
+    assert resumed["note"] == resolve.answer
+    assert f"{STORY}/defect-2" in str(resumed["findings"])
 
 
 def test_plan_record_committed(

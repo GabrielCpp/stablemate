@@ -6,9 +6,10 @@ The dev subflow of the coder workflow. It takes one work item to code that passe
 
 | State | Does | Next |
 |---|---|---|
-| `start` | forgets which conversation each phase was briefed on, and reads the problems of its work | `repair` when the owner handed it defects, else `plan` |
+| `start` | forgets which conversation each phase was briefed on, and reads the problems of its work | `redesign` when a defect sits in a file an earlier round repaired, `repair` for any other defect, else `plan` |
 | `plan` | one turn on the profile's highest tier writes the plan, and the run records and commits it | `implement` |
 | `implement` | one turn builds the plan, with the code repos branched first | `lint` |
+| `redesign` | one turn on the highest tier plans one fix for the whole code a defect came back to, in `redesign.md`, and leaves the plan as it stands | `repair` |
 | `repair` | one turn fixes and answers each open defect in the answer file | `lint` |
 | `lint` | runs every declared gate, then checks that each answer holds | `fix` with the problems, or done |
 | `fix` | one turn fixes what lint named and nothing else | `lint` |
@@ -25,4 +26,4 @@ Each phase writes its full brief to the run's state before its turn. A phase tha
 
 ## Prompts
 
-`dev-plan`, `dev-implement`, `dev-repair` and `dev-fix` are the roles. `dev-follow-up` is the note a continued turn gets, and `dev-answer-file` is the shape of the answers.
+`dev-plan`, `dev-redesign`, `dev-implement`, `dev-repair` and `dev-fix` are the roles. `dev-follow-up` is the note a continued turn gets, and `dev-answer-file` is the shape of the answers.

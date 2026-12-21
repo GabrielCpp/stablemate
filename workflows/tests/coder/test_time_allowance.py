@@ -12,6 +12,7 @@ from workhorse_workflows import coder
 
 OWNER_PROMPTS = {
     "dev-plan": "dev/prompts/dev-plan.md",
+    "dev-redesign": "dev/prompts/dev-redesign.md",
     "dev-implement": "dev/prompts/dev-implement.md",
     "dev-repair": "dev/prompts/dev-repair.md",
     "dev-follow-up": "dev/prompts/dev-follow-up.md",

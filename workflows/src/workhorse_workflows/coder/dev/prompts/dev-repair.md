@@ -22,28 +22,13 @@ These defects are open, and each one needs a section in the answer file:
 
 Triage and fix them as you would a finding you found yourself.
 {% endif %}
-{% if repeats %}
-
-## Files an earlier round already repaired
-
-Each file below holds a defect above and a repair an earlier round made, named by its
-finding and commit:
-
-{{ workhorse_var('repeats') }}
-
-Read those commits first. When the defect above is another case of what they repaired, the
-earlier repair covered only the case its finding named, and one more single repair brings
-another round. Find the rule the cases share and search the code for every place it applies.
-Fix all of them in this turn. Where one piece of code lists the cases by hand, replace the
-list with one owner that covers each case, or make a missing case fail the build. Add one
-test that drives every case and fails when one is missing. The commit body lists the cases
-you found. When the defect has another cause, the commit body says which, and you fix it as
-any other.
-{% endif %}
 ## How to work
 
 1. **Read.** Read the plan, the answer file, and each defect above with the Acceptance
    Criterion it breaks.
+   Read `redesign.md` in the spec dir when it exists. It plans the fix for
+   code that defects came back to. Build it whole, with every case it lists
+   and every removal it names, and keep each behaviour it says the code owes.
 2. **Triage.** Sort every finding yourself.
 3. **Fix.** Repair the real findings at their cause. Hand a group of findings to a builder
    when it runs beside your own fixes.

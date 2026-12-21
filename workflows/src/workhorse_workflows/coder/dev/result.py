@@ -28,6 +28,21 @@ class PlanResult(PlanFields):
 
 
 @dry_run(status="ready")
+class RedesignResult(CoderResult):
+    """`dev/prompts/dev-redesign.md`: the redesign phase's claim that the fix is planned."""
+
+    status: Literal["ready", "blocked"] = Field(
+        description="`ready` when `redesign.md` is written and committed. `blocked` when something only the "
+        "operator can decide stops you, and you have tried every route the repository itself offers.",
+    )
+    notes: str = Field(
+        default="",
+        description="The rule that was broken and the design that holds it. On `blocked`, the one "
+        "question that would unblock you and what you ruled out before asking it.",
+    )
+
+
+@dry_run(status="ready")
 class BuildResult(CoderResult):
     """`dev/prompts/dev-implement.md`: the build phase's claim that the plan is built."""
 
@@ -73,6 +88,7 @@ class Settlement(CoderResult):
 __all__ = [
     "BuildResult",
     "PlanResult",
+    "RedesignResult",
     "DevResult",
     "Settlement",
 ]
