@@ -120,8 +120,10 @@ def create_milestone(
     name: str,
     title: str,
     source_items: list[str] | None = None,
+    *,
+    technical: bool = False,
 ) -> Result:
-    """Create ``<milestones>/NNNN-<slug>/milestone.md`` with a generated id; the folder's number carries its order."""
+    """Create ``<milestones>/NNNN-<slug>/milestone.md`` with a generated id; the folder's number carries its order. A *technical* one removes debt and has no area."""
     mroot = graph.doc_roots["milestones"]
     if mroot.parent.name == "-":
         return Result(False, "run from the code repository the milestone is for (`ostler -C <repo>`)")
@@ -141,11 +143,13 @@ def create_milestone(
         "id": eid,
         "title": title,
         "status": registry.MILESTONE_DEFAULT_STATUS,
+        **({"kind": registry.MILESTONE_TECHNICAL} if technical else {}),
         "dependsOn": [],
         "sourceItems": source_items or [],
         "epics": [],
     }
-    stubs = "".join(f"\n## {spec.heading}\n" for spec in registry.MILESTONE_BY_AREA_SECTIONS)
+    sections = registry.TECHNICAL_MILESTONE_SECTIONS if technical else registry.MILESTONE_BY_AREA_SECTIONS
+    stubs = "".join(f"\n## {spec.heading}\n" for spec in sections)
     text = f"---\n{dump_frontmatter(fm)}---\n# {title}\n{stubs}"
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")

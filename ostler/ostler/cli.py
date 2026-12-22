@@ -178,6 +178,7 @@ def _build_parser() -> argparse.ArgumentParser:
     crm.add_argument("name")
     crm.add_argument("--title", required=True)
     crm.add_argument("--source-items", default="", dest="source_items")
+    crm.add_argument("--technical", action="store_true", help="a milestone that removes debt and changes nothing a person sees")
     crm.add_argument("--json", action="store_true")
     crb = crs.add_parser("backlog-item", help="file a record on the Register, as `backlog add`")
     _record_flags(crb)
@@ -1311,6 +1312,7 @@ def _dispatch(graph, args, store: index_mod.IndexStore) -> int:  # noqa: C901 â€
                 args.name,
                 args.title,
                 [ids_mod.resolve(graph, item) for item in _split(args.source_items)],
+                technical=args.technical,
             )
         elif args.what == "backlog-item":
             res = register_mod.filing_result(_file_person(graph, args))

@@ -131,7 +131,7 @@ def test_a_member_milestone_is_found_from_the_member_checkout(tmp_path, monkeypa
     write(milestones_root(member) / "0001-ms/milestone.md",
           "---\ntype: milestone\ntitle: Ms\nstatus: approved\n---\n# Ms\n")
 
-    assert Ostler(artifacts, start=member).approved_milestone().name == "0001-ms"
+    assert Ostler(artifacts, start=member).select_milestone("approved").name == "0001-ms"
     assert Ostler(artifacts).graph.milestones == []
 
 

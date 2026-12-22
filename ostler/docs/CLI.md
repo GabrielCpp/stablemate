@@ -71,7 +71,7 @@ ostler index fetch-model [--yes]              # describe the model; download it 
 ostler query stories-covering-seed <arg> [--json]
 ostler next-epic [--json]                     # first epic in milestone order with unfinished work
 ostler next-story <epic> [--json]             # next runnable story (deps satisfied, not done)
-ostler path epic <epic> | path spec <story-id> | path story <story-id> | path branch <story-id|epic-id> [--epic]
+ostler path epic <epic> | path spec <story-id> | path story <story-id> | path branch <story-id|epic-id|milestone> [--epic]
 ostler path milestone <slug> | path notes <slug> | path manual <slug> | path systems
 ```
 
@@ -122,7 +122,7 @@ a repo declared in its own template.
 
 ```bash
 ostler create epic    <name> --title T [--json]
-ostler create milestone <name> --title T [--source-items id,id] [--json]
+ostler create milestone <name> --title T [--source-items id,id] [--technical] [--json]
 ostler create backlog-item <text> [--section S] [--json]
 ostler create story   <epic> <slug> --title T [--covers a,b] [--depends a,b] [--json]
 ostler create spec    <story-id> <doc> [--title T] [--json]   # idempotent; retro-stamps free-form docs
@@ -178,6 +178,9 @@ promoted.
 `sourceItems`. The bare `<name>` still names the milestone in every command. `doctor` warns on a
 milestone folder with no number and prints the `git mv` that numbers it.
 `create milestone` takes the product from the code repository it starts in, so run it there (`ostler -C <repo>`). From the artifacts folder it refuses. A repository that still holds `docs/milestones/` is refused with the commands that move it.
+`--technical` writes `kind: technical` and the sections of a milestone that removes debt and changes
+nothing a person sees: Outcome, Release Boundary, Acceptance and Non-Goals. It has no areas and no
+journeys. Several milestones of either kind can be `approved` at once.
 `milestone set-source-items` replaces that ownership set on an existing milestone and accepts full
 ids or unambiguous short handles. `doctor` reports an error if one backlog id is owned by more than
 one milestone.

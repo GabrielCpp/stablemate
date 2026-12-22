@@ -1,4 +1,4 @@
-"""A milestone folder: which one is approved, and whether it is ready to be."""
+"""A milestone folder: which one a run works on, and whether it is ready to be approved."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from ostler._vendor.stablemate_core import books
 from ostler.finding import Finding
 from ostler.model import Graph, Milestone, read_doc, required_section_problems
 
-APPROVED = "approved"
 BLOCKING_STATUSES = frozenset({"approved", "authored", "delivered"})
 SKIPPED_STATUSES = frozenset({"superseded"})
 
@@ -19,7 +18,7 @@ BOOK_FILE = "service.py"
 
 
 class MilestoneSelectionError(ValueError):
-    """The docs root has no approved milestone, or more than one."""
+    """The milestone asked for does not have the status a run needs, or none or several do and no name was given."""
 
 
 def service_books(graph: Graph, code: Path | None = None) -> set[str]:
@@ -27,27 +26,28 @@ def service_books(graph: Graph, code: Path | None = None) -> set[str]:
     return set(_book_homes(graph, code))
 
 
-def approved_milestones(graph: Graph) -> list[Milestone]:
-    """Every milestone whose status is `approved`."""
-    return [m for m in graph.milestones if m.status == APPROVED]
-
-
-def approved_milestone(graph: Graph) -> Milestone:
-    """The one approved milestone, or a `MilestoneSelectionError` naming every candidate."""
-    approved = approved_milestones(graph)
-    if len(approved) == 1:
-        return approved[0]
+def select_milestone(graph: Graph, status: str, name: str = "") -> Milestone:
+    """The milestone *name* when it has *status*, or the only one with that status when no name is given."""
     known = ", ".join(f"{m.name} ({m.status or 'no status'})" for m in graph.milestones) or "none"
-    if not approved:
-        raise MilestoneSelectionError(
-            f"no milestone is approved, set `status: approved` on exactly one of: {known}")
-    names = ", ".join(m.name for m in approved)
-    raise MilestoneSelectionError(
-        f"{len(approved)} milestones are approved ({names}), keep exactly one approved")
+    if name:
+        named = graph.milestone_by_name(name)
+        if named is None:
+            raise MilestoneSelectionError(f"no milestone '{name}', the milestones are: {known}")
+        if named.status != status:
+            raise MilestoneSelectionError(
+                f"milestone {named.name} is {named.status or 'without a status'}, and it must be `{status}`")
+        return named
+    found = [m for m in graph.milestones if m.status == status]
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        raise MilestoneSelectionError(f"no milestone is {status}, the milestones are: {known}")
+    names = ", ".join(m.name for m in found)
+    raise MilestoneSelectionError(f"{len(found)} milestones are {status}, name one of: {names}")
 
 
 def check_layout(graph: Graph, f: list[Finding]) -> None:
-    """Flat milestone files and a second approved milestone, both errors whatever the status."""
+    """Flat milestone files, an error whatever the status, and folders without a number."""
     mroot = graph.doc_roots.get("milestones")
     if mroot is None or not mroot.is_dir():
         return
@@ -77,15 +77,6 @@ def check_layout(graph: Graph, f: list[Finding]) -> None:
             f"{rel}: a milestone folder carries its order as a number, as an epic's does",
             path=_rel(graph, milestone.path), line=1, ref=milestone.name,
             suggestion=f"git mv {rel} {_rel(graph, milestone.path.parent.parent)}/{numbered}"))
-    approved = approved_milestones(graph)
-    if len(approved) > 1:
-        names = ", ".join(m.name for m in approved)
-        f.append(Finding(
-            "error", "multiple-approved-milestones",
-            f"{len(approved)} milestones are approved ({names}), and Author authors from exactly "
-            f"one, so set every other to `proposed`, `authored`, `delivered` or `superseded`",
-            path=_rel(graph, approved[0].path), line=1, ref=approved[0].name,
-            related=[_rel(graph, m.path) for m in approved[1:]]))
 
 
 def check_milestone(graph: Graph, milestone: Milestone) -> list[Finding]:
@@ -96,8 +87,11 @@ def check_milestone(graph: Graph, milestone: Milestone) -> list[Finding]:
         return []
     folder = milestone.path.parent
     by_area = milestone_areas.is_by_area(folder)
-    found = _missing_sections(
-        graph, milestone, milestone.path, registry.MILESTONE_BY_AREA_SECTIONS if by_area else registry.MILESTONE_SECTIONS)
+    if milestone.kind == registry.MILESTONE_TECHNICAL:
+        sections = registry.TECHNICAL_MILESTONE_SECTIONS
+    else:
+        sections = registry.MILESTONE_BY_AREA_SECTIONS if by_area else registry.MILESTONE_SECTIONS
+    found = _missing_sections(graph, milestone, milestone.path, sections)
     if by_area:
         found += _area_findings(graph, milestone)
     for page in milestone_areas.contract_pages(folder):

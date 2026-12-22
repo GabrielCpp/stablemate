@@ -235,9 +235,13 @@ class Ostler:
         """Concepts of ``etype`` (``ostler list --type``), optionally filtered."""
         return query_mod.list_entities(self.graph, etype, epic, status, repo)
 
-    def approved_milestone(self) -> Milestone:
-        """The one milestone with `status: approved`; raises `MilestoneSelectionError` for none or several."""
-        return milestones_mod.approved_milestone(self.graph)
+    def select_milestone(self, status: str, name: str = "") -> Milestone:
+        """The milestone *name*, or the only one with *status* when no name is given; raises `MilestoneSelectionError` otherwise."""
+        return milestones_mod.select_milestone(self.graph, status, name)
+
+    def open_milestone_dependencies(self, name: str) -> builtins.list[str]:
+        """The milestones *name* depends on that still have work to deliver, as its page names them."""
+        return select.open_milestone_dependencies(self.graph, name)
 
     def milestone_readiness(self, name: str) -> builtins.list[Finding]:
         """The readiness findings of milestone *name*: errors once approved, warnings while proposed."""
@@ -399,14 +403,16 @@ class Ostler:
         title: str,
         *,
         source_items: builtins.list[str] | None = None,
+        technical: bool = False,
     ) -> Result:
-        """Create a milestone with a generated full id and backlog ownership."""
+        """Create a milestone with a generated full id and backlog ownership; a *technical* one removes debt."""
         graph = self._fresh()
         return self._apply(crud.create_milestone(
             graph,
             name,
             title,
             [ids_mod.resolve(graph, item) for item in (source_items or [])],
+            technical=technical,
         ))
 
     def create_backlog_item(

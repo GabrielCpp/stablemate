@@ -96,6 +96,7 @@ class Milestone:
     path: Path
     title: str = ""
     status: str = ""
+    kind: str = ""
     eid: str = ""
     depends_on: list[str] = field(default_factory=list)
     source_items: list[str] = field(default_factory=list)
@@ -594,6 +595,7 @@ def _load_milestones(graph: Graph) -> None:
             path=path,
             title=str(fm.get("title") or name),
             status=str(fm.get("status") or ""),
+            kind=str(fm.get("kind") or ""),
             eid=str(fm.get("id") or name),
             depends_on=as_list(fm.get("dependsOn") or fm.get("depends_on")),
             source_items=as_list(fm.get("sourceItems") or fm.get("source_items")),

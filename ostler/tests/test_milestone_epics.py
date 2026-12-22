@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from ostler import crud, doctor, markdown, registry
 from ostler.model import load
+from ostler.select import open_milestone_dependencies
 
 from conftest import milestones_root, present
 
@@ -208,3 +209,29 @@ def test_setting_the_epics_again_leaves_one_blank_line_before_the_next_heading(t
 
     assert path.read_text(encoding="utf-8") == first
     assert f"2. Profiles (`{profiles_id}`)\n\n## " in first
+
+
+def _stories_done(root: Path, epic: str, status: str) -> None:
+    made = crud.create_story(load(root), epic, f"{epic}-story", "A story", [], [])
+    assert made.ok, made.message
+    assert crud.set_status(load(root), present(made.entity_id), status).ok
+
+
+def test_a_milestone_waits_on_the_one_it_depends_on_until_its_stories_are_done(tmp_path: Path):
+    _two_epics_and_a_milestone(tmp_path)
+    assert crud.create_milestone(load(tmp_path), "beta", "Beta").ok
+    beta = milestones_root(tmp_path) / "0002-beta/milestone.md"
+    beta.write_text(beta.read_text(encoding="utf-8").replace("dependsOn: []", "dependsOn: [mvp]"), encoding="utf-8")
+    assert crud.set_milestone_epics(load(tmp_path), "mvp", ["accounts"]).ok
+    assert open_milestone_dependencies(load(tmp_path), "beta") == ["mvp"]
+
+    _stories_done(tmp_path, "accounts", "QA passed")
+
+    assert open_milestone_dependencies(load(tmp_path), "beta") == []
+
+
+def test_a_dependency_that_names_no_milestone_stays_open(tmp_path: Path):
+    _accounts, _profiles, path = _two_epics_and_a_milestone(tmp_path)
+    path.write_text(path.read_text(encoding="utf-8").replace("dependsOn: []", "dependsOn: [gone]"), encoding="utf-8")
+
+    assert open_milestone_dependencies(load(tmp_path), "mvp") == ["gone"]

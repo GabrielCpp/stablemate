@@ -57,6 +57,22 @@ def milestone_epics(graph: Graph) -> list[str]:
     return order
 
 
+def open_milestone_dependencies(graph: Graph, name: str) -> list[str]:
+    """The `dependsOn` entries of milestone *name* that name no milestone or one with an unfinished epic."""
+    milestone = graph.milestone_by_name(name)
+    return [] if milestone is None else [dep for dep in milestone.depends_on if not _milestone_done(graph, dep)]
+
+
+def _milestone_done(graph: Graph, name: str) -> bool:
+    milestone = graph.milestone_by_name(name)
+    if milestone is None:
+        return False
+    if milestone.status == "delivered" or milestone.status in SKIPPED_STATUSES:
+        return True
+    epics = [epic_by_name(graph, epic) for epic in milestone.epics]
+    return bool(epics) and all(epic is not None and epic_done(epic) for epic in epics)
+
+
 def dag_order(epic: Epic) -> list[Story]:
     """The epic's stories in dependency order (a dependency precedes its dependents)."""
     by_slug = {s.slug: s for s in epic.stories if s.slug}

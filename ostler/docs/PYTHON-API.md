@@ -30,6 +30,8 @@ res = okf.create_story("checkout-flow", "02-pay", "Payment", covers=["seed-1"])
 res.ok, res.entity_id                 # a Result, not parsed JSON   (ostler create story)
 okf.update_story("02-pay", title="Payment", covers=["seed-1"], depends=["01-cart"])
 item = okf.create_backlog_item("Ship checkout parity", repo="acme", area="checkout")
+okf.select_milestone("approved")          # the only approved one, or pass its name as second argument
+okf.open_milestone_dependencies("checkout-mvp")  # the dependsOn entries still to deliver
 milestone = okf.create_milestone("checkout-mvp", "Checkout MVP", [item.entity_id])
 okf.set_milestone_source_items("checkout-mvp", [item.entity_id])
 okf.backlog_import("docs/backlog.md", repo="acme")  # turn an old bullet list into records, once

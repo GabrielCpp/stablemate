@@ -91,6 +91,13 @@ def test_path_branch_with_epic_names_the_epic_of_a_story(repo):
     assert resolve_branch(load(repo), FOO_ID, epic=True) == f"epic/{EPIC_A}"
 
 
+def test_path_branch_names_the_milestone_branch_by_id(repo, minting_root):
+    made = crud.create_milestone(load(repo), "ms", "Ms")
+
+    assert resolve_branch(load(repo), "ms") == f"milestone/{made.entity_id}"
+    assert resolve_branch(load(repo), made.entity_id) == f"milestone/{made.entity_id}"
+
+
 def test_path_branch_refuses_a_slug(repo):
     with pytest.raises(ValueError, match="01-foo"):
         resolve_branch(load(repo), "01-foo")

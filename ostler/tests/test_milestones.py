@@ -6,7 +6,7 @@ import pytest
 
 from ostler import Ostler, crud, doctor
 from ostler.milestone_areas import journey_slug
-from ostler.milestones import MilestoneSelectionError, approved_milestone
+from ostler.milestones import MilestoneSelectionError, select_milestone
 from ostler.model import load
 
 from conftest import keep_book_in_repo, milestones_root, write, write_prefix
@@ -48,7 +48,7 @@ def add_ui_book(repo: Path) -> None:
 
 def findings(repo: Path, code: str | None = None) -> list:
     found = [f for f in doctor.run(load(repo)).findings if f.code in READINESS | {
-        "legacy-milestone-file", "multiple-approved-milestones"}]
+        "legacy-milestone-file"}]
     return [f for f in found if code is None or f.code == code]
 
 
@@ -91,46 +91,75 @@ def test_a_flat_page_that_is_not_a_milestone_is_not_flagged(repo: Path):
     assert findings(repo, "legacy-milestone-file") == []
 
 
-def test_two_approved_milestones_are_an_error(repo: Path):
+def test_several_milestones_can_be_approved_at_once(repo: Path):
     put(repo, "first")
     put(repo, "second")
 
-    [finding] = findings(repo, "multiple-approved-milestones")
-
-    assert finding.severity == "error"
-    assert "first" in finding.message and "second" in finding.message
+    assert findings(repo) == []
 
 
-def test_one_approved_milestone_among_others_is_fine(repo: Path):
-    put(repo, "first")
-    put(repo, "second", status="proposed")
-    put(repo, "third", status="authored")
-
-    assert findings(repo, "multiple-approved-milestones") == []
-
-
-def test_the_approved_milestone_of_a_graph_is_returned(repo: Path):
+def test_the_only_milestone_with_the_status_is_returned_without_a_name(repo: Path):
     put(repo, "first", status="proposed")
     put(repo, "second")
 
-    assert approved_milestone(load(repo)).name == "second"
-    assert Ostler(repo, use_index=False).approved_milestone().name == "second"
+    assert select_milestone(load(repo), "approved").name == "second"
+    assert Ostler(repo, use_index=False).select_milestone("approved").name == "second"
 
 
-def test_selection_with_no_approved_milestone_names_the_candidates(repo: Path):
+def test_a_name_picks_one_of_several_approved_milestones(repo: Path):
+    put(repo, "first")
+    put(repo, "second")
+
+    assert select_milestone(load(repo), "approved", "first").name == "first"
+
+
+def test_a_named_milestone_of_another_status_is_refused(repo: Path):
+    put(repo, "first", status="proposed")
+    put(repo, "second")
+
+    with pytest.raises(MilestoneSelectionError, match=r"first is proposed.*`approved`"):
+        select_milestone(load(repo), "approved", "first")
+
+
+def test_an_unknown_name_lists_the_milestones(repo: Path):
+    put(repo, "first")
+
+    with pytest.raises(MilestoneSelectionError, match=r"no milestone 'nope'.*first \(approved\)"):
+        select_milestone(load(repo), "approved", "nope")
+
+
+def test_selection_with_no_match_names_the_candidates(repo: Path):
     put(repo, "first", status="proposed")
     put(repo, "second", status="authored")
 
     with pytest.raises(MilestoneSelectionError, match=r"no milestone is approved.*first.*second"):
-        approved_milestone(load(repo))
+        select_milestone(load(repo), "approved")
 
 
-def test_selection_with_two_approved_milestones_names_both(repo: Path):
+def test_selection_among_several_asks_for_a_name(repo: Path):
     put(repo, "first")
     put(repo, "second")
 
-    with pytest.raises(MilestoneSelectionError, match=r"2 milestones are approved.*first.*second"):
-        approved_milestone(load(repo))
+    with pytest.raises(MilestoneSelectionError, match=r"2 milestones are approved, name one of: first, second"):
+        select_milestone(load(repo), "approved")
+
+
+def test_a_technical_milestone_needs_no_area_and_no_journey(repo: Path):
+    path = put(repo, omit=("User Journeys", "Architecture Decisions", "Constraints"))
+    assert {f.ref for f in findings(repo, "milestone-missing-section")} == {"sign-in"}
+
+    write(path, path.read_text().replace("title: Sign in", "title: Sign in\nkind: technical"))
+
+    assert findings(repo) == []
+
+
+def test_a_technical_milestone_says_how_it_is_accepted(repo: Path):
+    path = put(repo, omit=("User Journeys", "Architecture Decisions", "Constraints", "Acceptance"))
+    write(path, path.read_text().replace("title: Sign in", "title: Sign in\nkind: technical"))
+
+    [finding] = findings(repo)
+
+    assert "Acceptance" in finding.message
 
 
 def test_a_complete_milestone_has_no_readiness_finding(repo: Path):
@@ -290,6 +319,15 @@ def test_create_milestone_writes_the_folder_with_every_section_as_a_stub(tmp_pat
     assert crud.create_milestone(load(tmp_path), "sign-in", "Again").ok is False
     [milestone] = load(tmp_path).milestones
     assert (milestone.name, milestone.status) == ("0001-sign-in", "proposed")
+
+
+def test_create_a_technical_milestone_passes_its_own_schema(minting_root: Path):
+    result = crud.create_milestone(load(minting_root), "one-date-parser", "One date parser", technical=True)
+
+    [milestone] = load(minting_root).milestones
+    text = result.paths[0].read_text()
+    assert milestone.kind == "technical"
+    assert "## Acceptance" in text and "## Areas" not in text
 
 
 def test_an_approved_milestone_of_a_product_this_checkout_does_not_read_is_an_error(repo: Path):

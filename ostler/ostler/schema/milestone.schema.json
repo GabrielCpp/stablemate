@@ -9,6 +9,7 @@
     "status": {
       "enum": ["proposed", "approved", "authored", "delivered", "superseded"]
     },
+    "kind": { "const": "technical" },
     "dependsOn": {
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
