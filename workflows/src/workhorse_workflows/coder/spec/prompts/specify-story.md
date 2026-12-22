@@ -32,7 +32,9 @@ below needs. Bring each one to the first line that fits it:
 
 1. The book states the rule. Add the case as an example under that rule.
 2. The book has no rule for it, and an approved page or criterion promises the outcome it breaks.
-   Write the rule that promise implies, in the book, with the case as its example.
+   Write that promise for the case in the book, in one sentence that says what a person or a
+   caller sees, with the case as its example. How the code keeps the promise stays out of the
+   book, and so does what happens when keeping it fails too.
 3. No call and no step of the book can set the case up, such as a full disk or two processes at
    once. Name it in `notes`. The coding turn writes an ordinary test for it.
 4. It contradicts an approved page or criterion. Return `blocked` and quote both.
