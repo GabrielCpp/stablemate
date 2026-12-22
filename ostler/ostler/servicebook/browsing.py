@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
+from mimetypes import guess_type
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -17,6 +18,7 @@ from ostler.servicebook.surfaces import Viewport
 NETWORK_MOVED = "ERR_NETWORK_CHANGED"
 RELOADS = 3
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
+UNTOLD = ("", "application/octet-stream")
 DRAWN = ("text/html", "text/css", "text/javascript", "application/javascript", "image/", "font/")
 
 
@@ -119,6 +121,8 @@ class Open:
         """Keeps an answer. A worker that stores a file, or asks again for what the page loaded, makes no call of the app."""
         self.answers.append(answer)
         sent, content = answer.request, answer.headers.get("content-type", "")
+        if content in UNTOLD:
+            content = guess_type(urlsplit(sent.url).path)[0] or content
         if sent.service_worker is not None and sent.url.split("?")[0] not in self.loaded and not content.startswith(DRAWN):
             self._made(sent)
 

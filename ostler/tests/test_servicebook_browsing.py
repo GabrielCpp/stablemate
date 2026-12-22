@@ -101,6 +101,19 @@ def test_a_file_a_worker_stores_for_later_is_no_call_of_the_app() -> None:
     assert window.asked == []
 
 
+@pytest.mark.parametrize(("address", "content", "calls"), [
+    ("/fonts/plain.ttf", "application/octet-stream", []), ("/fonts/plain.ttf", "", []),
+    ("/report", "application/octet-stream", [("GET", "/report")]),
+])
+def test_a_file_served_with_no_type_of_its_own_is_known_by_its_name(address: str, content: str, calls: list[tuple[str, str]]) -> None:
+    window = Open(None, None)
+    sent = request(address, by="worker")
+    window.keep(sent)
+    window.hear(answer(sent, content))
+
+    assert window.asked == calls
+
+
 def test_an_address_a_worker_asks_again_after_the_page_is_no_second_call() -> None:
     window = Open(None, None)
     window.keep(request("/sign-in", method="POST"))
