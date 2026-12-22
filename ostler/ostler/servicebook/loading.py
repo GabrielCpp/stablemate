@@ -11,7 +11,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import ModuleType
+from types import GeneratorType, ModuleType
 from typing import Any
 
 from ostler.servicebook import proving, words
@@ -201,6 +201,13 @@ class Library:
         if not isinstance(ref, words.Ref):
             return ref
         return self.named(ref.dependency, ref.name)
+
+    def yielded(self, step: Any) -> Any:
+        """The element a journey's step asks for."""
+        if not hasattr(step, "of"):
+            made = f"{step.gi_code.co_name}(...), a helper with steps of its own: put @fixture(Record) above it" if isinstance(step, GeneratorType) else repr(step)
+            raise BookError(f"yield takes a call of the book, such as an element's .by(...), and got {made}")
+        return self.find(step.of)
 
     def asked(self, call: words.Call) -> Any:
         """The operation a call names, by its class or by its name in another book."""

@@ -127,7 +127,7 @@ class Player:
             return self.turn(step.flag, account, on=step.on)
         if isinstance(step, proving.Until):
             return self._until(step)
-        of = self.library.find(step.of)
+        of = self.library.yielded(step)
         if issubclass(of, (words.Screen, words.Interaction)):
             return self.pages.perform(of, step.actor, step.sends)
         strict = self.library.home(of).service.format >= 1

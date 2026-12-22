@@ -367,3 +367,16 @@ def test_a_journey_with_no_manual_stops_where_the_page_leaves_the_book(monkeypat
         paper.watch(Newsstand, Actor("reader"), lambda page: page.seen.has("heading", "Late"), 5, "5 seconds")
 
     assert not isinstance(stopped.value, NeverShown)
+
+
+HELPER = SCENARIO.replace("    class NotesU1", """    def kept():
+        return (yield AddNote.by(writer, text="milk"))
+
+    class NotesU1""")
+
+
+@pytest.mark.parametrize(("given", "told"), [("kept()", "kept(...), a helper with steps of its own: put @fixture(Record) above it"), ("'milk'", "got 'milk'")])
+def test_a_yield_of_something_that_is_no_call_says_what_to_write(root: Path, given: str, told: str) -> None:
+    report = play(root, Notes(), HELPER.replace('AddNote.by(writer, text="buy milk")', given))
+
+    assert [each.where for each in report.findings if told in f"{each.book}{each.service}"]
