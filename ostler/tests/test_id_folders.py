@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from ostler import cli, crud, doctor, layout, markdown
 from ostler.book.errors import BookError, Unhealthy
+from ostler.book.gitcalls import git
 from ostler.model import load
 
 from conftest import present
@@ -122,6 +123,15 @@ def test_an_ostler_defect_prints_one_line_and_exits_70(tmp_path: Path, monkeypat
     assert code == cli.INTERNAL_ERROR
     assert "ostler doctor: internal error at test_id_folders.py:" in err
     assert "ValueError: boom" in err and "Traceback" not in err
+
+
+def test_a_folder_git_does_not_know_is_named_and_is_no_defect(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.delenv("OSTLER_DEBUG")
+    monkeypatch.setattr(cli, "_cmd_doctor", lambda *_args, **_kwargs: git(str(tmp_path), "ls-tree", "HEAD"))
+
+    assert cli.main(["-C", str(tmp_path), "--no-index", "doctor"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith(f"error: `git -C {tmp_path} ls-tree HEAD` failed: fatal: not a git repository"), err
 
 
 @pytest.mark.parametrize("refusal", [BookError("evctl: the surface gives evctl no EVCTL_API_URL"),

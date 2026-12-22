@@ -16,6 +16,7 @@ from ostler.servicebook.gestures import (
     Upload as Upload,
 )
 from ostler.servicebook.keys import Paste as Paste, Press as Press
+from ostler.servicebook.naming import field_said, part_said
 from ostler.servicebook.placing import Above as Above, LeftOf as LeftOf, Over as Over
 from ostler.servicebook.proving import (
     Steps,
@@ -129,6 +130,7 @@ class Service:
 class Field:
     owner: type | None = None
     name = ""
+    __repr__ = field_said
 
     def __init__(
         self,
@@ -347,6 +349,7 @@ class Promise(Element):
 class Part:
     owner: type | None = None
     name = ""
+    __repr__ = part_said
 
     def __init__(
         self,

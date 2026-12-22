@@ -11,6 +11,7 @@ from servicebook_desk import MODULE, alone, lay
 
 from ostler.servicebook import commands
 from ostler.servicebook.loading import Library
+from ostler.servicebook.shell import Ran
 from ostler.servicebook.stack import Stack, StackError, read_stack
 
 STACK = """
@@ -145,3 +146,44 @@ def test_a_play_takes_down_the_stack_that_failed_to_start(
 
     assert "first-notes failed" in capsys.readouterr().err
     assert taken == [stack.project]
+
+
+BUILT = """
+services:
+  shop:
+    about: the shop, built from its checkout
+    address: shop
+"""
+
+
+def built(folder: Path, repositories: dict[str, Path]) -> Stack:
+    (folder / "stack.yml").write_text(BUILT, encoding="utf-8")
+    (folder / "services").mkdir()
+    (folder / "services" / "shop.yml.j2").write_text("build: {context: {{ repo }}}\n", encoding="utf-8")
+    return read_stack(folder / "stack.yml", repositories, folder, copy_dir=folder / "copy")
+
+
+def test_a_stack_whose_checkout_nobody_lists_says_where_to_list_it(tmp_path: Path) -> None:
+    stack = built(tmp_path, {"other": tmp_path})
+    stack.state = {"project": "shop", "secrets": {}, "ports": {"shop": 1}}
+
+    with pytest.raises(StackError, match=r"shop\.yml\.j2.*\[workspaces\].*Checkouts found: other"):
+        stack.launch("shop")
+
+
+def test_a_copy_docker_cannot_read_is_still_taken_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stack = built(tmp_path, {})
+    stack.copy.mkdir()
+    (stack.copy / "state.json").write_text('{"project": "shop"}', encoding="utf-8")
+    (stack.copy / "compose.yml").write_text("services: {shop: {build: {context: }}}", encoding="utf-8")
+
+    def refused(self: Stack, *_: str, timeout: float = 0) -> None:
+        if "context" in (self.copy / "compose.yml").read_text(encoding="utf-8"):
+            raise StackError("services.shop.build.context must be a string")
+
+    monkeypatch.setattr(Stack, "_compose", refused)
+    monkeypatch.setattr("ostler.servicebook.stack.run", lambda *_, **__: Ran(0, "", ""))
+
+    stack.down()
+
+    assert not stack.copy.exists()

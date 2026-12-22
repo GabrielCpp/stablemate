@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable, Generator
 from typing import Any
 
@@ -19,8 +20,8 @@ class Fixture:
         self.record, self.steps = record, steps
         self.__name__, self.__doc__, self.__module__ = str(getattr(steps, "__name__", "")), steps.__doc__, steps.__module__
 
-    def __call__(self, **sends: Any) -> Any:
-        return FixtureCall(self, sends)
+    def __call__(self, *given: Any, **sends: Any) -> Any:
+        return FixtureCall(self, dict(inspect.signature(self.steps).bind_partial(*given, **sends).arguments))
 
 
 def fixture(record: Any) -> Callable[[Callable[..., Steps]], Fixture]:

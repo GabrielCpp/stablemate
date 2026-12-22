@@ -14,21 +14,17 @@ from typing import Any
 from urllib.request import urlopen
 
 import yaml
-from jinja2 import Environment, StrictUndefined
 
 from ostler.servicebook.certificate import certify
 from ostler.servicebook.folders import Folders, folders_told
 from ostler.servicebook.fresh import free_ports, new_secret
 from ostler.servicebook.shell import Ran, run
 from ostler.servicebook.waiting import patience, patiently
+from ostler.servicebook.templates import StackError, Told, filled
 
 IMAGE = "python:3.12-slim"
 OUTPUTS = "/stablemate/outputs.env"
 WAIT_SECONDS = 120
-
-
-class StackError(Exception):
-    """The stack cannot run, and the message says which part and why."""
 
 
 @dataclass
@@ -167,7 +163,11 @@ class Stack:
         if left:
             run(["docker", "rm", "-f", "-v", *left])
         if (self.copy / "compose.yml").is_file():
-            self._compose("down", "--volumes", "--remove-orphans", "--timeout", "1")
+            try:
+                self._compose("down", "--volumes", "--remove-orphans", "--timeout", "1")
+            except StackError:
+                (self.copy / "compose.yml").write_text(yaml.safe_dump({"name": self.project, "services": {"gate": {"image": IMAGE}}}), encoding="utf-8")
+                self._compose("down", "--volumes", "--remove-orphans", "--timeout", "1")
         run(["docker", "run", "--rm", "-v", f"{self.copy}:/copy", IMAGE, "sh", "-c", "rm -rf /copy/*"])
         shutil.rmtree(self.copy, ignore_errors=True)
         self.state = {}
@@ -283,7 +283,7 @@ class Stack:
 
     def _values(self, part: Part | None) -> dict[str, Any]:
         return {
-            "repo": str(self.repositories.get(self.repository, "")),
+            **({"repo": str(self.repositories[self.repository])} if self.repository in self.repositories else {}),
             "repos": {name: str(path) for name, path in self.repositories.items()},
             "dir": str(self.copy),
             "certificate": str(self.copy / "gate" / "cert.pem"),
@@ -294,15 +294,12 @@ class Stack:
         }
 
     def _render(self) -> None:
-        engine = Environment(undefined=StrictUndefined, keep_trailing_newline=True, autoescape=False)
         for file in sorted(self.folder.rglob("*.j2")):
             inside = file.relative_to(self.folder)
             if inside.parts[0] != "services":
                 target = self.copy / inside.with_suffix("")
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(
-                    engine.from_string(file.read_text(encoding="utf-8")).render(self._values(None)), encoding="utf-8"
-                )
+                target.write_text(filled(file, self._values(None), self.repository), encoding="utf-8")
         services: dict[str, Any] = {"gate": self._gate_service()}
         for part in (each for each in self.parts.values() if not each.desktop):
             told = self.launch(part.name)
@@ -316,11 +313,11 @@ class Stack:
 
     def launch(self, name: str) -> dict[str, Any]:
         """What the template of one service gives: a container's definition, or what a desktop app launches with."""
-        part, engine = self.parts[name], Environment(undefined=StrictUndefined, keep_trailing_newline=True, autoescape=False)
+        part = self.parts[name]
         file = self.folder / part.define
         if not file.is_file():
             raise StackError(f"{self.file}: {part.name} has no definition at {part.define}")
-        return dict(yaml.safe_load(engine.from_string(file.read_text(encoding="utf-8")).render(self._values(part))) or {})
+        return dict(yaml.safe_load(filled(file, self._values(part), self.repository)) or {})
 
     def _gate_service(self) -> dict[str, Any]:
         ports = [f"127.0.0.1:{self.port(part)}:{self.port(part)}" for part in self.answering()]
@@ -369,13 +366,6 @@ class Stack:
         if done.code:
             raise StackError(f"docker compose {words[0]} failed:\n{(done.err + done.out).strip()[-2000:]}")
         return done.out
-
-
-class Told(dict[str, str]):
-    """The outputs so far. A name not given yet reads as empty, because its template is rendered again later."""
-
-    def __missing__(self, name: str) -> str:
-        return ""
 
 
 def read_stack(

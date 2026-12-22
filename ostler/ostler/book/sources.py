@@ -14,6 +14,7 @@ from typing import Any, cast
 from ostler._vendor.stablemate_core import config as core_config
 from ostler._vendor.stablemate_core import books
 from ostler.book.contracts import Call, is_openapi, parse, proto_services, rpc_of
+from ostler.book.gitcalls import git
 from ostler.book.service import Service
 from ostler.refs import parse_code_ref
 
@@ -126,10 +127,6 @@ def verified_at(service: Service[Any], package_dir: str) -> str | None:
             return f.read().strip() or None
     except FileNotFoundError:
         return None
-
-
-def git(app_root: str, *args: str) -> str:
-    return subprocess.run(["git", "-C", app_root, *args], check=True, capture_output=True, text=True).stdout
 
 
 def head_of(app_root: str) -> str:

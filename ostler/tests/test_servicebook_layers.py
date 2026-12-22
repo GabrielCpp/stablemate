@@ -176,3 +176,13 @@ def test_check_refuses_a_start_the_state_does_not_permit(root: Path, capsys: pyt
 
     assert main(["check", MODULE, "--app", "."]) == 1
     assert "Key starts as 'lost', which it does not permit" in capsys.readouterr().out
+
+
+def test_an_element_given_in_the_place_of_a_book_is_told_which_option_takes_it(
+    root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    lay(root, POST_BOX)
+
+    assert main(["cases", "ListNotes"]) == 2
+
+    said = capsys.readouterr()
+    assert "not ListNotes: `--changed ListNotes` keeps the cases of one element" in said.out + said.err

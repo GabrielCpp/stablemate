@@ -311,6 +311,8 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
         modules = [args.target] if args.target else library.siblings(here)
         if not modules:
             raise BookError(f"no book of {here} is in the new form")
+        if not modules[0].startswith("services."):
+            raise BookError(f"cases takes a book such as {(library.siblings(here) or ['services.shop.api'])[0]}, not {modules[0]}: `--changed {modules[0]}` keeps the cases of one element")
         repo = modules[0].split(".")[1]
         app, apps = _app_for(getattr(args, "app", None), repo, cwd)
         return cases(

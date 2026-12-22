@@ -45,3 +45,11 @@ def fixed(called: str) -> int:
 def goes_by(called: str, name: str) -> bool:
     shape, read = pattern(called), " ".join(name.split())
     return read == " ".join(called.split()) if shape is None else shape.search(read) is not None
+
+
+def field_said(self: Any) -> str:
+    return f"{self.owner.__name__}.{self.name}" if self.owner else f"a {getattr(self.type, '__name__', self.type)}"
+
+
+def part_said(self: Any) -> str:
+    return f'{self.role} "{self.called}"' if self.called else self.role

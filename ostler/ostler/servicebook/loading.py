@@ -8,6 +8,7 @@ import importlib.abc
 import importlib.machinery
 import importlib.util
 import sys
+import traceback
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,7 +35,13 @@ def _opened(name: str) -> ModuleType:
     except BookError:
         raise
     except Exception as broken:
-        raise BookError(f"{name} does not load: {type(broken).__name__}: {broken}") from broken
+        raise BookError(f"{name} does not load: {_blamed(broken)}{type(broken).__name__}: {broken}") from broken
+
+
+def _blamed(broken: Exception) -> str:
+    """The line of a book the error comes from, which can sit in another module than the one opened."""
+    lines = [frame for frame in traceback.extract_tb(broken.__traceback__) if "/services/" in Path(frame.filename).as_posix()]
+    return f"{lines[-1].filename}:{lines[-1].lineno}: " if lines else ""
 
 
 def forget(package: str) -> None:
