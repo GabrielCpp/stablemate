@@ -148,7 +148,7 @@ def fit_fields(shape: Mapping[str, Any], value: Any, use: Fit, when: Mapping[str
     for name, written in named.items():
         place = f"{path}{written}"
         condition = when.get(place)
-        due = condition is None or use.shown(condition)
+        due = use.shown(condition) if condition is not None else name in value or getattr(shape[written], "required", True)
         if not due and name in value:
             raise Mismatch(f"leaves {place} out here", f"gave {short(value[name])}")
         if due and name not in value:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
@@ -55,14 +55,17 @@ class Outcomes:
         self.state_values: dict[int, str] = {}
         self.arranged: dict[Key, str] = {}
 
-    def meant(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None = None, *, overheard: bool = False) -> list[Row]:
+    def meant(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None = None, *,
+              overheard: bool = False, unsettled: bool = False) -> list[Row]:
         """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost.
-        What the play arranged and an earlier answer settled stands, and a call a page made itself may meet any value of a condition."""
+        What the play arranged and an earlier answer settled stands, and a call a page made itself may meet any value of a condition.
+        An unsettled request may be about any record, so what the last write left says nothing of the one it meets."""
         groups, fixed, known = self.reader.groups(of), self._sent(of, asked), {**(met or {}), **self._collapsed(of, asked, met)}
         allowed = {
             key: {self.arranged[key]} if key in self.arranged
             else {*known[key]} if key in known and _unsent(group, fixed)
             else {*group.names} - {*group.failures} if overheard and isinstance(group, Condition) and _unsent(group, fixed)
+            else {*group.names} - {*group.failures} if unsettled and id(group) not in fixed and _about_what_is_kept(group)
             else self._may_be(of, group, fixed.get(id(group)), asked) & known.get(key, {*group.names})
             for key, group in groups.items()}
         rows, _ = self.reader.rows(of, frozenset(groups))
@@ -75,7 +78,8 @@ class Outcomes:
 
     def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False, overheard: bool = False) -> Met:
         """Finds the case an answer is, or raises with the closest one."""
-        rows = [(row, row.out[0]) for row in self.meant(of, asked, overheard=overheard) if isinstance(row.out[0], Answer)]
+        rows = [(row, row.out[0]) for row in self._possible(of, asked, overheard=overheard, unsettled=expect is not None or not strict)
+                if isinstance(row.out[0], Answer)]
         if expect is not None:
             rows = [
                 (row, ans) for row, ans in rows
@@ -108,6 +112,15 @@ class Outcomes:
         if not missed:
             raise BookError(f"{of.__name__}.result gives no answer for what the play sent")
         raise next((each for near, each in missed if near), missed[0][1])
+
+    def _possible(self, of: Any, asked: Asked, *, overheard: bool, unsettled: bool) -> list[Row]:
+        """The cases a request may be. One that breaks a limit of a field never goes through."""
+        rows = self.meant(of, asked, overheard=overheard, unsettled=unsettled)
+        refused = self.reader.refusals(of, asked.__dict__)
+        if not refused or not rows:
+            return rows
+        usual = self.reader.rows(of, frozenset())[0][0].out[0]
+        return [*(replace(rows[0], out=(each,)) for each in refused), *(row for row in rows if str(row.out[0]) != str(usual))]
 
     def asks(self, of: Any) -> list[Any]:
         """The endpoints an element calls itself, and none that those call in turn."""
@@ -395,3 +408,10 @@ def _unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
 
 def _kept(group: Group) -> bool:
     return isinstance(group.of, type) and issubclass(group.of, words.State)
+
+
+def _about_what_is_kept(group: Group) -> bool:
+    """Whether a value is about what the service keeps, and not about who asks."""
+    if isinstance(group, Condition):
+        return not any(isinstance(each, words.Actor) for each in group.bindings.values())
+    return isinstance(group.of, type) and issubclass(group.of, words.State) and not isinstance(group.of.copy_of, words.Flag)

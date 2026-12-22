@@ -137,6 +137,21 @@ def field_violation_specs(field: Any) -> list[tuple[str, str]]:
     return specs
 
 
+def broken_limit(field: Any, value: Any) -> str | None:
+    """The kind of the declared limit a value breaks, or None when it keeps them all."""
+    if value is None:
+        return "missing" if getattr(field, "required", True) else None
+    number = getattr(field, "type", str) in (int, float)
+    if number and (isinstance(value, bool) or not isinstance(value, (int, float))):
+        return "type"
+    size = value if number else len(value) if isinstance(value, str) else None
+    least, most = getattr(field, "least", None), getattr(field, "most", None)
+    if size is not None and (least is not None and size < least or most is not None and size > most):
+        return "bounds"
+    one_of = getattr(field, "one_of", ())
+    return "one_of" if one_of and value not in one_of else None
+
+
 def is_constrained_string(field_name: str, field: Any) -> bool:
     """Whether a string field's name indicates a format that needs an explicit `example=`."""
     if getattr(field, "type", None) is not str or getattr(field, "one_of", ()):
