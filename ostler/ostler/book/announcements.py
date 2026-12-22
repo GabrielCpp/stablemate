@@ -1,6 +1,7 @@
 """What a screen reader hears of the texts a book states as announced. A text is heard once when it appears or changes,
 at the urgency the book states, and never again while it stands. A screen that comes to show one text in several places
-may say it once for each. Each judgement starts where the last one ended, so a
+may say it once for each. A text that stood and is gone may be heard once, because the panel that replaced its own can raise
+it anew and close before the look. Each judgement starts where the last one ended, so a
 repeat that comes between two steps, such as at a resize, is heard too."""
 
 from __future__ import annotations
@@ -59,8 +60,9 @@ class Announcements:
         before = self.standing.get(name, Stood())
         said = self.said(now.names or before.names)
         stands = now.names == before.names or not now.names
-        new = now.places - before.places if stands else now.places
-        if stands and (new <= 0 or not said):
+        gone = bool(before.names) and not now.names
+        new = 1 if gone else now.places - before.places if stands else now.places
+        if stands and (new <= 0 or not said or (gone and len(said) > new)):
             return f"{name} was already shown and a screen reader heard it again" if said else ""
         moved = "changed" if before.names and not stands else "appeared"
         if not said:

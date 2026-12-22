@@ -209,6 +209,20 @@ def test_a_text_that_goes_is_silent(window: Window) -> None:
     assert note(played(window, lambda: window.texts.pop("saved")), Act()) == ""
 
 
+@pytest.mark.parametrize(("heard", "fault"), [
+    ((POLITELY,), ""),
+    ((ASSERTIVELY,), "saved was announced assertive, wanted polite"),
+    ((POLITELY, POLITELY), "saved was already shown and a screen reader heard it again"),
+])
+def test_a_text_raised_anew_and_gone_before_the_look_is_no_repeat(window: Window, heard: tuple[int, ...], fault: str) -> None:
+    def swaps() -> None:
+        del window.texts["saved"]
+        window.heard += [["Saved", urgency] for urgency in heard]
+
+    window.texts["saved"] = "Saved"
+    assert note(played(window, swaps), Act()) == fault
+
+
 def test_what_the_app_says_before_the_play_listens_is_not_judged(window: Window) -> None:
     shows(window, "saved", "Saved", POLITELY)()
     assert note(played(window), Act()) == ""
