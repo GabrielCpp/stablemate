@@ -8,7 +8,8 @@ from pathlib import Path
 
 from workhorse_workflows.coder.qa.apps import module_name, service_app
 from workhorse_workflows.coder.qa.dependents import BASE_FILE, DEPENDENTS_OUT, play_dependents
-from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, ENVIRONMENT_EXIT, book_plan, book_run
+from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, book_plan, book_run
+from workhorse_workflows.coder.qa.reports import DISAGREES_EXIT
 from workhorse_workflows.coder.qa.review import by_criterion, by_flag, by_red, red_label
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.value import (
@@ -52,7 +53,7 @@ def play_base(
     repo_dir: str = "",
     workspace: str = "",
 ) -> BasePlay:
-    """Play the story's selection on each covered book as it stands before the seat edits it, against the story's app, and keep the red plays in `qa-base.json`. Each red step is something a user could do before the story. A journey that outlives its own limit is unjudged, never red. A story plays its base once: a kept file is read back, never played again."""
+    """Play the story's selection on each covered book as it stands before the seat edits it, against the story's app, and keep the red plays in `qa-base.json`. Each red step is something a user could do before the story. A journey that outlives its own limit is unjudged, never red, and so is a play the book refused to start. A story plays its base once: a kept file is read back, never played again."""
     kept = Path(spec_dir) / BASE_FILE
     if kept.is_file():
         return BasePlay.model_validate_json(kept.read_text(encoding="utf-8"))
@@ -74,7 +75,7 @@ def play_base(
             repo_dir=repo_dir, direct=plan.direct, workspace=workspace,
         )
         unjudged += [f"{name}: {title} outlived its own limit" for title in play.timeouts]
-        if play.exit_code == ENVIRONMENT_EXIT:
+        if play.exit_code not in (0, DISAGREES_EXIT):
             unjudged.append(f"{name}: {_first_line(play.output)}")
         elif play.exit_code:
             reds.extend(_red_plays(name, folder) or ([] if play.timeouts else [BaseRed(service=name, report=str(folder))]))

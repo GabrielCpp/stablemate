@@ -61,6 +61,19 @@ def test_the_first_visit_plays_the_unedited_book_before_the_seat_and_hands_it_th
     assert "## What the books held before the story" in (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
 
 
+def test_a_play_the_book_refused_to_start_is_unjudged_and_never_red(based: _BasedLane) -> None:
+    """A refused command says nothing of the app, so a red entry would blame the story for a play nobody made."""
+    based.book(run=(2, 0))
+    agent = _Agent(based.repo)
+
+    result = based.drive(agent)
+
+    assert result.status == "passed", result
+    kept = json.loads((_spec_dir() / "qa-base.json").read_text(encoding="utf-8"))
+    assert kept["reds"] == [], kept
+    assert kept["unjudged"] == ["api: run said exit 2"], kept
+
+
 def test_a_red_play_the_review_judges_a_regression_goes_back_to_the_developer_unstamped(based: _BasedLane) -> None:
     scripted = based.book(changed={"services.api": API_CHANGED}, run=(1, 0), reports={1: BASE_RED})
     broke = {

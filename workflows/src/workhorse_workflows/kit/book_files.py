@@ -1,6 +1,7 @@
 """The paths a commit of a service's book takes: its own folder and the files it imports from outside it, never the bytecode the plays leave behind."""
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from collections.abc import Iterable
@@ -22,6 +23,15 @@ BOOK_ENV = {"PYTHONDONTWRITEBYTECODE": "1"}
 def book_command(*verb: str) -> list[str]:
     """The argv of one `ostler book` verb. Run it with `BOOK_ENV` so a play leaves no compiled file under the book."""
     return [sys.executable, "-m", "ostler.book", *verb]
+
+
+def indexed_plan(folder: Path, module: str) -> Path | None:
+    """The plan `ostler book affected` wrote for *module* in *folder*, as the index of a selection that reached several books names it. None when the folder holds no index or the index leaves the module out."""
+    index = folder / "affected.json"
+    if not index.is_file():
+        return None
+    books = json.loads(index.read_text(encoding="utf-8"))["books"]
+    return next((folder / book["file"] for book in books if book["module"] == module), None)
 
 
 def is_compiled(path: str | Path) -> bool:

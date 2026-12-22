@@ -11,7 +11,7 @@ from typing import cast
 
 from pydantic import BaseModel, ConfigDict
 from workhorse.pyflow import WorkflowFailed
-from workhorse_workflows.kit.book_files import BOOK_ENV, book_command
+from workhorse_workflows.kit.book_files import BOOK_ENV, book_command, indexed_plan
 from workhorse_workflows.kit.git import head_sha
 from workhorse_workflows.kit.tools import run_tool
 from workhorse_workflows.okf_book.shared.blueprint import blueprint
@@ -200,7 +200,7 @@ def python_book_affected(logger: logging.Logger, root: Path, module: str, app: P
     written = sorted(out_dir.glob("*-affected.json")) if done.returncode in AFFECTED_PLANNED else []
     if not written:
         return Selection(exit_code=done.returncode, output=said)
-    plan = cast("dict[str, object]", json.loads(written[0].read_text(encoding="utf-8")))
+    plan = cast("dict[str, object]", json.loads((indexed_plan(out_dir, module) or written[0]).read_text(encoding="utf-8")))
     return Selection(
         exit_code=done.returncode,
         output=said,

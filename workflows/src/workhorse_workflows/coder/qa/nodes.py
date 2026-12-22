@@ -36,6 +36,7 @@ from workhorse_workflows.coder.run_branch.story_commit import uncommitted_paths
 from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since
 from workhorse_workflows.kit.book_files import (
     BOOK_ENV,
+    indexed_plan,
     is_compiled,
     left_behind,
     left_behind_refusal,
@@ -486,7 +487,10 @@ def owed_summary(reasons: list[str], cap: int = OWED_CAP) -> str:
     return f"{kept}; and {len(reasons) - cap} more" if len(reasons) > cap else kept
 
 
-def _affected_report(folder: Path, service: str, multi: bool, printed: str = "") -> dict[str, Any] | None:
+def _affected_report(folder: Path, module: str, service: str, multi: bool, printed: str = "") -> dict[str, Any] | None:
+    """The plan of the book of *module*, never that of another book the same selection reached."""
+    if named := indexed_plan(folder, module):
+        return json.loads(named.read_text(encoding="utf-8"))
     written = [Path(line.removeprefix("written: ")) for line in printed.splitlines() if line.startswith("written: ")]
     found = written or (sorted(folder.glob("*-affected.json")) if multi else [folder / f"{service}-affected.json"])
     for path in found:
@@ -556,7 +560,7 @@ def book_plan(
         if play.exit_code == 2:
             exit_code = 2
             continue
-        report = _affected_report(folder, leaf, multi, play.output)
+        report = _affected_report(folder, module, leaf, multi, play.output)
         if report is None and play.exit_code == 0 and OUTSIDE_SYSTEM in play.output:
             reason = f"{module} describes an outside system: the story's QA turn plays it against the stack, and a play against the live system after shipping shows whether the stack still holds"
             if reason not in reasons:
