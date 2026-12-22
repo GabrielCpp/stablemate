@@ -7,8 +7,9 @@ import shutil
 from pathlib import Path
 
 from workhorse_workflows.coder.qa.apps import module_name, service_app
+from workhorse_workflows.coder.qa.decisions import book_decisions
 from workhorse_workflows.coder.qa.dependents import BASE_FILE, DEPENDENTS_OUT, play_dependents
-from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, book_plan, book_run
+from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, CELLS_OUT, book_plan, book_run
 from workhorse_workflows.coder.qa.reports import DISAGREES_EXIT
 from workhorse_workflows.coder.qa.review import by_criterion, by_flag, by_red, red_label
 from workhorse_workflows.coder import blueprint
@@ -53,7 +54,7 @@ def play_base(
     repo_dir: str = "",
     workspace: str = "",
 ) -> BasePlay:
-    """Play the story's selection on each covered book as it stands before the seat edits it, against the story's app, and keep the red plays in `qa-base.json`. A red step is a behaviour the story broke or a step the book had wrong from the start. A journey that outlives its own limit is unjudged, never red, and so is a play the book refused to start. A story plays its base once: a kept file is read back, never played again."""
+    """Play the story's selection and the cells of its decisions on each covered book as it stands before the seat edits it, against the story's app, and keep the red plays in `qa-base.json`. A red step is a behaviour the story broke or a step the book had wrong from the start. A journey that outlives its own limit is unjudged, never red, and so is a play the book refused to start. A story plays its base once: a kept file is read back, never played again."""
     kept = Path(spec_dir) / BASE_FILE
     if kept.is_file():
         return BasePlay.model_validate_json(kept.read_text(encoding="utf-8"))
@@ -67,18 +68,22 @@ def play_base(
             unjudged.append(f"{name}: the selection refused the unedited book: {_first_line(plan.output)}")
             continue
         titles, calls = (plan.direct_journeys, plan.direct_only) if plan.direct else (plan.by_journey, plan.only)
-        if not titles and not calls:
+        cells = book_decisions(logger, name, spec_dir, story_slug=story_slug, story_id=story_id, repo_dir=repo_dir, workspace=workspace).cells
+        if not titles and not calls and not cells:
             continue
         folder = out / name
-        play = book_run(
-            logger, name, calls, copy, str(folder), titles, True,
-            repo_dir=repo_dir, direct=plan.direct, workspace=workspace,
-        )
-        unjudged += [f"{name}: {title} outlived its own limit" for title in play.timeouts]
-        if play.exit_code not in (0, DISAGREES_EXIT):
-            unjudged.append(f"{name}: {_first_line(play.output)}")
-        elif play.exit_code:
-            reds.extend(_red_plays(name, folder) or ([] if play.timeouts else [BaseRed(service=name, report=str(folder))]))
+        laps: list[tuple[Path, list[str], list[str], dict[str, str]]] = [(folder, calls, titles, {})]
+        laps += [(folder / CELLS_OUT / module, [], [], {module: listing}) for module, listing in cells.items()]
+        for reports, only, journeys, listed in laps:
+            play = book_run(
+                logger, name, only, copy, str(folder), journeys, True,
+                repo_dir=repo_dir, direct=plan.direct, workspace=workspace, cells=listed,
+            )
+            unjudged += [f"{name}: {title} outlived its own limit" for title in play.timeouts]
+            if play.exit_code not in (0, DISAGREES_EXIT):
+                unjudged.append(f"{name}: {_first_line(play.output)}")
+            elif play.exit_code:
+                reds.extend(_red_plays(name, reports) or ([] if play.timeouts else [BaseRed(service=name, report=str(reports))]))
         calling = play_dependents(logger, name, plan.dependents, copy, str(folder), services, stop=False, repo_dir=repo_dir, workspace=workspace)
         unjudged += [*calling.owed, *(f"{title} outlived its own limit" for title in calling.timeouts)]
         for module in calling.red:

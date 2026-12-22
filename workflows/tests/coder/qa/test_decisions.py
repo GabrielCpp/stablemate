@@ -208,6 +208,21 @@ def test_a_run_with_no_declared_difference_asks_the_review_for_none(decided: _De
     assert agent.review_args[0]["flag_differences"] == []
 
 
+def test_the_base_play_plays_the_cells_so_an_old_fault_in_one_reaches_the_seat_first(decided: _DecidedLane) -> None:
+    """The story's play plays these cells, so a fault the unedited book held in one would else be charged to the story."""
+    (_spec_dir() / "qa-base.json").unlink()
+    scripted = decided.book(cells=CELLS, missing=("",), run=(0, 1, 0), reports={2: "# api\n\n## Failures\n\nWrong    Todo\n"})
+    claimed = {"red": 1, "verdict": "book", "evidence": "the book sent no address"}
+    agent = _Agent(decided.repo, reviews=({**REVIEWED, "base_verdicts": [claimed]},))
+
+    decided.drive(agent)
+
+    second = scripted.argv["run"][1]
+    out = _spec_dir() / "qa" / "base" / "api" / "cells" / "services.api"
+    assert "--cells" in second and second[second.index("--out") + 1] == str(out), second
+    assert agent.args[0]["base_reds"] == [{"service": "api", "journey": "", "report": str(out / "report.md")}], agent.args[0]
+
+
 def test_a_check_with_no_cells_drops_the_reports_of_an_earlier_one(decided: _DecidedLane, logger: logging.Logger) -> None:
     stale = _spec_dir() / "qa" / "book" / "cells" / "services.api"
     stale.mkdir(parents=True)
