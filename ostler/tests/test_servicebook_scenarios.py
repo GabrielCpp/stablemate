@@ -14,6 +14,7 @@ from servicebook_desk import BOOK, MODULE, Notes, alone, desk_stack, lay, served
 
 from ostler.servicebook import Actor, Part, Screen, pages
 from ostler.servicebook.commands import play_on
+from ostler.servicebook.invariants import secrets_and_journeys
 from ostler.servicebook.judging import Failed, NeverShown
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.pages import Pages
@@ -117,6 +118,15 @@ def test_a_use_case_a_scenario_plays_is_covered(root: Path, capsys: pytest.Captu
     assert scenarios(library, library.book(MODULE)) == 0
     assert list(faults(library, library.book(MODULE))) == []
     assert "NotesU1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("manual", "told"), [("systems/desk/manuals/notes.md#U1", 0), ("", 1)])
+def test_only_a_scenario_reads_the_text_a_person_does(root: Path, manual: str, told: int) -> None:
+    sees = SCENARIO.replace("assert note.id in [each.id for each in read.notes]", 'assert "buy milk" in read.text')
+    text = sees.replace('assert note.text == "buy milk"', "").replace("systems/desk/manuals/notes.md#U1", manual)
+    library = opened(root, text)
+
+    assert len(list(secrets_and_journeys(library.book(MODULE)))) == told
 
 
 def test_write_makes_one_scenario_a_use_case_and_none_of_them_passes_yet(root: Path) -> None:

@@ -344,7 +344,8 @@ def secrets_and_journeys(book: Book) -> Iterator[str]:
             continue
         yield from _scan_file_secrets(path, book.folder.parent)
     for journey in book.of(words.Journey):
-        yield from _check_journey_discipline(journey)
+        if not journey.manual:
+            yield from _check_journey_discipline(journey)
 
 
 def _scan_file_secrets(path: Path, base: Path) -> Iterator[str]:

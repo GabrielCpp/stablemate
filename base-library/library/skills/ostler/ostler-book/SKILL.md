@@ -132,7 +132,7 @@ class ListEvents(Action):
 - **A fixture uses only book operations.** Never run shell scripts or write database rows inside a fixture.
 - **A list holds at least what the play made.** Assert membership, never exact global length.
 - **A wait is `until(request, shows, within="10 seconds")`.** Never call `time.sleep` or `asyncio.sleep`.
-- **Journeys assert domain fields, not transport internals.** Pass `expect=AnswerClass` to `.by(...)`; never assert raw `.code` or `.text`.
+- **Journeys assert domain fields, not transport internals.** Pass `expect=AnswerClass` to `.by(...)`; never assert raw `.code` or `.text`. A scenario is free of this, because its manual says what a person reads.
 - **Secrets stay out of Python files.** Use `secret("name")`, `wrong_secret()`, or `unique(...)`; never hardcode passwords, tokens, keys, or email addresses in `Actor(...)` or dicts.
 
 ## Scenarios: the manual played on the app
