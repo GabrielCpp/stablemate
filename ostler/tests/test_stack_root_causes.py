@@ -197,7 +197,7 @@ def test_format1_copy_scoped_image_tags_dead_gate_recovery_and_wait_seconds(
 
     seen_waits: list[int] = []
 
-    def fake_up(self: Stack, *, wait_seconds: int = 120) -> None:
+    def fake_up(self: Stack, *, wait_seconds: int = 120, refresh: bool = False) -> None:
         seen_waits.append(wait_seconds)
         self.copy.mkdir(parents=True, exist_ok=True)
         self.state = {"project": self.project_name or "acme-x", "secrets": {}, "ports": {"api": 18080, "gate": 19000}}
@@ -233,6 +233,32 @@ def test_a_play_that_joins_a_stack_still_starting_waits_for_its_parts(tmp_path: 
     joined.up()
 
     assert (waited, joined.ours) == (["api"], False)
+
+
+def test_a_running_copy_brought_up_again_is_rebuilt_and_keeps_its_ports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _write(tmp_path / "stack", {
+        "stack.yml": (
+            "services:\n  api:\n    about: api\n    address: api\n    define: services/api.yml.j2\n"
+            "  seed:\n    about: seed\n    once: true\n    define: services/seed.yml.j2\n"
+            "  docs:\n    about: docs\n    address: docs\n    define: services/docs.yml.j2\n"),
+        "services/api.yml.j2": "build: .\n",
+        "services/seed.yml.j2": "image: alpine:3.20\n",
+        "services/docs.yml.j2": "image: alpine:3.20\n",
+    })
+    again = sb_stack.read_stack(root / "stack.yml", {}, tmp_path / "copies")
+    again.copy.mkdir(parents=True)
+    (again.copy / "state.json").write_text(json.dumps({"project": "shared", "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
+    composed: list[tuple[str, ...]] = []
+    monkeypatch.setattr(again, "_runs", lambda: True)
+    monkeypatch.setattr(again, "wait", lambda *_, **__: None)
+    monkeypatch.setattr(again, "_compose", lambda *words, **_: composed.append(words) or "")
+
+    again.up(refresh=True)
+
+    held = json.loads((again.copy / "state.json").read_text(encoding="utf-8"))
+    assert [words[0] for words in composed] == ["build", "up", "run", "up"]
+    assert (held["project"], held["ports"]["gate"], held["ports"]["api"]) == ("shared", 1, 2)
+    assert held["ports"]["docs"] and not again.ours
 
 
 def test_a_container_that_stopped_is_told_at_once_with_what_it_said(

@@ -16,6 +16,7 @@ from urllib.request import urlopen
 import yaml
 from jinja2 import Environment, StrictUndefined
 
+from ostler.servicebook.certificate import certify
 from ostler.servicebook.folders import Folders, folders_told
 from ostler.servicebook.fresh import free_ports, new_secret
 from ostler.servicebook.shell import Ran, run
@@ -124,14 +125,16 @@ class Stack:
     def settings(self, name: str) -> dict[str, str]:
         return {key: str(value) for key, value in (self.definition(name).get("environment") or {}).items()}
 
-    def up(self, *, wait_seconds: int = WAIT_SECONDS) -> None:
+    def up(self, *, wait_seconds: int = WAIT_SECONDS, refresh: bool = False) -> None:
+        """Starts the copy, or joins one that runs. A refresh brings a running copy to the checkout and keeps its data."""
         if (self.copy / "state.json").is_file():
             self.state = json.loads((self.copy / "state.json").read_text(encoding="utf-8"))
-            if self._runs():
+            if not self._runs():
+                self.down()
+            elif not refresh:
                 self._wait_for_answers(wait_seconds)
                 return
-            self.down()
-        self.ours = True
+        self.ours = not self.state
         self._prepare()
         first = [part for part in self.parts.values() if not part.program and not part.desktop and not self._waits_on_output(part)]
         self._render()
@@ -141,7 +144,7 @@ class Stack:
             if part.once:
                 self._once(part, wait_seconds=wait_seconds)
         self._render()
-        self._compose("up", "--detach", *(p.name for p in self.parts.values() if not (p.once or p.program or p.desktop)),
+        self._compose("up", "--detach", "--remove-orphans", *(p.name for p in self.parts.values() if not (p.once or p.program or p.desktop)),
                       timeout=max(900, wait_seconds))
         self._wait_for_answers(wait_seconds)
         for part in self.parts.values():
@@ -246,11 +249,11 @@ class Stack:
         self.copy.mkdir(parents=True, exist_ok=True)
         for name in ("outputs", "data", "gate"):
             (self.copy / name).mkdir(exist_ok=True)
-        taken = free_ports(len(self.parts) + 1)
+        kept, taken = self.state, free_ports(len(self.parts) + 1)
         self.state = {
-            "project": self.project_name or f"{self.repository}-{secrets.token_hex(3)}",
-            "secrets": {name: new_secret() for name in self.generates},
-            "ports": {**{name: taken.pop() for name in self.parts}, "gate": taken.pop()},
+            "project": kept.get("project") or self.project_name or f"{self.repository}-{secrets.token_hex(3)}",
+            "secrets": {name: new_secret() for name in self.generates} | kept.get("secrets", {}),
+            "ports": {name: taken.pop() for name in (*self.parts, "gate")} | kept.get("ports", {}),
         }
         (self.copy / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
         (self.copy / "secrets.env").write_text(
@@ -262,21 +265,9 @@ class Stack:
         routes = [{"service": p.name, "scheme": p.scheme, "port": self.port(p)} for p in self.answering()]
         (self.copy / "gate" / "routes.json").write_text(json.dumps(routes), encoding="utf-8")
         shutil.copy(Path(__file__).with_name("gate.py"), self.copy / "gate" / "gate.py")
-        self._certify()
-
-    def _certify(self) -> None:
-        names = ",".join(f"DNS:{part.address}.localhost" for part in self.answering() if part.scheme == "https")
-        if not names:
-            return
-        owner = self.copy.stat()
-        made = run([
-            "docker", "run", "--rm", "--user", f"{owner.st_uid}:{owner.st_gid}", "-v", f"{self.copy / 'gate'}:/gate",
-            IMAGE, "openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-            "-days", "30", "-subj", "/CN=stablemate", "-addext", f"subjectAltName={names}",
-            "-keyout", "/gate/key.pem", "-out", "/gate/cert.pem",
-        ], timeout=120)
-        if made.code:
-            raise StackError(f"no certificate for the stack: {made.err.strip()}")
+        hosts = [f"{part.address}.localhost" for part in self.answering() if part.scheme == "https"]
+        if wrong := certify(self.copy / "gate", hosts, IMAGE):
+            raise StackError(f"no certificate for the stack: {wrong}")
 
     def _waits_on_output(self, part: Part) -> bool:
         return any(self.parts[need].outputs for need in part.needs if need in self.parts)
@@ -367,7 +358,7 @@ class Stack:
     def _compose(self, *words: str, timeout: float = 900) -> str:
         done = run(["docker", "compose", "-f", str(self.copy / "compose.yml"), *words], timeout=timeout)
         if done.code:
-            raise StackError(f"docker compose {words[0]} failed:\n{(done.err or done.out).strip()[-2000:]}")
+            raise StackError(f"docker compose {words[0]} failed:\n{(done.err + done.out).strip()[-2000:]}")
         return done.out
 
 

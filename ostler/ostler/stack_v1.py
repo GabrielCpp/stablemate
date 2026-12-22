@@ -284,7 +284,7 @@ def up_v1(
         )
         if fresh:
             stack.down()
-        stack.up(wait_seconds=wait_seconds)
+        stack.up(wait_seconds=wait_seconds, refresh=True)
     except StackError as exc:
         return commands.EnvOutcome(False, str(exc), {"ok": False, "copy": copy.name})
     meta_cwd = cwd or (code if code is not None and not books.namespaced(code) else (None if previous.get("worktree") else code))
