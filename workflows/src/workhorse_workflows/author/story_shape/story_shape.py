@@ -4,12 +4,13 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from ostler.frontmatter_values import frontmatter_services
 from ostler import markdown, registry
 from ostler.model import read_doc, required_section_problems
 from workhorse_workflows.author import blueprint
 from workhorse_workflows.author.story_split.design import design_rows
 from workhorse_workflows.author.story_split.value import Story
-from workhorse_workflows.kit.paths import find_repo_root
+from workhorse_workflows.kit.paths import find_repo_root, ostler_for
 
 MIN_CRITERIA = 1
 MAX_CRITERIA = 7
@@ -31,6 +32,18 @@ def _title_faults(doc: markdown.MarkdownDoc) -> list[str]:
 
 def _section_faults(doc: markdown.MarkdownDoc) -> list[str]:
     return [f"required section `## {spec.heading}` is {problem}" for spec, problem in required_section_problems(doc, registry.STORY_SECTIONS)]
+
+
+def _service_faults(doc: markdown.MarkdownDoc, repo_dir: str) -> list[str]:
+    planning = ostler_for(repo_dir)
+    frontmatter = doc.frontmatter or {}
+    if unsaid := planning.services_unsaid(frontmatter):
+        return [unsaid]
+    books = planning.service_books()
+    return [
+        f"`services:` names `{name}`, and the books are {', '.join(sorted(books))}"
+        for name in frontmatter_services(frontmatter) if books and name.rsplit("/", 1)[-1] not in books
+    ]
 
 
 def _criteria_faults(doc: markdown.MarkdownDoc) -> list[str]:
@@ -84,6 +97,7 @@ def check_story(logger: logging.Logger, story: Story, repo_dir: str = "") -> lis
     faults = [
         *_title_faults(doc),
         *_section_faults(doc),
+        *_service_faults(doc, repo_dir),
         *_criteria_faults(doc),
         *_size_faults(doc),
         *_notes_faults(doc, repo_dir),

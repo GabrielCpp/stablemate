@@ -218,6 +218,26 @@ def test_a_story_naming_a_service_without_a_book_fails_the_run_naming_it(
     assert agent.calls == [], agent.calls
 
 
+def test_a_story_that_never_said_its_services_fails_the_run_before_any_turn(
+    docs: Path,
+    alongside: Path,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    write: Callable[[Path, str], Path],
+) -> None:
+    _served_by(docs, write, "api", covered=("api",), under="services/acme")
+    story = epics_root() / STORY_REL / "story.md"
+    text = story.read_text(encoding="utf-8")
+    kept = [line for line in text.splitlines(keepends=True) if not line.startswith("services:")]
+    write(story, "".join(kept))
+    agent = _Agent()
+
+    with pytest.raises(WorkflowFailed, match="no `services:` list"):
+        drive_flow(Spec(work=work()), env(), agent)
+
+    assert agent.calls == [], agent.calls
+
+
 def test_a_surface_book_under_a_service_is_a_book(
     docs: Path,
     alongside: Path,

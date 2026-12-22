@@ -22,11 +22,11 @@ System design pages the milestone links, each with the files it places:
 
 {{ workhorse_var('design') }}
 
-Books of the services the epic touches are under `{{ workhorse_var('book_root') }}`. Read one with `ostler book explain <module> <ClassName>`.
+Books of the services the epic touches are under `{{ workhorse_var('book_root') }}`. Read one with `ostler book explain <module> <ClassName>`. The books: {{ workhorse_var('books') }}.
 
 ## What to write
 
-Create each story with `ostler -C {{ workhorse_var('code_root') }} create story {{ workhorse_var('epic_id') }} <kebab-slug> --title "<title>" [--depends <slug>,<slug>]`, then edit its `story.md`. Put `lines: [R1]` in the front matter, the request lines of the epic the story covers. Keep the title line and every section `create story` left, which includes `## Dependencies`, `## Fixtures` and `## Implementation Status`, and fill the three sections below in this shape:
+Create each story with `ostler -C {{ workhorse_var('code_root') }} create story {{ workhorse_var('epic_id') }} <kebab-slug> --title "<title>" [--depends <slug>,<slug>]`, then edit its `story.md`. Put `lines: [R1]` in the front matter, the request lines of the epic the story covers. Put `services: [<book>]` beside it, each service whose behaviour the story changes, named as its book is. The coder writes the story into those books before any code and proves it by playing them. Write `services: []` only for a story that changes no service with a book. Keep the title line and every section `create story` left, which includes `## Dependencies`, `## Fixtures` and `## Implementation Status`, and fill the three sections below in this shape:
 
 ```markdown
 ## Context

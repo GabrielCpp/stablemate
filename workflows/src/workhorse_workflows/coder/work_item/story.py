@@ -5,9 +5,10 @@ import logging
 from pathlib import Path
 
 from ostler import Ostler, markdown, path as okf_path, registry
-from ostler.model import Epic, Story
+from ostler.model import Epic, Story, read_doc
 from workhorse.pyflow import Workflow, WorkflowFailed
 from workhorse_workflows.kit import commit_paths, find_book_root, find_docs_root
+from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.work_item.value import (
@@ -96,6 +97,11 @@ def story_paths(*_args: object, **_kwargs: object) -> StoryPaths:
     )
 
 
+def _services_unsaid(story_path: str, repo_dir: str) -> str:
+    path = Path(story_path)
+    return ostler_for(repo_dir).services_unsaid(read_doc(path).frontmatter or {}) if path.is_file() else ""
+
+
 @blueprint.node(stub=story_paths)
 def prepare_story(
     logger: logging.Logger,
@@ -134,6 +140,7 @@ def prepare_story(
         story_epic=epic,
         story_id=story_id,
         story_services=list(found.services),
+        services_unsaid=_services_unsaid(story_path, repo_dir),
     )
 
 

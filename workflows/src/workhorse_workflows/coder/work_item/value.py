@@ -13,6 +13,7 @@ class StoryPaths(CoderResult):
     story_epic: str = ""
     story_id: str = ""
     story_services: list[str] = []
+    services_unsaid: str = ""
     worktree: str = ""
 
 

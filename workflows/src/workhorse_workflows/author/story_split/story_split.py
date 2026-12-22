@@ -11,7 +11,7 @@ from workhorse_workflows.author.request.value import Milestone
 from workhorse_workflows.author.story_split.design import design_pages
 from workhorse_workflows.author.story_split.stories import read_stories
 from workhorse_workflows.author.story_split.value import StoryOrder
-from workhorse_workflows.kit.paths import find_book_root, find_repo_root
+from workhorse_workflows.kit.paths import find_book_root, find_repo_root, ostler_for
 from workhorse_workflows.kit.schema import schema_block
 
 
@@ -44,6 +44,7 @@ class StorySplit(Split):
             "milestone": self.ctx.folder,
             "code_root": str(find_repo_root(self.repo_dir)),
             "book_root": str(find_book_root(self.repo_dir)),
+            "books": ", ".join(sorted(ostler_for(self.repo_dir).service_books())) or "none",
             "epic": f"{self.epic.id} {self.epic.title}\nlines: {', '.join(self.epic.lines)}\n{self.epic.change}",
             "epic_folder": folder,
             "epic_id": self.epic.id,

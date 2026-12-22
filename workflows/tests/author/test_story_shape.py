@@ -6,8 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from workhorse._vendor.stablemate_core import books
 from workhorse_workflows.author.story_shape.story_shape import check_story
 from workhorse_workflows.author.story_split.value import Story
+from workhorse_workflows.kit import find_book_package, find_book_root
 
 GOOD = """---
 lines: [R1]
@@ -102,3 +104,30 @@ def test_a_note_naming_no_file_is_refused(repo: Path, logger: logging.Logger, tm
 def test_a_note_naming_an_absent_file_is_refused(repo: Path, logger: logging.Logger, tmp_path: Path) -> None:
     text = GOOD.replace("`README.md`", "`src/nowhere.py`")
     assert any("src/nowhere.py" in f for f in _faults(repo, logger, _story(tmp_path, text)))
+
+
+@pytest.fixture
+def api_book(repo: Path) -> None:
+    folder = find_book_root(repo) / books.package_folder(find_book_package(repo)) / "api"
+    folder.mkdir(parents=True)
+    (folder / "service.py").write_text('"""The api book."""\n', encoding="utf-8")
+
+
+@pytest.mark.usefixtures("api_book")
+def test_a_story_that_does_not_say_its_services_is_refused(repo: Path, logger: logging.Logger, tmp_path: Path) -> None:
+    faults = _faults(repo, logger, _story(tmp_path, GOOD))
+    assert len(faults) == 1
+    assert "no `services:` list" in faults[0]
+    assert "api" in faults[0]
+
+
+@pytest.mark.usefixtures("api_book")
+@pytest.mark.parametrize("named", ["[api]", "[]"])
+def test_a_story_that_says_its_services_passes(repo: Path, logger: logging.Logger, tmp_path: Path, named: str) -> None:
+    assert _faults(repo, logger, _story(tmp_path, GOOD.replace("lines: [R1]", f"lines: [R1]\nservices: {named}"))) == []
+
+
+@pytest.mark.usefixtures("api_book")
+def test_a_service_with_no_book_is_refused(repo: Path, logger: logging.Logger, tmp_path: Path) -> None:
+    faults = _faults(repo, logger, _story(tmp_path, GOOD.replace("lines: [R1]", "lines: [R1]\nservices: [billing]")))
+    assert faults == ["`services:` names `billing`, and the books are api"]

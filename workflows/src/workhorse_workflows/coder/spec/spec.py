@@ -112,6 +112,8 @@ class Spec(Workflow):
         if unbooked:
             service_books = find_book_root(self.repo_dir) / books.package_folder(find_book_package(self.repo_dir))
             raise WorkflowFailed(unbooked_message(unbooked, service_books))
+        if self.ctx.services_unsaid:
+            raise WorkflowFailed(f"{self.ctx.story_path}: {self.ctx.services_unsaid}. Then run the story again.")
         if not book:
             self.reset_session(self._chain)
             return Done(Outcome(status="passed"))
