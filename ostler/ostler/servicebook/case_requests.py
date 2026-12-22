@@ -30,6 +30,7 @@ class Request:
     fixtures: list[proving.FixtureCall] = field(default_factory=list)
     arranged: dict[Key, str] = field(default_factory=dict)
     chosen: tuple[tuple[str, str], ...] = ()
+    unmade: set[type[words.Record]] = field(default_factory=set)
 
 
 class CaseRequests:
@@ -75,7 +76,8 @@ class CaseRequests:
 
     def _ask(self, row: Row, request: Request) -> frozenset[str] | None:
         try:
-            made = {self._record(each): self.player.make(each) for each in request.fixtures}
+            made = {self._record(each): self.player.make(each) for each in request.fixtures
+                    if self._record(each) not in request.unmade}
             with self._arranged(request):
                 answer = self.player.ask(self.op, None, self._ids_of(made) | request.sends, account=request.account)
         except Exception as error:
@@ -102,6 +104,7 @@ class CaseRequests:
 
     def _prepare(self, request: Request, makers: Mapping[type[words.Record], proving.Fixture]) -> None:
         """Gives a request a record of its own for each one it takes, so no other case has used it up."""
+        request.unmade.clear()
         ready = {self._record(each) for each in request.fixtures}
         for name, each in self._taken().items():
             record = self.probes.library.find(each.owner)
@@ -190,6 +193,9 @@ class CaseRequests:
     def _choose(self, request: Request, key: Key, group: Group, value: str) -> None:
         name = next((name for name, each in self.given.items() if each is group or isinstance(group, FieldGroup) and each is group.field), None)
         first = value == group.names[0]
+        state = group.of if isinstance(group.of, type) and issubclass(group.of, words.State) else None
+        if first and state is not None and state.each is not None:
+            request.unmade.add(self.probes.library.find(state.each))
         if isinstance(group, Condition):
             self._set_up(request, key, group, value)
         elif any(group is each for each in self.outcomes.proofs(self.op)):

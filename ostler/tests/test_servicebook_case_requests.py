@@ -338,3 +338,21 @@ def test_a_case_that_needs_a_kept_record_is_asked_about_one_made_for_it(tmp_path
 
     assert player.report.counts["boxes"] == [2, 2], player.report.notes
     assert player.report.findings == []
+
+
+STANDING = {
+    **SIZED,
+    "desk/sizes.py": SIZED["desk/sizes.py"].replace(
+        "class Weigh(Action):\n", "class Weigh(Action):\n    kept: Orders.Value = From(Orders)\n").replace(
+        "-> Small | Large:\n        return Small()", "-> Gone | Small | Large:\n        if self.kept == Orders.Value.ABSENT:\n            return Gone()\n        return Small()").replace(
+        "import Order, Orders\n", "import Gone, NoOrder, Order, Orders\n").replace(
+        "weighed: Small | Large", "weighed: Gone | Small | Large").replace(
+        "-> Letter | Parcel:\n        match self.weighed:\n", "-> NoOrder | Letter | Parcel:\n        match self.weighed:\n            case Gone():\n                return NoOrder()\n"),
+}
+
+
+def test_a_case_about_no_record_sends_the_id_of_none(tmp_path: Path) -> None:
+    player = played(tmp_path, "ShipOrder", OrderDesk(), STANDING)
+
+    assert player.report.findings == []
+    assert player.report.counts["boxes"] == [3, 3], player.report.notes
