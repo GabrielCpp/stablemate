@@ -211,11 +211,12 @@ class Shows(Outcome):
 
     def __init__(
         self, *given: Any, hides: Sequence[Any] = (), focus: Any = None, checked: Any = None, disabled: Any = None,
-        expanded: Any = None, **fields: Any,
+        expanded: Any = None, selected: Any = None, pressed: Any = None, invalid: Any = None, busy: Any = None, **fields: Any,
     ) -> None:
         super().__init__(*given, **fields)
         self.hides = tuple(hides)
-        claimed = {"focus": focus, "checked": checked, "disabled": disabled, "expanded": expanded}
+        claimed = {"focus": focus, "checked": checked, "disabled": disabled, "expanded": expanded,
+                   "selected": selected, "pressed": pressed, "invalid": invalid, "busy": busy}
         self.claims = {word: tuple(each) if isinstance(each, (tuple, list)) else (each,)
                        for word, each in claimed.items() if each is not None}
 

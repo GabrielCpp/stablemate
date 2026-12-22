@@ -15,12 +15,15 @@ from ostler.book.phases import ASSERTIVE, POLITE
 from ostler.book.roles import ROLES
 from ostler.book.screen import Component
 from ostler.servicebook import words
+from ostler.servicebook.acting import PICKED, TYPED
 from ostler.servicebook.calls import Heard
+from ostler.servicebook.keys import Press
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.framing import named
-from ostler.servicebook.outcomes import touched
-from ostler.servicebook.pages import TOLD_ROLES, TYPED, Open, Pages
+from ostler.servicebook.naming import goes_by
+from ostler.servicebook.outcomes import acts
+from ostler.servicebook.pages import TOLD_ROLES, Open, Pages
 from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen
 from ostler.servicebook.waiting import patiently
@@ -46,7 +49,7 @@ def component(part: words.Part, announced: str = "") -> Component:
 def seen_of(nodes: list[Node], parts: list[words.Part], *, fields_read: bool = True) -> list[Seen]:
     """The window's tree in a book's role words. A text the screen states as heard carries the role the book gives it. A
     node that takes no input reads disabled, except a text box on a system that tells nothing of whether one does."""
-    heard = {(part.called or ""): part.role for part in parts if part.role in HEARD}
+    heard = [part for part in parts if part.role in HEARD]
     seen = []
     for node in nodes:
         name = node.names[0] if node.names else ""
@@ -56,7 +59,9 @@ def seen_of(nodes: list[Node], parts: list[words.Part], *, fields_read: bool = T
             unread = unread | {"disabled"}
         elif not node.enabled:
             states = states | {"disabled"}
-        seen.append(Seen(heard.get(name, role) if role == "text" else role, name, states=states, unread=unread))
+        if role == "text":
+            role = next((part.role for part in heard if goes_by(part.called or "", name)), role)
+        seen.append(Seen(role, name, states=states, unread=unread))
     return seen
 
 
@@ -68,6 +73,13 @@ def built(name: str, command: list[str]) -> None:
         raise BookError(f"{name} did not build within {BUILD_SECONDS} seconds") from late
     if done.returncode:
         raise BookError(f"{name} did not build, exit {done.returncode}:\n{(done.stderr or done.stdout).strip()[-2000:]}")
+
+
+class Window(Desktop):
+    """A desktop app's window, where a name that leaves a blank finds what fills it."""
+
+    def called(self, node: Node, name: str) -> bool:
+        return any(goes_by(name, each) for each in node.names)
 
 
 class Windows(Pages):
@@ -97,7 +109,7 @@ class Windows(Pages):
             raise BookError(f"{stack.file}: {self.app.address} gives no command to launch")
         if told.get("build"):
             built(str(self.app.address), [str(each) for each in told["build"]])
-        desktop = Desktop(tuple(str(each) for each in told["command"]),
+        desktop = Window(tuple(str(each) for each in told["command"]),
                           {name: str(value) for name, value in (told.get("environment") or {}).items()},
                           keyring=bool(told.get("keyring")), secrets=str(told.get("secrets") or ""))
         heard = [component(part, HEARD[part.role]) for part in self.parts if part.role in HEARD and part.called]
@@ -157,8 +169,12 @@ class Windows(Pages):
 
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
         self.fit(window, of.viewport)
-        for part in (named(each, sends.get("email")) for each in touched(of)):
-            if part.role in TYPED:
+        for each in acts(of):
+            if isinstance(each, Press):
+                window.page.strike(each.on_desktop)
+                continue
+            part = named(each, sends.get("email"), sends)
+            if part.role in TYPED or part.role == PICKED and part.name in sends:
                 window.page.fill(component(part), str(sends[part.name]))
             else:
                 window.page.press(component(part))

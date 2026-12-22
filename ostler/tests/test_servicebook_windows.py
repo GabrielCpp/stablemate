@@ -194,7 +194,7 @@ class Page:
     focused: str
 
     def locator(self, selector: str) -> Any:
-        told = self.focused if selector == "*:focus" else self.body
+        told = {"*:focus": self.focused, "body": self.body}.get(selector, "")
         return type("Found", (), {"first": property(lambda found: found), "count": lambda found: int(bool(told)),
                                   "aria_snapshot": lambda found, **_: told})()
 

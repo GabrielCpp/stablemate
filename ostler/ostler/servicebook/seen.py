@@ -12,12 +12,15 @@ import yaml
 
 from ostler.servicebook import words
 from ostler.servicebook.loading import BookError
+from ostler.servicebook.naming import goes_by
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Mismatch, short
 
 ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?(?P<states>(?: \[[^\]]*\])*)')
 FOCUSED = "focused"
-CLAIMED = {"focus": FOCUSED, "checked": "checked", "disabled": "disabled", "expanded": "expanded"}
+BUSY = "busy"
+CLAIMED = {"focus": FOCUSED, "checked": "checked", "disabled": "disabled", "expanded": "expanded", "selected": "selected",
+           "pressed": "pressed", "invalid": "invalid", "busy": BUSY}
 
 
 @dataclass
@@ -101,17 +104,17 @@ def _one(text: str) -> Seen | None:
     return Seen(found["role"], json.loads(found["name"]) if found["name"] else "", states=states)
 
 
-def focused_on(seen: list[Seen], focus: list[Seen]) -> list[Seen]:
-    """The page as seen, with the part that holds the focus marked focused."""
-    if focus:
+def marked(seen: list[Seen], found: list[Seen], state: str) -> list[Seen]:
+    """The page as seen, with the part read first in `found` marked as in this state."""
+    if found:
         for each in (one for item in seen for one in item.all()):
-            if (each.role, each.name) == (focus[0].role, focus[0].name):
-                each.states = each.states | {FOCUSED}
+            if (each.role, each.name) == (found[0].role, found[0].name):
+                each.states = each.states | {state}
     return seen
 
 
 def part_shown(part: words.Part, seen: Seen) -> bool:
-    return seen.role == part.role and (part.called is None or " ".join(seen.name.split()) == " ".join(part.called.split()))
+    return seen.role == part.role and (part.called is None or goes_by(part.called, seen.name))
 
 
 def hold_claims(case: Shows, due: list[words.Part], seen: list[Seen]) -> None:

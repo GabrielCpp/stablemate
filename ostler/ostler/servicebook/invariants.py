@@ -15,6 +15,7 @@ from ostler.servicebook.cases import Reader
 from ostler.servicebook.conditions import StateValue, States, is_constrained_string, validators_of
 from ostler.servicebook.loading import Book
 from ostler.servicebook.routes import Routes, UNTESTED, is_record
+from ostler.servicebook.naming import KINDS, unknown_blanks
 from ostler.servicebook.states import (
     Condition,
     From,
@@ -113,6 +114,8 @@ def retired_declarations(book: Book) -> Iterator[str]:
             for part in element.parts().values():
                 if isinstance(part.inside, str) and part.inside:
                     yield f"{name}.{part.name} sets inside={part.inside!r} as a string: pass the typed parent Part"
+                for blank in unknown_blanks(part.called or ""):
+                    yield f"{name}.{part.name} leaves a blank {blank} of no known kind: write one of {', '.join(KINDS)}"
         for dname, decl in declared(element).items():
             if isinstance(decl, (Text, Whole, Newest, Matches)):
                 yield f"{name}.{dname} uses retired {type(decl).__name__}: bind directly to Field or From(State)"

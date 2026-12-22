@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from ostler.servicebook import words
+from ostler.servicebook.naming import filled
 from ostler.servicebook.outcomes import Outcomes, parts_of, touched
 from ostler.servicebook.seen import Seen, part_shown
 from ostler.servicebook.states import Shows
@@ -27,12 +28,15 @@ def introduced(of: type[words.Interaction], sends: Mapping[str, Any]) -> str | N
     return str(sends["email"])
 
 
-def named(part: words.Part, email: Any) -> words.Part:
-    """The part as this person sees it, with their email where the book leaves its place."""
-    if not part.called or EMAIL not in part.called or email is None:
+def named(part: words.Part, email: Any, sends: Mapping[str, Any] | None = None) -> words.Part:
+    """The part as this person sees it, with their email and what they send where the book leaves a place for each."""
+    if not part.called:
+        return part
+    called = filled(part.called if email is None else part.called.replace(EMAIL, str(email)), sends or {})
+    if called == part.called:
         return part
     mine = copy.copy(part)
-    mine.called = part.called.replace(EMAIL, str(email))
+    mine.called = called
     return mine
 
 

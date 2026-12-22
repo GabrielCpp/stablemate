@@ -31,7 +31,8 @@ CONTROLS = {50000: "push button", 50002: "check box", 50003: "combo box", 50004:
             50008: "list", 50011: "menu item", 50012: "progress bar", 50013: "radio button", 50019: "page tab", 50020: "label", 50023: "tree",
             50024: "tree item", 50026: "panel", 50029: "table row", 50032: "frame", 50036: "table"}
 KEYS = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "super": 0x5B, "backspace": 0x08, "tab": 0x09, "return": 0x0D, "escape": 0x1B,
-        "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "delete": 0x2E, "home": 0x24, "end": 0x23}
+        "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "delete": 0x2E, "home": 0x24, "end": 0x23,
+        "page_up": 0x21, "page_down": 0x22, **{f"f{at}": 0x6F + at for at in range(1, 13)}}
 KEY_UP, UNICODE = 0x0002, 0x0004
 LEFT_DOWN, LEFT_UP = 0x0002, 0x0004
 NO_ORDER_NO_FOCUS = 0x0004 | 0x0010

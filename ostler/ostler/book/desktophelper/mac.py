@@ -18,7 +18,9 @@ WINDOW_BUTTONS = {"AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullSc
 TOLD = {"expanded": "AXExpanded", "invalid": "AXInvalid", "busy": "AXElementBusy"}
 LETTERS = {"a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15,
            "y": 16, "t": 17, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46}
-KEYS = {**LETTERS, "return": 36, "tab": 48, "space": 49, "backspace": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126}
+KEYS = {**LETTERS, "return": 36, "tab": 48, "space": 49, "backspace": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126, "delete": 117,
+        "home": 115, "end": 119, "page_up": 116, "page_down": 121, "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97,
+        "f7": 98, "f8": 100, "f9": 101, "f10": 109, "f11": 103, "f12": 111}
 MODIFIERS = {"ctrl": (55, 1 << 20), "super": (55, 1 << 20), "shift": (56, 1 << 17), "alt": (58, 1 << 19)}
 ANNOUNCED = "AXAnnouncementRequested"
 URGENT = 90

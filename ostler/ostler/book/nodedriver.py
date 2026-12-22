@@ -62,7 +62,10 @@ class NodeDriver(ListReader):
             return next((n for n in screen if n.id == component.id), None)
         assert component.label is not None
         name = component.label[self.lang]
-        return next((n for n in screen if named(n, name) and self.plays(n, component)), None)
+        return next((n for n in screen if self.called(n, name) and self.plays(n, component)), None)
+
+    def called(self, node: Node, name: str) -> bool:
+        return named(node, name)
 
     def await_node(self, component: Component, present: bool, within: Component | None = None) -> Node | None:
         deadline = time.monotonic() + self.timeout

@@ -36,6 +36,7 @@ from ostler.servicebook.words import (
     Newest,
     Nothing,
     Part,
+    Press,
     Promise,
     Record,
     Resource,
@@ -124,7 +125,7 @@ __all__ = [
     "Action", "Actor", "Answer", "Basic", "CURRENT_FORMAT", "Call", "Command", "Condition", "Dependency", "Endpoint",
     "Entry", "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo", "Grant", "Group", "Heard", "Image", "Impossible",
     "InBrowser", "InMemory", "Interaction", "Journey", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
-    "Option", "Part", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
+    "Option", "Part", "Press", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
     "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Viewport", "Whole", "Writes", "address", "derived",
     "clear", "fixture", "later", "restart", "secret", "seed", "step", "turned", "unique", "until", "wrong_secret",
 ]

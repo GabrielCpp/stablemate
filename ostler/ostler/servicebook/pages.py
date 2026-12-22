@@ -10,24 +10,25 @@ from urllib.parse import urlsplit
 
 from ostler.book.browser import DEFAULT_SIZE
 from ostler.servicebook import words
-from ostler.servicebook.surfaces import Viewport
+from ostler.servicebook.acting import act
 from ostler.servicebook.asking import layered
 from ostler.servicebook.browsing import Open, browsing
 from ostler.servicebook.calls import Calls, Heard, NotThere, named_in
 from ostler.servicebook.case_parts import Row
-from ostler.servicebook.framing import framed, introduced, named, same_part
+from ostler.servicebook.framing import framed, introduced, same_part
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
-from ostler.servicebook.outcomes import parts_of, touched
+from ostler.servicebook.outcomes import parts_of
 from ostler.servicebook.play import Player
-from ostler.servicebook.seen import Seen, Sight, focused_on, hold_claims, part_shown, read_snapshot, rows_shown
+from ostler.servicebook.seen import BUSY, FOCUSED, Seen, Sight, hold_claims, marked, part_shown, read_snapshot, rows_shown
 from ostler.servicebook.states import GoesTo, Shows
+from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Asked, Mismatch, View, fill, short
 from ostler.servicebook.wire import route_matches
 
 SHOWS_SECONDS = 20
 MOVED_MS = 500
-TYPED = ("textbox", "searchbox", "spinbutton")
+HOLDS = ":is([role], button, a, input, select, textarea, table, ul, ol, form, section, main, dialog)"
 TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "button", "textbox", "link", "paragraph", "dialog"}
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
 
@@ -206,12 +207,7 @@ class Pages:
 
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
         self.fit(window, of.viewport)
-        for part in (named(each, window.email or sends.get("email")) for each in touched(of)):
-            found = window.page.get_by_role(part.role, name=part.called, exact=True)
-            if part.role in TYPED:
-                found.fill(str(sends[part.name]))
-            else:
-                found.click()
+        act(window.page, of, window.email or sends.get("email"), sends)
         window.email = introduced(of, sends) or window.email
 
     def watch(
@@ -329,19 +325,19 @@ class Pages:
         self._nothing_else(of, seen, beside)
 
     def snapshot(self, window: Open) -> list[Seen]:
-        held = self._focused(window)
-        return focused_on(read_snapshot(window.page.locator("body").aria_snapshot()), held)
+        held, busy = self._first(window, "*:focus"), self._first(window, f'{HOLDS}[aria-busy="true"]')
+        return marked(marked(read_snapshot(window.page.locator("body").aria_snapshot()), held, FOCUSED), busy, BUSY)
 
-    def _focused(self, window: Open) -> list[Seen]:
-        """The element that holds the focus, read again when the page moved on between finding it and reading it."""
+    def _first(self, window: Open, selector: str) -> list[Seen]:
+        """The first element the selector finds, read again when the page moved on between finding it and reading it."""
         from playwright.sync_api import TimeoutError as Moved
 
-        focus = window.page.locator("*:focus")
+        found = window.page.locator(selector)
         for _ in self.tries(window, SHOWS_SECONDS):
-            if not focus.count():
+            if not found.count():
                 break
             with suppress(Moved):
-                return read_snapshot(focus.first.aria_snapshot(timeout=MOVED_MS))
+                return read_snapshot(found.first.aria_snapshot(timeout=MOVED_MS))
         return []
 
     def undeclared(self, book: Book) -> Iterator[tuple[type[words.Screen], str, str]]:

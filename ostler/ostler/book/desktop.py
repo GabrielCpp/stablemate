@@ -239,6 +239,11 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
             return
         self.ask("click", x=node.centre[0], y=node.centre[1])
 
+    def strike(self, combo: str) -> None:
+        """Presses a key, with the ones held before it, on what holds the focus."""
+        self.ask("window", focus=True)
+        self.ask("keys", combo=combo)
+
     def opened(self, component: Component, node: Node) -> list[Node]:
         """The entries a list box already shows, top to bottom, or else the list a tap on a select opens."""
         return self.held(node) or super().opened(component, node)
