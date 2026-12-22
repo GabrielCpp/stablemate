@@ -11,6 +11,7 @@ from ostler.servicebook.placing import Above, LeftOf, Over
 from ostler.servicebook.proving import Steps, clear, fixture, later, restart, seed, step, turned, until
 from ostler.servicebook.states import (
     Answer,
+    Carries,
     Condition,
     From,
     Gives,
@@ -364,7 +365,7 @@ class Interaction(Askable):
 
 
 __all__ = [
-    "Action", "Actor", "Answer", "CURRENT_FORMAT", "Call", "Command", "Condition", "Dependency", "Endpoint", "Entry",
+    "Action", "Actor", "Answer", "CURRENT_FORMAT", "Call", "Carries", "Command", "Condition", "Dependency", "Endpoint", "Entry",
     "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo", "Grant", "Group", "Heard", "Image", "Impossible",
     "Above", "InBrowser", "InMemory", "Interaction", "Journey", "LeftOf", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
     "Over", "Option", "Part", "Paste", "Press", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",

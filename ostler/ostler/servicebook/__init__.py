@@ -13,6 +13,7 @@ from ostler.servicebook.words import (
     Answer,
     Basic,
     Call,
+    Carries,
     Command,
     Dependency,
     Endpoint,
@@ -126,7 +127,7 @@ else:
     from ostler.servicebook.words import Condition, Field, From, OneOf, Opaque, Option, Setting
 
 __all__ = [
-    "Action", "Actor", "Answer", "Basic", "CURRENT_FORMAT", "Call", "Command", "Condition", "Dependency", "Endpoint",
+    "Action", "Actor", "Answer", "Basic", "CURRENT_FORMAT", "Call", "Carries", "Command", "Condition", "Dependency", "Endpoint",
     "Entry", "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo", "Grant", "Group", "Heard", "Image", "Impossible",
     "Above", "InBrowser", "InMemory", "Interaction", "Journey", "LeftOf", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
     "Over", "Option", "Part", "Paste", "Press", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",

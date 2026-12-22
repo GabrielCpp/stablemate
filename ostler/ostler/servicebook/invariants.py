@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from ostler.servicebook import proving, words
+from ostler.servicebook import asking, proving, words
 from ostler.servicebook.values import PLACE
 from ostler.servicebook.cases import Reader
 from ostler.servicebook.conditions import StateValue, States, is_constrained_string, validators_of
@@ -151,6 +151,7 @@ def action_and_surface_rules(library: Any, book: Book, reader: Reader) -> Iterat
     for inter in book.of(words.Interaction):
         if getattr(inter, "result", None) is None:
             yield f"{inter.__name__} is a disconnected Interaction with no result()"
+    yield from _check_carried(book, reader)
     yield from _check_mutations_and_browser(library, book, reader)
     yield from _check_screens_and_frames(library, book, reader)
 
@@ -160,11 +161,11 @@ def _check_conditions_and_validators(element: Any, book: Book) -> Iterator[str]:
         if not isinstance(decl, Condition):
             continue
         for val_name, proof in decl.bindings.items():
-            ok = isinstance(proof, (words.Actor, proving.Fixture, proving.FixtureCall, StateValue, States, words.Field, Group, words.Unseen))
+            ok = isinstance(proof, (words.Actor, proving.Fixture, proving.FixtureCall, StateValue, States, words.Field, Group, words.Carries, words.Unseen))
             if not ok and isinstance(proof, type) and issubclass(proof, (words.State, words.Record)):
                 ok = True
             if not ok:
-                yield f"{element.__name__}.{dname}[{val_name!r}] has no valid Actor, Fixture, Record.state, Field, or Unseen proof"
+                yield f"{element.__name__}.{dname}[{val_name!r}] has no valid Actor, Fixture, Record.state, Field, Carries, or Unseen proof"
     for vname, val in validators_of(element).items():
         for fname, field in val.fields.items():
             owner = getattr(field, "owner", None)
@@ -175,6 +176,15 @@ def _check_conditions_and_validators(element: Any, book: Book) -> Iterator[str]:
                     yield f"{element.__name__}.{vname}[{fname!r}] takes {owner.__name__}.id without a Fixture default"
             elif is_constrained_string(fname, field) and getattr(field, "example", None) is None:
                 yield f"{element.__name__}.{vname}[{fname!r}] is a constrained string field and needs `example=`"
+
+
+def _check_carried(book: Book, reader: Reader) -> Iterator[str]:
+    for op in (each for each in reader.interfaces(book) if issubclass(each, words.Operation)):
+        taken = {*asking.fields(op), *asking.settings(op)}
+        for (_, dname), group in reader.groups(op).items():
+            for value, proof in group.bindings.items() if isinstance(group, Condition) else ():
+                if isinstance(proof, words.Carries) and (unknown := proof.sends.keys() - taken):
+                    yield f"{op.__name__} takes no {', '.join(sorted(unknown))}, which {dname}[{value!r}] says a request carries"
 
 
 def _check_mutations_and_browser(library: Any, book: Book, reader: Reader) -> Iterator[str]:

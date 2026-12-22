@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from inspect import signature
 from typing import Any
@@ -98,6 +99,22 @@ class OneOf(Group):
     """A closed set of named values, the normal one first."""
 
 
+class Carries:
+    """What a request carries that makes one value of a condition, such as a number where the text goes."""
+
+    def __init__(self, **sends: Any) -> None:
+        if not sends:
+            raise ValueError("Carries requires at least one field the request sends")
+        self.sends = sends
+
+    def made_by(self, asked: Mapping[str, Any]) -> bool:
+        return all(name in asked and _written(asked[name]) == _written(value) for name, value in self.sends.items())
+
+
+def _written(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, default=repr)
+
+
 class Condition(Group):
     """Per-request, per-actor, or relational precondition with every value explicitly bound to its setup proof."""
 
@@ -114,9 +131,14 @@ class Condition(Group):
             target = proof.owner if isinstance(proof, (StateValue, States)) else proof
             if isinstance(target, States) and target.owner is not None:
                 target = target.owner
-            if target is not None and not isinstance(target, (str, int, float, bool)):
+            if target is not None and not isinstance(target, (str, int, float, bool, Carries)):
                 seen[id(target)] = target
         return tuple(seen.values())
+
+    def carried(self, asked: Mapping[str, Any]) -> str | None:
+        """The value whose fields a request carries, the one that names the most fields first."""
+        made = [(len(each.sends), name) for name, each in self.bindings.items() if isinstance(each, Carries) and each.made_by(asked)]
+        return max(made)[1] if made else None
 
 
 class FieldGroup(Group):

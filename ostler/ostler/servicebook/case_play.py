@@ -8,7 +8,7 @@ from ostler.servicebook import asking, proving, words
 from ostler.servicebook.cases import tested
 from ostler.servicebook.conditions import validators_of
 from ostler.servicebook.routes import Routes
-from ostler.servicebook.states import Condition
+from ostler.servicebook.states import Carries, Condition
 from ostler.servicebook.values import sample
 
 
@@ -48,6 +48,8 @@ def _play_operation_cases(probes: Any, op: type[words.Operation], reader: Any, r
                     probes.player.make(proof())
                 elif isinstance(proof, proving.FixtureCall):
                     probes.player.make(proof)
+                elif isinstance(proof, Carries):
+                    sends.update(proof.sends)
         label = ", ".join(f"{k[1]}={next(iter(v))}" for k, v in zip(cases.varied, row.values, strict=True)) or "default"
         probes.tried("boxes", op, label, lambda op=op, a=row_account, s=sends: probes.player.ask(op, None, s, account=a))
 

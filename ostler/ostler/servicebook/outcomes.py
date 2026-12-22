@@ -178,6 +178,9 @@ class Outcomes:
         """The value of each thing the caller gives, by its group."""
         found = {id(each): each.meets(asked.__dict__.get(name)) for name, each in asking.given(of).items()
                  if isinstance(each, Group) and not asking.carries(each)}
+        for group in self.reader.groups(of).values():
+            if isinstance(group, Condition) and (made := group.carried(asked.__dict__)):
+                found[id(group)] = {made}
         signed = getattr(asked.actor, "proof", None)
         for below in self.reader.chain(of):
             token = asking.beside(below).get(asking.proof_key(below)) if isinstance(below, type) else None

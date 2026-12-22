@@ -99,7 +99,8 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 | Word | Purpose | Notes |
 | --- | --- | --- |
 | `From(element, *lost, sends={}, collapse={}, code=())` | Reads a `State`, `Action`, cross-book `Operation`, or `Resource` | Cross-book multi-outcome `Operation` requires explicit `sends` for required `Field`s and exhaustive `collapse` covering every reachable `Answer` subclass plus `Unreachable` |
-| `Condition(bindings, *, code=())` | Per-request, per-actor, or relational precondition | Every value maps to an `Actor`, `Fixture`, `State`, `Record`, `Record.state`, `Field`, `Group`, or value-scoped `Unseen` |
+| `Condition(bindings, *, code=())` | Per-request, per-actor, or relational precondition | Every value maps to an `Actor`, `Fixture`, `State`, `Record`, `Record.state`, `Field`, `Group`, `Carries`, or value-scoped `Unseen` |
+| `Carries(**sends)` | A value of a `Condition` made by what the request sends: `{"all text": Row, "a value that is no text": Carries(price=[42])}` | Literal values, under the names the operation `takes`. `run` sends them alone, and a journey step that sends the same values meets that case |
 | `OneOf(*names, of=None, alone="", code=())` | Caller-sent wire input or payload variant (first value normal) | Never use `of=Operation`; use `From(Operation, collapse=...)` |
 | `Field(kind, ...)` | Single typed field bound directly on an `Action` | Emits boundary values (`given`, `missing`, `below least`, `past most`, `not a number`) |
 | `Validate(fields, *, refused, by_field={}, by_kind={}, defaults={}, code=())` | Independent single-field bounds evaluated one-at-a-time | Avoids Cartesian explosion; constrained strings need `example=`, `Record.id` needs a `Fixture` |
