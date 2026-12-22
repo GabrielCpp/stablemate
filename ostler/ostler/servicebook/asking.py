@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ostler.servicebook import words
-from ostler.servicebook.states import MISSING, Condition, From, Group, OneOf, Option, Setting, Text, Typed, Whole, declared
+from ostler.servicebook.states import MISSING, Carries, Condition, From, Group, OneOf, Option, Setting, Text, Typed, Whole, declared
 
 
 def layered(of: Any) -> bool:
@@ -57,7 +57,7 @@ def fields(of: Any) -> dict[str, words.Field]:
     own = {name: each for name, each in record.fields().items() if not isinstance(each, words.Opaque)} if record else {}
     sent = {name: each for name, each in given(of).items() if isinstance(each, (words.Field, Group))
             and not isinstance(each, Setting) and not carries(each)}
-    return own | {name: each if isinstance(each, words.Field) else field_of(each) for name, each in sent.items()}
+    return own | {name: each if isinstance(each, words.Field) else field_of(each, name) for name, each in sent.items()}
 
 
 def described(name: str) -> bool:
@@ -73,9 +73,13 @@ def left_out(of: Any, sends: Mapping[str, Any]) -> list[str]:
             and getattr(each, "default", None) is None and described(each.names[0])]
 
 
-def field_of(group: Group) -> words.Field:
+def field_of(group: Group, name: str = "") -> words.Field:
     """A field whose sample is the normal value of a group."""
     inner = group.inner if isinstance(group, Typed) else group
+    usual = next(iter(inner.bindings.values())) if isinstance(inner, Condition) else None
+    if isinstance(usual, Carries) and name in usual.sends:
+        value = usual.sends[name]
+        return words.Field(type(value), example=value, required=value is not None)
     required = getattr(group, "default", None) is None and group.names[0] != MISSING and not described(group.names[0])
     if isinstance(inner, Whole):
         return words.Field(int, least=inner.least, most=inner.most, required=required)

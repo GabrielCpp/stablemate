@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from ostler.servicebook import words
+from ostler.servicebook import supplied, words
+from ostler.servicebook.states import MISSING
 
 if TYPE_CHECKING:
     from ostler.servicebook.seen import Sight
@@ -71,9 +72,9 @@ def short(value: Any, most: int = 160) -> str:
 
 def sample(name: str, field: words.Field) -> Any:
     if field.example is not None:
-        return field.example
+        return supplied.renewed(field.example)
     if field.one_of:
-        return field.one_of[0]
+        return None if field.one_of[0] == MISSING else field.one_of[0]
     if field.type is bytes:
         least = max(1, int(field.least or 1))
         return b"x" * least
