@@ -11,6 +11,8 @@ import pytest
 from servicebook_desk import APP, BOOK, MODULE, alone, lay
 
 from ostler.book.cli import main
+from ostler.servicebook.checking import _curly
+from ostler.servicebook.words import Answer
 
 
 @pytest.fixture
@@ -54,6 +56,13 @@ def test_check_names_what_is_broken(
 
     assert main(["check", MODULE, "--app", "."]) == 1
     assert said in capsys.readouterr().out
+
+
+def test_check_refuses_a_text_whose_blank_is_written_as_a_control_name_writes_it() -> None:
+    curly = _curly(Answer(1, "refused: {line} {cause}\n{line}"))
+
+    assert [fault.split(",")[0] for fault in curly] == ['answers "{line}"', 'answers "{cause}"']
+    assert list(_curly(Answer(1, "refused: <line> {} { cause }"))) == []
 
 
 def test_check_names_a_decision_about_nothing(root: Path, capsys: pytest.CaptureFixture[str]) -> None:

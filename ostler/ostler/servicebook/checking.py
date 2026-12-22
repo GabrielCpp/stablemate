@@ -18,6 +18,7 @@ from ostler.servicebook.routes import Routes, is_record, taken_by
 from ostler.servicebook.stack import Stack, StackError
 from ostler.servicebook.stamping import code_of, pointers
 from ostler.servicebook.states import Condition, From, Group, InBrowser, InMemory, declared, held_in, said
+from ostler.servicebook.values import PLACE
 
 KINDS = (
     ("record", words.Record), ("rule", words.Rule), ("action", words.Action), ("endpoint", words.Endpoint),
@@ -134,9 +135,19 @@ def _results(library: Library, book: Book, reader: Reader | None = None) -> Iter
                 yield f"{name} declares {called} and points at no code"
     for element in reader.interfaces(book):
         try:
-            reader.cases(element)
+            rows = reader.cases(element).rows
         except BookError as refused:
             yield str(refused)
+            continue
+        yield from dict.fromkeys(f"{element.__name__} {fault}" for row in rows for fault in _curly(row.out[0]))
+
+
+def _curly(answer: Any) -> Iterator[str]:
+    """Each blank of a printed or answered text written as a control's name writes it, so no output could match."""
+    if not isinstance(answer, words.Answer) or not isinstance(answer.shape, str):
+        return
+    for name in dict.fromkeys(PLACE.findall(answer.shape)):
+        yield f'answers "{{{name}}}", which a play reads as those very characters: write a blank of a text as <{name}>'
 
 
 def _travels(surface: Any) -> Iterator[str]:
