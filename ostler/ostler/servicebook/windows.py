@@ -44,7 +44,7 @@ def seen_of(nodes: list[Node], parts: list[words.Part], *, fields_read: bool = T
             states = states | {"disabled"}
         if role == "text":
             role = next((part.role for part in heard if goes_by(part.called or "", name)), role)
-        seen.append(Seen(role, name, states=states, unread=unread, box=node.box))
+        seen.append(Seen(role, name, value=node.text if role == "textbox" else "", states=states, unread=unread, box=node.box))
     return seen
 
 
