@@ -226,7 +226,7 @@ def test_a_play_that_joins_a_stack_still_starting_waits_for_its_parts(tmp_path: 
     )})
     joined = sb_stack.read_stack(root / "stack.yml", {}, tmp_path / "copies")
     joined.copy.mkdir(parents=True)
-    (joined.copy / "state.json").write_text(json.dumps({"project": "shared", "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
+    (joined.copy / "state.json").write_text(json.dumps({"project": "shared", "ready": True, "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
     waited: list[str] = []
     monkeypatch.setattr(joined, "_runs", lambda: True)
     monkeypatch.setattr(joined, "wait", lambda part, **_: waited.append(part.name))
@@ -249,7 +249,7 @@ def test_a_copy_is_kept_unless_docker_says_its_gate_is_gone(
     })
     joined = sb_stack.read_stack(root / "stack.yml", {}, tmp_path / "copies")
     joined.copy.mkdir(parents=True)
-    (joined.copy / "state.json").write_text(json.dumps({"project": "shared", "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
+    (joined.copy / "state.json").write_text(json.dumps({"project": "shared", "ready": True, "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
     thrown: list[str] = []
     monkeypatch.setattr(sb_stack, "run", lambda *_, **__: said)
     monkeypatch.setattr(joined, "down", lambda: thrown.append("down"))
@@ -277,7 +277,7 @@ def test_a_running_copy_brought_up_again_is_rebuilt_and_keeps_its_ports(tmp_path
     })
     again = sb_stack.read_stack(root / "stack.yml", {}, tmp_path / "copies")
     again.copy.mkdir(parents=True)
-    (again.copy / "state.json").write_text(json.dumps({"project": "shared", "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
+    (again.copy / "state.json").write_text(json.dumps({"project": "shared", "ready": True, "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
     composed: list[tuple[str, ...]] = []
     monkeypatch.setattr(again, "_runs", lambda: True)
     monkeypatch.setattr(again, "wait", lambda *_, **__: None)
