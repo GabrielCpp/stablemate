@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator
 from copy import copy
 from dataclasses import dataclass, replace
 from itertools import product
@@ -25,9 +25,10 @@ from ostler.servicebook.case_parts import (
     record_state_group,
     uses_self,
 )
-from ostler.servicebook.conditions import broken_limit, validators_of
+from ostler.servicebook.conditions import validators_of
 from ostler.servicebook.loading import Book, BookError, Library
-from ostler.servicebook.states import ANSWERED, From, Gives, Group, Impossible, Outcome, Value, Writes, declared, said
+from ostler.servicebook.refusals import bubble
+from ostler.servicebook.states import ANSWERED, From, Gives, Group, Impossible, Outcome, Writes, declared, said
 from ostler.servicebook.trust import (
     APART,
     Key,
@@ -324,40 +325,9 @@ class Reader:
         for target in self.chain(found):
             for validator in validators_of(target).values():
                 for violation in validator.violations():
-                    surface_outcome = str(self._bubble_outcome(found, target, violation.outcome))
+                    surface_outcome = str(bubble(self, found, target, violation.outcome))
                     rows.append(ValidationRow(violation.field_name, violation.label, violation.kind, surface_outcome))
         return tuple(rows)
-
-    def refusals(self, element: Any, sent: Mapping[str, Any]) -> list[Outcome]:
-        """What comes out of an element for each limit of a field that the values sent break."""
-        found = self.library.find(element)
-        return [self._bubble_outcome(found, target, validator.outcome_for(name, kind))
-                for target in self.chain(found) for validator in validators_of(target).values()
-                for name, field in validator.fields.items() if (kind := broken_limit(field, sent.get(name))) is not None]
-
-    def _bubble_outcome(self, current: Any, origin: Any, outcome: Outcome) -> Outcome:
-        if current is origin:
-            return outcome
-        sent: dict[str, Any] = {}
-        for name, each in self.effective_declared(current).items():
-            if isinstance(each, Group):
-                sent[name] = Value(each, each.names[0])
-            elif isinstance(each, From):
-                child = self.library.find(each.element)
-                if origin in list(self.chain(child)):
-                    child_out = self._bubble_outcome(child, origin, outcome)
-                    sent[name] = self._given(each, child_out)
-                else:
-                    child_rows, _ = self.rows(child, frozenset())
-                    sent[name] = self._given(each, *(child_rows[0].out if child_rows else (Gives(ANSWERED),)))
-        return self.called(current, sent)[0]
-
-    def _given(self, link: From, *out: Outcome) -> Any:
-        """What `link` hands to `result`: the typed outcome itself, or a stand-in compared by name."""
-        head = out[0]
-        if not link.collapse and isinstance(head, (Gives, words.Answer)) and type(head) not in (Gives, words.Answer):
-            return head
-        return Came(self, link, out)
 
     def cases(
         self,

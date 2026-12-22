@@ -12,7 +12,7 @@ from typing import Any
 from ostler.servicebook import words
 from ostler.servicebook.conditions import States
 from ostler.servicebook.effects import UNREACHABLE, is_unreachable
-from ostler.servicebook.states import From, Gives, Group, Impossible, Outcome, Value, Writes, declared, said
+from ostler.servicebook.states import Condition, From, Gives, Group, Impossible, Outcome, Value, Writes, declared, said
 from ostler.servicebook.trust import Key
 
 
@@ -314,3 +314,10 @@ def merged(
                     folded[key] = (Row((*key[0], same_row.values[at] | row.values[at], *key[1]), same_row.out), outcome)
             items = list(folded.values())
     return [row for row, _ in items]
+
+
+def about_what_is_kept(group: Group) -> bool:
+    """Whether a value is about what the service keeps, and not about who asks."""
+    if isinstance(group, Condition):
+        return not any(isinstance(each, words.Actor) for each in group.bindings.values())
+    return isinstance(group.of, type) and issubclass(group.of, words.State) and not isinstance(group.of.copy_of, words.Flag)

@@ -9,8 +9,10 @@ from datetime import datetime
 from typing import Any
 
 from ostler.servicebook import asking, words
+from ostler.servicebook.case_parts import about_what_is_kept
 from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
 from ostler.servicebook.loading import BookError, Library
+from ostler.servicebook.refusals import refusals
 from ostler.servicebook.states import MISSING, UNREACHABLE, Answer, Condition, From, GoesTo, Group, Matches, Newest, Sends, Value, Writes, declared
 from ostler.servicebook.values import Asked, Fit, Mismatch, View, fit, of_type, short
 from ostler.servicebook.wire import Said
@@ -65,7 +67,7 @@ class Outcomes:
             key: {self.arranged[key]} if key in self.arranged
             else {*known[key]} if key in known and _unsent(group, fixed)
             else {*group.names} - {*group.failures} if overheard and isinstance(group, Condition) and _unsent(group, fixed)
-            else {*group.names} - {*group.failures} if unsettled and id(group) not in fixed and _about_what_is_kept(group)
+            else {*group.names} - {*group.failures} if unsettled and id(group) not in fixed and about_what_is_kept(group)
             else self._may_be(of, group, fixed.get(id(group)), asked) & known.get(key, {*group.names})
             for key, group in groups.items()}
         rows, _ = self.reader.rows(of, frozenset(groups))
@@ -116,7 +118,7 @@ class Outcomes:
     def _possible(self, of: Any, asked: Asked, *, overheard: bool, unsettled: bool) -> list[Row]:
         """The cases a request may be. One that breaks a limit of a field never goes through."""
         rows = self.meant(of, asked, overheard=overheard, unsettled=unsettled)
-        refused = self.reader.refusals(of, asked.__dict__)
+        refused = refusals(self.reader, of, asked.__dict__)
         if not refused or not rows:
             return rows
         usual = self.reader.rows(of, frozenset())[0][0].out[0]
@@ -408,10 +410,3 @@ def _unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
 
 def _kept(group: Group) -> bool:
     return isinstance(group.of, type) and issubclass(group.of, words.State)
-
-
-def _about_what_is_kept(group: Group) -> bool:
-    """Whether a value is about what the service keeps, and not about who asks."""
-    if isinstance(group, Condition):
-        return not any(isinstance(each, words.Actor) for each in group.bindings.values())
-    return isinstance(group.of, type) and issubclass(group.of, words.State) and not isinstance(group.of.copy_of, words.Flag)
