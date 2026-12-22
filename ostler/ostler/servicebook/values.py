@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from ostler.servicebook.seen import Sight
 
 PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+BLANK = re.compile(r"<([^<>]+)>")
 
 
 class Mismatch(Exception):
@@ -136,7 +137,9 @@ def fit(shape: Any, value: Any, use: Fit, when: Mapping[str, Any], path: str = "
         return told
     if isinstance(shape, Mapping):
         return fit_fields(shape, value, use, when, path)
-    if shape != value:
+    if isinstance(shape, str) and BLANK.search(shape):
+        return value
+    if ([*shape] if isinstance(shape, tuple) else shape) != value:
         raise Mismatch(f"gives {short(shape)}", f"gave {short(value)}")
     return value
 

@@ -14,10 +14,9 @@ from ostler.servicebook.lists import ANYTHING, counted, listed
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.refusals import refusals
 from ostler.servicebook.states import MISSING, UNREACHABLE, Answer, Condition, From, GoesTo, Group, Matches, Sends, Value, Writes, declared
-from ostler.servicebook.values import Asked, Fit, Mismatch, View, fit, of_type, short
+from ostler.servicebook.values import BLANK, Asked, Fit, Mismatch, View, fit, of_type, short
 from ostler.servicebook.wire import Said
 
-BLANK = re.compile(r"<([^<>]+)>")
 PER_RECORD = re.compile(r"a line per [^:]+: (.+)")
 NO_LINE = "no line"
 REPLY = ""
@@ -314,8 +313,6 @@ class Outcomes:
             elif isinstance(value, Value):
                 given = asked.__dict__.get(sent.get(id(value.group), ""))
                 shape.body[name] = ANYTHING if given is None else given
-            elif isinstance(value, str) and BLANK.search(value):
-                shape.body[name] = ANYTHING
             elif not isinstance(value, bool):
                 shape.body[name] = value
         for name, value in answer.fields.items():
