@@ -198,6 +198,17 @@ def test_an_app_that_does_not_do_what_the_action_says_is_a_finding(
     assert any(part in said for _, said in found), found
 
 
+@pytest.mark.parametrize(("call", "expected"), [("AddNote", []), ("ListNotes", [("Compose", "asks ListNotes / never asked it")])])
+def test_opening_a_form_is_held_to_what_it_reads_and_not_to_what_it_saves_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, call: str, expected: list[tuple[str, str]]
+) -> None:
+    form = WEB["surface/web/notes.py"].replace(
+        'refused = Part("alert")', f'refused = Part("alert")\n            made = From({call})', 1).replace("def result(self)", "def result(made)", 1)
+    monkeypatch.setitem(WEB, "surface/web/notes.py", form)
+
+    assert told(play(tmp_path, monkeypatch, Notes())) == expected
+
+
 def test_a_browser_that_does_not_start_is_the_finding_and_the_next_play_starts_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(*_: Any, **__: Any) -> None:
         raise PlaywrightError("no browser is installed")

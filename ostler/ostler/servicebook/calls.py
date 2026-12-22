@@ -85,7 +85,8 @@ class Calls:
         return path if address == self.address(read) and route_matches(read.route, method, path) else None
 
     def newest(self, answers: list[Any], of: type[words.Screen], account: Account) -> tuple[View, dict[str, Any]]:
-        """The newest answer of each call the screen reads, held against that call's own book."""
+        """The newest answer of each call the screen makes, held against that call's own book. Opening a screen changes
+        nothing, so a call that writes is due from the act that makes it and is read here only when it was made."""
         told = Heard(0)
         for read in self.reads(of):
             if self.library.home(read).vendor:
@@ -95,8 +96,12 @@ class Calls:
                     told.add(read, *self._held(read, response, path, account))
                     break
             else:
-                raise Mismatch(f"asks {read.__name__}", "never asked it")
+                if not self._writes(read):
+                    raise Mismatch(f"asks {read.__name__}", "never asked it")
         return told.view, told.raw
+
+    def _writes(self, of: Any) -> bool:
+        return not of.route.upper().startswith(("GET ", "HEAD ")) and bool(self.player.judge.outcomes.reader.writes(of))
 
     def follow(self, answers: list[Any], of: Any, heard: Heard, account: Account) -> None:
         """Holds each answer that came since the action began, once, so the records it changed are known from here on."""
