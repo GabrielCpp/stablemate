@@ -37,6 +37,13 @@ groom dispatch enqueue <workflow> --params '{…}' --dir <checkout> --json   # a
   or you call `watch(run_id, stop=true)`. In Claude Code started with
   `--dangerously-load-development-channels server:groom`, frames also arrive automatically as
   `<channel source="groom">` pushes without calling `await_update`.
+- **A spent limit is yours to diagnose first.** The question says a state was entered its
+  full count and still came back, and lists every case found. Open the last play or review in
+  the run dir and decide what holds the case red. A fault in the tooling, such as a stack, a
+  gate or the book runner, is repaired and pushed, then `reload` and answer that the case can
+  be played now. A design the builds keep missing is answered from the book and its
+  decisions, naming the shape that holds every case. A choice no page settles goes to the
+  user with your recommendation, and the run waits.
 - **A command outside any run has no feed.** A play, a replay or a script started by
   hand sends groom nothing. Give it a time limit when you start it,
   `timeout <seconds> <command>`, sized from how long the last one took.
