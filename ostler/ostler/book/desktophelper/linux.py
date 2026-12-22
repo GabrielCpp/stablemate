@@ -247,15 +247,16 @@ class Reader:
                                for place in places[:count or 0]]))
         read: list[dict[str, Any] | None] = []
         for at, (path, _) in enumerate(placed):
+            role = role_of(roles[at])
             actions = [next(names) for _ in range(counts[at] or 0)]
             if None in (properties[at], roles[at], states[at], offers[at], boxes[at], lengths[at], texts[at], counts[at], *actions):
                 read.append(None)
                 continue
             x, y, width, height = boxes[at]
             read.append({"path": path, "id": properties[at].get("AccessibleId") or "", "name": properties[at].get("Name") or "",
-                         "role": Atspi.role_get_name(Atspi.Role(roles[at])) or "", "description": properties[at].get("Description") or "",
+                         "role": role, "description": properties[at].get("Description") or "",
                          "box": (x + origin[0], y + origin[1], x + origin[0] + width, y + origin[1] + height), "text": texts[at],
-                         "value": values[at], "states": states_of(states[at], Atspi.role_get_name(Atspi.Role(roles[at])), actions),
+                         "value": values[at], "states": states_of(states[at], role, actions),
                          "actions": actions})
         return read
 
@@ -287,6 +288,12 @@ def plain(answer: Any) -> Any:
 def holds(words: list[int], state: str) -> bool:
     bit = int(getattr(Atspi.StateType, state))
     return bool(words[bit // 32] >> (bit % 32) & 1)
+
+
+def role_of(told: int | None) -> str:
+    """The word for what the node is. AT-SPI calls an alert `notification`, and keeps `alert` for the dialog that asks."""
+    name = "" if told is None else Atspi.role_get_name(Atspi.Role(told)) or ""
+    return "alert dialog" if name == "alert" else name
 
 
 def states_of(words: list[int], role: str, actions: list[str]) -> list[str]:

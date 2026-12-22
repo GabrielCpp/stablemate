@@ -9,7 +9,7 @@ ATTRIBUTES = ("AXRole", "AXSubrole", "AXIdentifier", "AXTitle", "AXDescription",
               "AXFocused", "AXSelected", "AXExpanded", "AXInvalid", "AXElementBusy", "AXChildren")
 SUBROLES = {"AXSecureTextField": "password text", "AXSearchField": "entry", "AXTabButton": "page tab", "AXApplicationAlert": "alert",
             "AXApplicationStatus": "status bar", "AXLandmarkForm": "form", "AXOutlineRow": "tree item", "AXTableRow": "table row",
-            "AXToggle": "toggle button", "AXSwitch": "toggle button"}
+            "AXToggle": "toggle button", "AXSwitch": "toggle button", "AXApplicationAlertDialog": "alert dialog"}
 ROLES = {"AXButton": "push button", "AXCheckBox": "check box", "AXComboBox": "combo box", "AXPopUpButton": "combo box", "AXTextField": "entry",
          "AXTextArea": "entry", "AXLink": "link", "AXImage": "image", "AXList": "list", "AXMenuItem": "menu item", "AXHeading": "heading",
          "Heading": "heading", "AXProgressIndicator": "progress bar", "AXRadioButton": "radio button", "AXStaticText": "label",

@@ -26,7 +26,7 @@ PATTERNS = {CAN_INVOKE: (10000, "IUIAutomationInvokePattern", "Invoke"), CAN_TOG
 ARIA = {"alert": "alert", "button": "push button", "checkbox": "check box", "combobox": "combo box", "form": "form", "heading": "heading",
         "img": "image", "link": "link", "list": "list", "listbox": "list box", "listitem": "list item", "menuitem": "menu item",
         "option": "list item", "progressbar": "progress bar", "row": "table row", "searchbox": "entry", "tab": "page tab",
-        "table": "table", "tree": "tree", "treeitem": "tree item"}
+        "table": "table", "tree": "tree", "treeitem": "tree item", "alertdialog": "alert dialog"}
 CONTROLS = {50000: "push button", 50002: "check box", 50003: "combo box", 50004: "entry", 50005: "link", 50006: "image", 50007: "list item",
             50008: "list", 50011: "menu item", 50012: "progress bar", 50013: "radio button", 50019: "page tab", 50020: "label", 50023: "tree",
             50024: "tree item", 50026: "panel", 50029: "table row", 50032: "frame", 50036: "table"}

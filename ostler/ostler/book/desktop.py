@@ -44,6 +44,7 @@ KINDS = {
     "option": {"list item", "table row", "tree item"},
     "heading": {"heading"},
     "alert": {"alert", "notification"},
+    "alertdialog": {"alert dialog"},
     "progressbar": {"progress bar"},
     "tab": {"page tab"},
     "img": {"image", "icon"},

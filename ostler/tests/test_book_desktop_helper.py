@@ -10,6 +10,7 @@ from typing import Any, Callable
 import pytest
 
 from ostler.book.desktopsession.session import HELPER
+from ostler.servicebook.windows import ROLE_OF
 
 APP = ":1.7"
 ROOT = "/org/a11y/atspi/accessible/root"
@@ -17,6 +18,7 @@ NOTHING = "/org/a11y/atspi/null"
 PID = 4242
 BUTTON = 43
 FRAME = 23
+ALERT = 2
 ENABLED = [1 << 8, 0]
 
 
@@ -101,7 +103,7 @@ def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
     modules = {
         "gi": types.SimpleNamespace(require_version=lambda *_: None),
         "gi.repository.Atspi": types.SimpleNamespace(CoordType=types.SimpleNamespace(WINDOW=1), StateType=states, Role=int,
-                                                     role_get_name=lambda role: {BUTTON: "push button", FRAME: "frame"}[role]),
+                                                     role_get_name=lambda role: {BUTTON: "push button", FRAME: "frame", ALERT: "alert"}[role]),
         "gi.repository.Gio": types.SimpleNamespace(DBusCallFlags=types.SimpleNamespace(NONE=0)),
         "gi.repository.GLib": types.SimpleNamespace(Error=Refused, Variant=lambda _shape, values: values,
                                                     MainContext=types.SimpleNamespace(default=lambda: bus)),
@@ -120,6 +122,14 @@ def read(monkeypatch: pytest.MonkeyPatch, nodes: dict[str, dict[str, Any]]) -> t
     reader = helper.Reader.__new__(helper.Reader)
     reader.bus = bus
     return reader.window(PID, (100, 200)), bus
+
+
+def test_what_linux_calls_an_alert_is_the_dialog_that_asks(monkeypatch: pytest.MonkeyPatch) -> None:
+    nodes = {ROOT: {"children": ["/window"]}, "/window": {"role": FRAME, "children": ["/ask"]}, "/ask": {"name": "Delete it?", "role": ALERT}}
+
+    (_, ask), _ = read(monkeypatch, nodes)
+
+    assert ROLE_OF[ask["role"]] == "alertdialog"
 
 
 def test_a_node_is_read_with_its_place_its_names_its_box_and_what_it_offers(monkeypatch: pytest.MonkeyPatch) -> None:

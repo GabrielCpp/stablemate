@@ -65,3 +65,8 @@ def test_a_mac_node_reads_only_the_states_its_app_tells() -> None:
     assert mac.states_of({}, "push button")[1] == {"expanded", "invalid", "busy"}
     states, unread = mac.states_of({"AXExpanded": True, "AXInvalid": "false", "AXElementBusy": False}, "push button")
     assert "expanded" in states and "invalid" not in states and not unread
+
+
+def test_a_dialog_that_asks_is_told_from_an_alert_on_windows_and_on_a_mac() -> None:
+    assert [windows.role_of(uia(control=50032, aria_role=role)) for role in ("alert", "alertdialog")] == ["alert", "alert dialog"]
+    assert [mac.role_of({"AXRole": "AXGroup", "AXSubrole": sub}, "panel") for sub in ("AXApplicationAlert", "AXApplicationAlertDialog")] == ["alert", "alert dialog"]
