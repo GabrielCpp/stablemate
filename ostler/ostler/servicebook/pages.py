@@ -13,7 +13,7 @@ from ostler.servicebook import signing, words
 from ostler.servicebook.acting import act
 from ostler.servicebook.asking import layered
 from ostler.servicebook.browsing import Open, browsing, open_in
-from ostler.servicebook.calls import Calls, Heard, NotThere, named_in
+from ostler.servicebook.calls import Calls, Heard, NotThere, named_in, rests_at
 from ostler.servicebook.case_parts import Row
 from ostler.servicebook.clipboard import OfPage
 from ostler.servicebook.gestures import CONTROLS
@@ -39,7 +39,6 @@ from ostler.servicebook.seen import (
 from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Asked, Mismatch, View, fill, short
-from ostler.servicebook.wire import route_matches
 
 SHOWS_SECONDS = 20
 MOVED_MS = 500
@@ -157,7 +156,7 @@ class Pages:
             raise NotThere(f"goes to {of.__name__}, which opens {of.path}", f"stayed on {urlsplit(window.page.url).path}")
 
     def at(self, window: Open, of: type[words.Screen]) -> bool:
-        return route_matches(f"GET {urlsplit(of.path).path}", "GET", urlsplit(window.page.url).path)
+        return rests_at(of, urlsplit(window.page.url).path, self.player.library)
 
     def where(self, window: Open) -> str:
         return window.page.url

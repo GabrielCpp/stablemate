@@ -32,6 +32,13 @@ class Hall(Screen):
     lamp = Part("heading", "Lamp")
 
 
+class Attic(Screen):
+    """Shows the attic of one house."""
+
+    path = "/houses/{house}/attic"
+    beam = Part("heading", "Beam")
+
+
 class Refusal(Screen):
     """Shows the door with a refusal on it."""
 
@@ -81,7 +88,7 @@ class Browser(Pages):
         outcomes = SimpleNamespace(reader=SimpleNamespace(groups=lambda _: {}), meant=lambda *_: rows, see=lambda _, row: self.met.append(row.out[0]))
         player: Any = SimpleNamespace(
             account=lambda actor: SimpleNamespace(actor=actor), asked=lambda *_: None, past=self._past,
-            judge=SimpleNamespace(outcomes=outcomes), library=SimpleNamespace(find=lambda of: of))
+            judge=SimpleNamespace(outcomes=outcomes), library=SimpleNamespace(find=lambda of: of, home=lambda _: SimpleNamespace(of=lambda _: [Door, Hall, Attic])))
         super().__init__(player)
         self.page: Any = Open(None, Tab(looks), screen=Door)
         self.before = {(each.role, each.name) for item in self.snapshot(self.page) for each in item.all()}
@@ -125,6 +132,22 @@ def test_a_person_who_moves_on_is_read_on_the_screen_they_reach() -> None:
     assert view.screen is Hall
     assert browser.page.screen is Hall
     assert [type(each) for each in browser.met] == [GoesTo]
+
+
+def test_a_screen_the_app_carries_on_to_an_address_below_its_own_is_still_that_screen() -> None:
+    browser = Browser([DOOR, ("/houses/7/rooms/2", '- heading "Lamp"')], [GoesTo(Hall)])
+
+    assert after(browser).screen is Hall
+
+
+@pytest.mark.parametrize("at", ["/houses/7/attic", "/houses", "/sheds/7/rooms/2"])
+def test_an_address_of_another_screen_or_place_is_not_the_screen(at: str) -> None:
+    browser = Browser([DOOR, (at, '- heading "Lamp"')], [GoesTo(Hall)])
+
+    with pytest.raises(Failed) as stopped:
+        after(browser)
+
+    assert stopped.value.mismatch.service == f"stayed on {at}"
 
 
 def test_a_screen_at_the_same_address_is_told_apart_by_what_it_shows() -> None:
@@ -172,7 +195,7 @@ def test_a_state_that_passes_is_told_by_the_look_that_came_nearest() -> None:
 
 def test_a_screen_address_takes_the_values_a_step_sends() -> None:
     went: list[str] = []
-    window: Any = SimpleNamespace(answers=[], page=SimpleNamespace(goto=went.append), screen=None, used=[])
+    window = Open(None, SimpleNamespace(goto=went.append))
     player: Any = SimpleNamespace()
     shown: Any = Pages(player)
     shown.calls.address = lambda of: "http://web"

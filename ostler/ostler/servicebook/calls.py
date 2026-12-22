@@ -23,12 +23,27 @@ from ostler.servicebook.values import PLACE, Mismatch, View
 from ostler.servicebook.wire import Said, route_matches
 
 
+BODILESS = (204, 205, 304)
+
+
 class NotThere(Mismatch):
     """What an action itself did not do: ask a call, or open the screen it leads to."""
 
 
 def named_in(seen: list[Seen]) -> set[tuple[str, str]]:
     return {(each.role, each.name) for each in seen}
+
+
+def rests_at(of: type[words.Screen], at: str, library: Any) -> bool:
+    """Whether a page at this address is the screen. An app may carry a screen on to an address below its own, which
+    is still that screen as long as no other screen of the book opens there."""
+    path = urlsplit(of.path).path
+    if route_matches(f"GET {path}", "GET", at):
+        return True
+    top = "/".join(at.split("/")[:path.count("/") + 1])
+    if path == "/" or not route_matches(f"GET {path}", "GET", top):
+        return False
+    return not any(route_matches(f"GET {urlsplit(each.path).path}", "GET", at) for each in library.home(of).of(words.Screen))
 
 
 @dataclass
@@ -182,6 +197,8 @@ class Calls:
     def _text(read: Any, response: Any) -> str:
         from playwright.sync_api import Error
 
+        if response.status in BODILESS:
+            return ""
         try:
             return str(response.text())
         except Error as error:
