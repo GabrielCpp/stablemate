@@ -15,6 +15,8 @@ from ostler.servicebook.naming import goes_by
 
 BROWSER = "com.android.chrome"
 BROWSER_FLAGS = "chrome --disable-fre --no-first-run --no-default-browser-check"
+SYSTEM = "com.android.systemui:"
+BULLET = "•"
 SWIPE_MS = 1000
 NEAR = 4
 
@@ -23,6 +25,17 @@ def scroller(screen: list[Node]) -> Node | None:
     """The part of the screen that scrolls, the largest when several do."""
     moving = [node for node in screen if node.scrolls]
     return max(moving, key=lambda node: node.area) if moving else None
+
+
+def of_app(screen: list[Node]) -> list[Node]:
+    """What the app shows, or the page it opened in the browser: neither the phone's status bar nor the browser's own bar."""
+    bars = [node for node in screen if node.id.startswith(SYSTEM)]
+    shown = [node for node in screen if not any(node.inside(bar) for bar in bars)]
+    pages = [node for node in shown if node.kind == "WebView"]
+    if not pages or not any(node.id.startswith(f"{BROWSER}:") for node in shown):
+        return shown
+    page = pages[0]
+    return [replace(node, names=(), text="") if node == page else node for node in shown if node.inside(page) and node.names != (BULLET,)]
 
 
 def held(screen: list[Node], area: Node) -> list[Node]:
@@ -59,6 +72,9 @@ class Phone(Device):
     def called(self, node: Node, name: str) -> bool:
         return any(goes_by(name, each) for each in node.names)
 
+    def nodes(self) -> list[Node]:
+        return of_app(super().nodes())
+
     def emulated(self) -> bool:
         return self.adb("shell", "getprop", "ro.boot.qemu").strip() == "1"
 
@@ -67,12 +83,18 @@ class Phone(Device):
         if self.emulated():
             self.adb("shell", "am", "set-debug-app", "--persistent", BROWSER)
             self.adb("shell", f"echo '{BROWSER_FLAGS}' > /data/local/tmp/chrome-command-line")
+            self.quiet_browser()
+
+    def quiet_browser(self) -> None:
+        """Answers the browser's question about notifications, which would cover the page. An older Android never asks it."""
+        self.adb("shell", f"pm grant {BROWSER} android.permission.POST_NOTIFICATIONS || true")
 
     def clear(self) -> None:
         """Forgets the app's data, and on an emulator the browser's, where a sign-in page may keep a session."""
         super().clear()
         if self.emulated():
             self.adb("shell", "pm", "clear", BROWSER)
+            self.quiet_browser()
         self.down = 0
 
     def restart(self) -> None:

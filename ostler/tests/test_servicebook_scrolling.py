@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -96,3 +98,23 @@ def test_only_an_emulators_browser_is_cleared(monkeypatch: pytest.MonkeyPatch, e
     monkeypatch.setattr(phone, "adb", adb)
     phone.clear()
     assert [args[-1] for args in asked if "clear" in args] == cleared
+
+
+def drawn(name: str, box: str, kind: str = "android.view.View", id: str = "") -> dict[str, Any]:
+    return {"attributes": {"text": name, "bounds": box, "class": kind, "resource-id": id}}
+
+
+CLOCK = [drawn("", "[0,0][1080,128]", id="com.android.systemui:id/status_bar"), drawn("12:27", "[50,43][175,86]"),
+         drawn("Battery full", "[985,47][1005,81]", id="com.android.systemui:id/battery")]
+BROWSER_BAR = [drawn("Share", "[828,128][954,275]", "android.widget.ImageButton", "com.android.chrome:id/share")]
+
+
+@pytest.mark.parametrize(("screen", "names"), [
+    ([drawn("Hello", "[0,200][1080,300]")], ["Hello"]),
+    ([*BROWSER_BAR, drawn("Sign in", "[0,275][1080,2339]", "android.webkit.WebView"), drawn("•", "[38,401][46,424]"), drawn("Ann", "[53,401][400,426]")], ["Ann"]),
+    ([drawn("Terms", "[0,275][1080,2339]", "android.webkit.WebView"), drawn("Accept", "[0,140][1080,200]")], ["Terms", "Accept"]),
+])
+def test_a_screen_is_what_the_app_shows_and_not_the_phones_own_bars(monkeypatch: pytest.MonkeyPatch, screen: list[dict[str, Any]], names: list[str]) -> None:
+    phone = Phone("com.example.desk")
+    monkeypatch.setattr(phone, "_screen", SimpleNamespace(resident_reader=lambda _: json.dumps({"children": [*screen, *CLOCK]})))
+    assert [name for node in phone.nodes() for name in node.names] == names
