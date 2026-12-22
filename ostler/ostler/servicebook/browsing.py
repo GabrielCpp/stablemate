@@ -17,6 +17,7 @@ from ostler.servicebook.surfaces import Viewport
 NETWORK_MOVED = "ERR_NETWORK_CHANGED"
 RELOADS = 3
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
+DRAWN = ("text/html", "text/css", "text/javascript", "application/javascript", "image/", "font/")
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class Open:
     used: list[Any] = field(default_factory=list)
     answers: list[Any] = field(default_factory=list)
     asked: list[tuple[str, str]] = field(default_factory=list)
+    loaded: set[str] = field(default_factory=set)
     viewport: Viewport | None = None
     email: str | None = None
     passed: tuple[type[words.Screen], ...] = ()
@@ -106,8 +108,23 @@ class Open:
         return f'saves "{case.saves}"', f"saved {', '.join(self.saved) or 'nothing'}"
 
     def keep(self, request: Any) -> None:
+        """Notes what the page itself asks for. What its worker asks for is judged by the answer."""
+        if request.service_worker is not None:
+            return
+        self.loaded.add(request.url.split("?")[0])
+        if request.resource_type in CALLING:
+            self._made(request)
+
+    def hear(self, answer: Any) -> None:
+        """Keeps an answer. A worker that stores a file, or asks again for what the page loaded, makes no call of the app."""
+        self.answers.append(answer)
+        sent, content = answer.request, answer.headers.get("content-type", "")
+        if sent.service_worker is not None and sent.url.split("?")[0] not in self.loaded and not content.startswith(DRAWN):
+            self._made(sent)
+
+    def _made(self, request: Any) -> None:
         made = (request.method, request.url.split("?")[0])
-        if request.resource_type in CALLING and made not in self.asked:
+        if made not in self.asked:
             self.asked.append(made)
 
     def lose(self, request: Any) -> None:
@@ -135,7 +152,7 @@ def open_in(browser: Any, losses: list[str], *, offline: bool = False) -> Open:
     window = Open(context, None, losses=losses)
     context.on("page", window.follow)
     context.on("dialog", window.answer)
-    context.on("response", lambda answer: window.answers.append(answer))
+    context.on("response", window.hear)
     context.on("request", window.keep)
     context.on("requestfailed", window.lose)
     context.new_page()

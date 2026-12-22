@@ -81,3 +81,40 @@ def test_a_page_somebody_acted_on_is_never_loaded_again() -> None:
 
     assert tab.went == 1
     assert "POST /orders" in tab.window.lacks()
+
+
+def request(address: str, *, by: object = None, kind: str = "fetch", method: str = "GET") -> SimpleNamespace:
+    return SimpleNamespace(method=method, url=address, service_worker=by, resource_type=kind)
+
+
+def answer(sent: SimpleNamespace, content: str) -> SimpleNamespace:
+    return SimpleNamespace(request=sent, url=sent.url, headers={"content-type": content})
+
+
+def test_a_file_a_worker_stores_for_later_is_no_call_of_the_app() -> None:
+    window = Open(None, None)
+    for address, content in (("/assets/order.js", "text/javascript; charset=utf-8"), ("/order.css", "text/css"), ("/logo", "image/png")):
+        sent = request(address, by="worker")
+        window.keep(sent)
+        window.hear(answer(sent, content))
+
+    assert window.asked == []
+
+
+def test_an_address_a_worker_asks_again_after_the_page_is_no_second_call() -> None:
+    window = Open(None, None)
+    window.keep(request("/sign-in", method="POST"))
+    again = request("/sign-in", by="worker")
+    window.keep(again)
+    window.hear(answer(again, "application/json"))
+
+    assert window.asked == [("POST", "/sign-in")]
+
+
+def test_a_call_only_a_worker_makes_is_still_a_call_of_the_app() -> None:
+    window = Open(None, None)
+    sent = request("/api/prices?day=1", by="worker")
+    window.keep(sent)
+    window.hear(answer(sent, "application/json"))
+
+    assert window.asked == [("GET", "/api/prices")]
