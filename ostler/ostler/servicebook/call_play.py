@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from ostler.servicebook import words
+from ostler.servicebook import asking, words
 from ostler.servicebook.loading import Book
 from ostler.servicebook.report import Finding
 from ostler.servicebook.states import From
@@ -56,3 +56,4 @@ def _stated(probes: Any, book: Book) -> Iterator[Any]:
         calls = [*getattr(of, "calls", ()), *(each for each in getattr(of, "reads", ()) if isinstance(each, words.Call))]
         waiting += [probes.library.asked(each) for each in calls]
         waiting += [each.element for each in probes.player.judge.outcomes.reader.effective_declared(of).values() if isinstance(each, From)]
+        waiting += [each.element for each in asking.unshown(of)]

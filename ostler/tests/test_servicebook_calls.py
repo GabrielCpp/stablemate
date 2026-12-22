@@ -8,8 +8,9 @@ from typing import Any
 import pytest
 from playwright.sync_api import Error
 
-from ostler.servicebook import Call, Endpoint, Frame, Interaction, Part, Screen, Shows
+from ostler.servicebook import Call, Endpoint, Field, Frame, From, Interaction, Part, Screen, Shows, Unreachable
 from ostler.servicebook.calls import Calls
+from ostler.servicebook.invariants_links import cross_book_calls
 from ostler.servicebook.values import Mismatch, View
 
 
@@ -129,7 +130,27 @@ def test_the_call_that_signs_a_person_in_before_a_screen_is_stated() -> None:
     assert [url for _, _, url in desk.undeclared(asked, [Diary], desk.book)] == ["http://api.test/ads"]
 
 
-def test_a_wrong_answer_to_a_call_of_the_shell_fails_the_screen_it_stands_around() -> None:
+class ShyTabs(Tabs):
+    """The tabs, which keep what they had when the news do not answer."""
+
+    reads = (From(ListNews, Unreachable, collapse={"asked": (200, Unreachable)}),)
+
+
+class Board(Screen):
+    """Shows the board."""
+
+    frame = ShyTabs
+
+
+def test_a_call_whose_every_answer_leaves_the_page_as_it_is_is_stated() -> None:
+    desk = Desk()
+    asked = [("GET", "http://api.test/news"), ("GET", "http://api.test/ads")]
+
+    assert [url for _, _, url in desk.undeclared(asked, [Board], desk.book)] == ["http://api.test/ads"]
+
+
+@pytest.mark.parametrize("shown", [Notes, Board])
+def test_a_wrong_answer_to_a_call_of_the_shell_fails_the_screen_it_stands_around(shown: type[Screen]) -> None:
     def held(of: Any, *_: Any, **__: Any) -> View:
         raise Mismatch(f"{of.__name__} answers 200", "answered 500")
 
@@ -137,4 +158,24 @@ def test_a_wrong_answer_to_a_call_of_the_shell_fails_the_screen_it_stands_around
     account: Any = SimpleNamespace()
 
     with pytest.raises(Mismatch, match="ListNews answers 200"):
-        Desk(held).shell([answer], Notes, account)
+        Desk(held).shell([answer], shown, account)
+
+
+class ReadNote(Endpoint):
+    """Reads one note."""
+
+    route = "GET /notes/{note_id}"
+    takes = {"note_id": Field(str)}
+
+
+def test_a_call_a_shell_reads_is_held_to_what_its_operation_requires() -> None:
+    class Shell(Frame):
+        """The shell."""
+
+        reads = (From(ReadNote),)
+
+    library: Any = SimpleNamespace(find=lambda of: of, home=lambda _: None)
+    book: Any = SimpleNamespace(elements={"Shell": Shell})
+    reader: Any = SimpleNamespace()
+
+    assert list(cross_book_calls(library, book, reader)) == ["Shell.reads calls ReadNote and omits required sends: note_id"]

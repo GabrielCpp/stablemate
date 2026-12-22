@@ -9,7 +9,7 @@ from pathlib import Path
 from types import CodeType, FunctionType
 from typing import Any
 
-from ostler.servicebook import proving, words
+from ostler.servicebook import asking, proving, words
 from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.changes import Changes, changed_for_story, changed_since, same
 from ostler.servicebook.loading import Book, BookError, Library
@@ -131,7 +131,7 @@ def _one_hop_reason(
         if id(target) in seed_surfaces:
             return f"1-hop Call caller of {target.__name__}"
     for each in reader.chain(surface):
-        for decl in declared(each).values():
+        for decl in (*declared(each).values(), *asking.unshown(each)):
             if isinstance(decl, From):
                 target = library.find(decl.element)
                 if id(target) in seed_surfaces:

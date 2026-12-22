@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from ostler.book.stamps import read_pointer
-from ostler.servicebook import words
+from ostler.servicebook import asking, words
 from ostler.servicebook.cases import Reader, tested
 from ostler.servicebook.conditions import CaseTarget, StateValue, UNSEEN_KINDS
 from ostler.servicebook.effects import UNREACHABLE
@@ -31,7 +31,7 @@ def cross_book_calls(library: Library, book: Book, reader: Reader) -> Iterator[s
             target = library.find(call.operation)
             if getattr(target, "result", None) is not None and len({r.outcome for r in reader.cases(target).rows}) > 1:
                 yield f"{name} uses Call({target.__name__}), which has multiple outcomes: use From({target.__name__}, sends=..., collapse={{...}})"
-        for dname, decl in declared(element).items():
+        for dname, decl in (*declared(element).items(), *(("reads", each) for each in asking.unshown(element))):
             if not isinstance(decl, From):
                 continue
             target = library.find(decl.element)

@@ -83,7 +83,7 @@ class Calls:
     def reads(self, of: Any) -> list[Any]:
         """The calls a screen or an interaction makes itself."""
         sent = getattr(of, "sends", None) if issubclass(of, words.Interaction) else None
-        named = [self.library.asked(each) if isinstance(each, words.Call) else each
+        named = [self.library.asked(each) if isinstance(each, words.Call) else self.library.find(each.element) if isinstance(each, From) else each
                  for each in (*getattr(of, "reads", ()), *([] if sent is None or isinstance(sent, From) else [sent]))]
         made = [read for each in named for read in ([each] if issubclass(each, INTERFACES) else self.player.judge.outcomes.asks(each))]
         return made + (self.player.judge.outcomes.asks(of) if asking.layered(of) else [])
@@ -215,8 +215,8 @@ class Calls:
 
     def _told(self, of: Any, read: Any, answer: Any) -> bool:
         """Whether the book says what follows: always for an answer, and for a lost call only where the caller names `Unreachable`."""
-        return not isinstance(answer, Lost) or any(
-            below is read and UNREACHABLE in link.lost.failures for _, link, below in self._links(of))
+        links = [*((link, below) for _, link, below in self._links(of)), *((each, self.library.find(each.element)) for each in asking.unshown(of))]
+        return not isinstance(answer, Lost) or any(below is read and UNREACHABLE in link.lost.failures for link, below in links)
 
     def _held(self, of: Any, response: Any, path: str, account: Account) -> tuple[View, Any]:
         if isinstance(response, Lost):

@@ -19,6 +19,7 @@ from ostler.servicebook.play import Player
 from ostler.servicebook.proofs import WRONG_PROOF, proof_sent
 from ostler.servicebook.report import Finding
 from ostler.servicebook.stack import Part
+from ostler.servicebook.states import From
 from ostler.servicebook.waiting import patiently
 from ostler.servicebook.values import PLACE, Mismatch, sample, short
 
@@ -286,8 +287,9 @@ class Probes:
                 self._tell(of, Try("", account, {name: value})), self.player.arrive()))
 
     def _lists(self, of: type[words.Screen]) -> list[words.Listed]:
-        reads = [self.library.named(each.dependency, each.operation) if isinstance(each, words.Call) else each for each in of.reads]
-        return [shape for read in reads if not self.library.home(read).vendor for shape in self._listed(read)]
+        reads = [self.library.named(each.dependency, each.operation) if isinstance(each, words.Call)
+                 else self.library.find(each.element) if isinstance(each, From) else each for each in of.reads]
+        return [shape for read in reads if issubclass(read, words.Operation) and not self.library.home(read).vendor for shape in self._listed(read)]
 
     def _listed(self, of: Any) -> list[words.Listed]:
         shapes = [shape for answer in of.answers if not answer.refuses

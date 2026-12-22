@@ -6,12 +6,17 @@ from collections.abc import Mapping
 from typing import Any
 
 from ostler.servicebook import words
-from ostler.servicebook.states import MISSING, Condition, Group, OneOf, Option, Setting, Text, Typed, Whole, declared
+from ostler.servicebook.states import MISSING, Condition, From, Group, OneOf, Option, Setting, Text, Typed, Whole, declared
 
 
 def layered(of: Any) -> bool:
     """Whether an element says what comes out of it with `result`."""
     return getattr(of, "result", None) is not None
+
+
+def unshown(of: Any) -> list[From]:
+    """The calls an element makes and shows no answer of: a `From` among its `reads`."""
+    return [each for each in getattr(of, "reads", ()) if isinstance(each, From)]
 
 
 def taken(of: Any) -> dict[str, Any]:
