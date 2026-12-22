@@ -474,6 +474,10 @@ because `verified` writes HEAD. `--since` bounds them. `stale --story` lists wha
 missing. It exits 0 and writes HEAD when that change is named and no other commit since the verified commit is open.
 It exits 0, prints `not stamped:` and writes nothing when the story's change is named and other commits since the
 verified commit left code no element names. It exits 2 when no commit carries the trailer.
+For a book with a `STAMPS` file, a story owes a reading of each claim whose code its commits moved, when the claim was
+read before the story or stamped during it. A claim nobody had read before the story is owed only when the story
+changed the file the claim points at, so the first story to touch a shared file does not inherit the book's backlog.
+Plain `stale` lists that backlog.
 A changed symbol names its element, and an element names its calls: an action reaches every endpoint,
 interaction and outside happening that carries it, and a screen its interactions. The plan is `none` (nothing
 changed, or only ignored files and imports), `partial` (a named list) or `whole`. It is `whole` when a record is

@@ -22,7 +22,7 @@ from ostler.servicebook import words
 from ostler.servicebook.conditions import validators_of
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.stamp_cache import StampCache, kept_files
-from ostler.servicebook.stamp_scope import files_changed, upstream_changed
+from ostler.servicebook.stamp_scope import Scope
 from ostler.servicebook.states import From, declared
 
 STAMPS = "STAMPS"
@@ -354,8 +354,9 @@ def _scoped_stale(
     book: Book, app: str, *, story: str | None = None, since: str | None = None,
     library: Library | None = None, apps: Mapping[str, str] | None = None, cache: StampCache | None = None,
 ) -> int:
-    changed_files = files_changed(app, story, since)
     active = cache if cache is not None else StampCache()
+    scope = Scope(story, since, partial(marks_now_full, cache=active), partial(active.kept_for, loader=marks_kept), partial(kept_files, pointers_fn=pointers))
+    changed_files = scope.work(app, since).files
     kept = active.kept_for(book, marks_kept)
     now, issues = marks_now_full(book, app, library=library, apps=apps, cache=active)
     tracked, left = _sources(book, app, [])
@@ -363,10 +364,11 @@ def _scoped_stale(
     reached = {path for _, files in now.values() for path in files}
     unreached = [p for p in scoped_tracked if p not in reached]
     app_map = {book.repository: app, **(apps or {})}
-    moved = upstream_changed(now, library, app, app_map, story, since, partial(marks_now_full, cache=active)) if library is not None else set()
+    moved = scope.upstream(now, library, app, app_map) if library is not None else set()
+    owed = scope.owes(book, app, since)
     stale_items: list[str] = []
-    for key, (mark, files) in now.items():
-        if not files & changed_files and mark.source not in moved:
+    for key, (mark, _) in now.items():
+        if key not in owed and mark.source not in moved:
             continue
         saved = kept.get(key)
         if saved is None or saved.digest != mark.digest:

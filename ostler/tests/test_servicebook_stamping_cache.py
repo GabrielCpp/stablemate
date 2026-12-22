@@ -231,3 +231,75 @@ def test_an_app_in_a_folder_of_its_repository_is_told_the_files_that_moved_and_n
     assert [line for line in said.splitlines() if line.startswith("    changed ")] == ["    changed api/counted.py"]
     assert "- api/late.py (1 commits: " in said
     assert "ThirdOp" in scoped and "- api/late.py" in scoped
+
+
+def _shared_helper_workspace(tmp_path: Path) -> tuple[Library, Path]:
+    app = tmp_path / "code_owes"
+    _init_git(app, {
+        "api/words.py": "def word():\n    return 'old'\n",
+        "api/pages.py": "from api.words import word\n\ndef read_page():\n    return word()\n\ndef other_page():\n    return word()\n",
+        "api/orders.py": "from api.words import word\n\ndef order():\n    return word()\n",
+    })
+    endpoint = (
+        "class {name}(Endpoint):\n    '''{name}.'''\n    method, path, source = 'GET', '/{name}', '{source}'\n"
+        "    def result():\n        return Answer(200, 'ok')\n"
+    )
+    root = _write(tmp_path / "artifacts", {
+        "services/acme_owes/shared/__init__.py": "format = 1\n",
+        "services/acme_owes/api/service.py": (
+            "from ostler.book import Entry, Service\n"
+            "service = Service('api', format=1, about='API.', app='api', entries=(Entry('api', 'http', address='api'),))\n"
+        ),
+        "services/acme_owes/api/items.py": "from ostler.book import Answer, Endpoint\n" + "".join(
+            endpoint.format(name=name, source=source) for name, source in (
+                ("ReadPage", "api/pages.py::read_page"), ("OtherPage", "api/pages.py::other_page"), ("Order", "api/orders.py::order"))),
+    })
+    return Library(root), app
+
+
+def _commit(app: Path, name: str, old: str, new: str, message: str) -> None:
+    path = app / name
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    _git(app, "commit", "-qam", message)
+
+
+def test_a_story_owes_no_claim_that_was_unread_before_it(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    library, app = _shared_helper_workspace(tmp_path)
+    book = library.book("services.acme_owes.api")
+    assert stamp(book, str(app), ["ReadPage"], audited=False, library=library) == 0
+    _commit(app, "api/words.py", "old", "new", "feat: say new\n\nStory: S-1")
+    capsys.readouterr()
+
+    assert verified(book, str(app), story="S-1", library=library) == 1
+    said = capsys.readouterr().out
+    assert ("ReadPage" in said, "OtherPage" in said, "Order" in said) == (True, False, False)
+
+    assert stamp(book, str(app), ["ReadPage"], audited=False, library=library) == 0
+    assert verified(book, str(app), story="S-1", library=library) == 0
+
+
+def test_a_story_owes_an_unread_claim_whose_own_file_it_changed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    library, app = _shared_helper_workspace(tmp_path)
+    book = library.book("services.acme_owes.api")
+    _commit(app, "api/orders.py", "return word()", "return word() * 2", "feat: order two\n\nStory: S-1")
+    capsys.readouterr()
+
+    assert verified(book, str(app), story="S-1", library=library) == 1
+    said = capsys.readouterr().out
+    assert ("Order" in said, "Page" in said) == (True, False)
+
+
+def test_a_claim_read_during_the_story_is_owed_again_when_the_story_changes_it_again(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    library, app = _shared_helper_workspace(tmp_path)
+    book = library.book("services.acme_owes.api")
+    _commit(app, "api/words.py", "old", "new", "feat: say new\n\nStory: S-1")
+    assert stamp(book, str(app), ["OtherPage"], audited=False, library=library) == 0
+    assert verified(book, str(app), story="S-1", library=library) == 0
+    _commit(app, "api/words.py", "new", "newer", "fix: say newer\n\nStory: S-1")
+    capsys.readouterr()
+
+    assert verified(book, str(app), story="S-1", library=library) == 1
+    said = capsys.readouterr().out
+    assert ("OtherPage" in said, "ReadPage" in said) == (True, False)
