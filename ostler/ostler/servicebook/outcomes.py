@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ostler.servicebook import asking, words
-from ostler.servicebook.case_parts import about_what_is_kept
+from ostler.servicebook.case_parts import about_what_is_kept, kept, unsent
 from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
 from ostler.servicebook.lists import ANYTHING, counted, listed
 from ostler.servicebook.loading import BookError, Library
@@ -73,9 +73,9 @@ class Outcomes:
         groups, fixed, known = self.reader.groups(of), self._sent(of, asked), {**(met or {}), **self._collapsed(of, asked, met)}
         return {
             key: {self.arranged[key]} if key in self.arranged
-            else {*known[key]} if key in known and _unsent(group, fixed)
-            else {*group.names} - {*group.failures} if chosen and isinstance(group, OneOf) and _unsent(group, fixed)
-            else {*group.names} - {*group.failures} if overheard and isinstance(group, Condition) and _unsent(group, fixed)
+            else {*known[key]} if key in known and unsent(group, fixed)
+            else {*group.names} - {*group.failures} if chosen and isinstance(group, OneOf) and unsent(group, fixed)
+            else {*group.names} - {*group.failures} if overheard and isinstance(group, Condition) and unsent(group, fixed)
             else {*group.names} - {*group.failures} if unsettled and id(group) not in fixed and about_what_is_kept(group)
             else self._may_be(of, group, fixed.get(id(group)), asked) & known.get(key, {*group.names})
             for key, group in groups.items()}
@@ -203,7 +203,7 @@ class Outcomes:
         signed = {id(each): {each.names[0]} for each in self.proofs(of) if getattr(asked.actor, "proof", None)}
         groups = self.reader.groups(of)
         allowed = {key: signed.get(id(group)) or (
-            self._may_be(of, group, None, asked) if _kept(group) or isinstance(group, Condition) else {*group.names} - {*group.failures})
+            self._may_be(of, group, None, asked) if kept(group) or isinstance(group, Condition) else {*group.names} - {*group.failures})
                    for key, group in groups.items()}
         rows, _ = self.reader.rows(of, frozenset(groups))
         met = [row.out[0] for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
@@ -391,12 +391,3 @@ def known(value: Any, sent: Mapping[int, Any]) -> Any:
         told = {name: known(each, sent) for name, each in value.items()}
         return None if None in told.values() else told
     return None if isinstance(value, (words.Field, type)) or isinstance(value, str) and BLANK.search(value) else value
-
-
-def _unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
-    """Whether a value is neither the caller's to give nor a state the play keeps."""
-    return id(group) not in fixed and not _kept(group)
-
-
-def _kept(group: Group) -> bool:
-    return isinstance(group.of, type) and issubclass(group.of, words.State)

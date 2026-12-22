@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import inspect
 import textwrap
+from collections.abc import Mapping
 from dataclasses import dataclass
 from inspect import signature
 from typing import Any
@@ -322,6 +323,15 @@ def merged(
                     folded[key] = (Row((*key[0], same_row.values[at] | row.values[at], *key[1]), same_row.out), outcome)
             items = list(folded.values())
     return [row for row, _ in items]
+
+
+def unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
+    """Whether a value is neither the caller's to give nor a state the play keeps."""
+    return id(group) not in fixed and not kept(group)
+
+
+def kept(group: Group) -> bool:
+    return isinstance(group.of, type) and issubclass(group.of, words.State)
 
 
 def about_what_is_kept(group: Group) -> bool:
