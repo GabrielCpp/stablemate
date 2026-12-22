@@ -11,6 +11,7 @@ from typing import Any, cast
 import pytest
 from ostler.book.desktop import Desktop
 from ostler.book.desktopsession import session_of
+from ostler.book.desktopsession.linux import LinuxSession
 from ostler.book.errors import BookError as DesktopError
 from ostler.servicebook import Interaction, Part, Paste, Press, Screen, Shows
 from ostler.servicebook.acting import act
@@ -140,8 +141,12 @@ def test_a_page_with_no_clipboard_says_why(browser: Any) -> None:
     window.context.close()
 
 
+def until_true(holds: Any, failed: str) -> Any:
+    return next(got for got in iter(holds, None) if got)
+
+
 def session(tmp_path: Path) -> Any:
-    return session_of()(tmp_path, lambda name: (tmp_path / name).open("ab"), lambda holds, failed: holds())
+    return session_of()(tmp_path, lambda name: (tmp_path / name).open("ab"), until_true)
 
 
 def test_a_desktop_paste_fills_the_session_clipboard_then_the_field(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -158,6 +163,21 @@ def test_a_session_without_its_clipboard_tool_names_it(monkeypatch: pytest.Monke
     monkeypatch.setattr(shutil, "which", lambda tool: None)
     with pytest.raises(DesktopError, match="needs"):
         session(tmp_path).copied()
+
+
+def test_a_copy_ends_once_the_clipboard_gives_the_text_back(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    held = iter(["", "", "two lines"])
+    waited: list[bool] = []
+
+    def until(holds: Any, failed: str) -> None:
+        while not waited or not waited[-1]:
+            waited.append(holds())
+
+    here = LinuxSession(tmp_path, lambda name: (tmp_path / name).open("ab"), until)
+    monkeypatch.setattr(here, "clipboard", lambda command, **given: SimpleNamespace(
+        stdout=next(held) if command == here.pastes else None))
+    here.copy("two lines")
+    assert waited == [False, False, True]
 
 
 def test_a_session_keeps_what_is_copied(tmp_path: Path) -> None:

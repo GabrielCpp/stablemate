@@ -109,6 +109,10 @@ class LinuxSession(Session):
         if self.env:
             self.until(lambda: not self.owned("org.freedesktop.secrets"), "the session's keyring did not stop")
 
+    def copy(self, text: str) -> None:
+        super().copy(text)
+        self.until(lambda: self.copied() == text, "the clipboard did not take what was copied")
+
     def filmed(self) -> list[str]:
         return ["-f", "x11grab", "-framerate", "10", "-video_size", SIZE, "-i", self.env["DISPLAY"]]
 
