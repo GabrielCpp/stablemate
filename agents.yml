@@ -41,7 +41,7 @@ template:
 
   # lint / commit-and-push: the one gate command.
   lint_command: "make lint"
-  commit_gate: "make lint          # ruff + ty + basedpyright, every subproject in one pass, from the root"
+  commit_gate: "make lint-fast     # ruff + ty, from the root; `make lint` adds basedpyright and runs before a branch lands"
 
   # implement-plan-*: the gate a plan is measured against, and the bootstrap a
   # fresh checkout needs before any of it runs.
@@ -94,6 +94,5 @@ localInstructions:
       - system-design
       - file-length
       - production-callers
-      - lint
     paths:
       - "."

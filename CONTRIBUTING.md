@@ -28,6 +28,7 @@ there, runnable by hand when you are working out why a commit was blocked.
 | Command | What it does |
 | --- | --- |
 | `make lint` | ruff + ty + basedpyright over the whole workspace. Zero findings is the bar. |
+| `make lint-fast` | ruff + ty. Every agent commit runs it, and `make lint` runs before a branch lands. |
 | `make test` | lint, then every package's suite. The `check-*` guards are their own targets. |
 | `make -C <pkg> test` | one package (`core`, `workhorse`, `workflows`, `ostler`, `farrier`, `groom`, `saddlebag`, `paddock`). |
 

@@ -124,12 +124,3 @@ exempt. A method named by `hooks` under `[check-production-callers]` in
 
 A name that callers outside the repo use goes in backticks in the Markdown that tells
 them. That mention counts as a caller.
-
----
-
-## A commit passes `make lint`
-
-Every agent commit runs `make lint` from the repository root, and a failure refuses the
-commit with the target's output. Fix the finding, restage, and commit again.
-
-The target reads the working tree, so an unstaged edit can refuse the commit too.

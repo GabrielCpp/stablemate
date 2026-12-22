@@ -1,4 +1,8 @@
 [[commit-checks]]
+run = "make -s lint-fast"
+budget = 20
+
+[[commit-checks]]
 run = "uv run python scripts/check_file_length.py"
 budget = 2
 

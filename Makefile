@@ -70,8 +70,7 @@ lint: ## Lint every subproject in one pass: ruff (style, imports) + ty + basedpy
 	# checkout it reports hundreds of unresolved-import errors that say nothing about
 	# the code. The lint gate has to mean the same thing on a clean machine as on a
 	# set-up one.
-	uv run --all-packages ruff check .
-	uv run --all-packages ty check
+	$(MAKE) lint-fast
 	# The third checker, and the second type checker on purpose. ty and basedpyright
 	# infer differently and disagree often enough that each catches defects the other
 	# misses: ty is fast and follows this workspace's own calls, basedpyright carries
@@ -81,6 +80,11 @@ lint: ## Lint every subproject in one pass: ruff (style, imports) + ty + basedpy
 	# at its own default mode over a tree this config deliberately narrows.
 	uv run --all-packages basedpyright -p pyproject.toml
 	uv run python scripts/check_file_length.py
+
+.PHONY: lint-fast
+lint-fast: ## The part of the lint every commit runs: ruff + ty
+	uv run --all-packages ruff check .
+	uv run --all-packages ty check
 
 .PHONY: test-release
 test-release: ## Run lint and the suites of the packages a release ships (the release gate)
