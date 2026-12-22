@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -127,3 +128,12 @@ def test_a_filter_the_record_has_no_field_for_may_leave_out_any_record(desk: Des
 def test_a_record_another_person_made_may_stay_out_of_the_list(desk: Desk) -> None:
     desk.keep(1, by=BO)
     desk.read()
+
+
+def test_a_record_another_person_made_is_known_once_the_list_shows_it(desk: Desk) -> None:
+    desk.keep(1, by=BO)
+    desk.judge.expect(SimpleNamespace(within="10 seconds"), desk.judge.records.held)
+    desk.read(1)
+    assert not desk.judge.waiting
+    with pytest.raises(Mismatch, match="without it"):
+        desk.read()

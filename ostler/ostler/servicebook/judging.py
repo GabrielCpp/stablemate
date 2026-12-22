@@ -70,12 +70,13 @@ class Judge:
         self.proven: set[int] = set()
         self.broke: set[tuple[int, int]] = set()
         self.makers: dict[int, tuple[words.Record, Any]] = {}
+        self.shown_to: set[tuple[int, int]] = set()
 
     def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False, overheard: bool = False) -> View:
         if layered(of):
             met = self.outcomes.hold(of, asked, said, expect=expect, strict=strict, overheard=overheard)
             for name, shape in met.lists.items():
-                self._reconcile(shape, getattr(met.view, name), self._due(of, asked, shape))
+                self._reconcile(shape, getattr(met.view, name), self._due(of, asked, shape), asked.actor)
             met.view.made = [self._keep(each) for each in met.made]
             for each in met.view.made:
                 self.makers.setdefault(id(each), (each, asked.actor))
@@ -91,13 +92,12 @@ class Judge:
         return view
 
     def _due(self, of: Any, asked: Asked, shape: words.Listed) -> words.Records:
-        """The records a list must hold: what a filter sent names, and no record another person made when the book names its state."""
+        """The records a list is held to: every one, or when the book names its state, the ones a filter sent names."""
         if shape.state is None:
             return self.records
         sent = {name: value for name in taken(of) if (value := asked.__dict__.get(name)) is not None}
         return words.Records([each for each in self.records.held
-                              if self.makers.get(id(each), (each, None))[1] in (None, asked.actor)
-                              and all(each.known().get(name) == value for name, value in sent.items())])
+                              if all(each.known().get(name) == value for name, value in sent.items())])
 
     def told(self, of: Any, asked: Asked) -> list[words.Record]:
         """What a message that was just sent makes, which a later read must show."""
@@ -258,7 +258,8 @@ class Judge:
             if name in known.known() and known.known()[name] != value:
                 raise Mismatch(f"{type(known).__name__} has {name} {short(known.known()[name])}", f"gave {short(value)}")
 
-    def _reconcile(self, shape: words.Listed, listed: list[words.Record], records: words.Records) -> None:
+    def _reconcile(self, shape: words.Listed, listed: list[words.Record], records: words.Records, reader: Any = None) -> None:
+        """Knows each record a list shows, and reports one it lacks. One another person made may be hidden from this reader."""
         key = identity(shape.of)
         shown = {getattr(each, key): each for each in listed}
         full = shape.most is not None and len(listed) >= shape.most
@@ -267,12 +268,17 @@ class Judge:
             if found is not None:
                 self._same(known, found.known())
                 known.__dict__.update(found.known())
+                self.shown_to.add((id(known), id(reader)))
                 for each in [each for each in self.waiting if each.record is known]:
                     self.waiting.remove(each)
-            elif any(each.record is known for each in self.waiting):
+            elif any(each.record is known for each in self.waiting) or shape.state is not None and self._others(known, reader):
                 continue
             elif not (full and self._older(shape, known, listed)):
                 raise Mismatch(f"lists {known}", f"listed {len(listed)} without it")
+
+    def _others(self, record: words.Record, reader: Any) -> bool:
+        """Whether another person made a record that this reader was never shown."""
+        return self.makers.get(id(record), (record, None))[1] not in (None, reader) and (id(record), id(reader)) not in self.shown_to
 
     def _older(self, shape: words.Listed, known: words.Record, listed: list[words.Record]) -> bool:
         if not shape.order or shape.order not in known.known():
