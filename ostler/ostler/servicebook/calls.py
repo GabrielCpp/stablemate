@@ -197,7 +197,7 @@ class Calls:
     def _text(read: Any, response: Any) -> str:
         from playwright.sync_api import Error
 
-        if response.status in BODILESS:
+        if response.status in BODILESS or response.headers.get("content-length") == "0":
             return ""
         try:
             return str(response.text())
