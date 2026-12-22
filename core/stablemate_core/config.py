@@ -837,12 +837,13 @@ def run_branch(start: Path) -> str | None:
 
 
 def checkout_on(folder: Path, branch: str) -> Path:
-    """The linked worktree of *folder*'s repository checked out on *branch*, else *folder*."""
+    """*folder* in the linked worktree of its repository checked out on *branch*, else *folder*."""
     if not any(os.environ.get(name) for name in _GIT_DISCOVERY):
         placed = _place(folder)
         if placed.common is None:
             return folder
-        return git_refs.checkout_on_from_gitdir(placed.common, placed.identity.main_folder, branch) or folder
+        found = git_refs.checkout_on_from_gitdir(placed.common, placed.identity.main_folder, branch)
+        return found / folder.resolve().relative_to(placed.identity.folder) if found else folder
     return git_refs.checkout_from_porcelain(_git(folder, "worktree", "list", "--porcelain"), branch) or folder
 
 

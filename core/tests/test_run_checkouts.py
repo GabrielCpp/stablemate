@@ -122,3 +122,14 @@ def test_ensure_artifacts_repo_commits_once(tmp_path, monkeypatch):
     cfgmod.ensure_artifacts_repo()
 
     assert _out(root, "rev-list", "--count", "HEAD") == "1"
+
+
+def test_a_member_inside_a_larger_repository_keeps_its_folder_in_the_worktree(world, tmp_path, cfg_file, monkeypatch):
+    whole = _repo(tmp_path / "whole")
+    (whole / "apps" / "shop").mkdir(parents=True)
+    (whole / "artifacts").mkdir()
+    monkeypatch.setenv(cfgmod.ARTIFACTS_DIR_ENV, str(whole / "artifacts"))
+    cfg_file.write_text(f'[workspaces]\nacme = [{{ path = "{whole / "apps" / "shop"}", name = "shop" }}]\n')
+    tree = _tree(whole, world["trees"])
+
+    assert cfgmod.workspace_checkouts(tree) == {"shop": tree / "apps" / "shop"}
