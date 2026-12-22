@@ -81,9 +81,9 @@ def test_a_screen_finds_the_answer_its_page_got_through_the_gateway(stack: Stack
                              request=SimpleNamespace(method="GET"))
 
     account: Any = SimpleNamespace()
-    _, raw = Reads(stack).newest([answer], Items, account)
+    heard = Reads(stack).newest([answer], Items, account)
 
-    assert raw == {"count": 2}
+    assert heard.raw == {"count": 2}
 
 
 def test_a_path_forwarded_to_no_address_of_the_stack_is_refused(tmp_path: Path) -> None:

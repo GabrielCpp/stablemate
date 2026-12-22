@@ -13,7 +13,7 @@ from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
 from ostler.servicebook.lists import ANYTHING, counted, listed
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.refusals import refusals
-from ostler.servicebook.states import MISSING, UNREACHABLE, Answer, Condition, From, GoesTo, Group, Matches, Sends, Value, Writes, declared
+from ostler.servicebook.states import MISSING, UNREACHABLE, Answer, Condition, From, GoesTo, Group, Matches, OneOf, Sends, Value, Writes, declared
 from ostler.servicebook.values import BLANK, Asked, Fit, Mismatch, View, fit, of_type, short
 from ostler.servicebook.wire import Said
 
@@ -60,16 +60,25 @@ class Outcomes:
         """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost.
         What the play arranged and an earlier answer settled stands, and a call a page made itself may meet any value of a condition.
         An unsettled request may be about any record, so what the last write left says nothing of the one it meets."""
+        allowed = self.allowed(of, asked, met, overheard=overheard, unsettled=unsettled)
+        return [row for row in self.rows(of) if all(values & each for each, values in zip(allowed.values(), row.values, strict=True))]
+
+    def rows(self, of: Any) -> list[Row]:
+        """Every case of an element, told apart by all its values."""
+        return self.reader.rows(of, frozenset(self.reader.groups(of)))[0]
+
+    def allowed(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None, *,
+                 overheard: bool = False, unsettled: bool = False, chosen: bool = False) -> dict[Key, set[str]]:
+        """The values each thing may have for this request. A choice the code makes for itself is the normal one unless `chosen`."""
         groups, fixed, known = self.reader.groups(of), self._sent(of, asked), {**(met or {}), **self._collapsed(of, asked, met)}
-        allowed = {
+        return {
             key: {self.arranged[key]} if key in self.arranged
             else {*known[key]} if key in known and _unsent(group, fixed)
+            else {*group.names} - {*group.failures} if chosen and isinstance(group, OneOf) and _unsent(group, fixed)
             else {*group.names} - {*group.failures} if overheard and isinstance(group, Condition) and _unsent(group, fixed)
             else {*group.names} - {*group.failures} if unsettled and id(group) not in fixed and about_what_is_kept(group)
             else self._may_be(of, group, fixed.get(id(group)), asked) & known.get(key, {*group.names})
             for key, group in groups.items()}
-        rows, _ = self.reader.rows(of, frozenset(groups))
-        return [row for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
 
     def leads(self, of: Any) -> list[Any]:
         """The screens some case of a screen sends a person to."""

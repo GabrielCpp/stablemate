@@ -273,12 +273,12 @@ class Pages:
         seen = self.glance(window, seen)
         if (fault := window.box_fault()) is not None:
             raise Mismatch(*fault)
-        answer, raw = self.calls.newest(window.answers, of, account)
+        heard = self.calls.newest(window.answers, of, account)
+        answer, asked = heard.view, self.player.asked(of, account, {})
         answer.seen, self.glanced = self.glanced.seen, answer
-        asked = self.player.asked(of, account, {})
         beside = self._beside(window, of, asked, account, seen, answer)
         if layered(of):
-            self._one_case(window, of, asked, seen, answer, raw, beside)
+            self._one_case(window, of, account, seen, heard, beside)
             return answer
         among = [*of.parts().values(), *beside]
         due = {part: wanted for part in of.parts().values() if not part.lists and (wanted := self._due(part, asked, answer)) is not None}
@@ -287,7 +287,7 @@ class Pages:
         self._fit(of, shown, [part for part, wanted in due.items() if wanted], beside, seen)
         for part in of.parts().values():
             if part.lists and hasattr(answer, part.lists):
-                self.uncompared |= rows_shown(of, part, seen, raw[part.lists])
+                self.uncompared |= rows_shown(of, part, seen, heard.raw[part.lists])
         self._nothing_else(of, seen, beside)
         self.places.fits(window)
         return answer
@@ -298,12 +298,13 @@ class Pages:
         self.glanced.seen = Sight(seen)
         return seen
 
-    def _one_case(self, window: Open, of: type[words.Screen], asked: Asked, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
+    def _one_case(self, window: Open, of: type[words.Screen], account: Account, seen: list[Seen], heard: Heard, beside: list[words.Part]) -> None:
         """Holds the page against the cases its last answer leaves, until one is what it shows."""
-        outcomes, missed = self.player.judge.outcomes, list[Mismatch]()
-        for row, case in [(row, case) for row in outcomes.meant(of, asked, answer.met) if isinstance(case := row.out[0], Shows)]:
+        outcomes, asked, missed = self.player.judge.outcomes, self.player.asked(of, account, {}), list[Mismatch]()
+        meant = self.calls.without(of, heard, account) if heard.skipped else outcomes.meant(of, asked, heard.view.met)
+        for row, case in [(row, case) for row in meant if isinstance(case := row.out[0], Shows)]:
             try:
-                self._shows(window, of, case, seen, answer, raw, beside)
+                self._shows(window, of, case, seen, heard.view, heard.raw, beside)
             except Mismatch as mismatch:
                 missed.append(mismatch)
                 continue

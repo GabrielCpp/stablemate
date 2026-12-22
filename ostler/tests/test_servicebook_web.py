@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from playwright.sync_api import BrowserType, Error as PlaywrightError
@@ -153,7 +153,7 @@ def site(notes: Notes, page: str, prefix: str) -> Iterator[str]:
         server.server_close()
 
 
-def play(root: Path, monkeypatch: pytest.MonkeyPatch, notes: Notes, *, text: str = "buy milk", **page: str) -> Report:
+def play(root: Path, monkeypatch: pytest.MonkeyPatch, notes: Notes, *, text: str = "buy milk", journeys: tuple[str, ...] = ("KeepOne",), **page: str) -> Report:
     monkeypatch.setattr("ostler.servicebook.pages.SHOWS_SECONDS", 5)
     told = {"send": "true", "refused": "false", "prefix": "", "lands": "/board", **page}
     way = "front" if told["prefix"] else "notes"
@@ -165,7 +165,7 @@ def play(root: Path, monkeypatch: pytest.MonkeyPatch, notes: Notes, *, text: str
             front = Part("front", "The way in.", "", address="front", needs=("notes",), forwards={"/api": "notes"})
             stack = Fronted(stack.file, {}, stack.home, parts={**stack.parts, "front": front})
             stack.address = address
-        return play_on(stack, library, library.book(MODULE), ("KeepOne",))
+        return play_on(stack, library, library.book(MODULE), journeys)
 
 
 def told(report: Report) -> list[tuple[str, str]]:
@@ -193,7 +193,7 @@ def test_an_action_is_held_to_the_screen_its_answer_leads_to(
 def test_an_app_that_does_not_do_what_the_action_says_is_a_finding(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, notes: Notes, page: dict[str, str], part: str
 ) -> None:
-    found = told(play(tmp_path, monkeypatch, notes, **page))
+    found = told(play(tmp_path, monkeypatch, notes, **cast(Any, page)))
 
     assert any(part in said for _, said in found), found
 
@@ -204,6 +204,29 @@ def test_opening_a_form_is_held_to_what_it_reads_and_not_to_what_it_saves_later(
 ) -> None:
     form = WEB["surface/web/notes.py"].replace(
         'refused = Part("alert")', f'refused = Part("alert")\n            made = From({call})', 1).replace("def result(self)", "def result(made)", 1)
+    monkeypatch.setitem(WEB, "surface/web/notes.py", form)
+
+    assert told(play(tmp_path, monkeypatch, Notes())) == expected
+
+
+ASKED = """refused = Part("alert")
+            counted = OneOf({counts}, alone="the page counts them")
+            listed = From(ListNotes, Unreachable, collapse={{"listed": (200,), "lost": (Unreachable,)}})"""
+ANSWERED = """def result(self):
+                if self.counted == "some" and self.listed == "lost":
+                    return Shows(Compose.title, Compose.text, Compose.keep, Compose.refused)
+                return"""
+
+
+@pytest.mark.parametrize(("counts", "expected"), [
+    ('"some", "none"', []),
+    ('"some"', [("Compose", "asks ListNotes / never asked it")]),
+], ids=["a case shows without the call", "every case needs the call"])
+def test_a_call_only_some_cases_need_is_due_when_no_case_goes_without_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, counts: str, expected: list[tuple[str, str]]
+) -> None:
+    form = WEB["surface/web/notes.py"].replace("import From,", "import OneOf, Unreachable, From,").replace(
+        'refused = Part("alert")', ASKED.format(counts=counts), 1).replace("def result(self):\n                return", ANSWERED, 1)
     monkeypatch.setitem(WEB, "surface/web/notes.py", form)
 
     assert told(play(tmp_path, monkeypatch, Notes())) == expected

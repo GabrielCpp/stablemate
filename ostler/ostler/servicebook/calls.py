@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 from ostler.servicebook import asking, signing, words
 from ostler.servicebook.browsing import Lost
 from ostler.servicebook.case_parts import Row
-from ostler.servicebook.cases import INTERFACES
+from ostler.servicebook.cases import INTERFACES, Key
 from ostler.servicebook.effects import UNREACHABLE
 from ostler.servicebook.forwarding import arrived
 from ostler.servicebook.framing import frame_of
@@ -20,6 +20,7 @@ from ostler.servicebook.loading import Book, Library
 from ostler.servicebook.outcomes import REPLY
 from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen
+from ostler.servicebook.skipping import goes_without, tells
 from ostler.servicebook.states import From, GoesTo, declared
 from ostler.servicebook.values import PLACE, Mismatch, View
 from ostler.servicebook.wire import Said, route_matches
@@ -57,6 +58,7 @@ class Heard:
     view: View = field(default_factory=lambda: View(None, ""))
     raw: dict[str, Any] = field(default_factory=dict)
     cases: dict[int, View] = field(default_factory=dict)
+    skipped: list[Any] = field(default_factory=list)
 
     def may_move_on(self, rows: list[Row], seen: list[Seen]) -> bool:
         """Whether the page is as it was before the action, while a case the action leaves goes to another screen."""
@@ -100,9 +102,10 @@ class Calls:
         address, path = arrived(self.player.stack, url)
         return path if address == self.address(read) and route_matches(read.route, method, path) else None
 
-    def newest(self, answers: list[Any], of: type[words.Screen], account: Account) -> tuple[View, dict[str, Any]]:
+    def newest(self, answers: list[Any], of: type[words.Screen], account: Account) -> Heard:
         """The newest answer of each call the screen makes, held against that call's own book. Opening a screen changes
-        nothing, so a call that writes is due from the act that makes it and is read here only when it was made."""
+        nothing, so a call that writes is due from the act that makes it and is read here only when it was made.
+        A call only some cases need is due when the other answers leave no case that goes without it."""
         told = Heard(0)
         for read in self.reads(of):
             if self.library.home(read).vendor:
@@ -110,11 +113,33 @@ class Calls:
             if (held := self._latest(answers, of, read, account)) is not None:
                 told.add(read, *held)
             elif not self._writes(read):
-                raise Mismatch(f"asks {read.__name__}", "never asked it")
+                told.skipped.append(read)
+        if told.skipped and (due := self._due(of, told, account)) is not None:
+            raise Mismatch(f"asks {due.__name__}", "never asked it")
         for read in self.around(of):
             if not self.library.home(read).vendor:
                 self._latest(answers, frame_of(of), read, account)
-        return told.view, told.raw
+        return told
+
+    def _due(self, of: Any, told: Heard, account: Account) -> Any:
+        """The first call the page should have made, or None when a case the answers leave goes without all it skipped."""
+        outcomes = self.player.judge.outcomes
+        for read in told.skipped:
+            if not asking.layered(of) or not tells(outcomes, of, self._keys(of, [read])) or not self.without(of, told, account, [read]):
+                return read
+        return None if self.without(of, told, account) else told.skipped[0]
+
+    def without(self, of: Any, told: Heard, account: Account, skipped: list[Any] | None = None) -> list[Row]:
+        """The cases a screen may show with the calls it skipped still unanswered."""
+        keys = self._keys(of, told.skipped if skipped is None else skipped)
+        return goes_without(self.player.judge.outcomes, of, self.player.asked(of, account, {}), told.view.met, keys)
+
+    def _keys(self, of: Any, reads: list[Any]) -> set[Key]:
+        """The values the cases of an element take from these calls."""
+        return {key for owner, link, below in self._links(of) if below in reads for key in self._told_by(owner, link, below)}
+
+    def _told_by(self, owner: Any, link: From, below: Any) -> set[Key]:
+        return {(owner.__name__, link.name)} if link.collapse else {*self.player.judge.outcomes.reader.groups(below)}
 
     def _latest(self, answers: list[Any], of: Any, read: Any, account: Account) -> tuple[View, Any] | None:
         """The newest answer of one call, held against its own book, or None for a call that was not made."""
@@ -147,13 +172,12 @@ class Calls:
 
     def unasked(self, of: Any, row: Row, heard: Heard) -> Any:
         """A call that this case tells apart by its answer and that the page never made."""
-        reader = self.player.judge.outcomes.reader
-        groups = reader.groups(of)
+        groups = self.player.judge.outcomes.reader.groups(of)
         told = {key for key, group, values in zip(groups, groups.values(), row.values, strict=True) if values != {*group.names}}
         for owner, link, below in self._links(of):
             if id(below) in heard.cases or self.library.home(below).vendor:
                 continue
-            if told & ({(owner.__name__, link.name)} if link.collapse else {*reader.groups(below)}):
+            if told & self._told_by(owner, link, below):
                 return below
         return None
 
