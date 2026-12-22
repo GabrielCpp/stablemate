@@ -5,22 +5,21 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from typing import Any
 
 from ostler.servicebook import asking, words
 from ostler.servicebook.case_parts import about_what_is_kept
 from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
+from ostler.servicebook.lists import ANYTHING, counted, listed
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.refusals import refusals
-from ostler.servicebook.states import MISSING, UNREACHABLE, Answer, Condition, From, GoesTo, Group, Matches, Newest, Sends, Value, Writes, declared
+from ostler.servicebook.states import MISSING, UNREACHABLE, Answer, Condition, From, GoesTo, Group, Matches, Sends, Value, Writes, declared
 from ostler.servicebook.values import Asked, Fit, Mismatch, View, fit, of_type, short
 from ostler.servicebook.wire import Said
 
 BLANK = re.compile(r"<([^<>]+)>")
 PER_RECORD = re.compile(r"a line per [^:]+: (.+)")
 NO_LINE = "no line"
-ANYTHING = words.Field(object)
 REPLY = ""
 
 
@@ -263,7 +262,7 @@ class Outcomes:
         shape = self._shape(of, answer, asked, replies[-1])
         told = fit(shape.body, replies[-1], self._use(of, asked), shape.when)
         for name, value in shape.lists.items():
-            self._counted(value, len(told[name]))
+            counted(value, len(told[name]))
         flags = {name: value for name, value in answer.fields.items() if isinstance(value, bool)}
         return View(said.code, said.text, {**flags, **told})
 
@@ -288,7 +287,7 @@ class Outcomes:
             raise Mismatch(f"prints {answer.shape}", f"printed {short(wrong)}")
         for value in answer.fields.values():
             if isinstance(value, Value):
-                self._counted(value, len(lines))
+                counted(value, len(lines))
         return {}
 
     def _line(self, template: str, asked: Asked) -> re.Pattern[str]:
@@ -336,15 +335,6 @@ class Outcomes:
     def _use(self, of: Any, asked: Asked) -> Fit:
         return Fit(asked, bool, strict=not self.library.home(of).vendor)
 
-    def _counted(self, value: Any, count: int) -> None:
-        if not isinstance(value, Value) or not isinstance(value.group, Newest):
-            return
-        most = value.group.most
-        due = {"some": 1 <= count < most, "none": count == 0}.get(value.name, count == most)
-        if not due:
-            wanted = {"some": f"1 to {most - 1}", "none": "nothing"}.get(value.name, f"the {most} newest")
-            raise Mismatch(f"lists {wanted}", f"listed {count}")
-
     def _whole_lists(self, of: Any, asked: Asked, answer: Answer) -> dict[str, words.Listed]:
         """The lists of an answer that no filter cut, so every record the play knows belongs in them."""
         sent = {name for name in asking.taken(of) if asked.__dict__.get(name) is not None}
@@ -390,19 +380,6 @@ def known(value: Any, sent: Mapping[int, Any]) -> Any:
         told = {name: known(each, sent) for name, each in value.items()}
         return None if None in told.values() else told
     return None if isinstance(value, (words.Field, type)) or isinstance(value, str) and BLANK.search(value) else value
-
-
-def listed(value: Any) -> words.Listed | None:
-    """The list a state's records make, in the order of the one time each of them carries when none is said."""
-    if isinstance(value, words.Listed) and value.state is not None:
-        each, most, newest, order, state = value.of, value.most, value.newest_first, value.order, value.state
-    elif isinstance(value, Value) and isinstance(value.group, Newest):
-        each, most, newest, order, state = value.group.of.each, getattr(value.group, "most", None), True, None, None
-    else:
-        return None
-    times = [name for name, one in each.fields().items() if one.type is datetime] if each and newest else []
-    return words.Listed(each or ANYTHING, state, order=order or (times[0] if len(times) == 1 else None), newest_first=newest, most=most,
-                        least=getattr(value, "least", None))
 
 
 def _unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
