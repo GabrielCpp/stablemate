@@ -16,6 +16,7 @@ from ostler.qa import addresses
 from ostler.servicebook import migration, words
 from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.checking import check, explain, search
+from ostler.servicebook.followers import plays_named
 from ostler.servicebook.journeying import journey
 from ostler.servicebook.loading import Book, BookError, Library, book_folder, is_new_form
 from ostler.servicebook.outcomes import Outcomes
@@ -132,11 +133,12 @@ def play_on(stack: Stack, library: Library, book: Book, only: tuple[str, ...], *
         return report
     player = Player(library, stack, report)
     player.pages = pages = surfaces(player, book)
-    skipped = set(skip)
+    named, untaken = plays_named(book, only)
+    report.notes += [f"not played: no journey goes through {name}" for name in untaken]
     try:
         for kind, of in (("journeys", words.Journey), ("promises", words.Promise)):
             for each in book.of(of):
-                if each.__name__ not in skipped and (not only or each.__name__ in only):
+                if each.__name__ not in skip and (not only or each.__name__ in named):
                     journey(player, each, kind)
         Probes(player, pages, book, only=only).play()
         if not only:

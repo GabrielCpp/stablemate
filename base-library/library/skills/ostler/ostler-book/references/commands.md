@@ -40,7 +40,7 @@ Every command accepts a book module such as `services.event_viewer.viewer`. `--a
 
 ## run
 
-`ostler book run <module> [--only NAME]... [--journey NAME] [--fresh-data]` starts the stack if needed, plays journeys, promises, and surface cases, and reports findings (`Wrong`, `Missing`, `Gone`, `Unplayed`, `Bug`). A `Bug` is a manual step the app breaks, and the line `app bugs: N of M findings` counts them. Exits 0 on zero findings and 1 on any finding. Run only one `run` at a time. Vendor books cannot be run alone.
+`ostler book run <module> [--only NAME]... [--journey NAME] [--fresh-data]` starts the stack if needed, plays journeys, promises, and surface cases, and reports findings (`Wrong`, `Missing`, `Gone`, `Unplayed`, `Bug`). A `Bug` is a manual step the app breaks, and the line `app bugs: N of M findings` counts them. Exits 0 on zero findings and 1 on any finding. `--only` with a screen or an interaction plays the journeys that go through it, and notes the ones no journey goes through. Run only one `run` at a time. Vendor books cannot be run alone.
 
 ## scenarios
 

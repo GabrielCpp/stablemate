@@ -48,6 +48,13 @@ def journeys_over(book: Book, surfaces: Collection[int]) -> list[Any]:
     return [each for each in (*book.of(words.Journey), *book.of(words.Promise)) if any(id(step) in surfaces for step in stepped(each))]
 
 
+def plays_named(book: Book, only: Collection[str]) -> tuple[set[str], list[str]]:
+    """The names to play, with the journeys that go through each named screen or act, and the named ones no journey goes through."""
+    shown = {name: id(book.elements[name]) for name in only if issubclass(book.elements[name], (words.Screen, words.Interaction))}
+    over = {name: {each.__name__ for each in journeys_over(book, {one})} for name, one in shown.items()}
+    return set(only).union(*over.values()), sorted(name for name, journeys in over.items() if not journeys)
+
+
 def stepped(journey: Any) -> Iterator[Any]:
     """Every element a journey's steps name, through the fixtures it calls."""
     yield from _elements(journey.steps, set[int]())

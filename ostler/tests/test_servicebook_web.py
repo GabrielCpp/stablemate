@@ -183,6 +183,22 @@ def test_an_action_is_held_to_the_screen_its_answer_leads_to(
     assert report.counts["journeys"] == [1, 1]
 
 
+@pytest.mark.parametrize("named", ["KeepIt", "Compose"])
+def test_naming_a_screen_or_an_act_plays_the_journeys_that_go_through_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: str
+) -> None:
+    report = play(tmp_path, monkeypatch, Notes(loses=True), journeys=(named,))
+
+    assert report.counts["journeys"] == [0, 1], report.text()
+
+
+def test_a_named_screen_no_journey_goes_through_is_told(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    report = play(tmp_path, monkeypatch, Notes(), journeys=("Board",))
+
+    assert "journeys" not in report.counts
+    assert "not played: no journey goes through Board" in report.notes
+
+
 @pytest.mark.parametrize(("notes", "page", "part"), [
     (Notes(loses=True), {}, "listed 0 without it"),
     (Notes(), {"send": "false"}, "asks AddNote / never asked it"),
