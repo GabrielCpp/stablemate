@@ -132,7 +132,7 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 - `signed_in_again(reader)` gives the same person a new proof, after something ended the old one.
 - `starts_empty = True` on a `Journey` plays it on a stack with no data. It starts the stack again, so use it only for what a person sees before anything happened.
 - `Unseen(of=None, why="", *, kind=..., proven_in=None)`: `kind` must be one of `"runtime"`, `"device"`, `"clock"`, `"cost"`, `"external"`. Target `Element.case(...)`, `State.<value>`, `Record.field`, or a value inside `Condition`.
-- `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`. A step of a request or of a screen takes each of them as a value sent. `address` of a `"files"` entry gives a path on disk, which is what a step types where the app asks for a folder.
+- `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`. A step of a request or of a screen takes each of them as a value sent. `unique(...)` is a text of its own, so a journey can keep it, put it inside a payload and compare it with what the app shows. As the default of a fixture it is new for each call. `address` of a `"files"` entry gives a path on disk, which is what a step types where the app asks for a folder.
 
 ## Retired format=0 constructs
 

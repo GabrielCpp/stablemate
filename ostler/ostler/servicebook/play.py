@@ -137,7 +137,7 @@ class Player:
         fixture = self.library.find(call.of)
         taken = inspect.signature(fixture.steps)
         values = {
-            name: self.value(call.sends.get(name, given.default), fixture.__module__)
+            name: self.value(call.sends[name] if name in call.sends else supplied.renewed(given.default), fixture.__module__)
             for name, given in taken.parameters.items()
         }
         with self.setting_up():
@@ -189,8 +189,6 @@ class Player:
             return WRONG_PROOF
         if isinstance(given, supplied.Secret):
             return self.stack.secret[given.name] if given.name else new_secret()
-        if isinstance(given, supplied.Unique):
-            return given.pattern.format(new_secret()[4:14].lower())
         if isinstance(given, supplied.Address):
             book = self.library.book(".".join(given.module.split(".")[:3]))
             entry = next(each for each in book.service.entries if each.name == given.entry)

@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from typing import Any
 
+from ostler.servicebook.fresh import new_secret
+
 
 class Secret:
     def __init__(self, name: str | None) -> None:
@@ -28,13 +30,24 @@ def address(entry: str, path: str = "") -> Any:
     return Address(entry, path)
 
 
-class Unique:
-    def __init__(self, pattern: str) -> None:
-        self.pattern = pattern
+class Unique(str):
+    """A text of its own from the moment it is written, so a book can send it, nest it and compare it."""
+
+    pattern: str
+
+    def __new__(cls, pattern: str) -> Unique:
+        made = super().__new__(cls, pattern.format(new_secret()[4:14].lower()))
+        made.pattern = pattern
+        return made
 
 
 def unique(pattern: str) -> Any:
     return Unique(pattern)
+
+
+def renewed(default: Any) -> Any:
+    """The default of a fixture, which Python makes once and each call takes anew."""
+    return Unique(default.pattern) if isinstance(default, Unique) else default
 
 
 class WrongSecret:
