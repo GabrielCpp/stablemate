@@ -12,6 +12,7 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse.templates import render
 
 from coder.qa.test_flow import API_CHANGED, REVIEWED, _Agent, _Book, _flow, _spec_dir, _Stack, book, lane, stack
+from workhorse_workflows.coder.qa.base import _why_refused
 from workhorse_workflows.coder.role import role
 
 __all__ = ["book", "lane", "stack"]
@@ -72,6 +73,13 @@ def test_a_play_the_book_refused_to_start_is_unjudged_and_never_red(based: _Base
     kept = json.loads((_spec_dir() / "qa-base.json").read_text(encoding="utf-8"))
     assert kept["reds"] == [], kept
     assert kept["unjudged"] == ["api: run said exit 2"], kept
+
+
+def test_a_play_the_book_stopped_halfway_keeps_the_reason_and_not_the_calls_that_passed() -> None:
+    output = "services.acme.api:\nok  ListStaff\nok  AddStaff\nerror: nothing in the stack gives staff_id\n"
+
+    assert _why_refused(output) == "error: nothing in the stack gives staff_id"
+    assert _why_refused("run said exit 2\n") == "run said exit 2"
 
 
 def test_a_red_play_the_review_judges_a_regression_goes_back_to_the_developer_unstamped(based: _BasedLane) -> None:

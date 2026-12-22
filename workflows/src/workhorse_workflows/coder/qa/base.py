@@ -65,7 +65,7 @@ def play_base(
     for name in services:
         plan = book_plan(logger, name, spec_dir, story_slug=story_slug, story_id=story_id, repo_dir=repo_dir, workspace=workspace)
         if plan.exit_code == AFFECTED_USAGE_EXIT:
-            unjudged.append(f"{name}: the selection refused the unedited book: {_first_line(plan.output)}")
+            unjudged.append(f"{name}: the selection refused the unedited book: {_why_refused(plan.output)}")
             continue
         titles, calls = (plan.direct_journeys, plan.direct_only) if plan.direct else (plan.by_journey, plan.only)
         cells = book_decisions(logger, name, spec_dir, story_slug=story_slug, story_id=story_id, repo_dir=repo_dir, workspace=workspace).cells
@@ -81,7 +81,7 @@ def play_base(
             )
             unjudged += [f"{name}: {title} outlived its own limit" for title in play.timeouts]
             if play.exit_code not in (0, DISAGREES_EXIT):
-                unjudged.append(f"{name}: {_first_line(play.output)}")
+                unjudged.append(f"{name}: {_why_refused(play.output)}")
             elif play.exit_code:
                 reds.extend(_red_plays(name, reports) or ([] if play.timeouts else [BaseRed(service=name, report=str(reports))]))
         calling = play_dependents(logger, name, plan.dependents, copy, str(folder), services, stop=False, repo_dir=repo_dir, workspace=workspace)
@@ -116,8 +116,9 @@ def criterion_rows(folder: Path) -> list[tuple[str, str]]:
     return [(row[1].strip(), row[2].strip()) for row in rows]
 
 
-def _first_line(text: str) -> str:
-    return next((line.strip() for line in text.splitlines() if line.strip()), "no output")
+def _why_refused(text: str) -> str:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return next((line for line in reversed(lines) if line.startswith("error: ")), lines[0] if lines else "no output")
 
 
 def _red_plays(service: str, folder: Path) -> list[BaseRed]:
