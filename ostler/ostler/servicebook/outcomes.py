@@ -94,7 +94,7 @@ class Outcomes:
                 f"answered {said.code} {short(said.text)}".rstrip(),
             )
         missed = list[tuple[bool, Mismatch]]()
-        for row, answer in rows:
+        for row, answer in sorted(rows, key=lambda each: each[1].shape != said.text.strip()):
             try:
                 view = self._fits(of, answer, asked, said)
             except Mismatch as mismatch:

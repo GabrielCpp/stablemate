@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -11,6 +12,7 @@ import pytest
 from ostler.servicebook import Actor
 from ostler.servicebook.judging import Account, Judge
 from ostler.servicebook.loading import Library
+from ostler.servicebook.outcomes import REPLY
 from ostler.servicebook.values import Asked, Mismatch, View
 from ostler.servicebook.wire import Said
 
@@ -54,6 +56,15 @@ FILES = {
         "    takes = {'board': Field(str, required=False), 'words': Field(str, required=False)}\n\n"
         "    def result(self) -> NotesListed:\n"
         "        return NotesListed(notes=Listed(Note, Notes, most=3, newest_first=True), detail=False)\n"
+        "\nclass Several(Answer, code=200, shape=Listed(Note, Notes)):\n    pass\n\n"
+        "class Nothing(Answer, code=200, shape='[]'):\n    pass\n\n"
+        "class Shelf(State[Note, Table]):\n"
+        "    class Value(StrEnum):\n        KEPT = 'kept'\n        ABSENT = 'absent'\n\n"
+        "class ReadShelf(Endpoint):\n"
+        "    route = 'GET /shelf'\n"
+        "    kept: Shelf.Value = From(Shelf)\n\n"
+        "    def result(self) -> Several | Nothing:\n"
+        "        return Several() if self.kept == 'kept' else Nothing()\n"
     ),
 }
 
@@ -137,3 +148,9 @@ def test_a_record_another_person_made_is_known_once_the_list_shows_it(desk: Desk
     assert not desk.judge.waiting
     with pytest.raises(Mismatch, match="without it"):
         desk.read()
+
+
+@pytest.mark.parametrize(("body", "reply"), [([], "Nothing"), ([{"id": "n1", "board": "home", "detail": "", "keptAt": at(1)}], "Several")])
+def test_an_empty_list_is_the_empty_reply_even_where_a_list_of_records_would_fit(desk: Desk, body: list[Any], reply: str) -> None:
+    met = desk.judge.outcomes.hold(desk.book["ReadShelf"], Asked(ANN, {}), Said(200, json.dumps(body), body), overheard=True)
+    assert met.view.met["ReadShelf", REPLY] >= {reply}
