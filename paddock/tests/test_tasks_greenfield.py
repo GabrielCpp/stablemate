@@ -13,7 +13,7 @@ from ostler.milestones import BOOKS_DIR
 from stablemate_core import config as core_config
 from paddock import homeconfig
 from paddock.runner import CommandResult, RoundInterrupted, Run, run_scope
-from paddock.tasks import greenfield, replay
+from paddock.tasks import greenfield, greenfield_report, replay
 from paddock.tasks.stablemate import TrialError, uv_run
 from smoke import git
 
@@ -34,7 +34,7 @@ def test_a_budget_input_overrides_the_fixtures_phase_budget(tmp_path: Path) -> N
 
 def test_the_milestone_is_copied_from_beside_the_tasks_module(tmp_path: Path) -> None:
     run = fake_run(tmp_path)
-    (run.stage / "docs").mkdir()
+    (greenfield.artifacts_of(run) / "epics").mkdir(parents=True)
     milestone = run.benchmark.root / "milestones" / "m1"
     milestone.mkdir(parents=True)
     (milestone / greenfield.MILESTONE_FILE).write_text("# m\n", encoding="utf-8")
@@ -56,7 +56,7 @@ def test_the_milestone_finds_its_product_when_the_round_sits_inside_the_operator
     base.write_text(f'artifacts_dir = "{tmp_path.as_posix()}"\n', encoding="utf-8")
     run.config = homeconfig.materialize(base, {}, tmp_path / "config.toml", stage=run.stage)
     monkeypatch.setenv(core_config.ARTIFACTS_DIR_ENV, str(tmp_path))
-    (run.stage / "docs").mkdir()
+    (greenfield.artifacts_of(run) / "epics").mkdir(parents=True)
     milestone = run.benchmark.root / "milestones" / "m1"
     milestone.mkdir(parents=True)
     (milestone / greenfield.MILESTONE_FILE).write_text("# m\n", encoding="utf-8")
@@ -162,7 +162,8 @@ def test_init_starts_each_surface_in_its_member(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(run, "cli", cli, raising=False)
     monkeypatch.setattr(greenfield, "stablemate_checkout", lambda _run: tmp_path)
 
-    greenfield.run_init(run, FOLDER_FIXTURE)
+    with run_scope(run.config):
+        greenfield.run_init(run, FOLDER_FIXTURE)
 
     assert [cwd for _, cwd in calls] == [run.stage / PRODUCTS[0], run.stage / PRODUCTS[1]]
     for argv, cwd in calls:
@@ -170,17 +171,15 @@ def test_init_starts_each_surface_in_its_member(tmp_path: Path, monkeypatch: pyt
         assert argv[argv.index("--repo") + 1] == str(cwd)
         assert "workhorse-coder" not in argv
     home = run.stage / DOCS
-    kept = list(home.glob(f"products/*/milestones/m1/{greenfield.MILESTONE_FILE}"))
-    assert len(kept) == 1, kept
-    assert kept[0] == greenfield.produced_milestone(run, FOLDER_FIXTURE)
+    assert (home / "products" / PRODUCTS[0] / "milestones" / "m1" / greenfield.MILESTONE_FILE).is_file()
     assert not (home / "docs" / "milestones").exists()
     assert (home / BOOKS_DIR / PRODUCTS[1] / "web").is_dir()
-    assert len(list(home.glob("products/*/0001.md"))) == 1
+    assert (home / "products" / PRODUCTS[0] / "0001.md").is_file()
     assert not (home / "docs" / "decisions").exists()
     assert not (run.stage / PRODUCTS[0] / "docs" / "milestones").exists()
 
 
-def test_a_phase_runs_in_the_docs_home_on_the_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_phase_runs_in_the_code_repo_on_the_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run = folder_run(tmp_path)
     seen: list[tuple[list[str], Path, dict[str, str]]] = []
 
@@ -195,8 +194,8 @@ def test_a_phase_runs_in_the_docs_home_on_the_workspace(tmp_path: Path, monkeypa
 
     argv, cwd, env = seen[0]
     assert argv[argv.index("--workspace") + 1] == "desk"
-    assert cwd == run.stage / DOCS
-    assert env["AGENT_REPO_DIR"] == str(run.stage / DOCS)
+    assert cwd == run.stage / PRODUCTS[0]
+    assert env["AGENT_REPO_DIR"] == str(run.stage / PRODUCTS[0])
 
 
 def test_the_baseline_is_committed_in_every_member(tmp_path: Path) -> None:
@@ -340,7 +339,7 @@ def test_the_seed_is_recorded_and_never_rerun(tmp_path: Path, monkeypatch: pytes
 
 
 def test_an_unfinished_phase_shows_in_the_report() -> None:
-    lines = greenfield.phase_lines([{"phase": "coder", "run_dir": "coder-coder", "rc": None, "wall_s": 60.0}])
+    lines = greenfield_report.phase_lines([{"phase": "coder", "run_dir": "coder-coder", "rc": None, "wall_s": 60.0}])
     assert any("unfinished" in line for line in lines)
 
 
@@ -359,10 +358,12 @@ def test_farrier_init_accepts_every_option_the_round_passes(tmp_path: Path) -> N
     assert (args.init_cmd, args.assistants) == ("go mod init x", "claude,codex")
 
 
-@pytest.mark.parametrize("make_run", [fake_run, folder_run])
-def test_a_phase_keeps_its_artifacts_inside_the_round(tmp_path: Path, make_run: Callable[[Path], Run]) -> None:
+@pytest.mark.parametrize(("make_run", "fixture"), [(fake_run, FIXTURE), (folder_run, FOLDER_FIXTURE)])
+def test_a_phase_keeps_its_artifacts_inside_the_round(
+    tmp_path: Path, make_run: Callable[[Path], Run], fixture: greenfield.Fixture
+) -> None:
     run = make_run(tmp_path)
-    env = greenfield.phase_env(run, FIXTURE, "author")
+    env = greenfield.phase_env(run, fixture, "author")
     assert Path(env[core_config.ARTIFACTS_DIR_ENV]).is_relative_to(tmp_path)
 
 

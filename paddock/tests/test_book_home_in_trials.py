@@ -79,7 +79,7 @@ def test_a_single_repo_replay_checkout_stages_the_book_in_the_repo(tmp_path: Pat
 
 def test_a_single_repo_greenfield_seed_stages_the_book_in_the_repo(tmp_path: Path) -> None:
     run = fake_run(tmp_path)
-    (run.stage / "docs").mkdir()
+    (greenfield.artifacts_of(run) / "epics").mkdir(parents=True)
     (run.stage / "agents.yml").write_text("repo:\n  id_prefix: X\n", encoding="utf-8")
     milestone = run.benchmark.root / "milestones" / "m1"
     milestone.mkdir(parents=True)

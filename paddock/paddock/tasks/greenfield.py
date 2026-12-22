@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from paddock.tasks import forensics as fx
+from paddock.tasks import greenfield_report as report
 from paddock.tasks import operator_gates as og
 from paddock.tasks import tree
 from paddock.tasks.replay import keep_book_in_repo
@@ -127,11 +128,17 @@ def home_of(run: Run) -> Path:
     return tree.witness_docs(run, run.stage)
 
 
+def code_of(run: Run, fixture: Fixture) -> Path:
+    """The code repo the workflows are launched in, which names the product: the one repo, or the first surface's member of a folder."""
+    return surface_root(run, fixture.surfaces[0]) if tree.stage_members(run) else run.stage
+
+
 def milestone_folder(run: Run, fixture: Fixture) -> Path:
     """Where the round's milestone lives: under its product in the artifacts folder."""
-    home = books.milestones_home(home_of(run), artifacts_of(run))
+    code = code_of(run, fixture)
+    home = books.milestones_home(code, artifacts_of(run))
     if home is None:
-        raise TrialError(f"no product for {home_of(run)} — the round has nowhere to keep its milestone")
+        raise TrialError(f"no product for {code} — the round has nowhere to keep its milestone")
     return home / fixture.slug
 
 
@@ -181,7 +188,7 @@ def budget_of(run: Run, fixture: Fixture, phase: str) -> float:
 
 def phase_env(run: Run, fixture: Fixture, phase: str) -> dict[str, str]:
     """The environment one phase is launched with: the trial's artifacts, which repo, and how long it may take."""
-    env = {**tree.launch(run, run.stage).env, "AGENT_REPO_DIR": str(home_of(run))}
+    env = {**tree.launch(run, run.stage).env, "AGENT_REPO_DIR": str(code_of(run, fixture))}
     budget = budget_of(run, fixture, phase)
     if budget > 0:
         env["WORKHORSE_MAX_RUNTIME_S"] = str(budget)
@@ -315,8 +322,9 @@ def seed_milestone(run: Run, fixture: Fixture) -> None:
     if not (source / MILESTONE_FILE).is_file():
         raise TrialError(f"no milestone at {source} — is the benchmark folder the one that holds the milestone?")
     home = home_of(run)
-    if not (home / "docs").is_dir():
-        raise TrialError(f"no {home / 'docs'} — farrier init did not scaffold the docs tree")
+    epics = artifacts_of(run) / "epics"
+    if not epics.is_dir():
+        raise TrialError(f"no {epics} — farrier init did not make the epics folder")
     shutil.copytree(source, milestone_folder(run, fixture), dirs_exist_ok=True)
     for surface in fixture.surfaces:
         book = home / BOOKS_DIR / surface.repo / surface.service if tree.stage_members(run) else home / BOOKS_DIR / surface.service
@@ -326,12 +334,12 @@ def seed_milestone(run: Run, fixture: Fixture) -> None:
         keep_book_in_repo(home)
 
 
-def product_pages_folder(run: Run) -> Path:
+def product_pages_folder(run: Run, fixture: Fixture) -> Path:
     """Where the round's product pages live: `product/` of a book kept in the repo, else the product's folder in the artifacts folder."""
-    home = home_of(run)
-    folder = books.product_folder(home) if books.book_in_repo(home) else books.product_home(home, artifacts_of(run))
+    code = code_of(run, fixture)
+    folder = books.product_folder(code) if books.book_in_repo(code) else books.product_home(code, artifacts_of(run))
     if folder is None:
-        raise TrialError(f"no product for {home} — the round has nowhere to keep its product pages")
+        raise TrialError(f"no product for {code} — the round has nowhere to keep its product pages")
     return folder
 
 
@@ -342,7 +350,7 @@ def seed_decision_records(run: Run, fixture: Fixture) -> None:
     source = run.benchmark.root / fixture.decision_records
     if not source.is_dir():
         raise TrialError(f"no decision records at {source} — is the benchmark folder the one that holds the milestone?")
-    destination = product_pages_folder(run)
+    destination = product_pages_folder(run, fixture)
     destination.mkdir(parents=True, exist_ok=True)
     for record in sorted(source.glob("*.md")):
         (destination / record.name).write_text(record.read_text(encoding="utf-8"), encoding="utf-8")
@@ -392,7 +400,7 @@ def run_phase(run: Run, fixture: Fixture, phase: str, *argv: str) -> None:
     launch_phase(
         run, phase,
         [*argv, "--runs-dir", str(runs_dir(run)), "--config", str(effective(run)), *workspace_flags(run)],
-        cwd=home_of(run),
+        cwd=code_of(run, fixture),
         env=phase_env(run, fixture, phase),
     )
 
@@ -421,7 +429,7 @@ def run_coder(run: Run, fixture: Fixture) -> None:
         run_phase(
             run, fixture, "coder",
             "workhorse-coder", "run",
-            "--repo-dir", str(home_of(run)),
+            "--repo-dir", str(code_of(run, fixture)),
         )
     finally:
         stop.set()
@@ -686,47 +694,6 @@ def warnings(journeys: list[dict[str, Any]], checks: list[dict[str, Any]],
     return lines
 
 
-def operator_gate_lines(gates: list[dict[str, Any]]) -> list[str]:
-    """Every operator gate this round stalled on, and every one a person reached into."""
-    if not gates:
-        return []
-    lines = ["", "  operator gates"]
-    for g in gates:
-        if g["action"] == "hand":
-            lines.append(f"  ✋ {g['gate']}")
-            where = f" (commit {g['commit']})" if g.get("commit") else ""
-            lines.append(f"      ANSWERED BY HAND — {g['note']}{where}")
-        else:
-            lines.append(f"  ⚠ {g['gate']}")
-            lines.append(f"      PARKED — {g['reason']}")
-    return lines
-
-
-def gate_lines(checks: list[dict[str, Any]]) -> list[str]:
-    lines = ["", "  repo gates"]
-    if not checks:
-        lines.append("  (none declared)")
-        return lines
-    for c in checks:
-        mark = "✓" if c["exit"] == 0 else "✗"
-        lines.append(f"  {mark} {str(c['name']):<10} exit={c['exit']}")
-        if c["exit"] != 0:
-            lines.extend(f"      {line}" for line in c["tail"])
-    return lines
-
-
-def phase_lines(phases: list[dict[str, Any]]) -> list[str]:
-    lines = ["", "  phases"]
-    if not phases:
-        return [*lines, "  (nothing recorded — the round did not reach a workflow)"]
-    for p in phases:
-        mark = "✓" if p["rc"] == 0 else "…" if p["rc"] is None else "✗"
-        lines.append(f"  {mark} {str(p['phase']):<20}{fx.minutes(float(p['wall_s'])):>8}  exit={p['rc'] if p['rc'] is not None else 'unfinished'}")
-    total = sum(float(p["wall_s"]) for p in phases)
-    lines.append(f"    {'total':<20}{fx.minutes(total):>8}")
-    return lines
-
-
 def headline(journeys: list[dict[str, Any]], checks: list[dict[str, Any]]) -> str:
     pct = satisfaction(journeys)
     total = sum(int(b["level"]) for b in journeys)
@@ -767,9 +734,9 @@ def score_round(run: Run, fixture: Fixture) -> Score:
         *journey_table(journeys),
         "  " + "   ".join(f"{LEVELS[n][0]}: {tally[n]}" for n in sorted(LEVELS, reverse=True)),
         *(["", *flags] if flags else []),
-        *operator_gate_lines(operator_gates),
-        *gate_lines(checks),
-        *phase_lines(phases_of(run)),
+        *report.operator_gate_lines(operator_gates),
+        *report.gate_lines(checks),
+        *report.phase_lines(phases_of(run)),
         *fx.reliability_lines(runs),
         *fx.timing_lines(nodes),
     ]
