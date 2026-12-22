@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Iterable
 from typing import Any, ClassVar
 
 SLACK = 1
 Box = tuple[float, float, float, float]
+
+
+def lies_in(box: Box, outer: Box) -> bool:
+    return box[0] >= outer[0] and box[1] >= outer[1] and box[2] <= outer[2] and box[3] <= outer[3]
+
+
+def beneath(label: Box, others: Iterable[Box]) -> Box:
+    """The part of a screen a label speaks for: what lies under it, down to the next label that starts at the same left edge."""
+    return 0, label[3], sys.maxsize, min((each[1] for each in others if each[0] == label[0] and each[1] >= label[3]), default=sys.maxsize)
 
 
 class Place:

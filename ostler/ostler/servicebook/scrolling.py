@@ -13,11 +13,13 @@ from ostler.book.nodes import Node
 from ostler.book.screen import Component
 from ostler.servicebook.naming import goes_by
 from ostler.servicebook.photos import forget_photos
+from ostler.servicebook.placing import beneath, lies_in
 
 BROWSER = "com.android.chrome"
 BROWSER_FLAGS = "chrome --disable-fre --no-first-run --no-default-browser-check"
 SYSTEM = "com.android.systemui:"
 BULLET = "•"
+LABEL_KINDS = ("View", "TextView")
 SWIPE_MS = 1000
 NEAR = 4
 DRAG = 32
@@ -168,6 +170,15 @@ class Phone(Device):
         shown = held(self.top(), area)
         self.read = (heard, shown, rest + found)
         return rest + found
+
+    def held_by(self, screen: list[Node], component: Component, within: Component | None) -> Node | None:
+        """A control inside another, or under a label that holds nothing."""
+        found = super().held_by(screen, component, within)
+        label = None if found is not None or within is None else self.match(screen, within)
+        if label is None or label.kind not in LABEL_KINDS or any(node.inside(label) for node in screen if node.names and node is not label):
+            return found
+        under = beneath(label.box, [node.box for node in screen if node.names and node.kind in LABEL_KINDS])
+        return self.match([node for node in screen if lies_in(node.box, under)], component)
 
     def locate(self, component: Component, within: Component | None = None) -> Node:
         """Finds a control as a person does: on the screen, else further down it."""

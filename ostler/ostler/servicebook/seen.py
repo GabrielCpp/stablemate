@@ -16,12 +16,13 @@ from ostler.servicebook.gestures import Back, Drag, Hover, Outside
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import goes_by
-from ostler.servicebook.placing import Box
+from ostler.servicebook.placing import Box, beneath, lies_in
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Mismatch, short
 
 ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?(?P<states>(?: \[[^\]]*\])*)')
 type Act = words.Part | Press | Paste | Hover | Drag | Outside | Back | BrowserBox
+LABELS = ("text", "heading")
 FOCUSED = "focused"
 BUSY = "busy"
 CLAIMED = {"focus": FOCUSED, "checked": "checked", "disabled": "disabled", "expanded": "expanded", "selected": "selected",
@@ -140,14 +141,18 @@ def placed(part: words.Part, seen: Sequence[Seen], among: Iterable[words.Part] =
 
 
 def _held(holder: Seen, seen: Sequence[Seen]) -> list[Seen]:
-    """What stands inside an element: by the page's tree, by where a window's own tree puts it, or by its place on a screen that tells no tree."""
+    """What stands inside an element: by the page's tree, by where a window's own tree puts it, or by its place on a screen that tells no tree.
+    There a label that holds nothing speaks for what lies under it."""
     if holder.inside or holder.box is None:
         return [each for each in holder.all() if each is not holder]
     if holder.path:
         return [each for each in seen if each is not holder and each.path[:len(holder.path)] == holder.path]
-    left, top, right, bottom = holder.box
-    return [each for each in seen if each is not holder and each.box is not None
-            and each.box[0] >= left and each.box[1] >= top and each.box[2] <= right and each.box[3] <= bottom]
+    boxed = [(each, each.box) for each in seen if each is not holder and each.box is not None]
+    found = [each for each, box in boxed if lies_in(box, holder.box)]
+    if found or holder.role not in LABELS:
+        return found
+    under = beneath(holder.box, [box for each, box in boxed if each.role in LABELS])
+    return [each for each, box in boxed if lies_in(box, under)]
 
 
 def stands_in(part: words.Part, among: Iterable[words.Part], seen: list[Seen]) -> bool:

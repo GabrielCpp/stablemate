@@ -186,3 +186,25 @@ def test_the_way_back_to_the_top_never_ends_on_a_swipe_so_short_it_is_a_tap() ->
     assert named(phone.whole(0)) == ["Home", *ROWS]
     assert phone.tapped == 0
     assert phone.at <= 32
+
+
+class Labelled(Screen):
+    """A phone whose rows are a label each, with a box of the same name under every one."""
+
+    def nodes(self) -> list[Node]:
+        return [replace(node, kind="CheckBox" if node.names == ("Text",) else "View") for node in super().nodes()]
+
+
+def test_a_control_under_a_label_is_found_by_that_label_wherever_it_lies() -> None:
+    phone = Labelled(["Ticket assigned", "Text", "New comments", "Text", "Mentions", "Text", "Reports", "The end"])
+    text = Component(None, "checkbox", as_label("Text"))
+
+    def under(name: str) -> Component:
+        return Component(None, "text", as_label(name))
+
+    assert phone.locate(text, under("New comments")).box[1] == TOP + 3 * TALL
+    phone.locate(text, under("Mentions"))
+    above = max((node for node in phone.nodes() if node.kind == "View" and node.names and node.names != ("Home",)
+                 and node.box[1] < phone.locate(text, under("Mentions")).box[1]), key=lambda node: node.box[1])
+    assert above.names == ("Mentions",)
+    assert phone.held_by(phone.nodes(), text, under("Reports")) is None
