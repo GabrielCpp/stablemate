@@ -1,0 +1,87 @@
+---
+name: hold-every-case
+description: "Load before coding a feature, a bug fix or a review comment, when a fix would add a branch, a flag or a special case, or when asked for a simpler design that covers the whole. Lists every case with its rule, then builds the simplest code that holds them all."
+tags: [process, testing]
+---
+
+# Hold every case
+
+A fix aimed at the last failure looks right alone and adds a branch. Ten of them make code
+nobody designed. This skill keeps one list of **cases** for the work and gives the whole list
+to every coding pass, so each pass designs for all of them. The first build and the tenth fix
+are the same pass.
+
+## The loop
+
+1. **List the cases.** Write one line per case: the rule, where the rule is approved, and an
+   example. Take them from the request, the approved pages, the tests that stand today and the
+   failure in hand. Done when every sentence of the request has its case and every case names
+   its source. A case with no source goes through **Who approves a new case** first.
+2. **Give each case its test.** Use the home the repo already has: its service book for what a
+   caller sends and sees, an ordinary test for what a caller cannot set up. A rule over many
+   inputs needs both, the examples for the caller and a table test on the part that owns it.
+3. **Code once for the whole list**, with the pass below.
+4. **Play every case.** Run them all, the ones that were green included. A red one goes back
+   to step 3 with the whole list, never alone.
+5. **Read once.** When all are green, hand the change and the list to one fresh session that
+   wrote none of it. Ask it which case is missing, and give it none of your doubts. Check each
+   finding against the code yourself. One that breaks an approved rule joins the list, and
+   step 3 runs again. Any other is reported as debt and the code stays. There is no second
+   reading.
+6. **Stop.** All green is the exit. After four coding passes, stop and ask the person with the
+   list: the cases or the design are wrong, and a fifth pass will not show which.
+
+Keep the list where the next session finds it: the story, the plan or the tests themselves.
+Show it with the result, each case beside the run that proved it.
+
+## The coding pass
+
+## Hold every case with the simplest code
+
+A case is a rule the product must hold, with the source that states the rule. A criterion, a
+claim of the book, a red play, a review finding and a bug report are all cases. An example shows
+its rule and is never the whole of it. The work ends with the simplest code that holds every
+case, the ones that pass today and the ones that are red.
+
+1. **Read the whole.** Read the rules, the code, its callers and its tests before you choose
+   anything.
+2. **Work from the rule.** The code must hold the rule for every input it covers, the inputs
+   nobody reported included. When a case gives an example and no rule, find the rule in the
+   source first.
+3. **Choose the design as if the code did not exist.** Look first for one existing owner of the
+   rule that you can ask instead of writing the rule again: the standard library, a maintained
+   library, a table. Then keep what fits of today's code and delete the rest. A red case is a
+   reason to rethink the code that owns the rule. It is never a reason to add a branch beside it.
+4. **See it red, then green.** Run each red case before you change the code, and see it fail
+   for the reason it gives. A case that passes already is not fixed by your change: say so.
+5. **Compare with the source.** A rule over many inputs has a table test on the part that owns
+   it, called through the function the rest of the code calls. Also compare the code with the
+   rule's source once, on many inputs you did not pick by hand. When they differ, go back to
+   step 3.
+6. **Cut.** Every branch left has a case that fails without it. For a branch that has none,
+   look for the person or the caller who needs it. Write their case, or delete the branch.
+   Remove the comparison scripts too.
+7. **Stay inside the cases.** Behaviour that no case speaks of stays as it is for the people
+   and callers who have it. A tool version, a linter setting or a test limit moves only when a
+   case fails without the move, and your report names each such move.
+
+Two cases that contradict each other, or a case that contradicts an approved page, are a
+question for the person who approved them. Never settle one in code.
+
+## Who approves a new case
+
+A failure or a finding often has no case yet. Climb until something approved covers it:
+
+- **A rule states it.** Add the example under the rule and fix the code.
+- **No rule states it and an approved outcome needs it.** Write the rule on the page that
+  carries the outcome, then the case, then the code.
+- **Nothing approved covers it.** Report it as debt. Code never makes a promise nobody asked
+  for.
+- **It contradicts something approved.** Ask the person who approved it.
+
+## Done
+
+- Every case names its rule and its source, and ran green on the final code.
+- Every red case was seen red before the change.
+- Every branch the change leaves has a case that fails without it.
+- One fresh reader read it once, and each finding is a case or a line of debt.

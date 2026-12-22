@@ -64,7 +64,7 @@ The roles are listed in
 [`roles.py`](../workflows/src/workhorse_workflows/coder/role/role.py).
 
 Resolution order, highest first: the repo's `agents.yml`
-(`prompts: {dev-fix: prompts/fix-go-tests.md}`), then each library layer above, then the
+(`prompts: {dev-build: prompts/build-go.md}`), then each library layer above, then the
 default the workflow shipped. Resolving nothing is the ordinary case, not a failure.
 
 ## Versioning
