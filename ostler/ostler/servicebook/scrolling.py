@@ -19,6 +19,7 @@ SYSTEM = "com.android.systemui:"
 BULLET = "•"
 SWIPE_MS = 1000
 NEAR = 4
+DRAG = 32
 
 
 def scroller(screen: list[Node]) -> Node | None:
@@ -44,10 +45,13 @@ def held(screen: list[Node], area: Node) -> list[Node]:
 
 def moved(before: list[Node], after: list[Node], by: int) -> int:
     """How far up the content went between two readings that a swipe of `by` lies between: the distance most of the nodes
-    both show went. A name shown twice pairs with its neighbours too, so one pair alone says nothing."""
-    went = Counter(node.box[1] - other.box[1] for node in before for other in after
-                   if (node.kind, node.names) == (other.kind, other.names) and node.box[3] - node.box[1] == other.box[3] - other.box[1])
-    return max(went, key=lambda each: (went[each], -abs(each - by)), default=by)
+    both show went. A name shown twice pairs with its neighbours too, so one pair alone says nothing. A phone draws the same
+    node a pixel taller or lower from one reading to the next, so nodes that went nearly as far went together."""
+    went = [node.box[1] - other.box[1] for node in before for other in after
+            if (node.kind, node.names) == (other.kind, other.names)
+            and abs(node.box[3] - node.box[1] - other.box[3] + other.box[1]) <= NEAR]
+    together = Counter({each: sum(abs(each - other) <= NEAR for other in went) for each in went})
+    return max(together, key=lambda each: (together[each], -abs(each - by)), default=by)
 
 
 def add(found: list[Node], node: Node) -> None:
@@ -128,11 +132,12 @@ class Phone(Device):
             yield screen, depth
 
     def top(self) -> list[Node]:
-        """The screen from its top. A screen opened since the last scroll starts there, and pulling it would refresh it."""
+        """The screen from its top. A screen opened since the last scroll starts there, and pulling it would refresh it.
+        What is left below `DRAG` stays, because a phone takes so short a swipe for a tap."""
         screen = self.nodes()
         if self.left.isdisjoint(node.names for node in screen if (area := scroller(screen)) is not None and node.inside(area)):
             self.down = 0
-        while self.down > NEAR and (area := scroller(screen)) is not None:
+        while self.down > DRAG and (area := scroller(screen)) is not None:
             screen, gone = self.scroll(screen, area, -min(self.down, (area.box[3] - area.box[1]) // 2))
             if abs(gone) <= NEAR:
                 break
@@ -141,7 +146,8 @@ class Phone(Device):
 
     def whole(self, heard: int) -> list[Node]:
         """Everything a person finds on the screen by scrolling it. The reading is kept until what the screen shows
-        changes or the app hears another answer."""
+        changes or the app hears another answer. The keyboard is put away first, because it covers the app."""
+        self.dismiss_keyboard()
         screen = self.nodes()
         area = scroller(screen)
         if area is None:
@@ -165,6 +171,7 @@ class Phone(Device):
         """Finds a control as a person does: on the screen, else further down it."""
         deadline = time.monotonic() + self.timeout
         while time.monotonic() <= deadline:
+            self.dismiss_keyboard()
             found = self.find(component, within)
             if found is not None:
                 return found

@@ -12,7 +12,7 @@ import pytest
 from ostler.book.labels import as_label
 from ostler.book.nodes import Node, nodes_of
 from ostler.book.screen import Component
-from ostler.servicebook.scrolling import Phone
+from ostler.servicebook.scrolling import Phone, moved
 
 ROWS = ["Hello", "Report", "Pixel 9", "Report", "ThinkBook 14", "Report", "Seat", "Report", "The end"]
 TALL, TOP, BOTTOM = 100, 100, 500
@@ -132,3 +132,57 @@ def test_a_screen_is_what_the_app_shows_and_not_the_phones_own_bars(monkeypatch:
     phone = Phone("com.example.desk")
     monkeypatch.setattr(phone, "_screen", SimpleNamespace(resident_reader=lambda _: json.dumps({"children": [*screen, *CLOCK]})))
     assert [name for node in phone.nodes() for name in node.names] == names
+
+
+class Typed(Screen):
+    """A phone whose keyboard opened over the app."""
+
+    typing = True
+
+    def nodes(self) -> list[Node]:
+        keys = [Node("", ("q",), "Button", (0, 0, 9, 9), True, "")]
+        return keys if self.typing else super().nodes()
+
+    def adb(self, *args: str, timeout: float = 120) -> str:
+        if args == ("shell", "input", "keyevent", "4"):
+            self.typing = False
+        return "mInputShown=true" if self.typing and "input_method" in args else super().adb(*args, timeout=timeout)
+
+
+def test_the_keyboard_is_put_away_before_the_screen_is_read() -> None:
+    assert named(Typed(ROWS[:3]).whole(0)) == [*ROWS[:3], "Home"]
+
+
+def test_the_keyboard_is_put_away_before_a_control_is_looked_for() -> None:
+    assert Typed(ROWS[:3]).locate(Component(None, "button", as_label("Report"))).names == ("Report",)
+
+
+def test_cards_redrawn_a_pixel_taller_still_say_how_far_a_swipe_went() -> None:
+    def drawn(tops: list[tuple[int, int]]) -> list[Node]:
+        cards = [Node("", (f"Card {place}",), "Button", (0, top, 300, bottom), True, "") for place, (top, bottom) in enumerate(tops)]
+        return [*cards, Node("", ("New card",), "Button", (200, 450, 300, 490), True, "")]
+
+    before = drawn([(100, 200), (210, 311), (321, 421)])
+    assert moved(before, drawn([(-5, 96), (106, 206), (216, 317)]), 200) in (104, 105)
+
+
+class Slow(Screen):
+    """A phone that keeps the first of each swipe, and takes a swipe no longer than that for a tap."""
+
+    def __init__(self, rows: list[str]) -> None:
+        super().__init__(rows)
+        self.tapped = 0
+
+    def adb(self, *args: str, timeout: float = 120) -> str:
+        if args[1:3] == ("input", "swipe"):
+            went = int(args[4]) - int(args[6])
+            self.tapped += abs(went) <= 21
+            self.at = max(0, min(TALL * len(self.rows) - (BOTTOM - TOP), self.at + went - (21 if went > 0 else -21)))
+        return ""
+
+
+def test_the_way_back_to_the_top_never_ends_on_a_swipe_so_short_it_is_a_tap() -> None:
+    phone = Slow(ROWS)
+    assert named(phone.whole(0)) == ["Home", *ROWS]
+    assert phone.tapped == 0
+    assert phone.at <= 32
