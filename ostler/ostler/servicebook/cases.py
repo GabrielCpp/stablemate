@@ -109,6 +109,13 @@ class Reader:
         if (sends := implicit_sends(found)) is not None:
             yield from self.chain(sends.element)
 
+    def reaches(self, interface: Any) -> Iterator[Any]:
+        """The chain of an interface, and the chain of each action its `reads` names."""
+        yield from self.chain(interface)
+        for read in getattr(self.library.find(interface), "reads", ()):
+            if isinstance(read, type) and issubclass(read, words.Action):
+                yield from self.chain(read)
+
     def effective_declared(self, found: Any) -> dict[str, Group | From]:
         key = id(found)
         if key not in self._effective:

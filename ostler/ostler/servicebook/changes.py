@@ -30,7 +30,7 @@ class Changes:
 
     def __init__(self, reader: Reader, interfaces: list[Any], code: CodeReach | None) -> None:
         self.reader, self.interfaces, self.code = reader, interfaces, code
-        self.chains = {id(each): list(reader.chain(each)) for each in interfaces}
+        self.chains = {id(each): list(reader.reaches(each)) for each in interfaces}
         self.places = [place for each in interfaces for of in self.chains[id(each)] for place in places_of(of)]
         self.every = {place.pointer for place in self.places}
         self.reached: dict[str, set[str]] = {}

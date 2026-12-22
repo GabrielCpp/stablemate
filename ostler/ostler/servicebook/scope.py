@@ -130,7 +130,7 @@ def _one_hop_reason(
         target = library.asked(call)
         if id(target) in seed_surfaces:
             return f"1-hop Call caller of {target.__name__}"
-    for each in reader.chain(surface):
+    for each in reader.reaches(surface):
         for decl in (*declared(each).values(), *asking.unshown(each)):
             if isinstance(decl, From):
                 target = library.find(decl.element)

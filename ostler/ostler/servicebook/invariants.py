@@ -138,7 +138,7 @@ def action_and_surface_rules(library: Any, book: Book, reader: Reader) -> Iterat
     interfaces = reader.interfaces(book)
     reached_actions, on_the_server = set[int](), set[int]()
     for iface in interfaces:
-        for each in reader.chain(iface):
+        for each in reader.reaches(iface):
             if isinstance(each, type) and issubclass(each, words.Action):
                 reached_actions.add(id(each))
                 if issubclass(iface, words.Operation):

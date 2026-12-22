@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 
 from ostler.servicebook import stack as stack_module
+from ostler.servicebook.cases import Reader
+from ostler.servicebook.changes import Changes
 from ostler.servicebook.checking import check
 from ostler.servicebook.commands import stack_of
 from ostler.servicebook.loading import Library
@@ -339,3 +341,24 @@ def test_only_a_page_calls_the_endpoints_of_its_own_book(tmp_path: Path, capsys:
     library = Library(root)
     assert check(library, library.book(f"services.{repo}.web"), stack_of, None) == broken
     assert ("in its own book" in capsys.readouterr().out) == bool(broken)
+
+
+def test_a_page_reaches_the_action_its_reads_name(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = _clean_repo(tmp_path, repo="acme_reads")
+    page = root / "services/acme_reads/web/items_page.py"
+    page.write_text(page.read_text(encoding="utf-8") + (
+        "\nclass ReadTheBadge(Action):\n    '''Reads what the badge counts.'''\n"
+        "    got = From(ListItems, Unreachable, collapse={'ok': ('Empty', 'Items'), 'down': (Unreachable,)}, code='web/badge.ts::badge')\n"
+        "    source = 'web/badge.ts::badge'\n"
+        "    def result(got):\n        return Gives('down') if got == 'down' else Gives('loaded')\n"
+        "class BadgePage(Screen):\n    '''Shows a title, whatever the badge read.'''\n    path = '/badge'\n    frame = None\n"
+        "    title = Part('heading', 'Badge')\n    reads = (ReadTheBadge,)\n    source = 'web/badge.tsx::Badge'\n"
+        "    def result():\n        return Shows(BadgePage.title)\n"
+    ), encoding="utf-8")
+    library = Library(root)
+    broken = check(library, library.book("services.acme_reads.web"), stack_of, None)
+    assert "orphan Action" not in capsys.readouterr().out
+    assert broken == 0
+    book = library.book("services.acme_reads.web")
+    changes = Changes(Reader(library), [book.elements["BadgePage"]], None)
+    assert changes.landing("web/badge.ts::badge") == {"web/badge.ts::badge"}
