@@ -26,7 +26,8 @@ Client repos appear as placeholders: `acme` is the web client with today's only 
    epics as today.
 6. **Status and selection.** `milestone.md` takes the roadmap statuses: `proposed`,
    `approved`, `authored`, `delivered`, `superseded`. Author authors from the one approved
-   milestone and fails when it finds two.
+   milestone and fails when it finds two. Revised 2026-12-22: several may be approved, and the
+   launch names the one it authors.
 7. **Recording grills.** The milestone skill tells the session to write each grill tree into
    `grills/`, or the human asks for it. The grill skill itself does not change.
 8. **Session order in the milestone skill.** Write `milestone.md`, grill it, run decompose

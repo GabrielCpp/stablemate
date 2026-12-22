@@ -60,13 +60,13 @@ passing one.
 
 ## Author
 
-Author turns the one approved milestone into epics and stories. The milestone lives under its product in the artifacts folder, at `products/<product>/milestones/<slug>/milestone.md`.
+Author turns one approved milestone into epics and stories. `--milestone` names it when several are approved. A milestone marked `kind: technical` removes debt, and Judge sends back a story of it that changes what a person sees. The milestone lives under its product in the artifacts folder, at `products/<product>/milestones/<slug>/milestone.md`.
 
 ```bash
 workhorse-author run
 ```
 
-The run reads the request first. The request is the numbered points of the milestone's Outcome section, written `- R1. <what becomes true>`, with the decisions that name the lines they serve, on the milestone page or on the page of one of its areas, and the tradeoffs the milestone accepts. A milestone with no approved status, several approved ones, no request line, or a decision that names no line stops the run with exit 2, before any agent turn.
+The run reads the request first. The request is the numbered points of the milestone's Outcome section, written `- R1. <what becomes true>`, with the decisions that name the lines they serve, on the milestone page or on the page of one of its areas, and the tradeoffs the milestone accepts. A milestone with no approved status, several approved ones and no name given, no request line, or a decision that names no line stops the run with exit 2, before any agent turn.
 
 The run then goes through two splits, each judged before the next starts.
 

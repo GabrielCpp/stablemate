@@ -104,8 +104,9 @@ From the engine's worklist, read for claim 22:
 From the user, added with the launch selection:
 
 24. The dev owner can add follow-up work to the worklist.
-25. The operator selects every epic, one epic or one story at launch, through the
-    workflow's params. Every epic pushes each epic's stories, in order.
+25. The operator selects one milestone, one epic or one story at launch, through the
+    workflow's params. A milestone pushes each of its epics' stories, in order (revised
+    2026-12-22: several milestones run at once, each in its own run).
 
 From the existing coder workflow, read for claim 25:
 
@@ -218,7 +219,7 @@ acts once per lap, and a lap starts only when a later judge sends the story back
 |---|---|---|
 | Item | one piece of work that outlives the turn that found it: id, kind, epic, story, content, status | how it will be worked |
 | Kind | which concepts may file and move the items of one sort, as one access rule | what any item of that sort says |
-| Selection | the operator's launch choice: every epic, one epic, or one story | which stories the choice resolves to |
+| Selection | the operator's launch choice: one milestone, one epic, or one story | which stories the choice resolves to |
 | Launch set | the story ids the Selection resolved to, fixed in the checkpoint | any story's content |
 | Order | the sequence items run in: epics in queue order, stories by dependency inside each epic, a follow-up right after its parent | why a dependency exists |
 | Standing | a story or follow-up item's status: pending, active, done | why the Dev owner is stuck |
@@ -350,7 +351,7 @@ Answer is a shared value type. The Dev owner writes it, and Sign-off reads it.
   session resume each vary by agent CLI.
 - **F4. A crash or a kill must not lose finished work.**
 - **F5. The run's extent must be visible at every moment.** The operator fixes it at
-  launch at one of three grains: every epic, one epic, or one story. Only an Amendment or
+  launch at one of three grains: one milestone, one epic, or one story. Only an Amendment or
   a Dev owner's follow-up grows it after that.
 - **F6. Judges grow over time.** Review and QA exist today. A security or an
   accessibility check is the obvious next one.
@@ -553,15 +554,15 @@ Answer is a shared value type. The Dev owner writes it, and Sign-off reads it.
 - **Selection: Reshape (revised, R5).** The coder takes `mode`, `story` and `epic`
   (`coder/main/flow.py:98-102`). Epic mode always works the whole queue from its front
   (`coder/shared/queue.py:89-130`), and `epic` only fills a label and a fallback
-  (`coder/main/flow.py:119`, `:612-617`). The params become two:
+  (`coder/main/flow.py:119`, `:612-617`). The params become three (revised 2026-12-22):
 
   | Params | Files |
   |---|---|
-  | none, or `epic=all` | the open stories of every epic the milestones list, epic by epic in milestone order |
-  | `epic=<name>` | that epic's open stories |
-  | `story=<slug>` | that story alone, with no dependency check, as story mode does today (`coder/main/flow.py:141-144`) |
+  | none, or `milestone=<name>` | the open stories of that milestone, epic by epic. With no name, the only authored one |
+  | `mode=epic`, `epic=<name>` | that epic's open stories |
+  | `mode=story`, `story=<slug>` | that story alone, with no dependency check, as story mode does today (`coder/main/flow.py:141-144`) |
 
-  `mode` goes. `epic` defaults to `all`. Naming both `story` and an epic other than `all`
+  `mode` defaults to `milestone`. Naming something else than the one thing the mode works
   fails at launch with both values in the message, before any turn runs. "Open" means not
   done by ostler's own test (`ostler/ostler/select.py:100-103`). The run keeps what it
   finished on its own worklist and never writes the milestones (revised 2026-11-19: there is
@@ -787,15 +788,15 @@ Answer is a shared value type. The Dev owner writes it, and Sign-off reads it.
    place of slice 1's apply turn. **Done when** the review's Answer list is written by
    the same session id that planned the story.
 4. **The run knows its stories.** Touches Selection, Launch set, Order, Standing,
-   Amendment and Route. The `mode` param goes, and `epic` and `story` select the grain.
+   Amendment and Route. The params `milestone`, `epic` and `story` select the grain.
    Stories become items on the same worklist, and finding items hang off them. QA's
    `give_up`, the skip set and the epic set-aside go, and a stuck story goes to the
    operator gate.
    - Engine: the claim gains a strict mode. `counts` takes a set of kinds.
    - Ostler: one call returns an epic's open stories in dependency order.
    **Done when**, for the launch, three launches on one repository show their full
-   count from the first state, read from the worklist: `epic=all` counts the open stories
-   of every epic the milestones list, `epic=<name>` counts that epic's, and `story=<slug>` shows
+   count from the first state, read from the worklist: `milestone=<name>` counts the open
+   stories of that milestone's epics, `epic=<name>` counts that epic's, and `story=<slug>` shows
    "0 of 1". Each run ends after its last item without reading the queue again. A run
    killed mid-story resumes on that story. A launch with an open dependency outside its
    launch set fails before any turn runs.

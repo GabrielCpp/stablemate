@@ -54,7 +54,8 @@ From the grill record, numbered by its entries.
 2. The folder lives at `docs/milestones/<slug>/`, wherever the docs live. (G2)
 3. The folder holds `milestone.md`, `grills/`, `mockups/` and `artifacts/`. Design notes stay
    outside it and are linked. (G4)
-4. Selection takes the one approved milestone and fails on two. (G6)
+4. Selection takes the milestone the launch names, or the only approved one. (G6, revised
+   2026-12-22)
 5. A readiness check in ostler's doctor gates approval, and Author refuses a milestone that
    fails it. (G9)
 6. One docs location per run: the repo's `docs/`, or `<artifacts_dir>/docs/` with
@@ -129,7 +130,7 @@ rest.
 | Design link | a pointer to a design that outlives the release | the design's content |
 | Journey mockup | the visual contract of one journey through a UI service | story mockups |
 | Readiness check | whether a milestone may be approved | the run that consumes it |
-| Release selection | the one approved milestone in a docs home | the milestone's content |
+| Release selection | the approved milestone a launch names, or the only one | the milestone's content |
 | Amendment request | asking the contract's owner to change the contract | who raised the question |
 
 **Product layout**
@@ -186,7 +187,7 @@ Readiness check consult it. Product layout alone builds it.
 
 | # | Invariant | Owner | Upheld by |
 |---|---|---|---|
-| I1 | A docs home holds at most one approved milestone. | Release selection | Milestone |
+| I1 | A run works one approved milestone, named when several are approved. | Release selection | Milestone |
 | I2 | An approved milestone passed the readiness check. | Readiness check | Release selection refuses on breach |
 | I3 | A run reads and writes one docs home. | Docs home | Workspace |
 | I4 | Service names are unique in a docs home. | Service catalog | Structural lint |
