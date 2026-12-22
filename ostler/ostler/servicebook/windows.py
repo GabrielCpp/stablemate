@@ -60,7 +60,10 @@ class Windows(Apps):
         super().__init__(player, book, app)
         self.desktop: Desktop | None = None
         self.opening = False
-        player.stack.folders.home = lambda: self.desktop.home if self.desktop else None
+
+    def window(self, account: Account | None) -> Open:
+        self.player.stack.folders.home = lambda: self.desktop.home if self.desktop else None
+        return super().window(account)
 
     def _started(self) -> Desktop:
         told = self.launched("command")

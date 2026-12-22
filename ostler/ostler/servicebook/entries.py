@@ -37,6 +37,7 @@ class Entries:
             self.player.flags.clear()
             self.player.unsettle()
         self.used = True
+        self.player.stack.folders.home = lambda: None
 
     def act(self, book: Book, step: proving.Restart | proving.TypedLine | proving.SignedInAgain) -> View | None:
         """Does what the step's own kind says to the app or to the person, and gives what a typed line printed."""

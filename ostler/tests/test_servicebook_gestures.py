@@ -1,4 +1,4 @@
-"""What a person does with the pointer and the browser beyond a click: drag, click beside, go back, lose the network."""
+"""What a person does with the pointer and the browser beyond a click: drag, click beside, go back, lose the network, find a file."""
 
 from __future__ import annotations
 
@@ -16,7 +16,9 @@ from ostler.book.nodes import Node
 from ostler.book.pointing import beside
 from ostler.servicebook import Accept, Back, Drag, Outside, Part, Screen, proving, words
 from ostler.servicebook.browsing import Lost, Open
+from ostler.servicebook.folders import Folder
 from ostler.servicebook.loading import BookError
+from ostler.servicebook.play import Player
 from ostler.servicebook.seen import touched
 from ostler.servicebook.surfacing import surfaces
 from servicebook_desk import BOOK, MODULE, alone, lay
@@ -254,3 +256,26 @@ def test_a_network_step_that_fits_no_browser_is_told(tmp_path: Path, browser: An
 
         with pytest.raises(BookError, match=fault):
             player.entries.act(player.library.book(MODULE), step)
+
+
+def in_the_home(desk: tuple[Any, Pointed], monkeypatch: pytest.MonkeyPatch, home: Path) -> Player:
+    played, _ = desk
+    played.player.stack.folders["notes"] = Folder("notes", "{home}/notes")
+    monkeypatch.setattr(played, "desktop", SimpleNamespace(home=home))
+    played.window(None)
+    return played.player
+
+
+def test_a_folder_of_the_stack_is_in_the_home_of_the_open_session(desk: tuple[Any, Pointed], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    player = in_the_home(desk, monkeypatch, tmp_path)
+
+    assert player.stack.at("notes") == f"{tmp_path}/notes"
+
+
+def test_a_journey_names_no_folder_in_the_home_the_last_journey_left(desk: tuple[Any, Pointed], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    player = in_the_home(desk, monkeypatch, tmp_path)
+
+    player.entries.begin(empty=False)
+
+    with pytest.raises(BookError, match="no step has opened yet"):
+        player.stack.at("notes")
