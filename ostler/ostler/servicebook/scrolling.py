@@ -139,12 +139,12 @@ class Phone(Device):
 
     def top(self) -> list[Node]:
         """The screen from its top. A screen opened since the last scroll starts there, and pulling it would refresh it.
-        What is left below `DRAG` stays, because a phone takes so short a swipe for a tap."""
+        The finger goes `DRAG` further than the content has to, because a phone moves nothing for the first of a swipe."""
         screen = self.nodes()
         if self.left.isdisjoint(node.names for node in screen if (area := scroller(screen)) is not None and node.inside(area)):
             self.down = 0
-        while self.down > DRAG and (area := scroller(screen)) is not None:
-            screen, gone = self.scroll(screen, area, -min(self.down, (area.box[3] - area.box[1]) // 2))
+        while self.down > NEAR and (area := scroller(screen)) is not None:
+            screen, gone = self.scroll(screen, area, -min(self.down + DRAG, (area.box[3] - area.box[1]) // 2))
             if abs(gone) <= NEAR:
                 break
         self.down = 0

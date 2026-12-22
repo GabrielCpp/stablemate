@@ -231,3 +231,22 @@ def test_a_message_at_the_bottom_edge_is_read_without_leaving_the_app() -> None:
     phone = Warned([])
     assert [name for node in phone.whole(0) for name in node.names] == ["Ticket", "Something went wrong"]
     assert not phone.home
+
+
+class Sticky(Screen):
+    """A phone that moves nothing until a finger went 21 pixels."""
+
+    def adb(self, *args: str, timeout: float = 120) -> str:
+        if args[1:3] == ("input", "swipe"):
+            self.swipes += 1
+            by = int(args[4]) - int(args[6])
+            went = max(0, abs(by) - 21) * (1 if by > 0 else -1)
+            self.at = max(0, min(TALL * len(self.rows) - (BOTTOM - TOP), self.at + went))
+        return ""
+
+
+def test_a_screen_read_again_and_again_stays_at_its_top() -> None:
+    phone = Sticky(ROWS)
+    for heard in range(4):
+        assert named(phone.whole(heard))[1] == "Hello"
+        assert phone.at == 0
