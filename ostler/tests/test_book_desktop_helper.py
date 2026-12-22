@@ -16,6 +16,7 @@ ROOT = "/org/a11y/atspi/accessible/root"
 NOTHING = "/org/a11y/atspi/null"
 PID = 4242
 BUTTON = 43
+FRAME = 23
 ENABLED = [1 << 8, 0]
 
 
@@ -86,7 +87,7 @@ class Bus:
         node = self.nodes[path]
         if method in node.get("refuses", ()):
             raise Refused
-        answers = {"GetAll": {"AccessibleId": path, "Name": node.get("name", "")}, "GetRole": BUTTON, "GetState": ENABLED,
+        answers = {"GetAll": {"AccessibleId": path, "Name": node.get("name", "")}, "GetRole": node.get("role", BUTTON), "GetState": ENABLED,
                    "GetChildren": [(APP, child) for child in node.get("children", ())], "GetExtents": (1, 2, 30, 40),
                    "GetText": node.get("text", "")[slice(*arguments)] if method == "GetText" else "", "GetName": "click",
                    "GetInterfaces": ["org.a11y.atspi." + kind for kind in node.get("offers", ("Component",))]}
@@ -100,7 +101,7 @@ def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
     modules = {
         "gi": types.SimpleNamespace(require_version=lambda *_: None),
         "gi.repository.Atspi": types.SimpleNamespace(CoordType=types.SimpleNamespace(WINDOW=1), StateType=states, Role=int,
-                                                     role_get_name=lambda role: {BUTTON: "push button"}[role]),
+                                                     role_get_name=lambda role: {BUTTON: "push button", FRAME: "frame"}[role]),
         "gi.repository.Gio": types.SimpleNamespace(DBusCallFlags=types.SimpleNamespace(NONE=0)),
         "gi.repository.GLib": types.SimpleNamespace(Error=Refused, Variant=lambda _shape, values: values,
                                                     MainContext=types.SimpleNamespace(default=lambda: bus)),
@@ -122,14 +123,23 @@ def read(monkeypatch: pytest.MonkeyPatch, nodes: dict[str, dict[str, Any]]) -> t
 
 
 def test_a_node_is_read_with_its_place_its_names_its_box_and_what_it_offers(monkeypatch: pytest.MonkeyPatch) -> None:
-    nodes = {ROOT: {"children": ["/window"]}, "/window": {"children": [NOTHING, "/go"]},
+    nodes = {ROOT: {"children": ["/window"]}, "/window": {"role": FRAME, "children": [NOTHING, "/go"]},
              "/go": {"name": "Go", "text": "Go now", "offers": ("Component", "Text", "Action", "Value")}}
 
     (window, go), _ = read(monkeypatch, nodes)
 
-    assert window == {"path": [0], "id": "/window", "name": "", "role": "push button", "description": "", "box": (101, 202, 131, 242),
+    assert window == {"path": [0], "id": "/window", "name": "", "role": "frame", "description": "", "box": (101, 202, 131, 242),
                       "text": "", "value": None, "states": ["enabled"], "actions": []}
-    assert go == {**window, "path": [0, 1], "id": "/go", "name": "Go", "text": "Go now", "value": 0.5, "actions": ["click"]}
+    assert go == {**window, "path": [0, 1], "id": "/go", "role": "push button", "name": "Go", "text": "Go now", "value": 0.5, "actions": ["click"]}
+
+
+def test_a_button_that_offers_no_press_reads_disabled_when_its_toolkit_calls_it_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    nodes = {ROOT: {"children": ["/window"]}, "/window": {"role": FRAME, "children": ["/checking", "/go"]},
+             "/checking": {"name": "Checking"}, "/go": {"name": "Go", "offers": ("Component", "Action")}}
+
+    (window, checking, go), _ = read(monkeypatch, nodes)
+
+    assert [node["states"] for node in (window, checking, go)] == [["enabled"], ["disabled", "enabled"], ["enabled"]]
 
 
 def test_a_node_that_leaves_during_the_read_is_left_out_with_what_it_held(monkeypatch: pytest.MonkeyPatch) -> None:

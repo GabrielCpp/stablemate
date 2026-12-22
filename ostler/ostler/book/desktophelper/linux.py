@@ -42,6 +42,7 @@ MODIFIERS = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L", "super": "
 STATES = {"enabled": "ENABLED", "sensitive": "SENSITIVE", "focused": "FOCUSED", "checked": "CHECKED", "selected": "SELECTED",
           "expanded": "EXPANDED", "editable": "EDITABLE", "showing": "SHOWING", "read-only": "READ_ONLY", "indeterminate": "INDETERMINATE",
           "pressed": "PRESSED", "invalid": "INVALID_ENTRY", "busy": "BUSY"}
+PRESSED = {"push button", "button"}
 
 
 class Attributes(ctypes.Structure):
@@ -254,7 +255,7 @@ class Reader:
             read.append({"path": path, "id": properties[at].get("AccessibleId") or "", "name": properties[at].get("Name") or "",
                          "role": Atspi.role_get_name(Atspi.Role(roles[at])) or "", "description": properties[at].get("Description") or "",
                          "box": (x + origin[0], y + origin[1], x + origin[0] + width, y + origin[1] + height), "text": texts[at],
-                         "value": values[at], "states": sorted(word for word, state in STATES.items() if holds(states[at], state)),
+                         "value": values[at], "states": states_of(states[at], Atspi.role_get_name(Atspi.Role(roles[at])), actions),
                          "actions": actions})
         return read
 
@@ -286,6 +287,13 @@ def plain(answer: Any) -> Any:
 def holds(words: list[int], state: str) -> bool:
     bit = int(getattr(Atspi.StateType, state))
     return bool(words[bit // 32] >> (bit % 32) & 1)
+
+
+def states_of(words: list[int], role: str, actions: list[str]) -> list[str]:
+    """The states a node tells, and `disabled` for a button that offers no press. Some toolkits drop the press of a button
+    that takes none and still call it enabled, and a press nobody can ask for is all a screen reader learns."""
+    told = {word for word, state in STATES.items() if holds(words, state)}
+    return sorted(told | {"disabled"} if role in PRESSED and not actions else told)
 
 
 def at_path(app: Any, path: list[int]) -> Any:
