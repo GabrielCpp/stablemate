@@ -47,6 +47,7 @@ class Open:
     unnamed: list[str] = field(default_factory=list)
     saved: list[str] = field(default_factory=list)
     lost: list[str] = field(default_factory=list)
+    losses: list[str] = field(default_factory=list)
     opening: bool = False
 
     def visit(self, address: str) -> None:
@@ -113,6 +114,7 @@ class Open:
         """Notes a request nothing answered. One the page gave up, or the machine's network dropped, says nothing about the server."""
         if NETWORK_MOVED in (request.failure or ""):
             self.lost.append(f"{request.method} {urlsplit(request.url).path}")
+            self.losses.append(self.lost[-1])
         elif request.failure != "net::ERR_ABORTED":
             self.answers.append(Lost(request))
 
@@ -128,9 +130,9 @@ class Open:
             self.page, self.viewport = before, None
 
 
-def open_in(browser: Any) -> Open:
+def open_in(browser: Any, losses: list[str]) -> Open:
     context = browser.new_context(ignore_https_errors=True)
-    window = Open(context, None)
+    window = Open(context, None, losses=losses)
     context.on("page", window.follow)
     context.on("dialog", window.answer)
     context.on("response", lambda answer: window.answers.append(answer))

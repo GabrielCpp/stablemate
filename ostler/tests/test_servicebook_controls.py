@@ -12,7 +12,7 @@ from ostler.servicebook.acting import act
 from ostler.servicebook.browsing import Open, open_in
 from ostler.servicebook.invariants import touched_controls
 from ostler.servicebook.loading import BookError
-from ostler.servicebook.outcomes import acts
+from ostler.servicebook.seen import acts
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.values import Mismatch
 
@@ -64,7 +64,7 @@ class Order(Screen):
 
 @pytest.fixture
 def window(browser: Any) -> Iterator[Open]:
-    opened = open_in(browser)
+    opened = open_in(browser, [])
     opened.page.set_default_timeout(3000)
     opened.page.set_content(PAGE)
     yield opened

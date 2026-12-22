@@ -14,7 +14,7 @@ from ostler.servicebook.fresh import new_secret
 from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.proofs import WRONG_PROOF, proof_sent
-from ostler.servicebook.report import Finding, Report
+from ostler.servicebook.report import Report
 from ostler.servicebook.stack import Part, Stack
 from ostler.servicebook.waiting import patiently
 from ostler.servicebook.values import Asked, Mismatch, View, sample, seconds, short
@@ -37,6 +37,7 @@ class Player:
         self.lent: list[tuple[words.Flag, Account, bool]] = []
         self.entries = Entries(self)
         self.aside: Callable[[Failed], None] | None = None
+        self.losses: list[str] = []
 
     def ask(
         self,
@@ -141,7 +142,7 @@ class Player:
             for name, given in taken.parameters.items()
         }
         with self.setting_up():
-            made = self.drive(self._within(fixture.__module__, fixture.steps(**values)))
+            made = self.drive(self.within(fixture.__module__, fixture.steps(**values)))
         if isinstance(made, View):
             wanted = self.library.find(fixture.record)
             for record in reversed(made.made):
@@ -345,7 +346,7 @@ class Player:
         raise NeverShown(of.__name__, "until", Mismatch(
             f"{inspect.getsource(step.shows).strip()} within {step.within}", f"answered {short(answer.text)}"), str(of.source))
 
-    def _within(self, module: str, steps: proving.Steps) -> proving.Steps:
+    def within(self, module: str, steps: proving.Steps) -> proving.Steps:
         """The same steps, with a restart, a clear, a stop, a start or a typed line bound to the book they are written in."""
         answer: Any = None
         while True:
@@ -357,38 +358,3 @@ class Player:
                 answer = self.entries.act(self.library.book(".".join(module.split(".")[:3])), step)
             else:
                 answer = yield step
-
-    def journey(self, of: type[words.Journey | words.Promise], kind: str) -> None:
-        self.entries.begin(empty=getattr(of, "starts_empty", False))
-        at = [0]
-        sentence = of.sentence()
-        self.quoted = []
-        manual = getattr(of, "manual", "")
-        kind = "scenarios" if manual else kind
-        differed: list[Failed] = []
-
-        def told(error: Exception) -> Finding:
-            return bugs.failure(f'{of.__name__} "{short(sentence, 60)}", step {at[0]}', error)
-
-        def aside(error: Failed) -> None:
-            differed.append(error)
-            self.report.found(told(error))
-
-        self.aside = aside if manual else None
-        try:
-            self.drive(self._within(of.__module__, of().steps()), lambda count: at.__setitem__(0, count))
-            with self.setting_up():
-                self.arrive()
-        except proving.Due as due:
-            self.report.waits(f"{of.__name__}, step {len(self.quoted)}", str(due))
-        except Exception as error:
-            bug = bugs.found(of.__name__, manual, self.quoted, error, differed) if manual else None
-            self.report.found(bug or told(error))
-            self.report.played(kind, f"{of.__name__}  {sentence}", ok=False)
-        else:
-            self.report.played(kind, f"{of.__name__}  {sentence}", ok=not differed)
-        self.aside = None
-        self.entries.start_all()
-        while self.lent:
-            flag, account, before = self.lent.pop()
-            self.turn(flag, account, on=before)
