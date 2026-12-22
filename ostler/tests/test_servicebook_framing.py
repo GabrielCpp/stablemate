@@ -100,6 +100,17 @@ class People(Screen):
     def result(self) -> Shows:
         return Shows(self.ask, self.allowed) if isinstance(self.loaded, Ready) else Shows(self.ask)
 
+class Sharing(Screen):
+    """Says who may be asked, and says so when there is nobody."""
+    path = "/sharing"
+    box = Part("group", "Sharing")
+    nobody = Part("paragraph", "Nobody to ask.", inside=box)
+    loaded: Ready | Waiting = From(LoadPlan)
+    source = "web/home.tsx::Sharing"
+
+    def result(self) -> Shows:
+        return Shows(self.box, hides=(self.nobody,)) if isinstance(self.loaded, Ready) else Shows(self.box)
+
 class CheckPlan(Action):
     """Reads the plan, and says when nothing answers."""
     plan = From(GetPlan, Unreachable, collapse={"read": (Picked, NotPicked), "lost": (Unreachable,)})
@@ -273,6 +284,26 @@ def test_a_narrower_part_neither_hides_nor_stands_in_for_the_other(
 ) -> None:
     with pytest.raises(Mismatch) as refused:
         judged(library, reply, look, at="People")
+    assert fault in str(refused.value)
+
+
+BOX, NOBODY = '- group "Sharing":\n', "  - paragraph: Nobody to ask.\n"
+
+
+@pytest.mark.parametrize(("reply", "look"), [(PICKED, BOX), (NOT_PICKED, BOX + NOBODY)])
+def test_a_part_inside_a_shown_one_is_due_unless_the_case_hides_it(library: Library, reply: dict[str, Any], look: str) -> None:
+    judged(library, reply, look, at="Sharing")
+
+
+@pytest.mark.parametrize(("reply", "look", "fault"), [
+    (PICKED, BOX + NOBODY, 'leaves out paragraph "Nobody to ask." here'),
+    (NOT_PICKED, BOX, 'shows paragraph "Nobody to ask."'),
+])
+def test_a_hidden_part_that_shows_and_a_due_one_that_does_not_are_refused(
+    library: Library, reply: dict[str, Any], look: str, fault: str
+) -> None:
+    with pytest.raises(Mismatch) as refused:
+        judged(library, reply, look, at="Sharing")
     assert fault in str(refused.value)
 
 

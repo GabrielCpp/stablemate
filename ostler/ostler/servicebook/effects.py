@@ -229,7 +229,8 @@ class Shows(Outcome):
         kept = f'; saves "{self.saves}"' if self.saves else ""
         if self.copied is not None:
             kept += f'; copies "{self.copied}"'
-        return super().__str__() + claims + kept + "".join(f"; {str(each).removeprefix('shows ')}" for each in self.layout)
+        hidden = f"; hides {', '.join(said(each) for each in self.hides)}" if self.hides else ""
+        return super().__str__() + hidden + claims + kept + "".join(f"; {str(each).removeprefix('shows ')}" for each in self.layout)
 
 
 class GoesTo(Outcome):

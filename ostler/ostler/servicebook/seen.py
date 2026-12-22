@@ -187,10 +187,11 @@ def _same_cell(value: Any, cell: str) -> bool:
 
 
 def parts_of(shown: Shows, of: type[words.Screen | words.Frame]) -> list[words.Part]:
-    """The parts a case shows, each with the parts inside it, and the ones it shows of the screen beneath."""
+    """The parts a case shows, each with the parts inside it that it does not hide, and the ones it shows of the screen beneath."""
     given = [each for each in shown.given if isinstance(each, words.Part)]
     inside = {each.name for each in given}
-    own = list(of.parts().values())
+    own = [each for each in of.parts().values() if each not in shown.hides]
+    given = [each for each in given if each not in shown.hides]
     return [*(each for each in own if each in given or each.inside in given or each.inside in inside),
             *(each for each in given if each not in own)]
 
