@@ -110,11 +110,11 @@ class Open:
         return f'saves "{case.saves}"', f"saved {', '.join(self.saved) or 'nothing'}"
 
     def keep(self, request: Any) -> None:
-        """Notes what the page itself asks for. What its worker asks for is judged by the answer."""
+        """Notes what the page itself asks for, a font it draws with apart. What its worker asks for is judged by the answer."""
         if request.service_worker is not None:
             return
         self.loaded.add(request.url.split("?")[0])
-        if request.resource_type in CALLING:
+        if request.resource_type in CALLING and not named(request.url).startswith("font/"):
             self._made(request)
 
     def hear(self, answer: Any) -> None:
@@ -122,7 +122,7 @@ class Open:
         self.answers.append(answer)
         sent, content = answer.request, answer.headers.get("content-type", "")
         if content in UNTOLD:
-            content = guess_type(urlsplit(sent.url).path)[0] or content
+            content = named(sent.url) or content
         if sent.service_worker is not None and sent.url.split("?")[0] not in self.loaded and not content.startswith(DRAWN):
             self._made(sent)
 
@@ -149,6 +149,11 @@ class Open:
     def back_to(self, before: Any, tab: Any) -> None:
         if self.page is tab and before is not None:
             self.page, self.viewport = before, None
+
+
+def named(address: str) -> str:
+    """The type a file's name tells, or nothing."""
+    return guess_type(urlsplit(address).path)[0] or ""
 
 
 def open_in(browser: Any, losses: list[str], *, offline: bool = False) -> Open:

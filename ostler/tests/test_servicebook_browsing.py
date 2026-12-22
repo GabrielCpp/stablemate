@@ -114,6 +114,17 @@ def test_a_file_served_with_no_type_of_its_own_is_known_by_its_name(address: str
     assert window.asked == calls
 
 
+@pytest.mark.parametrize(("address", "calls"), [
+    ("https://acme.example.com/fonts/plain.ttf?v=2", []),
+    ("https://acme.example.com/orders", [("GET", "https://acme.example.com/orders")]),
+])
+def test_a_font_the_page_fetches_to_draw_with_is_no_call_of_the_app(address: str, calls: list[tuple[str, str]]) -> None:
+    window = Open(None, None)
+    window.keep(request(address))
+
+    assert window.asked == calls
+
+
 def test_an_address_a_worker_asks_again_after_the_page_is_no_second_call() -> None:
     window = Open(None, None)
     window.keep(request("/sign-in", method="POST"))
