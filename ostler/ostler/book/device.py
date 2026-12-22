@@ -30,6 +30,7 @@ from ostler.qa.harness_host import load_harness_module
 CHUNK = 40
 TAPPED = frozenset({"Button", "ImageButton", "EditText", "CheckBox", "Switch", "RadioButton"})
 SWIPES = 50
+READER_START = 120.0
 
 
 class Device(NodeDriver):
@@ -60,6 +61,7 @@ class Device(NodeDriver):
             os.environ["ANDROID_SERIAL"] = self.serial
         if not android.ready(self.serial):
             raise BookError("a mobile book needs an Android device or emulator that adb reports as attached")
+        self._read(READER_START)
 
     def stop(self) -> None:
         self._screen.release_device()
@@ -124,13 +126,18 @@ class Device(NodeDriver):
         return kept
 
     def nodes(self) -> list[Node]:
+        return nodes_of(self._read(self.timeout))
+
+    def _read(self, within: float) -> str:
+        """One reading of the screen. The first one of a play also puts the reader on the phone, so `start` takes it and
+        gives it longer: on a phone that has just booted that takes more than a read may."""
         for _attempt in range(2):
             try:
-                return nodes_of(self._screen.resident_reader(self.timeout))
+                return self._screen.resident_reader(within)
             except RuntimeError as unread:
                 if "Failed to inspect UI" not in str(unread):
                     raise
-        return nodes_of(self._screen.resident_reader(self.timeout))
+        return self._screen.resident_reader(within)
 
     def plays(self, node: Node, component: Component) -> bool:
         role = ROLES.get(component.kind)
