@@ -151,3 +151,23 @@ def test_a_passing_report_ends_done_with_trends_and_no_decision_turn(
     assert "draft-decision" not in " ".join(str(a) for a in agent.args)
     assert sorted(trend_ids(_trends(artifacts).read_text(encoding="utf-8"))) == sorted(shelf)
     assert type(result).__name__ == "TrendsWritten", result
+
+
+def test_the_turn_reads_the_open_milestones_and_the_trends_keep_its_order(
+    shelf: list[str],
+    artifacts: Path,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    for number, (name, status) in enumerate([("carts", "authored"), ("signup", "delivered")], 1):
+        page = artifacts / "products" / "acme" / "milestones" / f"000{number}-{name}" / "milestone.md"
+        page.parent.mkdir(parents=True)
+        page.write_text(f"---\ntype: milestone\ntitle: The {name}\nstatus: {status}\n---\n\n# The {name}\n")
+    agent = ScriptedReports(report(["web-cart", "web-nav"], ["api-cart", "api-auth"], singletons=("api-old",)))
+
+    drive_flow(ReviewDebt(), env(), agent)
+
+    assert "The carts" in agent.args[0]["milestones"], agent.args[0]
+    assert "signup" not in agent.args[0]["milestones"], agent.args[0]
+    text = _trends(artifacts).read_text(encoding="utf-8")
+    assert text.index("## cause 1") < text.index("web-cart") < text.index("## cause 2") < text.index("api-cart"), text

@@ -1,7 +1,8 @@
 # review_debt
 
 The `review-debt` workflow. It reads the whole debt register, has one agent turn group the
-records by shared cause, proves the report covers every record, and writes `trends.md`.
+records by shared cause and put the causes in the order to fix them, proves the report covers
+every record, and writes `trends.md`. A person turns a cause into a technical milestone.
 
 ```bash
 workhorse-review-debt run
@@ -12,8 +13,8 @@ workhorse-review-debt run --dry-run   # walks every state, no agent CLI needed
 
 1. `start` calls `read_register`. A read with no ids ends the run as `Done` with the reason
    "register is empty": no agent turn and no `trends.md`.
-2. `group` renders `review-register.md` with the listing lines and the shelf path, and
-   gets a `TrendReport` back. `account` compares the ids of the report with the ids of the
+2. `group` renders `review-register.md` with the listing lines, the shelf path and the open
+   milestones of the launching repository's product, and gets a `TrendReport` back. `account` compares the ids of the report with the ids of the
    read. A passing report goes to `write_trends`, and the run ends as `Done` with the
    `TrendsWritten` it returns. The review files no decision.
 
@@ -37,10 +38,9 @@ with the gap ids in its reason and writes nothing. At most three agent turns run
 
 ## Where `trends.md` lands
 
-`<artifacts>/backlog/trends.md`, beside the repository folders of the shelf. The file is
+`<artifacts>/backlogs/trends.md`, beside the repository folders of the shelf. The file is
 rendered from the passing report and the read alone: a heading, the record count, the
-summary, one `##` section per cluster and a singletons section. Every id appears once as a
+summary, one `##` section per cluster in the order to fix them, and a singletons section. Every id appears once as a
 line starting `- <id> `. Rendering is deterministic, so a resume that renders the same text
-commits nothing. The one file is committed in the artifacts repo as
-`chore: review the debt register`. The shelf glob is `*/*/*/record.md`, so the file at the
+changes nothing. The shelf is untracked, so nothing is committed. The shelf glob is `*/*/*/record.md`, so the file at the
 shelf root is never read back as a record.

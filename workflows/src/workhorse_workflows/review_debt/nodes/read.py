@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import logging
 
-from ostler import Ostler, register
-from workhorse_workflows.kit import find_docs_root
+from ostler import register
+from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.review_debt.nodes._blueprint import blueprint
 from workhorse_workflows.review_debt.schemas import CompleteRead
+
+
+CLOSED_MILESTONES = frozenset({"delivered", "superseded"})
 
 
 def _three_records(*_args: object, **_kwargs: object) -> CompleteRead:
@@ -17,8 +20,8 @@ def _three_records(*_args: object, **_kwargs: object) -> CompleteRead:
 
 @blueprint.node(stub=_three_records)
 def read_register(logger: logging.Logger, repo_dir: str = "") -> CompleteRead:
-    """Read every parseable record of every status in every repository, and name the files that did not parse."""
-    okf = Ostler(find_docs_root(repo_dir))
+    """Read every parseable record of every status in every repository, name the files that did not parse, and list the product's open milestones."""
+    okf = ostler_for(repo_dir)
     found = okf.records()
     for path in found.unreadable:
         logger.warning("record file unreadable, not reviewed: %s", path)
@@ -27,4 +30,9 @@ def read_register(logger: logging.Logger, repo_dir: str = "") -> CompleteRead:
         listing=register.listing(found.records),
         shelf=str(okf.register_root()),
         unreadable=[str(p) for p in found.unreadable],
+        milestones=[
+            f"{m.name}\t{m.status}\t{m.title}\t{m.path}"
+            for m in okf.graph.milestones
+            if m.status not in CLOSED_MILESTONES
+        ],
     )

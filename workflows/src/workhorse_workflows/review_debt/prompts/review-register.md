@@ -11,6 +11,15 @@ Open any `record.md` when its summary is not enough to tell its cause.
 ```
 {{ listing }}
 ```
+{% if milestones %}
+
+These milestones are still to build. Each line is a name, a status, a title and the page,
+separated by tabs. Read each page, and the area and journey pages beside it.
+
+```
+{{ milestones }}
+```
+{% endif %}
 
 ## Do this
 
@@ -23,8 +32,12 @@ Open any `record.md` when its summary is not enough to tell its cause.
    one out, do not repeat one, and do not invent one.
 4. Each cause names the code or the pattern it is about, so a reader can check it against the
    source.
-5. Write the summary as a short paragraph for the maintainer: which causes recur most and
-   which cluster to fix first.
+5. List the clusters in the order to fix them. A cause in code that an open milestone will
+   change comes first, in the order of the milestones, because each feature built on it pays
+   for it again. Then come the causes that recur most. A cluster whose records are all
+   closed comes last.
+6. Write the summary as a short paragraph for the maintainer: which causes recur most, which
+   cluster to fix first, and what upcoming work it would slow down.
 {% if feedback %}
 
 ## Your last report did not pass

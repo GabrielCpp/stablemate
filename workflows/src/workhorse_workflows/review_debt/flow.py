@@ -45,7 +45,12 @@ class ReviewDebt(Workflow):
         report = self.agent(
             "prompts/review-register.md",
             returns=TrendReport,
-            args={"listing": "\n".join(read.listing), "shelf": read.shelf, "feedback": feedback},
+            args={
+                "listing": "\n".join(read.listing),
+                "shelf": read.shelf,
+                "milestones": "\n".join(read.milestones),
+                "feedback": feedback,
+            },
         )
         accounting = self.call(account, read.ids, report)
         if accounting.ok:

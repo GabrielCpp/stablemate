@@ -6,12 +6,13 @@ from workhorse.pyflow import dry_run
 
 
 class CompleteRead(BaseModel):
-    """Every parseable record of every status in every repository, and the files that did not parse."""
+    """Every parseable record of every status in every repository, the files that did not parse, and the milestones still to build."""
 
     ids: list[str] = []
     listing: list[str] = []
     shelf: str = ""
     unreadable: list[str] = []
+    milestones: list[str] = []
 
 
 class Cluster(BaseModel):
@@ -35,7 +36,7 @@ class Singleton(BaseModel):
     summary="dry run",
 )
 class TrendReport(BaseModel):
-    """The clusters, the singletons and a paragraph for the maintainer."""
+    """The clusters in the order to fix them, the singletons and a paragraph for the maintainer."""
 
     clusters: list[Cluster]
     singletons: list[Singleton]
