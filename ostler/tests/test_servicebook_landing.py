@@ -83,7 +83,7 @@ class Browser(Pages):
             account=lambda actor: SimpleNamespace(actor=actor), asked=lambda *_: None, past=self._past,
             judge=SimpleNamespace(outcomes=outcomes), library=SimpleNamespace(find=lambda of: of))
         super().__init__(player)
-        self.page: Any = SimpleNamespace(page=Tab(looks), screen=Door, answers=[], used=[], email=None)
+        self.page: Any = Open(None, Tab(looks), screen=Door)
         self.before = {(each.role, each.name) for item in self.snapshot(self.page) for each in item.all()}
 
     def _past(self, error: Failed) -> View:

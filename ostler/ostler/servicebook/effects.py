@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar, dataclass_transform
 
+from ostler.servicebook.placing import Place
+
 UNREACHABLE = "unreachable"
 
 
@@ -211,10 +213,11 @@ class Shows(Outcome):
 
     def __init__(
         self, *given: Any, hides: Sequence[Any] = (), focus: Any = None, checked: Any = None, disabled: Any = None,
-        expanded: Any = None, selected: Any = None, pressed: Any = None, invalid: Any = None, busy: Any = None, **fields: Any,
+        expanded: Any = None, selected: Any = None, pressed: Any = None, invalid: Any = None, busy: Any = None,
+        layout: Sequence[Place] = (), **fields: Any,
     ) -> None:
         super().__init__(*given, **fields)
-        self.hides = tuple(hides)
+        self.hides, self.layout = tuple(hides), tuple(layout)
         claimed = {"focus": focus, "checked": checked, "disabled": disabled, "expanded": expanded,
                    "selected": selected, "pressed": pressed, "invalid": invalid, "busy": busy}
         self.claims = {word: tuple(each) if isinstance(each, (tuple, list)) else (each,)
@@ -222,7 +225,7 @@ class Shows(Outcome):
 
     def __str__(self) -> str:
         claims = "".join(f"; {word} {', '.join(said(each) for each in parts) or 'nothing'}" for word, parts in self.claims.items())
-        return super().__str__() + claims
+        return super().__str__() + claims + "".join(f"; {str(each).removeprefix('shows ')}" for each in self.layout)
 
 
 class GoesTo(Outcome):

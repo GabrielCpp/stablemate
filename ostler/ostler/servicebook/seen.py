@@ -13,6 +13,7 @@ import yaml
 from ostler.servicebook import words
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import goes_by
+from ostler.servicebook.placing import Box
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Mismatch, short
 
@@ -31,6 +32,7 @@ class Seen:
     value: str = ""
     states: frozenset[str] = frozenset()
     unread: frozenset[str] = frozenset()
+    box: Box | None = None
 
     def all(self) -> Iterator[Seen]:
         yield self

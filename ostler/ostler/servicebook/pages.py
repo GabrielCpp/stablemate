@@ -16,6 +16,7 @@ from ostler.servicebook.browsing import Open, browsing
 from ostler.servicebook.calls import Calls, Heard, NotThere, named_in
 from ostler.servicebook.case_parts import Row
 from ostler.servicebook.framing import framed, introduced, same_part
+from ostler.servicebook.layout import OnPage
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.outcomes import parts_of
@@ -34,7 +35,7 @@ CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
 
 
 class Pages:
-    told_roles = TOLD_ROLES
+    told_roles, places = TOLD_ROLES, OnPage()
 
     def __init__(self, player: Player) -> None:
         self.player, self.open_for = player, dict[int, Open]()
@@ -112,7 +113,7 @@ class Pages:
         if isinstance(goes := row.out[0], Shows):
             seen = self.glance(window)
             beside = self._beside(window, of.on, self.player.asked(of.on, account, {}), account, seen, heard.view)
-            self._shows(of.on, goes, seen, heard.view, heard.raw, beside)
+            self._shows(window, of.on, goes, seen, heard.view, heard.raw, beside)
             return self.glanced
         raise BookError(f"{of.__name__}.result gives {goes}, and an interaction shows or goes to a screen")
 
@@ -268,7 +269,7 @@ class Pages:
         asked = self.player.asked(of, account, {})
         beside = self._beside(window, of, asked, account, seen, answer)
         if layered(of):
-            self._one_case(of, asked, seen, answer, raw, beside)
+            self._one_case(window, of, asked, seen, answer, raw, beside)
             return answer
         for part in of.parts().values():
             due = self._due(part, asked, answer)
@@ -285,6 +286,7 @@ class Pages:
             if part.lists and hasattr(answer, part.lists):
                 self.uncompared |= rows_shown(of, part, seen, raw[part.lists])
         self._nothing_else(of, seen, beside)
+        self.places.fits(window)
         return answer
 
     def glance(self, window: Open) -> list[Seen]:
@@ -293,14 +295,14 @@ class Pages:
         self.glanced.seen = Sight(seen)
         return seen
 
-    def _one_case(self, of: type[words.Screen], asked: Asked, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
+    def _one_case(self, window: Open, of: type[words.Screen], asked: Asked, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         """Holds the page against the cases its last answer leaves, until one is what it shows."""
         outcomes, missed = self.player.judge.outcomes, list[Mismatch]()
         for row in outcomes.meant(of, asked, answer.met):
             if not isinstance(row.out[0], Shows):
                 continue
             try:
-                self._shows(of, row.out[0], seen, answer, raw, beside)
+                self._shows(window, of, row.out[0], seen, answer, raw, beside)
             except Mismatch as mismatch:
                 missed.append(mismatch)
                 continue
@@ -308,7 +310,7 @@ class Pages:
             return
         raise missed[0] if missed else Mismatch("opens another screen", f"showed {self._told(seen)}")
 
-    def _shows(self, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
+    def _shows(self, window: Open, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         due = parts_of(case, of)
         for part in of.parts().values():
             shown = any(part_shown(part, each) for each in seen)
@@ -317,6 +319,7 @@ class Pages:
             if shown and part not in due and not same_part(part, beside):
                 raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
         hold_claims(case, due, seen)
+        self.places.hold(window, case, due, seen)
         for name, value in case.fields.items():
             lists = next((each for each in raw if answer.cells.get(each) is value), None)
             if lists is not None:

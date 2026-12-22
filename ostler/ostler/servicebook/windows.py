@@ -18,6 +18,7 @@ from ostler.servicebook import words
 from ostler.servicebook.acting import PICKED, TYPED
 from ostler.servicebook.calls import Heard
 from ostler.servicebook.keys import Press
+from ostler.servicebook.layout import InWindow
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.framing import named
@@ -61,7 +62,7 @@ def seen_of(nodes: list[Node], parts: list[words.Part], *, fields_read: bool = T
             states = states | {"disabled"}
         if role == "text":
             role = next((part.role for part in heard if goes_by(part.called or "", name)), role)
-        seen.append(Seen(role, name, states=states, unread=unread))
+        seen.append(Seen(role, name, states=states, unread=unread, box=node.box))
     return seen
 
 
@@ -83,7 +84,7 @@ class Window(Desktop):
 
 
 class Windows(Pages):
-    told_roles = TOLD_ROLES | {"text", "checkbox"}
+    told_roles, places = TOLD_ROLES | {"text", "checkbox"}, InWindow()
 
     def __init__(self, player: Player, book: Book, app: words.Entry) -> None:
         super().__init__(player)
