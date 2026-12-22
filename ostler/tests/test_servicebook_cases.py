@@ -113,6 +113,32 @@ def test_a_result_that_does_not_fit_its_declarations_is_refused(
     assert why in capsys.readouterr().err
 
 
+def test_an_action_hands_on_that_the_call_below_never_answered(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    changed_in(root, "surface/api/notes.py", "        class Copy(Endpoint):", """        from ostler.book import Action, Gives
+
+        class Fetch(Action):
+            \"\"\"Asks for the list, and says so when nobody answers.\"\"\"
+            notes = From(ListNotes, "unreachable", code="app/notes.py::fetch")
+            source = "app/notes.py::fetch"
+            def result(notes):
+                return notes if notes == "unreachable" else Gives("the notes")
+
+        class Relay(Endpoint):
+            \"\"\"Tells whether the list answers.\"\"\"
+            route = "GET /relay"
+            by = writer
+            fetched = From(Fetch)
+            source = "app/notes.py::fetch"
+            def result(fetched):
+                return Answer(502, "nobody") if fetched == "unreachable" else Answer(200, "there")
+
+        class Copy(Endpoint):""")
+
+    assert main(["cases", MODULE]) == 0
+
+    assert [row[-1] for row in rows(told(capsys), "Relay")][-1] == "502, nobody"
+
+
 def test_check_refuses_a_declaration_with_no_link_and_no_reason(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
     changed_in(root, "business/notes.py", 'alone="the keeper\'s choice", ', "")
 

@@ -64,6 +64,14 @@ class TrackedValue(Value):
         return super().__str__()
 
 
+class LostValue(TrackedValue):
+    """The value `result` sees when the element below never answered. `result` may give it on as its own outcome."""
+
+    def handed_on(self) -> Outcome:
+        self._read_set.add(self._param)
+        return Gives(self.name)
+
+
 class Came:
     """What an element below gave, as `result` sees it. It keeps whether `result` looked at it."""
 

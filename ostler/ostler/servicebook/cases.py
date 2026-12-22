@@ -13,6 +13,7 @@ from ostler.servicebook import words
 from ostler.servicebook.case_parts import (
     ActorValue,
     Came,
+    LostValue,
     Row,
     TrackedValue,
     actor_group,
@@ -287,7 +288,7 @@ class Reader:
                 sent[name] = inst
                 typed_effects.append((name, inst, value._out[1:]))
             elif not value._link.collapse and value._lost and head == Gives("unreachable"):
-                sent[name] = TrackedValue(value._link.lost, "unreachable", read_set, name)
+                sent[name] = LostValue(value._link.lost, "unreachable", read_set, name)
             else:
                 sent[name] = Came(self, value._link, value._out, read_set=read_set, param=name)
         touched_attrs: set[str] = set()
@@ -313,7 +314,7 @@ class Reader:
         except Exception as error:
             with_these = ", ".join(f"{name} is {said(value)}" for name, value in sent.items())
             raise BookError(f"{found.__name__}.result fails when {with_these}: {error}") from error
-        given = tuple(each.handed_on() if isinstance(each, Came) else each for each in (out if isinstance(out, tuple) else (out,)))
+        given = tuple(each.handed_on() if isinstance(each, (Came, LostValue)) else each for each in (out if isinstance(out, tuple) else (out,)))
         if wrong := misplaced(found, given):
             raise BookError(f"{found.__name__}.result {wrong}")
         return given
