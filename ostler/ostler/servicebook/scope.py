@@ -127,7 +127,7 @@ def _one_hop_reason(
     if id(surface) in sent_heards:
         return "1-hop Sends -> Heard consumer"
     for call in (*getattr(surface, "calls", ()), *(c for c in getattr(surface, "reads", ()) if isinstance(c, words.Call))):
-        target = library.named(call.dependency, call.operation) if call.dependency else library.find(call.operation)
+        target = library.asked(call)
         if id(target) in seed_surfaces:
             return f"1-hop Call caller of {target.__name__}"
     for each in reader.chain(surface):

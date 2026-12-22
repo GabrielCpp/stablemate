@@ -129,6 +129,18 @@ def test_a_change_selects_the_journeys_of_a_book_two_calls_away(
     assert "ListNotes" not in front["only"]
 
 
+def test_explain_tells_both_ends_of_a_call_that_names_its_class(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    for name, text in FRONT.items():
+        laid = root / "services" / "desk" / "front" / name
+        laid.parent.mkdir(parents=True, exist_ok=True)
+        laid.write_text(dedent(text).lstrip("\n"), encoding="utf-8")
+
+    assert main(["explain", "services.desk.front", "ShowNotes"]) == 0
+    assert "calls      PassOn of services.desk.front" in told(capsys)
+    assert main(["explain", "services.desk.front", "PassOn"]) == 0
+    assert "called by  ShowNotes of services.desk.front" in told(capsys)
+
+
 def test_a_book_that_does_not_load_leaves_the_others_selected(
     root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:

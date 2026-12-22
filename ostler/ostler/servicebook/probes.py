@@ -224,7 +224,7 @@ class Probes:
 
     def _rules(self, of: Any) -> list[type[words.Rule]]:
         own = [answer.refuses for answer in of.answers if answer.refuses is not None]
-        passed = [rule for call in of.calls for rule in self._rules(self.library.named(call.dependency, call.operation))
+        passed = [rule for call in of.calls for rule in self._rules(self.library.asked(call))
                   if rule.__name__ in {getattr(key, "__name__", key) for key in call.refused}]
         return [*own, *passed]
 
@@ -287,7 +287,7 @@ class Probes:
                 self._tell(of, Try("", account, {name: value})), self.player.arrive()))
 
     def _lists(self, of: type[words.Screen]) -> list[words.Listed]:
-        reads = [self.library.named(each.dependency, each.operation) if isinstance(each, words.Call)
+        reads = [self.library.asked(each) if isinstance(each, words.Call)
                  else self.library.find(each.element) if isinstance(each, From) else each for each in of.reads]
         return [shape for read in reads if issubclass(read, words.Operation) and not self.library.home(read).vendor for shape in self._listed(read)]
 
@@ -295,7 +295,7 @@ class Probes:
         shapes = [shape for answer in of.answers if not answer.refuses
                   for shape in (answer.shape.values() if isinstance(answer.shape, Mapping) else [answer.shape])]
         found = [shape for shape in shapes if isinstance(shape, words.Listed) and isinstance(shape.of, type)]
-        passed = [] if of.answers else [self.library.named(call.dependency, call.operation) for call in of.calls]
+        passed = [] if of.answers else [self.library.asked(call) for call in of.calls]
         return found + [shape for target in passed for shape in self._listed(target)]
 
     def _fixture(self, shape: words.Listed) -> proving.Fixture:
@@ -335,7 +335,7 @@ class Probes:
             for of in book.of(words.Endpoint):
                 for call in of.calls:
                     if call.dependency.book == dependency.book and any(
-                        answer.stays_open for answer in self.library.named(call.dependency, call.operation).answers
+                        answer.stays_open for answer in self.library.asked(call).answers
                     ):
                         part = self.player.stack.behind(book.entry(of).address)
                         held[part.name] = part

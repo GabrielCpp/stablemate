@@ -285,10 +285,11 @@ def explain(library: Library, book: Book, name: str) -> int:
         for rule in element.does.rules:
             print(f"  refused    {rule.__name__}: {rule.sentence()}")
     for call in calls_of(element):
-        print(f"  calls      {call.operation} of {call.dependency.book}")
+        target = library.asked(call)
+        print(f"  calls      {target.__name__} of {library.home(target).module}")
     for other in (library.book(each) for each in library.siblings(book.repository)):
         for called, each in other.elements.items():
-            if any(library.named(call.dependency, call.operation) is element for call in calls_of(each)):
+            if any(library.asked(call) is element for call in calls_of(each)):
                 print(f"  called by  {called} of {other.module}")
             elif isinstance(each, type) and issubclass(each, words.Operation) and each.does is element:
                 print(f"  done by    {called}")

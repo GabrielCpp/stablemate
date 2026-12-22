@@ -143,7 +143,7 @@ class Judge:
         inner: Expected | None = None
         reads: list[tuple[Any, Asked]] = []
         for call in of.calls:
-            target = self.library.named(call.dependency, call.operation)
+            target = self.library.asked(call)
             if call.dependency.book in self.cut:
                 answer = next((each for key, each in call.refused.items() if key is words.Unreachable), None)
                 return Expected(answer, of, asked, records, gone=None if answer else call.dependency)
