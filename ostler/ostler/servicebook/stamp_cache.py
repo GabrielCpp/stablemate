@@ -9,7 +9,7 @@ from typing import Any
 from ostler.book.codereach import CodeReach
 from ostler.book.codeunits import Unit
 from ostler.book.sources import git
-from ostler.book.stamps import commits_between
+from ostler.book.stamps import commits_between, held
 from ostler.servicebook import words
 from ostler.servicebook.loading import Book
 
@@ -31,6 +31,7 @@ class StampCache:
     kept: dict[str, dict[tuple[str, str], Any]] = field(default_factory=dict)
     upstream_stale: dict[tuple[str, str, str], bool] = field(default_factory=dict)
     commits: dict[tuple[str, str, frozenset[str]], tuple[str, ...]] = field(default_factory=dict)
+    holds: dict[tuple[str, str], bool] = field(default_factory=dict)
 
     def code_for(self, book: Book, app: str, pointers_fn: Any) -> CodeReach:
         key = (book.module, app)
@@ -48,6 +49,12 @@ class StampCache:
         if book.module not in self.kept:
             self.kept[book.module] = loader(book)
         return self.kept[book.module]
+
+    def holds_commit(self, app: str, commit: str) -> bool:
+        """Whether the checkout still has the commit. A rebase or a squash takes it away."""
+        if (app, commit) not in self.holds:
+            self.holds[app, commit] = held(app, commit)
+        return self.holds[app, commit]
 
     def commits_for(self, app: str, base: str, files: Iterable[str]) -> tuple[str, ...]:
         if not base:

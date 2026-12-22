@@ -157,3 +157,23 @@ def test_stamping_caches_upstream_codereach_and_respects_ignore(
         web_reach = code_of(web_book, str(app))
         assert "legacy/old.py" not in web_reach.units
         assert "legacy/referenced.py" in web_reach.units
+
+
+def test_a_book_read_at_a_commit_a_squash_took_away_is_still_compared(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root, app = _make_upstream_workspace(tmp_path)
+    with alone():
+        lib = Library(root)
+        book = lib.book("services.acme_cache.api")
+        assert stamp(book, str(app), [], audited=True, library=lib) == 0
+        marks = book.folder / "STAMPS"
+        lost = "0badc0de"
+        marks.write_text(marks.read_text(encoding="utf-8").replace(_git(app, "rev-parse", "--short", "HEAD").strip(), lost), encoding="utf-8")
+        capsys.readouterr()
+
+        stale(book, str(app), library=lib)
+        assert "ThirdOp" not in capsys.readouterr().out
+
+        (app / "api/items.py").write_text((app / "api/items.py").read_text(encoding="utf-8").replace("return 3", "return 4"), encoding="utf-8")
+        _git(app, "commit", "-q", "-am", "change")
+        assert stale(book, str(app), library=lib) == 1
+        assert f"ThirdOp: api/items.py::third_op (read at {lost}, which this checkout does not hold)" in capsys.readouterr().out

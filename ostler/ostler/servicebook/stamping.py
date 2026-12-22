@@ -210,6 +210,8 @@ class Unread:
 
 
 def _since(app: str, base: str, files: set[str] | list[str], cache: StampCache) -> str:
+    if base and not cache.holds_commit(app, base):
+        return f"(read at {base}, which this checkout does not hold)"
     commits = cache.commits_for(app, base, files)
     return f"({len(commits)} commits: {', '.join(commits)})"
 
@@ -233,7 +235,8 @@ def unread(
     now, issues = marks_now_full(book, app, library=library, apps=apps, cache=active)
     changed = [(mark, files) for key, (mark, files) in now.items() if key in kept and kept[key].digest != mark.digest]
     bases = [kept[mark.element, mark.source].commit for mark, _ in changed] or [mark.commit for mark in kept.values()]
-    known = [base for base in dict.fromkeys(bases) if base]
+    named = [base for base in dict.fromkeys(bases) if base]
+    known = [base for base in named if active.holds_commit(app, base)]
     base = max(known, key=lambda each: len(active.commits_for(app, each, ()))) if known else ""
     elements: list[str] = []
     for key, (mark, files) in now.items():
@@ -243,9 +246,10 @@ def unread(
         elements += [f"- {mark.element}: {mark.source} {_since(app, kept[mark.element, mark.source].commit, files, active)}", *(f"    changed {path}" for path in sorted(files))]
     for item in issues["stale_upstream"]:
         elements.append(f"- {item}: upstream element is stale in its own book")
-    moved = set(git(app, "diff", "--name-only", f"{base}..HEAD").splitlines()) if base else set()
     reached = {path for _, files in now.values() for path in files}
     tracked, left = _sources(book, app, [])
+    moved = set(git(app, "diff", "--name-only", f"{base}..HEAD").splitlines()) if base else set(tracked if named else ())
+    base = base or next(iter(named), "")
     files = [f"- {path} {_since(app, base, [path], active)}" for path in tracked if path in moved and path not in reached and not left[path]]
     head = next((m.commit for m, _ in now.values() if m.commit), "")
     return Unread(base, head, elements, files, issues["unchecked"], issues["stale_upstream"])
