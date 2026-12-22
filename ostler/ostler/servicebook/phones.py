@@ -30,6 +30,7 @@ from ostler.servicebook.values import View
 ROLE_OF = {"EditText": "textbox", "Button": "button", "ImageButton": "button", "CheckBox": "checkbox", "Switch": "switch", "RadioButton": "radio"}
 CONTROLS = frozenset(ROLE_OF.values())
 PAGES = ("text/html", "text/css", "image/")
+DRAWN_FOR, CALLED = "sec-fetch-dest", "empty"
 UNTOLD = frozenset({"focused", "expanded", "checked", "pressed", "selected", "busy"})
 
 
@@ -150,7 +151,8 @@ class Phones(Apps):
         window.answers.append(answer)
         made = (answer.request.method, answer.url.split("?")[0])
         moved = isinstance(answer, Answered) and 300 <= answer.status < 400
-        if not moved and not content.startswith(PAGES) and made not in window.asked:
+        drawn = answer.request.headers.get(DRAWN_FOR, CALLED) != CALLED
+        if not moved and not drawn and not content.startswith(PAGES) and made not in window.asked:
             window.asked.append(made)
 
     def close(self) -> None:

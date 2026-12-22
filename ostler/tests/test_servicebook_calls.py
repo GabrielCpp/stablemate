@@ -8,8 +8,9 @@ from typing import Any
 import pytest
 from playwright.sync_api import Error
 
+from ostler.servicebook import Call, Endpoint, Frame, Interaction, Part, Screen, Shows
 from ostler.servicebook.calls import Calls
-from ostler.servicebook.values import Mismatch
+from ostler.servicebook.values import Mismatch, View
 
 
 class Buy:
@@ -35,3 +36,73 @@ def test_an_answer_sent_with_no_body_reads_as_empty() -> None:
 def test_an_answer_whose_body_the_browser_dropped_is_told() -> None:
     with pytest.raises(Mismatch, match="its answer was not kept"):
         Calls._text(Buy, answered(200, {"content-length": "12"}))
+
+
+class ListNews(Endpoint):
+    """Lists the news."""
+
+    route = "GET /news"
+
+
+class SendNote(Endpoint):
+    """Sends a note."""
+
+    route = "POST /notes"
+
+
+class Tabs(Frame):
+    """The tabs under every screen."""
+
+    reads = (Call(ListNews),)
+    home = Part("button", "Home")
+
+    def result(self) -> Shows:
+        return Shows(self.home)
+
+
+class Notes(Screen):
+    """Shows the notes."""
+
+    frame = Tabs
+    send = Part("button", "Send")
+
+
+class Send(Interaction):
+    """Sends the note."""
+
+    on = Notes
+    touches = (Notes.send,)
+    sends = Call(SendNote)
+
+    def result(self) -> Shows:
+        return Shows(Notes.send)
+
+
+class Desk(Calls):
+    """The calls of a book whose service lists news no caller should get when a test says so."""
+
+    def __init__(self, held: Any = None) -> None:
+        self.book: Any = SimpleNamespace(vendor=False, service=SimpleNamespace(entries=()), entry=lambda _: SimpleNamespace(address="api"))
+        outcomes = SimpleNamespace(asks=lambda _: [])
+        library = SimpleNamespace(home=lambda _: self.book, find=lambda of: of, asked=lambda call: call.operation)
+        stack = SimpleNamespace(at=lambda _: "http://api.test", addresses=lambda: {"api": "http://api.test"}, answering=list, forwards={})
+        player: Any = SimpleNamespace(library=library, stack=stack, asked=lambda *_: None, judge=SimpleNamespace(outcomes=outcomes, hold=held))
+        super().__init__(player)
+
+
+def test_the_calls_a_shell_makes_and_the_one_an_action_sends_are_stated() -> None:
+    desk = Desk()
+    asked = [("GET", "http://api.test/news"), ("POST", "http://api.test/notes"), ("GET", "http://api.test/ads")]
+
+    assert [url for _, _, url in desk.undeclared(asked, [Notes, Send], desk.book)] == ["http://api.test/ads"]
+
+
+def test_a_wrong_answer_to_a_call_of_the_shell_fails_the_screen_it_stands_around() -> None:
+    def held(of: Any, *_: Any, **__: Any) -> View:
+        raise Mismatch(f"{of.__name__} answers 200", "answered 500")
+
+    answer = SimpleNamespace(url="http://api.test/news", status=500, headers={}, text=lambda: "", request=SimpleNamespace(method="GET"))
+    account: Any = SimpleNamespace()
+
+    with pytest.raises(Mismatch, match="ListNews answers 200"):
+        Desk(held).newest([answer], Notes, account)

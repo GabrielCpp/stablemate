@@ -11,8 +11,10 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 from ostler.servicebook import asking, signing, words
 from ostler.servicebook.browsing import Lost
 from ostler.servicebook.case_parts import Row
+from ostler.servicebook.cases import INTERFACES
 from ostler.servicebook.effects import UNREACHABLE
 from ostler.servicebook.forwarding import arrived
+from ostler.servicebook.framing import frame_of
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, Library
 from ostler.servicebook.outcomes import REPLY
@@ -78,9 +80,17 @@ class Calls:
 
     def reads(self, of: Any) -> list[Any]:
         """The calls a screen or an interaction makes itself."""
+        sent = getattr(of, "sends", None) if issubclass(of, words.Interaction) else None
         named = [self.library.asked(each) if isinstance(each, words.Call) else each
-                 for each in getattr(of, "reads", ())]
-        return named + (self.player.judge.outcomes.asks(of) if asking.layered(of) else [])
+                 for each in (*getattr(of, "reads", ()), *([] if sent is None or isinstance(sent, From) else [sent]))]
+        made = [read for each in named for read in ([each] if issubclass(each, INTERFACES) else self.player.judge.outcomes.asks(each))]
+        return made + (self.player.judge.outcomes.asks(of) if asking.layered(of) else [])
+
+    def around(self, of: Any) -> list[Any]:
+        """The calls the shell around a screen makes itself, whichever screen it stands around."""
+        screen = of.on if issubclass(of, words.Interaction) else of
+        frame = frame_of(screen) if isinstance(screen, type) and issubclass(screen, words.Screen) else None
+        return self.reads(frame) if frame else []
 
     def address(self, of: Any) -> str:
         return self.player.stack.at(self.library.home(of).entry(of).address)
@@ -97,14 +107,21 @@ class Calls:
         for read in self.reads(of):
             if self.library.home(read).vendor:
                 continue
-            for response in reversed(answers):
-                if self._told(of, read, response) and (path := self.reached(read, response.request.method, response.url)) is not None:
-                    told.add(read, *self._held(read, response, path, account))
-                    break
-            else:
-                if not self._writes(read):
-                    raise Mismatch(f"asks {read.__name__}", "never asked it")
+            if (held := self._latest(answers, of, read, account)) is not None:
+                told.add(read, *held)
+            elif not self._writes(read):
+                raise Mismatch(f"asks {read.__name__}", "never asked it")
+        for read in self.around(of):
+            if not self.library.home(read).vendor:
+                self._latest(answers, frame_of(of), read, account)
         return told.view, told.raw
+
+    def _latest(self, answers: list[Any], of: Any, read: Any, account: Account) -> tuple[View, Any] | None:
+        """The newest answer of one call, held against its own book, or None for a call that was not made."""
+        for response in reversed(answers):
+            if self._told(of, read, response) and (path := self.reached(read, response.request.method, response.url)) is not None:
+                return self._held(read, response, path, account)
+        return None
 
     def _writes(self, of: Any) -> bool:
         return not of.route.upper().startswith(("GET ", "HEAD ")) and bool(self.player.judge.outcomes.reader.writes(of))
@@ -150,7 +167,7 @@ class Calls:
     def undeclared(self, asked: list[tuple[str, str]], used: list[Any], book: Book) -> Iterator[tuple[Any, str, str]]:
         """Each request a page made that nothing it showed or did states."""
         mine = [each for each in used if self.library.home(each) is book]
-        known = [read for of in mine for read in self.reads(of)]
+        known = [read for of in mine for read in (*self.reads(of), *self.around(of))]
         known += [read for of in mine if issubclass(of, words.Screen)
                   for door in signing.doors(self.player, of) for read in self.library.home(door).of(words.Endpoint)]
         for method, url in asked if mine else []:
