@@ -77,7 +77,9 @@ def _spread(services_dir: str) -> ModuleType:
     portions = [services_dir, *(other for other in others if other != services_dir and not Path(other, "__init__.py").is_file())]
     spec = importlib.machinery.ModuleSpec("services", None, is_package=True)
     spec.submodule_search_locations = list(dict.fromkeys(portions))
-    return importlib.util.module_from_spec(spec)
+    module = importlib.util.module_from_spec(spec)
+    vars(module).pop("__file__", None)
+    return module
 
 
 def install(root: Path) -> None:
