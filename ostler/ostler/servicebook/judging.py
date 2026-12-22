@@ -72,6 +72,13 @@ class Judge:
         self.makers: dict[int, tuple[words.Record, Any]] = {}
         self.shown_to: set[tuple[int, int]] = set()
 
+    def forget(self) -> None:
+        """Drops every record, for a stack that starts again with no data. What the play saw come out stays counted."""
+        self.records = words.Records()
+        self.outcomes.state_values.clear()
+        for held in (self.waiting, self.given, self.proven, self.broke, self.makers, self.shown_to):
+            held.clear()
+
     def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False, overheard: bool = False) -> View:
         if layered(of):
             met = self.outcomes.hold(of, asked, said, expect=expect, strict=strict, overheard=overheard)

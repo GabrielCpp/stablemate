@@ -69,6 +69,26 @@ def start(entry: str) -> Any:
     return Start(entry)
 
 
+class TypedLine:
+    def __init__(self, line: str, actor: Any) -> None:
+        self.line, self.actor = line, actor
+
+
+def typed(line: str, actor: Any) -> Any:
+    """Types one line in a terminal, right or wrong, and gives the exit code and what was printed."""
+    return TypedLine(line, actor)
+
+
+class SignedInAgain:
+    def __init__(self, actor: Any) -> None:
+        self.actor = actor
+
+
+def signed_in_again(actor: Any) -> Any:
+    """Asks for a new proof for the same person. The old one stays as it was."""
+    return SignedInAgain(actor)
+
+
 class Turned:
     def __init__(self, flag: Any, actor: Any, on: bool) -> None:
         self.flag, self.actor, self.on = flag, actor, on

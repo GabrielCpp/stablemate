@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import shlex
+from os.path import commonprefix
 from typing import TYPE_CHECKING
 
-from ostler.servicebook import proving
+from ostler.servicebook import asking, proving, words
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.stack import Part
+from ostler.servicebook.values import View
+from ostler.stack_v1 import renew
 
 if TYPE_CHECKING:
     from ostler.servicebook.play import Player
@@ -16,9 +20,31 @@ class Entries:
     def __init__(self, player: Player) -> None:
         self.player = player
         self.stopped: list[Part] = []
+        self.used = not player.stack.ours
 
-    def act(self, book: Book, step: proving.Restart) -> None:
-        """Restarts the app behind the entry and keeps what it saved, or does what the step's own kind says."""
+    def begin(self, *, empty: bool) -> None:
+        """Readies the app for the next journey: people who are new each time, and no data at all when it asks."""
+        accounts = self.player.accounts
+        for actor_id in [each for each, account in accounts.items() if account.actor.fresh]:
+            del accounts[actor_id]
+        if empty and self.used:
+            self.player.pages.clear()
+            renew(self.player.library.root, self.player.stack)
+            self.player.judge.forget()
+            accounts.clear()
+            self.player.flags.clear()
+            self.player.unsettle()
+        self.used = True
+
+    def act(self, book: Book, step: proving.Restart | proving.TypedLine | proving.SignedInAgain) -> View | None:
+        """Does what the step's own kind says to the app or to the person, and gives what a typed line printed."""
+        if isinstance(step, proving.TypedLine):
+            return self._type(book, step)
+        if isinstance(step, proving.SignedInAgain):
+            held = self.player.account(step.actor)
+            with self.player.setting_up():
+                self.player.accounts[id(step.actor)] = self.player.proved(step.actor, held.record, held.told)
+            return None
         named = next((each for each in book.service.entries if each.name == step.entry), None)
         if named is None:
             raise BookError(f"{book.module} has no entry point named {step.entry}")
@@ -36,6 +62,20 @@ class Entries:
         else:
             self.player.stack.restart(self.player.stack.behind(named.address))
         self.player.unsettle()
+        return None
+
+    def _type(self, book: Book, step: proving.TypedLine) -> View:
+        """Runs the line as typed. No outcome is asked of the book, because a wrong line is no request it states."""
+        line = shlex.split(step.line)
+        near = {of: len(commonprefix([str(of.typed).split(), line])) for of in book.of(words.Command)}
+        of = max((each for each, shared in near.items() if shared), key=lambda each: near[each], default=None)
+        if of is None:
+            raise BookError(f"{book.module} has no program that {step.line!r} starts")
+        account = self.player.account(step.actor) if step.actor is not None else None
+        settings = self.player.environment(of, self.player.filled(of, {}, account))
+        part = self.player.stack.behind(book.entry(of).address)
+        ran = self.player.stack.run(part.name, line[1:] if asking.layered(of) else line, settings)
+        return View(ran.code, f"{ran.out}{ran.err}")
 
     def _stop(self, part: Part) -> None:
         if part not in self.stopped:

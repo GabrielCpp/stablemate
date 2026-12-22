@@ -194,6 +194,15 @@ def check_all(root: Path, code: Path | None = None) -> dict[str, Any]:
     return {"books": sorted(books_found), "services": sorted(services), "errors": errors, "build_problems": builds}
 
 
+def renew(root: Path, stack: Stack) -> None:
+    """Starts a running copy again with none of its data, under the holder it had."""
+    held = runtime.read_manifest(stack.copy)
+    copy = Copy(name=str((held or {}).get("copy") or SHARED), project=stack.copy.name, directory=stack.copy)
+    stack.down()
+    stack.up()
+    write_v1_metadata(root, stack, copy, holder=None, cwd=None, started=True, previous_manifest=held)
+
+
 def write_v1_metadata(
     root: Path,
     stack: Stack,

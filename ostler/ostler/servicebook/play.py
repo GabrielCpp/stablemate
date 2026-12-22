@@ -211,8 +211,7 @@ class Player:
         entry = self.library.home(of).entry(of)
         if issubclass(of, words.Command):
             part = self.stack.behind(entry.address)
-            given = {name: sent.get(name) for name in asking.settings(of)}
-            settings = {name: str(value) for name, value in {**self.stack.settings(part.name), **given}.items() if value is not None}
+            settings = self.environment(of, sent)
             typed = arguments(asking.typed(of), sent)[1 if asking.layered(of) else 0:]
             if self._stays_open(of):
                 with own_queues([(self.stack.output()[each["at"]], self.cloud(each["through"])) for each in self.stack.queues.values()], settings) as own:
@@ -231,6 +230,12 @@ class Player:
         if issubclass(of, words.Rpc):
             return grpc_ask(address, of.method, main, told, OPEN_SECONDS if self._stays_open(of) else ASK_SECONDS)
         return http_ask(address, of.route, main, told, body_spec=getattr(of, "body", None))
+
+    def environment(self, of: Any, sent: Mapping[str, Any]) -> dict[str, str]:
+        """What the terminal of a command holds: what the stack gives the program, and what the command was given."""
+        given = {name: sent.get(name) for name in asking.settings(of)}
+        held = self.stack.settings(self.stack.behind(self.library.home(of).entry(of).address).name)
+        return {name: str(value) for name, value in {**held, **given}.items() if value is not None}
 
     def tell(self, of: Any, account: Account | None, sent: dict[str, Any]) -> View:
         """Puts a message on the queue. The book says when its effect shows, so nothing is waited for here."""
@@ -277,10 +282,14 @@ class Player:
             given = inspect.signature(fixture.steps).parameters
             chosen = {"email": words.unique(f"{actor.role}-{{}}@example.com"), "password": words.secret()}
             record = self.make(fixture(**{name: value for name, value in chosen.items() if name in given}))
+        return self.proved(actor, record, told)
+
+    def proved(self, actor: words.Actor, record: Any, told: dict[str, Any]) -> Account:
+        """Signs a person in, and gives the account with the proof the service answered."""
         if actor.signs_in is None:
             return Account(actor, None, told=told)
         if isinstance(actor.signs_in, supplied.Secret):
-            return Account(actor, self.value(actor.signs_in, module), told=told)
+            return Account(actor, self.value(actor.signs_in, ""), told=told)
         of = self.library.find(actor.signs_in)
         person = ""
         if record is not None:
@@ -339,22 +348,20 @@ class Player:
             f"{inspect.getsource(step.shows).strip()} within {step.within}", f"answered {short(answer.text)}"), str(of.source))
 
     def _within(self, module: str, steps: proving.Steps) -> proving.Steps:
-        """The same steps, with a restart, a clear, a stop or a start bound to the book they are written in."""
+        """The same steps, with a restart, a clear, a stop, a start or a typed line bound to the book they are written in."""
         answer: Any = None
         while True:
             try:
                 step = steps.send(answer)
             except StopIteration as end:
                 return end.value
-            if isinstance(step, proving.Restart):
-                self.entries.act(self.library.book(".".join(module.split(".")[:3])), step)
-                answer = None
+            if isinstance(step, (proving.Restart, proving.TypedLine, proving.SignedInAgain)):
+                answer = self.entries.act(self.library.book(".".join(module.split(".")[:3])), step)
             else:
                 answer = yield step
 
     def journey(self, of: type[words.Journey | words.Promise], kind: str) -> None:
-        for actor_id in [k for k, acc in self.accounts.items() if acc.actor.fresh]:
-            del self.accounts[actor_id]
+        self.entries.begin(empty=getattr(of, "starts_empty", False))
         at = [0]
         sentence = of.sentence()
         self.quoted = []
