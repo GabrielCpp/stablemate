@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import pytest
 
 from paddock.tasks import forensics as fx
-
-ROOT = Path(__file__).parents[2]
 
 
 def write_events(base: Path, node: str, enter: str, done: str, *, flow: bool = False) -> Path:
@@ -31,15 +28,20 @@ def write_entered(directory: Path, *nodes: str) -> Path:
     return directory
 
 
-@pytest.fixture
-def checkout(tmp_path: Path) -> Path:
-    """A directory shaped like a stablemate checkout, dated by this test rather than the tree."""
-    source = tmp_path / "checkout" / "workflows" / "src" / "workhorse_workflows"
-    source.mkdir(parents=True)
-    (source / "flow.py").write_text("# a workflow\n", encoding="utf-8")
-    return tmp_path / "checkout"
+def write_phases(directory: Path, *steps: tuple[str, str], error: str = "") -> Path:
+    """One events file, one minute between two events, as (node, phase) pairs."""
+    directory.mkdir(parents=True, exist_ok=True)
+    events: list[dict[str, str]] = [
+        {"ts": f"2026-07-21T00:{minute:02d}:00+00:00", "node": node, "phase": phase}
+        for minute, (node, phase) in enumerate(steps)
+    ]
+    if error:
+        events[-1]["error"] = error
+    (directory / "events.jsonl").write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+    return directory
 
 
+BUILT = (("dev", "enter"), ("dev", "enter"), ("dev", "done"), ("review", "enter"))
 
 
 def test_cap_wait_is_never_flagged_as_a_hang(tmp_path: Path) -> None:
@@ -82,46 +84,44 @@ def test_flow_containers_are_excluded(tmp_path: Path) -> None:
 
 
 
-def test_escalation_outranks_repair(tmp_path: Path, checkout: Path) -> None:
-    """An operator-gate escalation is a would-have-halted run, not an ordinary rework."""
+def test_the_first_build_of_each_story_is_no_repair_and_every_later_one_is(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
-    write_entered(runs / "run1", "plan_story", "fix_story", "await_operator")
+    write_phases(runs / "coder", ("open", "enter"), *BUILT, *BUILT, *BUILT, ("open", "enter"), *BUILT)
 
-    row = fx.read_runs(runs, checkout)[0]
-    assert row["repairs"] == ["fix_story"]
-    assert row["escalations"] == ["await_operator"]
+    (row,) = fx.read_runs(runs)
+    assert row["repairs"] == 2
+    assert "repaired  (2 repairs)" in "\n".join(fx.reliability_lines([row]))
 
 
-def test_a_run_older_than_the_workflow_source_is_stale(tmp_path: Path, checkout: Path) -> None:
-    """A report that can describe a round older than the code under test says nothing."""
+def test_a_question_the_run_asked_is_shown_above_its_repairs(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
-    events = write_entered(runs / "run1", "plan_story") / "events.jsonl"
-    source = checkout / "workflows" / "src" / "workhorse_workflows" / "flow.py"
-    os.utime(events, (1_000_000, 1_000_000))
-    os.utime(source, (2_000_000, 2_000_000))
+    write_phases(runs / "coder", ("open", "enter"), *BUILT, ("operator", "enter"), *BUILT)
 
-    assert fx.read_runs(runs, checkout)[0]["stale"]
+    (row,) = fx.read_runs(runs)
+    assert "asked  (1 repairs, 1 questions)" in "\n".join(fx.reliability_lines([row]))
 
 
-def test_a_run_newer_than_the_workflow_source_is_not_stale(tmp_path: Path, checkout: Path) -> None:
+def test_a_run_stopped_at_its_time_limit_is_not_clean(tmp_path: Path) -> None:
+    """The coder was reported clean after three hours that delivered no story."""
     runs = tmp_path / "runs"
-    source = checkout / "workflows" / "src" / "workhorse_workflows" / "flow.py"
-    events = write_entered(runs / "run1", "plan_story") / "events.jsonl"
-    os.utime(source, (1_000_000, 1_000_000))
-    os.utime(events, (2_000_000, 2_000_000))
+    write_phases(runs / "coder", ("dev", "enter"), ("dev", "interrupted"), error="over its budget")
 
-    assert not fx.read_runs(runs, checkout)[0]["stale"]
-
-
-def test_a_checkout_with_no_workflow_source_is_loud(tmp_path: Path) -> None:
-    """The previous spelling was a glob for a deleted layout: it matched nothing, and every staleness verdict silently became False in exactly the way the check exists to catch."""
-    with pytest.raises(fx.TrialError, match="no workflow source"):
-        fx.read_runs(tmp_path / "runs", tmp_path / "empty")
+    rows = fx.read_runs(runs)
+    text = "\n".join(fx.reliability_lines(rows))
+    assert "STOPPED" in text
+    assert "0/1 run(s) finished" in text
+    assert fx.stopped_caveats(rows) == ["coder stopped before it finished: over its budget"]
 
 
-def test_the_real_workflow_source_dates_something() -> None:
-    """And it is this tree's, so the guard cannot pass by pointing nowhere."""
-    assert fx.newest_source_mtime(ROOT) > 0
+def test_the_node_at_work_when_a_run_was_stopped_is_timed_up_to_the_stop(tmp_path: Path) -> None:
+    run = tmp_path / "runs" / "coder"
+    write_phases(run / "dev" / "_flow", ("prepare", "enter"), ("prepare", "done"), ("repair", "enter"))
+    write_phases(run, ("open", "enter"), *BUILT, ("dev", "interrupted"))
+
+    total, count, _ = fx.node_totals(tmp_path / "runs")
+    assert total["repair"] == 180.0
+    assert count["repair"] == 1
+    assert "open" not in total
 
 
 

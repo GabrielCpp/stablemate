@@ -9,19 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from paddock.tasks.stablemate import TrialError
 
 
-
-REPAIR_NODES = {
-    "fix_genesis", "fix_story", "ship", "fix_merge", "setup_fix", "fix_knowledge",
-    "rework_story", "rework_epics", "apply_review", "apply_qa_fixes",
-}
-ESCALATION_NODES = {
-    "resolve_coverage", "resolve_epics", "resolve_integrity", "resolve_reconcile",
-    "resolve_split", "resolve_write_epic",
-    "resolve_write_story", "await_operator", "qa_give_up",
-}
 
 PAUSE_RE = re.compile(r"\[([a-zA-Z0-9_.-]+)\]\s*⏸[^\n]*pausing\s*~?(\d+)\s*s")
 
@@ -29,64 +18,56 @@ WATCHED = ("qa-story", "document-story")
 
 DRIVING_NODE = "run_qa_plan"
 MAIN_FLOW = "main"
+STORY_NODE = "open"
+BUILD_NODE = "dev"
+QUESTION_NODE = "operator"
 
 
 
 
-def workflow_src(checkout: Path) -> Path:
-    """The workflow source tree, located only to *date* the code a round was produced by."""
-    source = checkout / "workflows" / "src" / "workhorse_workflows"
-    if not source.is_dir():
-        raise TrialError(f"no workflow source at {source} — the round is out of date with the tree")
-    return source
-
-
-def newest_source_mtime(checkout: Path) -> float:
-    return max(
-        (f.stat().st_mtime
-         for pat in ("**/*.py", "**/*.md", "**/*.j2")
-         for f in workflow_src(checkout).glob(pat)
-         if "__pycache__" not in f.parts),
-        default=0.0,
-    )
-
-
-def read_runs(runs_root: Path, checkout: Path) -> list[dict[str, Any]]:
-    """One row per recorded run: nodes entered, repair loops, escalations, staleness."""
-    newest = newest_source_mtime(checkout)
-    rows: list[dict[str, Any]] = []
-    for directory in sorted(p for p in runs_root.glob("*") if p.is_dir()):
-        events = directory / "events.jsonl"
-        if not events.is_file():
-            continue
-        entered: list[str] = []
-        repairs: list[str] = []
-        escalations: list[str] = []
-        failed = False
-        for node in entered_nodes(events):
-            entered.append(node)
-            repairs += [node] if node in REPAIR_NODES else []
-            escalations += [node] if node in ESCALATION_NODES else []
-            failed = failed or node.endswith("_failed")
-        rows.append({
-            "run": directory.name, "nodes": len(entered), "repairs": repairs,
-            "escalations": escalations, "failed": failed,
-            "stale": bool(newest) and events.stat().st_mtime < newest,
-        })
-    return rows
-
-
-def entered_nodes(events: Path) -> list[str]:
-    """The node ids one events file entered, in order."""
-    out: list[str] = []
-    for line in events.read_text(encoding="utf-8", errors="replace").splitlines():
+def events_of(path: Path) -> list[dict[str, Any]]:
+    """Every readable event of one events file, in order."""
+    out: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             event = json.loads(line)
         except ValueError:
             continue
-        if event.get("phase") == "enter" and event.get("node"):
-            out.append(str(event["node"]))
+        if isinstance(event, dict) and event.get("node"):
+            out.append(event)
     return out
+
+
+def entered_nodes(path: Path) -> list[str]:
+    """The node ids one events file entered, in order."""
+    return [str(event["node"]) for event in events_of(path) if event.get("phase") == "enter"]
+
+
+def read_runs(runs_root: Path) -> list[dict[str, Any]]:
+    """One row per recorded run: nodes entered, repairs of a built story, questions asked and why it stopped."""
+    rows: list[dict[str, Any]] = []
+    for directory in sorted(p for p in runs_root.glob("*") if p.is_dir()):
+        path = directory / "events.jsonl"
+        if not path.is_file():
+            continue
+        events = events_of(path)
+        entered = [str(e["node"]) for e in events if e.get("phase") == "enter"]
+        repairs = 0
+        built = False
+        for event in events:
+            if event["node"] == STORY_NODE:
+                built = False
+            elif event["node"] == BUILD_NODE and event.get("phase") == "done":
+                repairs += built
+                built = True
+        last = events[-1] if events else {}
+        rows.append({
+            "run": directory.name, "nodes": len(entered), "repairs": repairs,
+            "questions": entered.count(QUESTION_NODE),
+            "failed": any(node.endswith("_failed") for node in entered),
+            "stopped": str(last.get("error") or "no reason given") if last.get("phase") == "interrupted" else "",
+        })
+    return rows
 
 
 def cycles(entered: list[str], max_period: int = 4, min_repeats: int = 3) -> list[dict[str, Any]]:
@@ -126,26 +107,38 @@ def churn_candidates(runs_root: Path) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: -int(r["repeats"]))
 
 
+def _when(event: dict[str, Any]) -> datetime:
+    return datetime.fromisoformat(str(event["ts"]).replace("Z", "+00:00"))
+
+
+def stop_of(run_dir: Path) -> datetime | None:
+    """When the run at *run_dir* was stopped, or None when it was not."""
+    path = run_dir / "events.jsonl"
+    events = events_of(path) if path.is_file() else []
+    stopped = bool(events) and events[-1].get("phase") == "interrupted"
+    return _when(events[-1]) if stopped else None
+
+
 def node_totals(artifacts: Path) -> tuple[dict[str, float], dict[str, int], dict[str, float]]:
-    """(total_s, runs, longest_s) per node, summed across every events.jsonl."""
+    """(total_s, runs, longest_s) per node, summed across every events.jsonl.
+
+    The node at work when its run was stopped is counted up to the stop.
+    """
     total: dict[str, float] = defaultdict(float)
     runs: dict[str, int] = defaultdict(int)
     longest: dict[str, float] = defaultdict(float)
     for path in artifacts.glob("**/events.jsonl"):
+        events = [event for event in events_of(path) if event.get("ts")]
+        stop = stop_of(artifacts / path.relative_to(artifacts).parts[0])
+        if stop is not None and events and events[-1].get("phase") == "enter":
+            events.append({"ts": stop.isoformat(), "phase": "done", "node": events[-1]["node"]})
         open_at: dict[str, datetime] = {}
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            node, phase, ts = event.get("node"), event.get("phase"), event.get("ts")
-            if not (node and ts):
-                continue
-            when = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
-            if phase == "enter":
-                open_at[node] = when
-            elif phase == "done" and node in open_at:
-                spent = (when - open_at.pop(node)).total_seconds()
+        for event in events:
+            node = str(event["node"])
+            if event.get("phase") == "enter":
+                open_at[node] = _when(event)
+            elif event.get("phase") in ("done", "interrupted") and node in open_at:
+                spent = (_when(event) - open_at.pop(node)).total_seconds()
                 total[node] += spent
                 runs[node] += 1
                 longest[node] = max(longest[node], spent)
@@ -499,35 +492,22 @@ def reliability_lines(rows: list[dict[str, Any]]) -> list[str]:
     if not rows:
         return [*lines, "  no runs recorded yet"]
     for r in rows:
-        status = ("FAILED" if r["failed"] else "ESCALATED" if r["escalations"]
-                  else "repaired" if r["repairs"] else "clean")
-        mark = {"clean": "✓", "repaired": "⚠", "ESCALATED": "⚠", "FAILED": "✗"}[status]
-        bits = []
-        if r["repairs"]:
-            bits.append(f"{', '.join(sorted(set(r['repairs'])))} x{len(r['repairs'])}")
-        if r["escalations"]:
-            bits.append(f"would-halt: {', '.join(sorted(set(r['escalations'])))} "
-                        f"x{len(r['escalations'])}")
-        note = f"  ({'; '.join(bits)})" if bits else ""
+        status = ("STOPPED" if r["stopped"] else "FAILED" if r["failed"]
+                  else "asked" if r["questions"] else "repaired" if r["repairs"] else "clean")
+        mark = {"clean": "✓", "repaired": "⚠", "asked": "⚠"}.get(status, "✗")
+        bits = [f"{r[key]} {key}" for key in ("repairs", "questions") if r[key]]
+        note = f"  ({', '.join(bits)})" if bits else ""
         lines.append(f"  {mark} {str(r['run']):<40} {r['nodes']:>3} nodes  {status}{note}")
-
-    stale = [str(r["run"]) for r in rows if r["stale"]]
-    if stale:
-        lines.append(f"  ✗ {len(stale)} run(s) PREDATE the current workflow source and say")
-        lines.append("    nothing about it. Re-run before trusting any score above:")
-        lines.extend(f"      - {name}" for name in stale)
-
-    clean = sum(1 for r in rows if not r["repairs"] and not r["escalations"] and not r["failed"])
-    repairs = sum(len(r["repairs"]) for r in rows)
-    escalations = sum(len(r["escalations"]) for r in rows)
-    lines.append(f"  {clean}/{len(rows)} run(s) completed with no repair loop.")
-    if repairs:
-        lines.append(f"  {repairs} repair-loop entr(y/ies) — each one is a workflow defect, not")
-        lines.append("  a successful recovery. A clean re-run is the only proof a fix landed.")
-    if escalations:
-        lines.append(f"  {escalations} operator-gate escalation(s) — with operator_mode=human")
-        lines.append("  this run would have STOPPED and asked. Unattended, it resolved itself.")
+        if r["stopped"]:
+            lines.append(f"      {r['stopped']}")
+    clean = sum(1 for r in rows if not (r["repairs"] or r["questions"] or r["failed"] or r["stopped"]))
+    lines.append(f"  {clean}/{len(rows)} run(s) finished with no repair and no question.")
     return lines
+
+
+def stopped_caveats(rows: list[dict[str, Any]]) -> list[str]:
+    """One caveat per run that stopped before its end."""
+    return [f"{r['run']} stopped before it finished: {r['stopped']}" for r in rows if r["stopped"]]
 
 
 def timing_lines(nodes: list[dict[str, Any]]) -> list[str]:

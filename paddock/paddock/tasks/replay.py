@@ -351,12 +351,15 @@ def headline(trials: list[dict[str, Any]], runs: list[dict[str, Any]]) -> str:
         f"{sum(1 for t in trials if t['flow'] == flow)} {flow}" for flow in by_flow
     )
     blocked = sum(1 for t in trials if t["rc"])
-    escalations = sum(len(r["escalations"]) for r in runs)
+    questions = sum(int(r["questions"]) for r in runs)
+    stopped = len(fx.stopped_caveats(runs))
     wall = sum(float((t.get("timing") or {}).get("wall_s") or 0.0) for t in trials)
     parts = [f"{counts} trial(s)"]
     if blocked:
         parts.append(f"{blocked} nonzero exit(s)")
-    parts.append(f"{escalations} escalation(s)" if escalations else "no escalation")
+    if stopped:
+        parts.append(f"{stopped} stopped early")
+    parts.append(f"{questions} question(s)" if questions else "no question")
     return "  ".join(parts) + f"{fx.convergence(trials)} | {wall / 60:.0f}m"
 
 
@@ -368,7 +371,7 @@ def score_round(run: Run) -> Score:
 
     rows: list[dict[str, Any]] = json.loads(ledger.read_text(encoding="utf-8"))
     runs_dir = tree.round_dir(run, "trials") / "runs"
-    runs = fx.read_runs(runs_dir, sm.stablemate_checkout(run))
+    runs = fx.read_runs(runs_dir)
     leverage = fx.time_leverage(rows)
     detail = [
         *fx.reliability_lines(runs),
@@ -379,5 +382,6 @@ def score_round(run: Run) -> Score:
     return Score(
         headline=headline(rows, runs),
         detail=tuple(detail),
+        caveats=tuple(fx.stopped_caveats(runs)),
         data={"trials": rows, "runs": runs},
     )

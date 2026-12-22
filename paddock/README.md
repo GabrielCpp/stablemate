@@ -167,6 +167,10 @@ twice.
 A round killed with `SIGKILL` or `SIGTERM` resumes the same way, but its last segment has
 no end, and the self-touched check of that segment is lost with its pin.
 
+The time of a phase that was killed counts up to the last file its run wrote. A workflow that
+stopped at its time limit puts a caveat on the score, because the score then describes a
+partial build.
+
 ### A book run sees only its app
 
 The pin keeps a round from writing into the toolchain. It does not keep an agent from

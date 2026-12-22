@@ -27,6 +27,9 @@ from ostler.milestones import BOOKS_DIR
 from paddock.runner import CommandResult, RoundInterrupted, Run
 from paddock.registry import Score
 from paddock.tasks import inputs
+from paddock.tasks.phase_ledger import (
+    begin_phase, end_phase, interrupted, latest_phase, phases_of, record as record_phase, resume_phase,
+)
 from workhorse.config_run import AgentResilience
 from workhorse.runner import extract as wh_extract
 from workhorse.runner.backends.registry import get_backend
@@ -50,10 +53,6 @@ MAX_LEVEL = 3
 MILESTONE_FILE = "milestone.md"
 
 SEED_PHASE = "seed"
-
-INTERRUPTED_RC = 130
-
-
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,34 +192,6 @@ def phase_env(run: Run, fixture: Fixture, phase: str) -> dict[str, str]:
     return env
 
 
-def ledger_path(run: Run) -> Path:
-    return build_dir(run) / "build.json"
-
-
-def record(run: Run, phase: str, *, rc: int, wall_s: float) -> None:
-    """Append one phase's outcome to the round's ledger, rewritten after each phase."""
-    path = ledger_path(run)
-    phases = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
-    phases.append({"phase": phase, "rc": rc, "wall_s": round(wall_s, 1)})
-    run.write_json(path, phases)
-
-
-def phases_of(run: Run) -> list[dict[str, Any]]:
-    path = ledger_path(run)
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
-
-
-def interrupted(rc: int | None) -> bool:
-    """Whether a phase's exit code says it was stopped, not that it finished."""
-    return rc is None or rc == INTERRUPTED_RC or rc < 0
-
-
-def latest_phase(run: Run, phase: str) -> dict[str, Any] | None:
-    """The most recent ledger entry for *phase*, or None before it was launched."""
-    entries = [entry for entry in phases_of(run) if entry["phase"] == phase]
-    return entries[-1] if entries else None
-
-
 def _resume_argv(run: Run, entry: dict[str, Any] | None) -> list[str] | None:
     """The argv workhorse recorded to resume the interrupted run dir *entry* names, or None when there is none."""
     if entry is None or not interrupted(entry["rc"]) or not entry.get("run_dir"):
@@ -230,21 +201,6 @@ def _resume_argv(run: Run, entry: dict[str, Any] | None) -> list[str] | None:
         return None
     argv = json.loads(launch.read_text(encoding="utf-8")).get("resume_argv") or []
     return [str(part) for part in argv] or None
-
-
-def _begin_phase(run: Run, phase: str, run_dir: str) -> None:
-    phases = phases_of(run)
-    phases.append({"phase": phase, "run_dir": run_dir, "rc": None, "wall_s": 0.0})
-    run.write_json(ledger_path(run), phases)
-
-
-def _end_phase(run: Run, phase: str, *, rc: int | None, wall_s: float) -> None:
-    """Close the latest entry of *phase*, adding this segment's wall time to what earlier segments spent."""
-    phases = phases_of(run)
-    entry = next(e for e in reversed(phases) if e["phase"] == phase)
-    entry["rc"] = rc
-    entry["wall_s"] = round(float(entry["wall_s"]) + wall_s, 1)
-    run.write_json(ledger_path(run), phases)
 
 
 def phase_run_id(run: Run, phase: str) -> str:
@@ -267,18 +223,19 @@ def launch_phase(
     resume_argv = None if plain else _resume_argv(run, entry)
     if resume_argv is not None:
         command = [*prefix, Path(resume_argv[0]).name, *resume_argv[1:]]
+        resume_phase(run, phase, runs_dir(run))
     else:
         workflow = Path(argv[0]).name.removeprefix("workhorse-")
         run_id = phase_run_id(run, phase)
         command = [*prefix, *argv] if plain else [*prefix, *argv, "--run-id", run_id]
-        _begin_phase(run, phase, "" if plain else f"{workflow}-{run_id}")
+        begin_phase(run, phase, "" if plain else f"{workflow}-{run_id}")
     started = time.monotonic()
     rc: int | None = None
     try:
         result = run.cli(*command, cwd=cwd, env=env, log_name=phase)
         rc = result.returncode
     finally:
-        _end_phase(run, phase, rc=rc, wall_s=time.monotonic() - started)
+        end_phase(run, phase, rc=rc, wall_s=time.monotonic() - started)
     if interrupted(rc):
         raise RoundInterrupted(f"phase {phase!r} was stopped (exit {rc})")
     return result
@@ -306,7 +263,7 @@ def run_init(run: Run, fixture: Fixture) -> None:
     seed_decision_records(run, fixture)
     ignore_agent_runtime(run)
     commit_baseline(run)
-    record(run, SEED_PHASE, rc=0, wall_s=0.0)
+    record_phase(run, SEED_PHASE, rc=0, wall_s=0.0)
 
 
 def seed_milestone(run: Run, fixture: Fixture) -> None:
@@ -726,7 +683,7 @@ def score_round(run: Run, fixture: Fixture) -> Score:
         tally[int(b["level"])] += 1
     operator_gates = og.operator_gates_of(run)
     flags = warnings(journeys, checks, operator_gates, unlisted_epics(run, fixture))
-    runs = fx.read_runs(runs_dir(run), stablemate_checkout(run))
+    runs = fx.read_runs(runs_dir(run))
     nodes = fx.hang_candidates(runs_dir(run), run.workspace / "artifacts")
     detail = [
         *journey_table(journeys),
@@ -738,12 +695,11 @@ def score_round(run: Run, fixture: Fixture) -> Score:
         *fx.reliability_lines(runs),
         *fx.timing_lines(nodes),
     ]
+    stopped = fx.stopped_caveats(runs)
     return Score(
-        headline=headline(journeys, checks),
+        headline=headline(journeys, checks) + (f"  {len(stopped)} run(s) stopped early" if stopped else ""),
         detail=tuple(detail),
-        caveats=tuple(
-            f"operator gate {g['action']}: {g['gate']}" for g in operator_gates
-        ),
+        caveats=(*stopped, *(f"operator gate {g['action']}: {g['gate']}" for g in operator_gates)),
         data={
             "satisfaction_pct": round(satisfaction(journeys), 1),
             "max_level": MAX_LEVEL,

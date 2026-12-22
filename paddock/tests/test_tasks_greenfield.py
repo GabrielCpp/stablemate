@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from fakes import DOCS, PRODUCTS, fake_run, folder_run, init_repo
+from fakes import (
+    DOCS, FOLDER_FIXTURE, PRODUCTS, fake_run, folder_run, init_repo, seed_milestone_source,
+)
 
 from ostler.milestones import BOOKS_DIR
 from stablemate_core import config as core_config
 from paddock import homeconfig
-from paddock.runner import CommandResult, RoundInterrupted, Run, run_scope
-from paddock.tasks import greenfield, greenfield_report, operator_gates, replay
-from paddock.tasks.stablemate import TrialError, uv_run
+from paddock.runner import CommandResult, Run, run_scope
+from paddock.tasks import greenfield, operator_gates, phase_ledger, replay
+from paddock.tasks.stablemate import TrialError
 from smoke import git
 
 FIXTURE = greenfield.Fixture(
@@ -110,22 +111,6 @@ def test_missing_decision_records_are_named(tmp_path: Path) -> None:
         greenfield.seed_decision_records(fake_run(tmp_path), FIXTURE)
 
 
-FOLDER_FIXTURE = greenfield.Fixture(
-    milestone="milestones/m1",
-    decision_records="records",
-    surfaces=(
-        greenfield.Surface(service="api", service_root="api", repo=PRODUCTS[0]),
-        greenfield.Surface(service="web", service_root="web", repo=PRODUCTS[1]),
-    ),
-)
-
-
-def _seed_milestone_source(run: Run) -> None:
-    milestone = run.benchmark.root / "milestones" / "m1"
-    milestone.mkdir(parents=True)
-    (milestone / greenfield.MILESTONE_FILE).write_text("# m\n", encoding="utf-8")
-
-
 def test_a_surface_names_a_repo_only_on_a_folder(tmp_path: Path) -> None:
     single = greenfield.Surface(service="api", service_root="api", repo="x")
     with pytest.raises(TrialError, match="stages one repo"):
@@ -137,7 +122,7 @@ def test_a_surface_names_a_repo_only_on_a_folder(tmp_path: Path) -> None:
 
 def test_a_folder_seeds_each_surfaces_book_in_its_member_folder_of_the_docs_home(tmp_path: Path) -> None:
     run = folder_run(tmp_path)
-    _seed_milestone_source(run)
+    seed_milestone_source(run)
 
     greenfield.seed_milestone(run, FOLDER_FIXTURE)
 
@@ -150,9 +135,7 @@ def test_a_folder_seeds_each_surfaces_book_in_its_member_folder_of_the_docs_home
 
 def test_init_starts_each_surface_in_its_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run = folder_run(tmp_path)
-    _seed_milestone_source(run)
-    (run.benchmark.root / "records").mkdir()
-    (run.benchmark.root / "records" / "0001.md").write_text("# one\n", encoding="utf-8")
+    seed_milestone_source(run)
     calls: list[tuple[list[str], Path]] = []
 
     def cli(*argv: str, cwd: Path, **_: object) -> CommandResult:
@@ -219,7 +202,7 @@ def test_the_rounds_own_ledger_never_dirties_the_repo_it_builds(tmp_path: Path) 
 
     greenfield.ignore_agent_runtime(run)
     greenfield.commit_baseline(run)
-    run.write_json(greenfield.ledger_path(run), [{"phase": "coder"}])
+    run.write_json(phase_ledger.ledger_path(run), [{"phase": "coder"}])
     run.write_json(greenfield.runs_dir(run) / "coder" / "run.json", {"rc": None})
 
     assert git(run.stage, "status", "--porcelain") == ""
@@ -244,116 +227,6 @@ def test_commits_are_summed_across_members(tmp_path: Path) -> None:
     total = sum(greenfield.git_commits(repo) for repo in greenfield.repos_of(run))
     assert total == 3
     assert greenfield.home_of(run) == run.stage / DOCS
-
-
-def _recording_cli(run: Run, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, rc: int = 0) -> list[list[str]]:
-    calls: list[list[str]] = []
-
-    def cli(*argv: str, **_: object) -> CommandResult:
-        calls.append(list(argv))
-        return CommandResult(argv=argv, returncode=rc, log=tmp_path / "log")
-
-    monkeypatch.setattr(run, "cli", cli, raising=False)
-    monkeypatch.setattr(greenfield, "stablemate_checkout", lambda _run: tmp_path)
-    return calls
-
-
-@pytest.mark.parametrize("rc", [130, -9])
-def test_a_stopped_phase_interrupts_the_round(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int) -> None:
-    run = folder_run(tmp_path)
-    _recording_cli(run, monkeypatch, tmp_path, rc=rc)
-
-    with pytest.raises(RoundInterrupted, match="author"):
-        greenfield.run_phase(run, FOLDER_FIXTURE, "author", "workhorse-author", "run")
-
-    (entry,) = greenfield.phases_of(run)
-    assert (entry["phase"], entry["rc"], entry["run_dir"]) == ("author", rc, f"author-{greenfield.phase_run_id(run, 'author')}")
-
-
-def test_a_fresh_phase_names_its_run_dir_and_records_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    run = folder_run(tmp_path)
-    calls = _recording_cli(run, monkeypatch, tmp_path)
-
-    greenfield.run_phase(run, FOLDER_FIXTURE, "coder", "workhorse-coder", "run")
-
-    argv = calls[0]
-    assert argv[argv.index("--run-id") + 1] == "task-aaaaaaaaaaaa-bbbbbbbbbbbb-3-coder"
-    (entry,) = greenfield.phases_of(run)
-    assert (entry["phase"], entry["rc"], entry["run_dir"]) == (
-        "coder", 0, "coder-task-aaaaaaaaaaaa-bbbbbbbbbbbb-3-coder")
-
-
-def test_a_phase_that_finished_is_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    run = folder_run(tmp_path)
-    calls = _recording_cli(run, monkeypatch, tmp_path)
-    greenfield.record(run, "author", rc=0, wall_s=3.0)
-
-    greenfield.run_phase(run, FOLDER_FIXTURE, "author", "workhorse-author", "run")
-
-    assert calls == []
-
-
-def test_an_interrupted_phase_resumes_its_run_dir_through_uv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    run = folder_run(tmp_path)
-    calls = _recording_cli(run, monkeypatch, tmp_path)
-    run.write_json(
-        greenfield.ledger_path(run),
-        [{"phase": "author", "run_dir": "author-author", "rc": 130, "wall_s": 5.0}],
-    )
-    launch = greenfield.runs_dir(run) / "author-author" / "launch.json"
-    launch.parent.mkdir(parents=True)
-    resume_argv = ["/old/ws/project/.venv/bin/workhorse-author", "run", "--resume-run", "/runs/author-author"]
-    launch.write_text(json.dumps({"resume_argv": resume_argv}), encoding="utf-8")
-
-    greenfield.run_phase(run, FOLDER_FIXTURE, "author", "workhorse-author", "run")
-
-    assert calls == [[*uv_run(tmp_path, "workhorse-workflows"), "workhorse-author", "run", "--resume-run", "/runs/author-author"]]
-    (entry,) = greenfield.phases_of(run)
-    assert entry["rc"] == 0
-    assert entry["wall_s"] >= 5.0
-
-
-def test_an_interrupted_phase_without_a_launch_record_starts_fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    run = folder_run(tmp_path)
-    calls = _recording_cli(run, monkeypatch, tmp_path)
-    run.write_json(
-        greenfield.ledger_path(run),
-        [{"phase": "author", "run_dir": "author-author", "rc": None, "wall_s": 0.0}],
-    )
-
-    greenfield.run_phase(run, FOLDER_FIXTURE, "author", "workhorse-author", "run")
-
-    assert "--resume-run" not in calls[0]
-    assert "--run-id" in calls[0]
-
-
-def test_the_seed_is_recorded_and_never_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    run = folder_run(tmp_path)
-    _seed_milestone_source(run)
-    (run.benchmark.root / "records").mkdir()
-    (run.benchmark.root / "records" / "0001.md").write_text("# one\n", encoding="utf-8")
-    calls = _recording_cli(run, monkeypatch, tmp_path)
-
-    greenfield.run_init(run, FOLDER_FIXTURE)
-
-    assert [e["phase"] for e in greenfield.phases_of(run)] == ["init-api", "init-web", "seed"]
-    assert len(calls) == 2
-
-    def seeded_again(*_: object) -> None:
-        raise AssertionError("the author edits what the seed wrote, so it must not be written twice")
-
-    for name in ("seed_milestone", "seed_decision_records", "ignore_agent_runtime", "commit_baseline"):
-        monkeypatch.setattr(greenfield, name, seeded_again)
-
-    greenfield.run_init(run, FOLDER_FIXTURE)
-
-    assert len(calls) == 2
-    assert [e["phase"] for e in greenfield.phases_of(run)] == ["init-api", "init-web", "seed"]
-
-
-def test_an_unfinished_phase_shows_in_the_report() -> None:
-    lines = greenfield_report.phase_lines([{"phase": "coder", "run_dir": "coder-coder", "rc": None, "wall_s": 60.0}])
-    assert any("unfinished" in line for line in lines)
 
 
 def test_farrier_init_accepts_every_option_the_round_passes(tmp_path: Path) -> None:

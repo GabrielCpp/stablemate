@@ -8,13 +8,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
+import pytest
 import tomli_w
 from smoke import git
 
 from paddock import fs, homeconfig
 from paddock.names import RunName
 from paddock.registry import Input
-from paddock.runner import Run
+from paddock.runner import CommandResult, Run
+from paddock.tasks import greenfield
 
 
 def fake_run(
@@ -147,3 +149,34 @@ def _write_json(path: Path, data: object) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data), encoding="utf-8")
     return path
+
+
+FOLDER_FIXTURE = greenfield.Fixture(
+    milestone="milestones/m1",
+    decision_records="records",
+    surfaces=(
+        greenfield.Surface(service="api", service_root="api", repo=PRODUCTS[0]),
+        greenfield.Surface(service="web", service_root="web", repo=PRODUCTS[1]),
+    ),
+)
+
+
+def seed_milestone_source(run: Run) -> None:
+    """The milestone and the one decision record `FOLDER_FIXTURE` names, beside the tasks."""
+    milestone = run.benchmark.root / "milestones" / "m1"
+    milestone.mkdir(parents=True)
+    (milestone / greenfield.MILESTONE_FILE).write_text("# m\n", encoding="utf-8")
+    (run.benchmark.root / "records").mkdir()
+    (run.benchmark.root / "records" / "0001.md").write_text("# one\n", encoding="utf-8")
+
+
+def recording_cli(run: Run, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, rc: int = 0) -> list[list[str]]:
+    calls: list[list[str]] = []
+
+    def cli(*argv: str, **_: object) -> CommandResult:
+        calls.append(list(argv))
+        return CommandResult(argv=argv, returncode=rc, log=tmp_path / "log")
+
+    monkeypatch.setattr(run, "cli", cli, raising=False)
+    monkeypatch.setattr(greenfield, "stablemate_checkout", lambda _run: tmp_path)
+    return calls
