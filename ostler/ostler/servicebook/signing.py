@@ -107,6 +107,7 @@ def _sign_in(pages: Pages, window: Open, door: type[words.Screen], of: type[word
         pages.touch(window, each, account.known())
     for _ in pages.tries(window, SHOWS_SECONDS):
         if pages.at(window, of):
+            window.opening = True
             return
     raise Failed(acts[-1].__name__, f"as {account.actor.role}", Mismatch(
         f"comes back to {of.__name__}", f"stayed on {pages.where(window)}"), str(acts[-1].source))

@@ -6,6 +6,7 @@ import time
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 from ostler.servicebook import words
 from ostler.servicebook.gestures import Accept, Box
@@ -13,6 +14,8 @@ from ostler.servicebook.naming import filled, goes_by
 from ostler.servicebook.states import Shows
 from ostler.servicebook.surfaces import Viewport
 
+NETWORK_MOVED = "ERR_NETWORK_CHANGED"
+RELOADS = 3
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
 
 
@@ -43,10 +46,39 @@ class Open:
     boxes: list[tuple[Box, str]] = field(default_factory=list)
     unnamed: list[str] = field(default_factory=list)
     saved: list[str] = field(default_factory=list)
+    lost: list[str] = field(default_factory=list)
+    opening: bool = False
+
+    def visit(self, address: str) -> None:
+        """Opens an address. A browser drops what it is loading when the machine's network changes, so that load is made again."""
+        self.answers.clear()
+        self.lost.clear()
+        self.opening = True
+        for _ in range(RELOADS):
+            try:
+                self.page.goto(address)
+                return
+            except Exception as error:
+                if NETWORK_MOVED not in str(error):
+                    raise
+        self.page.goto(address)
+
+    def reopened(self) -> bool:
+        """Loads a page again that lost part of itself, as long as nobody has acted on it."""
+        if not self.opening or not self.lost:
+            return False
+        self.visit(self.page.url)
+        return True
+
+    def lacks(self) -> str:
+        """What a page somebody acted on never got, for a reader who would blame the app."""
+        return f", and lost {self.lost[0]} when the machine's network changed" if self.lost else ""
 
     def expect(self, touches: Iterable[Any], sends: Mapping[str, Any]) -> None:
         """Forgets what the last act saved, and holds ready the answers to the boxes the next one opens."""
         self.saved.clear()
+        self.lost.clear()
+        self.opening = False
         self.boxes = [(each, filled(each.text, sends)) for each in touches if isinstance(each, Box)]
 
     def answer(self, shown: Any) -> None:
@@ -78,8 +110,10 @@ class Open:
             self.asked.append(made)
 
     def lose(self, request: Any) -> None:
-        """Notes a request nothing answered. One the page gave up itself, by moving on, says nothing about the server."""
-        if request.failure != "net::ERR_ABORTED":
+        """Notes a request nothing answered. One the page gave up, or the machine's network dropped, says nothing about the server."""
+        if NETWORK_MOVED in (request.failure or ""):
+            self.lost.append(f"{request.method} {urlsplit(request.url).path}")
+        elif request.failure != "net::ERR_ABORTED":
             self.answers.append(Lost(request))
 
     def follow(self, tab: Any) -> None:
@@ -108,8 +142,10 @@ def open_in(browser: Any) -> Open:
 
 def browsing(window: Any, seconds: float, step: float = 0.1) -> Iterator[None]:
     """Tries again until `seconds` have passed, letting the browser deliver its events between tries."""
-    end = time.monotonic() + seconds
+    end, reloads = time.monotonic() + seconds, RELOADS
     yield
     while time.monotonic() < end:
         window.page.wait_for_timeout(step * 1000)
+        if reloads and window.reopened():
+            end, reloads = time.monotonic() + seconds, reloads - 1
         yield

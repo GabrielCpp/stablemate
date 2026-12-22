@@ -116,6 +116,7 @@ class Pages:
                 rested = row, answer
         if rested is not None:
             return self._land(window, of, *rested)
+        nearest.failed.mismatch.service += window.lacks()
         return self.player.past(nearest.failed)
 
     def _fits(self, window: Open, of: type[words.Interaction], row: Row, heard: Heard, account: Account) -> View:
@@ -177,8 +178,7 @@ class Pages:
         return window
 
     def go(self, window: Open, of: type[words.Screen], sends: Mapping[str, Any] | None = None) -> None:
-        window.answers.clear()
-        window.page.goto(self.calls.address(of) + fill(of.path, sends or {}))
+        window.visit(self.calls.address(of) + fill(of.path, sends or {}))
         self.stay(window, of)
 
     @staticmethod
@@ -239,6 +239,7 @@ class Pages:
             except Mismatch as mismatch:
                 last = mismatch
         assert last is not None
+        last.service += window.lacks()
         failed = Failed(of.__name__, f"as {actor.role}", last, str(of.source))
         failed.view = self.glanced
         return self.player.past(failed)
