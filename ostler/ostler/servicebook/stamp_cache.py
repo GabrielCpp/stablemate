@@ -32,6 +32,7 @@ class StampCache:
     upstream_stale: dict[tuple[str, str, str], bool] = field(default_factory=dict)
     commits: dict[tuple[str, str, frozenset[str]], tuple[str, ...]] = field(default_factory=dict)
     holds: dict[tuple[str, str], bool] = field(default_factory=dict)
+    moved: dict[tuple[str, str], frozenset[str]] = field(default_factory=dict)
 
     def code_for(self, book: Book, app: str, pointers_fn: Any) -> CodeReach:
         key = (book.module, app)
@@ -55,6 +56,13 @@ class StampCache:
         if (app, commit) not in self.holds:
             self.holds[app, commit] = held(app, commit)
         return self.holds[app, commit]
+
+    def moved_among(self, app: str, commit: str, files: Iterable[str]) -> list[str]:
+        """The files that differ from the commit, or every one of them where the checkout cannot say."""
+        if commit and self.holds_commit(app, commit) and (app, commit) not in self.moved:
+            self.moved[app, commit] = frozenset(git(app, "diff", "--name-only", "--relative", f"{commit}..HEAD").splitlines())
+        moved = self.moved.get((app, commit), frozenset())
+        return sorted(moved & set(files)) or sorted(files)
 
     def commits_for(self, app: str, base: str, files: Iterable[str]) -> tuple[str, ...]:
         if not base:

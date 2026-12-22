@@ -244,12 +244,13 @@ def unread(
         if key not in kept:
             elements += [f"- {mark.element}: {mark.source} {_since(app, base, files, active)}", "    never read: no stamp"]
     for mark, files in changed:
-        elements += [f"- {mark.element}: {mark.source} {_since(app, kept[mark.element, mark.source].commit, files, active)}", *(f"    changed {path}" for path in sorted(files))]
+        read = kept[mark.element, mark.source].commit
+        elements += [f"- {mark.element}: {mark.source} {_since(app, read, files, active)}", *(f"    changed {path}" for path in active.moved_among(app, read, files))]
     for item in issues["stale_upstream"]:
         elements.append(f"- {item}: upstream element is stale in its own book")
     reached = {path for _, files in now.values() for path in files}
     tracked, left = _sources(book, app, [])
-    moved = set(git(app, "diff", "--name-only", f"{base}..HEAD").splitlines()) if base else set(tracked if named else ())
+    moved = set(git(app, "diff", "--name-only", "--relative", f"{base}..HEAD").splitlines()) if base else set(tracked if named else ())
     base = base or next(iter(named), "")
     files = [f"- {path} {_since(app, base, [path], active)}" for path in tracked if path in moved and path not in reached and not left[path]]
     head = next((m.commit for m, _ in now.values() if m.commit), "")

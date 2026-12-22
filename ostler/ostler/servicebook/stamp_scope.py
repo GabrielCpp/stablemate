@@ -11,13 +11,13 @@ from ostler.servicebook.loading import Book, Library
 
 
 def files_changed(repo: str, story: str | None, since: str | None) -> set[str]:
-    """The files the story's commits changed, or those changed since a commit, with what is not committed yet."""
-    changed = set(git(repo, "diff", "--name-only", "HEAD").splitlines())
+    """The files the story's commits changed, or those changed since a commit, with what is not committed yet, each as the folder names it."""
+    changed = set(git(repo, "diff", "--name-only", "--relative", "HEAD").splitlines())
     commits = story_commits(repo, story) if story else []
     for sha in commits:
-        changed.update(git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines())
+        changed.update(git(repo, "diff-tree", "--no-commit-id", "--name-only", "--relative", "-r", sha).splitlines())
     if since and not commits:
-        changed.update(git(repo, "diff", "--name-only", f"{since}..HEAD").splitlines())
+        changed.update(git(repo, "diff", "--name-only", "--relative", f"{since}..HEAD").splitlines())
     return changed
 
 
@@ -26,7 +26,7 @@ def _restated(root: Path, story: str | None) -> set[Path]:
     if not any((folder / ".git").exists() for folder in (root, *root.parents)):
         return set()
     top = Path(git(str(root), "rev-parse", "--show-toplevel").strip())
-    return {top / path for path in files_changed(str(root), story, None)}
+    return {top / path for path in files_changed(str(top), story, None)}
 
 
 def upstream_changed(

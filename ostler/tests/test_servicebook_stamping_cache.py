@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -199,3 +200,34 @@ def test_a_file_that_came_is_listed_when_only_a_book_with_no_code_changed(tmp_pa
 
         assert stale(book, str(app), library=lib, apps=apps) == 1
         assert "web/late.py" in capsys.readouterr().out
+
+
+def test_an_app_in_a_folder_of_its_repository_is_told_the_files_that_moved_and_no_other(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    root, app = _make_upstream_workspace(tmp_path)
+    shutil.rmtree(app / ".git")
+    (app / "api/counted.py").write_text("def counted():\n    return 3\n", encoding="utf-8")
+    items = app / "api/items.py"
+    items.write_text("from api.counted import counted\n" + items.read_text(encoding="utf-8").replace("return 3", "return counted()"), encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", app.name)
+    _git(tmp_path, "commit", "-q", "-m", "start")
+    with alone():
+        lib = Library(root)
+        book = lib.book("services.acme_cache.api")
+        assert stamp(book, str(app), [], audited=True, library=lib) == 0
+        (app / "api/counted.py").write_text("def counted():\n    return 4\n", encoding="utf-8")
+        (app / "api/late.py").write_text("def late():\n    return 1\n", encoding="utf-8")
+        _git(tmp_path, "add", app.name)
+        _git(tmp_path, "commit", "-q", "-m", "change")
+        capsys.readouterr()
+
+        assert stale(book, str(app), library=lib) == 1
+        said = capsys.readouterr().out
+        assert stale(book, str(app), library=lib, since="HEAD~1") == 1
+        scoped = capsys.readouterr().out
+
+    assert [line for line in said.splitlines() if line.startswith("    changed ")] == ["    changed api/counted.py"]
+    assert "- api/late.py (1 commits: " in said
+    assert "ThirdOp" in scoped and "- api/late.py" in scoped
