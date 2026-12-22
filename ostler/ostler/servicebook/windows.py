@@ -94,6 +94,7 @@ class Windows(Pages):
         self.parts = [part for kind in (words.Frame, words.Screen) for of in book.of(kind) for part in of.parts().values()]
         self.desktop: Desktop | None = None
         self.opening = False
+        player.stack.folders.home = lambda: self.desktop.home if self.desktop else None
 
     @staticmethod
     def tries(window: Any, seconds: float) -> Iterator[None]:

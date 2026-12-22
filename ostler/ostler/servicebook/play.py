@@ -206,7 +206,7 @@ class Player:
         if isinstance(given, supplied.Address):
             book = self.library.book(".".join(given.module.split(".")[:3]))
             entry = next(each for each in book.service.entries if each.name == given.entry)
-            return self.stack.addresses()[entry.address] + given.path
+            return self.stack.at(entry.address) + given.path
         return given
 
     def asked(self, of: Any, account: Account | None, sent: Mapping[str, Any]) -> Asked:
@@ -239,7 +239,7 @@ class Player:
         if proof := proof_sent(entry, account):
             told[asking.proof_key(of)] = proof
         main = {name: value for name, value in sent.items() if name not in beside}
-        address = self.stack.addresses()[entry.address]
+        address = self.stack.at(entry.address)
         if issubclass(of, words.Rpc):
             return grpc_ask(address, of.method, main, told, OPEN_SECONDS if self._stays_open(of) else ASK_SECONDS)
         return http_ask(address, of.route, main, told, body_spec=getattr(of, "body", None))

@@ -16,6 +16,7 @@ from urllib.request import urlopen
 import yaml
 from jinja2 import Environment, StrictUndefined
 
+from ostler.servicebook.folders import Folders, folders_told
 from ostler.servicebook.fresh import free_ports, new_secret
 from ostler.servicebook.waiting import patience, patiently
 
@@ -65,6 +66,7 @@ class Stack:
     home: Path
     parts: dict[str, Part] = field(default_factory=dict)
     queues: dict[str, Any] = field(default_factory=dict)
+    folders: Folders = field(default_factory=Folders)
     generates: tuple[str, ...] = ()
     accounts: dict[str, Any] = field(default_factory=dict)
     seeds: dict[str, Seed] = field(default_factory=dict)
@@ -105,10 +107,14 @@ class Stack:
     def addresses(self) -> dict[str, str]:
         return {p.address: f"{p.scheme}://{p.address}.localhost:{self.port(p)}" for p in self.parts.values() if p.address and p.address not in self.queues}
 
+    def at(self, address: str) -> str:
+        return self.folders.placed(address, self.copy) if address in self.folders else self.addresses()[address]
+
     def port(self, part: Part) -> int:
         return int(self.state["ports"][part.name])
 
     def behind(self, address: str) -> Part:
+        address = self.folders[address].of if address in self.folders else address
         for part in self.parts.values():
             if part.address == address or part.name == address:
                 return part
@@ -384,7 +390,7 @@ def read_stack(
         if not isinstance(body, Mapping) or not str(body.get("why") or "").strip():
             raise StackError(f"{file}: seed job {name} must state a non-empty `why`")
         seeds[name] = Seed(name, str(body["why"]).strip(), str(body.get("about") or ""), str(body.get("define") or ""))
-    stack = Stack(file, repositories, home, queues=told.get("queues") or {}, generates=tuple(told.get("generates") or ()),
+    stack = Stack(file, repositories, home, queues=told.get("queues") or {}, folders=folders_told(told), generates=tuple(told.get("generates") or ()),
                   accounts=dict(told.get("accounts") or {}), seeds=seeds, copy_dir=copy_dir, project_name=project_name)
     for name, body in told["services"].items():
         stack.parts[name] = Part(name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),

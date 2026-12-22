@@ -12,8 +12,8 @@ import yaml
 from ostler._vendor.stablemate_core import books, config
 from ostler.servicebook.loading import is_new_form
 
-V1_ROOT_KEYS = frozenset({"services", "generates", "accounts", "seeds", "queues"})
-V1_ONLY_ROOT_KEYS = frozenset({"generates", "accounts", "seeds", "queues"})
+V1_ROOT_KEYS = frozenset({"services", "generates", "accounts", "seeds", "queues", "folders"})
+V1_ONLY_ROOT_KEYS = frozenset({"generates", "accounts", "seeds", "queues", "folders"})
 V1_SERVICE_KEYS = frozenset({"about", "define", "address", "scheme", "once", "program", "desktop", "needs", "outputs", "clock", "forwards"})
 V1_ONLY_SERVICE_KEYS = frozenset({"program", "desktop", "clock", "forwards"})
 V0_ONLY_ROOT_KEYS = frozenset({"secrets", "default-fixtures", "device", "phone", "reaches"})

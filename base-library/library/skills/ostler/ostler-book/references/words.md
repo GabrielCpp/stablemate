@@ -5,6 +5,7 @@ Every symbol a Format v1 book imports from `ostler.servicebook`, its parameters,
 ## Contents
 
 - [The front of a book](#the-front-of-a-book)
+- [Files a program writes](#files-a-program-writes)
 - [Fields, lists, and records](#fields-lists-and-records)
 - [State](#state)
 - [Business](#business)
@@ -23,15 +24,26 @@ Every symbol a Format v1 book imports from `ostler.servicebook`, its parameters,
 - `format`: `1` (must match `format = 1` in `services/<repo>/shared/__init__.py`).
 - `about`: one sentence describing what the service does.
 - `app` or `documentation`: code subfolder in the repository, or documentation URLs for a vendor book under `services/third_party/<vendor>/`. Give exactly one.
-- `entries`: tuple of `Entry(name, kind, *, address, proof=None)`. `kind` is `"http"`, `"grpc"`, `"page"`, `"mobile"`, `"desktop"`, `"command"`, `"event"`, or `"clock"`. A `"desktop"` entry's `address` names a stack service marked `desktop: true`, and its Screens and Interactions play in the app's window. An http or grpc entry sends the actor's proof as `Bearer`. `proof=Basic("email", "token")` makes it HTTP Basic from the two `told` values with those names. Export each `Entry` as a module variable so `infra` `Resource.runs` can import it directly.
+- `entries`: tuple of `Entry(name, kind, *, address, proof=None)`. `kind` is `"http"`, `"grpc"`, `"page"`, `"mobile"`, `"desktop"`, `"command"`, `"event"`, `"clock"`, or `"files"`. A `"files"` entry's `address` names a folder of the stack, and its Endpoints read and write the files there: see [Files a program writes](#files-a-program-writes). A `"desktop"` entry's `address` names a stack service marked `desktop: true`, and its Screens and Interactions play in the app's window. An http or grpc entry sends the actor's proof as `Bearer`. `proof=Basic("email", "token")` makes it HTTP Basic from the two `told` values with those names. Export each `Entry` as a module variable so `infra` `Resource.runs` can import it directly.
 - `ignore`: glob patterns for non-product files left out on purpose (tests, generated code, configs).
+
+## Files a program writes
+
+A `"files"` entry holds the files a program keeps in a folder as a service holds its resources. State them with ordinary Endpoints under `surface/<entry>/`.
+
+- `GET /{epic}/epic.md` answers `200` with the names and values of the front matter, all as text, and what follows it as `text`. A file with no front matter gives `text` alone. A `.json` file gives its own value. A missing file answers `404`, and one that does not read answers `415`.
+- `GET /` and any path that ends in `/` answer `200` with `entries`, one `path` for every file beneath, in the order of their names. A folder that does not exist answers `404`.
+- `PUT` writes the fields sent, with `text` after the front matter. It answers `201` for a new file and `204` for one it replaced. `DELETE` answers `204`.
+- A path that leaves the folder, and a file the system refuses, answer `403`.
+
+A journey uses `PUT` for the files that stood there before the app, and `GET` for what the app wrote. The app may write after the press that asked for it, so read a file it is still writing with `until`.
 
 ## Fields, lists, and records
 
 - `Field(kind=str, *, required=True, least=None, most=None, one_of=(), example=None, code=())`: one value and its enforced limits. Constrained strings (email, slug, URL) inside `Validate(...)` require `example=`.
 - `Opaque(kind=str, *, why="")`: a value the service generates (id, timestamp, signature).
 - `Listed(of, state=None, *, required=True, least=None, most=None, order=None, newest_first=False, page=None)`: list payload in an answer or request `body`. Also supports generic typing `Listed[Record, State, Most]` (e.g., `Listed[Event, StoredEvents, Literal[20]]`) for editor `F12` navigation.
-- `Record`: class whose attributes are `Field`/`Opaque` declarations, with optional `unique = (("field",),)` and `state = States(...)`. Non-mutating readers are inferred statically from `Answer`s; every `Record` needs a non-mutating reader or `Unseen(Record, ...)`.
+- `Record`: class whose attributes are `Field`/`Opaque` declarations, with optional `unique = ("field",)`, the field that tells two of them apart when there is no `id`, and `state = States(...)`. Non-mutating readers are inferred statically from `Answer`s; every `Record` needs a non-mutating reader or `Unseen(Record, ...)`.
 
 ## State
 
@@ -114,7 +126,7 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 - `until(request, shows, *, within)` asks again until `shows` holds. `until(Screen.by(actor), ...)` waits on the window that actor has open, so it states a screen that comes by itself: state the wait as the `Shows` of the interaction, then `until` the screen it leads to. It opens the screen only when the actor has no window.
 - `restart(entry)`, `clear(entry)`, `later(...)`, `seed(...)`. `restart` on a desktop entry relaunches the app and keeps what it saved. `clear` on a desktop entry forgets the app's folders and keyring, and on a page entry closes every browser.
 - `Unseen(of=None, why="", *, kind=..., proven_in=None)`: `kind` must be one of `"runtime"`, `"device"`, `"clock"`, `"cost"`, `"external"`. Target `Element.case(...)`, `State.<value>`, `Record.field`, or a value inside `Condition`.
-- `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`. A step of a request or of a screen takes each of them as a value sent.
+- `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`. A step of a request or of a screen takes each of them as a value sent. `address` of a `"files"` entry gives a path on disk, which is what a step types where the app asks for a folder.
 
 ## Retired format=0 constructs
 

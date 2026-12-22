@@ -1,0 +1,179 @@
+"""A folder a program writes in is an entry of its book: a play puts, reads, lists and removes the files there."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from servicebook_desk import LAYERED, MODULE, STACK, DeskStack, Notes, alone, lay, served
+
+from ostler.servicebook.checking import _addresses
+from ostler.servicebook.commands import play_on
+from ostler.servicebook.folders import file_ask, folders_told
+from ostler.servicebook.loading import BookError, Library
+from ostler.servicebook.report import Report
+from ostler.servicebook.stack import read_stack
+
+SERVICE = LAYERED["service.py"].replace('address="notes"),', 'address="notes"), Entry("copies", "files", address="copies"),')
+FOLDERS = STACK + """
+folders:
+  copies: {of: notes, at: "{dir}/out"}
+"""
+COPIES = """
+    from ostler.book import Answer, Endpoint, Field, From, OneOf, Record
+    from ...business.copies import SeeCopies
+    from ...model import writer
+
+    class Copy(Record):
+        \"\"\"A copy of a note in a file.\"\"\"
+        read_by = "ReadCopy"
+        shelf = Field(str, least=1)
+        title = Field(str, least=1)
+        text = Field(str, least=1)
+
+    class PutCopy(Endpoint):
+        \"\"\"Puts a copy of a note in the folder.\"\"\"
+        route = "PUT /{shelf}/note.md"
+        by = writer
+        takes = {"shelf": Copy.shelf, "title": Copy.title, "text": Copy.text}
+        place = OneOf("new", "old", alone="the writer picks it", code="app/notes.py::add")
+        source = "app/notes.py::add"
+        def result(place):
+            return Answer(201) if place == "new" else Answer(204)
+
+    class ReadCopy(Endpoint):
+        \"\"\"Reads the copy of a note.\"\"\"
+        route = "GET /{shelf}/note.md"
+        by = writer
+        takes = {"shelf": Copy.shelf}
+        place = OneOf("held", "bare", alone="the writer picks it", code="app/notes.py::add")
+        source = "app/notes.py::listed"
+        def result(place):
+            return Answer(200, title=Copy.title, text=Copy.text) if place == "held" else Answer(404)
+
+    class ListCopies(Endpoint):
+        \"\"\"Lists the copies.\"\"\"
+        route = "GET /"
+        by = writer
+        seen = From(SeeCopies)
+        source = "app/notes.py::listed"
+        def result(seen):
+            return Answer(200, entries=seen.entries)
+    """
+FILES = """
+    from ostler.book import Action, Field, Gives, InMemory, Newest, Record, State
+
+    class CopyFile(Record):
+        \"\"\"A file of the folder.\"\"\"
+        path = Field(str, least=1)
+        unique = ("path",)
+        read_by = "ListCopies"
+
+    class StoredCopies(State):
+        \"\"\"Every file.\"\"\"
+        where = InMemory("the folder")
+        each = CopyFile
+        permitted = ("absent", "kept")
+
+    class SeeCopies(Action):
+        \"\"\"Sees every file.\"\"\"
+        stored = Newest(StoredCopies, most=100, code="app/notes.py::listed")
+        source = "app/notes.py::listed"
+        def result(stored):
+            return Gives("the files", entries=stored)
+    """
+JOURNEYS = """
+    from ostler.book import Journey
+    from ..model import writer
+    from ..surface.copies.files import ListCopies, PutCopy, ReadCopy
+
+    class CopyANote(Journey):
+        \"\"\"A writer copies a note to the folder and reads it there.\"\"\"
+        def steps(self):
+            yield PutCopy.by(writer, shelf="home", title="Milk", text="buy milk\\n")
+            held = yield ReadCopy.by(writer, shelf="home")
+            assert held.title == "Milk"
+            listed = yield ListCopies.by(writer)
+            assert [each.path for each in listed.entries] == ["home/note.md"]
+    """
+
+
+def folder_stack(root: Path, address: str) -> DeskStack:
+    file = root / "services" / "desk" / "stack" / "stack.yml"
+    file.write_text(FOLDERS, encoding="utf-8")
+    read = read_stack(file, {}, root / "copies")
+    stack = DeskStack(read.file, {}, read.home, parts=read.parts, folders=read.folders)
+    stack.address = address
+    return stack
+
+
+def play(root: Path, journeys: str = JOURNEYS) -> Report:
+    lay(root, {**LAYERED, "service.py": SERVICE, "business/copies.py": FILES, "surface/copies/files.py": COPIES, "proving/journeys.py": journeys})
+    with alone(), served(Notes()) as address:
+        library = Library(root)
+        return play_on(folder_stack(root, address), library, library.book(MODULE), ("CopyANote",))
+
+
+def test_a_journey_writes_a_file_and_reads_back_what_it_holds(tmp_path: Path) -> None:
+    report = play(tmp_path)
+
+    assert [each.service for each in report.findings] == [], report.text()
+    assert report.counts == {"journeys": [1, 1]}
+    assert next(tmp_path.glob("copies/**/out/home/note.md")).read_text(encoding="utf-8") == "---\ntitle: Milk\n---\nbuy milk\n"
+
+
+def test_a_file_that_does_not_hold_what_the_journey_expects_is_a_finding(tmp_path: Path) -> None:
+    found = play(tmp_path, JOURNEYS.replace('held.title == "Milk"', 'held.title == "Tea"')).findings
+
+    assert [each.element.split()[0] for each in found] == ["CopyANote"]
+
+
+def test_an_entry_at_a_folder_of_the_stack_checks_and_one_at_no_folder_does_not(tmp_path: Path) -> None:
+    lay(tmp_path, {**LAYERED, "service.py": SERVICE})
+    with alone():
+        library = Library(tmp_path)
+        book, stack = library.book(MODULE), folder_stack(tmp_path, "")
+
+        assert list(_addresses(library, book, lambda *_: stack)) == []
+        stack.folders.clear()
+        assert list(_addresses(library, book, lambda *_: stack)) == ["the entry copies is at copies, and the stack has notes"]
+
+
+def test_a_folder_in_the_home_of_an_app_follows_the_open_session(tmp_path: Path) -> None:
+    folders = folders_told({"folders": {"copies": {"of": "app", "at": "{home}/copies"}}})
+
+    with pytest.raises(BookError, match="no step has opened yet"):
+        folders.placed("copies", tmp_path)
+    folders.home = lambda: tmp_path / "session"
+    assert folders.placed("copies", tmp_path) == f"{tmp_path}/session/copies"
+
+
+@pytest.mark.parametrize(("method", "path", "body", "status"), [
+    ("GET", "/gone.md", None, 404),
+    ("GET", "/kept/", None, 200),
+    ("GET", "/kept", None, 404),
+    ("GET", "/kept/a.md/", None, 404),
+    ("GET", "/../secret.md", None, 403),
+    ("GET", "/kept/a%20b.json", None, 200),
+    ("GET", "/kept/broken.json", None, 415),
+    ("PUT", "/new/one.md", {"text": "x"}, 201),
+    ("PUT", "/kept/a.md", {"text": "x"}, 204),
+    ("PUT", "/kept/", {"text": "x"}, 405),
+    ("DELETE", "/kept/a.md", None, 204),
+    ("DELETE", "/kept/", None, 405),
+    ("POST", "/kept/a.md", {}, 405),
+])
+def test_a_folder_answers_as_a_service_does(tmp_path: Path, method: str, path: str, body: object, status: int) -> None:
+    folder = tmp_path / "out"
+    (folder / "kept").mkdir(parents=True)
+    for name, text in (("a.md", "hello"), ("a b.json", '{"n": 1}'), ("broken.json", "{")):
+        (folder / "kept" / name).write_text(text, encoding="utf-8")
+    (tmp_path / "secret.md").write_text("no", encoding="utf-8")
+
+    assert file_ask(folder, method, path, json.dumps(body).encode() if body is not None else None)[0] == status
+
+
+def test_a_folder_the_app_has_not_made_yet_holds_no_file(tmp_path: Path) -> None:
+    assert file_ask(tmp_path / "out", "GET", "/", None)[0] == 404

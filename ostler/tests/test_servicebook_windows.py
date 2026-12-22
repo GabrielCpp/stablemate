@@ -7,13 +7,15 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from importlib import import_module
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 import yaml
 from ostler.book.desktop import Accessible
 from ostler.book.nodes import Node
 from ostler.servicebook import Viewport, clear, pages, restart, windows, words
+from ostler.servicebook.folders import Folder
 from ostler.servicebook.judging import Failed
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.pages import Open, Pages
@@ -127,6 +129,15 @@ def test_a_screen_of_a_desktop_book_is_under_its_desktop_entry(root: Path) -> No
     book = library.book(MODULE)
 
     assert book.entry(book.elements["Notes"]).kind == "desktop"
+
+
+def test_a_folder_of_the_stack_is_in_the_home_of_the_open_session(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    played, _, _ = player_with(root, Window(), monkeypatch)
+    folders = played.player.stack.folders
+    folders["notes"] = Folder("notes", "{home}/notes")
+    played.desktop = cast(Any, SimpleNamespace(home=root / "session"))
+
+    assert played.player.stack.at("notes") == f"{root}/session/notes"
 
 
 def test_an_interaction_types_presses_and_holds_the_window_to_what_follows(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:

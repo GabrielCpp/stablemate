@@ -12,9 +12,11 @@ import subprocess
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
+from ostler.servicebook.folders import file_ask
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.values import PLACE, fill
 
@@ -123,6 +125,9 @@ def heard(out: str, err: str) -> Said:
 
 
 def call(address: str, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Said:
+    if Path(address).is_absolute():
+        code, held = file_ask(Path(address), method, path, body)
+        return Said(code, held if isinstance(held, str) else json.dumps(held), None if isinstance(held, str) else held)
     place = urlsplit(address)
     link: http.client.HTTPConnection = http.client.HTTPConnection("127.0.0.1", place.port or 80, timeout=30)
     if place.scheme == "https":

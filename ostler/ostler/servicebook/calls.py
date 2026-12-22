@@ -64,7 +64,7 @@ class Calls:
         return named + (self.player.judge.outcomes.asks(of) if asking.layered(of) else [])
 
     def address(self, of: Any) -> str:
-        return self.player.stack.addresses()[self.library.home(of).entry(of).address]
+        return self.player.stack.at(self.library.home(of).entry(of).address)
 
     def reached(self, read: Any, method: str, url: str) -> str | None:
         """The path a request reached a call by, through the gateway it was made to, or None for another call."""

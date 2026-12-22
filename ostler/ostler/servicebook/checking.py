@@ -221,7 +221,7 @@ def _addresses(library: Library, book: Book, stack_of: Callable[[Library, str], 
         yield str(refused)
         return
     held = {part.address for part in stack.parts.values() if part.address} | {
-        part.name for part in stack.parts.values() if part.program or part.desktop}
+        part.name for part in stack.parts.values() if part.program or part.desktop} | set(stack.folders)
     for entry in book.service.entries:
         if entry.proof is not None and entry.kind not in ("http", "grpc"):
             yield f"the entry {entry.name} states a proof, and a {entry.kind} entry carries none"

@@ -113,10 +113,16 @@ queues:
     through: aws
     at: EVENTS_QUEUE_URL
     message: {id: "{id}", source: "{source}", detail-type: "{type}", detail: "{detail}"}
+
+folders:
+  exports:
+    of: viewer
+    at: "{dir}/exports"
 ```
 
 - `generates`: ephemeral secrets created for each stack run and injected into templates as `{{ secret["name"] }}`.
 - `address`: name referenced by `Entry(..., address=...)`.
+- `folders`: the folders a service writes files in, each the `address` of a `"files"` entry. `of` names the service. `at` is where the folder is: `{dir}` is the folder of the running stack, which a container mounts, and `{home}` is the home of a desktop app's session, which exists once a step has opened the app.
 - `once: true`: setup job run to completion before dependent services start; `outputs` lists `NAME=value` keys written to `$STABLEMATE_OUTPUTS`.
 - `forwards`: the paths a gateway passes on, each with the address that answers it. `/api: api` sends `/api/items` to `/items` at `api`. `/auth: auth/auth` keeps `/auth` in the path. A page that calls through a gateway needs it, because `run` matches each call to the book of the service that answers.
 - `program: true`: CLI container invoked one command at a time.
