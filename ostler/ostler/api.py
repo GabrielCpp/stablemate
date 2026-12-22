@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ostler import crud, doctor
+from ostler import frontmatter_values
 from ostler import milestones as milestones_mod
 from ostler import ids as ids_mod
 from ostler import index as index_mod
@@ -252,6 +253,10 @@ class Ostler:
     def service_books(self) -> builtins.set[str]:
         """The names of the service books under ``services/`` (a story's ``services`` name these)."""
         return milestones_mod.service_books(self.graph, self._code())
+
+    def services_unsaid(self, frontmatter: Mapping) -> str:
+        """The fault of a story's front matter that does not say which service books it changes, or an empty string."""
+        return frontmatter_values.services_unsaid(frontmatter, self.service_books())
 
     def search(self, q: str, *, etype: str | None = None) -> builtins.list[dict]:
         """Ranked full-text search over the current book (``ostler search``)."""

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 
 def as_list(value) -> list[str]:
@@ -22,6 +22,16 @@ def frontmatter_services(frontmatter: Mapping) -> tuple[str, ...]:
     value = frontmatter.get("services")
     parts = value if isinstance(value, list) else []
     return tuple(dict.fromkeys(str(part).strip() for part in parts if str(part).strip()))
+
+
+def services_unsaid(frontmatter: Mapping, books: Collection[str]) -> str:
+    """The fault of a story that does not say which books it changes, or an empty string. An empty list says none, and a missing one says nothing."""
+    if not books or isinstance(frontmatter.get("services"), list):
+        return ""
+    return (
+        "the front matter has no `services:` list: name each service whose behaviour the story changes, "
+        f"out of {', '.join(sorted(books))}, or write `services: []` when it changes none"
+    )
 
 
 def frontmatter_lines(frontmatter: Mapping) -> list[str]:

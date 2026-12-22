@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from ostler import Ostler, doctor
+from ostler.frontmatter_values import services_unsaid
 from ostler.model import load
 
 from conftest import FOO_ID, keep_book_in_repo, present, write
@@ -114,3 +115,10 @@ def test_the_books_of_a_workspace_milestone_are_read_from_each_member(
     (tmp_path / "home.toml").write_text(f'[workspaces]\nshop = ["{acme}", "{globex}"]\n')
 
     assert Ostler(acme).service_books() == {"api", "web", "billing"}
+
+
+def test_silence_about_services_is_a_fault_and_an_empty_list_is_not():
+    assert "`services:` list" in services_unsaid({"lines": ["R1"]}, {"api"})
+    assert services_unsaid({"services": []}, {"api"}) == ""
+    assert services_unsaid({"services": ["api"]}, {"api"}) == ""
+    assert services_unsaid({}, set()) == ""
