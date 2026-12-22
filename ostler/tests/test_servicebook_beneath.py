@@ -63,3 +63,10 @@ def test_a_part_with_no_name_is_not_held_against_the_control_a_claim_names() -> 
     hold_claims(case, due, [Seen("button", "Bold", states=frozenset({"pressed"})), Seen("button", "Print")])
     with pytest.raises(Mismatch):
         hold_claims(case, due, [Seen("button", name, states=frozenset({"pressed"})) for name in ("Bold", "Print")])
+
+
+def test_every_control_a_screen_leaves_unnamed_is_told_at_once() -> None:
+    with pytest.raises(Mismatch) as missed:
+        held(Shows(NewOrder.dialog, NewOrder.create), [*BENEATH, *OVER])
+
+    assert 'no button "Settings", no heading "Orders"' in str(missed.value)

@@ -378,9 +378,9 @@ class Pages:
 
     def _nothing_else(self, of: type[words.Screen], seen: list[Seen], beside: list[words.Part]) -> None:
         known = [*beside, *(part for part in of.parts().values() if not part.lists)]
-        for each in seen:
-            if each.role in self.told_roles and not any(part_shown(part, each) for part in known):
-                raise Mismatch(f'names no {each.role} "{short(each.name, 60)}"', "showed it", kind="Missing")
+        new = dict.fromkeys(f'{each.role} "{short(each.name, 60)}"' for each in seen if each.role in self.told_roles and not any(part_shown(part, each) for part in known))
+        if new:
+            raise Mismatch(f"names no {', no '.join(new)}", f"showed {'it' if len(new) == 1 else 'them'}", kind="Missing")
 
     def _parts_only(self, window: Open, of: type[words.Screen]) -> None:
         seen: list[Seen] = []
