@@ -25,9 +25,10 @@ are the same pass.
    to step 3 with the whole list, never alone.
 5. **Read what is new.** When all are green, hand the change and the list to one fresh session
    that wrote none of it. Ask it which case is missing, and give it none of your doubts. Check
-   each finding against the code yourself. It joins the list when one sentence of an approved
-   source says what must happen for its input, and step 3 runs again. Any other is reported as
-   debt and the code stays. After each later pass, a fresh session reads only the code written
+   each finding against the code yourself. It joins the list, and step 3 runs again, when a
+   person loses something they had or were promised, however rare the trigger. It also joins
+   when one sentence of an approved source says what must happen for its input. Any other is
+   reported as debt and the code stays. After each later pass, a fresh session reads only the code written
    since the last reading, because a pass that answers findings can break what worked.
 6. **Stop.** All green, with a reading that adds no case, is the exit. After four coding passes, stop and ask the person with the
    list: the cases or the design are wrong, and a fifth pass will not show which.
@@ -79,6 +80,10 @@ A failure or a finding often has no case yet. Climb until something approved cov
 - **Nothing approved covers it.** Report it as debt. Code never makes a promise nobody asked
   for.
 - **It contradicts something approved.** Ask the person who approved it.
+
+A page or a decision you wrote during this work is your reading of an approved one. It approves
+nothing, so judge the case by the words of the page it rests on. Write a rule as what a person
+sees. How the code keeps it stays out of the page.
 
 ## Done
 
