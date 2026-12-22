@@ -25,6 +25,12 @@ def book_command(*verb: str) -> list[str]:
     return [sys.executable, "-m", "ostler.book", *verb]
 
 
+def keeps_stamps(root: Path, module: str) -> bool:
+    """Does the book of *module* record, claim by claim, the code each was read at. A book of the older form holds one commit for the whole book instead."""
+    folder = root.joinpath(*module.split("."))
+    return is_new_form(folder / "service.py") and (folder / "STAMPS").is_file()
+
+
 def indexed_plan(folder: Path, module: str) -> Path | None:
     """The plan `ostler book affected` wrote for *module* in *folder*, as the index of a selection that reached several books names it. None when the folder holds no index or the index leaves the module out."""
     index = folder / "affected.json"

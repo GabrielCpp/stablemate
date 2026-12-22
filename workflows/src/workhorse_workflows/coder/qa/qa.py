@@ -232,7 +232,7 @@ class Qa(Workflow):
         for name in services:
             sa = service_app(self.repo_dir, self.workspace, name)
             label = module_name(sa.package if sa is not None else find_book_package(self.repo_dir), name)
-            checked = self.call(book_check, name)
+            checked = self.call(book_check, name, story="" if findings else self.ctx.story_id or self.ctx.story_slug)
             if checked.exit_code:
                 return Continue(checked, self.write, work=work.facing([gate(f"ostler book check {label}", checked.output)]), overran=late)
             held = self.call(book_decisions, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)

@@ -36,8 +36,10 @@ from workhorse_workflows.coder.run_branch.story_commit import uncommitted_paths
 from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since
 from workhorse_workflows.kit.book_files import (
     BOOK_ENV,
+    book_command,
     indexed_plan,
     is_compiled,
+    keeps_stamps,
     left_behind,
     left_behind_refusal,
     outside_paths,
@@ -244,8 +246,8 @@ def covered_services(
 
 
 @blueprint.node
-def book_check(logger: logging.Logger, service: str, repo_dir: str = "", workspace: str = "") -> BookPlay:
-    """Build everything each module of the service's book declares, with no stack, and return the first red exit code and output tail."""
+def book_check(logger: logging.Logger, service: str, repo_dir: str = "", workspace: str = "", story: str = "") -> BookPlay:
+    """Build everything each module of the service's book declares, with no stack, and return the first red exit code and output tail. With a story, a stamped book is red too while a claim the story changed is unread."""
     root = find_book_root(repo_dir)
     sa = service_app(repo_dir, workspace, service)
     if sa is None:
@@ -256,6 +258,9 @@ def book_check(logger: logging.Logger, service: str, repo_dir: str = "", workspa
         logger.info("book check of %s exited %d", module, play.exit_code)
         if play.exit_code != 0:
             return BookPlay(exit_code=play.exit_code, output=f"{module}:\n{play.output}")
+        stamped = keeps_stamps(root, module) and _commits_of(logger, str(sa.app), story, "")
+        if stamped and (read := play_tool(_stale_argv(module, str(sa.app), story=story), sa.cwd)).exit_code:
+            return BookPlay(exit_code=read.exit_code, output=f"{module}: `ostler book stale {module} --story {story}` still lists claims to read:\n{read.output}")
     return play
 
 
@@ -784,16 +789,12 @@ def cells_argv(module: str, listing: str, copy: str, out_dir: str, fresh: bool =
     return [*argv, "--cells", listing, "--parity", "--copy", copy, "--out", out_dir]
 
 
-def _index_argv(module: str) -> list[str]:
-    return [sys.executable, "-m", "ostler.book", "index", module]
-
-
 def _calls_by_module(root: Path, modules: tuple[str, ...]) -> dict[str, frozenset[str]]:
     held: dict[str, frozenset[str]] = {}
     for module in modules:
         folder = str(root / Path(*module.split(".")))
         if book_index.stale(folder):
-            done = run_tool(_index_argv(module), cwd=root, env=BOOK_ENV)
+            done = run_tool(book_command("index", module), cwd=root, env=BOOK_ENV)
             if done.returncode != 0:
                 raise RuntimeError(f"ostler book index {module} exited {done.returncode}: {_tail(done.stdout + done.stderr)}")
         index = Path(cache_path(folder))

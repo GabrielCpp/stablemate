@@ -266,12 +266,11 @@ class ListNotes(Endpoint):
 """
 
 
-def test_a_story_that_names_no_service_covers_the_new_form_book_its_commits_touched(
-    repo: Path, git: Git, logger: logging.Logger
-) -> None:
+def _changed_new_form_book(repo: Path, git: Git) -> None:
     _write(repo, "services/__init__.py", "")
     _write(repo, "services/acme/__init__.py", "")
     _write(repo, "services/acme/n/__init__.py", "")
+    _write(repo, "services/acme/stack/stack.yml", "services:\n  n:\n    about: the service itself\n    address: n\n")
     _write(repo, "services/acme/n/service.py", NEW_FORM)
     _write(repo, "services/acme/n/notes.py", NEW_FORM_ENDPOINT)
     _write(repo, "src/n/notes.py", "def list_notes():\n    return []\n")
@@ -281,9 +280,29 @@ def test_a_story_that_names_no_service_covers_the_new_form_book_its_commits_touc
     _write(repo, "src/n/notes.py", "def list_notes():\n    return [1]\n")
     _commit(git, repo, "feat: change n for the story\n\nStory: S-1", "src/n/notes.py")
 
+
+def test_a_story_that_names_no_service_covers_the_new_form_book_its_commits_touched(
+    repo: Path, git: Git, logger: logging.Logger
+) -> None:
+    _changed_new_form_book(repo, git)
+
     covered = book_nodes.covered_services(logger, [], repo_dir=str(repo), story_slug="s-1", story_id="S-1")
 
     assert covered.services == ["acme"], covered
+
+
+def test_the_check_before_the_play_refuses_while_a_claim_the_story_changed_is_unread(
+    repo: Path, git: Git, logger: logging.Logger
+) -> None:
+    _changed_new_form_book(repo, git)
+
+    unread = book_nodes.book_check(logger, "acme", repo_dir=str(repo), story="S-1")
+    assert unread.exit_code == 1 and "still lists claims to read" in unread.output and "ListNotes" in unread.output, unread
+    assert book_nodes.book_check(logger, "acme", repo_dir=str(repo)).exit_code == 0
+
+    subprocess.run([sys.executable, "-m", "ostler.book", "stamp", "services.acme.n", "ListNotes", "--app", "."], cwd=repo, check=True, capture_output=True)
+    read = book_nodes.book_check(logger, "acme", repo_dir=str(repo), story="S-1")
+    assert read.exit_code == 0, read
 
 
 OUTSIDE = """from ostler.book import Documentation, Environment, Screen, Service, State
