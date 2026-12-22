@@ -249,7 +249,7 @@ def test_a_container_that_stopped_is_told_at_once_with_what_it_said(
     api = sb_stack.Part("api", "The api.", "services/api.yml.j2", address="api")
     stack = Silent(tmp_path / "stack.yml", {}, tmp_path, parts={"api": api}, copy_dir=tmp_path)
     stack.state = {"project": "acme", "ports": {"api": 1}}
-    monkeypatch.setattr(sb_stack, "_run", docker)
+    monkeypatch.setattr(sb_stack, "run", docker)
     monkeypatch.setattr(sb_stack, "patiently", lambda _: iter([None]))
 
     with pytest.raises(sb_stack.StackError, match="api stopped before it answered: no crate"):

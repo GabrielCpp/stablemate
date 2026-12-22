@@ -17,7 +17,8 @@ from ostler._vendor.stablemate_core import books, config
 from ostler.environments import commands, runtime
 from ostler.environments.render import SHARED, Copy
 from ostler.qa import addresses
-from ostler.servicebook.stack import Stack, StackError, Told, _run, read_stack
+from ostler.servicebook.shell import run
+from ostler.servicebook.stack import Stack, StackError, Told, read_stack
 from ostler.stack_detect import V1_ROOT_KEYS, V1_SERVICE_KEYS, is_v1_stack, scoped_repos
 
 
@@ -344,14 +345,14 @@ def down_v1(copy: Copy, *, keep_data: bool = False) -> commands.EnvOutcome:
             project = str(json.loads(state_file.read_text(encoding="utf-8")).get("project") or project)
         except (OSError, json.JSONDecodeError):
             pass
-    left = _run(["docker", "ps", "-aq", "--filter", f"network={project}_default"]).out.split()
+    left = run(["docker", "ps", "-aq", "--filter", f"network={project}_default"]).out.split()
     if left:
-        _run(["docker", "rm", "-f", "-v", *left])
+        run(["docker", "rm", "-f", "-v", *left])
     if compose_file.is_file():
         args = ["docker", "compose", "-f", str(compose_file), "down", "--remove-orphans", "--timeout", "1"]
         if not keep_data:
             args.insert(5, "--volumes")
-        done = _run(args, timeout=120)
+        done = run(args, timeout=120)
         if done.code != 0:
             return commands.EnvOutcome(False, f"docker compose could not tear {copy.name} down (exit {done.code})", {"ok": False, "copy": copy.name})
     if keep_data:
@@ -360,7 +361,7 @@ def down_v1(copy: Copy, *, keep_data: bool = False) -> commands.EnvOutcome:
         return commands.EnvOutcome(True, f"tore {copy.name} down and kept its data", {"ok": True, "copy": copy.name})
     shutil.rmtree(copy.directory, ignore_errors=True)
     if copy.directory.exists():
-        _run(["docker", "run", "--rm", "-v", f"{copy.directory}:/copy", "python:3.12-slim", "sh", "-c", "rm -rf /copy/*"])
+        run(["docker", "run", "--rm", "-v", f"{copy.directory}:/copy", "python:3.12-slim", "sh", "-c", "rm -rf /copy/*"])
         shutil.rmtree(copy.directory, ignore_errors=True)
     return commands.EnvOutcome(True, f"tore {copy.name} down", {"ok": True, "copy": copy.name})
 

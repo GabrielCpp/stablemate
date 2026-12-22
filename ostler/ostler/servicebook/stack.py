@@ -18,6 +18,7 @@ from jinja2 import Environment, StrictUndefined
 
 from ostler.servicebook.folders import Folders, folders_told
 from ostler.servicebook.fresh import free_ports, new_secret
+from ostler.servicebook.shell import Ran, run
 from ostler.servicebook.waiting import patience, patiently
 
 IMAGE = "python:3.12-slim"
@@ -42,13 +43,6 @@ class Part:
     needs: tuple[str, ...] = ()
     outputs: tuple[str, ...] = ()
     forwards: Mapping[str, str] = field(default_factory=dict)
-
-
-@dataclass
-class Ran:
-    code: int
-    out: str
-    err: str
 
 
 @dataclass
@@ -161,12 +155,12 @@ class Stack:
             if not file.is_file():
                 return
             self.state = json.loads(file.read_text(encoding="utf-8"))
-        left = _run(["docker", "ps", "-aq", "--filter", f"network={self.network}"]).out.split()
+        left = run(["docker", "ps", "-aq", "--filter", f"network={self.network}"]).out.split()
         if left:
-            _run(["docker", "rm", "-f", "-v", *left])
+            run(["docker", "rm", "-f", "-v", *left])
         if (self.copy / "compose.yml").is_file():
             self._compose("down", "--volumes", "--remove-orphans", "--timeout", "1")
-        _run(["docker", "run", "--rm", "-v", f"{self.copy}:/copy", IMAGE, "sh", "-c", "rm -rf /copy/*"])
+        run(["docker", "run", "--rm", "-v", f"{self.copy}:/copy", IMAGE, "sh", "-c", "rm -rf /copy/*"])
         shutil.rmtree(self.copy, ignore_errors=True)
         self.state = {}
 
@@ -199,11 +193,11 @@ class Stack:
         raise StackError(f"{part.name} does not answer: {self.said(part.name)}")
 
     def _stopped(self, name: str) -> bool:
-        told = _run(["docker", "inspect", "--format", "{{.State.Status}}", f"{self.project}-{name}-1"])
+        told = run(["docker", "inspect", "--format", "{{.State.Status}}", f"{self.project}-{name}-1"])
         return told.out.strip() in ("exited", "dead")
 
     def said(self, name: str, *, lines: int = 20) -> str:
-        told = _run(["docker", "logs", "--tail", str(lines), f"{self.project}-{name}-1"])
+        told = run(["docker", "logs", "--tail", str(lines), f"{self.project}-{name}-1"])
         return (told.out + told.err).strip()
 
     def image(self, name: str) -> str:
@@ -222,22 +216,22 @@ class Stack:
     def run(self, name: str, words: Sequence[str], settings: Mapping[str, str]) -> Ran:
         label = secrets.token_hex(4)
         command = self.program(name, words, settings, label=label)
-        return _run([*command[:2], "--rm", *command[2:]], timeout=120)
+        return run([*command[:2], "--rm", *command[2:]], timeout=120)
 
     def opens(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, seconds: float) -> Ran | None:
         """Starts a program that is expected to keep running. Gives what it said when it stops within `seconds`."""
         label = secrets.token_hex(4)
         command = self.program(name, words, settings, label=label)
         container = f"{self.project}-{name}-run-{label}"
-        _run([*command[:2], "--detach", *command[2:]])
+        run([*command[:2], "--detach", *command[2:]])
         try:
-            code = _run(["docker", "wait", container], timeout=seconds).out.strip()
-            told = _run(["docker", "logs", container])
+            code = run(["docker", "wait", container], timeout=seconds).out.strip()
+            told = run(["docker", "logs", container])
             return Ran(int(code), told.out, told.err)
         except subprocess.TimeoutExpired:
             return None
         finally:
-            _run(["docker", "rm", "-f", "-v", container])
+            run(["docker", "rm", "-f", "-v", container])
 
     def _called(self, container: str) -> str:
         inside = container.removeprefix(f"{self.project}-")
@@ -272,7 +266,7 @@ class Stack:
         if not names:
             return
         owner = self.copy.stat()
-        made = _run([
+        made = run([
             "docker", "run", "--rm", "--user", f"{owner.st_uid}:{owner.st_gid}", "-v", f"{self.copy / 'gate'}:/gate",
             IMAGE, "openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
             "-days", "30", "-subj", "/CN=stablemate", "-addext", f"subjectAltName={names}",
@@ -368,7 +362,7 @@ class Stack:
         raise StackError("the gate of the stack does not answer")
 
     def _compose(self, *words: str, timeout: float = 900) -> str:
-        done = _run(["docker", "compose", "-f", str(self.copy / "compose.yml"), *words], timeout=timeout)
+        done = run(["docker", "compose", "-f", str(self.copy / "compose.yml"), *words], timeout=timeout)
         if done.code:
             raise StackError(f"docker compose {words[0]} failed:\n{(done.err or done.out).strip()[-2000:]}")
         return done.out
@@ -379,11 +373,6 @@ class Told(dict[str, str]):
 
     def __missing__(self, name: str) -> str:
         return ""
-
-
-def _run(command: Sequence[str], *, timeout: float = 120) -> Ran:
-    done = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
-    return Ran(done.returncode, done.stdout, done.stderr)
 
 
 def read_stack(
