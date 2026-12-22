@@ -65,6 +65,16 @@ def unproven_text(paths: list[str]) -> str:
     )
 
 
+def reopened_text(names: list[str]) -> str:
+    """The seat added cases to a list an earlier pass closed."""
+    return (
+        "An earlier pass wrote the cases that prove this story, and this pass replays them. "
+        f"It added {', '.join(f'`{name}`' for name in names)}.\n\n"
+        "Remove each one, and return no finding that rests on it. "
+        "Name what it showed under the unreached states of the coverage plan."
+    )
+
+
 def unnarrowed_text(owed_reasons: list[str]) -> str:
     """Nothing was played because the change could not be narrowed to a play."""
     return (
@@ -91,4 +101,4 @@ def unselected_text(total: int, plans: list[BookPlan]) -> str:
     return text
 
 
-__all__ = ["gate", "overran_again_text", "overran_text", "uncovered_text", "unnarrowed_text", "unselected_text"]
+__all__ = ["gate", "overran_again_text", "overran_text", "reopened_text", "uncovered_text", "unnarrowed_text", "unselected_text"]

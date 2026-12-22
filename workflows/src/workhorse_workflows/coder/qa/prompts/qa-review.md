@@ -110,6 +110,15 @@ Give each criterion the first verdict below that its evidence supports.
 `unmet` sends the story back to its developer. `unobserved` does not fail the story. The workflow records it for an
 operator to read. Never pick `unobserved` to skip a check you could run within the limits below.
 
+{% if list_closed %}
+## The list of cases is closed
+
+An earlier pass wrote the cases that prove this story, and the developer repaired what they showed. The plays you
+read are a replay of that list. `qa-review.md` in the spec dir holds the earlier verdicts. On this pass a criterion is
+`unmet` only when a step of the list is red, or when what the earlier review found still fails. A new case you think
+of is not evidence. Name it at the end of the criterion's evidence and give the verdict the list supports.
+
+{% endif %}
 ## How to work
 
 1. Read the story at the story path. Then read the QA plan and the play reports and `qa-coverage.md` in the spec dir, the seat's own account of the states it found covered, added and unreached. A state it lists as unreached is not observed by a play, whatever the table says.

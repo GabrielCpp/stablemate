@@ -9,7 +9,7 @@ from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFailed, dry_run
 
 from workhorse_workflows.coder.qa.apps import module_name, service_app, service_apps, unproven_changes
-from workhorse_workflows.coder.qa.base import play_base, read_base_play, write_qa_review
+from workhorse_workflows.coder.qa.base import added_journeys, criterion_label, judged_criteria, play_base, read_base_play, write_qa_review
 from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text, read_flag_differences
 from workhorse_workflows.coder.qa.dependents import play_dependents
 from workhorse_workflows.coder.qa.nodes import (
@@ -29,13 +29,8 @@ from workhorse_workflows.coder.qa.nodes import (
     story_base_of,
     write_qa_plan,
 )
-from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overran_text, reported_red, uncovered_text, unnarrowed_text, unproven_text, unselected_text
-from workhorse_workflows.coder.qa.review import (
-    flag_findings,
-    regression_findings,
-    review_gaps,
-    unmet_findings,
-)
+from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overran_text, reopened_text, reported_red, uncovered_text, unnarrowed_text, unproven_text, unselected_text
+from workhorse_workflows.coder.qa.review import flag_findings, regression_findings, review_gaps, unmet_findings
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.resolve.resolve import Resolve
@@ -138,7 +133,7 @@ class Qa(Workflow):
         return Continue(None, getattr(self, state), work=value.told(answer), **(carry or {}))
 
     def start(self, work: Work | None = None) -> Continue | Done:
-        """Find the story's covered services, bring a stack copy up for them, and play the old books once. A story that changed product files no book covers goes to the operator, never past the proof."""
+        """Find the story's covered services, bring a stack copy up for them, and play the old books once. A pass after a repair replays the cases the first pass wrote. A story that changed product files no book covers goes to the operator, never past the proof."""
         covered = self.call(
             covered_services, self.ctx.story_services, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id
         )
@@ -159,6 +154,8 @@ class Qa(Workflow):
             question = gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
             return Continue(stack, self.operator, question=question, state="start", value=work)
         self.call(play_base, list(covered.services), target.lease, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
+        if self._list_closed():
+            return Continue(stack, self.play, work=work, findings=[], unreached=[])
         return Continue(stack, self.write, work=work)
 
     def _owner_args(self) -> dict[str, Any]:
@@ -176,7 +173,12 @@ class Qa(Workflow):
             "service_apps": service_apps(self.repo_dir, self.workspace, self.output(covered_services).services, self.output(story_base_of).bases),
             "base_reds": [red.model_dump() for red in self._base_reds()],
             "criteria": self._criteria(),
+            "list_closed": self._list_closed(),
         }
+
+    def _list_closed(self) -> bool:
+        judged = self.call(judged_criteria, self.ctx.spec_dir).criteria
+        return bool(judged) and judged == [criterion_label(n, text) for n, text in enumerate(self._criteria(), 1)]
 
     def _base_reds(self) -> list[BaseRed]:
         """The plays of the books as they stood at story start that the story's app failed."""
@@ -212,9 +214,7 @@ class Qa(Workflow):
             overran=overran or [],
         )
 
-    def play(
-        self, work: Work, findings: list[dict[str, Any]], unreached: list[str], overran: list[str] | None = None
-    ) -> Continue:
+    def play(self, work: Work, findings: list[dict[str, Any]], unreached: list[str], overran: list[str] | None = None) -> Continue:
         """Check each covered service's book, let `ostler book affected` select what to play from the story's diff, play it, and send what failed to the seat or the operator, then hand a green pass, or a red one whose defect the seat reported, to the judge. A journey that outlives its own limit goes to the seat the first time and to the operator the next, and an operator's answer starts that count again."""
         services = self.output(covered_services).services
         target = self.output(stack_target)
@@ -227,6 +227,8 @@ class Qa(Workflow):
         carry = {"findings": findings, "unreached": unreached}
         if parked := self._hold_or_ensure(work, "play", carry | {"overran": late}):
             return parked
+        if self._list_closed() and (new := self.call(added_journeys, list(services)).paths):
+            return Continue(None, self.write, work=work.facing([gate("the closed list", reopened_text(new))]), overran=late)
         for name in services:
             sa = service_app(self.repo_dir, self.workspace, name)
             label = module_name(sa.package if sa is not None else find_book_package(self.repo_dir), name)

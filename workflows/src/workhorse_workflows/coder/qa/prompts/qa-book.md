@@ -67,6 +67,15 @@ changes it, keep the step, leave it red, and report a finding:
 the user who lost what, the call, the answer the app gives now. Never hand the step to another actor or change its
 input so it passes. The end review judges each red play against the criteria.
 {% endif %}
+{% if list_closed %}
+
+## The list of cases is closed
+
+An earlier pass wrote the cases that prove this story, and the developer repaired what they showed. The workflow
+replayed them, and this turn repairs what its report names. Add no journey, and add no new input to one. Return a
+finding only for a step of the list that is still red. Where the steps below ask you to list claims or to cover more
+states, the earlier pass did that. Name any other case you notice under the unreached states of the coverage plan.
+{% endif %}
 ## How to work
 
 1. **Load the contract.** {% if has_skill("ostler-book") %}Load the skill and follow it: {{ skill_command("ostler-book") }}.

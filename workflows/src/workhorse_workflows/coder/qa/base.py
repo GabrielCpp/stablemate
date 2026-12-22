@@ -6,6 +6,7 @@ import re
 import shutil
 from pathlib import Path
 
+from workhorse_workflows.coder.qa.apps import module_name, service_app
 from workhorse_workflows.coder.qa.dependents import BASE_FILE, DEPENDENTS_OUT, play_dependents
 from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, ENVIRONMENT_EXIT, book_plan, book_run
 from workhorse_workflows.coder.qa.review import by_criterion, by_flag, by_red, red_label
@@ -14,20 +15,30 @@ from workhorse_workflows.coder.qa.value import (
     BasePlay,
     BaseRed,
     BaseVerdict,
+    BookPaths,
     BookPlay,
     FlagDifference,
     FlagVerdict,
     ReviewVerdict,
+    StoryCriteria,
 )
+from workhorse_workflows.kit import find_book_package, find_book_root, open_repo
+from workhorse_workflows.kit.book_files import uncommitted_book_files
 
 REVIEW_FILE = "qa-review.md"
 BASE_OUT = Path("qa") / "base"
 FAILED_JOURNEY = "## FAIL "
 FAILED_CALLS = "## Failures"
+JOURNEY_CLASS = re.compile(r"^class (\w+)\([^)]*\bJourney\b", re.MULTILINE)
 
 
 def _cell(text: str) -> str:
     return " ".join(text.replace("|", "\\|").split())
+
+
+def criterion_label(number: int, text: str) -> str:
+    """How the review file names one acceptance criterion."""
+    return f"{number}. {_cell(text)}"
 
 
 @blueprint.node
@@ -115,6 +126,32 @@ def _red_plays(service: str, folder: Path) -> list[BaseRed]:
 
 
 @blueprint.node
+def judged_criteria(logger: logging.Logger, spec_dir: str) -> StoryCriteria:
+    """The acceptance criteria an earlier end review judged, as the review file names them. None were judged when no pass got that far."""
+    judged = [text for text, _ in criterion_rows(Path(spec_dir))]
+    logger.info("an earlier end review judged %d acceptance criteria", len(judged))
+    return StoryCriteria(criteria=judged)
+
+
+@blueprint.node
+def added_journeys(logger: logging.Logger, services: list[str], repo_dir: str = "", workspace: str = "") -> BookPaths:
+    """The journeys the uncommitted books of these services hold and their last commit does not. A journey moved between files is not added."""
+    root = find_book_root(repo_dir)
+    apps = {name: service_app(repo_dir, workspace, name) for name in services}
+    modules = [module_name(app.package if app else find_book_package(repo_dir), name) for name, app in apps.items()]
+    edited = [rel for rel in uncommitted_book_files(root, modules) if rel.endswith(".py")]
+    held: set[str] = set()
+    now: set[str] = set()
+    if edited:
+        git = open_repo(root).git
+        committed = set(git.ls_tree("-r", "--name-only", "HEAD", "--", *edited).splitlines())
+        held = {name for rel in edited if rel in committed for name in JOURNEY_CLASS.findall(git.show(f"HEAD:{rel}"))}
+        now = {name for rel in edited if (root / rel).is_file() for name in JOURNEY_CLASS.findall((root / rel).read_text(encoding="utf-8"))}
+    logger.info("the pass added %d journey(s)", len(now - held))
+    return BookPaths(paths=sorted(now - held))
+
+
+@blueprint.node
 def write_qa_review(
     logger: logging.Logger,
     spec_dir: str,
@@ -128,7 +165,7 @@ def write_qa_review(
     """Write `qa-review.md` in the spec dir from the end review's verdicts, one row per acceptance criterion, then one row per red play of the books as they stood at story start and one per declared flag difference, with no agent involved."""
     held = by_criterion(verdicts, len(criteria))
     rows = [
-        f"| {n}. {_cell(text)} | {held[n].verdict if n in held else 'none'} | {_cell(held[n].evidence) if n in held else ''} |"
+        f"| {criterion_label(n, text)} | {held[n].verdict if n in held else 'none'} | {_cell(held[n].evidence) if n in held else ''} |"
         for n, text in enumerate(criteria, 1)
     ]
     lines = ["# QA review", "", "| criterion | verdict | evidence |", "| --- | --- | --- |", *rows]
@@ -165,4 +202,4 @@ def write_qa_review(
     return BookPlay(exit_code=0, output=str(target))
 
 
-__all__ = ["BASE_FILE", "BASE_OUT", "REVIEW_FILE", "play_base", "read_base_play", "write_qa_review"]
+__all__ = ["BASE_FILE", "BASE_OUT", "REVIEW_FILE", "added_journeys", "criterion_label", "judged_criteria", "play_base", "read_base_play", "write_qa_review"]
