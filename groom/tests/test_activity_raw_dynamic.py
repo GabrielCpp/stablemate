@@ -457,6 +457,7 @@ def test_the_attend_link_sits_in_the_run_head_and_opens_the_attendant_pane_on_th
             expect(page.locator('.act-btn[data-mode="attend"]')).to_have_attribute("aria-pressed", "true")
         finally:
             page.close()
+            attend_ledger.attend_finish("job-raw-1", exit_code=0)
 
 
 def test_steps_info_logs_raw_and_metric_samples_are_named_pressed_and_work_from_the_keyboard(tmp_path):
