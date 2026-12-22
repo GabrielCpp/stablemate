@@ -1,4 +1,4 @@
-"""Read one story's change once in a fresh session, check each candidate in another, and report the cases it misses."""
+"""Read the part of one story's change nobody read yet in a fresh session, check each candidate in another, and report the cases it misses."""
 from __future__ import annotations
 
 from typing import ClassVar, Literal
@@ -73,6 +73,7 @@ class Review(Workflow):
             story.story_path,
             story.spec_dir,
             story.story_slug,
+            read=self.work.read,
         )
         if not target.repos:
             status = "unread" if target.unreadable else "clean"
@@ -173,13 +174,14 @@ class Review(Workflow):
             status=status,
             cases=cases or [],
             remarks=remarks or [],
+            read={r.path: r.head for r in ranges or []},
             summary=summary,
         )
         report = report.model_copy(update={"summary": top_line(report, len(ranges or []))})
         report = self.call(write_review_report, report, str(self.run_dir))
         if status != "unread" and ranges:
             story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
-            self.call(record_review, report, story.spec_dir)
+            self.call(record_review, report, story.spec_dir, later=bool(self.work.read))
         self.logger.info("%s", report.summary, extra={"activity": True})
         return Done(report).because(f"review {report.status}")
 

@@ -176,11 +176,12 @@ class CheckoutState(CoderResult):
 
 
 class ReviewOutcome(CoderResult):
-    """`review(work)`'s reply: the cases an approved rule asks for, and the remarks nothing approved covers."""
+    """`review(work)`'s reply: the cases an approved rule asks for, the remarks nothing approved covers, and the commit each repo was read up to."""
 
     status: Literal["clean", "findings", "unread"] = "clean"
     cases: list[Item] = []
     remarks: list[Item] = []
+    read: dict[str, str] = {}
     summary: str = ""
 
 

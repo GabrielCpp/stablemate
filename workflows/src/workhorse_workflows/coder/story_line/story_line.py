@@ -190,7 +190,7 @@ class Coder(Workflow):
         return Continue(story, self.specify, work=work)
 
     def specify(self, work: Work) -> Continue:
-        """Write the story's cases before any code: its behaviour model and book delta, then the cases its one reading found."""
+        """Write the story's cases before any code: its behaviour model and book delta, then the cases a reading found."""
         outcome: Outcome = self.handoff(Spec, work=self._facing(work))
         self._clean_after("spec")
         return Continue(outcome, self.dev, work=work)
@@ -209,25 +209,23 @@ class Coder(Workflow):
         return work.facing(cases_of(self._worklist, work.item.id))
 
     def qa(self, work: Work) -> Continue:
-        """Play the item's cases. A red one goes back to the dev owner. All green goes to the item's one reading, or closes it when that reading was made."""
+        """Play the item's cases. A red one goes back to the dev owner. All green goes to a reading of the code nobody read yet."""
         outcome = self.handoff(Qa, work=work)
         if outcome.status == "refix":
             self.logger.info("QA found red cases in %s, back to its dev owner", work.item.id)
             file_cases(self._worklist, outcome.cases)
             return Continue(outcome, self.dev, work=work.told(""))
         self._commit_leftovers(work.item)
-        if work.read:
-            return Continue(outcome, self.close, work=work)
         return Continue(outcome, self.review, work=work)
 
     def review(self, work: Work) -> Continue:
-        """Read the proven item once for the cases it misses. The ones an approved rule covers are written and built, and the rest are filed as debt."""
+        """Read what was built since the last reading for the cases it misses. The ones an approved rule covers are written and built, and the rest are filed as debt."""
         report: ReviewOutcome = self.handoff(Review, work=work)
         if report.status == "unread":
             return Continue(report, self.operator, question=report.summary, state="review", value=work, mode=self.operator_mode)
         if report.remarks:
             self.call(file_remarks, report.remarks, self._story.story_id)
-        read = work.told("").model_copy(update={"read": True})
+        read = work.told("").model_copy(update={"read": work.read | report.read})
         if report.cases:
             file_cases(self._worklist, report.cases)
             return Continue(report, self.specify, work=read)

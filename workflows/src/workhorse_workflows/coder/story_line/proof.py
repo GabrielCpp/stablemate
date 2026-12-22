@@ -18,18 +18,17 @@ _UNPROVEN = ("unobserved", "none")
 
 
 def _read(reviews: list[ReviewOutcome | None]) -> str:
-    """The first line: who read the change, what they found and what came after them, with the stories no review read."""
+    """The first line: who read the change and what they found, with the stories no review read."""
     held = [review for review in reviews if review is not None]
     unread = len(reviews) - len(held)
     parts = []
     if held:
         parts.append(
-            f"Fresh agent sessions that did not write this change read {len(held)} story(ies) once each. "
+            f"Fresh agent sessions that did not write this change read {len(held)} story(ies), "
+            f"and read again each part built after a reading. "
             f"They found {sum(len(r.cases) for r in held)} missing case(s) and filed "
             f"{sum(len(r.remarks) for r in held)} remark(s) as debt."
         )
-    if any(review.cases for review in held):
-        parts.append("The code written for those cases was played by QA and not read again.")
     if unread:
         parts.append(f"No recorded review read {unread} of its {len(reviews)} story(ies).")
     return " ".join(parts)

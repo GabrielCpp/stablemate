@@ -1,4 +1,4 @@
-"""The story line's one loop: build every case, play them, read once for the missing ones."""
+"""The story line's one loop: build every case, play them, read the new code for the missing ones."""
 from __future__ import annotations
 
 import subprocess
@@ -149,7 +149,7 @@ def _line(item: str, n: int) -> str:
     return f"{item}/case-{n}: src/links.py:{n}: case {n} is missed Rule: rule {n} Source: criterion {n}"
 
 
-FOUND = ["Spec", "Dev", "Qa", "Review", "Spec", "Dev", "Qa"]
+FOUND = ["Spec", "Dev", "Qa", "Review", "Spec", "Dev", "Qa", "Review"]
 
 
 @pytest.mark.parametrize("step", range(1, len(FOUND) + 1), ids=[f"{n}-{name}" for n, name in enumerate(FOUND, 1)])
@@ -162,7 +162,7 @@ def test_a_run_killed_at_any_step_resumes_on_that_step_with_every_case_found(
 ) -> None:
     """A resume hands its parked scope to the first handoff its state makes, so a state makes no other handoff before it."""
     repo = epic()
-    found = ReviewOutcome(status="findings", cases=[_case("STORY-1", 1), _case("STORY-1", 2)])
+    found = ReviewOutcome(status="findings", cases=[_case("STORY-1", 1), _case("STORY-1", 2)], read={"/api": "a1"})
     killed = _Sub(repo, killed_at=step).install(monkeypatch)
     killed.reports = [found]
     run_env = env()
@@ -180,12 +180,13 @@ def test_a_run_killed_at_any_step_resumes_on_that_step_with_every_case_found(
     assert sub.calls == FOUND[step - 1:], "the resume replays the killed step and nothing before it"
     assert all(c.work.item.payload["epic"] == EPIC for c in sub.seen), "the epic is read back, not carried"
     lines = [_line("STORY-1", 1), _line("STORY-1", 2)]
-    assert [c.work.problems for c in sub.calls_to("Dev")][-1:] == ([lines] if step < len(FOUND) else [])
+    assert [c.work.problems for c in sub.calls_to("Dev")][-1:] == ([lines] if "Dev" in FOUND[step - 1:] else [])
+    assert sub.reviewed[-1].read == {"/api": "a1"}
     [story] = work.worklist(run_dir).items("story")
     assert story.status == "done", story
 
 
-def test_the_cases_the_one_reading_found_are_written_built_and_played_and_the_story_closes(
+def test_the_cases_a_reading_found_are_built_and_the_next_reading_starts_where_it_ended(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -193,15 +194,19 @@ def test_the_cases_the_one_reading_found_are_written_built_and_played_and_the_st
 ) -> None:
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
-    sub.reports = [ReviewOutcome(status="findings", cases=[_case("STORY-1", 1), _case("STORY-1", 2)])]
+    sub.reports = [
+        ReviewOutcome(status="findings", cases=[_case("STORY-1", 1), _case("STORY-1", 2)], read={"/api": "a1", "/web": "b1"}),
+        ReviewOutcome(status="findings", cases=[_case("STORY-1", 3)], read={"/api": "a2"}),
+    ]
     run_env = env()
 
     drive_flow(Coder(), run_env, _Agent())
 
-    assert sub.calls == ["Spec", "Dev", "Qa", "Review", "Spec", "Dev", "Qa"], sub.calls
-    lines = [_line("STORY-1", 1), _line("STORY-1", 2)]
-    assert sub.calls_to("Spec")[1].work.problems == lines
-    assert sub.calls_to("Dev")[1].work.problems == lines
+    assert sub.calls == ["Spec", "Dev", "Qa", "Review"] * 3, sub.calls
+    assert [w.read for w in sub.reviewed] == [{}, {"/api": "a1", "/web": "b1"}, {"/api": "a2", "/web": "b1"}]
+    lines = [_line("STORY-1", n) for n in (1, 2, 3)]
+    assert sub.calls_to("Spec")[1].work.problems == lines[:2]
+    assert sub.calls_to("Dev")[2].work.problems == lines
     [story] = work.worklist(run_env.writer.run_dir).items("story")
     assert story.status == "done", story
 

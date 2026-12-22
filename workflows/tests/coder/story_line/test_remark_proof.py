@@ -74,9 +74,8 @@ def test_the_proof_opens_on_who_read_the_change_and_names_what_nothing_proved(
     said = run_proof(logger, ["STORY-1"], repo_dir=str(repo))
 
     first = said.splitlines()[0]
-    assert first.startswith("Fresh agent sessions that did not write this change read 1 story(ies) once each."), said
+    assert first.startswith("Fresh agent sessions that did not write this change read 1 story(ies), and read again each part built after a reading."), said
     assert "found 1 missing case(s) and filed 2 remark(s) as debt" in first, said
-    assert first.endswith("The code written for those cases was played by QA and not read again."), said
     assert "- **STORY-1**: 2 acceptance criteria. 1 played." in said, said
     assert "  - Not proven: 2. the thing \\| is fast" in said, said
     assert "not a criterion" not in said, said

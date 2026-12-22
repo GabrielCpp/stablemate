@@ -19,7 +19,7 @@ class Work(BaseModel):
     item: Item
     note: str = ""
     problems: list[str] = []
-    read: bool = False
+    read: dict[str, str] = {}
 
     def told(self, note: str) -> Work:
         """This work with `note` as its one text for the subflow."""

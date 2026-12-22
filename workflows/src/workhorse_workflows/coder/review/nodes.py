@@ -14,6 +14,7 @@ from workhorse_workflows.coder.review.report import render
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.story_base import story_base, without_other_stories
 from workhorse_workflows.coder.review.value import CheckoutState, RepoRange, ReviewOutcome, ReviewTarget
+from workhorse_workflows.coder.work_item import Item
 from workhorse_workflows.kit import (
     branch_exists,
     current_branch,
@@ -62,8 +63,9 @@ def resolve_review_target(
     story_slug: str = "",
     repo_dir: str = "",
     workspace: str = "",
+    read: dict[str, str] | None = None,
 ) -> ReviewTarget:
-    """Resolve each workspace repo's base and head, keeping the repos that hold a change to read and naming each one left out."""
+    """Resolve each workspace repo's base and head, the base being the commit an earlier reading of the story ended at when there is one, keeping the repos that hold a change to read and naming each one left out."""
     repos: list[RepoRange] = []
     readable: list[str] = []
     skipped: list[str] = []
@@ -76,6 +78,7 @@ def resolve_review_target(
             readable.append(path)
         try:
             ref, mine = _story_start(path, refs)
+            ref = (read or {}).get(path, ref)
         except (GitError, ValueError) as exc:
             logger.info("%s could not be read for the story, so it is not reviewed: %s", name, exc)
             skipped.append(f"{name} was not reviewed: it could not be read for the story")
@@ -169,10 +172,24 @@ def write_review_report(logger: logging.Logger, report: ReviewOutcome, run_dir: 
 
 
 @blueprint.node
-def record_review(logger: logging.Logger, report: ReviewOutcome, spec_dir: str) -> ReviewOutcome:
-    """Keep a story's one reading as `review.json` in its spec dir, for the proof its pull requests open on."""
+def record_review(logger: logging.Logger, report: ReviewOutcome, spec_dir: str, later: bool = False) -> ReviewOutcome:
+    """Keep what the story's readings found as `review.json` in its spec dir, for the proof its pull requests open on. A later reading adds to the ones before it."""
+    before = stored_review(spec_dir) if later else None
+    if before is not None:
+        report = report.model_copy(
+            update={
+                "cases": _joined(before.cases, report.cases),
+                "remarks": _joined(before.remarks, report.remarks),
+                "read": before.read | report.read,
+            }
+        )
     logger.info("recorded the review of the story in %s", _save(spec_dir, report))
     return report
+
+
+def _joined(before: list[Item], found: list[Item]) -> list[Item]:
+    """The items of both readings, each id once."""
+    return list({item.id: item for item in [*before, *found]}.values())
 
 
 def stored_review(spec_dir: str) -> ReviewOutcome | None:

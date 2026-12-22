@@ -74,7 +74,7 @@ input so it passes. The end review judges each red play against the criteria.
 
 ## The list of cases is closed
 
-An earlier pass and the one reading of this story wrote the cases that prove it, and the developer built the code that holds them. The workflow
+An earlier pass and the readings of this story wrote the cases that prove it, and the developer built the code that holds them. The workflow
 replayed them, and this turn repairs what its report names. Add no journey, and add no new input to one. Return a
 finding only for a step of the list that is still red. Where the steps below ask you to list claims or to cover more
 states, the earlier pass did that. Name any other case you notice under the unreached states of the coverage plan.

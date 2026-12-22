@@ -114,7 +114,7 @@ operator to read. Never pick `unobserved` to skip a check you could run within t
 {% if list_closed %}
 ## The list of cases is closed
 
-An earlier pass and the one reading of this story wrote the cases that prove it, and the developer built the code that holds them. The plays you
+An earlier pass and the readings of this story wrote the cases that prove it, and the developer built the code that holds them. The plays you
 read are a replay of that list. `qa-review.md` in the spec dir holds the earlier verdicts. On this pass a criterion is
 `unmet` only when a step of the list is red, or when what the earlier review found still fails. A new case you think
 of is not evidence. Name it at the end of the criterion's evidence and give the verdict the list supports.

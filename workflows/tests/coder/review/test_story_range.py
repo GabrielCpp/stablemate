@@ -8,9 +8,11 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader
 from workhorse.pyflow.engine import RunEnv
 
-from coder.review.scripted import READ, ScriptedAgent, read
+from _epics import spec_dir
+from coder.review.scripted import READ, VERIFY, ScriptedAgent, candidate, confirmed, read, verified
 from coder.review.test_flow import commit, story_work
 from workhorse_workflows.coder.review import review as review_module
+from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.coder.review.review import Review
 
 PROMPTS = Path(review_module.__file__).parent / "prompts"
@@ -48,6 +50,39 @@ def test_a_repo_with_no_commit_of_the_story_and_a_clean_tree_is_left_out(
 
     [first] = agent.args_for(READ)
     assert [Path(r["path"]).name for r in first["repos"]] == ["api"], first
+
+
+def test_a_later_reading_starts_where_the_last_one_ended_and_keeps_what_it_found(
+    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+) -> None:
+    api = workspace["api"]
+    git(api, "reset", "-q", "--hard", "main")
+    first_build = commit(git, write, api, "first", story)
+    work = story_work(story)
+    agent = ScriptedAgent({READ: [read(candidate()), read()], VERIFY: [verified(confirmed(1))]})
+    found = drive_as(Review(work=work), env(), agent)
+    assert found.read == {str(api): first_build}, found
+
+    commit(git, write, api, "second", story)
+    drive_as(Review(work=work.model_copy(update={"read": found.read})), env(), agent)
+
+    [_, later] = agent.args_for(READ)
+    assert [r["base"] for r in later["repos"]] == [first_build], later
+    kept = stored_review(str(spec_dir(story)))
+    assert kept is not None and [c.id for c in kept.cases] == [c.id for c in found.cases], kept
+
+
+def test_a_later_reading_with_no_new_code_is_clean_without_a_turn(
+    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+) -> None:
+    api = workspace["api"]
+    git(api, "reset", "-q", "--hard", "main")
+    head = commit(git, write, api, "first", story)
+    agent = ScriptedAgent({})
+
+    report = drive_as(Review(work=story_work(story).model_copy(update={"read": {str(api): head}})), env(), agent)
+
+    assert (report.status, agent.calls) == ("clean", [])
 
 
 def test_a_story_built_before_others_is_read_without_their_commits(
