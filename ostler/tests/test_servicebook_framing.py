@@ -89,6 +89,17 @@ class Home(Screen):
     def result(self) -> Shows:
         return Shows(self.plan) if isinstance(self.loaded, Ready) else Shows(self.pick)
 
+class People(Screen):
+    """Lists who may be asked, and who said yes."""
+    path = "/people"
+    ask = Part("checkbox", "{person} ({mail})")
+    allowed = Part("checkbox", "{person}")
+    loaded: Ready | Waiting = From(LoadPlan)
+    source = "web/home.tsx::People"
+
+    def result(self) -> Shows:
+        return Shows(self.ask, self.allowed) if isinstance(self.loaded, Ready) else Shows(self.ask)
+
 class CheckPlan(Action):
     """Reads the plan, and says when nothing answers."""
     plan = From(GetPlan, Unreachable, collapse={"read": (Picked, NotPicked), "lost": (Unreachable,)})
@@ -209,10 +220,10 @@ def answered(reply: dict[str, Any]) -> Any:
     return SimpleNamespace(url="http://api.test/plan", status=200, text=lambda: json.dumps(reply), headers={}, request=ASKED)
 
 
-def judged(library: Library, reply: dict[str, Any], look: str, *typed: tuple[str, str]) -> View:
+def judged(library: Library, reply: dict[str, Any], look: str, *typed: tuple[str, str], at: str = "Home") -> View:
     """What the player says of the home page, after each (interaction, email) a person typed in the same browser."""
     book = library.book("services.acme.web")
-    home = next(each for each in book.of(words.Screen) if each.__name__ == "Home")
+    home = next(each for each in book.of(words.Screen) if each.__name__ == at)
     answer = answered(reply)
     account = Account(words.Actor("member"), None, told={"email": "ann@example.com"})
     window = Open(None, Controls(), answers=[answer])
@@ -240,6 +251,28 @@ def test_a_page_that_strays_from_its_frame_or_its_reply_is_refused(
 ) -> None:
     with pytest.raises(Mismatch) as refused:
         judged(library, reply, look)
+    assert fault in str(refused.value)
+
+
+ASK = '- checkbox "Ann (ann@example.com)"\n'
+ALLOWED = '- checkbox "Ann"\n'
+
+
+@pytest.mark.parametrize(("reply", "look"), [(NOT_PICKED, ASK), (PICKED, ASK + ALLOWED)])
+def test_a_name_two_parts_fit_is_the_narrower_ones(library: Library, reply: dict[str, Any], look: str) -> None:
+    judged(library, reply, look, at="People")
+
+
+@pytest.mark.parametrize(("reply", "look", "fault"), [
+    (PICKED, ASK, 'shows checkbox "{person}"'),
+    (PICKED, ALLOWED, 'shows checkbox "{person} ({mail})"'),
+    (NOT_PICKED, ASK + ALLOWED, 'leaves out checkbox "{person}" here'),
+])
+def test_a_narrower_part_neither_hides_nor_stands_in_for_the_other(
+    library: Library, reply: dict[str, Any], look: str, fault: str
+) -> None:
+    with pytest.raises(Mismatch) as refused:
+        judged(library, reply, look, at="People")
     assert fault in str(refused.value)
 
 

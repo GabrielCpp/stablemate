@@ -9,7 +9,7 @@ from typing import Any
 from ostler.servicebook import words
 from ostler.servicebook.naming import filled
 from ostler.servicebook.outcomes import Outcomes
-from ostler.servicebook.seen import Seen, part_shown, parts_of, touched
+from ostler.servicebook.seen import Seen, part_shown, parts_of, stands_in, touched
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Asked, Mismatch, View
 
@@ -67,7 +67,7 @@ def framed(outcomes: Outcomes, of: type[words.Screen], asked: Asked, email: Any,
 def _misses(parts: dict[str, words.Part], due: set[str], own: list[words.Part], seen: list[Seen]) -> Mismatch | None:
     told = ", ".join(f'{each.role} "{each.name}"' for each in seen if each.name)
     for name, part in parts.items():
-        shown = any(part_shown(part, each) for each in seen)
+        shown = stands_in(part, [*parts.values(), *own], seen)
         if name in due and not shown:
             return Mismatch(f'shows {part.role} "{part.called}"', f"showed {told[:300] or 'nothing'}")
         if shown and name not in due and not same_part(part, own):

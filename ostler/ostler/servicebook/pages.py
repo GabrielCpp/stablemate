@@ -35,6 +35,7 @@ from ostler.servicebook.seen import (
     parts_of,
     read_snapshot,
     rows_shown,
+    stands_in,
 )
 from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.surfaces import Viewport
@@ -273,11 +274,12 @@ class Pages:
         if layered(of):
             self._one_case(window, of, asked, seen, answer, raw, beside)
             return answer
+        among = [*of.parts().values(), *beside]
         for part in of.parts().values():
             due = self._due(part, asked, answer)
             if due is None or part.lists:
                 continue
-            shown = any(part_shown(part, each) for each in seen)
+            shown = stands_in(part, among, seen)
             if shown:
                 self.shown.add(id(part))
             if due and not shown:
@@ -314,8 +316,9 @@ class Pages:
 
     def _shows(self, window: Open, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         due = parts_of(case, of)
-        for part in dict.fromkeys([*of.parts().values(), *due]):
-            shown = any(part_shown(part, each) for each in seen)
+        parts = dict.fromkeys([*of.parts().values(), *due])
+        for part in parts:
+            shown = stands_in(part, [*parts, *beside], seen)
             if part in due and not shown:
                 raise Mismatch(f'shows {part.role} "{part.called}"', f"showed {self._told(seen)}")
             if shown and part not in due and not same_part(part, beside):

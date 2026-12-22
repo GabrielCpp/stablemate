@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -120,6 +120,18 @@ def marked(seen: list[Seen], found: list[Seen], state: str) -> list[Seen]:
 
 def part_shown(part: words.Part, seen: Seen) -> bool:
     return seen.role == part.role and (part.called is None or goes_by(part.called, seen.name))
+
+
+def stands_in(part: words.Part, among: Iterable[words.Part], seen: list[Seen]) -> bool:
+    """Whether the page shows a part. What a narrower part of the same screen names is that part's and no proof of this one."""
+    narrower = [each for each in among if _narrower(each, part)]
+    return any(part_shown(part, each) and not any(part_shown(other, each) for other in narrower) for each in seen)
+
+
+def _narrower(part: words.Part, than: words.Part) -> bool:
+    if part.role != than.role or part.called is None or than.called is None:
+        return False
+    return goes_by(than.called, part.called) and not goes_by(part.called, than.called)
 
 
 def hold_claims(case: Shows, due: list[words.Part], seen: list[Seen]) -> None:
