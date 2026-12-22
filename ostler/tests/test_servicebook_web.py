@@ -183,7 +183,7 @@ def test_an_action_is_held_to_the_screen_its_answer_leads_to(
     assert report.counts["journeys"] == [1, 1]
 
 
-@pytest.mark.parametrize("named", ["KeepIt", "Compose"])
+@pytest.mark.parametrize("named", ["KeepIt", "Compose", "Board"])
 def test_naming_a_screen_or_an_act_plays_the_journeys_that_go_through_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: str
 ) -> None:
@@ -193,10 +193,13 @@ def test_naming_a_screen_or_an_act_plays_the_journeys_that_go_through_it(
 
 
 def test_a_named_screen_no_journey_goes_through_is_told(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    report = play(tmp_path, monkeypatch, Notes(), journeys=("Board",))
+    screens = WEB["surface/web/notes.py"]
+    board = screens[screens.index("        class Board"):screens.index("        class KeepIt")]
+    monkeypatch.setitem(WEB, "surface/web/notes.py", screens.rstrip() + "\n\n" + board.replace("Board", "Attic").replace("/board", "/attic"))
+    report = play(tmp_path, monkeypatch, Notes(), journeys=("Attic",))
 
     assert "journeys" not in report.counts
-    assert "not played: no journey goes through Board" in report.notes
+    assert "not played: no journey goes through Attic" in report.notes
 
 
 @pytest.mark.parametrize(("notes", "page", "part"), [

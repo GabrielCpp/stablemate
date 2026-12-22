@@ -50,8 +50,9 @@ def journeys_over(book: Book, surfaces: Collection[int]) -> list[Any]:
 
 def plays_named(book: Book, only: Collection[str]) -> tuple[set[str], list[str]]:
     """The names to play, with the journeys that go through each named screen or act, and the named ones no journey goes through."""
-    shown = {name: id(book.elements[name]) for name in only if issubclass(book.elements[name], (words.Screen, words.Interaction))}
-    over = {name: {each.__name__ for each in journeys_over(book, {one})} for name, one in shown.items()}
+    shown = [name for name in only if issubclass(book.elements[name], (words.Screen, words.Interaction))]
+    acts = {id(act): {id(act), *_landed(act)} for act in book.of(words.Interaction)}
+    over = {name: {each.__name__ for each in journeys_over(book, _ways_to(id(book.elements[name]), acts))} for name in shown}
     return set(only).union(*over.values()), sorted(name for name, journeys in over.items() if not journeys)
 
 
@@ -60,13 +61,23 @@ def stepped(journey: Any) -> Iterator[Any]:
     yield from _elements(journey.steps, set[int]())
 
 
+def _landed(act: Any) -> Iterator[int]:
+    """The screens an interaction's result names."""
+    yield from (id(each) for each in _elements(getattr(act, "result", None), set[int]()) if issubclass(each, words.Screen))
+
+
+def _ways_to(surface: int, acts: dict[int, set[int]]) -> set[int]:
+    """The surface, with every interaction that lands on it."""
+    return {surface, *(act for act, reached in acts.items() if surface in reached)}
+
+
 def _asked(reader: Reader, surface: Any) -> Iterator[int]:
     asks = [*getattr(surface, "calls", ()), *getattr(surface, "reads", ()), getattr(surface, "sends", None)]
     screen = surface.on if issubclass(surface, words.Interaction) else surface
     if isinstance(screen, type) and issubclass(screen, words.Screen) and (frame := frame_of(screen)) is not None:
         asks.append(frame)
     if issubclass(surface, words.Interaction):
-        yield from (id(each) for each in _elements(getattr(surface, "result", None), set[int]()) if issubclass(each, words.Screen))
+        yield from _landed(surface)
     for each in (surface, *(_operation(reader.library, one) for one in asks if one is not None)):
         for below in reader.chain(each):
             if below is not surface:
