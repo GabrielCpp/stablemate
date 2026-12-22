@@ -112,10 +112,11 @@ def pin_config(run: Run) -> None:
     machine = core_config.load_home_config(run.operator_config)
     local = {
         name: value
-        for name in ("library_dir", "base_dir", "stablemate_dir", "worktree_dir")
+        for name in ("library_dir", "base_dir", "stablemate_dir")
         if (value := getattr(machine, name)) is not None and value
     }
     local["stablemate_dir"] = str(stablemate_checkout(run))
+    local["worktree_dir"] = str(run.scratch / "worktrees")
     if "library_dir" not in local:
         raise TrialError(
             "no `library_dir` in the machine's stablemate config — a run given --config "

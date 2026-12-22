@@ -25,13 +25,13 @@ def test_a_single_repo_has_no_members_and_a_folder_names_its_children(tmp_path: 
     assert tree.repos_at(run.stage, ("web-app",)) == {"web-app": run.stage / "web-app"}
 
 
-def test_a_single_repo_launches_exactly_as_before(tmp_path: Path) -> None:
+def test_a_single_repo_launches_with_no_workspace_on_its_own_config(tmp_path: Path) -> None:
     run = fake_run(tmp_path)
     launch = tree.launch(run, run.stage)
     assert launch.workspace == ""
     assert launch.repo_dir == run.stage
     assert launch.env == sm.trial_env(run.stage)
-    assert launch.flags() == ["--config", str(sm.effective(run))]
+    assert launch.flags() == ["--config", str(tree.trial_config(run, run.stage))]
 
 
 def test_the_staged_workspace_is_the_entry_whose_repos_sit_in_the_stage(tmp_path: Path) -> None:

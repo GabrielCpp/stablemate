@@ -66,7 +66,7 @@ def test_a_single_repo_replay_checkout_stages_the_book_in_the_repo(tmp_path: Pat
     (data / "app.py").write_text("x = 2\n", encoding="utf-8")
     commit = commit_all(data, "later")
     git(tmp_path, "clone", "--quiet", str(data), str(run.stage))
-    run.scratch.mkdir()
+    run.scratch.mkdir(exist_ok=True)
     pin = replay.Pin("S-1", {"spec": commit})
 
     dest = replay.checkout(

@@ -31,6 +31,9 @@ def fake_run(
     bench.mkdir(parents=True, exist_ok=True)
     stage = tmp_path / "stage"
     stage.mkdir(parents=True, exist_ok=True)
+    pinned = tmp_path / "scratch" / "stablemate-config.toml"
+    pinned.parent.mkdir(exist_ok=True)
+    pinned.write_text("config_version = 2\n", encoding="utf-8")
     return cast(Run, SimpleNamespace(
         inputs=inputs or {},
         benchmark=SimpleNamespace(root=bench, name="bench", data=bench / "data"),

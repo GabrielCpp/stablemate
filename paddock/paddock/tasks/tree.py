@@ -100,11 +100,10 @@ def _reroot(value: object, stage: Path, root: Path) -> object:
 
 
 def trial_config(run: Run, root: Path) -> Path:
-    """The effective config for the tree at *root*: its artifacts dir and workspace repos re-rooted from the stage."""
+    """The effective config for the tree at *root*: its own worktree folder, its artifacts dir and workspace repos re-rooted from the stage."""
     source = sm.effective(run)
-    if not stage_members(run):
-        return source
     config = _config_of(source)
+    config["worktree_dir"] = str(root.with_name(f"{root.name}.worktrees"))
     if "artifacts_dir" in config:
         config["artifacts_dir"] = _reroot(config["artifacts_dir"], run.stage, root)
     table = config.get(core_config.WORKSPACES_KEY)
@@ -193,7 +192,7 @@ class Launch:
 def launch(run: Run, root: Path) -> Launch:
     """The config, workspace, working repo and environment for a workflow in the tree at *root*."""
     if not stage_members(run):
-        return Launch(sm.effective(run), "", root, sm.trial_env(root))
+        return Launch(trial_config(run, root), "", root, sm.trial_env(root))
     home = docs_home(run, root)
     config = trial_config(run, root)
     return Launch(

@@ -18,6 +18,7 @@ from paddock.tasks import forensics as fx
 from paddock.tasks import greenfield_report as report
 from paddock.tasks import operator_gates as og
 from paddock.tasks import tree
+from paddock.tasks.delivery import take_delivery
 from paddock.tasks.replay import keep_book_in_repo
 from paddock.tasks.judge import Judge, call_agent, render
 from paddock.tasks.stablemate import TrialError, effective, no_leaks, pin_held, stablemate_checkout, uv_run
@@ -47,7 +48,6 @@ LEVELS = {
     3: ("verified", "built, and executable evidence exercises it"),
 }
 MAX_LEVEL = 3
-
 
 
 MILESTONE_FILE = "milestone.md"
@@ -416,9 +416,10 @@ def run_round(run: Run, fixture: Fixture) -> None:
         run_init(run, fixture)
         run_author(run, fixture)
         run_coder(run, fixture)
+        coder = latest_phase(run, "coder")
+        finished = coder is not None and coder["rc"] == 0
+        take_delivery(repos_of(run), f"coder-{phase_run_id(run, 'coder')}", finished=finished)
         run_gates(run, fixture)
-
-
 
 
 def milestone_journeys(folder: Path) -> list[dict[str, Any]]:
@@ -520,8 +521,6 @@ def git_commits(repo: Path) -> int:
         return 0
 
 
-
-
 def judge_one(judge: Judge, journey: dict[str, Any], rubric: str, repo: Path) -> dict[str, Any]:
     """Score one milestone journey by having an agent read the produced repo."""
     prompt = render(
@@ -577,8 +576,6 @@ def structural_only(journeys: list[dict[str, Any]]) -> list[dict[str, Any]]:
              "unverified_citations": [],
              "reason": "claimed by an epic" if b["epics"] else "no epic claims it"}
             for b in journeys]
-
-
 
 
 def journey_table(journeys: list[dict[str, Any]]) -> list[str]:
