@@ -198,7 +198,7 @@ def test_the_next_person_finds_nothing_of_the_last_one(phone: Any) -> None:
 
 def test_what_the_app_asks_is_heard_as_the_address_it_reached_sees_it(phone: Any, port: int, server: str) -> None:
     window = phone.pages.window(phone.account)
-    for path, drawn in (("/v1/tickets?open=yes", {}), ("/page", {}), ("/favicon.ico", {"Sec-Fetch-Dest": "image"})):
+    for path, drawn in (("/v1/tickets?open=yes", {}), ("/page", {}), ("/favicon.ico", {}), ("/logo", {"Sec-Fetch-Dest": "image"})):
         line = http.client.HTTPConnection("127.0.0.1", port)
         line.request("GET", path, headers={"Authorization": "Bearer proof", **drawn})
         assert line.getresponse().read() == b"[]"

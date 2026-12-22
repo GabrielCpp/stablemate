@@ -78,11 +78,36 @@ class Send(Interaction):
         return Shows(Notes.send)
 
 
+class Ask(Screen):
+    """Asks who the person is."""
+
+    name = Part("textbox", "Name")
+
+
+class SayWho(Interaction):
+    """Says who the person is."""
+
+    on = Ask
+    touches = (Ask.name,)
+    sends = Call(SendNote)
+
+    def result(self) -> Shows:
+        return Shows(Ask.name)
+
+
+class Diary(Screen):
+    """Shows a person their own days."""
+
+    others_see = Ask
+    title = Part("heading", "Diary")
+
+
 class Desk(Calls):
     """The calls of a book whose service lists news no caller should get when a test says so."""
 
     def __init__(self, held: Any = None) -> None:
-        self.book: Any = SimpleNamespace(vendor=False, service=SimpleNamespace(entries=()), entry=lambda _: SimpleNamespace(address="api"))
+        self.book: Any = SimpleNamespace(vendor=False, service=SimpleNamespace(entries=()), entry=lambda _: SimpleNamespace(address="api"),
+                                         of=lambda kind: [each for each in (SayWho,) if issubclass(each, kind)])
         outcomes = SimpleNamespace(asks=lambda _: [])
         library = SimpleNamespace(home=lambda _: self.book, find=lambda of: of, asked=lambda call: call.operation)
         stack = SimpleNamespace(at=lambda _: "http://api.test", addresses=lambda: {"api": "http://api.test"}, answering=list, forwards={})
@@ -95,6 +120,13 @@ def test_the_calls_a_shell_makes_and_the_one_an_action_sends_are_stated() -> Non
     asked = [("GET", "http://api.test/news"), ("POST", "http://api.test/notes"), ("GET", "http://api.test/ads")]
 
     assert [url for _, _, url in desk.undeclared(asked, [Notes, Send], desk.book)] == ["http://api.test/ads"]
+
+
+def test_the_call_that_signs_a_person_in_before_a_screen_is_stated() -> None:
+    desk = Desk()
+    asked = [("POST", "http://api.test/notes"), ("GET", "http://api.test/ads")]
+
+    assert [url for _, _, url in desk.undeclared(asked, [Diary], desk.book)] == ["http://api.test/ads"]
 
 
 def test_a_wrong_answer_to_a_call_of_the_shell_fails_the_screen_it_stands_around() -> None:

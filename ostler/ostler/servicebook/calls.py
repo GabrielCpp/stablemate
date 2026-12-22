@@ -168,8 +168,9 @@ class Calls:
         """Each request a page made that nothing it showed or did states."""
         mine = [each for each in used if self.library.home(each) is book]
         known = [read for of in mine for read in (*self.reads(of), *self.around(of))]
-        known += [read for of in mine if issubclass(of, words.Screen)
-                  for door in signing.doors(self.player, of) for read in self.library.home(door).of(words.Endpoint)]
+        for door, of in ((door, of) for of in mine if issubclass(of, words.Screen) for door in signing.doors(self.player, of)):
+            known += [*self.library.home(door).of(words.Endpoint),
+                      *(read for act in signing.way_in(self.player, door, of) for read in self.reads(act))]
         for method, url in asked if mine else []:
             if not any(self.reached(read, method, url) is not None for read in known):
                 yield mine[-1], method, "".join(arrived(self.player.stack, url))
