@@ -29,8 +29,6 @@ def journey(player: Player, of: type[words.Journey | words.Promise], kind: str) 
     tried, replays = attempt(player, of), REPLAYS
     while replays and tried.findings and len(player.losses) > before:
         report.notes.append(f"{of.__name__} was played again: the machine's network changed and its page lost {player.losses[before]}")
-        if player.pages is not None:
-            player.pages.clear()
         before = len(player.losses)
         tried, replays = attempt(player, of), replays - 1
     for each in tried.findings:

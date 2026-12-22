@@ -24,13 +24,16 @@ class Entries:
         self.used = not player.stack.ours
 
     def begin(self, *, empty: bool) -> None:
-        """Readies the app for the next journey: people who are new each time, and no data at all when it asks."""
+        """Readies the app for the next journey: people who are new each time, a browser nobody used, and no data at all when it asks."""
+        pages = self.player.pages
+        if pages is not None:
+            pages.clear()
         accounts = self.player.accounts
         for actor_id in [each for each, account in accounts.items() if account.actor.fresh]:
             del accounts[actor_id]
         if empty and self.used:
-            self.player.pages.settle()
-            self.player.pages.clear()
+            if pages is not None:
+                pages.settle()
             renew(self.player.library.root, self.player.stack)
             self.player.judge.forget()
             accounts.clear()

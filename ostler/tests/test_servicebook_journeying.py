@@ -102,20 +102,13 @@ def test_a_loss_that_harmed_nothing_plays_the_journey_once(tmp_path: Path) -> No
     assert (notes.calls, report.findings, report.notes) == (1, [], [])
 
 
-def test_a_replay_starts_with_nobody_signed_in(tmp_path: Path) -> None:
+def test_a_journey_and_its_replay_each_start_with_nobody_signed_in(tmp_path: Path) -> None:
     notes = Patchy(fails=1)
     closed_after: list[int] = []
     report = played(tmp_path, notes, SimpleNamespace(clear=lambda: closed_after.append(notes.calls)))
 
     assert report.findings == [], report.text()
-    assert closed_after == [1]
-
-
-def test_a_journey_that_passes_keeps_its_windows(tmp_path: Path) -> None:
-    closed: list[bool] = []
-    played(tmp_path, Patchy(), SimpleNamespace(clear=lambda: closed.append(True)))
-
-    assert closed == []
+    assert closed_after == [0, 1]
 
 
 def test_a_closed_window_still_tells_the_calls_it_made() -> None:
@@ -165,6 +158,9 @@ class Strayed:
     def __init__(self, fault: Mismatch) -> None:
         self.player: Any = None
         self.fault, self.presses = fault, 0
+
+    def clear(self) -> None:
+        return
 
     def perform(self, of: Any, actor: Any, sends: Any) -> View:
         self.presses += 1

@@ -232,6 +232,19 @@ def test_a_call_only_some_cases_need_is_due_when_no_case_goes_without_it(
     assert told(play(tmp_path, monkeypatch, Notes())) == expected
 
 
+def test_each_journey_opens_a_browser_nobody_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    title = "'<h1>' + (localStorage.getItem(\"used\") ? \"Welcome back\" : \"New note\") + '</h1>"
+    page = PAGE.replace("'<h1>New note</h1>", title).replace("</script>", 'localStorage.setItem("used", "yes")\n</script>')
+    monkeypatch.setitem(play.__globals__, "PAGE", page)
+    first = WEB["proving/journeys.py"]
+    monkeypatch.setitem(WEB, "proving/journeys.py", first.rstrip() + "\n\n" + first[first.index("        class KeepOne"):].replace("KeepOne", "KeepAnother"))
+
+    report = play(tmp_path, monkeypatch, Notes(), journeys=("KeepOne", "KeepAnother"))
+
+    assert told(report) == [], report.text()
+    assert report.counts["journeys"] == [2, 2]
+
+
 def test_a_browser_that_does_not_start_is_the_finding_and_the_next_play_starts_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(*_: Any, **__: Any) -> None:
         raise PlaywrightError("no browser is installed")
