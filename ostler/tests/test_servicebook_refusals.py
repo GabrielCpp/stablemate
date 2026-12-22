@@ -176,3 +176,13 @@ def test_a_reply_that_is_the_record_itself_tells_the_play_every_field_of_it(bare
     outcomes, book = bare_pages
     met = outcomes.hold(book.AddPage, Asked(Account(book.writer, None), GOOD), Said(201, "", PAGE), strict=True)
     assert [made.record.known() for made in met.made] == [PAGE]
+
+
+def test_a_reply_that_is_a_record_with_one_field_more_is_held_to_both(tmp_path: Path) -> None:
+    kept = "class Kept(Answer, code=201, shape=Page):\n    mine: bool = True"
+    for book in opened(tmp_path, PAGES.replace("class Kept(Answer, code=201):\n    page: type[Page] = Page", kept)):
+        assert hold(book, GOOD, 201, {**PAGE, "mine": True}).mine is True
+        with pytest.raises(Mismatch, match="gives mine"):
+            hold(book, GOOD, 201, PAGE)
+        with pytest.raises(Mismatch):
+            hold(book, GOOD, 201, {"id": "p-1", "mine": True})

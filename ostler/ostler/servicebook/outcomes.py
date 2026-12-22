@@ -255,8 +255,10 @@ class Outcomes:
             raw = said.raw if said.raw or not said.text else said.text.encode()
             return View(said.code, said.text, {"body": of_type(answer.shape, raw)})
         if answer.shape is not None:
-            use = self._use(of, asked)
-            told = fit(answer.shape, said.body, use, {})
+            whole, use = answer.shape, self._use(of, asked)
+            if answer.fields and isinstance(whole, type) and issubclass(whole, words.Record):
+                whole = {**whole.fields(), **self._shape(of, answer, asked, said.body).body}
+            told = fit(whole, said.body, use, {})
             values = told if isinstance(told, dict) else {"items": told} if isinstance(told, list) else told.known()
             return View(said.code, said.text, values, use.learned)
         if not answer.fields:
