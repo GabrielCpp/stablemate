@@ -136,7 +136,8 @@ def fit(shape: Any, value: Any, use: Fit, when: Mapping[str, Any], path: str = "
             use.learned.setdefault((shape.owner, shape.name), told)
         return told
     if isinstance(shape, Mapping):
-        return fit_fields(shape, value, use, when, path)
+        keyed = any(isinstance(key, words.Field) for key in shape)
+        return (fit_keyed if keyed else fit_fields)(shape, value, use, when, path)
     if isinstance(shape, str) and BLANK.search(shape):
         return value
     if ([*shape] if isinstance(shape, tuple) else shape) != value:
@@ -161,6 +162,18 @@ def fit_fields(shape: Mapping[str, Any], value: Any, use: Fit, when: Mapping[str
     extra = sorted(value.keys() - named.keys())
     if extra and use.strict:
         raise Mismatch(f"names no {path}{extra[0]}", f"gave {short(value[extra[0]])}", kind="Missing")
+    return told
+
+
+def fit_keyed(shape: Mapping[Any, Any], value: Any, use: Fit, when: Mapping[str, Any], path: str) -> dict[str, Any]:
+    """An object the service keys by a field: every key fits the field, and every entry the shape under it."""
+    [(key, entry)] = shape.items()
+    named = key.name or "key"
+    if not isinstance(value, dict):
+        raise Mismatch(f"answers with an object keyed by {named}", f"answered {short(value)}")
+    learned, use.learned = use.learned, {}
+    told = {of_type(key, name): fit(entry, each, use, when, f"{path}<{named}>.") for name, each in value.items()}
+    use.learned = learned
     return told
 
 

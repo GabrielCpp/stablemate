@@ -339,7 +339,7 @@ def _collect_returned(obj: Any, written: set[type], whole: set[type], fields: se
     elif isinstance(obj, words.Field) and is_record(obj.owner) and obj.owner not in written:
         fields.add((obj.owner, obj.name))
     elif isinstance(obj, dict):
-        for val in obj.values():
+        for val in (*obj, *obj.values()):
             _collect_returned(val, written, whole, fields)
 
 
