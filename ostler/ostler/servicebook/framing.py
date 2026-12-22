@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 from ostler.servicebook import words
@@ -65,13 +65,25 @@ def framed(outcomes: Outcomes, of: type[words.Screen], asked: Asked, email: Any,
 
 def _misses(parts: dict[str, words.Part], due: set[str], own: list[words.Part], seen: list[Seen]) -> Mismatch | None:
     told = ", ".join(f'{each.role} "{each.name}"' for each in seen if each.name)
-    for name, part in parts.items():
-        shown = stands_in(part, [*parts.values(), *own], seen)
-        if name in due and not shown:
-            return Mismatch(f"shows {called(part)}", f"showed {told[:300] or 'nothing'}")
-        if shown and name not in due and not same_part(part, own):
-            return Mismatch(f"leaves out {called(part)} here", "showed it")
-    return None
+    shown = [part for part in parts.values() if stands_in(part, [*parts.values(), *own], seen)]
+    return misfit(shown, [part for name, part in parts.items() if name in due], own, told[:300] or "nothing")
+
+
+def misfit(
+    shown: Collection[words.Part], due: Iterable[words.Part], beside: Collection[words.Part], told: str, unnamed: Collection[str] = ()
+) -> Mismatch | None:
+    """Everything a page shows otherwise than the book says, told at once so one play is enough to put it right."""
+    due = list(due)
+    lacks = _named(part for part in due if part not in shown)
+    extra = _named(part for part in shown if part not in due and not same_part(part, beside))
+    if not lacks and not extra:
+        return None
+    says = [f"{verb} {', '.join(names)}{end}" for verb, names, end in (("shows", lacks, ""), ("leaves out", extra, " here"), ("names no", unnamed, "")) if names]
+    return Mismatch(", and ".join(says), f"showed {told}" if lacks else "showed it" if len(extra) == 1 else "showed them")
+
+
+def _named(parts: Iterable[words.Part]) -> list[str]:
+    return list(dict.fromkeys(called(part) for part in parts))
 
 
 def same_part(part: words.Part, others: Iterable[words.Part]) -> bool:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from types import SimpleNamespace
 from typing import Any
 
@@ -54,7 +55,7 @@ def newspaper(shown: list[str], *, scenario: bool) -> tuple[Newspaper, list[Fail
         return error.view
 
     player = SimpleNamespace(account=lambda _: SimpleNamespace(known=dict), asked=lambda *_: None, past=past,
-                             judge=SimpleNamespace(outcomes=None), library=None, aside=aside.append if scenario else None)
+                             judge=SimpleNamespace(outcomes=None), library=None, scenario=scenario, setting_up=nullcontext)
     return Newspaper(player, shown), aside
 
 
@@ -68,7 +69,7 @@ def test_a_scenario_waits_on_what_the_page_shows_though_the_book_disagrees(monke
     view = paper.watch(Newsstand, Actor("reader"), lambda page: page.seen.has("heading", "Late"), 5, "5 seconds")
 
     assert view.seen is not None and view.seen.has("heading", "Late")
-    assert [each.mismatch.book for each in aside] == ['shows table "News"']
+    assert [each.mismatch.book for each in aside] == ['shows table "News", and names no heading "Old", heading "Late"']
 
 
 def test_a_page_that_never_shows_what_the_manual_says_is_told_as_never_shown() -> None:

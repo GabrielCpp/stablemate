@@ -318,7 +318,7 @@ def test_a_control_outside_a_group_is_not_the_nameless_one_inside_it(library: Li
 
 @pytest.mark.parametrize(("reply", "look", "fault"), [
     (PICKED, SHEET + MERGE, 'shows combobox inside group "Merge"'),
-    (NOT_PICKED, SHEET + MERGE + OTHER, 'leaves out group "Merge" here'),
+    (NOT_PICKED, SHEET + MERGE + OTHER, 'leaves out group "Merge", combobox inside group "Merge" here'),
     (PICKED, SHEET + MERGE + OTHER + '- combobox "Unit"\n', 'names no combobox "Unit"'),
 ])
 def test_a_control_in_the_wrong_place_is_refused(library: Library, reply: dict[str, Any], look: str, fault: str) -> None:

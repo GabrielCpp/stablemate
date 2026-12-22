@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ostler.servicebook import bugs, proving, words
+from ostler.servicebook.calls import NotThere
 from ostler.servicebook.judging import Failed
 from ostler.servicebook.play import Player
 from ostler.servicebook.report import Finding
@@ -51,10 +52,12 @@ def attempt(player: Player, of: type[words.Journey | words.Promise]) -> Attempt:
         return bugs.failure(f'{of.__name__} "{short(of.sentence(), 60)}", step {at[0]}', error)
 
     def aside(error: Failed) -> None:
+        if not manual and not _right_page(error):
+            raise error
         differed.append(error)
         tried.findings.append(told(error))
 
-    player.aside = aside if manual else None
+    player.aside, player.scenario = aside, bool(manual)
     try:
         player.drive(player.within(of.__module__, of().steps()), lambda count: at.__setitem__(0, count))
         with player.setting_up():
@@ -70,3 +73,8 @@ def attempt(player: Player, of: type[words.Journey | words.Promise]) -> Attempt:
         flag, account, before = player.lent.pop()
         player.turn(flag, account, on=before)
     return tried
+
+
+def _right_page(error: Failed) -> bool:
+    """Whether the app went where the book says and only what it shows there differs, so the next step can still be taken."""
+    return error.view is not None and error.view.seen is not None and not isinstance(error.mismatch, NotThere)

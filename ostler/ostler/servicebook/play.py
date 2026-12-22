@@ -37,6 +37,7 @@ class Player:
         self.lent: list[tuple[words.Flag, Account, bool]] = []
         self.entries = Entries(self)
         self.aside: Callable[[Failed], None] | None = None
+        self.scenario = False
         self.losses: list[str] = []
 
     def ask(
@@ -71,7 +72,7 @@ class Player:
         return self.past(failed)
 
     def past(self, error: Failed) -> View:
-        """What the app gave where the book says otherwise. Only a scenario goes past that, because its manual is the judge."""
+        """What the app gave where the book says otherwise. Who plays the steps says whether to go past that."""
         if self.aside is None or error.view is None:
             raise error
         self.aside(error)

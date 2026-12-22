@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import suppress
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,7 +17,7 @@ from ostler.servicebook.calls import Calls, Heard, NotThere, named_in, rests_at
 from ostler.servicebook.case_parts import Row
 from ostler.servicebook.clipboard import OfPage
 from ostler.servicebook.gestures import CONTROLS
-from ostler.servicebook.framing import framed, introduced, same_part
+from ostler.servicebook.framing import framed, introduced, misfit
 from ostler.servicebook.layout import OnPage
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
@@ -219,12 +219,16 @@ class Pages:
         window = self.window(self.player.account(actor))
         if window.screen is None:
             window = self.opened(of, actor)
-        if self.player.aside is not None or window.screen is not of:
+        if self.player.scenario or window.screen is not of:
             return self._watched(window, of, actor, shows, limit, within)
-        for _ in self.tries(window, limit):
-            answer = self.read(window, of, actor)
-            if shows(answer):
-                return answer
+        try:
+            with self.player.setting_up():
+                for _ in self.tries(window, limit):
+                    answer = self.read(window, of, actor)
+                    if shows(answer):
+                        return answer
+        except Failed as failed:
+            return self.player.past(failed)
         raise self._never(of, actor, shows, within)
 
     def _never(self, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], within: str) -> NeverShown:
@@ -276,17 +280,10 @@ class Pages:
             self._one_case(window, of, asked, seen, answer, raw, beside)
             return answer
         among = [*of.parts().values(), *beside]
-        for part in of.parts().values():
-            due = self._due(part, asked, answer)
-            if due is None or part.lists:
-                continue
-            shown = stands_in(part, among, seen)
-            if shown:
-                self.shown.add(id(part))
-            if due and not shown:
-                raise Mismatch(f"shows {called(part)}", f"showed {self._told(seen)}")
-            if shown and not due and not same_part(part, beside):
-                raise Mismatch(f"leaves out {called(part)} here", "showed it")
+        due = {part: wanted for part in of.parts().values() if not part.lists and (wanted := self._due(part, asked, answer)) is not None}
+        shown = [part for part in due if stands_in(part, among, seen)]
+        self.shown |= {id(part) for part in shown}
+        self._fit(of, shown, [part for part, wanted in due.items() if wanted], beside, seen)
         for part in of.parts().values():
             if part.lists and hasattr(answer, part.lists):
                 self.uncompared |= rows_shown(of, part, seen, raw[part.lists])
@@ -318,12 +315,7 @@ class Pages:
     def _shows(self, window: Open, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         due = parts_of(case, of)
         parts = dict.fromkeys([*of.parts().values(), *due])
-        for part in parts:
-            shown = stands_in(part, [*parts, *beside], seen)
-            if part in due and not shown:
-                raise Mismatch(f"shows {called(part)}", f"showed {self._told(seen)}")
-            if shown and part not in due and not same_part(part, beside):
-                raise Mismatch(f"leaves out {called(part)} here", "showed it")
+        self._fit(of, [part for part in parts if stands_in(part, [*parts, *beside], seen)], due, beside, seen)
         hold_claims(case, due, seen)
         self.places.hold(window, case, due, seen)
         self.clipboard.hold(window, case, raw)
@@ -374,14 +366,20 @@ class Pages:
         except AttributeError:
             return None
 
+    def _fit(self, of: type[words.Screen], shown: list[words.Part], due: Collection[words.Part], beside: list[words.Part], seen: list[Seen]) -> None:
+        if (wrong := misfit(shown, due, beside, self._told(seen), self._unnamed(of, seen, [*beside, *due]))) is not None:
+            raise wrong
+
     def _nothing_else(self, of: type[words.Screen], seen: list[Seen], beside: list[words.Part]) -> None:
+        if new := self._unnamed(of, seen, beside):
+            raise Mismatch(f"names no {', no '.join(new)}", f"showed {'it' if len(new) == 1 else 'them'}", kind="Missing")
+
+    def _unnamed(self, of: type[words.Screen], seen: list[Seen], beside: list[words.Part]) -> list[str]:
         known = [*beside, *(part for part in of.parts().values() if not part.lists)]
         chosen = {"radio"} if any(part.role == "radiogroup" for part in known) else set[str]()
         told = {id(each) for part in known for each in placed(part, seen)}
-        new = dict.fromkeys(f'{each.role} "{short(each.name, 60)}"' for each in seen
-                            if each.role in self.told_roles - chosen and id(each) not in told and (each.name or each.role != "paragraph"))
-        if new:
-            raise Mismatch(f"names no {', no '.join(new)}", f"showed {'it' if len(new) == 1 else 'them'}", kind="Missing")
+        return list(dict.fromkeys(f'{each.role} "{short(each.name, 60)}"' for each in seen
+                                  if each.role in self.told_roles - chosen and id(each) not in told and (each.name or each.role != "paragraph")))
 
     def parts_only(self, window: Open, of: type[words.Screen]) -> None:
         seen: list[Seen] = []
