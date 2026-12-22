@@ -41,6 +41,14 @@ the finding's own case and passes, above the reason:
 Reason: not a defect. The redirect keeps the trailing slash, and the test drives the reported URL.
 ```
 
+A `limit:` decline says the defect is real, and that closing it takes a mechanism no written
+line asks for:
+
+```markdown
+## acme-story/review-1.6: declined
+Reason: limit: a power cut between the write and the flush loses the last link. No criterion asks for a link to survive one.
+```
+
 ## A declined Reuse finding
 
 A Reuse finding says the change repeats code the tree already has. Its fix extracts the
@@ -63,8 +71,9 @@ appears in a tracked file of the story's code repos. It checks every Reuse decli
 opens with `coincidence:` and gives two different reasons. A finding with no section, or an
 answer that fails a check, comes back to the review phase in the next turn.
 
-A decline that passes is final, so its reason must hold for a reviewer. Three reasons hold:
-the issue is not a defect, the story asks for the behaviour, or the change is an improvement
-the working slice does not need. The third never declines a Reuse finding, because a copy
-left in place drifts from the code it repeats. A failure is never declined. "Too much work"
+A decline that passes is final, so its reason must hold for a reviewer. Four reasons hold:
+the issue is not a defect, the story asks for the behaviour, the change is an improvement
+the working slice does not need, or the defect is a `limit:`. The last two never decline a
+Reuse finding, because a copy left in place drifts from the code it repeats. A failed gate, a
+failed test or an unmet criterion is never declined. "Too much work"
 is not a reason.

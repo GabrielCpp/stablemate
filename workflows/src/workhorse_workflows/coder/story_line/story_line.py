@@ -207,7 +207,7 @@ class Coder(Workflow):
         return Continue(result, self.review, work=work.told(""))
 
     def review(self, work: Work) -> Continue:
-        """Hand the item's unread commits to a review, file the defects it confirms and prune the ones it closed."""
+        """Hand the item's unread commits to a review. A reading of the build sends its defects back to dev. What a reading of a repair leaves open is filed as debt, and the item goes on to QA."""
         item = work.item
         answered = open_defects(self._worklist, item.id)
         report: ReviewOutcome = self.handoff(Review, work=work.facing(answered))
@@ -221,10 +221,10 @@ class Coder(Workflow):
                 value=work,
                 mode=self.operator_mode,
             )
-        file_report(self._worklist, report)
-        if report.remarks:
-            self.call(file_remarks, report.remarks, self._story.story_id)
-        if report.defects or report.still_open:
+        left = file_report(self._worklist, report, repaired=bool(answered))
+        if debt := [*report.remarks, *left]:
+            self.call(file_remarks, debt, self._story.story_id)
+        if report.defects and not answered:
             return Continue(report, self.dev, work=work)
         return Continue(report, self.qa, work=work)
 

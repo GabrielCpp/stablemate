@@ -110,6 +110,25 @@ def test_the_proof_opens_on_who_read_the_change_and_names_what_nothing_proved(
     assert "not a criterion" not in said, said
 
 
+def test_the_proof_names_each_defect_no_reading_saw_closed(epic: Callable[..., Path], logger: logging.Logger) -> None:
+    repo = epic()
+    closed, kept, brought = (
+        WorkItem(id=f"STORY-1/defect-{n}", kind=DEFECT, status="pending", payload={"summary": f"case {n}"}) for n in (1, 2, 3)
+    )
+    _store(
+        StoryReview(
+            earlier=[ReviewOutcome(status="findings", defects=[closed, kept])],
+            report=ReviewOutcome(status="findings", defects=[brought], closed=[closed.id], still_open=[kept.id]),
+            readings=2,
+        )
+    )
+
+    said = run_proof(logger, ["STORY-1"], repo_dir=str(repo))
+
+    left = [line for line in said.splitlines() if "Left open by review" in line]
+    assert left == ["  - Left open by review: case 2", "  - Left open by review: case 3"], said
+
+
 def test_a_story_nothing_read_or_checked_is_said_to_be_so(epic: Callable[..., Path], logger: logging.Logger) -> None:
     repo = epic()
 

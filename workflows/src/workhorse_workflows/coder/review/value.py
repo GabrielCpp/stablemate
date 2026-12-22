@@ -127,8 +127,8 @@ class Verdict(Result):
     weight: ReviewWeight | None = Field(
         default=None,
         description="On `confirmed`, `blocking` when the change as it is leaves a person or a caller "
-        "with a wrong result, or when you cannot tell. `remark` when the defect holds and gives nobody "
-        "a wrong result. Empty on `dropped`.",
+        "with a wrong result on an input that occurs. `remark` when it gives nobody a wrong result, or "
+        "when you cannot tell. Empty on `dropped`.",
     )
     merged: list[int] = Field(
         default=[],

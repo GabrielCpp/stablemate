@@ -51,10 +51,14 @@ def keep_answer(board: wl.WorkList, item_id: str, answer: str) -> None:
     board.mark(item_id, listing.ACTIVE, listing.STORY, note=f"{said}\n\n{entry}" if said else entry)
 
 
-def file_report(board: wl.WorkList, report: ReviewOutcome) -> None:
-    """File the defects a review confirmed, prune the ones it closed and requeue the ones it found still open."""
-    board.add(report.defects)
+def file_report(board: wl.WorkList, report: ReviewOutcome, repaired: bool) -> list[wl.WorkItem]:
+    """Settle the defects of a review and return the ones no repair will take. A reading of a build puts its defects on the board. A reading of a repair takes every defect off it and returns the open ones a review confirmed, because QA judges its own."""
     for item_id in report.closed:
         board.prune(item_id, kind=DEFECT)
-    if report.still_open:
-        board.requeue(report.still_open, "the review found it still open", kind=DEFECT)
+    if not repaired:
+        board.add(report.defects)
+        return []
+    held = [it for it in board.items(DEFECT) if it.id in report.still_open]
+    for it in held:
+        board.prune(it.id, kind=DEFECT)
+    return [*report.defects, *(it for it in held if it.payload.get("target"))]

@@ -1,4 +1,4 @@
-"""Where a review's remarks go: one record each in the debt register."""
+"""Where the findings no repair takes go: one record each in the debt register."""
 from __future__ import annotations
 
 import logging

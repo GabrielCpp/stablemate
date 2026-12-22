@@ -32,6 +32,18 @@ def _read(reviews: list[StoryReview | None]) -> str:
     return " ".join(parts)
 
 
+def _left(review: StoryReview | None) -> list[str]:
+    """The defects a review confirmed and no later reading saw closed."""
+    if review is None:
+        return []
+    held: dict[str, str] = {}
+    for report in [*review.earlier, review.report]:
+        for item_id in report.closed:
+            held.pop(item_id, None)
+        held.update({it.id: str(it.payload.get("summary") or it.id) for it in report.defects})
+    return [f"  - Left open by review: {summary}" for summary in held.values()]
+
+
 def _shown(story: str, rows: list[tuple[str, str]]) -> list[str]:
     """What QA showed of one story, then each criterion nothing proved."""
     if not rows:
@@ -54,9 +66,10 @@ def run_proof(logger: logging.Logger, stories: list[str], repo_dir: str = "") ->
         return ""
     planning = Ostler(find_docs_root(repo_dir))
     folders = [Path(planning.spec_path(story)) for story in stories]
-    lines = [_read([stored_review(str(folder)) for folder in folders]), "", "What QA showed of each story:", ""]
-    for story, folder in zip(stories, folders, strict=True):
-        lines += _shown(story, criterion_rows(folder))
+    reviews = [stored_review(str(folder)) for folder in folders]
+    lines = [_read(reviews), "", "What QA showed of each story, and what review left open:", ""]
+    for story, folder, review in zip(stories, folders, reviews, strict=True):
+        lines += _shown(story, criterion_rows(folder)) + _left(review)
     logger.info("wrote the proof of %d story(ies)", len(stories))
     return "\n".join(lines)
 

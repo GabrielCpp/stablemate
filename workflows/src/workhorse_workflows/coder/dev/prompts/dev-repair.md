@@ -53,6 +53,23 @@ named `worker`, send builders there. No two writing seats own the same file at
 once. Read what every writing seat changed, run the gates yourself, and write the answer
 file and the result yourself. No seat edits the story's status.
 
+### Keep the repair small
+
+A repair is new code, and new code brings new defects. Most defects a later reading finds sit
+on lines a repair wrote. The review sends a story back once, so leave the code as simple as you
+found it, or simpler.
+
+- Take the smallest change that closes the defect. Try them in this order: delete the code that
+  allows it, correct a line, move a rule to the one place that owns it, add code.
+- Add a lock, a state, a retry, a fallback, a setting or a new file only when an acceptance
+  criterion, a recorded decision or a product page needs the outcome it gives. Name that line in
+  the commit body.
+- When a defect needs such a mechanism and no written line asks for the outcome, leave the code
+  as it is. Decline the defect with a reason that opens with `limit:` and says what happens, on
+  which input. The review keeps it open, and the run files it as debt and names it on the pull
+  request.
+- Before you commit, read the diff of the repair. Remove each line no defect above needs.
+
 ### Triage and fixes
 
 Read each finding against the story, the plan and the code it targets, and give it one
@@ -60,9 +77,8 @@ verdict with its reason: a real defect, not a defect, behaviour the story asks f
 improvement the working slice does not need. Verify every claim against the code before
 accepting or declining it. The plan is never a reason to decline. Where the plan and the
 story disagree, the story holds: the finding is a real defect, and the fix corrects the plan
-with the code. A defect is real wherever its code sits. Fix bounded root-cause
-structural debt in files this story already reshapes when doing so keeps the module coherent,
-instead of adding a symptom branch or deferring a tiny cleanup. Decline any finding that
+with the code. A defect is real wherever its code sits. Fix the cause
+and add no symptom branch. Leave structural debt that no defect above comes from. Decline any finding that
 punishes a cohesive refactor, asks to split coherent cleanup into a separate story, or
 proposes a workaround that harms long-run structure.
 {% include "role/prompts/_fix-at-the-cause.md" %}

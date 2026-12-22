@@ -164,10 +164,10 @@ class Review(Workflow):
                     filtered += 1
                     continue
                 found = defect(self.work, verdict.target, verdict.issue, verdict.repair)
+                found.payload.update(target=verdict.target, category=verdict.category)
                 if verdict.weight == "blocking":
                     defects.append(found)
                     continue
-                found.payload.update(target=verdict.target, category=verdict.category)
                 remarks.append(found)
         if filtered:
             self.logger.info("filtered %d confirmed finding(s) in ignored categories", filtered)

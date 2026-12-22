@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from ostler import Ostler
 from workhorse.artifacts import ArtifactWriter
 from workhorse.pyflow import Continue, WorkflowFailed
 from workhorse.pyflow.driver import read_resume
@@ -163,10 +164,10 @@ def test_the_second_repair_starts_with_a_look_back_with_the_open_defects(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo = epic()
-    sub = _Sub(repo, resolve_text="cover every answer in one pass").install(monkeypatch)
+    laps: list[OutcomeStatus] = ["refix", "passed"]
+    sub = _Sub(repo, qa_statuses=laps, resolve_text="cover every answer in one pass").install(monkeypatch)
     sub.reports = [
-        ReviewOutcome(status="findings", defects=[_defect("STORY-1", n, f"src/links.py:{n}: case {n} is missed")])
-        for n in range(1, 3)
+        ReviewOutcome(status="findings", defects=[_defect("STORY-1", 2, "src/links.py:2: case 2 is missed")])
     ]
 
     drive_flow(Coder(), env(), _Agent())
@@ -275,6 +276,31 @@ def test_review_defect_sends_back_to_dev(
     second = sub.calls_to("Dev")[1]
     assert any("relative url accepted" in line for line in second.work.problems), second.work
     assert work.worklist(run_env.writer.run_dir).items(DEFECT)[0].status == "active"
+
+
+def test_what_a_reading_of_a_repair_leaves_open_is_debt_and_the_story_goes_on_to_qa(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    sub = _Sub(repo).install(monkeypatch)
+    kept, brought = (_defect("STORY-1", n, f"src/links.py:{n}: case {n} is missed") for n in (1, 2))
+    for found in (kept, brought):
+        found.payload.update(target=f"src/links.py:{found.id[-1]}", category="Bug", cause="bound it")
+    sub.reports = [
+        ReviewOutcome(status="findings", defects=[kept]),
+        ReviewOutcome(status="findings", defects=[brought], still_open=[kept.id]),
+    ]
+    run_env = env()
+
+    drive_flow(Coder(), run_env, _Agent())
+
+    assert sub.calls == ["Spec", "Dev", "Review", "Dev", "Review", "Qa"], sub.calls
+    assert work.worklist(run_env.writer.run_dir).items(DEFECT) == []
+    filed = {record.summary for record in Ostler(repo).records().records}
+    assert filed == {"src/links.py:1: case 1 is missed", "src/links.py:2: case 2 is missed"}, filed
 
 
 def test_review_closed_prunes_defect(
