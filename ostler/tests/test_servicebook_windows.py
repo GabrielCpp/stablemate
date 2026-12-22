@@ -336,7 +336,7 @@ class Launched:
 def told_to_build(root: Path, build: list[str], monkeypatch: pytest.MonkeyPatch) -> Windows:
     library, stack = opened(root)
     book = library.book(MODULE)
-    monkeypatch.setattr(windows, "Desktop", Launched)
+    monkeypatch.setattr(windows, "Window", Launched)
     monkeypatch.setattr(stack, "launch", lambda _: {"build": build, "command": [str(root / "notes")]})
     played = surfaces(Player(library, stack, Report(MODULE, "local", lambda _: None)), book)
     assert isinstance(played, Windows)
@@ -346,7 +346,10 @@ def told_to_build(root: Path, build: list[str], monkeypatch: pytest.MonkeyPatch)
 def test_a_desktop_app_is_built_before_the_play_waits_for_its_window(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     played = told_to_build(root, ["touch", str(root / "notes")], monkeypatch)
 
-    assert played.window(None).page.command == (str(root / "notes"),)
+    page = played.window(None).page
+
+    assert isinstance(page, Launched)
+    assert page.command == (str(root / "notes"),)
 
 
 def test_a_build_that_fails_names_the_app_and_what_the_build_said(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
