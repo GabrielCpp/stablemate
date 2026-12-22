@@ -26,9 +26,11 @@ are the same pass.
 5. **Read what is new.** When all are green, hand the change and the list to one fresh session
    that wrote none of it. Ask it which case is missing, and give it none of your doubts. Check
    each finding against the code yourself. It joins the list, and step 3 runs again, when a
-   person loses something they had or were promised, however rare the trigger. It also joins
-   when one sentence of an approved source says what must happen for its input. Any other is
-   reported as debt and the code stays. After each later pass, a fresh session reads only the code written
+   person loses something they had or were promised in the ordinary life of the product. A
+   crash, a power cut, a full disk and two calls at once are ordinary life, however rare. A
+   size no use reaches is not. It also joins when one sentence of an approved source says what
+   must happen for its input. Any other is reported as debt and the code stays, and so is one
+   whose repair needs a limit or a refusal that no source states. After each later pass, a fresh session reads only the code written
    since the last reading, because a pass that answers findings can break what worked.
 6. **Stop.** All green, with a reading that adds no case, is the exit. After four coding passes, stop and ask the person with the
    list: the cases or the design are wrong, and a fifth pass will not show which.
