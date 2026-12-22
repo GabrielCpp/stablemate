@@ -148,7 +148,8 @@ class Pages:
         return answer
 
     def _beside(self, window: Open, of: type[words.Screen], asked: Asked, account: Account, seen: list[Seen], answer: View) -> list[words.Part]:
-        return framed(self.player.judge.outcomes, of, asked, window.email or account.known().get("email"), seen, answer)
+        email, shell = window.email or account.known().get("email"), self.calls.shell(window.answers, of, account)
+        return framed(self.player.judge.outcomes, of, asked, email, seen, {**shell, **answer.met})
 
     @staticmethod
     def stay(window: Open, of: type[words.Screen]) -> None:
@@ -173,8 +174,7 @@ class Pages:
         return answer
 
     def opened(self, of: type[words.Screen], actor: words.Actor, sends: Mapping[str, Any] | None = None) -> Open:
-        account = self.player.account(actor)
-        window = self.window(account)
+        window = self.window(account := self.player.account(actor))
         self.go(window, of, sends)
         self.fit(window, of.viewport)
         window.passed = signing.enter(self, window, of, account)

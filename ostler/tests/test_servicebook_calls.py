@@ -137,4 +137,4 @@ def test_a_wrong_answer_to_a_call_of_the_shell_fails_the_screen_it_stands_around
     account: Any = SimpleNamespace()
 
     with pytest.raises(Mismatch, match="ListNews answers 200"):
-        Desk(held).newest([answer], Notes, account)
+        Desk(held).shell([answer], Notes, account)

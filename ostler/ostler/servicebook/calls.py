@@ -116,10 +116,15 @@ class Calls:
                 told.skipped.append(read)
         if told.skipped and (due := self._due(of, told, account)) is not None:
             raise Mismatch(f"asks {due.__name__}", "never asked it")
-        for read in self.around(of):
-            if not self.library.home(read).vendor:
-                self._latest(answers, frame_of(of), read, account)
         return told
+
+    def shell(self, answers: list[Any], of: type[words.Screen], account: Account) -> dict[Key, frozenset[str]]:
+        """The case of each call the frame around a screen makes itself, by its newest answer, held against that call's own book."""
+        met = dict[Key, frozenset[str]]()
+        for read in self.around(of):
+            if not self.library.home(read).vendor and (held := self._latest(answers, frame_of(of), read, account)) is not None:
+                met.update(held[0].met)
+        return met
 
     def _due(self, of: Any, told: Heard, account: Account) -> Any:
         """The first call the page should have made, or None when a case the answers leave goes without all it skipped."""

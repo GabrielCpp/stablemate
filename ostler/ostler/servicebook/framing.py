@@ -7,11 +7,12 @@ from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 from ostler.servicebook import words
+from ostler.servicebook.cases import Key
 from ostler.servicebook.naming import filled
 from ostler.servicebook.outcomes import Outcomes
 from ostler.servicebook.seen import Seen, called, parts_of, placed, stands_in, touched
 from ostler.servicebook.states import Shows
-from ostler.servicebook.values import Asked, Mismatch, View
+from ostler.servicebook.values import Asked, Mismatch
 
 EMAIL = "{actor.email}"
 WHO = frozenset({"anyone", "signed in"})
@@ -39,7 +40,7 @@ def named(part: words.Part, email: Any, sends: Mapping[str, Any] | None = None) 
     return mine
 
 
-def framed(outcomes: Outcomes, of: type[words.Screen], asked: Asked, email: Any, seen: list[Seen], answer: View) -> list[words.Part]:
+def framed(outcomes: Outcomes, of: type[words.Screen], asked: Asked, email: Any, seen: list[Seen], met: Mapping[Key, frozenset[str]]) -> list[words.Part]:
     """The parts the screen's frame shows here, once the page fits one of the frame's cases."""
     frame = frame_of(of)
     if frame is None:
@@ -49,7 +50,7 @@ def framed(outcomes: Outcomes, of: type[words.Screen], asked: Asked, email: Any,
         return list(parts.values())
     own = [part for part in of.parts().values() if placed(part, seen)]
     missed = list[Mismatch]()
-    for row in outcomes.meant(frame, asked, {**answer.met, (frame.__name__, "actor"): WHO}):
+    for row in outcomes.meant(frame, asked, {**met, (frame.__name__, "actor"): WHO}):
         if not isinstance(row.out[0], Shows):
             continue
         due = {part.name for part in parts_of(row.out[0], frame)}
