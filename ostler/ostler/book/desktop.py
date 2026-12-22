@@ -81,6 +81,10 @@ def accessible(raw: Mapping[str, Any]) -> Accessible:
                       tuple(raw.get("actions") or ()), frozenset(raw.get("unread") or ()))
 
 
+class Gone(BookError):
+    """The window drew itself again since it was read, so the node a request names is no longer there. Nothing was done."""
+
+
 class Desktop(Filming, Hearing, Sizing, NodeDriver):
     """Same verbs as `Browser`, aimed at a desktop app's window. `command` is the app's argv and `env` the variables it
     adds to the session's. In both, `{home}` is a folder that is new at each `clear()`, so the app starts with no saved
@@ -163,7 +167,7 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
             raise BookError("the desktop helper exited" + self.logs())
         answer = json.loads(line)
         if not answer.get("ok"):
-            raise BookError(f"the desktop helper could not {op}: {answer.get('error')}")
+            raise (Gone if answer.get("gone") else BookError)(f"the desktop helper could not {op}: {answer.get('error')}")
         return answer
 
     def stop(self) -> None:
@@ -246,6 +250,19 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
             return
         self.ask("click", x=node.centre[0], y=node.centre[1])
 
+    def press(self, component: Component, within: Component | None = None) -> None:
+        self.found_again(lambda: self.tap(self.locate(component, within)))
+
+    def found_again(self, reach: Callable[[], None]) -> None:
+        """Runs `reach` from a new read of the window each time the node it found left before the request got there."""
+        deadline = time.monotonic() + self.timeout
+        while True:
+            try:
+                return reach()
+            except Gone:
+                if time.monotonic() > deadline:
+                    raise
+
     def drag(self, component: Component, onto: Component) -> None:
         """Holds the button from the middle of one control to the middle of another."""
         start, end = self.locate(component).centre, self.locate(onto).centre
@@ -295,11 +312,13 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         self.ask("keys", combo="super+v" if sys.platform == "darwin" else "ctrl+v")
 
     def focus_on(self, component: Component, within: Component | None = None) -> None:
-        node = self.locate(component, within)
+        self.found_again(lambda: self.give_focus(self.locate(component, within)))
+        self.until(lambda: "focused" in self.states(component, within), f"{component.found_by(self.lang)} did not take the focus")
+
+    def give_focus(self, node: Node) -> None:
         self.ask("window", focus=True)
         if not (isinstance(node, Accessible) and self.ask("focus", path=list(node.path), id=node.id).get("focused")):
             self.ask("click", x=node.centre[0], y=node.centre[1])
-        self.until(lambda: "focused" in self.states(component, within), f"{component.found_by(self.lang)} did not take the focus")
 
     def type_into(self, component: Component, value: str, within: Component | None = None) -> None:
         self.focus_on(component, within)

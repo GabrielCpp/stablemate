@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import pytest
 
 from ostler.book import BookError, Desktop, DesktopSurface, Environment, Screen, T
+from ostler.book.desktophelper.helper import answered
 from ostler.book.desktopsession import linux as linux_module
 from ostler.book.desktopsession.linux import LinuxSession
 from ostler.book.errors import Unhealthy
-from ostler.book.desktop import Accessible, accessible
+from ostler.book.desktop import Accessible, Gone, accessible
 from ostler.book.outcome import CannotReach
 from ostler.book.phases import EXPANDED, Aspect, Condition, Is, Phase
 from ostler.book.screen import Button, Field, Select, Text
@@ -104,6 +105,46 @@ def test_pressing_runs_the_nodes_action_and_clicks_a_node_without_one(helper: He
 
     acts = [(op, fields) for op, fields in helper.sent if op in ("act", "click")]
     assert acts == [("act", {"path": [0, 2], "id": "sign-in-submit"}), ("click", {"x": 350, "y": 215})]
+
+
+@pytest.mark.parametrize(("op", "does"), [("act", lambda desktop: desktop.press(SignIn.submit)),
+                                          ("focus", lambda desktop: desktop.fill(SignIn.site, "http://acme"))])
+def test_a_control_the_window_drew_elsewhere_since_the_read_is_found_again(helper: Helper, monkeypatch: pytest.MonkeyPatch, op: str,
+                                                                           does: Callable[[Desktop], None]) -> None:
+    told: list[list[int]] = []
+
+    def ask(_self: Desktop, asked: str, **fields: Any) -> dict[str, Any]:
+        if asked == op:
+            told.append(fields["path"])
+            if len(told) == 1:
+                for node in helper.tree[1:]:
+                    node["path"] = [0, 0, *node["path"][1:]]
+                raise Gone(f"no node at {fields['path']}")
+        return helper.ask(asked, **fields)
+
+    monkeypatch.setattr(Desktop, "ask", ask)
+
+    does(Desktop(("/bin/true",), lang="en", timeout=1.0))
+
+    first, again = told
+    assert again == [0, 0, *first[1:]]
+
+
+def test_a_node_that_left_is_told_apart_from_a_request_the_window_refused() -> None:
+    asked = {"op": "act", "path": [0, 8, 1]}
+
+    assert [answered(Refusing(refusal), asked) for refusal in (LookupError("no node"), ValueError("no key"))] == [
+        {"ok": False, "gone": True, "error": "no node"}, {"ok": False, "gone": False, "error": "no key"}]
+
+
+class Refusing:
+    refusals = ()
+
+    def __init__(self, refusal: Exception) -> None:
+        self.refusal = refusal
+
+    def act(self, _path: list[int], _wanted: str) -> bool:
+        raise self.refusal
 
 
 def test_filling_a_field_focuses_it_clears_it_and_types(helper: Helper) -> None:

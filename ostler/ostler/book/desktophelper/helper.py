@@ -72,16 +72,20 @@ def drag(window: Any, x: int, y: int, to_x: int, to_y: int) -> None:
     window.point(to_x, to_y, False)
 
 
+def answered(window: Any, request: dict[str, Any]) -> dict[str, Any]:
+    """The answer to one request. `gone` tells that what it names is no longer in the window, so nothing was done."""
+    try:
+        return {"ok": True, **handle(window, request)}
+    except (LookupError, ValueError, *window.refusals) as failed:
+        return {"ok": False, "gone": isinstance(failed, LookupError), "error": str(failed)}
+
+
 def main() -> None:
     window = system_module(SYSTEMS[sys.platform]).Window()
     for line in sys.stdin:
         if not line.strip():
             continue
-        try:
-            answer = {"ok": True, **handle(window, json.loads(line))}
-        except (LookupError, ValueError, *window.refusals) as failed:
-            answer = {"ok": False, "error": str(failed)}
-        sys.stdout.write(json.dumps(answer) + "\n")
+        sys.stdout.write(json.dumps(answered(window, json.loads(line))) + "\n")
         sys.stdout.flush()
 
 
