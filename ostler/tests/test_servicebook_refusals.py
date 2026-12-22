@@ -113,9 +113,18 @@ PAGE = {"id": "p-1", **GOOD}
 
 @pytest.fixture
 def pages(tmp_path: Path) -> Iterator[tuple[Outcomes, Any]]:
+    yield from opened(tmp_path, PAGES)
+
+
+@pytest.fixture
+def bare_pages(tmp_path: Path) -> Iterator[tuple[Outcomes, Any]]:
+    yield from opened(tmp_path, PAGES.replace("class Kept(Answer, code=201):\n    page: type[Page] = Page", "class Kept(Answer, code=201, shape=Page):\n    pass"))
+
+
+def opened(tmp_path: Path, pages: str) -> Iterator[tuple[Outcomes, Any]]:
     service = BOOK["service.py"].replace('app="app",', 'app="app", format=1,')
     with alone():
-        lay(tmp_path, {**BOOK, "service.py": service, "pages.py": PAGES})
+        lay(tmp_path, {**BOOK, "service.py": service, "pages.py": pages})
         library = Library(tmp_path)
         library.book(MODULE)
         yield Outcomes(library), import_module(f"{MODULE}.pages")
@@ -161,3 +170,9 @@ def test_a_reply_may_leave_out_a_field_that_is_not_required(pages: tuple[Outcome
 def test_a_reply_may_not_leave_out_a_required_field(pages: tuple[Outcomes, Any]) -> None:
     with pytest.raises(Mismatch):
         hold(pages, GOOD, 201, {"page": {"id": "p-1", "text": "buy milk"}})
+
+
+def test_a_reply_that_is_the_record_itself_tells_the_play_every_field_of_it(bare_pages: tuple[Outcomes, Any]) -> None:
+    outcomes, book = bare_pages
+    met = outcomes.hold(book.AddPage, Asked(Account(book.writer, None), GOOD), Said(201, "", PAGE), strict=True)
+    assert [made.record.known() for made in met.made] == [PAGE]

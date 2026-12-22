@@ -376,6 +376,8 @@ class Outcomes:
         return isinstance(out, Writes) and kind is not None and out.state.each is kind and out.now != out.state.permitted[0]
 
     def _answered(self, kind: type[words.Record], answer: Answer, view: View) -> dict[str, Any]:
+        if isinstance(answer.shape, type) and self.library.find(answer.shape) is self.library.find(kind):
+            return {name: view.__dict__[name] for name in kind.fields() if name in view.__dict__}
         return {value.name: view.__dict__[name] for name, value in answer.fields.items()
                 if isinstance(value, words.Field) and value.owner is kind and name in view.__dict__}
 
