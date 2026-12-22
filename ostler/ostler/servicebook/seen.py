@@ -122,10 +122,37 @@ def part_shown(part: words.Part, seen: Seen) -> bool:
     return seen.role == part.role and (part.called is None or goes_by(part.called, seen.name))
 
 
+def placed(part: words.Part, seen: Sequence[Seen], among: Iterable[words.Part] = ()) -> list[Seen]:
+    """What the page shows of a part. One the book puts inside another is read there, and what a part of `among` shows inside
+    its own is no proof of a part that sits in none."""
+    if part.inside is not None:
+        return [each for holder in placed(part.inside, seen) for each in _held(holder, seen) if part_shown(part, each)]
+    found = [each for each in seen if part_shown(part, each)]
+    rivals = [each for each in among if each.inside is not None and each.role == part.role] if found else []
+    taken = {id(each) for rival in rivals for each in placed(rival, seen)}
+    return [each for each in found if id(each) not in taken]
+
+
+def _held(holder: Seen, seen: Sequence[Seen]) -> list[Seen]:
+    """What stands inside an element: by the page's tree, or by its place in a window whose tree is read flat."""
+    if holder.inside or holder.box is None:
+        return [each for each in holder.all() if each is not holder]
+    left, top, right, bottom = holder.box
+    return [each for each in seen if each is not holder and each.box is not None
+            and each.box[0] >= left and each.box[1] >= top and each.box[2] <= right and each.box[3] <= bottom]
+
+
 def stands_in(part: words.Part, among: Iterable[words.Part], seen: list[Seen]) -> bool:
     """Whether the page shows a part. What a narrower part of the same screen names is that part's and no proof of this one."""
-    narrower = [each for each in among if _narrower(each, part)]
-    return any(part_shown(part, each) and not any(part_shown(other, each) for other in narrower) for each in seen)
+    others = list(among)
+    narrower = {id(found) for each in others if _narrower(each, part) for found in placed(each, seen)}
+    return any(id(each) not in narrower for each in placed(part, seen, others))
+
+
+def called(part: words.Part) -> str:
+    """A part as a finding tells it."""
+    told = part.role if part.called is None else f'{part.role} "{part.called}"'
+    return told if part.inside is None else f"{told} inside {called(part.inside)}"
 
 
 def _narrower(part: words.Part, than: words.Part) -> bool:
@@ -142,12 +169,12 @@ def hold_claims(case: Shows, due: list[words.Part], seen: list[Seen]) -> None:
         for part in parts:
             if part not in due:
                 raise BookError(f"{case} claims {part.name} {state} and does not show it")
-        named = [each for each in seen if any(part_shown(part, each) for part in parts)]
+        named = {id(each) for part in parts for each in placed(part, seen, due)}
         for part in sorted(due, key=lambda each: each not in parts):
-            matches = [each for each in seen if part_shown(part, each) and (part in parts or each not in named)]
+            matches = [each for each in placed(part, seen, due) if part in parts or id(each) not in named]
             if not matches:
                 continue
-            told, wanted = f'{part.role} "{part.called}"', part in parts
+            told, wanted = called(part), part in parts
             if any(state in each.unread for each in matches):
                 if wanted:
                     raise Mismatch(f"{told} {state}", f"the system's accessibility service carries no {state} state")

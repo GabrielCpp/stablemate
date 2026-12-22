@@ -29,9 +29,10 @@ from ostler.servicebook.seen import (
     Seen,
     Sight,
     acts,
+    called,
     hold_claims,
     marked,
-    part_shown,
+    placed,
     parts_of,
     read_snapshot,
     rows_shown,
@@ -283,9 +284,9 @@ class Pages:
             if shown:
                 self.shown.add(id(part))
             if due and not shown:
-                raise Mismatch(f'shows {part.role} "{part.called}"', f"showed {self._told(seen)}")
+                raise Mismatch(f"shows {called(part)}", f"showed {self._told(seen)}")
             if shown and not due and not same_part(part, beside):
-                raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
+                raise Mismatch(f"leaves out {called(part)} here", "showed it")
         for part in of.parts().values():
             if part.lists and hasattr(answer, part.lists):
                 self.uncompared |= rows_shown(of, part, seen, raw[part.lists])
@@ -320,9 +321,9 @@ class Pages:
         for part in parts:
             shown = stands_in(part, [*parts, *beside], seen)
             if part in due and not shown:
-                raise Mismatch(f'shows {part.role} "{part.called}"', f"showed {self._told(seen)}")
+                raise Mismatch(f"shows {called(part)}", f"showed {self._told(seen)}")
             if shown and part not in due and not same_part(part, beside):
-                raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
+                raise Mismatch(f"leaves out {called(part)} here", "showed it")
         hold_claims(case, due, seen)
         self.places.hold(window, case, due, seen)
         self.clipboard.hold(window, case, raw)
@@ -376,7 +377,8 @@ class Pages:
     def _nothing_else(self, of: type[words.Screen], seen: list[Seen], beside: list[words.Part]) -> None:
         known = [*beside, *(part for part in of.parts().values() if not part.lists)]
         chosen = {"radio"} if any(part.role == "radiogroup" for part in known) else set[str]()
-        new = dict.fromkeys(f'{each.role} "{short(each.name, 60)}"' for each in seen if each.role in self.told_roles - chosen and not any(part_shown(part, each) for part in known))
+        told = {id(each) for part in known for each in placed(part, seen)}
+        new = dict.fromkeys(f'{each.role} "{short(each.name, 60)}"' for each in seen if each.role in self.told_roles - chosen and id(each) not in told)
         if new:
             raise Mismatch(f"names no {', no '.join(new)}", f"showed {'it' if len(new) == 1 else 'them'}", kind="Missing")
 
@@ -385,11 +387,11 @@ class Pages:
         missing: list[words.Part] = []
         for _ in self.tries(window, SHOWS_SECONDS):
             seen = [each for item in self.snapshot(window) for each in item.all()]
-            missing = [part for part in of.parts().values() if not any(part_shown(part, each) for each in seen)]
+            missing = [part for part in of.parts().values() if not placed(part, seen)]
             if not missing:
                 return
         raise Failed(of.__name__, "opened", Mismatch(
-            f'shows {missing[0].role} "{missing[0].called}"', f"showed {self._told(seen)}"), str(of.source))
+            f"shows {called(missing[0])}", f"showed {self._told(seen)}"), str(of.source))
 
     def _told(self, seen: list[Seen]) -> str:
         return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in self.told_roles) or "nothing")

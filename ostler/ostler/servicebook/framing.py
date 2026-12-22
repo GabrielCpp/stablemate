@@ -9,7 +9,7 @@ from typing import Any
 from ostler.servicebook import words
 from ostler.servicebook.naming import filled
 from ostler.servicebook.outcomes import Outcomes
-from ostler.servicebook.seen import Seen, part_shown, parts_of, stands_in, touched
+from ostler.servicebook.seen import Seen, called, parts_of, placed, stands_in, touched
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Asked, Mismatch, View
 
@@ -31,11 +31,11 @@ def introduced(of: type[words.Interaction], sends: Mapping[str, Any]) -> str | N
 def named(part: words.Part, email: Any, sends: Mapping[str, Any] | None = None) -> words.Part:
     """The part as this person sees it, with their email and what they send where the book leaves a place for each."""
     inside = part.inside if part.inside is None else named(part.inside, email, sends)
-    called = part.called and filled(part.called if email is None else part.called.replace(EMAIL, str(email)), sends or {})
-    if called == part.called and inside is part.inside:
+    name = part.called and filled(part.called if email is None else part.called.replace(EMAIL, str(email)), sends or {})
+    if name == part.called and inside is part.inside:
         return part
     mine = copy.copy(part)
-    mine.called, mine.inside = called, inside
+    mine.called, mine.inside = name, inside
     return mine
 
 
@@ -47,7 +47,7 @@ def framed(outcomes: Outcomes, of: type[words.Screen], asked: Asked, email: Any,
     parts = {name: named(part, email) for name, part in frame.parts().items()}
     if getattr(frame, "result", None) is None:
         return list(parts.values())
-    own = [part for part in of.parts().values() if any(part_shown(part, each) for each in seen)]
+    own = [part for part in of.parts().values() if placed(part, seen)]
     missed = list[Mismatch]()
     for row in outcomes.meant(frame, asked, {**answer.met, (frame.__name__, "actor"): WHO}):
         if not isinstance(row.out[0], Shows):
@@ -68,9 +68,9 @@ def _misses(parts: dict[str, words.Part], due: set[str], own: list[words.Part], 
     for name, part in parts.items():
         shown = stands_in(part, [*parts.values(), *own], seen)
         if name in due and not shown:
-            return Mismatch(f'shows {part.role} "{part.called}"', f"showed {told[:300] or 'nothing'}")
+            return Mismatch(f"shows {called(part)}", f"showed {told[:300] or 'nothing'}")
         if shown and name not in due and not same_part(part, own):
-            return Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
+            return Mismatch(f"leaves out {called(part)} here", "showed it")
     return None
 
 

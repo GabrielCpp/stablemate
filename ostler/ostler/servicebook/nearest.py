@@ -6,7 +6,7 @@ from collections.abc import Iterable
 
 from ostler.servicebook import words
 from ostler.servicebook.judging import Failed
-from ostler.servicebook.seen import part_shown
+from ostler.servicebook.seen import placed
 from ostler.servicebook.values import View
 
 
@@ -19,7 +19,7 @@ class Nearest:
     def missed(self, failed: Failed, view: View, parts: Iterable[words.Part]) -> None:
         """Takes a look that showed as many of the parts as the best one so far, so a later look wins a tie."""
         seen = () if view.seen is None else view.seen.items
-        shown = sum(any(part_shown(part, each) for each in seen) for part in parts)
+        shown = sum(bool(placed(part, seen)) for part in parts)
         if shown >= self._shown:
             self.failed, self._shown = failed, shown
             failed.view = view

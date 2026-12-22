@@ -9,7 +9,7 @@ from ostler.servicebook.browsing import Open
 from ostler.servicebook.effects import Shows
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.placing import Box
-from ostler.servicebook.seen import Seen, part_shown
+from ostler.servicebook.seen import Seen, placed
 from ostler.servicebook.values import Mismatch
 
 WIDTHS = "() => [document.scrollingElement.scrollWidth, document.scrollingElement.clientWidth]"
@@ -49,7 +49,7 @@ class InWindow(OnPage):
     """Reads places from the tree of a desktop app's window. The tree tells no part cut at an edge from one a list scrolled away."""
 
     def box(self, window: Open, part: Any, seen: list[Seen]) -> Box | None:
-        return next((each.box for each in seen if part_shown(part, each)), None)
+        return next((each.box for each in placed(part, seen)), None)
 
     def fits(self, window: Open) -> None:
         """A window never scrolls sideways as a whole, so its width holds nothing to compare."""

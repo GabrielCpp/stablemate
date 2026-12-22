@@ -14,7 +14,7 @@ from ostler.servicebook import words
 from ostler.servicebook.judging import Account, Judge
 from ostler.servicebook.loading import Library
 from ostler.servicebook.pages import Open, Pages
-from ostler.servicebook.seen import Seen, read_snapshot
+from ostler.servicebook.seen import Seen, placed, read_snapshot
 from ostler.servicebook.values import Asked, Mismatch, View
 
 BOOK = {
@@ -110,6 +110,18 @@ class Sharing(Screen):
 
     def result(self) -> Shows:
         return Shows(self.box, hides=(self.nobody,)) if isinstance(self.loaded, Ready) else Shows(self.box)
+
+class Merging(Screen):
+    """Takes another sheet in, with a list no name tells from the page's own but its place."""
+    path = "/merging"
+    sheet = Part("combobox", "Sheet")
+    box = Part("group", "Merge")
+    other = Part("combobox", inside=box)
+    loaded: Ready | Waiting = From(LoadPlan)
+    source = "web/home.tsx::Merging"
+
+    def result(self) -> Shows:
+        return Shows(self.sheet, self.box) if isinstance(self.loaded, Ready) else Shows(self.sheet)
 
 class CheckPlan(Action):
     """Reads the plan, and says when nothing answers."""
@@ -295,8 +307,36 @@ def test_a_part_inside_a_shown_one_is_due_unless_the_case_hides_it(library: Libr
     judged(library, reply, look, at="Sharing")
 
 
+SHEET, MERGE, OTHER = '- combobox "Sheet"\n', '- group "Merge":\n', "  - combobox\n"
+
+
+@pytest.mark.parametrize(("reply", "look"), [(PICKED, SHEET + MERGE + OTHER), (NOT_PICKED, SHEET)])
+def test_a_control_outside_a_group_is_not_the_nameless_one_inside_it(library: Library, reply: dict[str, Any], look: str) -> None:
+    judged(library, reply, look, at="Merging")
+
+
 @pytest.mark.parametrize(("reply", "look", "fault"), [
-    (PICKED, BOX + NOBODY, 'leaves out paragraph "Nobody to ask." here'),
+    (PICKED, SHEET + MERGE, 'shows combobox inside group "Merge"'),
+    (NOT_PICKED, SHEET + MERGE + OTHER, 'leaves out group "Merge" here'),
+    (PICKED, SHEET + MERGE + OTHER + '- combobox "Unit"\n', 'names no combobox "Unit"'),
+])
+def test_a_control_in_the_wrong_place_is_refused(library: Library, reply: dict[str, Any], look: str, fault: str) -> None:
+    with pytest.raises(Mismatch) as refused:
+        judged(library, reply, look, at="Merging")
+    assert fault in str(refused.value)
+
+
+def test_a_flat_window_tells_what_a_group_holds_by_its_place() -> None:
+    box = words.Part("group", "Merge")
+    inner, outer = Seen("combobox", "Sheet", box=(10, 10, 20, 20)), Seen("combobox", "Sheet", box=(10, 60, 20, 70))
+    seen = [Seen("group", "Merge", box=(0, 0, 50, 50)), inner, outer]
+    held, free = words.Part("combobox", "Sheet", inside=box), words.Part("combobox", "Sheet")
+    assert [id(each) for each in placed(held, seen)] == [id(inner)]
+    assert [id(each) for each in placed(free, seen, [held])] == [id(outer)]
+
+
+@pytest.mark.parametrize(("reply", "look", "fault"), [
+    (PICKED, BOX + NOBODY, 'leaves out paragraph "Nobody to ask." inside group "Sharing" here'),
     (NOT_PICKED, BOX, 'shows paragraph "Nobody to ask."'),
 ])
 def test_a_hidden_part_that_shows_and_a_due_one_that_does_not_are_refused(
