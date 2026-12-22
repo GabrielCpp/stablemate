@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
+import mimetypes
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +18,7 @@ import yaml
 from ostler.servicebook.loading import BookError
 
 FENCE = "---"
+MOST_COLOURS = 20
 
 
 @dataclass
@@ -53,6 +58,36 @@ def read(name: str, text: str) -> Any:
     return {**fields, "text": rest}
 
 
+def held(file: Path) -> Any:
+    """What a file of the folder answers with. One that is no text answers what tells it from another file."""
+    content = file.read_bytes()
+    try:
+        return read(file.name, content.decode("utf-8"))
+    except UnicodeDecodeError:
+        if file.name.endswith(".json"):
+            raise
+    told = {"digest": hashlib.sha256(content).hexdigest(), "size": len(content)}
+    drawn = (mimetypes.guess_type(file.name)[0] or "").startswith("image/")
+    return told | _pictured(file.name, content) if drawn else told
+
+
+def _pictured(name: str, content: bytes) -> dict[str, Any]:
+    """The measures of a picture, and its colours with the pixels each one fills, the most used first."""
+    try:
+        from PIL import Image
+    except ImportError:
+        raise BookError(f"reading the picture {name} needs Pillow: install ostler with its `vet` extra") from None
+    try:
+        with Image.open(io.BytesIO(content)) as opened:
+            picture = opened.convert("RGB")
+    except OSError as error:
+        raise ValueError(str(error)) from None
+    drawn = picture.tobytes()
+    counted = Counter(drawn[at:at + 3] for at in range(0, len(drawn), 3)).most_common(MOST_COLOURS)
+    colours = [{"colour": f"#{colour.hex()}", "pixels": pixels} for colour, pixels in counted]
+    return {"width": picture.width, "height": picture.height, "colours": colours}
+
+
 def written(name: str, body: Mapping[str, Any]) -> str:
     if name.endswith(".json"):
         return json.dumps(body)
@@ -82,7 +117,7 @@ def file_ask(folder: Path, method: str, path: str, body: bytes | None) -> tuple[
             return 204, ""
         if file.is_dir():
             return 200, {"entries": [{"path": each} for each in _beneath(file)]}
-        return 200, read(file.name, file.read_text(encoding="utf-8"))
+        return 200, held(file)
     except PermissionError as error:
         return 403, f"{inside}: {error.strerror}"
     except (ValueError, yaml.YAMLError) as error:

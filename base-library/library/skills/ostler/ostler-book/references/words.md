@@ -32,6 +32,7 @@ Every symbol a Format v1 book imports from `ostler.servicebook`, its parameters,
 A `"files"` entry holds the files a program keeps in a folder as a service holds its resources. State them with ordinary Endpoints under `surface/<entry>/`.
 
 - `GET /{epic}/epic.md` answers `200` with the names and values of the front matter, all as text, and what follows it as `text`. A file with no front matter gives `text` alone. A `.json` file gives its own value. A missing file answers `404`, and one that does not read answers `415`.
+- `GET /{path}` of a file that is no text answers `200` with `digest` and `size` in bytes. Two files with one `digest` are the same byte for byte. A picture answers `width`, `height` and `colours` too: its 20 most used colours, each a `colour` such as `#3ca03c` with the `pixels` it fills. A picture that does not open answers `415`. Reading one needs ostler's `vet` extra.
 - `GET /` and any path that ends in `/` answer `200` with `entries`, one `path` for every file beneath, in the order of their names. A link and a pipe are listed as files, and a link is not followed. A folder that shows nothing inside it is listed with a `/` at its end. A folder that does not exist answers `404`.
 - `PUT` writes the fields sent, with `text` after the front matter. It answers `201` for a new file and `204` for one it replaced. `DELETE` answers `204`.
 - A path that leaves the folder, and a file the system refuses, answer `403`.

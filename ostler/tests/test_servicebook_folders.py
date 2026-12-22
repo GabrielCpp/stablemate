@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from servicebook_desk import LAYERED, MODULE, STACK, DeskStack, Notes, alone, lay, served
 
@@ -169,6 +172,7 @@ def test_a_folder_in_the_home_of_an_app_follows_the_open_session(tmp_path: Path)
     ("GET", "/../secret.md", None, 403),
     ("GET", "/kept/a%20b.json", None, 200),
     ("GET", "/kept/broken.json", None, 415),
+    ("GET", "/kept/broken.png", None, 415),
     ("PUT", "/new/one.md", {"text": "x"}, 201),
     ("PUT", "/kept/a.md", {"text": "x"}, 204),
     ("PUT", "/kept/", {"text": "x"}, 405),
@@ -181,6 +185,7 @@ def test_a_folder_answers_as_a_service_does(tmp_path: Path, method: str, path: s
     (folder / "kept").mkdir(parents=True)
     for name, text in (("a.md", "hello"), ("a b.json", '{"n": 1}'), ("broken.json", "{")):
         (folder / "kept" / name).write_text(text, encoding="utf-8")
+    (folder / "kept" / "broken.png").write_bytes(b"\x89PNG and no picture")
     (tmp_path / "secret.md").write_text("no", encoding="utf-8")
 
     assert file_ask(folder, method, path, json.dumps(body).encode() if body is not None else None)[0] == status
@@ -200,3 +205,37 @@ def test_a_listing_leaves_out_nothing_the_folder_holds(tmp_path: Path) -> None:
 
     assert file_ask(folder, "GET", "/", None) == (
         200, {"entries": [{"path": each} for each in ("epics/bare/", "epics/one.md", "gone", "inbox", "linked")]})
+
+
+def test_a_file_that_is_no_text_answers_what_tells_it_from_another(tmp_path: Path) -> None:
+    held = b"PK\x03\x04\xff\xfe"
+    (tmp_path / "all.zip").write_bytes(held)
+
+    assert file_ask(tmp_path, "GET", "/all.zip", None) == (200, {"digest": hashlib.sha256(held).hexdigest(), "size": len(held)})
+
+
+def test_a_picture_answers_its_measures_and_its_colours_most_used_first(tmp_path: Path) -> None:
+    picture = Image.new("RGB", (4, 3), (60, 160, 60))
+    picture.putpixel((1, 1), (230, 30, 30))
+    picture.save(tmp_path / "map.png")
+
+    status, told = file_ask(tmp_path, "GET", "/map.png", None)
+
+    assert (status, told["width"], told["height"]) == (200, 4, 3)
+    assert told["colours"] == [{"colour": "#3ca03c", "pixels": 11}, {"colour": "#e61e1e", "pixels": 1}]
+
+
+def test_a_photo_answers_its_twenty_most_used_colours(tmp_path: Path) -> None:
+    picture = Image.new("RGB", (30, 1))
+    picture.putdata([(each, 0, 0) for each in range(30)])
+    picture.save(tmp_path / "photo.png")
+
+    assert len(file_ask(tmp_path, "GET", "/photo.png", None)[1]["colours"]) == 20
+
+
+def test_a_picture_nothing_here_can_open_says_what_to_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "map.png").write_bytes(b"\x89PNG")
+    monkeypatch.setitem(sys.modules, "PIL", None)
+
+    with pytest.raises(BookError, match="needs Pillow"):
+        file_ask(tmp_path, "GET", "/map.png", None)
