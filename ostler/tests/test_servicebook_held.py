@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ostler.book.desktop import Accessible
 from ostler.servicebook import words
-from ostler.servicebook.seen import placed
+from ostler.servicebook.seen import placed, stands_in
 from ostler.servicebook.windows import seen_of
 
 
@@ -21,3 +21,13 @@ def test_a_row_scrolled_half_out_of_its_list_is_still_in_it_and_one_drawn_over_i
 
 def test_a_list_box_goes_by_the_role_a_book_names() -> None:
     assert [each.role for each in seen_of([Accessible("1", ("Offers",), "list box", (0, 0, 9, 9), True, "")], [])] == ["listbox"]
+
+
+def test_a_text_named_outside_a_list_leaves_the_same_text_inside_it_to_the_list() -> None:
+    backlog = Accessible("1", ("Backlog",), "list", (0, 100, 50, 200), True, "", path=(0, 1))
+    total = Accessible("2", ("0 issues",), "label", (10, 10, 40, 20), True, "", path=(0, 0))
+    section = Accessible("3", ("0 issues",), "label", (10, 110, 40, 120), True, "", path=(0, 1, 0))
+    inside, loose = words.Part("text", "{count} issues", inside=words.Part("list", "Backlog")), words.Part("text", "0 issues")
+
+    assert stands_in(inside, [inside, loose], seen_of([backlog, total, section], []))
+    assert not stands_in(loose, [inside, loose], seen_of([backlog, section], []))

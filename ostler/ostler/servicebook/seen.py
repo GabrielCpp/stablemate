@@ -153,7 +153,7 @@ def _held(holder: Seen, seen: Sequence[Seen]) -> list[Seen]:
 def stands_in(part: words.Part, among: Iterable[words.Part], seen: list[Seen]) -> bool:
     """Whether the page shows a part. What a narrower part of the same screen names is that part's and no proof of this one."""
     others = list(among)
-    narrower = {id(found) for each in others if _narrower(each, part) for found in placed(each, seen)}
+    narrower = {id(found) for each in others if _narrower(each, part) for found in placed(each, seen, others)}
     return any(id(each) not in narrower for each in placed(part, seen, others))
 
 
