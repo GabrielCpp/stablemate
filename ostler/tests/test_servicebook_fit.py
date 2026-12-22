@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from ostler.servicebook import Field, Record
+from ostler.servicebook import Field, Listed, Record
 from ostler.servicebook.invariants import _collect_returned
 from ostler.servicebook.values import Asked, Fit, Mismatch, fit
 
@@ -68,3 +68,18 @@ def test_an_answer_keyed_by_a_records_field_reads_that_field() -> None:
     read = set[tuple[type, str]]()
     _collect_returned({"pages": {Page.pageId: {"order": Page.order}}}, set(), set(), read)
     assert read == {(Page, "pageId"), (Page, "order")}
+
+
+@pytest.mark.parametrize(("shape", "told"), [(Listed(Field(str), null=True), []), (Field(str, null=True), None)])
+def test_a_null_stands_where_the_book_says_it_may(shape: Any, told: Any) -> None:
+    use = Fit(Asked(None, {}), bool)
+
+    assert fit({"files": shape}, {"files": None}, use, {}) == {"files": told}
+    with pytest.raises(Mismatch, match="gives files"):
+        fit({"files": shape}, {}, use, {})
+
+
+@pytest.mark.parametrize("shape", [Listed(Field(str)), Listed(Field(str), required=False), Field(str), Field(str, required=False)])
+def test_a_null_the_book_does_not_state_is_refused(shape: Any) -> None:
+    with pytest.raises(Mismatch):
+        fit({"files": shape}, {"files": None}, Fit(Asked(None, {}), bool), {})

@@ -133,13 +133,14 @@ class Field:
         type: Any,
         *,
         required: bool = True,
+        null: bool = False,
         least: float | None = None,
         most: float | None = None,
         one_of: Sequence[Any] = (),
         example: Any = None,
         code: str | Sequence[str] = (),
     ) -> None:
-        self.type, self.required = type, required
+        self.type, self.required, self.null = type, required, null
         self.least, self.most, self.one_of, self.example = least, most, tuple(one_of), example
         self.code = (code,) if isinstance(code, str) else tuple(code)
 
@@ -160,13 +161,14 @@ class Listed(Generic[TRecord, TState, TMost]):
         state: Any = None,
         *,
         required: bool = True,
+        null: bool = False,
         least: int | None = None,
         most: int | None = None,
         order: str | None = None,
         newest_first: bool = False,
         page: str | None = None,
     ) -> None:
-        self.of, self.state, self.required, self.least, self.most = of, state, required, least, most
+        self.of, self.state, self.required, self.null, self.least, self.most = of, state, required, null, least, most
         self.order, self.newest_first, self.page = order, newest_first, page
 
     def __str__(self) -> str:

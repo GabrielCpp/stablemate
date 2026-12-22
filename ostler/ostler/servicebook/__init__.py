@@ -111,6 +111,7 @@ if TYPE_CHECKING:
         kind: Any = str,
         *,
         required: bool = True,
+        null: bool = False,
         least: int | None = None,
         most: int | None = None,
         one_of: Sequence[Any] = (),

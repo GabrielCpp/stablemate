@@ -128,6 +128,8 @@ def fit(shape: Any, value: Any, use: Fit, when: Mapping[str, Any], path: str = "
     if isinstance(shape, type) and issubclass(shape, words.Record):
         told = fit_fields(shape.fields(), value, use, when, path)
         return shape(**told)
+    if value is None and isinstance(shape, (words.Field, words.Listed)) and shape.null:
+        return [] if isinstance(shape, words.Listed) else None
     if isinstance(shape, words.Listed):
         return fit_list(shape, value, use, when, path)
     if isinstance(shape, words.Field):
