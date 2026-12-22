@@ -11,7 +11,6 @@ from typing import Any
 
 from ostler.servicebook import bugs, asking, proving, supplied, words
 from ostler.servicebook.entries import Entries
-from ostler.servicebook.fresh import new_secret
 from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.proofs import WRONG_PROOF, proof_sent
@@ -191,7 +190,7 @@ class Player:
         if isinstance(given, supplied.WrongSecret):
             return WRONG_PROOF
         if isinstance(given, supplied.Secret):
-            return self.stack.secret[given.name] if given.name else new_secret()
+            return self.stack.secret[given.name] if given.name else given.made
         if isinstance(given, supplied.Address):
             book = self.library.book(".".join(given.module.split(".")[:3]))
             entry = next(each for each in book.service.entries if each.name == given.entry)

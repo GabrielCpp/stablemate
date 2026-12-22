@@ -6,13 +6,13 @@ from collections.abc import Iterator
 from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from servicebook_desk import BOOK, MODULE, Notes, alone, desk_stack, lay, served
 
-from ostler.servicebook import entries, proving
+from ostler.servicebook import entries, proving, supplied
 from ostler.servicebook.commands import play_on
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.play import Player
@@ -188,3 +188,15 @@ def test_a_person_who_signs_in_again_is_the_same_person_with_a_new_proof(root: P
 
     assert (before.proof, player.account(reader).proof) == ("first", "second")
     assert asked[0] == asked[1]
+
+
+def test_a_secret_a_journey_makes_once_is_sent_the_same_each_time() -> None:
+    def sent(given: Any) -> str:
+        return Player.value(cast(Any, SimpleNamespace(stack=SimpleNamespace(secret={"door": "of the stack"}))), given, MODULE)
+
+    password = supplied.secret()
+
+    assert sent(password) == sent(password)
+    assert sent(password) != sent(supplied.secret())
+    assert sent(supplied.renewed(password)) != sent(password)
+    assert sent(supplied.renewed(supplied.secret("door"))) == "of the stack"

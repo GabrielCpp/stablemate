@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 import sys
+from functools import cached_property
 from typing import Any
 
 from ostler.servicebook.fresh import new_secret
 
 
 class Secret:
+    """A secret of the stack by its name, or one made up at its first use and the same at every later one."""
+
     def __init__(self, name: str | None) -> None:
         self.name = name
+
+    @cached_property
+    def made(self) -> str:
+        return new_secret()
 
 
 def secret(name: str | None = None) -> Any:
@@ -47,7 +54,9 @@ def unique(pattern: str) -> Any:
 
 def renewed(default: Any) -> Any:
     """The default of a fixture, which Python makes once and each call takes anew."""
-    return Unique(default.pattern) if isinstance(default, Unique) else default
+    if isinstance(default, Unique):
+        return Unique(default.pattern)
+    return Secret(None) if isinstance(default, Secret) and default.name is None else default
 
 
 class WrongSecret:
