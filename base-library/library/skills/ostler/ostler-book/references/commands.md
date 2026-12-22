@@ -60,6 +60,8 @@ Every command accepts a book module such as `services.event_viewer.viewer`. `--a
 
 `ostler book affected [service] --app <root> --since <commit> [--story ID] [--out DIR]` lists cases and journeys touched by changes since `<commit>` and writes `<service>-affected.json`.
 
+A change of one call selects cases one call away from it, and journeys however many calls away they are. A change of an API so selects the scenarios of the page that reaches it through a gateway. Books of another repository are read when they name this one, and their file is `<repo>-<service>-affected.json`. A book that does not load prints `not read:` and the rest are still selected.
+
 ## explain, search, and pages
 
 - `ostler book explain <module> <Name>`: prints everything every sibling book and decision says about one element (or `Screen.part`).
