@@ -21,7 +21,7 @@ from workhorse_workflows.okf_book.shared.book_commits import caught_up_book_comm
 from workhorse_workflows.okf_book.shared.book_flow import BLOCKED_GATE, COULD_NOT_JUDGE, ENVIRONMENT_GATE, MAX_LAPS, RED_GATE, BookFlow, blocked_question, environment_question, owed_question, red_question
 from workhorse_workflows.okf_book.shared.book_format import mark_book_format
 from workhorse_workflows.okf_book.shared.metrics import read_metrics
-from workhorse_workflows.okf_book.shared.book_gates import AFFECTED_PLANNED, BookGate, CheckSaid, python_book_affected, python_book_calls, python_book_check, python_book_run, python_book_scenarios, python_book_verified, run_flags, stamps_file
+from workhorse_workflows.okf_book.shared.book_gates import AFFECTED_PLANNED, BookGate, CheckSaid, python_book_affected, python_book_calls, python_book_check, python_book_manual, python_book_run, python_book_scenarios, python_book_verified, run_flags, stamps_file
 
 UPDATE_PROMPT = "catch_up/prompts/update-book.md"
 STALE_GATE = "catch-up-stale.md"
@@ -71,8 +71,28 @@ class CatchUpBooks(BookFlow):
         return Continue(filed, self.books).because("the books are filed")
 
     def books(self) -> Transition:
-        """Take the next stale book, a resumed run taking first the one it stopped on, and end on the summary when none is left."""
-        return self.pipeline("book", to=self.take, n=1) or Continue(None, self.summarize).because("every book is judged")
+        """Take the next stale book, a resumed run taking first the one it stopped on, and end on the summary when none is left. A changed app is played through the manuals of the books it left alone first."""
+        taken, left = self.pipeline("book", to=self.take, n=1), self._left_alone()
+        return taken or (Continue(None, self.scenarios, left=left, red=[]).because("the other books' manuals are owed a play") if left else Continue(None, self.summarize).because("every book is judged"))
+
+    def _left_alone(self) -> list[str]:
+        """The modules of the repository that no owner played, when the app changed: the promise of a page can break while its own book has nothing stale."""
+        reports = [BookReport.model_validate(item.payload) for item in self.work_list.items(BOOK)]
+        played = {module.module for report in reports if report.verdict == STALE for module in report.modules}
+        found = book_modules(self.root, find_book_package(self.repo_dir)) if played else {}
+        return sorted({module for modules in found.values() for module in modules} - played)
+
+    def scenarios(self, left: list[str], red: list[str]) -> Continue[...] | Await[...]:
+        """Play the scenarios of the next book the app's change left alone. Its bugs are kept, and any other finding is told in the summary."""
+        module, *rest = left
+        names = self.call(python_book_manual, self.root, module)
+        if names:
+            gate = self.call(python_book_run, self.code_root, module, self.run_dir / "book-run" / module, run_flags(self.stack_copy, tuple(names)))
+            if gate.exit_code == COULD_NOT_JUDGE:
+                return Await(self.run_dir / ENVIRONMENT_GATE, environment_question(module, "run", self._said("run", module, gate)), self.scenarios, left=left, red=red).because("the scenarios could not be judged")
+            self._keep_bugs(module, gate)
+            red = red if gate.passes else [*red, f"{module}: its scenarios differ from the app\n{gate.output}"]
+        return Continue(None, self.scenarios, left=rest, red=red).because("the next book's manuals") if rest else Continue(None, self.summarize, red=red).because("every manual is played")
 
     def take(self, items: list[WorkItem]) -> Continue[...]:
         """Open the first batch of the book taken, after the check's findings and notes of the book as filed are recorded as the before of its move. A resumed run opens the batch after those it committed."""
@@ -226,7 +246,7 @@ class CatchUpBooks(BookFlow):
         played = 0
         for module in report.modules:
             known = self.call(python_book_calls, self.root, module.module)
-            names = tuple(sorted(set(known) & {*module.elements, *added}))
+            names = tuple(sorted({*(set(known) & {*module.elements, *added}), *self.call(python_book_manual, self.root, module.module)}))
             if not names:
                 continue
             gate = self.call(python_book_run, self.code_root, module.module, self.run_dir / "book-run" / module.module, run_flags(self.stack_copy, names))
@@ -369,12 +389,12 @@ class CatchUpBooks(BookFlow):
             )
         return Continue(said, self.write, service=lap.service, gate=said, lap=lap.number + 1, added=lap.added, ignored=lap.ignored).because("the book is red")
 
-    def summarize(self) -> Done:
-        """End on the book's lines, which are logged one record each as the last thing the run says: one line per book, and for a book moved onto the format a line per batch, one per kind of note and one for what remains. Each step of a manual the app does not do follows them."""
+    def summarize(self, red: list[str] | None = None) -> Done:
+        """End on the book's lines, which are logged one record each as the last thing the run says: one line per book, and for a book moved onto the format a line per batch, one per kind of note and one for what remains. The scenarios that differ from the app and each step of a manual the app does not do follow them."""
         self._release_stack_copy()
         outcomes = self.call(catch_up_outcomes, self.run_dir)
         bugs = self._app_bugs()
-        lines = [*(line for outcome in outcomes for line in outcome_lines(outcome)), *bugs]
+        lines = [*(line for outcome in outcomes for line in outcome_lines(outcome)), *(red or []), *bugs]
         for line in lines:
             self.logger.info("%s", line)
         return Done(CatchUpOutcome(books=outcomes, summary="\n".join(lines), app_bugs=bugs)).because("every book is judged")

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from pydantic import BaseModel, ConfigDict
+from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.kit.book_files import BOOK_ENV, book_command
 from workhorse_workflows.kit.git import head_sha
 from workhorse_workflows.kit.tools import run_tool
@@ -236,6 +237,30 @@ def python_book_calls(logger: logging.Logger, root: Path, module: str) -> list[s
     if done.returncode != 0:
         logger.warning("listing the calls of %s exited %s: %s", module, done.returncode, done.stderr.strip())
         return []
+    return cast("list[str]", json.loads(done.stdout))
+
+
+SCENARIOS_SCRIPT = (
+    "import json, sys\n"
+    "from pathlib import Path\n"
+    "from ostler.servicebook.loading import Library, book_folder, is_new_form\n"
+    "from ostler.servicebook.scenarios import of_book\n"
+    "root = Path.cwd()\n"
+    "new = is_new_form(book_folder(root, sys.argv[1]) / 'service.py')\n"
+    "print(json.dumps([each.__name__ for each in of_book(Library(root).book(sys.argv[1]))] if new else []))\n"
+)
+
+
+def _no_scenarios(_logger: logging.Logger, *_args: object) -> list[str]:
+    return []
+
+
+@blueprint.node(stub=_no_scenarios)
+def python_book_manual(logger: logging.Logger, root: Path, module: str) -> list[str]:
+    """List the scenarios one of the book's modules plays from the repository's manuals."""
+    done = run_tool([sys.executable, "-c", SCENARIOS_SCRIPT, module], cwd=root, logger=logger, env=BOOK_ENV)
+    if done.returncode != 0:
+        raise WorkflowFailed(f"the scenarios of {module} could not be listed: {done.stderr.strip()}")
     return cast("list[str]", json.loads(done.stdout))
 
 

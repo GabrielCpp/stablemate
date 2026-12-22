@@ -26,7 +26,9 @@ names nowhere. Reread each, and bring the book to what the diff says:
   whose source is named, command-line tools that are not the service, test support.
 - Remove each claim the change made false. The code is the source of truth of this pass, a bug
   included, so the book states what the app does now.
-- Write the decisions the change settles under `decisions/`.
+- Write the decisions the change settles under `decisions/`. A behaviour that breaks a step of a
+  manual is not settled: it is a bug the scenario reports. Write no decision that accepts it and no
+  promise that asserts it. State it on the element alone.
 - A pointer to a file or a symbol that no longer exists is fixed or dropped with the element it belongs to.
 
 {% if stamped %}

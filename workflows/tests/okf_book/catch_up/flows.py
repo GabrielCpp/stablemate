@@ -77,6 +77,8 @@ def book_exits(
 
     def _run(argv: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
         seen.append(argv)
+        if argv[1] == "-c" and argv[2] == book_gates.SCENARIOS_SCRIPT:
+            return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
         if argv[1] == "-c":
             return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(calls.get(argv[3], [])), stderr="")
         verb, module = argv[3], argv[4]
@@ -98,6 +100,19 @@ def book_exits(
 
     monkeypatch.setattr(book_gates, "run_tool", _run)
     return seen
+
+
+def manual_scenarios(monkeypatch: pytest.MonkeyPatch, scenarios: dict[str, list[str]]) -> None:
+    """Give each module named the scenarios it plays from a manual, over the book's commands already stood in for."""
+    answered = book_gates.run_tool
+
+    def _run(argv: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+        said = answered(argv)
+        if argv[1] == "-c" and argv[2] == book_gates.SCENARIOS_SCRIPT:
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(scenarios.get(argv[3], [])), stderr="")
+        return said
+
+    monkeypatch.setattr(book_gates, "run_tool", _run)
 
 
 def advance(flow: CatchUpBooks, step: Transition) -> Continue[...] | Await[...]:
@@ -122,8 +137,8 @@ def first_prompt(flow: CatchUpBooks, runner: ScriptedRunner, home: Path, monkeyp
     return templates.render("catch_up/prompts/update-book.md", runner.args_of(UPDATE)[0], Path(okf_book.__file__).parent)
 
 
-def summarized(flow: CatchUpBooks) -> CatchUpOutcome:
-    done = flow.summarize()
+def summarized(flow: CatchUpBooks, red: object = None) -> CatchUpOutcome:
+    done = flow.summarize(cast("list[str] | None", red))
     assert isinstance(done.result, CatchUpOutcome)
     return done.result
 
