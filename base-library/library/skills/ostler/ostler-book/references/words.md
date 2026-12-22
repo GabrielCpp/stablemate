@@ -139,7 +139,7 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 - Non-identifier repo, service, folder, or file names; `Service.format` mismatching `shared/__init__.py`; reserved-folder misuse (`model/` with surfaces, `shared/` with `State`/`Record`); multi-file `source=`.
 - Any retired format=0 construct.
 - Missing docstring, missing `source`, missing `code=`, broken cross-book link, or unknown `decisions/*.md` element name.
-- Orphan `Action`, unread declared attribute in `result(self)`, `Action` calling its own book's surface, surface reading a `State` directly, or non-UI operation reaching an `InBrowser` state.
+- Orphan `Action`, unread declared attribute in `result(self)`, a server `Action` calling an `Endpoint` of its own book (an `Action` only a page reaches may), surface reading a `State` directly, or non-UI operation reaching an `InBrowser` state.
 - Mutating non-refusal outcome with zero side effects and no `Nothing(why)`.
 - `Screen` mutating persistent state on load, missing `self.actor` when `by=` is set, missing `frame=` when multiple `Frame`s exist, or rendering `{actor.email}` on an anonymous branch.
 - Disconnected `Interaction` without `result(self)`.

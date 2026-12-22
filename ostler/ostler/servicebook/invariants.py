@@ -126,11 +126,13 @@ def retired_declarations(book: Book) -> Iterator[str]:
 def action_and_surface_rules(library: Any, book: Book, reader: Reader) -> Iterator[str]:
     """Enforce orphan actions, read parameters, layer boundaries, silent mutations, screens, and Condition/Validate."""
     interfaces = reader.interfaces(book)
-    reached_actions: set[int] = set()
+    reached_actions, on_the_server = set[int](), set[int]()
     for iface in interfaces:
         for each in reader.chain(iface):
             if isinstance(each, type) and issubclass(each, words.Action):
                 reached_actions.add(id(each))
+                if issubclass(iface, words.Operation):
+                    on_the_server.add(id(each))
     for action in book.of(words.Action):
         if id(action) not in reached_actions:
             yield f"{action.__name__} is an orphan Action: no Operation, Screen, Interaction, or Frame reaches it"
@@ -138,7 +140,10 @@ def action_and_surface_rules(library: Any, book: Book, reader: Reader) -> Iterat
             if isinstance(decl, From):
                 target = library.find(decl.element)
                 if isinstance(target, type) and issubclass(target, (words.Operation, words.Screen)) and id(target) in book.homes:
-                    yield f"{action.__name__}.{dname} calls {target.__name__} in its own book: an Action never calls its own book's surface"
+                    if issubclass(target, words.Endpoint) and id(action) not in on_the_server:
+                        continue
+                    yield (f"{action.__name__}.{dname} calls {target.__name__} in its own book: "
+                           "only an Action of a page calls an Endpoint of its own book")
     for element in [*book.of(words.Action), *interfaces]:
         if getattr(element, "result", None) is None:
             continue

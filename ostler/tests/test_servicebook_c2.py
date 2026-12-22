@@ -268,3 +268,47 @@ def test_seed_without_why_refused(tmp_path: Path) -> None:
     f.write_text("seeds:\n  bad: {}\nservices:\n  api:\n    about: api\n    address: api\n", encoding="utf-8")
     with pytest.raises(StackError, match="must state a non-empty `why`"):
         read_stack(f, {}, tmp_path / "home")
+
+
+OWN_ENDPOINT = (
+    "\nfrom ostler.book import Answer, Endpoint\n"
+    "class PassItems(Endpoint):\n"
+    "    '''Asks the API for the items, and passes them on.'''\n"
+    "    route = 'GET /own/items'\n"
+    "    entry = 'server'\n"
+    "    {below}\n"
+    "    source = 'web/server.ts::GET'\n"
+    "    def result(got):\n"
+    "        return Answer(502, name='Down') if got == 'down' else Answer(200, name='Passed')\n"
+    "class ReadOwn(Action):\n"
+    "    '''Reads the items through the page\'s own server.'''\n"
+    "    got = From(PassItems, Unreachable, collapse={{'ok': ('Passed',), 'down': ('Down', Unreachable)}}, code='web/own.ts::own')\n"
+    "    source = 'web/own.ts::own'\n"
+    "    def result(got):\n"
+    "        return Gives('down') if got == 'down' else Gives('loaded')\n"
+    "class {reader}\n"
+)
+ASK_THE_API = "got = From(ListItems, Unreachable, collapse={'ok': ('Empty', 'Items'), 'down': (Unreachable,)}, code='web/server.ts::GET')"
+OWN_PAGE = (
+    "OwnPage(Screen):\n    '''Shows the items.'''\n    path = '/own'\n    frame = None\n"
+    "    title = Part('heading', 'Own')\n    loaded = From(ReadOwn)\n    source = 'web/own.tsx::Own'\n"
+    "    def result(loaded):\n        return Shows() if loaded == 'down' else Shows(OwnPage.title)"
+)
+OWN_SERVER = (
+    "Again(Endpoint):\n    '''Reads the items again.'''\n    route = 'GET /again'\n    entry = 'server'\n"
+    "    loaded = From(ReadOwn)\n    source = 'web/server.ts::again'\n"
+    "    def result(loaded):\n        return Answer(502, name='Down') if loaded == 'down' else Answer(200, name='Passed')"
+)
+
+
+@pytest.mark.parametrize(("reader", "broken"), [(OWN_PAGE, 0), (OWN_SERVER, 1)], ids=["a page", "a server"])
+def test_only_a_page_calls_the_endpoints_of_its_own_book(tmp_path: Path, capsys: pytest.CaptureFixture[str], reader: str, broken: int) -> None:
+    repo = f"acme_own_{broken}"
+    root = _clean_repo(tmp_path, repo=repo)
+    page, service = (root / f"services/{repo}/web/{name}.py" for name in ("items_page", "service"))
+    page.write_text(page.read_text(encoding="utf-8") + OWN_ENDPOINT.format(below=ASK_THE_API, reader=reader), encoding="utf-8")
+    entry = "Entry('ui', 'page', address='web')"
+    service.write_text(service.read_text(encoding="utf-8").replace(entry, f"{entry}, Entry('server', 'http', address='web')"), encoding="utf-8")
+    library = Library(root)
+    assert check(library, library.book(f"services.{repo}.web"), stack_of, None) == broken
+    assert ("in its own book" in capsys.readouterr().out) == bool(broken)
