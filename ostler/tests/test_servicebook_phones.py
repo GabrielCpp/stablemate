@@ -17,15 +17,15 @@ from ostler.book.framed import Head, Message
 from ostler.book.labels import as_label
 from ostler.book.nodes import Node
 from ostler.book.screen import Component
-from ostler.servicebook import Back, Drag, Interaction, Outside, Part, Press, Upload, Viewport, pages as browsing, phones, signing
+from ostler.servicebook import Back, Drag, Interaction, Outside, Press, Upload, Viewport, pages as browsing, phones, signing
 from ostler.servicebook.calls import Lost
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.naming import goes_by
 from ostler.servicebook.outcomes import Outcomes
 from ostler.servicebook.photos import pick_photo
-from ostler.servicebook.seen import Seen, stands_in
 from ostler.servicebook.surfacing import surfaces
+from ostler.servicebook.values import Asked, Mismatch
 from servicebook_desk import alone
 from test_book_phone_proxy import free_port
 
@@ -39,7 +39,7 @@ FILES = {
     ),
     "app/screens.py": (
         "from __future__ import annotations\n"
-        "from ostler.servicebook import GoesTo, Interaction, Part, Screen, Shows\n"
+        "from ostler.servicebook import GoesTo, Interaction, Over, Part, Screen, Shows\n"
         "from .service import reader\n\n"
         "class PickAccount(Screen):\n"
         "    title = Part('heading', 'Pick an account.')\n"
@@ -62,9 +62,19 @@ FILES = {
         "    on = PickAccount\n"
         "    touches = (PickAccount.person,)\n\n"
         "    def result(self) -> GoesTo:\n        return GoesTo(Home)\n\n"
+        "class List(Screen):\n"
+        "    title = Part('heading', 'Tickets')\n"
+        "    ticket = Part('button', 'Ticket {number}')\n\n"
+        "    def result(self) -> Shows:\n        return Shows(self.title, self.ticket)\n\n"
         "class Settings(Screen):\n"
         "    alerts = Part('checkbox', 'Send alerts')\n\n"
         "    def result(self) -> Shows:\n        return Shows(self.alerts)\n\n"
+        "class HomeWithNews(Screen):\n"
+        "    by = reader\n"
+        "    news = Part('button', 'News: {words}')\n\n"
+        "    def result(self) -> GoesTo | Shows:\n"
+        "        if self.actor != reader:\n            return GoesTo(Welcome)\n"
+        "        return Shows(self.news, List.title, layout=[Over(self.news, List.title)])\n\n"
         "class TurnAlerts(Interaction):\n"
         "    on = Settings\n"
         "    touches = (Settings.alerts,)\n\n"
@@ -351,33 +361,6 @@ def test_a_phone_goes_back_and_is_tapped_beside_a_control_and_is_not_dragged(pho
         phone.pages.touch(window, step(Drag(alerts, onto=alerts)), {})
 
 
-def test_a_text_is_the_part_that_names_it_best_and_not_the_first_a_blank_lets_in() -> None:
-    parts = [Part("button", "{article} {topic}"), Part("button", "{title}, {status}, {topic}"), Part("heading", "Sign in"), Part("text", "{model} {tag} · {place} until {day}")]
-    screen = [Node("", (name,), "View", (0, 0, 9, 9), True, name) for name in ("Sign in", "ThinkBook LT-1002 · Paris, 7A until May 3, 2027", "Hi")]
-
-    assert [each.role for each in phones.seen_of(screen, parts)] == ["heading", "text", "text"]
-
-
-def test_a_text_named_like_a_button_of_another_screen_is_the_heading_and_a_choice_is_a_radio() -> None:
-    screen = [Node("", (name,), kind, (0, 0, 9, 9), True, name) for name, kind in (("New ticket", "View"), ("New ticket", "Button"), ("Low", "RadioButton"))]
-
-    assert [each.role for each in phones.seen_of(screen, [Part("button", "New ticket"), Part("heading", "New ticket")])] == ["heading", "button", "radio"]
-
-
-def test_a_filled_field_keeps_its_label_as_its_name_and_holds_what_was_typed() -> None:
-    typed = Node("", ("Printer jams", "Title"), "EditText", (0, 0, 9, 9), True, "Printer jams")
-    blank = Node("", ("Description",), "EditText", (0, 9, 9, 18), True, "")
-
-    assert [(each.name, each.value) for each in phones.seen_of([typed, blank], [])] == [("Title", "Printer jams"), ("Description", "")]
-
-
-def test_a_control_a_shown_part_names_is_not_a_vaguer_part_the_case_leaves_out() -> None:
-    photo, article = Part("button", "Add a photo"), Part("button", "{article} {topic}")
-
-    assert not stands_in(article, [photo], [Seen("button", "Add a photo")])
-    assert stands_in(article, [photo], [Seen("button", "Add a photo"), Seen("button", "Reset it Access")])
-
-
 def test_a_stack_started_again_elsewhere_still_hears_the_app(phone: Any, port: int, monkeypatch: pytest.MonkeyPatch) -> None:
     phone.pages.window(phone.account)
     first = [*phone.pages.proxies]
@@ -388,8 +371,17 @@ def test_a_stack_started_again_elsewhere_still_hears_the_app(phone: Any, port: i
     assert [(each.port, each.target) for each in phone.pages.proxies] == [(port, ("127.0.0.1", 1))]
 
 
-def test_a_text_that_only_a_vague_button_and_a_vague_text_fit_is_the_text() -> None:
-    parts = [Part("button", "{article} {topic}"), Part("text", "{told}"), Part("button", "Sign in"), Part("button", "Reset {what}")]
-    screen = [Node("", (name,), "View", (0, 0, 9, 9), True, "") for name in ("Printer jams 1", "Sign in")]
-    assert [each.role for each in phones.seen_of(screen, parts)] == ["text", "button"]
-    assert [each.role for each in phones.seen_of(screen[:1], parts[:1])] == ["button"]
+def test_a_banner_is_read_as_it_stands_with_the_page_under_it_around_it(phone: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    around = [Node("", ("Tickets",), "View", (10, 20, 200, 60), True, "Tickets"), Node("", ("Ticket 4",), "Button", (0, 100, 300, 140), True, "Ticket 4")]
+    banner = Node("", ("News: it moved",), "Button", (0, 0, 280, 70), True, "News: it moved")
+    monkeypatch.setattr(Handset, "nodes", lambda self: [banner, *around])
+    monkeypatch.setattr(Handset, "whole", lambda self, heard: around)
+    phone.pages.player.asked = lambda of, account, sends: Asked(account, sends, {})
+    window = phone.pages.window(phone.account)
+    assert phone.pages.judge(window, phone.book["HomeWithNews"], phone.account).seen.has("button", "News: it moved")
+    assert len(phone.pages.snapshot(window)) == 3
+    phone.pages.touch(window, type("Read", (Interaction,), {"on": phone.book["HomeWithNews"], "touches": ()}), {})
+    assert len(phone.pages.snapshot(window)) == 2
+    around.append(Node("", ("Buy now",), "Button", (0, 200, 300, 240), True, "Buy now"))
+    with pytest.raises(Mismatch, match='names no button "Buy now"'):
+        phone.pages.judge(window, phone.book["HomeWithNews"], phone.account)

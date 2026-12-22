@@ -16,11 +16,13 @@ from ostler.book.proxy import Proxy, Recording
 from ostler.book.screen import Component
 from ostler.servicebook import signing, words
 from ostler.servicebook.apps import Apps, component
+from ostler.servicebook.asking import layered
 from ostler.servicebook.calls import Lost
-from ostler.servicebook.framing import named
+from ostler.servicebook.framing import frame_of, named
 from ostler.servicebook.gestures import Back, Outside, Upload
 from ostler.servicebook.judging import Account
 from ostler.servicebook.keys import Press
+from ostler.servicebook.layout import laid_under
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.naming import closest, fixed
 from ostler.servicebook.pages import Open
@@ -128,6 +130,7 @@ class Phones(Apps):
         self.listens: dict[int, str] = {}
         self.holder: words.Actor | None = None
         self.heard = 0
+        self.over: list[words.Part] = []
 
     def _started(self) -> Phone:
         told = self.launched("app")
@@ -217,6 +220,7 @@ class Phones(Apps):
 
     def go(self, window: Open, of: type[words.Screen], sends: Mapping[str, Any] | None = None) -> None:
         """Opens the app from the phone's home screen. Who is signed in stays signed in, as on a person's own phone."""
+        self.over = []
         window.answers.clear()
         window.page.restart()
         self.stay(window, of)
@@ -237,4 +241,20 @@ class Phones(Apps):
         pick_photo(window.page, component(part), within, sent)
 
     def snapshot(self, window: Open) -> list[Seen]:
-        return seen_of(window.page.whole(self.heard), self.parts)
+        """The whole page. What lies over another screen is read as it stands, since it may go while a page is scrolled."""
+        return seen_of(window.page.nodes(), self.over) if self.over else seen_of(window.page.whole(self.heard), self.parts)
+
+    def judge(self, window: Open, of: type[words.Screen], account: Account, seen: list[Seen] | None = None) -> View:
+        if seen is None:
+            self.over = self._over(of)
+        return super().judge(window, of, account, seen)
+
+    def _over(self, of: type[words.Screen]) -> list[words.Part]:
+        """Every part that can be in view while the screen lies over another one, and none for a screen that never does."""
+        under = [part for case in self.cases(of) for part in laid_under(case)] if layered(of) else []
+        frame = frame_of(of)
+        return [*of.parts().values(), *(frame.parts().values() if frame else ()), *under] if under else []
+
+    def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
+        super().touch(window, of, sends)
+        self.over = []

@@ -87,14 +87,17 @@ class Apps(Pages):
         self.fit(window, of.viewport)
         return signing.stranger(self, window, of)
 
+    def cases(self, of: type[words.Screen]) -> list[Shows]:
+        reader = self.player.judge.outcomes.reader
+        rows, _ = reader.rows(of, frozenset(reader.groups(of)))
+        return [row.out[0] for row in rows if isinstance(row.out[0], Shows)]
+
     def at(self, window: Open, of: type[words.Screen]) -> bool:
         """Whether the app shows every part of one of the screen's cases."""
         seen = [each for item in self.snapshot(window) for each in item.all()]
         cases = [[part for part in of.parts().values() if part.when is None and not part.lists]]
         if layered(of):
-            reader = self.player.judge.outcomes.reader
-            rows, _ = reader.rows(of, frozenset(reader.groups(of)))
-            cases = [parts_of(row.out[0], of) for row in rows if isinstance(row.out[0], Shows)]
+            cases = [parts_of(case, of) for case in self.cases(of)]
         return any(due and all(any(part_shown(part, each) for each in seen) for part in due) for due in cases)
 
     def where(self, window: Open) -> str:

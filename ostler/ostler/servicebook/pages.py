@@ -18,7 +18,7 @@ from ostler.servicebook.case_parts import Row
 from ostler.servicebook.clipboard import OfPage
 from ostler.servicebook.gestures import CONTROLS
 from ostler.servicebook.framing import framed, introduced, misfit
-from ostler.servicebook.layout import OnPage
+from ostler.servicebook.layout import OnPage, laid_under
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.nearest import Nearest
@@ -313,7 +313,7 @@ class Pages:
         raise missed[0] if missed else Mismatch("opens another screen", f"showed {self._told(seen)}")
 
     def _shows(self, window: Open, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
-        due = parts_of(case, of)
+        due, beside = parts_of(case, of), [*beside, *laid_under(case)]
         parts = dict.fromkeys([*of.parts().values(), *due])
         self._fit(of, [part for part in parts if stands_in(part, [*parts, *beside], seen)], due, beside, seen)
         hold_claims(case, due, seen)

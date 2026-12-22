@@ -8,11 +8,17 @@ from ostler.servicebook.acting import control
 from ostler.servicebook.browsing import Open
 from ostler.servicebook.effects import Shows
 from ostler.servicebook.loading import BookError
-from ostler.servicebook.placing import Box
+from ostler.servicebook.placing import Box, Over
 from ostler.servicebook.seen import Seen, placed
 from ostler.servicebook.values import Mismatch
 
 WIDTHS = "() => [document.scrollingElement.scrollWidth, document.scrollingElement.clientWidth]"
+
+
+def laid_under(case: Shows) -> list[Any]:
+    """The parts of each other screen the case lies over. They may show around it, and the case says nothing of them."""
+    pairs = [place.parts for place in case.layout if isinstance(place, Over)]
+    return [part for above, below in pairs if below.owner is not above.owner for part in below.owner.parts().values()]
 
 
 class OnPage:
