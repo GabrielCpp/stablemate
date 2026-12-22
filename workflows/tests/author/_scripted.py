@@ -14,6 +14,7 @@ Env = Callable[..., RunEnv]
 
 STORY = """---
 lines: [{lines}]
+services: []
 ---
 # {title}
 

@@ -23,7 +23,7 @@ FILLED = {
 
 def _front_matter_lines(path: Path, lines: list[str]) -> str:
     text = path.read_text(encoding="utf-8")
-    return text.replace("---\n", f"---\nlines: [{', '.join(lines)}]\n", 1)
+    return text.replace("---\n", f"---\nlines: [{', '.join(lines)}]\nservices: []\n", 1)
 
 
 class Scaffolder(Writer):
