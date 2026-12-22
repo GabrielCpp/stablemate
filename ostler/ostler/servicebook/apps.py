@@ -47,7 +47,7 @@ def built(name: str, command: list[str]) -> None:
 
 
 class Apps(Pages):
-    told_roles, places = TOLD_ROLES | {"text", "checkbox"}, InWindow()
+    told_roles, places = (TOLD_ROLES | {"text", "checkbox"}) - {"listbox"}, InWindow()
 
     def __init__(self, player: Player, book: Book, app: words.Entry) -> None:
         super().__init__(player)

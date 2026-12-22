@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
 from ostler.book.desktop import Accessible
+from ostler.book.nodes import Node
 from ostler.servicebook import words
 from ostler.servicebook.seen import placed, stands_in
 from ostler.servicebook.windows import seen_of
+from test_servicebook_windows import Window, player_with, root  # noqa: F401
 
 
 def test_a_row_scrolled_half_out_of_its_list_is_still_in_it_and_one_drawn_over_it_is_not() -> None:
@@ -31,3 +36,19 @@ def test_a_text_named_outside_a_list_leaves_the_same_text_inside_it_to_the_list(
 
     assert stands_in(inside, [inside, loose], seen_of([backlog, total, section], []))
     assert not stands_in(loose, [inside, loose], seen_of([backlog, section], []))
+
+
+class Offering(Window):
+    """The notes window with its notes in a list box."""
+
+    def nodes(self) -> list[Node]:
+        return [*super().nodes(), Accessible("offers", ("Offers",), "list box", (0, 0, 1, 1), True, "")]
+
+
+def test_a_window_asks_no_book_to_name_the_box_its_options_stand_in(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    window = Offering()
+    played, elements, writer = player_with(root, window, monkeypatch)
+
+    played.perform(elements["SaveNote"], writer, {"title": "Milk"})
+
+    assert window.acted == ["typed Milk into Title", "pressed Save"]
