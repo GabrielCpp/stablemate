@@ -312,7 +312,7 @@ class Pages:
 
     def _shows(self, window: Open, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         due = parts_of(case, of)
-        for part in of.parts().values():
+        for part in dict.fromkeys([*of.parts().values(), *due]):
             shown = any(part_shown(part, each) for each in seen)
             if part in due and not shown:
                 raise Mismatch(f'shows {part.role} "{part.called}"', f"showed {self._told(seen)}")
@@ -325,7 +325,7 @@ class Pages:
             if lists is not None:
                 blank = {each.removeprefix("in_"): text for each, text in case.fields.items() if each.startswith("in_")}
                 self.uncompared |= rows_shown(of, words.Part(name.removesuffix("s"), lists=lists), seen, [{**blank, **each} for each in raw[lists]])
-        self._nothing_else(of, seen, beside)
+        self._nothing_else(of, seen, [*beside, *due])
 
     def snapshot(self, window: Open) -> list[Seen]:
         held, busy = self._first(window, "*:focus"), self._first(window, f'{HOLDS}[aria-busy="true"]')

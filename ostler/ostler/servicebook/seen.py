@@ -127,8 +127,9 @@ def hold_claims(case: Shows, due: list[words.Part], seen: list[Seen]) -> None:
         for part in parts:
             if part not in due:
                 raise BookError(f"{case} claims {part.name} {state} and does not show it")
+        named = [each for each in seen if any(part_shown(part, each) for part in parts)]
         for part in sorted(due, key=lambda each: each not in parts):
-            matches = [each for each in seen if part_shown(part, each)]
+            matches = [each for each in seen if part_shown(part, each) and (part in parts or each not in named)]
             if not matches:
                 continue
             told, wanted = f'{part.role} "{part.called}"', part in parts
