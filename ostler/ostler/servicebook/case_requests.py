@@ -14,7 +14,7 @@ from ostler.servicebook.conditions import field_violation_specs
 from ostler.servicebook.judging import Account
 from ostler.servicebook.outcomes import REPLY
 from ostler.servicebook.routes import Routes
-from ostler.servicebook.states import EMPTY, GIVEN, MISSING, Carries, Condition, FieldGroup, Group, Matches, OneOf, Text, Typed, Whole
+from ostler.servicebook.states import EMPTY, GIVEN, MISSING, Carries, Condition, FieldGroup, Group, Matches, OneOf, Setting, Text, Typed, Whole
 from ostler.servicebook.values import sample
 
 
@@ -98,11 +98,10 @@ class CaseRequests:
         for each in makers:
             try:
                 self.player.make(each())
+                self.player.arrive()
             except Exception as error:
                 self.probes.failed("boxes", self.op, f"with {each.record.__name__} kept", error)
                 return False
-        if makers:
-            self.player.arrive()
         return bool(makers)
 
     def _request(self, row: Row) -> Request:
@@ -148,6 +147,14 @@ class CaseRequests:
             kinds = dict(field_violation_specs(group.field))
             request.sends[name] = violating_value(group.field, kinds[value], value) if value in kinds else value
             request.arranged[key] = value
+        elif name is not None and first and isinstance(group, FieldGroup):
+            if group.field.required:
+                return
+            request.sends[name] = sample(name, group.field)
+        elif name is not None and isinstance(group, Setting) and value == group.inner.names[0]:
+            if self.player.filled(self.op, {}, request.account)[name] is not None:
+                return
+            request.sends[name] = given_value(group, value) if group.default is None else group.default
         elif name is not None and not isinstance(group, FieldGroup) and not (first and asking.described(value)):
             request.sends[name] = given_value(group, value)
         else:

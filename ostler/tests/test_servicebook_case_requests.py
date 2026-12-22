@@ -6,13 +6,16 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+import pytest
 from servicebook_desk import DeskStack, lay_typed, probes_of
 
 from ostler.servicebook.case_play import play_layered_operations
-from ostler.servicebook.judging import Account
+from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Library
 from ostler.servicebook.play import Player
 from ostler.servicebook.report import Report
+from ostler.servicebook.stack import Part
+from ostler.servicebook.values import Mismatch
 from ostler.servicebook.wire import Said
 
 MODULE = "services.casework.desk"
@@ -21,12 +24,13 @@ FILES = {
     "desk/service.py": (
         "from ostler.servicebook import Entry, Service\n"
         "api = Entry('api', 'http', address='desk')\n"
-        "service = Service('desk', format=1, about='Keeps notes.', app='desk', entries=(api,))\n"
+        "program = Entry('program', 'command', address='desk')\n"
+        "service = Service('desk', format=1, about='Keeps notes.', app='desk', entries=(api, program))\n"
     ),
     "desk/notes.py": (
         "from __future__ import annotations\n"
         "from enum import StrEnum\n"
-        "from ostler.servicebook import Action, Answer, Endpoint, Field, From, Gives, OneOf, Record, Resource, State, Writes\n\n"
+        "from ostler.servicebook import Action, Answer, Command, Endpoint, Field, From, Gives, OneOf, Record, Resource, Setting, State, Writes\n\n"
         "class Table(Resource):\n    kind = 'table'\n\n"
         "class Note(Record):\n    id = Field(str, least=1)\n\n"
         "class Notes(State[Note, Table]):\n"
@@ -63,7 +67,24 @@ FILES = {
         "    def result(self) -> None_ | Some:\n"
         "        match self.read:\n"
         "            case Queued():\n                return None_()\n"
-        "            case Kept():\n                return Some()\n"
+        "            case Kept():\n                return Some()\n\n"
+        "class NotesFound(Answer, code=200):\n    pass\n\n"
+        "class NoWords(Answer, code=400):\n    pass\n\n"
+        "class FindNotes(Endpoint):\n"
+        "    route = 'GET /found'\n"
+        "    words = Field(str, required=False, least=1)\n"
+        "    takes = {'words': words}\n\n"
+        "    def result(self) -> NotesFound | NoWords:\n"
+        "        return NotesFound() if self.words == 'given' else NoWords()\n\n"
+        "class Printed(Answer, code=0):\n    pass\n\n"
+        "class AtDesk(Answer, code=0, shape='at the desk'):\n    pass\n\n"
+        "class NoDesk(Answer, code=1):\n    pass\n\n"
+        "class PrintNotes(Command):\n"
+        "    typed = 'notes print'\n"
+        "    desk = Setting('DESK', default='front', code='notes.py::desk')\n\n"
+        "    def result(self) -> AtDesk | Printed | NoDesk:\n"
+        "        if self.desk == 'empty':\n            return NoDesk()\n"
+        "        return AtDesk() if self.desk == 'given' else Printed()\n"
     ),
 }
 
@@ -72,7 +93,7 @@ class AppPlayer(Player):
     """A player whose app is a function, so a test plants the bug it wants caught."""
 
     def __init__(self, library: Library, root: Path, app: Callable[[Mapping[str, Any]], int]) -> None:
-        super().__init__(library, DeskStack(root / "stack.yml", {}, root), Report(MODULE, "local", lambda _: None))
+        super().__init__(library, DeskStack(root / "stack.yml", {}, root, {"desk": Part("desk", "", "", "desk")}), Report(MODULE, "local", lambda _: None))
         self.app, self.sent = app, list[dict[str, Any]]()
 
     def send(self, of: Any, account: Account | None, sent: Mapping[str, Any]) -> Said:
@@ -80,8 +101,8 @@ class AppPlayer(Player):
         return Said(self.app(sent), "", None)
 
 
-def played(root: Path, name: str, app: Callable[[Mapping[str, Any]], int]) -> AppPlayer:
-    player = AppPlayer(lay_typed(root, "casework", FILES), root, app)
+def played(root: Path, name: str, app: Callable[[Mapping[str, Any]], int], files: Mapping[str, str] = FILES) -> AppPlayer:
+    player = AppPlayer(lay_typed(root, "casework", files), root, app)
     play_layered_operations(probes_of(player, MODULE, only=(name,)))
     return player
 
@@ -111,3 +132,34 @@ def test_a_case_whose_state_never_came_is_not_counted_as_played(tmp_path: Path) 
 
     assert player.report.counts["boxes"] == [1, 1]
     assert any("never in the state" in note for note in player.report.notes), player.report.notes
+
+
+def test_a_value_a_caller_may_leave_out_is_sent_when_the_case_gives_it(tmp_path: Path) -> None:
+    player = played(tmp_path, "FindNotes", lambda sent: 200 if sent["words"] else 400)
+
+    assert any(each["words"] for each in player.sent), player.sent
+    assert player.report.findings == []
+
+
+def test_a_setting_the_stack_leaves_out_is_given_its_own_default(tmp_path: Path) -> None:
+    player = played(tmp_path, "PrintNotes", lambda sent: 1 if sent["DESK"] == "" else 0)
+
+    assert {each["DESK"] for each in player.sent} == {None, "", "front"}
+
+
+FIXTURE = (
+    "from ostler.servicebook import fixture\n"
+    "from services.casework.desk.notes import AddNote, Note\n\n"
+    "@fixture(Note)\ndef new_note():\n    yield AddNote.by(None, pace='calm')\n"
+)
+
+
+def test_a_record_that_never_arrives_is_a_finding_and_the_play_goes_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def never(_: Player) -> None:
+        raise Failed("Note", "told of by a message", Mismatch("shows it within 10 seconds", "never showed it"), "")
+
+    monkeypatch.setattr(Player, "make", lambda *_: None)
+    monkeypatch.setattr(Player, "arrive", never)
+    player = played(tmp_path, "CountNotes", lambda _: 204, {**FILES, "desk/proving/fixtures.py": FIXTURE})
+
+    assert ["never showed it" in str(each) for each in player.report.findings] == [True]
