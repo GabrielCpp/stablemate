@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from ostler.servicebook import asking, signing, words
+from ostler.servicebook.browsing import Lost
 from ostler.servicebook.case_parts import Row
 from ostler.servicebook.effects import UNREACHABLE
 from ostler.servicebook.forwarding import arrived
@@ -20,17 +21,6 @@ from ostler.servicebook.seen import Seen
 from ostler.servicebook.states import From, GoesTo, declared
 from ostler.servicebook.values import PLACE, Mismatch, View
 from ostler.servicebook.wire import Said, route_matches
-
-
-@dataclass(frozen=True)
-class Lost:
-    """A request that got no answer, because nothing answered at its address."""
-
-    request: Any
-
-    @property
-    def url(self) -> str:
-        return self.request.url
 
 
 class NotThere(Mismatch):

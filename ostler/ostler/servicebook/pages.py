@@ -12,10 +12,11 @@ from ostler.book.browser import DEFAULT_SIZE
 from ostler.servicebook import signing, words
 from ostler.servicebook.acting import act
 from ostler.servicebook.asking import layered
-from ostler.servicebook.browsing import Open, browsing
-from ostler.servicebook.calls import Calls, Heard, Lost, NotThere, named_in
+from ostler.servicebook.browsing import Open, browsing, open_in
+from ostler.servicebook.calls import Calls, Heard, NotThere, named_in
 from ostler.servicebook.case_parts import Row
 from ostler.servicebook.clipboard import OfPage
+from ostler.servicebook.gestures import CONTROLS
 from ostler.servicebook.framing import framed, introduced, same_part
 from ostler.servicebook.layout import OnPage
 from ostler.servicebook.loading import Book, BookError
@@ -27,6 +28,7 @@ from ostler.servicebook.seen import (
     FOCUSED,
     Seen,
     Sight,
+    acts,
     hold_claims,
     marked,
     part_shown,
@@ -42,8 +44,7 @@ from ostler.servicebook.wire import route_matches
 SHOWS_SECONDS = 20
 MOVED_MS = 500
 HOLDS = ":is([role], button, a, input, select, textarea, table, ul, ol, form, section, main, dialog)"
-TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "button", "textbox", "link", "paragraph", "dialog"}
-CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
+TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "paragraph", "dialog"} | CONTROLS
 
 
 class Pages:
@@ -121,10 +122,14 @@ class Pages:
     def _fits(self, window: Open, of: type[words.Interaction], row: Row, heard: Heard, account: Account) -> View:
         if (call := self.calls.unasked(of, row, heard)) is not None:
             raise NotThere(f"asks {call.__name__}", "never asked it")
+        if (fault := window.box_fault()) is not None:
+            raise NotThere(*fault)
         if (target := self._leads(row)) is not None:
             self.stands_at(window, target)
             return self.judge(window, target, account)
         if isinstance(goes := row.out[0], Shows):
+            if (fault := window.save_fault(goes)) is not None:
+                raise NotThere(*fault)
             seen = self.glance(window)
             beside = self._beside(window, of.on, self.player.asked(of.on, account, {}), account, seen, heard.view)
             self._shows(window, of.on, goes, seen, heard.view, heard.raw, beside)
@@ -202,6 +207,7 @@ class Pages:
 
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
         self.fit(window, of.viewport)
+        window.expect(acts(of), sends)
         act(window.page, of, window.email or sends.get("email"), sends)
         window.email = introduced(of, sends) or window.email
 
@@ -258,6 +264,8 @@ class Pages:
 
     def judge(self, window: Open, of: type[words.Screen], account: Account) -> View:
         seen = self.glance(window)
+        if (fault := window.box_fault()) is not None:
+            raise Mismatch(*fault)
         answer, raw = self.calls.newest(window.answers, of, account)
         answer.seen, self.glanced = self.glanced.seen, answer
         asked = self.player.asked(of, account, {})
@@ -349,23 +357,7 @@ class Pages:
 
             self.driver = sync_playwright().start()
             self.browser = self.driver.chromium.launch()
-        context = self.browser.new_context(ignore_https_errors=True)
-        window = Open(context, context.new_page())
-        window.page.on("response", lambda response: window.answers.append(response))
-        window.page.on("requestfailed", lambda request: self.lose(window, request))
-        window.page.on("request", lambda request: self._keep(window, request))
-        return window
-
-    @staticmethod
-    def lose(window: Open, request: Any) -> None:
-        """Notes a request nothing answered. One the page gave up itself, by moving on, says nothing about the server."""
-        if request.failure != "net::ERR_ABORTED":
-            window.answers.append(Lost(request))
-
-    def _keep(self, window: Open, request: Any) -> None:
-        made = (request.method, request.url.split("?")[0])
-        if request.resource_type in CALLING and made not in window.asked:
-            window.asked.append(made)
+        return open_in(self.browser)
 
     def _due(self, part: words.Part, asked: Asked, answer: View | None) -> bool | None:
         """Whether a part shows now. None when nothing the play knows can tell."""
@@ -380,7 +372,8 @@ class Pages:
 
     def _nothing_else(self, of: type[words.Screen], seen: list[Seen], beside: list[words.Part]) -> None:
         known = [*beside, *(part for part in of.parts().values() if not part.lists)]
-        new = dict.fromkeys(f'{each.role} "{short(each.name, 60)}"' for each in seen if each.role in self.told_roles and not any(part_shown(part, each) for part in known))
+        chosen = {"radio"} if any(part.role == "radiogroup" for part in known) else set[str]()
+        new = dict.fromkeys(f'{each.role} "{short(each.name, 60)}"' for each in seen if each.role in self.told_roles - chosen and not any(part_shown(part, each) for part in known))
         if new:
             raise Mismatch(f"names no {', no '.join(new)}", f"showed {'it' if len(new) == 1 else 'them'}", kind="Missing")
 

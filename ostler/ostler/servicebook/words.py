@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, TypeVar
 
 from ostler.servicebook.conditions import States, Validate
+from ostler.servicebook.gestures import Accept, Dismiss, Hover, Upload
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.placing import Above, LeftOf, Over
 from ostler.servicebook.proving import (
@@ -368,11 +369,12 @@ class Interaction(Askable):
 
 
 __all__ = [
-    "Action", "Actor", "Answer", "CURRENT_FORMAT", "Call", "Carries", "Command", "Condition", "Dependency", "Endpoint", "Entry",
-    "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo", "Grant", "Group", "Heard", "Image", "Impossible",
-    "Above", "InBrowser", "InMemory", "Interaction", "Journey", "LeftOf", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
-    "Over", "Option", "Part", "Paste", "Press", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
-    "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Viewport", "Whole", "Writes", "address", "derived",
-    "clear", "fixture", "later", "restart", "secret", "seed", "signed_in_again", "start", "step", "stop", "turned",
+    "Above", "Accept", "Action", "Actor", "Answer", "CURRENT_FORMAT", "Call", "Carries", "Command", "Condition",
+    "Dependency", "Dismiss", "Endpoint", "Entry", "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo",
+    "Grant", "Group", "Heard", "Hover", "Image", "Impossible", "InBrowser", "InMemory", "Interaction", "Journey", "LeftOf",
+    "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque", "Option", "Over", "Part", "Paste", "Press",
+    "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows", "State", "States",
+    "Text", "Tick", "Unreachable", "Unseen", "Upload", "Validate", "Viewport", "Whole", "Writes", "address", "clear",
+    "derived", "fixture", "later", "restart", "secret", "seed", "signed_in_again", "start", "step", "stop", "turned",
     "typed", "unique", "until", "wrong_secret",
 ]

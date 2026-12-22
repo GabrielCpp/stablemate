@@ -9,7 +9,7 @@ import pytest
 
 from ostler.servicebook import Actor, Part, Screen, pages
 from ostler.servicebook.judging import Failed, NeverShown
-from ostler.servicebook.pages import Pages
+from ostler.servicebook.pages import Open, Pages
 from ostler.servicebook.seen import Seen, read_snapshot
 from ostler.servicebook.values import View
 
@@ -34,10 +34,10 @@ class Newspaper(Pages):
         self.shown_next, self.looks = shown, 0
 
     def opened(self, of: Any, actor: Any, sends: Any = None) -> Any:
-        return SimpleNamespace(screen=of, page=Still(), email=None, answers=[], used=[])
+        return Open(None, Still(), of)
 
     def window(self, account: Any) -> Any:
-        return SimpleNamespace(screen=Newsstand, page=Still(), email=None, answers=[], used=[])
+        return Open(None, Still(), Newsstand)
 
     def snapshot(self, window: Any) -> list[Seen]:
         self.looks += 1

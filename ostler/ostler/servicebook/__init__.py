@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from ostler.servicebook.words import (
     CURRENT_FORMAT,
     Above,
+    Accept,
     Action,
     Actor,
     Answer,
@@ -16,6 +17,7 @@ from ostler.servicebook.words import (
     Carries,
     Command,
     Dependency,
+    Dismiss,
     Endpoint,
     Entry,
     Environment,
@@ -26,6 +28,7 @@ from ostler.servicebook.words import (
     Grant,
     Group,
     Heard,
+    Hover,
     Image,
     Impossible,
     InBrowser,
@@ -57,6 +60,7 @@ from ostler.servicebook.words import (
     Tick,
     Unreachable,
     Unseen,
+    Upload,
     Validate,
     Viewport,
     Whole,
@@ -131,11 +135,12 @@ else:
     from ostler.servicebook.words import Condition, Field, From, OneOf, Opaque, Option, Setting
 
 __all__ = [
-    "Action", "Actor", "Answer", "Basic", "CURRENT_FORMAT", "Call", "Carries", "Command", "Condition", "Dependency", "Endpoint",
-    "Entry", "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo", "Grant", "Group", "Heard", "Image", "Impossible",
-    "Above", "InBrowser", "InMemory", "Interaction", "Journey", "LeftOf", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
-    "Over", "Option", "Part", "Paste", "Press", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
-    "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Viewport", "Whole", "Writes", "address", "derived",
-    "clear", "fixture", "later", "restart", "secret", "seed", "signed_in_again", "start", "step", "stop", "turned",
+    "Above", "Accept", "Action", "Actor", "Answer", "Basic", "CURRENT_FORMAT", "Call", "Carries", "Command", "Condition",
+    "Dependency", "Dismiss", "Endpoint", "Entry", "Environment", "Field", "Flag", "Frame", "From", "Gives", "GoesTo",
+    "Grant", "Group", "Heard", "Hover", "Image", "Impossible", "InBrowser", "InMemory", "Interaction", "Journey", "LeftOf",
+    "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque", "Option", "Over", "Part", "Paste", "Press",
+    "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows", "State", "States",
+    "Text", "Tick", "Unreachable", "Unseen", "Upload", "Validate", "Viewport", "Whole", "Writes", "address", "clear",
+    "derived", "fixture", "later", "restart", "secret", "seed", "signed_in_again", "start", "step", "stop", "turned",
     "typed", "unique", "until", "wrong_secret",
 ]

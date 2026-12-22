@@ -370,3 +370,13 @@ def api_full_run(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> Fu
 @pytest.fixture(scope="session")
 def full_run(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> FullRun:
     return shared_web_run(tmp_path_factory.getbasetemp(), worker_id)
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Any]:
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as driver:
+        opened = driver.chromium.launch()
+        yield opened
+        opened.close()

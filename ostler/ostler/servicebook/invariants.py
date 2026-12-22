@@ -13,9 +13,11 @@ from ostler.servicebook import asking, proving, words
 from ostler.servicebook.values import PLACE
 from ostler.servicebook.cases import Reader
 from ostler.servicebook.conditions import StateValue, States, is_constrained_string, validators_of
+from ostler.servicebook.gestures import ACTED_ON
 from ostler.servicebook.loading import Book
 from ostler.servicebook.routes import Routes, UNTESTED, is_record
 from ostler.servicebook.naming import KINDS, unknown_blanks
+from ostler.servicebook.seen import acts
 from ostler.servicebook.states import (
     Condition,
     From,
@@ -121,6 +123,14 @@ def retired_declarations(book: Book) -> Iterator[str]:
                 yield f"{name}.{dname} uses retired {type(decl).__name__}: bind directly to Field or From(State)"
             if isinstance(decl, OneOf) and isinstance(decl.of, type) and issubclass(decl.of, words.Operation):
                 yield f"{name}.{dname} uses retired OneOf(..., of={decl.of.__name__}): use From({decl.of.__name__}, collapse={{...}})"
+
+
+def touched_controls(book: Book) -> Iterator[str]:
+    """Refuse an act on a part a person only reads."""
+    for name, element in book.elements.items():
+        if isinstance(element, type) and issubclass(element, words.Interaction):
+            for part in (each for each in acts(element) if isinstance(each, words.Part) and each.role not in ACTED_ON):
+                yield f"{name} touches {part.name}, a {part.role}, and a person acts on a control: name the control it stands on"
 
 
 def action_and_surface_rules(library: Any, book: Book, reader: Reader) -> Iterator[str]:

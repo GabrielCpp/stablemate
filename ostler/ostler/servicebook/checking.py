@@ -78,6 +78,7 @@ def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack
         broken += [
             *invariants.layout_and_names(book),
             *invariants.retired_declarations(book),
+            *invariants.touched_controls(book),
             *invariants.action_and_surface_rules(library, book, reader),
             *invariants.state_and_record_rules(library, book, reader, routes),
             *invariants.secrets_and_journeys(book),

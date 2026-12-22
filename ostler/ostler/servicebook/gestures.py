@@ -1,0 +1,48 @@
+"""What a person does beyond a click, a key or typing: rest the pointer, answer the browser's own box, hand over a file."""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+from typing import Any
+
+CONTROLS = frozenset({
+    "button", "checkbox", "combobox", "link", "listbox", "menuitem", "menuitemcheckbox", "menuitemradio", "radio",
+    "radiogroup", "searchbox", "slider", "spinbutton", "switch", "tab", "textbox",
+})
+ACTED_ON = CONTROLS | {"cell", "gridcell", "img", "listitem", "option", "row", "rowheader", "treeitem"}
+
+
+class Hover:
+    """Rests the pointer on a control, which is how its hint shows: `Hover(Page.help)`."""
+
+    def __init__(self, part: Any) -> None:
+        self.part = part
+
+
+class Box:
+    """A box the browser draws itself, by the text it shows. A blank in the text is written as in a part's name."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+class Accept(Box):
+    """Answers OK to the box the act before it opens: `Accept("Delete {name}?")`."""
+
+
+class Dismiss(Box):
+    """Answers Cancel to the box the act before it opens."""
+
+
+class Upload:
+    """A file a step sends to a control that takes one: its name, and its text, its bytes or what its JSON holds."""
+
+    def __init__(self, name: str, holds: Any) -> None:
+        self.name, self.holds = name, holds
+
+    @property
+    def in_browser(self) -> dict[str, Any]:
+        held = self.holds if isinstance(self.holds, (str, bytes)) else json.dumps(self.holds)
+        return {"name": self.name, "mimeType": mimetypes.guess_type(self.name)[0] or "application/octet-stream",
+                "buffer": held.encode() if isinstance(held, str) else held}

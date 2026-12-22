@@ -11,10 +11,11 @@ from ostler.book.labels import as_label
 from ostler.book.roles import ROLES
 from ostler.book.screen import Component
 from ostler.servicebook import signing, words
-from ostler.servicebook.acting import PICKED, TYPED
+from ostler.servicebook.acting import CHOSEN, PICKED, TYPED
 from ostler.servicebook.asking import layered
 from ostler.servicebook.clipboard import OfDesktop
 from ostler.servicebook.framing import named
+from ostler.servicebook.gestures import Upload
 from ostler.servicebook.judging import Account
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.layout import InWindow
@@ -27,6 +28,7 @@ from ostler.servicebook.values import View
 from ostler.servicebook.waiting import patiently
 
 BUILD_SECONDS = 1800
+ENTRY_OF = {"radiogroup": "radio", "listbox": "option"}
 KIND_OF = {role: kind for kind, role in reversed(ROLES.items())}
 
 
@@ -107,11 +109,31 @@ class Apps(Pages):
             if isinstance(each, (Press, Paste)):
                 self.press(window, of, each, sends)
                 continue
-            part = named(each, sends.get("email"), sends)
-            if part.role in TYPED or part.role == PICKED and part.name in sends:
-                window.page.fill(component(part), str(sends[part.name]))
-            else:
-                window.page.press(component(part))
+            if not isinstance(each, words.Part):
+                raise BookError(f"{of.__name__} uses {type(each).__name__}, which only a browser page takes")
+            self._use(window, named(each, sends.get("email"), sends), sends)
+
+    def _use(self, window: Open, part: words.Part, sends: Mapping[str, Any]) -> None:
+        """Acts on one control, giving it the value the step sends under its name. A box already in the state sent is left as it is."""
+        value = sends.get(part.name)
+        if isinstance(value, Upload):
+            raise BookError(f"{part.name} is sent an Upload, which only a browser page takes")
+        if part.role in (*TYPED, *CHOSEN) and part.name not in sends:
+            raise BookError(f"the {part.role} {part.name} takes a value, and the step sends no {part.name}")
+        if part.role == "slider":
+            raise BookError(f"the slider {part.name} takes no typed value in an app: move it with Press")
+        if part.role in ENTRY_OF:
+            window.page.press(component(words.Part(ENTRY_OF[part.role], str(value))))
+        elif part.role in TYPED or part.role == PICKED and part.name in sends:
+            window.page.fill(component(part), str(value))
+        elif not (isinstance(value, bool) and part.role in ("checkbox", "switch") and self._is_on(window, part) is value):
+            window.page.press(component(part))
+
+    def _is_on(self, window: Open, part: words.Part) -> bool:
+        shown = [each for each in self.snapshot(window) if part_shown(part, each)]
+        if any("checked" in each.unread for each in shown):
+            raise BookError(f"the app does not tell whether {part.name} is ticked: send no value, and the step taps it")
+        return any("checked" in each.states for each in shown)
 
     def press(self, window: Open, of: type[words.Interaction], each: Press | Paste, sends: Mapping[str, Any]) -> None:
         """Presses the keys, or pastes, the way the app's own system does."""

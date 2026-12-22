@@ -163,6 +163,11 @@ def test_an_interaction_types_presses_and_holds_the_window_to_what_follows(root:
     assert window.acted == ["typed Milk into Title", "pressed Save"]
 
 
+def acting_on(role: str, name: str) -> type[words.Interaction]:
+    screen = type("Desk", (words.Screen,), {"given": words.Part(role, name)})
+    return type("Doing", (words.Interaction,), {"on": screen, "touches": vars(screen)["given"]})
+
+
 def test_an_interaction_types_the_value_a_book_leaves_to_the_run(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     window = Window()
     played, elements, writer = player_with(root, window, monkeypatch)
@@ -170,6 +175,36 @@ def test_an_interaction_types_the_value_a_book_leaves_to_the_run(root: Path, mon
     played.perform(elements["SaveNote"], writer, {"title": words.unique("Milk")})
 
     assert window.acted == ["typed Milk into Title", "pressed Save"]
+
+
+@pytest.mark.parametrize(("role", "name", "value", "already", "acted"), [
+    ("radiogroup", "Side", "Left", (), ["pressed Left"]),
+    ("listbox", "Wood", "Oak", (), ["pressed Oak"]),
+    ("combobox", "Wood", "Oak", (), ["typed Oak into Wood"]),
+    ("checkbox", "Pinned", True, (), ["pressed Pinned"]),
+    ("checkbox", "Pinned", True, ("checked",), []),
+    ("checkbox", "Pinned", False, ("checked",), ["pressed Pinned"]),
+])
+def test_a_control_of_the_window_takes_the_value_it_is_sent(
+    root: Path, monkeypatch: pytest.MonkeyPatch, role: str, name: str, value: object, already: tuple[str, ...], acted: list[str]
+) -> None:
+    window = Window(title="Milk", states={"Pinned": set(already)})
+    played, _, _ = player_with(root, window, monkeypatch)
+
+    played.touch(played.open_for[0], acting_on(role, name), {"given": value})
+
+    assert window.acted == acted
+
+
+@pytest.mark.parametrize(("role", "value"), [("button", words.Upload("a.txt", "a")), ("slider", 3)])
+def test_what_a_window_cannot_take_is_refused_and_not_clicked(root: Path, monkeypatch: pytest.MonkeyPatch, role: str, value: object) -> None:
+    window = Window()
+    played, _, _ = player_with(root, window, monkeypatch)
+
+    with pytest.raises(BookError, match="given"):
+        played.touch(played.open_for[0], acting_on(role, "Size"), {"given": value})
+
+    assert window.acted == []
 
 
 def test_a_window_that_leaves_out_what_the_book_says_follows_fails(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:

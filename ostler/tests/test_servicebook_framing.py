@@ -265,7 +265,7 @@ def left_on(library: Library, screen: str, look: str, *came: Any) -> None:
     shown = next(each for each in library.book("services.acme.web").of(words.Screen) if each.__name__ == screen)
     pages, window = Held(library, look), Open(None, None)
     for each in came:
-        window.answers.append(each) if hasattr(each, "status") else pages.lose(window, each)
+        window.answers.append(each) if hasattr(each, "status") else window.lose(each)
     pages.judge(window, shown, Account(words.Actor("member"), None))
 
 
