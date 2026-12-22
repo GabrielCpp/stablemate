@@ -245,8 +245,8 @@ def drive(
 
         if isinstance(outcome, Done):
             env.log.info("[workhorse] done   ← %s%s", spec.name, _because(outcome.reason))
-            env.writer.write_final_context({"result": _result_payload(outcome.result)})
             env.writer.finish("terminal")
+            env.writer.write_final_context({"result": _result_payload(outcome.result)})
             return outcome.result
 
         if isinstance(outcome, Await):
