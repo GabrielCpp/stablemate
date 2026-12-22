@@ -57,11 +57,11 @@ class Window:
                            frozenset({*self.states.get(name, ()), *({"focused"} if name == self.focus else ())}))
                 for name, kind in [*CONTROLS, (self.size, "label"), *self.shown]]
 
-    def fill(self, component: Any, value: str) -> None:
+    def fill(self, component: Any, value: str, within: Any = None) -> None:
         self.acted.append(f"typed {value} into {component.label['']}")
         self.title = value
 
-    def press(self, component: Any) -> None:
+    def press(self, component: Any, within: Any = None) -> None:
         self.acted.append(f"pressed {component.label['']}")
         if self.takes_focus:
             self.focus = component.label[""]

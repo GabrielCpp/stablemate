@@ -50,12 +50,13 @@ class NodeDriver(ListReader):
 
     def find(self, component: Component, within: Component | None = None) -> Node | None:
         """The first node a user would call this component, inside `within` when given."""
-        screen = self.nodes()
-        scope = screen
-        if within is not None:
-            root = self.match(screen, within)
-            scope = [n for n in screen if root is not None and n.inside(root)] if root is not None else []
-        return self.match(scope, component)
+        return self.held_by(self.nodes(), component, within)
+
+    def held_by(self, screen: list[Node], component: Component, within: Component | None) -> Node | None:
+        if within is None:
+            return self.match(screen, component)
+        root = self.match(screen, within)
+        return None if root is None else self.match([node for node in screen if node.inside(root)], component)
 
     def match(self, screen: list[Node], component: Component) -> Node | None:
         if component.id is not None:

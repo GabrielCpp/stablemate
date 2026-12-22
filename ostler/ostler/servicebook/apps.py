@@ -21,7 +21,8 @@ from ostler.servicebook.layout import InWindow
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.pages import TOLD_ROLES, Open, Pages
 from ostler.servicebook.play import Player
-from ostler.servicebook.seen import Act, acts, part_shown, parts_of
+from ostler.servicebook.naming import pattern
+from ostler.servicebook.seen import Act, acts, part_shown, parts_of, placed
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import View
 from ostler.servicebook.waiting import patiently
@@ -106,11 +107,12 @@ class Apps(Pages):
         self.fit(window, of.viewport)
         for each in acts(of):
             if isinstance(each, words.Part):
-                self._use(window, named(each, sends.get("email"), sends), sends)
+                around = named(each.inside, sends.get("email"), sends) if each.inside is not None and pattern(each.inside.called or "") else None
+                self._use(window, named(each, sends.get("email"), sends), sends, None if around is None else component(around))
             else:
                 self.press(window, of, each, sends)
 
-    def _use(self, window: Open, part: words.Part, sends: Mapping[str, Any]) -> None:
+    def _use(self, window: Open, part: words.Part, sends: Mapping[str, Any], within: Component | None) -> None:
         """Acts on one control, giving it the value the step sends under its name. A box already in the state sent is left as it is."""
         value = sends.get(part.name)
         if isinstance(value, Upload):
@@ -120,14 +122,14 @@ class Apps(Pages):
         if part.role == "slider":
             raise BookError(f"the slider {part.name} takes no typed value in an app: move it with Press")
         if part.role in ENTRY_OF:
-            window.page.press(component(words.Part(ENTRY_OF[part.role], str(value))))
+            window.page.press(component(words.Part(ENTRY_OF[part.role], str(value))), within)
         elif part.role in TYPED or part.role == PICKED and part.name in sends:
-            window.page.fill(component(part), str(value))
+            window.page.fill(component(part), str(value), within)
         elif not (isinstance(value, bool) and part.role in ("checkbox", "switch") and self._is_on(window, part) is value):
-            window.page.press(component(part))
+            window.page.press(component(part), within)
 
     def _is_on(self, window: Open, part: words.Part) -> bool:
-        shown = [each for each in self.snapshot(window) if part_shown(part, each)]
+        shown = placed(part, self.snapshot(window))
         if any("checked" in each.unread for each in shown):
             raise BookError(f"the app does not tell whether {part.name} is ticked: send no value, and the step taps it")
         return any("checked" in each.states for each in shown)

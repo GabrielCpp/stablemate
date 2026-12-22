@@ -96,6 +96,7 @@ Every surface element is invoked in journeys/fixtures with `.by(actor, expect=An
   - A file field, which a browser shows as a `button` named by its label: `Upload("photo.png", holds)`, where `holds` is text, bytes, or what a JSON file holds.
   - Any other control is clicked.
 - A blank in a touched part's name takes the sent value of the same name, so `Part("button", "Open {key}")` with `key="ACME-2"` presses that row's button.
+- A control every row or card repeats under one name goes `inside` the repeated part, and the step sends what tells that one apart: `card = Part("article", "{model} {tag}")`, `report = Part("button", "Report a problem", inside=card)`, then `OpenReport.by(member, model="ThinkBook 14")`.
 - `Press("Enter")`, `Press("ctrl+k")`: a key on whatever holds the focus, spelled as a browser spells it (`Enter`, `Escape`, `Tab`, `Space`, `ArrowDown`, `F2`, one character), after any of `ctrl`, `shift`, `alt`, `meta`.
 - `Hover(Page.help)`: rests the pointer on a control, for a hint the `Shows` then names as a `Part("tooltip", ...)`.
 - `Drag(Board.card, onto=Board.column)`: takes hold of the middle of one part and lets go on the middle of the other. A place between two rows is said by the row it lands on. Both parts must be in view on a desktop.

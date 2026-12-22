@@ -171,7 +171,7 @@ class Phone(Device):
             if scroller(self.nodes()) is None:
                 continue
             for page, _ in self.pages():
-                found = self.match(page, component)
+                found = self.held_by(page, component, within)
                 if found is not None:
                     return found
         return super().locate(component, within)

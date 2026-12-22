@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -72,6 +73,19 @@ def test_a_control_past_the_edge_is_scrolled_to() -> None:
     phone = Screen(ROWS)
     found = phone.locate(Component(None, "button", as_label("The end")))
     assert found in phone.nodes()
+
+
+def test_a_button_every_card_repeats_is_found_in_the_card_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    phone, read = Screen(ROWS), Screen.nodes
+
+    def cards(self: Screen) -> list[Node]:
+        screen = read(self)
+        return [*screen, *(replace(each, names=(f"Card of {each.names[0]}",), box=(*each.box[:3], each.box[3] + TALL)) for each in screen if each.kind == "Button")]
+
+    monkeypatch.setattr(Screen, "nodes", cards)
+    found = phone.locate(Component(None, "button", as_label("Report")), Component(None, "button", as_label("Card of ThinkBook 14")))
+    title = next(node for node in read(phone) if node.names == ("ThinkBook 14",))
+    assert found.box[1] == title.box[3]
 
 
 def test_a_screen_opened_since_is_not_pulled_at_its_top() -> None:

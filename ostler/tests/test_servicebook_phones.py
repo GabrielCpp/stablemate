@@ -91,7 +91,7 @@ class Handset:
     def welcome_browser(self) -> None:
         self.done.append("welcome")
 
-    def press(self, component: Component) -> None:
+    def press(self, component: Component, within: Component | None = None) -> None:
         assert component.label is not None
         name = next(name for name, _ in SCREENS[self.at] if goes_by(str(component.label.same), name))
         if self.at == "welcome":
