@@ -380,3 +380,11 @@ def test_a_yield_of_something_that_is_no_call_says_what_to_write(root: Path, giv
     report = play(root, Notes(), HELPER.replace('AddNote.by(writer, text="buy milk")', given))
 
     assert [each.where for each in report.findings if told in f"{each.book}{each.service}"]
+
+
+def test_two_fields_together_may_tell_records_apart(root: Path) -> None:
+    told = 'read_by = "ListNotes"'
+    paired = {name: text.replace(told, f'{told}\n            unique = (("id", "text"),)') for name, text in BOOK.items()}
+    assert paired != BOOK
+
+    assert play(root, Notes(), book=paired).findings == []

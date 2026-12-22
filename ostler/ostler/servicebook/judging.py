@@ -122,7 +122,7 @@ class Judge:
         """Adds a record to the ones the play knows. One told of twice stays the first one."""
         kind, named = type(made.record), made.record.known()
         key = identity(kind)
-        before = self.records.get(kind, **{key: named[key]}) if key in named else None
+        before = self.records.get(kind, **{name: named[name] for name in key}) if set(key) <= set(named) else None
         if made.gone:
             self.records = words.Records([each for each in self.records.held if each is not before])
             return before or made.record
@@ -268,10 +268,12 @@ class Judge:
     def _reconcile(self, shape: words.Listed, listed: list[words.Record], records: words.Records, reader: Any = None) -> None:
         """Knows each record a list shows, and reports one it lacks. One another person made may be hidden from this reader."""
         key = identity(shape.of)
-        shown = {getattr(each, key): each for each in listed}
+        shown = {tuple(getattr(each, name) for name in key): each for each in listed}
         full = shape.most is not None and len(listed) >= shape.most
         for known in records.all(shape.of):
-            found = shown.get(known.known()[key]) if key in known.known() else next((each for each in listed if each == known), None)
+            told = known.known()
+            found = shown.get(tuple(told[name] for name in key)) if set(key) <= set(told) else next(
+                (each for each in listed if each == known), None)
             if found is not None:
                 self._same(known, found.known())
                 known.__dict__.update(found.known())
@@ -340,8 +342,9 @@ class Judge:
         self.proven.add(id(of))
 
 
-def identity(of: Any) -> str:
+def identity(of: Any) -> tuple[str, ...]:
     first = of.unique[0] if of.unique else "id"
-    if not isinstance(first, str) or first not in of.fields():
+    named = (first,) if isinstance(first, str) else tuple(first)
+    if not named or not set(named) <= set(of.fields()):
         raise BookError(f"{of.__name__} names no field that tells two of them apart: give it unique")
-    return first
+    return named
