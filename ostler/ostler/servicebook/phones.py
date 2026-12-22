@@ -19,7 +19,7 @@ from ostler.servicebook.framing import named
 from ostler.servicebook.gestures import Back, Outside
 from ostler.servicebook.judging import Account
 from ostler.servicebook.loading import Book, BookError
-from ostler.servicebook.naming import closest
+from ostler.servicebook.naming import closest, fixed
 from ostler.servicebook.pages import Open
 from ostler.servicebook.play import Player
 from ostler.servicebook.scrolling import Phone
@@ -27,7 +27,8 @@ from ostler.servicebook.seen import Act, Seen
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import View
 
-ROLE_OF = {"EditText": "textbox", "Button": "button", "ImageButton": "button", "CheckBox": "checkbox", "Switch": "switch"}
+ROLE_OF = {"EditText": "textbox", "Button": "button", "ImageButton": "button", "CheckBox": "checkbox", "Switch": "switch", "RadioButton": "radio"}
+CONTROLS = frozenset(ROLE_OF.values())
 PAGES = ("text/html", "text/css", "image/")
 UNTOLD = frozenset({"focused", "expanded", "checked", "pressed", "selected", "busy"})
 
@@ -81,13 +82,16 @@ class Overheard(Recording):
 
 def seen_of(nodes: list[Node], parts: list[words.Part]) -> list[Seen]:
     """The phone's screen in a book's role words. Android names the class of a control and says of no text what it is, so
-    a text carries the role the book gives it. It tells nothing of the states a person sees on a control."""
-    seen, roles = [], {part.called: part.role for part in reversed(parts) if part.called}
+    a text carries the role the book gives it, a control's only when nothing else has that name or it is the control's
+    whole name. A filled field goes by its label, the last of its names, and holds what was typed. It tells nothing of the states a person sees on a control."""
+    seen, roles = [], {part.called: part.role for part in sorted(reversed(parts), key=lambda part: part.role not in CONTROLS) if part.called}
+    plain = [called for called, role in roles.items() if role not in CONTROLS or fixed(called) == len(called)]
     for node in nodes:
         for name in node.names[:1]:
-            role = ROLE_OF.get(node.kind) or roles.get(closest(name, roles) or "", "text")
+            role = ROLE_OF.get(node.kind) or roles.get(closest(name, plain) or closest(name, roles) or "", "text")
             states = frozenset[str]() if node.enabled else frozenset({"disabled"})
-            seen.append(Seen(role, name, states=states, unread=UNTOLD, box=node.box))
+            label = node.names[-1] if role == "textbox" else name
+            seen.append(Seen(role, label, value=name if label != name else "", states=states, unread=UNTOLD, box=node.box))
     return seen
 
 
@@ -96,11 +100,11 @@ class Phones(Apps):
         super().__init__(player, book, app)
         self.device: Phone | None = None
         self.proxies: list[Proxy] = []
+        self.listens: dict[int, str] = {}
         self.holder: words.Actor | None = None
         self.heard = 0
 
     def _started(self) -> Phone:
-        self.listens: dict[int, str] = {}
         told = self.launched("app")
         for of in self.book.of(words.Screen):
             for door in signing.doors(self.player, of):
@@ -119,10 +123,6 @@ class Phones(Apps):
         self._listen()
         return device
 
-    def hear(self, answer: Answered | Lost, content: str) -> None:
-        """Keeps an answer the app got. What the phone's browser loads to draw a page is no call of the app."""
-        window = self.open_for.get(0)
-        if window is None:
     def _listen(self) -> None:
         """Hears the app on each port it calls. A stack started again answers elsewhere, and the app is sent there."""
         for port, address in self.listens.items():
@@ -136,6 +136,10 @@ class Phones(Apps):
                     self.proxies.remove(held)
                 self.proxies.append(Proxy(port, target, Overheard(base, self.hear)).start())
 
+    def hear(self, answer: Answered | Lost, content: str) -> None:
+        """Keeps an answer the app got. What the phone's browser loads to draw a page is no call of the app."""
+        window = self.open_for.get(0)
+        if window is None:
             return
         self.heard += 1
         window.answers.append(answer)
@@ -154,11 +158,11 @@ class Phones(Apps):
     def window(self, account: Account | None) -> Open:
         """The phone in this person's hands. One person's phone keeps nothing of the last one's."""
         window = super().window(account)
+        self._listen()
         actor = account.actor if account else None
         if actor is not self.holder:
             self.clear()
             self.holder = actor
-        self._listen()
         return window
 
     def clear(self) -> None:
