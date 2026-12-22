@@ -251,6 +251,40 @@ def test_a_call_only_some_cases_need_is_due_when_no_case_goes_without_it(
     assert told(play(tmp_path, monkeypatch, Notes())) == expected
 
 
+LOOKS = """class Kept(Gives):
+            pass
+
+        class LookUp(Action):
+            \"\"\"Finds the notes, asking for them when none are held here.\"\"\"
+            held = OneOf({held}, alone="the browser keeps them")
+            listed = From(ListNotes, Unreachable, collapse={{"listed": (200,), "lost": (Unreachable,)}})
+            source = "app/notes.py::listed"
+            def result(self):
+                if self.held == "asked" and self.listed == "lost":
+                    return Nowhere()
+                return Kept()
+
+        class Nowhere(Gives):
+            pass
+
+        class Compose(Screen):"""
+
+
+@pytest.mark.parametrize("stated", ["looked = From(LookUp)", "reads = (LookUp,)"], ids=["taken", "read"])
+@pytest.mark.parametrize(("held", "expected"), [
+    ('"asked", "kept"', []),
+    ('"asked"', [("Compose", "asks ListNotes / never asked it")]),
+], ids=["the action may go without the call", "the action needs the call"])
+def test_a_call_the_screen_shows_nothing_of_is_due_when_the_action_that_makes_it_needs_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stated: str, held: str, expected: list[tuple[str, str]]
+) -> None:
+    form = WEB["surface/web/notes.py"].replace("import From,", "import Action, Gives, OneOf, Unreachable, From,").replace(
+        "class Compose(Screen):", LOOKS.format(held=held), 1).replace('refused = Part("alert")', f'refused = Part("alert")\n            {stated}', 1)
+    monkeypatch.setitem(WEB, "surface/web/notes.py", form)
+
+    assert told(play(tmp_path, monkeypatch, Notes())) == expected
+
+
 def test_each_journey_opens_a_browser_nobody_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     title = "'<h1>' + (localStorage.getItem(\"used\") ? \"Welcome back\" : \"New note\") + '</h1>"
     page = PAGE.replace("'<h1>New note</h1>", title).replace("</script>", 'localStorage.setItem("used", "yes")\n</script>')

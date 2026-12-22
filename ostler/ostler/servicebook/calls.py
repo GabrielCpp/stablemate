@@ -132,11 +132,24 @@ class Calls:
 
     def _due(self, of: Any, told: Heard, account: Account) -> Any:
         """The first call the page should have made, or None when a case the answers leave goes without all it skipped."""
-        outcomes = self.player.judge.outcomes
         for read in told.skipped:
-            if not asking.layered(of) or not tells(outcomes, of, self._keys(of, [read])) or not self.without(of, told, account, [read]):
+            if self._tells(of, read):
+                spared = bool(self.without(of, told, account, [read]))
+            else:
+                makers = self._makers(of, read)
+                spared = bool(makers) and all(self._tells(each, read) and self.without(each, told, account, [read]) for each in makers)
+            if not spared:
                 return read
         return None if self.without(of, told, account) else told.skipped[0]
+
+    def _tells(self, of: Any, read: Any) -> bool:
+        """Whether the cases of an element tell this call's answers apart."""
+        return asking.layered(of) and tells(self.player.judge.outcomes, of, self._keys(of, [read]))
+
+    def _makers(self, of: Any, read: Any) -> list[Any]:
+        """The actions below an element that make this call. One of them may go without it where the element shows nothing of it."""
+        named = [each for each in getattr(of, "reads", ()) if isinstance(each, type) and issubclass(each, words.Action)]
+        return [owner for each in (of, *named) for owner, _, below in self._links(each) if below is read and owner is not of]
 
     def without(self, of: Any, told: Heard, account: Account, skipped: list[Any] | None = None) -> list[Row]:
         """The cases a screen may show with the calls it skipped still unanswered."""
