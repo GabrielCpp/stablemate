@@ -93,12 +93,14 @@ FRONT = {
         """,
     "proving/journeys.py": """
         from ostler.book import Journey
+        from services.desk.notes.surface.api.notes import ListNotes
         from ..pages import ShowHelp, ShowNotes
 
         class LookAtNotes(Journey):
             \"\"\"Somebody looks at the notes.\"\"\"
             def steps(self):
                 yield ShowNotes.by()
+                yield ListNotes.by()
 
         class AskForHelp(Journey):
             \"\"\"Somebody asks for help.\"\"\"
@@ -124,6 +126,7 @@ def test_a_change_selects_the_journeys_of_a_book_two_calls_away(
     assert report["by_journey"] == ["LookAtNotes"]
     [front] = [each for each in written(tmp_path / "out")["dependent_books"] if each["book"].endswith(".front")]
     assert "ShowNotes" in front["only"]
+    assert "ListNotes" not in front["only"]
 
 
 def test_a_book_that_does_not_load_leaves_the_others_selected(

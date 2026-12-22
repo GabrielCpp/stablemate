@@ -197,7 +197,7 @@ def affected(
             per_book.setdefault(mod, []).append((surface, reader.groups(surface)))
     others, unread = elsewhere(library, repo)
     felt = followers(reader, seed_surfaces | {id(s) for items in promoted.values() for s, _ in items}, [*all_siblings, *others])
-    walked = {book.module: sorted({step.__name__ for each in journeys_over(book, felt) for step in stepped(each) if id(step) in felt})
+    walked = {book.module: {step.__name__ for each in journeys_over(book, felt) for step in stepped(each) if id(step) in felt}
               for book in (*all_siblings, *others)}
     for mod in [each for each, names in walked.items() if names] + ([single_book.module] if single_book else []):
         per_book.setdefault(mod, [])
@@ -210,7 +210,7 @@ def affected(
         dep_books = [
             {"book": each, "book_kind": "service", "only": names, "elements": names, "paths": []}
             for each in sorted(set(promoted) | {one for one in per_book if walked[one]})
-            if each != mod and (names := sorted({*walked[each], *(s.__name__ for s, _ in promoted.get(each, []))}))
+            if each != mod and (names := sorted({*(walked[each] & library.book(each).elements.keys()), *(s.__name__ for s, _ in promoted.get(each, []))}))
         ]
         report, listings = _book_affected_report(reader, routes, book, items, found, promoted.get(mod, []), felt, dep_books)
         written = folder / f"{'' if book.repository == repo else f'{book.repository}-'}{book.service.name}-affected.json"
