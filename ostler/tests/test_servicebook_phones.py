@@ -1,0 +1,222 @@
+"""A book plays an app on a phone: it signs a person in through the phone's browser and hears what the app asks."""
+
+from __future__ import annotations
+
+import http.client
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from importlib import import_module
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from ostler.book.nodes import Node
+from ostler.book.proxy import Head, Message
+from ostler.book.screen import Component
+from ostler.servicebook import Viewport, pages as browsing, phones, signing
+from ostler.servicebook.calls import Lost
+from ostler.servicebook.judging import Account, Failed
+from ostler.servicebook.loading import BookError, Library
+from ostler.servicebook.naming import goes_by
+from ostler.servicebook.outcomes import Outcomes
+from ostler.servicebook.surfacing import surfaces
+from servicebook_desk import alone
+from test_book_phone_proxy import free_port
+
+FILES = {
+    "shared/__init__.py": "format = 1\n",
+    "app/service.py": (
+        "from ostler.servicebook import Actor, Entry, Service\n"
+        "service = Service('app', format=1, about='Shows tickets.', app='app',\n"
+        "                  entries=(Entry('phone', 'mobile', address='app'),))\n"
+        "reader = Actor('reader')\n"
+    ),
+    "app/screens.py": (
+        "from __future__ import annotations\n"
+        "from ostler.servicebook import GoesTo, Interaction, Part, Screen, Shows\n"
+        "from .service import reader\n\n"
+        "class PickAccount(Screen):\n"
+        "    title = Part('heading', 'Pick an account.')\n"
+        "    person = Part('button', '{name} ({email})')\n\n"
+        "    def result(self) -> Shows:\n        return Shows(self.title, self.person)\n\n"
+        "class Welcome(Screen):\n"
+        "    enter = Part('button', 'Sign in')\n\n"
+        "    def result(self) -> Shows:\n        return Shows(self.enter)\n\n"
+        "class Enter(Interaction):\n"
+        "    on = Welcome\n"
+        "    touches = (Welcome.enter,)\n\n"
+        "    def result(self) -> GoesTo:\n        return GoesTo(PickAccount)\n\n"
+        "class Home(Screen):\n"
+        "    by = reader\n"
+        "    title = Part('heading', 'Hello')\n\n"
+        "    def result(self) -> GoesTo | Shows:\n"
+        "        if self.actor != reader:\n            return GoesTo(Welcome)\n"
+        "        return Shows(self.title)\n\n"
+        "class Pick(Interaction):\n"
+        "    on = PickAccount\n"
+        "    touches = (PickAccount.person,)\n\n"
+        "    def result(self) -> GoesTo:\n        return GoesTo(Home)\n"
+    ),
+}
+SCREENS = {
+    "welcome": (("Sign in", "Button"),),
+    "accounts": (("Pick an account.", "TextView"), ("Bob (bob@example.com)", "Button"), ("Ann (ann@example.com)", "Button")),
+    "home": (("Hello", "View"),),
+}
+
+
+class Handset:
+    """A phone whose app asks for a sign-in until a person picks their account."""
+
+    def __init__(self, app_id: str = "") -> None:
+        self.at, self.held, self.done = "welcome", "", [app_id]
+
+    def nodes(self) -> list[Node]:
+        return [Node("", (name,), kind, (0, 50 * at, 300, 50 * at + 40), True, name) for at, (name, kind) in enumerate(SCREENS[self.at])]
+
+    def whole(self, heard: int) -> list[Node]:
+        return self.nodes()
+
+    def welcome_browser(self) -> None:
+        self.done.append("welcome")
+
+    def press(self, component: Component) -> None:
+        assert component.label is not None
+        name = next(name for name, _ in SCREENS[self.at] if goes_by(str(component.label.same), name))
+        if self.at == "welcome":
+            self.at = "accounts"
+        elif self.at == "accounts":
+            self.at, self.held = "home", name
+
+    def restart(self) -> None:
+        self.at = "home" if self.held else "welcome"
+
+    def clear(self) -> None:
+        self.at, self.held = "welcome", ""
+
+    def start(self) -> None:
+        self.done.append("start")
+
+    def stop(self) -> None:
+        self.done.append("stop")
+
+    def adb(self, *args: str, **_: Any) -> None:
+        self.done.append(args[0])
+
+
+class Api(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        kind = "text/html" if self.path == "/page" else "application/json"
+        self.send_response(200)
+        self.send_header("content-type", kind)
+        self.send_header("content-length", "2")
+        self.end_headers()
+        self.wfile.write(b"[]")
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def server() -> Iterator[str]:
+    held = HTTPServer(("127.0.0.1", 0), Api)
+    threading.Thread(target=held.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{held.server_address[1]}"
+    held.shutdown()
+    held.server_close()
+
+
+@pytest.fixture
+def port() -> int:
+    return free_port()
+
+
+@pytest.fixture
+def phone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server: str, port: int) -> Iterator[Any]:
+    for late in (signing, browsing):
+        monkeypatch.setattr(late, "SHOWS_SECONDS", 0.2)
+    monkeypatch.setattr(phones, "Phone", Handset)
+    for name, body in FILES.items():
+        path = tmp_path / "services/desk" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    (tmp_path / "app.apk").write_bytes(b"")
+    with alone():
+        library = Library(tmp_path)
+        book = library.book("services.desk.app")
+        reader = import_module("services.desk.app.service").reader
+        account = Account(reader, None, told={"email": "ann@example.com"})
+        told = {"app": "com.example.desk", "apk": str(tmp_path / "app.apk"), "listens": {port: "api"}}
+        stack = SimpleNamespace(file="stack.yml", at=lambda _: server, addresses=lambda: {"api": server},
+                                behind=lambda _: SimpleNamespace(name="app"), launch=lambda _: told)
+        player: Any = SimpleNamespace(library=library, past=lambda failed: failed.view, stack=stack,
+                                      judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account)
+        pages: Any = surfaces(player, book)
+        yield SimpleNamespace(pages=pages, book=book.elements, reader=reader, account=account, told=told)
+        pages.close()
+
+
+def test_a_person_signs_in_through_the_screens_that_ask_who_they_are(phone: Any) -> None:
+    window = phone.pages.window(phone.account)
+    phone.pages.go(window, phone.book["Home"])
+    assert signing.enter(phone.pages, window, phone.book["Home"], phone.account) == (phone.book["Welcome"],)
+    assert window.page.held == "Ann (ann@example.com)"
+
+
+def test_a_stranger_who_is_shown_the_home_screen_is_a_failure(phone: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    phone.pages.stranger(phone.book["Home"])
+    monkeypatch.setattr(Handset, "restart", lambda self: setattr(self, "at", "home"))
+    with pytest.raises(Failed) as stopped:
+        phone.pages.stranger(phone.book["Home"])
+    assert stopped.value.mismatch.book == "shows Welcome"
+
+
+def test_the_next_person_finds_nothing_of_the_last_one(phone: Any) -> None:
+    window = phone.pages.window(phone.account)
+    window.page.held = "Ann (ann@example.com)"
+    assert phone.pages.window(phone.account).page.held
+    assert not phone.pages.window(None).page.held
+
+
+def test_what_the_app_asks_is_heard_as_the_address_it_reached_sees_it(phone: Any, port: int, server: str) -> None:
+    window = phone.pages.window(phone.account)
+    for path in ("/v1/tickets?open=yes", "/page"):
+        line = http.client.HTTPConnection("127.0.0.1", port)
+        line.request("GET", path, headers={"Authorization": "Bearer proof"})
+        assert line.getresponse().read() == b"[]"
+        line.close()
+    phone.pages.proxies[0].stop()
+    assert window.asked == [("GET", f"{server}/v1/tickets")]
+    first = window.answers[0]
+    assert (first.url, first.status, first.text()) == (f"{server}/v1/tickets?open=yes", 200, "[]")
+    assert first.request.headers["authorization"] == "Bearer proof"
+
+
+def test_a_request_the_address_never_answered_is_lost(phone: Any) -> None:
+    window = phone.pages.window(phone.account)
+    heard = phones.Overheard("http://api.test", phone.pages.hear)
+    head = Head("GET /v1/tickets HTTP/1.1", [("Host", "api.test")])
+    heard.lose(Message(head, b"", True))
+    assert [type(each) for each in window.answers] == [Lost]
+    assert window.answers[0].request.url == "http://api.test/v1/tickets"
+
+
+def test_the_app_is_installed_once_and_put_away_at_the_end(phone: Any) -> None:
+    page = phone.pages.window(phone.account).page
+    phone.pages.window(phone.account)
+    phone.pages.close()
+    assert page.done == ["com.example.desk", "start", "welcome", "install", "stop"]
+
+
+def test_a_stack_that_names_no_package_file_says_so(phone: Any) -> None:
+    phone.told["apk"] = "/nowhere/app.apk"
+    with pytest.raises(BookError, match="which is no file"):
+        phone.pages.window(phone.account)
+
+
+def test_a_phone_plays_at_its_own_size(phone: Any) -> None:
+    with pytest.raises(BookError, match="plays at its own size"):
+        phone.pages.fit(phone.pages.window(phone.account), Viewport("narrow", 320, 640))

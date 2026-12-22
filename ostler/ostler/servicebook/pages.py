@@ -148,9 +148,14 @@ class Pages:
         window.used.append(of)
 
     def stands_at(self, window: Open, of: type[words.Screen]) -> None:
-        at, path = urlsplit(window.page.url).path, urlsplit(of.path).path
-        if not route_matches(f"GET {path}", "GET", at):
-            raise NotThere(f"goes to {of.__name__}, which opens {of.path}", f"stayed on {at}")
+        if not self.at(window, of):
+            raise NotThere(f"goes to {of.__name__}, which opens {of.path}", f"stayed on {urlsplit(window.page.url).path}")
+
+    def at(self, window: Open, of: type[words.Screen]) -> bool:
+        return route_matches(f"GET {urlsplit(of.path).path}", "GET", urlsplit(window.page.url).path)
+
+    def where(self, window: Open) -> str:
+        return window.page.url
 
     def show(self, of: type[words.Screen], actor: words.Actor, sends: Mapping[str, Any] | None = None) -> View:
         """Opens a screen the way a person does, signing in on the way, and judges what it shows."""

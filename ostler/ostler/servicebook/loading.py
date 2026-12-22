@@ -170,7 +170,7 @@ KINDS = (
     (words.Interaction, "page"),
     (words.Frame, "page"),
 )
-FITS = {"page": ("page", "desktop"), "http": ("http", "files")}
+FITS = {"page": ("page", "desktop", "mobile"), "http": ("http", "files")}
 PLACED = (words.Operation, words.Screen, words.Interaction, words.Frame)
 
 

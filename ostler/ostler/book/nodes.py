@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 BOUNDS = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
 NAMES = ("accessibilityText", "text", "hintText")
@@ -21,6 +21,7 @@ class Node:
     box: tuple[int, int, int, int]
     enabled: bool
     text: str
+    scrolls: bool = field(default=False, kw_only=True)
 
     def inside(self, outer: "Node") -> bool:
         return self.box[0] >= outer.box[0] and self.box[1] >= outer.box[1] and self.box[2] <= outer.box[2] and self.box[3] <= outer.box[3]
@@ -28,6 +29,10 @@ class Node:
     @property
     def shown(self) -> str:
         return self.text or (self.names[0] if self.names else "")
+
+    @property
+    def area(self) -> int:
+        return (self.box[2] - self.box[0]) * (self.box[3] - self.box[1])
 
     @property
     def centre(self) -> tuple[int, int]:
@@ -54,7 +59,8 @@ def nodes_of(raw: str) -> list[Node]:
         names = tuple(value for key in NAMES if (value := str(attributes.get(key) or "").strip()))
         kind = (attributes.get("class") or "").rsplit(".", 1)[-1]
         out.append(Node(str(attributes.get("resource-id") or ""), names, kind, (x, y, x2, y2),
-                        str(attributes.get("enabled", "true")).lower() != "false", text))
+                        str(attributes.get("enabled", "true")).lower() != "false", text,
+                        scrolls=str(attributes.get("scrollable")).lower() == "true"))
     return out
 
 

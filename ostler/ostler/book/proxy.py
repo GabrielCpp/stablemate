@@ -28,7 +28,7 @@ NO_BODY = {204, 304}
 @dataclass
 class Exchange:
     """One request and the answer it got. `framed` is False when the body could not be framed, and `body` then holds
-    the bytes as they crossed the proxy."""
+    the bytes as they crossed the proxy. `request` is the request itself, with its headers and its body."""
 
     seq: int
     method: str
@@ -37,6 +37,7 @@ class Exchange:
     headers: list[tuple[str, str]]
     body: bytes
     framed: bool = True
+    request: Message | None = None
 
     def header(self, name: str) -> str:
         return next((value for key, value in self.headers if key.lower() == name.lower()), "")
@@ -59,7 +60,13 @@ class Message:
     head: Head
     body: bytes
     framed: bool
-    asked: tuple[str, str] = ("", "")
+    request: Message | None = None
+
+    @property
+    def asked(self) -> tuple[str, str]:
+        """The method and the target a request names, or two empty texts for a head that is no request."""
+        parts = self.head.first.split()
+        return parts[0] if parts else "", parts[1] if len(parts) > 1 else ""
 
 
 def split_head(data: bytes) -> tuple[Head, int] | None:
@@ -113,16 +120,16 @@ def decoded(head: Head, body: bytes) -> bytes:
 
 
 class Stream:
-    """The messages of one direction of one connection, framed as the bytes arrive. `asked` is the method of the
-    request an answer is for, so a stream of answers needs it to know that a HEAD answer has no body."""
+    """The messages of one direction of one connection, framed as the bytes arrive. `takes` gives the
+    request an answer is for, so a stream of answers knows that a HEAD answer has no body."""
 
-    def __init__(self, answers: bool, takes: Callable[[], tuple[str, str]] | None = None):
+    def __init__(self, answers: bool, takes: Callable[[], Message | None] | None = None):
         self.answers = answers
         self.takes = takes
         self.buffer = b""
         self.head: Head | None = None
         self.method = ""
-        self.asked = ("", "")
+        self.request: Message | None = None
         self.raw = False
         self.messages: list[Message] = []
 
@@ -149,7 +156,7 @@ class Stream:
         return self.answers and not self.head.header("content-length") and "chunked" not in self.head.header("transfer-encoding").lower()
 
     def emit(self, head: Head, body: bytes, framed: bool) -> None:
-        self.messages.append(Message(head, body if not framed else decoded(head, body), framed, self.asked))
+        self.messages.append(Message(head, body if not framed else decoded(head, body), framed, self.request))
 
     def step(self) -> bool:
         if self.head is None:
@@ -164,8 +171,8 @@ class Stream:
                 self.head = None
                 return True
             if self.answers and self.takes is not None:
-                self.asked = self.takes()
-                self.method = self.asked[0]
+                self.request = self.takes()
+                self.method = self.request.asked[0] if self.request else ""
             if status == 101:
                 self.emit(self.head, b"", False)
                 self.head = None
@@ -223,12 +230,15 @@ class Recording:
         self.landed = threading.Condition()
 
     def add(self, answer: Message) -> None:
-        method, url = answer.asked
+        method, url = answer.request.asked if answer.request else ("", "")
         with self.landed:
             parts = answer.head.first.split()
             status = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
-            self.exchanges.append(Exchange(len(self.exchanges), method, url, status, answer.head.headers, answer.body, answer.framed))
+            self.exchanges.append(Exchange(len(self.exchanges), method, url, status, answer.head.headers, answer.body, answer.framed, answer.request))
             self.landed.notify_all()
+
+    def lose(self, request: Message) -> None:
+        """Takes note of a request whose connection the service closed with no answer. A plain recording keeps none."""
 
     def mark(self) -> int:
         """The sequence number the next exchange will get."""
@@ -343,14 +353,12 @@ class Proxy:
             return
         with self.lock:
             self.live.update((client, upstream))
-        asked: deque[tuple[str, str]] = deque()
+        asked: deque[Message] = deque()
         requests = Stream(False)
-        answers = Stream(True, lambda: asked.popleft() if asked else ("", ""))
+        answers = Stream(True, lambda: asked.popleft() if asked else None)
 
         def forward_requests(data: bytes) -> None:
-            for message in requests.feed(data):
-                parts = message.head.first.split()
-                asked.append((parts[0] if parts else "", parts[1] if len(parts) > 1 else ""))
+            asked.extend(requests.feed(data))
 
         def forward_answers(data: bytes) -> None:
             self.answered(answers.feed(data))
@@ -358,7 +366,10 @@ class Proxy:
         up = threading.Thread(target=self.pump, args=(client, upstream, forward_requests, lambda: requests.finish()), daemon=True)
         up.start()
         self.pump(upstream, client, forward_answers, lambda: self.answered(answers.finish()))
+        waited = up.is_alive()
         up.join()
+        for request in asked if waited else ():
+            self.recording.lose(request)
         for held in (client, upstream):
             with self.lock:
                 self.live.discard(held)

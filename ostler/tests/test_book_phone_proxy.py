@@ -95,7 +95,7 @@ def test_a_chunked_answer_is_decoded(proxy: Proxy) -> None:
 def test_an_answer_that_cannot_be_framed_is_left_as_raw_bytes_and_says_so() -> None:
     from ostler.book.proxy import Stream
 
-    stream = Stream(True, lambda: ("GET", "/x"))
+    stream = Stream(True, lambda: None)
 
     [message] = stream.feed(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nraw")
 

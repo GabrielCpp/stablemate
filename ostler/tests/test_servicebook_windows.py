@@ -21,12 +21,17 @@ from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.pages import Open, Pages
 from ostler.servicebook.play import Player
 from ostler.servicebook.report import Report
+from ostler.servicebook.scenarios import homes
 from ostler.servicebook.stack import Stack, read_stack
-from ostler.servicebook.windows import Windows, seen_of, surfaces
+from ostler.servicebook.surfacing import surfaces
+from ostler.servicebook.windows import Windows, seen_of
 from servicebook_desk import alone
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "plays" / "book" / "services"
 MODULE = "services.stablemate.notes"
+BEHIND = """from ostler.servicebook import Entry, Service
+service = Service("sync", format=1, about="Keeps notes.", app="sync", entries=(Entry("api", "http", address="gate"),))
+"""
 CONTROLS = [("Title", "entry"), ("Save", "push button"), ("Refuse", "push button"), ("More", "push button"),
             ("Keep token", "push button"), ("Pinned", "check box"), ("token: none", "label")]
 
@@ -129,6 +134,15 @@ def test_a_screen_of_a_desktop_book_is_under_its_desktop_entry(root: Path) -> No
     book = library.book(MODULE)
 
     assert book.entry(book.elements["Notes"]).kind == "desktop"
+
+
+def test_a_desktop_book_answers_for_the_use_cases_and_the_service_behind_it_does_not(root: Path) -> None:
+    behind = root / "services" / "stablemate" / "sync"
+    behind.mkdir()
+    (behind / "__init__.py").touch()
+    (behind / "service.py").write_text(BEHIND, encoding="utf-8")
+
+    assert homes(opened(root)[0], "stablemate") == [MODULE]
 
 
 def test_a_folder_of_the_stack_is_in_the_home_of_the_open_session(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:

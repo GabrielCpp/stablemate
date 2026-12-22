@@ -49,15 +49,15 @@ class Entries:
         if named is None:
             raise BookError(f"{book.module} has no entry point named {step.entry}")
         if isinstance(step, proving.Clear):
-            if named.kind not in ("desktop", "page"):
-                raise BookError(f"clear({step.entry!r}) names neither a page nor a desktop entry")
+            if named.kind not in ("desktop", "mobile", "page"):
+                raise BookError(f"clear({step.entry!r}) names no page, desktop or mobile entry")
             self.player.pages.clear()
         elif isinstance(step, (proving.Stop, proving.Start)):
-            if named.kind in ("desktop", "command"):
+            if named.kind in ("desktop", "mobile", "command"):
                 raise BookError(f"stop and start name an entry a server answers, and {step.entry} is a {named.kind}")
             part = self.player.stack.behind(named.address)
             self._stop(part) if isinstance(step, proving.Stop) else self._start(part)
-        elif named.kind == "desktop":
+        elif named.kind in ("desktop", "mobile"):
             self.player.pages.restart()
         else:
             self.player.stack.restart(self.player.stack.behind(named.address))

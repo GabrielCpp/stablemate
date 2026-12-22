@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit
 
 from ostler.servicebook import words
 from ostler.servicebook.acting import TYPED
@@ -26,7 +25,7 @@ def doors(player: Player, of: type[words.Screen]) -> list[type[words.Screen]]:
     find = player.library.find
     if not layered(of):
         return [find(of.others_see)] if of.others_see is not None else []
-    return [each for each in map(find, player.judge.outcomes.leads(of)) if _asks(player, each) is not None]
+    return [each for each in map(find, player.judge.outcomes.leads(of)) if way_in(player, each, of)]
 
 
 def enter(pages: Pages, window: Open, of: type[words.Screen], account: Account) -> tuple[type[words.Screen], ...]:
@@ -57,7 +56,7 @@ def stranger(pages: Pages, window: Open, of: type[words.Screen]) -> View:
     if met is None:
         pages.glance(window)
         failed = Failed(of.__name__, "opened with no account", Mismatch(
-            f"shows {' or '.join(each.__name__ for each in ways)}", f"showed {window.page.url}"), str(of.source))
+            f"shows {' or '.join(each.__name__ for each in ways)}", f"showed {pages.where(window)}"), str(of.source))
         failed.view = pages.glanced
         raise failed
     pages.parts_only(window, met)
@@ -69,29 +68,45 @@ def arrives(pages: Pages, window: Open, ways: list[type[words.Screen]], of: type
     """The one of `ways` the person is sent to before the screen shows."""
     first = next((part for part in of.parts().values() if part.when is None and not part.lists), None)
     for _ in pages.tries(window, SHOWS_SECONDS) if ways else ():
-        at = urlsplit(window.page.url).path
         for each in ways:
-            if at == urlsplit(each.path).path:
+            if pages.at(window, each):
                 return each
         if first and any(part_shown(first, each) for item in pages.snapshot(window) for each in item.all()):
             return None
     return None
 
 
-def _asks(player: Player, screen: type[words.Screen]) -> type[words.Interaction] | None:
-    """The interaction that types something on a screen."""
-    acts = [each for each in player.library.home(screen).of(words.Interaction) if each.on is screen]
-    return next((each for each in acts if any(part.role in TYPED for part in touched(each))), None)
+def way_in(player: Player, door: type[words.Screen], of: type[words.Screen]) -> list[type[words.Interaction]]:
+    """What a person does from a door on to say who they are, one interaction a screen. Empty when no screen asks them."""
+    passed, ways = {door, of}, [(door, list[type[words.Interaction]]())]
+    while ways:
+        screen, done = ways.pop(0)
+        acts = [each for each in player.library.home(screen).of(words.Interaction) if each.on is screen]
+        told = next((each for each in acts if any(_tells_who(part) for part in touched(each))), None)
+        if told is not None:
+            return [*done, told]
+        for each in acts if layered(door) else ():
+            for on in map(player.library.find, player.judge.outcomes.leads(each)):
+                if on not in passed:
+                    passed.add(on)
+                    ways.append((on, [*done, each]))
+    return []
+
+
+def _tells_who(part: words.Part) -> bool:
+    return part.role in TYPED or "{email}" in (part.called or "")
 
 
 def _sign_in(pages: Pages, window: Open, door: type[words.Screen], of: type[words.Screen], account: Account) -> None:
-    acts = _asks(pages.player, door)
-    if acts is None:
+    acts = way_in(pages.player, door, of)
+    if not acts:
         raise BookError(f"{pages.player.library.home(door).module} has no interaction on {door.__name__}")
-    pages.parts_only(window, door)
-    pages.touch(window, acts, account.known())
+    for each in acts:
+        assert each.on is not None
+        pages.parts_only(window, each.on)
+        pages.touch(window, each, account.known())
     for _ in pages.tries(window, SHOWS_SECONDS):
-        if urlsplit(window.page.url).path == of.path:
+        if pages.at(window, of):
             return
-    raise Failed(acts.__name__, f"as {account.actor.role}", Mismatch(
-        f"comes back to {of.__name__}", f"stayed on {window.page.url}"), str(acts.source))
+    raise Failed(acts[-1].__name__, f"as {account.actor.role}", Mismatch(
+        f"comes back to {of.__name__}", f"stayed on {pages.where(window)}"), str(acts[-1].source))

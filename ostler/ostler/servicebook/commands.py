@@ -40,7 +40,7 @@ from ostler.servicebook.verbs import (
     index_command,
     write_play_report,
 )
-from ostler.servicebook.windows import surfaces
+from ostler.servicebook.surfacing import surfaces
 from ostler.stack_v1 import renew
 
 

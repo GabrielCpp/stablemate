@@ -123,9 +123,9 @@ def of_book(book: Book) -> list[type[words.Journey]]:
 
 
 def homes(library: Library, repository: str) -> list[str]:
-    """The books that answer for the use cases: a person meets a product on its pages, when it has any."""
+    """The books that answer for the use cases: a person meets a product on its screens, when it has any."""
     books = [each for each in map(library.book, library.siblings(repository)) if each.service.entries and not each.vendor]
-    paged = [each.module for each in books if any(entry.kind == "page" for entry in each.service.entries)]
+    paged = [each.module for each in books if any(entry.kind in ("page", "desktop", "mobile") for entry in each.service.entries)]
     return paged or [each.module for each in books]
 
 
