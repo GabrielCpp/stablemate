@@ -344,8 +344,11 @@ class Pages:
 
     def undeclared(self, book: Book) -> Iterator[tuple[type[words.Screen], str, str]]:
         """Each request a page made that no screen it showed and no action on it states."""
-        for window in (*self.closed, *self.open_for.values()):
-            yield from self.calls.undeclared(window.asked, window.used, book)
+        self.settle()
+        yield from (told for home, told in self.calls.unstated if home is book)
+
+    def settle(self) -> None:
+        self.calls.settle([*self.closed, *self.open_for.values()])
 
     def _new_window(self) -> Open:
         if self.driver is None:

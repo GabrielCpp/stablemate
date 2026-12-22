@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from ostler.servicebook import Actor, GoesTo, Interaction, Part, Screen, Shows, pages
 from ostler.servicebook.browsing import Open
-from ostler.servicebook.calls import Heard
+from ostler.servicebook.calls import Calls, Heard
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.seen import Seen, read_snapshot
@@ -214,6 +214,36 @@ def test_a_request_nobody_stated_is_told_after_an_action_as_after_a_screen() -> 
     shown.open_for[0] = Open(None, None, used=[Door, Knock], asked=[("GET", "http://house.test/bell")])
 
     assert [(of, method) for of, method, _ in shown.undeclared(book)] == [(Knock, "GET")]
+
+
+def test_a_call_the_book_states_is_not_told_as_missing_once_the_stack_has_moved() -> None:
+    book: Any = SimpleNamespace(service=SimpleNamespace(entries=()))
+    bell: Any = SimpleNamespace(route="GET /bell")
+    held = Moving("http://house.test:1", SimpleNamespace(library=SimpleNamespace(home=lambda _: book)), [bell])
+    window = Open(None, None, used=[Knock], asked=[("GET", "http://house.test:1/bell"), ("GET", "http://house.test:1/window")])
+    shown = Pages(cast(Any, held.player))
+    shown.calls, shown.open_for[0] = held, window
+
+    shown.settle()
+    held.at = "http://house.test:2"
+    window.asked += [("GET", "http://house.test:2/bell")]
+
+    assert [url for _, _, url in shown.undeclared(book)] == ["http://house.test:1/window"]
+
+
+class Moving(Calls):
+    """The calls of a page whose service answers elsewhere each time its stack is started."""
+
+    def __init__(self, at: str, player: Any, stated: list[Any]) -> None:
+        super().__init__(player)
+        self.at, self.stated = at, stated
+        player.stack = SimpleNamespace(addresses=dict, answering=list)
+
+    def reads(self, of: Any) -> list[Any]:
+        return self.stated
+
+    def address(self, of: Any) -> str:
+        return self.at
 
 
 class Fleeting(Browser):

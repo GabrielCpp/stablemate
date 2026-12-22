@@ -70,6 +70,7 @@ class Heard:
 class Calls:
     def __init__(self, player: Player) -> None:
         self.player = player
+        self.unstated: list[tuple[Book, tuple[Any, str, str]]] = []
 
     @property
     def library(self) -> Library:
@@ -138,6 +139,13 @@ class Calls:
             if told & ({(owner.__name__, link.name)} if link.collapse else {*reader.groups(below)}):
                 return below
         return None
+
+    def settle(self, windows: list[Any]) -> None:
+        """Judges what the windows asked so far. A stack started again answers elsewhere, and an old address tells no call."""
+        for window in windows:
+            for book in {id(home): home for home in map(self.library.home, window.used)}.values():
+                self.unstated += [(book, each) for each in self.undeclared(window.asked, window.used, book)]
+            window.asked.clear()
 
     def undeclared(self, asked: list[tuple[str, str]], used: list[Any], book: Book) -> Iterator[tuple[Any, str, str]]:
         """Each request a page made that nothing it showed or did states."""

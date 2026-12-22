@@ -123,12 +123,14 @@ def test_a_closed_window_still_tells_the_calls_it_made() -> None:
     left: list[str] = []
     asked = [("GET", "/notes")]
     pages.open_for[1] = Open(SimpleNamespace(close=lambda: left.append("closed")), None, asked=asked)
-    pages.calls = cast(Any, SimpleNamespace(undeclared=lambda asked, used, book: iter(asked)))
+    heard: list[Any] = []
+    pages.calls = cast(Any, SimpleNamespace(unstated=[], settle=lambda windows: heard.extend(each.asked for each in windows)))
     pages.clear()
 
     assert left == ["closed"]
     assert pages.open_for == {}
-    assert list(pages.undeclared(cast(Any, None))) == asked
+    assert list(pages.undeclared(cast(Any, None))) == []
+    assert heard == [asked]
 
 
 DESK = BOOK | {"notes.py": """

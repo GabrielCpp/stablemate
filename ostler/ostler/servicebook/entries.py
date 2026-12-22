@@ -29,6 +29,7 @@ class Entries:
         for actor_id in [each for each, account in accounts.items() if account.actor.fresh]:
             del accounts[actor_id]
         if empty and self.used:
+            self.player.pages.settle()
             self.player.pages.clear()
             renew(self.player.library.root, self.player.stack)
             self.player.judge.forget()
