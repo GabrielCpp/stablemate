@@ -378,7 +378,8 @@ class Pages:
         known = [*beside, *(part for part in of.parts().values() if not part.lists)]
         chosen = {"radio"} if any(part.role == "radiogroup" for part in known) else set[str]()
         told = {id(each) for part in known for each in placed(part, seen)}
-        new = dict.fromkeys(f'{each.role} "{short(each.name, 60)}"' for each in seen if each.role in self.told_roles - chosen and id(each) not in told)
+        new = dict.fromkeys(f'{each.role} "{short(each.name, 60)}"' for each in seen
+                            if each.role in self.told_roles - chosen and id(each) not in told and (each.name or each.role != "paragraph"))
         if new:
             raise Mismatch(f"names no {', no '.join(new)}", f"showed {'it' if len(new) == 1 else 'them'}", kind="Missing")
 

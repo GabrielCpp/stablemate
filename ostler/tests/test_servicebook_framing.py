@@ -257,7 +257,7 @@ def judged(library: Library, reply: dict[str, Any], look: str, *typed: tuple[str
 
 
 @pytest.mark.parametrize(("reply", "heading"), [(PICKED, "Your plan"), (NOT_PICKED, "Pick a plan")])
-@pytest.mark.parametrize("frame", [SKIP, SKIP + LEAVE])
+@pytest.mark.parametrize("frame", [SKIP, SKIP + LEAVE, SKIP + "- paragraph\n"])
 def test_a_page_fits_its_frame_and_the_reply_it_got(
     library: Library, reply: dict[str, Any], heading: str, frame: str
 ) -> None:
@@ -268,6 +268,7 @@ def test_a_page_fits_its_frame_and_the_reply_it_got(
     (NOT_PICKED, SKIP + '- heading "Your plan"\n', 'leaves out heading "Your plan" here'),
     (PICKED, LEAVE + '- heading "Your plan"\n', 'shows link "Skip"'),
     (PICKED, SKIP + '- heading "Your plan"\n- button "Log out - bob@example.com"\n', "names no button"),
+    (PICKED, SKIP + '- heading "Your plan"\n- paragraph: Due today.\n', "names no paragraph"),
 ])
 def test_a_page_that_strays_from_its_frame_or_its_reply_is_refused(
     library: Library, reply: dict[str, Any], look: str, fault: str
