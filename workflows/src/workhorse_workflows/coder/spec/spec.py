@@ -97,7 +97,18 @@ class Spec(Workflow):
         self.call(resolve_workspace_dirs)
         story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
         self.call(covered_services, list(story.story_services))
+        self._refuse_unbooked(story)
         return story
+
+    def _refuse_unbooked(self, story: StoryPaths) -> None:
+        """Fail on services the story leaves out or no book covers. It runs in `setup`, so nothing of the refused story is saved and a resume reads the corrected file."""
+        book = self._book
+        unbooked = [name for name in dict.fromkeys(story.story_services) if name not in book]
+        if unbooked:
+            service_books = find_book_root(self.repo_dir) / books.package_folder(find_book_package(self.repo_dir))
+            raise WorkflowFailed(unbooked_message(unbooked, service_books))
+        if story.services_unsaid:
+            raise WorkflowFailed(f"{story.story_path}: {story.services_unsaid}. Then run the story again.")
 
     def labels(self) -> dict[str, str]:
         return labels_of(self.work.item)
@@ -107,14 +118,7 @@ class Spec(Workflow):
         self.reset_session(self._chain)
         if not self.ctx.story_path:
             raise WorkflowFailed(f"no story path for {self.work.item.id!r}, so there is nothing to specify.")
-        book = self._book
-        unbooked = [name for name in dict.fromkeys(self.ctx.story_services) if name not in book]
-        if unbooked:
-            service_books = find_book_root(self.repo_dir) / books.package_folder(find_book_package(self.repo_dir))
-            raise WorkflowFailed(unbooked_message(unbooked, service_books))
-        if self.ctx.services_unsaid:
-            raise WorkflowFailed(f"{self.ctx.story_path}: {self.ctx.services_unsaid}. Then run the story again.")
-        if not book:
+        if not self._book:
             self.reset_session(self._chain)
             return Done(Outcome(status="passed"))
         return Continue(None, self.write, work=self.work)

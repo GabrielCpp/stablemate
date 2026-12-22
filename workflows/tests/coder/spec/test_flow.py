@@ -165,10 +165,12 @@ def test_a_story_that_never_said_its_services_fails_the_run_before_any_turn(
     write(story, "".join(kept))
     agent = _Agent()
 
+    refused = env()
     with pytest.raises(WorkflowFailed, match="no `services:` list"):
-        drive_flow(Spec(work=work()), env(), agent)
+        drive_flow(Spec(work=work()), refused, agent)
 
     assert agent.calls == [], agent.calls
+    assert not (refused.writer.run_dir / "checkpoint.json").exists(), "a resume would keep the refused story's old front matter"
 
 
 def test_a_surface_book_under_a_service_is_a_book(
