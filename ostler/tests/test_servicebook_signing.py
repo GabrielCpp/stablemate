@@ -95,7 +95,7 @@ class Browser(Pages):
         self.reader = import_module("services.signed.web.service").reader
         account = Account(self.reader, None, told={"email": "ann@example.com"})
         player: Any = SimpleNamespace(
-            library=library, past=lambda failed: failed.view, stack=SimpleNamespace(addresses=lambda: {"web": "https://notes.test"}), judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account)
+            library=library, past=lambda failed: failed.view, stack=SimpleNamespace(at=lambda _: "https://notes.test", addresses=lambda: {"web": "https://notes.test"}), judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account)
         super().__init__(player)
         self.tab = Tab(first, then)
 
