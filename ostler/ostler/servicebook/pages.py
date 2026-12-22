@@ -50,7 +50,7 @@ class Pages:
     told_roles, places = TOLD_ROLES, OnPage()
 
     def __init__(self, player: Player) -> None:
-        self.player, self.open_for = player, dict[int, Open]()
+        self.player, self.open_for, self.closed = player, dict[int, Open](), list[Open]()
         self.driver: Any = None
         self.browser: Any = None
         self.uncompared: set[str] = set()
@@ -73,9 +73,9 @@ class Pages:
 
     def clear(self) -> None:
         """Closes every person's browser, so the next step opens one with nothing kept."""
-        for window in self.open_for.values():
-            window.context.close()
-        self.open_for.clear()
+        while self.open_for:
+            self.closed.append(self.open_for.popitem()[1])
+            self.closed[-1].context.close()
 
     def perform(self, of: Any, actor: words.Actor | None, sends: Mapping[str, Any]) -> View:
         if actor is None:
@@ -348,7 +348,7 @@ class Pages:
 
     def undeclared(self, book: Book) -> Iterator[tuple[type[words.Screen], str, str]]:
         """Each request a page made that no screen it showed and no action on it states."""
-        for window in self.open_for.values():
+        for window in (*self.closed, *self.open_for.values()):
             yield from self.calls.undeclared(window.asked, window.used, book)
 
     def _new_window(self) -> Open:
