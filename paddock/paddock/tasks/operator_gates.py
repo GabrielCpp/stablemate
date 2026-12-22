@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from paddock.runner import Run
+from paddock.tasks import tree
 from workhorse.pyflow.park import answered as gate_answered
 
 logger = logging.getLogger(__name__)
@@ -21,7 +22,7 @@ GATE_GRACE_S = 120.0
 
 
 def operator_gates_path(run: Run) -> Path:
-    return run.stage / "artifacts" / "build" / "operator-gates.json"
+    return tree.round_dir(run, "build") / "operator-gates.json"
 
 
 def operator_gates_of(run: Run) -> list[dict[str, Any]]:

@@ -29,8 +29,6 @@ QA_FLOWS = ("qa",)
 
 BUDGET_S = 2400.0
 
-TRIALS = ("artifacts", "trials")
-
 DEPS_SECTION = "## Dependencies\n\n(none)\n\n"
 
 
@@ -99,7 +97,7 @@ class Fixture:
 
 
 def trials_dir(run: Run) -> Path:
-    directory = run.stage.joinpath(*TRIALS)
+    directory = tree.round_dir(run, "trials")
     directory.mkdir(parents=True, exist_ok=True)
     return directory
 
@@ -364,19 +362,19 @@ def headline(trials: list[dict[str, Any]], runs: list[dict[str, Any]]) -> str:
 
 def score_round(run: Run) -> Score:
     """Convergence, read back off what the round staged."""
-    ledger = run.stage.joinpath(*TRIALS) / "trials.json"
+    ledger = tree.round_dir(run, "trials") / "trials.json"
     if not ledger.is_file():
         return Score(headline="no trials recorded — the round did not reach a run")
 
     rows: list[dict[str, Any]] = json.loads(ledger.read_text(encoding="utf-8"))
-    runs_dir = run.stage.joinpath(*TRIALS) / "runs"
+    runs_dir = tree.round_dir(run, "trials") / "runs"
     runs = fx.read_runs(runs_dir, sm.stablemate_checkout(run))
     leverage = fx.time_leverage(rows)
     detail = [
         *fx.reliability_lines(runs),
         *(["", f"  {leverage}"] if leverage else []),
         *fx.node_table(rows),
-        *fx.timing_lines(fx.hang_candidates(runs_dir, run.stage / "artifacts")),
+        *fx.timing_lines(fx.hang_candidates(runs_dir, run.workspace / "artifacts")),
     ]
     return Score(
         headline=headline(rows, runs),

@@ -13,7 +13,7 @@ from ostler.milestones import BOOKS_DIR
 from stablemate_core import config as core_config
 from paddock import homeconfig
 from paddock.runner import CommandResult, RoundInterrupted, Run, run_scope
-from paddock.tasks import greenfield, greenfield_report, replay
+from paddock.tasks import greenfield, greenfield_report, operator_gates, replay
 from paddock.tasks.stablemate import TrialError, uv_run
 from smoke import git
 
@@ -223,7 +223,20 @@ def test_the_rounds_own_ledger_never_dirties_the_repo_it_builds(tmp_path: Path) 
     run.write_json(greenfield.runs_dir(run) / "coder" / "run.json", {"rc": None})
 
     assert git(run.stage, "status", "--porcelain") == ""
-    assert git(run.stage, "ls-files", "artifacts") == ""
+    assert git(run.stage, "ls-files", ".round") == ""
+
+
+def test_the_rounds_own_records_stay_out_of_every_staged_repo(tmp_path: Path) -> None:
+    run = folder_run(tmp_path)
+    greenfield.ignore_agent_runtime(run)
+    greenfield.commit_baseline(run)
+
+    run.write_json(greenfield.runs_dir(run) / "author" / "run.json", {"rc": 0})
+    run.write_json(replay.trials_dir(run) / "trials.json", [])
+    operator_gates.record_gate(run, {"gate": "g", "action": "parked"})
+
+    for name in (*PRODUCTS, DOCS):
+        assert git(run.stage / name, "status", "--porcelain") == ""
 
 
 def test_commits_are_summed_across_members(tmp_path: Path) -> None:

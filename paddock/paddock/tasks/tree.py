@@ -19,6 +19,14 @@ from paddock.tasks import stablemate as sm
 from paddock.tasks.stablemate import TrialError
 
 
+ROUND_DIR = ".round"
+
+
+def round_dir(run: Run, name: str) -> Path:
+    """The folder *name* of the round's own records, beside the staged repos and inside none of them."""
+    return run.stage / ROUND_DIR / name
+
+
 def members(source: Path) -> tuple[str, ...]:
     """The member names of *source*: none for one repo, else one per child repo."""
     if (source / ".git").exists():

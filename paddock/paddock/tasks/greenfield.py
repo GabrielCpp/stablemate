@@ -49,8 +49,6 @@ MAX_LEVEL = 3
 
 MILESTONE_FILE = "milestone.md"
 
-BUILD = ("artifacts", "build")
-
 SEED_PHASE = "seed"
 
 INTERRUPTED_RC = 130
@@ -170,7 +168,7 @@ def workspace_flags(run: Run) -> list[str]:
 
 
 def build_dir(run: Run) -> Path:
-    directory = run.stage.joinpath(*BUILD)
+    directory = tree.round_dir(run, "build")
     directory.mkdir(parents=True, exist_ok=True)
     return directory
 
@@ -376,7 +374,7 @@ def commit_baseline(run: Run) -> None:
                                  f"{result.stderr.strip() or result.stdout.strip()}")
 
 
-RUNTIME_IGNORES = (".opencode/", "**/qa/**/*.log", f"/{'/'.join(BUILD)}/")
+RUNTIME_IGNORES = (".opencode/", "**/qa/**/*.log", f"/{tree.ROUND_DIR}/")
 
 IGNORE_HEADER = "# benchmark harness: agent runtime state, not deliverables"
 
@@ -729,7 +727,7 @@ def score_round(run: Run, fixture: Fixture) -> Score:
     operator_gates = og.operator_gates_of(run)
     flags = warnings(journeys, checks, operator_gates, unlisted_epics(run, fixture))
     runs = fx.read_runs(runs_dir(run), stablemate_checkout(run))
-    nodes = fx.hang_candidates(runs_dir(run), run.stage / "artifacts")
+    nodes = fx.hang_candidates(runs_dir(run), run.workspace / "artifacts")
     detail = [
         *journey_table(journeys),
         "  " + "   ".join(f"{LEVELS[n][0]}: {tally[n]}" for n in sorted(LEVELS, reverse=True)),

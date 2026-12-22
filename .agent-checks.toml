@@ -199,7 +199,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "ostler/tests/test_query_select.py" = 438
 "paddock/paddock/runner.py" = 583
 "paddock/paddock/tasks/forensics.py" = 554
-"paddock/paddock/tasks/greenfield.py" = 767
+"paddock/paddock/tasks/greenfield.py" = 765
 "paddock/tests/test_runner.py" = 539
 "saddlebag/saddlebag/cli.py" = 718
 "saddlebag/tests/test_cli.py" = 591
