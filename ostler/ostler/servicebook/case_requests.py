@@ -125,7 +125,8 @@ class CaseRequests:
 
     def _usual(self) -> Account | None:
         role = self.op.role[0] if isinstance(self.op.role, tuple) else self.op.role
-        signs = role or next((each for each in self.given.values() if isinstance(each, words.Actor)), None)
+        named = [each.of if isinstance(each, Setting) else each for each in self.given.values()]
+        signs = role or next((each for each in named if isinstance(each, words.Actor)), None)
         return self.player.account(signs) if signs is not None else None
 
     def _sign_in(self, request: Request, people: list[tuple[Key, Condition, frozenset[str]]]) -> None:

@@ -122,7 +122,7 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 | `Field(kind, ...)` | Single typed field bound directly on an `Action` | Emits boundary values (`given`, `missing`, `below least`, `past most`, `not a number`) |
 | `Validate(fields, *, refused, by_field={}, by_kind={}, defaults={}, code=())` | Independent single-field bounds evaluated one-at-a-time | Avoids Cartesian explosion; constrained strings need `example=`, `Record.id` needs a `Fixture` |
 | `Option(flag, group=None, *, default=None, code=())` | CLI option | Values of `group`, plus `missing`, `empty` |
-| `Setting(name, group=None, *, default=None, of=None, code=())` | Environment variable | `of=` links to a `Service`, `Operation`, or `Resource` |
+| `Setting(name, group=None, *, default=None, of=None, code=())` | Environment variable | `of=` links to a `Service`, `Operation`, or `Resource`. A token names its `Actor`: `OneOf("a token", of=clerk)`, and the play signs that person in |
 
 ## Outcomes
 

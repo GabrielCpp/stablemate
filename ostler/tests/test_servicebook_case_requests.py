@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from servicebook_desk import DeskStack, lay_typed, probes_of
 
+from ostler.servicebook import words
 from ostler.servicebook.case_play import play_layered_operations
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Library
@@ -30,7 +31,7 @@ FILES = {
     "desk/notes.py": (
         "from __future__ import annotations\n"
         "from enum import StrEnum\n"
-        "from ostler.servicebook import Action, Answer, Command, Endpoint, Field, From, Gives, OneOf, Record, Resource, Setting, State, Writes\n\n"
+        "from ostler.servicebook import Action, Actor, Answer, Command, Endpoint, Field, From, Gives, OneOf, Record, Resource, Setting, State, Writes, secret\n\n"
         "class Table(Resource):\n    kind = 'table'\n\n"
         "class Note(Record):\n    id = Field(str, least=1)\n\n"
         "class Notes(State[Note, Table]):\n"
@@ -103,6 +104,12 @@ FILES = {
         "class SendNotes(Command):\n"
         "    typed = 'notes send'\n"
         "    token = Setting('TOKEN', OneOf('a token', alone='the environment holds it'), code='notes.py::token')\n\n"
+        "    def result(self) -> Printed | NoDesk:\n"
+        "        return Printed() if self.token == 'a token' else NoDesk()\n\n"
+        "clerk = Actor('clerk', about='Somebody who keeps notes.', signs_in=secret())\n\n"
+        "class SignNotes(Command):\n"
+        "    typed = 'notes sign'\n"
+        "    token = Setting('TOKEN', OneOf('a token', of=clerk), code='notes.py::token')\n\n"
         "    def result(self) -> Printed | NoDesk:\n"
         "        return Printed() if self.token == 'a token' else NoDesk()\n"
     ),
@@ -193,6 +200,15 @@ def test_a_setting_the_stack_cannot_give_leaves_out_its_own_case_and_no_other(tm
     assert {each["TOKEN"] for each in player.sent} == {None}
     assert player.report.findings == []
     assert "SendNotes: 1 case not played: nothing in the stack gives TOKEN, which SendNotes needs" in player.report.notes
+
+
+def test_a_setting_that_names_a_person_is_given_what_their_sign_in_gives(tmp_path: Path) -> None:
+    player = played(tmp_path, "SignNotes", lambda sent: 0 if sent["TOKEN"] else 1)
+
+    clerk = player.library.book(MODULE).having(words.Actor)[0]
+    assert {each["TOKEN"] for each in player.sent} == {player.account(clerk).proof, None}
+    assert player.report.findings == []
+    assert player.report.counts["boxes"] == [2, 2]
 
 
 FIXTURE = (

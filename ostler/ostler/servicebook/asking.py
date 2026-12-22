@@ -87,7 +87,7 @@ def settings(of: Any) -> dict[str, words.Field]:
         return written
     given = taken(of)
     signs = {name: words.Field(each, required=False) for name, each in given.items() if isinstance(each, words.Actor)}
-    return written | signs | {name: words.Field(str, required=each.default is None)
+    return written | signs | {name: words.Field(each.of if isinstance(each.of, words.Actor) else str, required=each.default is None)
                               for name, each in given.items() if isinstance(each, Setting)}
 
 
