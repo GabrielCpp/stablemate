@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import secrets
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -14,7 +14,7 @@ from ostler.servicebook.conditions import field_violation_specs
 from ostler.servicebook.judging import Account
 from ostler.servicebook.loading import NotSupplied
 from ostler.servicebook.outcomes import REPLY
-from ostler.servicebook.routes import Routes
+from ostler.servicebook.routes import Routes, identity
 from ostler.servicebook.states import EMPTY, GIVEN, MISSING, Carries, Condition, FieldGroup, Group, Matches, OneOf, Setting, Text, Typed, Whole
 from ostler.servicebook.values import sample
 
@@ -48,7 +48,9 @@ class CaseRequests:
             except (CannotMake, NotSupplied) as reason:
                 unmade[str(reason)] = unmade.get(str(reason), 0) + 1
         waiting = self._ask_each(waiting)
-        if waiting and self._fill_states():
+        if waiting and (makers := self._fill_states()):
+            for _, request in waiting:
+                self._prepare(request, makers)
             waiting = self._ask_each(waiting)
         if waiting:
             unmade["the app was never in the state they need"] = len(waiting)
@@ -73,14 +75,39 @@ class CaseRequests:
 
     def _ask(self, row: Row, request: Request) -> frozenset[str] | None:
         try:
-            for each in request.fixtures:
-                self.player.make(each)
+            made = {self._record(each): self.player.make(each) for each in request.fixtures}
             with self._arranged(request):
-                answer = self.player.ask(self.op, None, request.sends, account=request.account)
+                answer = self.player.ask(self.op, None, self._ids_of(made) | request.sends, account=request.account)
         except Exception as error:
             self.probes.failed("boxes", self.op, self._label(row), error)
             return None
         return answer.met.get((self.op.__name__, REPLY), frozenset())
+
+    def _record(self, call: proving.FixtureCall) -> type[words.Record]:
+        return self.probes.library.find(self.probes.library.find(call.of).record)
+
+    def _taken(self) -> dict[str, words.Field]:
+        """What the operation takes that names one record, by the name it is sent under."""
+        return {name: each for name, each in asking.fields(self.op).items() if identity(each)}
+
+    def _ids_of(self, made: Mapping[type[words.Record], Any]) -> dict[str, Any]:
+        """The ids of the prepared records, under the names the operation takes them by."""
+        found = dict[str, Any]()
+        for name, each in self._taken().items():
+            record = made.get(self.probes.library.find(each.owner))
+            value = record.get(each.name) if isinstance(record, Mapping) else getattr(record, each.name, None)
+            if value is not None:
+                found[name] = value
+        return found
+
+    def _prepare(self, request: Request, makers: Mapping[type[words.Record], proving.Fixture]) -> None:
+        """Gives a request a record of its own for each one it takes, so no other case has used it up."""
+        ready = {self._record(each) for each in request.fixtures}
+        for name, each in self._taken().items():
+            record = self.probes.library.find(each.owner)
+            if name not in request.sends and record in makers and record not in ready:
+                request.fixtures.insert(0, makers[record]())
+                ready.add(record)
 
     @contextmanager
     def _arranged(self, request: Request) -> Iterator[None]:
@@ -90,20 +117,23 @@ class CaseRequests:
         finally:
             self.outcomes.arranged = {}
 
-    def _fill_states(self) -> bool:
-        """Makes one record of each state the cases tell apart."""
+    def _fill_states(self) -> dict[type[words.Record], proving.Fixture]:
+        """Makes one record of each state the cases tell apart, and gives the fixture that made each."""
         records = {id(state.each): state.each for group in self.cases.varied.values()
                    if (state := group.of) is not None and isinstance(state, type) and issubclass(state, words.State) and state.each}
-        makers = [each for record in records.values() for each in self.probes.library.home(record).having(proving.Fixture)
-                  if self.probes.library.find(each.record) is record]
-        for each in makers:
+        makers = dict[type[words.Record], proving.Fixture]()
+        for record in map(self.probes.library.find, records.values()):
+            for each in self.probes.library.home(record).having(proving.Fixture):
+                if self.probes.library.find(each.record) is record:
+                    makers.setdefault(record, each)
+        for each in makers.values():
             try:
                 self.player.make(each())
                 self.player.arrive()
             except Exception as error:
                 self.probes.failed("boxes", self.op, f"with {each.record.__name__} kept", error)
-                return False
-        return bool(makers)
+                return {}
+        return makers
 
     def _request(self, row: Row) -> Request:
         request = Request(self._usual())

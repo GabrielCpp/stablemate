@@ -119,16 +119,17 @@ FILES = {
 class AppPlayer(Player):
     """A player whose app is a function, so a test plants the bug it wants caught."""
 
-    def __init__(self, library: Library, root: Path, app: Callable[[Mapping[str, Any]], int]) -> None:
+    def __init__(self, library: Library, root: Path, app: Callable[[Mapping[str, Any]], int | Said]) -> None:
         super().__init__(library, DeskStack(root / "stack.yml", {}, root, {"desk": Part("desk", "", "", "desk")}), Report(MODULE, "local", lambda _: None))
         self.app, self.sent = app, list[dict[str, Any]]()
 
     def send(self, of: Any, account: Account | None, sent: Mapping[str, Any]) -> Said:
         self.sent.append(dict(sent))
-        return Said(self.app(sent), "", None)
+        gave = self.app(sent)
+        return gave if isinstance(gave, Said) else Said(gave, "", None)
 
 
-def played(root: Path, name: str, app: Callable[[Mapping[str, Any]], int], files: Mapping[str, str] = FILES) -> AppPlayer:
+def played(root: Path, name: str, app: Callable[[Mapping[str, Any]], int | Said], files: Mapping[str, str] = FILES) -> AppPlayer:
     player = AppPlayer(lay_typed(root, "casework", files), root, app)
     play_layered_operations(probes_of(player, MODULE, only=(name,)))
     return player
@@ -227,3 +228,113 @@ def test_a_record_that_never_arrives_is_a_finding_and_the_play_goes_on(tmp_path:
     player = played(tmp_path, "CountNotes", lambda _: 204, {**FILES, "desk/proving/fixtures.py": FIXTURE})
 
     assert ["never showed it" in str(each) for each in player.report.findings] == [True]
+
+
+ORDERS = {
+    "shared/__init__.py": FILES["shared/__init__.py"],
+    "desk/service.py": FILES["desk/service.py"],
+    "desk/orders.py": (
+        "from __future__ import annotations\n"
+        "from enum import StrEnum\n"
+        "from ostler.servicebook import Action, Answer, Condition, Endpoint, Field, From, Gives, Opaque, Record, Resource, State, Writes\n\n"
+        "class Table(Resource):\n    kind = 'table'\n\n"
+        "class Order(Record):\n    id = Opaque(why='the desk counts them')\n    size = Field(str)\n\n"
+        "class Orders(State[Order, Table]):\n"
+        "    class Value(StrEnum):\n        ABSENT = 'absent'\n        KEPT = 'kept'\n\n"
+        "class Gone(Gives):\n    pass\n\n"
+        "class There(Gives):\n    pass\n\n"
+        "class Placed(Answer, code=201, shape={'id': Order.id, 'size': Order.size}):\n    pass\n\n"
+        "class Place(Action):\n"
+        "    def result(self) -> tuple[There, Writes]:\n        return There(), Writes(Orders, 'kept')\n\n"
+        "class PlaceOrder(Endpoint):\n"
+        "    route = 'POST /orders'\n"
+        "    takes = {'size': Order.size}\n"
+        "    placed: There = From(Place)\n\n"
+        "    def result(self) -> Placed:\n        return Placed()\n\n"
+        "class NoOrder(Answer, code=404):\n    pass\n\n"
+        "class Taken(Answer, code=200):\n    pass\n\n"
+        "class Find(Action):\n"
+        "    kept: Orders.Value = From(Orders)\n\n"
+        "    def result(self) -> Gone | There:\n"
+        "        return There() if self.kept == Orders.Value.KEPT else Gone()\n\n"
+        "class TakeOrder(Endpoint):\n"
+        "    route = 'POST /orders/{order_id}/take'\n"
+        "    takes = {'order_id': Order.id}\n"
+        "    found: Gone | There = From(Find)\n\n"
+        "    def result(self) -> NoOrder | Taken:\n"
+        "        match self.found:\n"
+        "            case Gone():\n                return NoOrder()\n"
+        "            case There():\n                return Taken()\n"
+    ),
+    "desk/proving/fixtures.py": (
+        "from ostler.servicebook import fixture\n"
+        "from services.casework.desk.orders import Order, PlaceOrder\n\n"
+        "@fixture(Order)\ndef a_small_order():\n    placed = yield PlaceOrder.by(None, size='small')\n    return placed\n\n"
+        "@fixture(Order)\ndef a_large_order():\n    placed = yield PlaceOrder.by(None, size='large')\n    return placed\n"
+    ),
+}
+SIZED = {
+    **ORDERS,
+    "desk/sizes.py": (
+        "from __future__ import annotations\n"
+        "from typing import Literal\n"
+        "from ostler.servicebook import Action, Answer, Condition, Endpoint, From, Gives\n"
+        "from services.casework.desk.orders import Order, Orders\n"
+        "from services.casework.desk.proving.fixtures import a_large_order, a_small_order\n\n"
+        "class Small(Gives):\n    pass\n\n"
+        "class Large(Gives):\n    pass\n\n"
+        "class Weigh(Action):\n"
+        "    size: Literal['small', 'large'] = Condition({'small': a_small_order, 'large': a_large_order})\n\n"
+        "    def result(self) -> Small | Large:\n"
+        "        return Small() if self.size == 'small' else Large()\n\n"
+        "class Letter(Answer, code=200):\n    pass\n\n"
+        "class Parcel(Answer, code=202):\n    pass\n\n"
+        "class ShipOrder(Endpoint):\n"
+        "    route = 'POST /orders/{order_id}/ship'\n"
+        "    takes = {'order_id': Order.id}\n"
+        "    weighed: Small | Large = From(Weigh)\n\n"
+        "    def result(self) -> Letter | Parcel:\n"
+        "        match self.weighed:\n"
+        "            case Small():\n                return Letter()\n"
+        "            case Large():\n                return Parcel()\n"
+    ),
+}
+
+
+class OrderDesk:
+    """An app that numbers the orders it takes and answers about those numbers alone."""
+
+    def __init__(self) -> None:
+        self.orders = dict[str, str]()
+
+    def __call__(self, sent: Mapping[str, Any]) -> int | Said:
+        if "size" in sent:
+            number = f"OR-{len(self.orders) + 1}"
+            self.orders[number] = sent["size"]
+            return Said(201, "", {"id": number, "size": sent["size"]})
+        return self.about(sent["order_id"])
+
+    def about(self, number: str) -> int:
+        return {"small": 200, "large": 202}.get(self.orders.get(number, ""), 404)
+
+
+class OnceDesk(OrderDesk):
+    """An order can be taken once."""
+
+    def about(self, number: str) -> int:
+        return 200 if self.orders.pop(number, None) else 404
+
+
+def test_a_case_about_a_prepared_record_sends_the_id_of_that_record(tmp_path: Path) -> None:
+    player = played(tmp_path, "ShipOrder", OrderDesk(), SIZED)
+
+    assert [each["order_id"] for each in player.sent if "order_id" in each] == ["OR-1", "OR-2"]
+    assert player.report.findings == []
+    assert player.report.counts["boxes"] == [2, 2]
+
+
+def test_a_case_that_needs_a_kept_record_is_asked_about_one_made_for_it(tmp_path: Path) -> None:
+    player = played(tmp_path, "TakeOrder", OnceDesk(), ORDERS)
+
+    assert player.report.counts["boxes"] == [2, 2], player.report.notes
+    assert player.report.findings == []
