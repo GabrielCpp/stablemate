@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ostler.book.browser import DEFAULT_SIZE
-from ostler.servicebook import words
+from ostler.servicebook import signing, words
 from ostler.servicebook.acting import act
 from ostler.servicebook.asking import layered
 from ostler.servicebook.browsing import Open, browsing
@@ -142,15 +142,17 @@ class Pages:
 
     def show(self, of: type[words.Screen], actor: words.Actor, sends: Mapping[str, Any] | None = None) -> View:
         """Opens a screen the way a person does, signing in on the way, and judges what it shows."""
-        return self.read(self.opened(of, actor, sends), of, actor)
+        window = self.opened(of, actor, sends)
+        answer = self.read(window, of, actor)
+        answer.passed = window.passed
+        return answer
 
     def opened(self, of: type[words.Screen], actor: words.Actor, sends: Mapping[str, Any] | None = None) -> Open:
         account = self.player.account(actor)
         window = self.window(account)
         self.go(window, of, sends)
         self.fit(window, of.viewport)
-        if of.others_see is not None and self.arrives(window, self.player.library.find(of.others_see), of):
-            self.sign_in(window, of, account)
+        window.passed = signing.enter(self, window, of, account)
         return window
 
     def go(self, window: Open, of: type[words.Screen], sends: Mapping[str, Any] | None = None) -> None:
@@ -174,39 +176,12 @@ class Pages:
 
     def stranger(self, of: type[words.Screen]) -> None:
         """Opens a screen with no account, and checks that the person lands where the book says."""
-        window, target = self._new_window(), self.player.library.find(of.others_see)
+        window = self._new_window()
         try:
             self.go(window, of)
-            if not self.arrives(window, target, of):
-                raise Failed(of.__name__, "opened with no account", Mismatch(
-                    f"shows {target.__name__}", f"showed {window.page.url}"), str(of.source))
-            self._parts_only(window, target)
+            signing.stranger(self, window, of)
         finally:
             window.context.close()
-
-    def arrives(self, window: Open, target: type[words.Screen], of: type[words.Screen]) -> bool:
-        """Whether the person is sent to `target` before the screen shows."""
-        first = next((part for part in of.parts().values() if part.when is None and not part.lists), None)
-        for _ in self.tries(window, SHOWS_SECONDS):
-            if urlsplit(window.page.url).path == target.path:
-                return True
-            if first and any(part_shown(first, each) for item in self.snapshot(window) for each in item.all()):
-                return False
-        return False
-
-    def sign_in(self, window: Open, of: type[words.Screen], account: Account) -> None:
-        target = self.player.library.find(of.others_see)
-        book = self.player.library.home(target)
-        acts = next((each for each in book.of(words.Interaction) if each.on is target), None)
-        if acts is None:
-            raise BookError(f"{book.module} has no interaction on {target.__name__}")
-        self._parts_only(window, target)
-        self.touch(window, acts, account.known())
-        for _ in self.tries(window, SHOWS_SECONDS):
-            if urlsplit(window.page.url).path == of.path:
-                return
-        raise Failed(acts.__name__, f"as {account.actor.role}", Mismatch(
-            f"comes back to {of.__name__}", f"stayed on {window.page.url}"), str(acts.source))
 
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
         self.fit(window, of.viewport)
@@ -385,7 +360,7 @@ class Pages:
         if new:
             raise Mismatch(f"names no {', no '.join(new)}", f"showed {'it' if len(new) == 1 else 'them'}", kind="Missing")
 
-    def _parts_only(self, window: Open, of: type[words.Screen]) -> None:
+    def parts_only(self, window: Open, of: type[words.Screen]) -> None:
         seen: list[Seen] = []
         missing: list[words.Part] = []
         for _ in self.tries(window, SHOWS_SECONDS):

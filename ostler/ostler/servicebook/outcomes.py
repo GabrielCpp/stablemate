@@ -12,7 +12,7 @@ from ostler.servicebook import asking, words
 from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError, Library
-from ostler.servicebook.states import MISSING, Answer, Condition, From, Group, Matches, Newest, Sends, Shows, Value, Writes, declared
+from ostler.servicebook.states import MISSING, Answer, Condition, From, GoesTo, Group, Matches, Newest, Sends, Shows, Value, Writes, declared
 from ostler.servicebook.values import Asked, Fit, Mismatch, View, fit, of_type, short
 from ostler.servicebook.wire import Said
 
@@ -66,6 +66,11 @@ class Outcomes:
             for key, group in groups.items()}
         rows, _ = self.reader.rows(of, frozenset(groups))
         return [row for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
+
+    def leads(self, of: Any) -> list[Any]:
+        """The screens some case of a screen sends a person to."""
+        rows, _ = self.reader.rows(of, frozenset(self.reader.groups(of)))
+        return [*dict.fromkeys(each.given[0] for row in rows for each in row.out if isinstance(each, GoesTo))]
 
     def hold(self, of: Any, asked: Asked, said: Said, *, expect: str | None = None, strict: bool = False, overheard: bool = False) -> Met:
         """Finds the case an answer is, or raises with the closest one."""

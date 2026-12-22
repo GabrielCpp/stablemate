@@ -202,6 +202,10 @@ class Library:
             return ref
         return self.named(ref.dependency, ref.name)
 
+    def asked(self, call: words.Call) -> Any:
+        """The operation a call names, by its class or by its name in another book."""
+        return self.find(call.operation) if call.dependency is None else self.named(call.dependency, call.operation)
+
     def named(self, dependency: words.Dependency, name: str) -> Any:
         found = self.book(dependency.book).elements.get(name)
         if found is None:

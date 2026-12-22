@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from ostler.servicebook import asking, words
+from ostler.servicebook import asking, signing, words
 from ostler.servicebook.case_parts import Row
 from ostler.servicebook.forwarding import arrived
 from ostler.servicebook.judging import Account, Failed
@@ -59,7 +59,7 @@ class Calls:
 
     def reads(self, of: Any) -> list[Any]:
         """The calls a screen or an interaction makes itself."""
-        named = [self.library.named(each.dependency, each.operation) if isinstance(each, words.Call) else each
+        named = [self.library.asked(each) if isinstance(each, words.Call) else each
                  for each in getattr(of, "reads", ())]
         return named + (self.player.judge.outcomes.asks(of) if asking.layered(of) else [])
 
@@ -120,8 +120,8 @@ class Calls:
         """Each request a page made that nothing it showed or did states."""
         mine = [each for each in used if self.library.home(each) is book]
         known = [read for of in mine for read in self.reads(of)]
-        known += [read for of in mine if issubclass(of, words.Screen) and of.others_see is not None
-                  for read in self.library.home(self.library.find(of.others_see)).of(words.Endpoint)]
+        known += [read for of in mine if issubclass(of, words.Screen)
+                  for door in signing.doors(self.player, of) for read in self.library.home(door).of(words.Endpoint)]
         for method, url in asked if mine else []:
             if not any(self.reached(read, method, url) is not None for read in known):
                 yield mine[-1], method, "".join(arrived(self.player.stack, url))

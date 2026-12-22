@@ -41,6 +41,7 @@ class View:
         self.met: Mapping[tuple[str, str], frozenset[str]] = {}
         self.cells: Mapping[str, Any] = {}
         self.seen: Sight | None = None
+        self.passed: tuple[type[words.Screen], ...] = ()
         self.__dict__.update(values or {})
 
     def __iter__(self) -> Iterator[str]:

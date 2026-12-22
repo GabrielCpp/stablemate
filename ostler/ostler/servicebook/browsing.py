@@ -23,6 +23,7 @@ class Open:
     asked: list[tuple[str, str]] = field(default_factory=list)
     viewport: Viewport | None = None
     email: str | None = None
+    passed: tuple[type[words.Screen], ...] = ()
 
 
 def browsing(window: Any, seconds: float, step: float = 0.1) -> Iterator[None]:
