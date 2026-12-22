@@ -99,7 +99,12 @@ FILES = {
         "    desk = Setting('DESK', default='front', code='notes.py::desk')\n\n"
         "    def result(self) -> AtDesk | Printed | NoDesk:\n"
         "        if self.desk == 'empty':\n            return NoDesk()\n"
-        "        return AtDesk() if self.desk == 'given' else Printed()\n"
+        "        return AtDesk() if self.desk == 'given' else Printed()\n\n"
+        "class SendNotes(Command):\n"
+        "    typed = 'notes send'\n"
+        "    token = Setting('TOKEN', OneOf('a token', alone='the environment holds it'), code='notes.py::token')\n\n"
+        "    def result(self) -> Printed | NoDesk:\n"
+        "        return Printed() if self.token == 'a token' else NoDesk()\n"
     ),
 }
 
@@ -180,6 +185,14 @@ def test_a_setting_the_stack_leaves_out_is_given_its_own_default(tmp_path: Path)
     player = played(tmp_path, "PrintNotes", lambda sent: 1 if sent["DESK"] == "" else 0)
 
     assert {each["DESK"] for each in player.sent} == {None, "", "front"}
+
+
+def test_a_setting_the_stack_cannot_give_leaves_out_its_own_case_and_no_other(tmp_path: Path) -> None:
+    player = played(tmp_path, "SendNotes", lambda _: 1)
+
+    assert {each["TOKEN"] for each in player.sent} == {None}
+    assert player.report.findings == []
+    assert "SendNotes: 1 case not played: nothing in the stack gives TOKEN, which SendNotes needs" in player.report.notes
 
 
 FIXTURE = (

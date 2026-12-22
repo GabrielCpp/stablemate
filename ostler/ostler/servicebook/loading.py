@@ -24,6 +24,10 @@ class BookError(Exception):
     """The book cannot be read, and the message says what to change."""
 
 
+class NotSupplied(BookError):
+    """An operation needs a setting that nothing in the stack gives."""
+
+
 def _opened(name: str) -> ModuleType:
     try:
         return importlib.import_module(name)

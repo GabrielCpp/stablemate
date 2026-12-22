@@ -12,7 +12,7 @@ from typing import Any
 from ostler.servicebook import bugs, asking, proving, supplied, words
 from ostler.servicebook.entries import Entries
 from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
-from ostler.servicebook.loading import BookError, Library
+from ostler.servicebook.loading import BookError, Library, NotSupplied
 from ostler.servicebook.proofs import WRONG_PROOF, proof_sent
 from ostler.servicebook.report import Report
 from ostler.servicebook.stack import Part, Stack
@@ -334,7 +334,7 @@ class Player:
         if isinstance(reached, type) and issubclass(reached, words.Endpoint):
             return self.stack.addresses()[self.library.home(reached).entry(reached).address]
         if each.required:
-            raise BookError(f"nothing in the stack gives {name}, which {of.__name__} needs")
+            raise NotSupplied(f"nothing in the stack gives {name}, which {of.__name__} needs")
         return None
 
     def _until(self, step: proving.Until) -> Any:

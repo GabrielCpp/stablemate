@@ -12,6 +12,7 @@ from ostler.servicebook import asking, proving, words
 from ostler.servicebook.cases import Key, Row, tested
 from ostler.servicebook.conditions import field_violation_specs
 from ostler.servicebook.judging import Account
+from ostler.servicebook.loading import NotSupplied
 from ostler.servicebook.outcomes import REPLY
 from ostler.servicebook.routes import Routes
 from ostler.servicebook.states import EMPTY, GIVEN, MISSING, Carries, Condition, FieldGroup, Group, Matches, OneOf, Setting, Text, Typed, Whole
@@ -44,7 +45,7 @@ class CaseRequests:
         for row in self.rows:
             try:
                 waiting.append((row, self._request(row)))
-            except CannotMake as reason:
+            except (CannotMake, NotSupplied) as reason:
                 unmade[str(reason)] = unmade.get(str(reason), 0) + 1
         waiting = self._ask_each(waiting)
         if waiting and self._fill_states():
@@ -147,11 +148,11 @@ class CaseRequests:
 
     def _choose_any(self, request: Request, key: Key, group: Group, values: frozenset[str]) -> None:
         """Takes the first value of a case, in the book's order, that a caller can give."""
-        reasons = list[CannotMake]()
+        reasons = list[CannotMake | NotSupplied]()
         for value in (each for each in group.names if each in values):
             try:
                 return self._choose(request, key, group, value)
-            except CannotMake as reason:
+            except (CannotMake, NotSupplied) as reason:
                 reasons.append(reason)
         raise reasons[0]
 
@@ -176,7 +177,8 @@ class CaseRequests:
                 return
             request.sends[name] = sample(name, group.field)
         elif name is not None and isinstance(group, Setting) and value == group.inner.names[0]:
-            if self.player.filled(self.op, {}, request.account)[name] is not None:
+            others = dict.fromkeys(asking.settings(self.op).keys() - {name})
+            if self.player.filled(self.op, others, request.account)[name] is not None:
                 return
             request.sends[name] = given_value(group, value) if group.default is None else group.default
         elif name is not None and not isinstance(group, FieldGroup) and not (first and asking.described(value)):
