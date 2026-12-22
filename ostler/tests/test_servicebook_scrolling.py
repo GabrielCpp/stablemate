@@ -208,3 +208,26 @@ def test_a_control_under_a_label_is_found_by_that_label_wherever_it_lies() -> No
                  and node.box[1] < phone.locate(text, under("Mentions")).box[1]), key=lambda node: node.box[1])
     assert above.names == ("Mentions",)
     assert phone.held_by(phone.nodes(), text, under("Reports")) is None
+
+
+class Warned(Screen):
+    """A phone whose app shows a message at the very bottom, which can be dragged away. A drag up from the edge goes home."""
+
+    home = False
+
+    def nodes(self) -> list[Node]:
+        if self.home:
+            return [Node("", ("Google Lens",), "Button", (0, 0, 300, 600), True, "")]
+        return [Node("", ("Ticket",), "View", (0, 0, 300, 50), True, ""),
+                Node("", ("Something went wrong",), "View", (0, 530, 300, 600), True, "", scrolls=True)]
+
+    def adb(self, *args: str, timeout: float = 120) -> str:
+        if args[1:3] == ("input", "swipe"):
+            self.home = self.home or int(args[4]) > 580
+        return ""
+
+
+def test_a_message_at_the_bottom_edge_is_read_without_leaving_the_app() -> None:
+    phone = Warned([])
+    assert [name for node in phone.whole(0) for name in node.names] == ["Ticket", "Something went wrong"]
+    assert not phone.home

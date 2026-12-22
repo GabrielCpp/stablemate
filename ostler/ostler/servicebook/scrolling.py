@@ -23,6 +23,7 @@ LABEL_KINDS = ("View", "TextView")
 SWIPE_MS = 1000
 NEAR = 4
 DRAG = 32
+EDGE = 0.05
 
 
 def scroller(screen: list[Node]) -> Node | None:
@@ -110,9 +111,10 @@ class Phone(Device):
         self.down = 0
 
     def scroll(self, screen: list[Node], area: Node, by: int) -> tuple[list[Node], int]:
-        """Moves the content up by about `by`, and gives the new reading and how far it went."""
+        """Moves the content up by about `by`, and gives the new reading and how far it went.
+        The finger starts clear of the screen's bottom edge, where a phone takes a swipe up for the way home."""
         x, (_, top, _, bottom) = area.centre[0], area.box
-        start = (top + bottom + by) // 2
+        start = min((top + bottom + by) // 2, int(max(node.box[3] for node in screen) * (1 - EDGE)))
         self.adb("shell", "input", "swipe", str(x), str(start), str(x), str(start - by), str(SWIPE_MS))
         after = self.nodes()
         gone = moved(held(screen, area), held(after, area), by)
