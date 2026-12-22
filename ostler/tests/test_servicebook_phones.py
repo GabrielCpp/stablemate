@@ -307,7 +307,9 @@ def test_a_phone_taken_offline_loses_what_the_app_asks_until_it_is_back(phone: A
 def phone_asks(port: int, path: str) -> int:
     line = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     line.request("GET", path)
-    return line.getresponse().status
+    answer = line.getresponse()
+    answer.read()
+    return answer.status
 
 
 def test_a_photo_is_picked_as_the_newest_of_the_phone_and_a_text_file_is_refused() -> None:
