@@ -36,8 +36,9 @@ class Asked:
 class View:
     """An answer as a journey reads it: its fields by name, its lines in order."""
 
-    def __init__(self, code: int | str | None, text: str, values: Mapping[str, Any] | None = None) -> None:
-        self.code, self.text, self.made = code, text, []
+    def __init__(self, code: int | str | None, text: str, values: Mapping[str, Any] | None = None,
+                 learned: Mapping[tuple[type, str], Any] | None = None) -> None:
+        self.code, self.text, self.made, self.learned = code, text, [], learned or {}
         self.made: list[words.Record]
         self.met: Mapping[tuple[str, str], frozenset[str]] = {}
         self.cells: Mapping[str, Any] = {}
