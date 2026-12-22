@@ -64,6 +64,13 @@ def request_line(of: Any, sent: Mapping[str, Any], account: Account | None) -> s
     return f"message {short(dict(sent))}{who}"
 
 
+def refuses(of: Any, said: Said) -> bool:
+    """Whether the app turned the request down, whatever reason it gave."""
+    if isinstance(said.code, int):
+        return said.code >= (400 if issubclass(of, words.Endpoint) else 1)
+    return said.code not in (None, "OK")
+
+
 def as_answered(said: Said, sent: Mapping[str, Any]) -> View | None:
     """What the app answered, read without the book. Nothing when no answer came."""
     if said.code is None:

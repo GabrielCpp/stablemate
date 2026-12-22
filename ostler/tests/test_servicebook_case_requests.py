@@ -55,6 +55,21 @@ FILES = {
         "            case Queued():\n                return NoteQueued()\n"
         "            case Unknown():\n                return NoSuchPace()\n"
         "            case Kept():\n                return NoteKept()\n\n"
+        "class Look(Action):\n"
+        "    note = OneOf('a note id', 'not an id')\n"
+        "    pace = OneOf('calm', 'urgent')\n\n"
+        "    def result(self) -> Queued | Unknown | Kept:\n"
+        "        if self.note == 'not an id':\n            return Unknown()\n"
+        "        return Queued() if self.pace == 'urgent' else Kept()\n\n"
+        "class ReadNote(Endpoint):\n"
+        "    route = 'GET /notes/{noteId}'\n"
+        "    takes = {'noteId': Look.note, 'pace': Look.pace}\n"
+        "    seen: Queued | Unknown | Kept = From(Look)\n\n"
+        "    def result(self) -> NoteQueued | NoSuchPace | NoteKept:\n"
+        "        match self.seen:\n"
+        "            case Queued():\n                return NoteQueued()\n"
+        "            case Unknown():\n                return NoSuchPace()\n"
+        "            case Kept():\n                return NoteKept()\n\n"
         "class None_(Answer, code=204):\n    pass\n\n"
         "class Some(Answer, code=200):\n    pass\n\n"
         "class ReadAny(Action):\n"
@@ -125,6 +140,26 @@ def test_a_case_whose_value_nobody_can_send_is_named_and_not_counted(tmp_path: P
 
     assert player.report.counts["boxes"] == [2, 2]
     assert any("a pace nobody knows" in note for note in player.report.notes), player.report.notes
+
+
+def test_an_app_that_refuses_a_request_the_play_left_incomplete_is_a_note(tmp_path: Path) -> None:
+    player = played(tmp_path, "ReadNote", lambda _: 400)
+
+    assert player.report.findings == []
+    assert "boxes" not in player.report.counts or player.report.counts["boxes"][0] == 0
+    assert any("no value to send for noteId" in note for note in player.report.notes), player.report.notes
+
+
+def test_an_app_that_accepts_an_incomplete_request_with_the_wrong_answer_is_a_finding(tmp_path: Path) -> None:
+    player = played(tmp_path, "ReadNote", lambda _: 201)
+
+    assert [each.element for each in player.report.findings] == ["ReadNote"]
+
+
+def test_an_app_that_refuses_a_complete_request_is_a_finding(tmp_path: Path) -> None:
+    player = played(tmp_path, "AddNote", lambda _: 400)
+
+    assert {each.element for each in player.report.findings} == {"AddNote"}
 
 
 def test_a_case_whose_state_never_came_is_not_counted_as_played(tmp_path: Path) -> None:

@@ -73,6 +73,12 @@ class Probes:
         return True
 
     def failed(self, kind: str, of: Any, label: str, error: Exception) -> None:
+        """Reports a finding, unless the app refused a request the play itself could not complete."""
+        if isinstance(error, Failed) and error.left_out and error.element == of.__name__:
+            note = f"{of.__name__}: some cases not played: the book gives no value to send for {', '.join(error.left_out)}, and the app refused without it"
+            if note not in self.report.notes:
+                self.report.notes.append(note)
+            return
         finding = bugs.failure(label, error)
         finding.element = finding.element if isinstance(error, Failed) else of.__name__
         self.report.found(finding)

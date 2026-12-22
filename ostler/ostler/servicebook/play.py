@@ -66,6 +66,7 @@ class Player:
             except Mismatch as mismatch:
                 failed = Failed(of.__name__, bugs.request_line(of, sent, account), mismatch, str(of.source))
                 failed.view = bugs.as_answered(said, sent)
+                failed.left_out = asking.left_out(of, sends or {}) if bugs.refuses(of, said) else []
                 if self.judge.changes(of, asked) or time.monotonic() >= self.settled:
                     break
         assert failed is not None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from ostler.servicebook import words
@@ -57,6 +58,14 @@ def fields(of: Any) -> dict[str, words.Field]:
 def described(name: str) -> bool:
     """Whether a value is told in words, such as `not an address`, and is no value a caller could send."""
     return " " in name
+
+
+def left_out(of: Any, sends: Mapping[str, Any]) -> list[str]:
+    """What a caller usually gives, that the book only tells in words and this request leaves out."""
+    if not layered(of):
+        return []
+    return [name for name, each in given(of).items() if name not in sends and isinstance(each, Group) and not carries(each)
+            and getattr(each, "default", None) is None and described(each.names[0])]
 
 
 def field_of(group: Group) -> words.Field:

@@ -22,6 +22,7 @@ class Failed(Exception):
         super().__init__(str(mismatch))
         self.element, self.request, self.mismatch, self.source = element, request, mismatch, source
         self.view: View | None = None
+        self.left_out: list[str] = []
 
 
 class NeverShown(Failed):
