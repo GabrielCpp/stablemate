@@ -265,3 +265,13 @@ def test_a_text_is_the_part_that_names_it_best_and_not_the_first_a_blank_lets_in
     screen = [Node("", (name,), "View", (0, 0, 9, 9), True, name) for name in ("Sign in", "ThinkBook LT-1002 · Paris, 7A until May 3, 2027", "Hi")]
 
     assert [each.role for each in phones.seen_of(screen, parts)] == ["heading", "text", "text"]
+
+
+def test_a_stack_started_again_elsewhere_still_hears_the_app(phone: Any, port: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    phone.pages.window(phone.account)
+    first = [*phone.pages.proxies]
+    phone.pages.window(phone.account)
+    assert phone.pages.proxies == first
+    monkeypatch.setattr(phone.pages.player.stack, "at", lambda _: "http://127.0.0.1:1")
+    phone.pages.window(phone.account)
+    assert [(each.port, each.target) for each in phone.pages.proxies] == [(port, ("127.0.0.1", 1))]

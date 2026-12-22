@@ -100,6 +100,7 @@ class Phones(Apps):
         self.heard = 0
 
     def _started(self) -> Phone:
+        self.listens: dict[int, str] = {}
         told = self.launched("app")
         for of in self.book.of(words.Screen):
             for door in signing.doors(self.player, of):
@@ -114,16 +115,27 @@ class Phones(Apps):
             if not apk.is_file():
                 raise BookError(f"{self.player.stack.file}: {self.app.address} names the package {apk}, which is no file")
             device.adb("install", "-r", "-g", str(apk), timeout=600)
-        for port, address in (told.get("listens") or {}).items():
-            base = self.player.stack.at(str(address))
-            place = urlsplit(base)
-            self.proxies.append(Proxy(int(port), (str(place.hostname), int(place.port or 80)), Overheard(base, self.hear)).start())
+        self.listens = {int(port): str(address) for port, address in (told.get("listens") or {}).items()}
+        self._listen()
         return device
 
     def hear(self, answer: Answered | Lost, content: str) -> None:
         """Keeps an answer the app got. What the phone's browser loads to draw a page is no call of the app."""
         window = self.open_for.get(0)
         if window is None:
+    def _listen(self) -> None:
+        """Hears the app on each port it calls. A stack started again answers elsewhere, and the app is sent there."""
+        for port, address in self.listens.items():
+            base = self.player.stack.at(address)
+            place = urlsplit(base)
+            target = (str(place.hostname), int(place.port or 80))
+            held = next((each for each in self.proxies if each.port == port), None)
+            if held is None or held.target != target:
+                if held is not None:
+                    held.stop()
+                    self.proxies.remove(held)
+                self.proxies.append(Proxy(port, target, Overheard(base, self.hear)).start())
+
             return
         self.heard += 1
         window.answers.append(answer)
@@ -146,6 +158,7 @@ class Phones(Apps):
         if actor is not self.holder:
             self.clear()
             self.holder = actor
+        self._listen()
         return window
 
     def clear(self) -> None:
