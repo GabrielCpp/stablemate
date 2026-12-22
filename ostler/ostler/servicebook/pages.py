@@ -93,13 +93,13 @@ class Pages:
         return self.after(window, of, account, heard)
 
     def after(self, window: Open, of: type[words.Interaction], account: Account, heard: Heard) -> View:
-        """Holds what follows an action against the cases its calls' answers leave, until one is what the person has."""
+        """Holds what follows an action against the cases its calls' answers leave, until one is what one reading shows."""
         if not layered(of):
             return self.read(window, of.leads_to or of.on, account.actor)
         window.used.append(of)
         rested, nearest = None, Nearest(Failed(of.__name__, "", Mismatch("gives a case", "gave none"), str(of.source)))
         for _ in self.tries(window, SHOWS_SECONDS):
-            self.glance(window)
+            seen = self.glance(window)
             self.calls.follow(window.answers, of, heard, account)
             rows = self.calls.rows(of, heard, account)
             if not rows:
@@ -107,7 +107,7 @@ class Pages:
             for row in rows:
                 target = self._leads(row) or of
                 try:
-                    answer = self._fits(window, of, row, heard, account)
+                    answer = self._fits(window, of, row, heard, account, seen)
                 except Mismatch as mismatch:
                     blamed = of if isinstance(mismatch, NotThere) else target
                     failed = Failed(blamed.__name__, f"as {account.actor.role}", mismatch, str(blamed.source))
@@ -121,18 +121,18 @@ class Pages:
         nearest.failed.mismatch.service += window.lacks()
         return self.player.past(nearest.failed)
 
-    def _fits(self, window: Open, of: type[words.Interaction], row: Row, heard: Heard, account: Account) -> View:
+    def _fits(self, window: Open, of: type[words.Interaction], row: Row, heard: Heard, account: Account, seen: list[Seen]) -> View:
         if (call := self.calls.unasked(of, row, heard)) is not None:
             raise NotThere(f"asks {call.__name__}", "never asked it")
         if (fault := window.box_fault()) is not None:
             raise NotThere(*fault)
         if (target := self._leads(row)) is not None:
             self.stands_at(window, target)
-            return self.judge(window, target, account)
+            return self.judge(window, target, account, seen)
         if isinstance(goes := row.out[0], Shows):
             if (fault := window.save_fault(goes)) is not None:
                 raise NotThere(*fault)
-            seen = self.glance(window)
+            self.glance(window, seen)
             beside = self._beside(window, of.on, self.player.asked(of.on, account, {}), account, seen, heard.view)
             self._shows(window, of.on, goes, seen, heard.view, heard.raw, beside)
             return self.glanced
@@ -268,8 +268,8 @@ class Pages:
             raise unread
         raise self._never(of, actor, shows, within)
 
-    def judge(self, window: Open, of: type[words.Screen], account: Account) -> View:
-        seen = self.glance(window)
+    def judge(self, window: Open, of: type[words.Screen], account: Account, seen: list[Seen] | None = None) -> View:
+        seen = self.glance(window, seen)
         if (fault := window.box_fault()) is not None:
             raise Mismatch(*fault)
         answer, raw = self.calls.newest(window.answers, of, account)
@@ -291,8 +291,8 @@ class Pages:
         self.places.fits(window)
         return answer
 
-    def glance(self, window: Open) -> list[Seen]:
-        seen = [each for item in self.snapshot(window) for each in item.all()]
+    def glance(self, window: Open, seen: list[Seen] | None = None) -> list[Seen]:
+        seen = [each for item in self.snapshot(window) for each in item.all()] if seen is None else seen
         self.glanced = View(None, "")
         self.glanced.seen = Sight(seen)
         return seen

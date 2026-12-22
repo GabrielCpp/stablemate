@@ -100,9 +100,10 @@ class Browser(Pages):
     def snapshot(self, window: Any) -> list[Seen]:
         return read_snapshot(self.page.page.looks[0][1])
 
-    def judge(self, window: Any, of: Any, account: Any) -> View:
+    def judge(self, window: Any, of: Any, account: Any, seen: list[Seen] | None = None) -> View:
         answer = View(None, "")
-        shown = {each.name for item in self.snapshot(window) for each in item.all()}
+        shown = {each.name for each in self.glance(window, seen)}
+        answer.seen = self.glanced.seen
         for part in of.parts().values():
             if part.called not in shown:
                 raise pages.Mismatch(f'shows "{part.called}"', f"showed {shown}")
@@ -213,3 +214,18 @@ def test_a_request_nobody_stated_is_told_after_an_action_as_after_a_screen() -> 
     shown.open_for[0] = Open(None, None, used=[Door, Knock], asked=[("GET", "http://house.test/bell")])
 
     assert [(of, method) for of, method, _ in shown.undeclared(book)] == [(Knock, "GET")]
+
+
+class Fleeting(Browser):
+    """A browser whose page moves on between two readings, however close they are."""
+
+    def snapshot(self, window: Any) -> list[Seen]:
+        seen = super().snapshot(window)
+        self.page.page.wait_for_timeout(0)
+        return seen
+
+
+def test_a_message_that_is_gone_at_the_next_reading_was_still_shown() -> None:
+    browser = Fleeting([DOOR, ("/houses/7", '- heading "Lamp"\n- status "Sent"'), HALL], [GoesTo(Hall)])
+
+    assert "Sent" in after(browser).seen.text
