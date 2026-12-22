@@ -45,6 +45,7 @@ class SignIn(Endpoint):
 keeper = Actor("keeper", signs_in=SignIn)
 reader = Actor("reader", signs_in=SignIn)
 guest = Actor("guest", signs_in=SignIn)
+newcomer = Actor("newcomer")
 forger = Actor("forger", signs_in=secret())
 
 
@@ -96,7 +97,7 @@ def laid(root: Path, trusted: str = "keeper", admitted: str = "keeper") -> tuple
 
 
 @pytest.mark.parametrize("trusted", ["keeper", "reader"])
-@pytest.mark.parametrize(("who", "code"), [("keeper", 200), ("reader", 403), ("guest", 403), ("forger", 401)])
+@pytest.mark.parametrize(("who", "code"), [("keeper", 200), ("reader", 403), ("guest", 403), ("newcomer", 403), ("forger", 401)])
 def test_an_answer_is_held_to_the_case_of_the_person_who_asked(tmp_path: Path, trusted: str, who: str, code: int) -> None:
     with alone():
         library, roles = laid(tmp_path, trusted)

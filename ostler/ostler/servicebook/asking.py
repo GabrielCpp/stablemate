@@ -103,7 +103,8 @@ def typed(of: Any) -> str:
 
 def as_asker(of: Any, group: Condition, account: Any) -> str:
     """The value a condition has for whoever asks. Whoever the element admits meets the usual one. Somebody barred meets the
-    one that names them, or else the one that names somebody barred who signs in the same way."""
+    one that names them, or else the one that names somebody barred who signs in the same way. Somebody whose sign-in the
+    book leaves to a page counts as signing in like anybody a call signs in, and never like a forger."""
     asker, role = getattr(account, "actor", account), getattr(of, "role", None)
     admitted = role if isinstance(role, tuple) else (role,)
     bound = {name: each for name, each in group.bindings.items() if isinstance(each, words.Actor)}
@@ -112,4 +113,5 @@ def as_asker(of: Any, group: Condition, account: Any) -> str:
     own = next((name for name, each in bound.items() if each is asker), None)
     if own is not None or not any(each in admitted for each in bound.values()):
         return own or group.names[0]
-    return next((name for name, each in bound.items() if each not in admitted and each.signs_in is asker.signs_in), group.names[0])
+    return next((name for name, each in bound.items() if each not in admitted and (
+        each.signs_in is asker.signs_in or asker.signs_in is None and isinstance(each.signs_in, type))), group.names[0])
