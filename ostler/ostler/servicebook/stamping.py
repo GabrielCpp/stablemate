@@ -234,8 +234,8 @@ def unread(
     kept = active.kept_for(book, marks_kept)
     now, issues = marks_now_full(book, app, library=library, apps=apps, cache=active)
     changed = [(mark, files) for key, (mark, files) in now.items() if key in kept and kept[key].digest != mark.digest]
-    bases = [kept[mark.element, mark.source].commit for mark, _ in changed] or [mark.commit for mark in kept.values()]
-    named = [base for base in dict.fromkeys(bases) if base]
+    bases = [kept[mark.element, mark.source].commit for mark, _ in changed]
+    named = [base for base in dict.fromkeys(bases) if base] or [base for base in dict.fromkeys(mark.commit for mark in kept.values()) if base]
     known = [base for base in named if active.holds_commit(app, base)]
     base = max(known, key=lambda each: len(active.commits_for(app, each, ()))) if known else ""
     elements: list[str] = []
