@@ -20,6 +20,7 @@ from ostler.servicebook.framing import framed, introduced, same_part
 from ostler.servicebook.layout import OnPage
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
+from ostler.servicebook.nearest import Nearest
 from ostler.servicebook.outcomes import parts_of
 from ostler.servicebook.play import Player
 from ostler.servicebook.seen import BUSY, FOCUSED, Seen, Sight, hold_claims, marked, part_shown, read_snapshot, rows_shown
@@ -82,7 +83,7 @@ class Pages:
         if not layered(of):
             return self.read(window, of.leads_to or of.on, account.actor)
         window.used.append(of)
-        rested, case, missed = None, f"as {account.actor.role}", Failed(of.__name__, "", Mismatch("gives a case", "gave none"), str(of.source))
+        rested, nearest = None, Nearest(Failed(of.__name__, "", Mismatch("gives a case", "gave none"), str(of.source)))
         for _ in self.tries(window, SHOWS_SECONDS):
             self.glance(window)
             self.calls.follow(window.answers, of, heard, account)
@@ -95,16 +96,15 @@ class Pages:
                     answer = self._fits(window, of, row, heard, account)
                 except Mismatch as mismatch:
                     blamed = of if isinstance(mismatch, NotThere) else target
-                    missed = Failed(blamed.__name__, case, mismatch, str(blamed.source))
+                    failed = Failed(blamed.__name__, f"as {account.actor.role}", mismatch, str(blamed.source))
+                    nearest.missed(failed, self.glanced, (self._leads(row) or of.on).parts().values())
                     continue
-                if target is of and heard.may_move_on(rows, self.glance(window)):
-                    rested = row, answer
-                    continue
-                return self._land(window, of, row, answer)
+                if target is not of or not heard.may_move_on(rows, self.glance(window)):
+                    return self._land(window, of, row, answer)
+                rested = row, answer
         if rested is not None:
             return self._land(window, of, *rested)
-        missed.view = self.glanced
-        return self.player.past(missed)
+        return self.player.past(nearest.failed)
 
     def _fits(self, window: Open, of: type[words.Interaction], row: Row, heard: Heard, account: Account) -> View:
         if (call := self.calls.unasked(of, row, heard)) is not None:

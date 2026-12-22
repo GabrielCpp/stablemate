@@ -159,6 +159,17 @@ def test_a_person_who_never_moves_on_fails_with_the_page_they_are_on() -> None:
     assert "/door" in stopped.value.mismatch.service
 
 
+def test_a_state_that_passes_is_told_by_the_look_that_came_nearest() -> None:
+    browser = Browser([DOOR, ("/door", '- alert "Go away"\n- button "Knock"'), HALL], [Shows(Door.knock, disabled=Door.knock)])
+
+    with pytest.raises(Failed) as stopped:
+        after(browser)
+
+    assert stopped.value.mismatch.book == 'button "Knock" disabled'
+    assert stopped.value.view is not None and stopped.value.view.seen is not None
+    assert stopped.value.view.seen.has("button", "Knock")
+
+
 def test_a_screen_address_takes_the_values_a_step_sends() -> None:
     went: list[str] = []
     window: Any = SimpleNamespace(answers=[], page=SimpleNamespace(goto=went.append), screen=None, used=[])
