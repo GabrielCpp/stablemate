@@ -39,13 +39,15 @@ def seen_of(nodes: list[Node], parts: list[words.Part], *, fields_read: bool = T
         name = node.names[0] if node.names else ""
         role = ROLE_OF.get(node.kind, node.kind)
         states, unread = (node.states, node.unread) if isinstance(node, Accessible) else (frozenset(), frozenset())
+        path = node.path if isinstance(node, Accessible) else ()
         if role == "textbox" and not fields_read:
             unread = unread | {"disabled"}
         elif not node.enabled:
             states = states | {"disabled"}
         if role == "text":
             role = next((part.role for part in heard if goes_by(part.called or "", name)), role)
-        seen.append(Seen(role, name, value=node.text if role == "textbox" else "", states=states, unread=unread, box=node.box))
+        seen.append(Seen(role, name, value=node.text if role == "textbox" else "", states=states, unread=unread, box=node.box,
+                         path=path))
     return seen
 
 

@@ -40,6 +40,7 @@ KINDS = {
     "spinbutton": {"spin button"},
     "menuitem": {"menu item", "check menu item", "radio menu item"},
     "link": {"link"},
+    "listbox": {"list box"},
     "option": {"list item", "table row", "tree item"},
     "heading": {"heading"},
     "alert": {"alert", "notification"},

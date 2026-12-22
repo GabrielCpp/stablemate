@@ -37,6 +37,7 @@ class Seen:
     states: frozenset[str] = frozenset()
     unread: frozenset[str] = frozenset()
     box: Box | None = None
+    path: tuple[int, ...] = ()
 
     def all(self) -> Iterator[Seen]:
         yield self
@@ -139,9 +140,11 @@ def placed(part: words.Part, seen: Sequence[Seen], among: Iterable[words.Part] =
 
 
 def _held(holder: Seen, seen: Sequence[Seen]) -> list[Seen]:
-    """What stands inside an element: by the page's tree, or by its place in a window whose tree is read flat."""
+    """What stands inside an element: by the page's tree, by where a window's own tree puts it, or by its place on a screen that tells no tree."""
     if holder.inside or holder.box is None:
         return [each for each in holder.all() if each is not holder]
+    if holder.path:
+        return [each for each in seen if each is not holder and each.path[:len(holder.path)] == holder.path]
     left, top, right, bottom = holder.box
     return [each for each in seen if each is not holder and each.box is not None
             and each.box[0] >= left and each.box[1] >= top and each.box[2] <= right and each.box[3] <= bottom]
