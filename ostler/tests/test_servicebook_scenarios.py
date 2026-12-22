@@ -245,6 +245,8 @@ def test_a_scenario_reads_what_the_page_shows() -> None:
     assert page.has("heading", "Events") and not page.has("alert")
     assert page.value("textbox", "Filter") == "late"
     assert "1 event" in page.text
+    assert page.names("columnheader") == ["Type", "Source"]
+    assert page.names("button") == []
 
 
 def test_a_flag_a_scenario_turns_on_is_off_again_after_it(root: Path) -> None:

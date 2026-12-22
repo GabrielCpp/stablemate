@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -177,3 +178,15 @@ def test_a_folder_answers_as_a_service_does(tmp_path: Path, method: str, path: s
 
 def test_a_folder_the_app_has_not_made_yet_holds_no_file(tmp_path: Path) -> None:
     assert file_ask(tmp_path / "out", "GET", "/", None)[0] == 404
+
+
+def test_a_listing_leaves_out_nothing_the_folder_holds(tmp_path: Path) -> None:
+    folder = tmp_path / "out"
+    (folder / "epics" / "bare").mkdir(parents=True)
+    (folder / "epics" / "one.md").write_text("hello", encoding="utf-8")
+    (folder / "gone").symlink_to(tmp_path / "nowhere")
+    (folder / "linked").symlink_to(folder / "epics", target_is_directory=True)
+    os.mkfifo(folder / "inbox")
+
+    assert file_ask(folder, "GET", "/", None) == (
+        200, {"entries": [{"path": each} for each in ("epics/bare/", "epics/one.md", "gone", "inbox", "linked")]})

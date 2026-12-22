@@ -32,7 +32,7 @@ Every symbol a Format v1 book imports from `ostler.servicebook`, its parameters,
 A `"files"` entry holds the files a program keeps in a folder as a service holds its resources. State them with ordinary Endpoints under `surface/<entry>/`.
 
 - `GET /{epic}/epic.md` answers `200` with the names and values of the front matter, all as text, and what follows it as `text`. A file with no front matter gives `text` alone. A `.json` file gives its own value. A missing file answers `404`, and one that does not read answers `415`.
-- `GET /` and any path that ends in `/` answer `200` with `entries`, one `path` for every file beneath, in the order of their names. A folder that does not exist answers `404`.
+- `GET /` and any path that ends in `/` answer `200` with `entries`, one `path` for every file beneath, in the order of their names. A link and a pipe are listed as files, and a link is not followed. A folder that shows nothing inside it is listed with a `/` at its end. A folder that does not exist answers `404`.
 - `PUT` writes the fields sent, with `text` after the front matter. It answers `201` for a new file and `204` for one it replaced. `DELETE` answers `204`.
 - A path that leaves the folder, and a file the system refuses, answer `403`.
 
@@ -136,7 +136,7 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 - `Journey` and `Promise(kind=...)` (`always`, `repeated`, `lasting`, `arriving`, `timed`) with `steps(self)`.
 - `Journey.manual = "systems/<system>/manuals/<page>.md#U1"` makes a journey the scenario of that use case. `step(text, *, missing="", due="")` quotes a manual step. `missing` says what the app lacks to do it, and a play reports a bug. `due="products/<product>/milestones/<slug>"` names the milestone that will deliver it. A play proves the steps before it, lists the scenario under `due later` and reports no bug. `check` refuses a milestone that is absent, delivered or superseded.
 - `turned(flag, actor, *, on=True)` turns a flag for one person until the journey ends.
-- `answer.seen`: what the page shows. `.rows`, `.text`, `.has(role, name)`, `.value(role, name)`.
+- `answer.seen`: what the page shows. `.rows`, `.text`, `.has(role, name)`, `.value(role, name)`, `.names(role)`. `.names("option")` gives the name of every row in the order of the page, so a journey can hold their count, their order and that none repeats.
 - `answer.passed`: the sign-in screens the person went through before the page showed, in order. Empty means they were still signed in. A person keeps one browser for the whole run, so a first visit opens with `yield clear("<page entry>")`.
 - `until(request, shows, *, within)` asks again until `shows` holds. `until(Screen.by(actor), ...)` waits on the window that actor has open, so it states a screen that comes by itself: state the wait as the `Shows` of the interaction, then `until` the screen it leads to. It opens the screen only when the actor has no window.
 - `restart(entry)`, `clear(entry)`, `later(...)`, `seed(...)`. `restart` on a desktop entry relaunches the app and keeps what it saved. `clear` on a desktop entry forgets the app's folders and keyring, and on a page entry closes every browser. On a mobile entry, `restart` opens the app again with its data kept, and `clear` erases the app's data.

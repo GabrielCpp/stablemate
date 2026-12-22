@@ -68,6 +68,10 @@ class Sight:
         """What a field holds now, or None when the page has no such field."""
         return next((each.value for each in self.items if each.role == role and each.name == name), None)
 
+    def names(self, role: str) -> list[str]:
+        """The name of every control of a role, in the order the page shows them."""
+        return [each.name for each in self.items if each.role == role]
+
     @property
     def text(self) -> str:
         return "\n".join(dict.fromkeys(told for each in self.items for told in (each.name, each.value) if told))

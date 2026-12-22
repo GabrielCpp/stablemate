@@ -81,10 +81,17 @@ def file_ask(folder: Path, method: str, path: str, body: bytes | None) -> tuple[
             file.unlink()
             return 204, ""
         if file.is_dir():
-            names = sorted(each.relative_to(file).as_posix() for each in file.rglob("*") if each.is_file())
-            return 200, {"entries": [{"path": each} for each in names]}
+            return 200, {"entries": [{"path": each} for each in _beneath(file)]}
         return 200, read(file.name, file.read_text(encoding="utf-8"))
     except PermissionError as error:
         return 403, f"{inside}: {error.strerror}"
     except (ValueError, yaml.YAMLError) as error:
         return 415, f"{inside} does not read: {error}"
+
+
+def _beneath(folder: Path) -> list[str]:
+    """Every path a folder holds: links and pipes as files, and a folder that shows nothing inside it with a slash at its end."""
+    found = list(folder.rglob("*"))
+    parents = {each.parent for each in found}
+    folders = {each for each in found if each.is_dir() and not each.is_symlink()}
+    return sorted(each.relative_to(folder).as_posix() + ("/" if each in folders else "") for each in found if each not in parents or each not in folders)
