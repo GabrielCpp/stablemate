@@ -19,7 +19,7 @@ from ostler.servicebook.framing import named
 from ostler.servicebook.gestures import Back, Outside
 from ostler.servicebook.judging import Account
 from ostler.servicebook.loading import Book, BookError
-from ostler.servicebook.naming import goes_by
+from ostler.servicebook.naming import closest
 from ostler.servicebook.pages import Open
 from ostler.servicebook.play import Player
 from ostler.servicebook.scrolling import Phone
@@ -82,10 +82,10 @@ class Overheard(Recording):
 def seen_of(nodes: list[Node], parts: list[words.Part]) -> list[Seen]:
     """The phone's screen in a book's role words. Android names the class of a control and says of no text what it is, so
     a text carries the role the book gives it. It tells nothing of the states a person sees on a control."""
-    seen = []
+    seen, roles = [], {part.called: part.role for part in reversed(parts) if part.called}
     for node in nodes:
         for name in node.names[:1]:
-            role = ROLE_OF.get(node.kind) or next((part.role for part in parts if goes_by(part.called or "", name)), "text")
+            role = ROLE_OF.get(node.kind) or roles.get(closest(name, roles) or "", "text")
             states = frozenset[str]() if node.enabled else frozenset({"disabled"})
             seen.append(Seen(role, name, states=states, unread=UNTOLD, box=node.box))
     return seen

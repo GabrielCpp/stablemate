@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from functools import cache
 from typing import Any
 
@@ -30,6 +30,16 @@ def pattern(called: str) -> re.Pattern[str] | None:
             made += re.escape(text[at:found.start()]) + kind
             at = found.end()
     return re.compile(f"^{made}{re.escape(text[at:])}$") if at else None
+
+
+def closest(name: str, among: Iterable[str]) -> str | None:
+    """Of the names a book gives that fit this one, the one with the most fixed text: `Sign in` before `{article} {topic}`."""
+    return max((each for each in among if goes_by(each, name)), key=fixed, default=None)
+
+
+def fixed(called: str) -> int:
+    """How many characters of a name no blank stands for."""
+    return len(BLANK.sub("", called))
 
 
 def goes_by(called: str, name: str) -> bool:

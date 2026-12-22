@@ -16,7 +16,7 @@ import pytest
 from ostler.book.nodes import Node
 from ostler.book.proxy import Head, Message
 from ostler.book.screen import Component
-from ostler.servicebook import Back, Drag, Interaction, Outside, Viewport, pages as browsing, phones, signing
+from ostler.servicebook import Back, Drag, Interaction, Outside, Part, Viewport, pages as browsing, phones, signing
 from ostler.servicebook.calls import Lost
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError, Library
@@ -258,3 +258,10 @@ def test_a_phone_goes_back_and_is_tapped_beside_a_control_and_is_not_dragged(pho
     assert [each.split()[0] for each in window.page.done[-2:]] == ["beside", "back"]
     with pytest.raises(BookError, match="acts with Drag, and a phone"):
         phone.pages.touch(window, step(Drag(alerts, onto=alerts)), {})
+
+
+def test_a_text_is_the_part_that_names_it_best_and_not_the_first_a_blank_lets_in() -> None:
+    parts = [Part("button", "{article} {topic}"), Part("button", "{title}, {status}, {topic}"), Part("heading", "Sign in"), Part("text", "{model} {tag} · {place} until {day}")]
+    screen = [Node("", (name,), "View", (0, 0, 9, 9), True, name) for name in ("Sign in", "ThinkBook LT-1002 · Paris, 7A until May 3, 2027", "Hi")]
+
+    assert [each.role for each in phones.seen_of(screen, parts)] == ["heading", "text", "text"]
