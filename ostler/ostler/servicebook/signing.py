@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from ostler.servicebook import words
@@ -11,7 +12,7 @@ from ostler.servicebook.asking import layered
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.seen import part_shown, touched
-from ostler.servicebook.values import Mismatch
+from ostler.servicebook.values import Mismatch, View
 
 if TYPE_CHECKING:
     from ostler.servicebook.pages import Open, Pages
@@ -37,14 +38,31 @@ def enter(pages: Pages, window: Open, of: type[words.Screen], account: Account) 
     return (met,)
 
 
-def stranger(pages: Pages, window: Open, of: type[words.Screen]) -> None:
+def visit(pages: Pages, of: type[words.Element], sends: Mapping[str, Any]) -> View:
+    """What a journey's person with no account sees when they open a screen."""
+    if not issubclass(of, words.Screen):
+        raise BookError(f"{of.__name__}.by(None) has nobody to act: name the actor who does it")
+    if not doors(pages.player, of):
+        raise BookError(f"{of.__name__}.by(None) is sent to no sign-in screen: name an actor who opens it")
+    try:
+        return pages.stranger(of, sends)
+    except Failed as failed:
+        return pages.player.past(failed)
+
+
+def stranger(pages: Pages, window: Open, of: type[words.Screen]) -> View:
     """Checks that a person with no account, who opened the screen, lands where the book says."""
     ways = doors(pages.player, of)
     met = arrives(pages, window, ways, of)
     if met is None:
-        raise Failed(of.__name__, "opened with no account", Mismatch(
+        pages.glance(window)
+        failed = Failed(of.__name__, "opened with no account", Mismatch(
             f"shows {' or '.join(each.__name__ for each in ways)}", f"showed {window.page.url}"), str(of.source))
+        failed.view = pages.glanced
+        raise failed
     pages.parts_only(window, met)
+    pages.glance(window)
+    return pages.glanced
 
 
 def arrives(pages: Pages, window: Open, ways: list[type[words.Screen]], of: type[words.Screen]) -> type[words.Screen] | None:

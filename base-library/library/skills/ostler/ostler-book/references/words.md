@@ -67,7 +67,7 @@ Only an `Action` reads a `State` (via `From`) or writes it (via `Writes`). Every
 
 ## Surface
 
-Every surface element is invoked in journeys/fixtures with `.by(actor, expect=AnswerClass, **sends)`. Declare allowed callers with `by = actor` (or `class Op(Endpoint, by=(a, b)):` in the class header).
+Every surface element is invoked in journeys/fixtures with `.by(actor, expect=AnswerClass, **sends)`. `Screen.by(None)` opens a page behind a sign-in with nobody signed in, and `answer.seen` is the sign-in screen it leads to. Declare allowed callers with `by = actor` (or `class Op(Endpoint, by=(a, b)):` in the class header).
 
 **Operations** (`Endpoint`, `Rpc`, `Command`, `Heard`, `Tick`) share `entry`, `by`, `takes`, `calls`, `needs`, and `def result(self)`.
 

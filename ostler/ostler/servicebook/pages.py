@@ -77,7 +77,9 @@ class Pages:
             window.context.close()
         self.open_for.clear()
 
-    def perform(self, of: Any, actor: words.Actor, sends: Mapping[str, Any]) -> View:
+    def perform(self, of: Any, actor: words.Actor | None, sends: Mapping[str, Any]) -> View:
+        if actor is None:
+            return signing.visit(self, of, sends)
         if issubclass(of, words.Screen):
             return self.show(of, actor, sends)
         account = self.player.account(actor)
@@ -184,12 +186,12 @@ class Pages:
             self.open_for[key] = self._new_window()
         return self.open_for[key]
 
-    def stranger(self, of: type[words.Screen]) -> None:
-        """Opens a screen with no account, and checks that the person lands where the book says."""
+    def stranger(self, of: type[words.Screen], sends: Mapping[str, Any] | None = None) -> View:
+        """Opens a screen with no account, checks that the person lands where the book says, and gives what they see."""
         window = self._new_window()
         try:
-            self.go(window, of)
-            signing.stranger(self, window, of)
+            self.go(window, of, sends)
+            return signing.stranger(self, window, of)
         finally:
             window.context.close()
 

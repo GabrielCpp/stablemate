@@ -11,7 +11,7 @@ import pytest
 
 from ostler.servicebook import signing
 from ostler.servicebook.judging import Account, Failed
-from ostler.servicebook.loading import Library
+from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.outcomes import Outcomes
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.seen import Seen, read_snapshot
@@ -95,7 +95,7 @@ class Browser(Pages):
         self.reader = import_module("services.signed.web.service").reader
         account = Account(self.reader, None, told={"email": "ann@example.com"})
         player: Any = SimpleNamespace(
-            library=library, stack=SimpleNamespace(addresses=lambda: {"web": "https://notes.test"}), judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account)
+            library=library, past=lambda failed: failed.view, stack=SimpleNamespace(addresses=lambda: {"web": "https://notes.test"}), judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account)
         super().__init__(player)
         self.tab = Tab(first, then)
 
@@ -148,3 +148,21 @@ def test_a_page_with_no_field_to_fill_is_no_sign_in(tmp_path: Path) -> None:
     browser = Browser(tmp_path, BLANK)
     assert signing.doors(browser.player, browser.book["Notes"]) == [browser.book["SignInPage"]]
     assert signing.doors(browser.player, browser.book["Help"]) == []
+
+
+def test_a_journey_reads_what_a_person_with_no_account_is_shown(tmp_path: Path) -> None:
+    browser = Browser(tmp_path, LOGIN)
+    asks = browser.perform(browser.book["Notes"], None, {}).seen
+    assert asks is not None and asks.has("textbox", "Email")
+    assert browser.tab.typed == {}
+
+    let_in = Browser(tmp_path, NOTES)
+    shown = let_in.perform(let_in.book["Notes"], None, {}).seen
+    assert shown is not None and shown.has("heading", "Notes")
+
+
+@pytest.mark.parametrize(("name", "said"), [("Help", "sent to no sign-in screen"), ("SignIn", "has nobody to act")])
+def test_a_journey_that_asks_with_no_account_where_none_is_missed_says_so(tmp_path: Path, name: str, said: str) -> None:
+    browser = Browser(tmp_path, NOTES)
+    with pytest.raises(BookError, match=said):
+        browser.perform(browser.book[name], None, {})
