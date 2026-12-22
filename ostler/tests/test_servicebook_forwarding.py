@@ -69,7 +69,7 @@ class Reads(Calls):
     """The calls of a book whose one screen reads the items."""
 
     def __init__(self, stack: Stack) -> None:
-        home = SimpleNamespace(vendor=False, entry=lambda _: SimpleNamespace(address="api"))
+        home = SimpleNamespace(vendor=False, entry=lambda _: SimpleNamespace(address="api"), of=lambda _: [])
         judge = SimpleNamespace(hold=lambda *_, **__: View(None, ""))
         player: Any = SimpleNamespace(stack=stack, judge=judge, asked=lambda *_: None,
                                       library=SimpleNamespace(home=lambda _: home))

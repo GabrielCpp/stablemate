@@ -45,6 +45,18 @@ class ListNews(Endpoint):
     route = "GET /news"
 
 
+class ReadStory(Endpoint):
+    """Reads one story of the news."""
+
+    route = "GET /news/{story}"
+
+
+class ListWriters(Endpoint):
+    """Lists who writes the news."""
+
+    route = "GET /news/writers"
+
+
 class SendNote(Endpoint):
     """Sends a note."""
 
@@ -108,7 +120,7 @@ class Desk(Calls):
 
     def __init__(self, held: Any = None) -> None:
         self.book: Any = SimpleNamespace(vendor=False, service=SimpleNamespace(entries=()), entry=lambda _: SimpleNamespace(address="api"),
-                                         of=lambda kind: [each for each in (SayWho,) if issubclass(each, kind)])
+                                         of=lambda kind: [each for each in (SayWho, ReadStory, ListWriters) if issubclass(each, kind)])
         outcomes = SimpleNamespace(asks=lambda _: [])
         library = SimpleNamespace(home=lambda _: self.book, find=lambda of: of, asked=lambda call: call.operation)
         stack = SimpleNamespace(at=lambda _: "http://api.test", addresses=lambda: {"api": "http://api.test"}, answering=list, forwards={})
@@ -179,3 +191,11 @@ def test_a_call_a_shell_reads_is_held_to_what_its_operation_requires() -> None:
     reader: Any = SimpleNamespace()
 
     assert list(cross_book_calls(library, book, reader)) == ["Shell.reads calls ReadNote and omits required sends: note_id"]
+
+
+def test_a_request_belongs_to_the_route_that_spells_it_out() -> None:
+    desk = Desk()
+
+    assert desk.reached(ReadStory, "GET", "http://api.test/news/7") == "/news/7"
+    assert desk.reached(ListWriters, "GET", "http://api.test/news/writers") == "/news/writers"
+    assert desk.reached(ReadStory, "GET", "http://api.test/news/writers") is None

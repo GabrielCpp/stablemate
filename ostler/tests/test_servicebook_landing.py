@@ -249,7 +249,7 @@ def test_a_request_nobody_stated_is_told_after_an_action_as_after_a_screen() -> 
 
 
 def test_a_call_the_book_states_is_not_told_as_missing_once_the_stack_has_moved() -> None:
-    book: Any = SimpleNamespace(service=SimpleNamespace(entries=()))
+    book: Any = SimpleNamespace(service=SimpleNamespace(entries=()), of=lambda _: [])
     bell: Any = SimpleNamespace(route="GET /bell")
     held = Moving("http://house.test:1", SimpleNamespace(library=SimpleNamespace(home=lambda _: book)), [bell])
     window = Open(None, None, used=[Knock], asked=[("GET", "http://house.test:1/bell"), ("GET", "http://house.test:1/window")])

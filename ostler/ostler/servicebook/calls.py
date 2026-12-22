@@ -100,7 +100,11 @@ class Calls:
     def reached(self, read: Any, method: str, url: str) -> str | None:
         """The path a request reached a call by, through the gateway it was made to, or None for another call."""
         address, path = arrived(self.player.stack, url)
-        return path if address == self.address(read) and route_matches(read.route, method, path) else None
+        if address != self.address(read) or not route_matches(read.route, method, path):
+            return None
+        blanks = len(PLACE.findall(read.route))
+        closer = (each for each in self.library.home(read).of(words.Endpoint) if len(PLACE.findall(each.route)) < blanks)
+        return None if any(route_matches(each.route, method, path) for each in closer) else path
 
     def newest(self, answers: list[Any], of: type[words.Screen], account: Account) -> Heard:
         """The newest answer of each call the screen makes, held against that call's own book. Opening a screen changes
