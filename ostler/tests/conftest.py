@@ -19,7 +19,7 @@ from ostler._vendor.stablemate_core import books
 from ostler.book import limits
 from ostler.book.browser import Browser
 
-pytest_plugins = ["private_tmp"]
+pytest_plugins = ["private_tmp", "quiet_network"]
 
 
 FOO_ID = "t-01foo"

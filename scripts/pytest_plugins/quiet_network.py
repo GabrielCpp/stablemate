@@ -1,11 +1,10 @@
-#!/usr/bin/env python3
-"""Chromium for the dynamic tests, started so that it cannot hear the host's network.
+"""No browser a test starts can hear the host's network.
 
 Chromium listens on a route netlink socket and fails every request that is still
 connecting with ERR_NETWORK_CHANGED when an interface of the host comes or goes. A
-container starting beside the suite is such a change, and the page under test then
-loads without its script. This file runs as the browser executable: it forbids that
-one socket, then becomes the real browser, which carries on without the listener.
+container starting beside the suite is such a change. The test process gives up
+that one socket when it loads this plugin, and every program it starts inherits the
+refusal, whichever code starts it.
 """
 from __future__ import annotations
 
@@ -13,9 +12,7 @@ import ctypes
 import os
 import struct
 import sys
-from typing import Any
 
-REAL = "QUIET_CHROMIUM_REAL"
 ALLOW = 0x7FFF0000
 REFUSE = 0x00050000 | 1
 X86_64 = 0xC000003E
@@ -34,15 +31,6 @@ STEPS = (
 )
 
 
-def launch(playwright: Any) -> Any:
-    """A Chromium that hears no host network change, where this kernel can arrange it."""
-    if not sys.platform.startswith("linux"):
-        return playwright.chromium.launch()
-    return playwright.chromium.launch(
-        executable_path=__file__, env={**os.environ, REAL: playwright.chromium.executable_path}
-    )
-
-
 def refuse_route_netlink() -> None:
     """Make opening a route netlink socket fail in this process and all it starts."""
     code = ctypes.create_string_buffer(b"".join(struct.pack("HBBI", *step) for step in STEPS))
@@ -52,10 +40,5 @@ def refuse_route_netlink() -> None:
         raise OSError(ctypes.get_errno(), "the kernel refused the socket filter")
 
 
-def main() -> None:
+if sys.platform.startswith("linux") and os.uname().machine == "x86_64":
     refuse_route_netlink()
-    os.execv(os.environ[REAL], [os.environ[REAL], *sys.argv[1:]])
-
-
-if __name__ == "__main__":
-    main()

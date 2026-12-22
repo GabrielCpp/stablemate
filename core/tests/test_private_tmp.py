@@ -1,12 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 pytest_plugins = ["pytester"]
-
-PLUGIN_DIR = Path(__file__).resolve().parents[2] / "scripts" / "pytest_plugins"
 
 INNER_TEST = """
 import subprocess
@@ -21,15 +17,6 @@ def test_creates_temp_entries():
     )
     assert {FAIL}
 """
-
-
-@pytest.fixture
-def outer(tmp_path, monkeypatch):
-    folder = tmp_path / "outer"
-    folder.mkdir()
-    monkeypatch.setenv("TMPDIR", str(folder))
-    monkeypatch.setenv("PYTHONPATH", str(PLUGIN_DIR))
-    return folder
 
 
 def _run(pytester, *args):

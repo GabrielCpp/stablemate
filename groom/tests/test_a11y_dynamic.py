@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-import _quiet_chromium
 import pytest
 from _catalog_support import plans_installed
 from _otlp_support import metrics_request
@@ -234,7 +233,7 @@ class _Live:
         from playwright.sync_api import sync_playwright
 
         self.pw = sync_playwright().start()
-        self.browser = _Browser(_quiet_chromium.launch(self.pw))
+        self.browser = _Browser(self.pw.chromium.launch())
 
     def _beat(self) -> None:
         from groom import state
