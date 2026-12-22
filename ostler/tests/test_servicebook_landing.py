@@ -63,6 +63,27 @@ class Knock(Interaction):
         return GoesTo(Hall)
 
 
+class Porch(Screen):
+    """Shows who is being fetched, then who came."""
+
+    path = "/door"
+    fetching = Part("status", "Fetching")
+    bell = Part("button", "Bell")
+    guest = Part("heading", "Guest")
+    coat = Part("button", "Coat")
+    hat = Part("button", "Hat")
+
+
+class Fetch(Interaction):
+    """Fetches the guest."""
+
+    on = Porch
+    touches = (Porch.bell,)
+
+    def result(self) -> Shows:
+        return Shows(Porch.fetching, Porch.bell, disabled=Porch.bell)
+
+
 class Tab:
     """A browser's page whose address and content move on only while the player lets the browser wait."""
 
@@ -192,6 +213,17 @@ def test_a_state_that_passes_is_told_by_the_look_that_came_nearest() -> None:
     assert stopped.value.mismatch.book == 'button "Knock" disabled'
     assert stopped.value.view is not None and stopped.value.view.seen is not None
     assert stopped.value.view.seen.has("button", "Knock")
+
+
+def test_a_later_screen_that_shows_more_than_the_case_asks_is_not_the_nearest() -> None:
+    fetching, came = '- status "Fetching"\n- button "Bell"', '- button "Bell"\n- heading "Guest"\n- button "Coat"\n- button "Hat"'
+    browser = Browser([("/door", fetching), ("/door", came)], [Fetch().result()])
+    account: Any = Account(reader, None)
+
+    with pytest.raises(Failed) as stopped:
+        browser.after(browser.page, Fetch, account, Heard(0, stood=browser.before))
+
+    assert stopped.value.mismatch.book == 'button "Bell" disabled'
 
 
 def test_a_screen_address_takes_the_values_a_step_sends() -> None:

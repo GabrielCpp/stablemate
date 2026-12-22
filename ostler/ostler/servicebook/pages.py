@@ -112,7 +112,7 @@ class Pages:
                 except Mismatch as mismatch:
                     blamed = of if isinstance(mismatch, NotThere) else target
                     failed = Failed(blamed.__name__, f"as {account.actor.role}", mismatch, str(blamed.source))
-                    nearest.missed(failed, self.glanced, (self._leads(row) or of.on).parts().values())
+                    nearest.missed(failed, self.glanced, self._leads(row) or of.on, row.out[0] if isinstance(row.out[0], Shows) else None)
                     continue
                 if target is not of or not heard.may_move_on(rows, self.glance(window)):
                     return self._land(window, of, row, answer)
