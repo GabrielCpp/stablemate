@@ -1,5 +1,6 @@
 """What a screen reader hears of the texts a book states as announced. A text is heard once when it appears or changes,
-at the urgency the book states, and never again while it stands. Each judgement starts where the last one ended, so a
+at the urgency the book states, and never again while it stands. A screen that comes to show one text in several places
+may say it once for each. Each judgement starts where the last one ended, so a
 repeat that comes between two steps, such as at a resize, is heard too."""
 
 from __future__ import annotations
@@ -16,7 +17,17 @@ from ostler.book.screen import Component, Screen
 URGENCIES = {1: POLITE, 2: ASSERTIVE}
 
 Said = tuple[str, int]
-Standing = dict[str, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class Stood:
+    """What a stated text reads, and in how many places the window shows it."""
+
+    names: tuple[str, ...] = ()
+    places: int = 0
+
+
+Standing = dict[str, Stood]
 
 
 @dataclass
@@ -33,28 +44,31 @@ class Announcements:
 
     def missing(self, now: Standing) -> bool:
         """Whether a text that appeared or changed has not been heard yet."""
-        return any(not self.said(names) for name, names in now.items() if names != self.standing.get(name))
+        return any(not self.said(stood.names) for name, stood in now.items() if stood.names != self.standing.get(name, Stood()).names)
 
     def said(self, names: tuple[str, ...]) -> list[str]:
         return [URGENCIES.get(urgency, "with no urgency") for text, urgency in self.heard if text in names]
 
     def judge(self, now: Standing) -> list[str]:
         """What was heard against the texts that stand now, which the next judgement starts from."""
-        faults = [fault for name, component in self.stated.items() if (fault := self.fault(name, component, now.get(name, ())))]
+        faults = [fault for name, component in self.stated.items() if (fault := self.fault(name, component, now.get(name, Stood())))]
         self.begin(now)
         return faults
 
-    def fault(self, name: str, component: Component, names: tuple[str, ...]) -> str:
-        before = self.standing.get(name, ())
-        said = self.said(names or before)
-        if names == before or not names:
+    def fault(self, name: str, component: Component, now: Stood) -> str:
+        before = self.standing.get(name, Stood())
+        said = self.said(now.names or before.names)
+        stands = now.names == before.names or not now.names
+        new = now.places - before.places if stands else now.places
+        if stands and (new <= 0 or not said):
             return f"{name} was already shown and a screen reader heard it again" if said else ""
-        moved = "changed" if before else "appeared"
+        moved = "changed" if before.names and not stands else "appeared"
         if not said:
             return f"{name} {moved} and a screen reader heard nothing"
-        if len(said) > 1:
+        if len(said) > new:
             return f"{name} {moved} and a screen reader heard it {len(said)} times"
-        return "" if said[0] == component.announced else f"{name} was announced {said[0]}, wanted {component.announced}"
+        wrong = next((urgency for urgency in said if urgency != component.announced), None)
+        return f"{name} was announced {wrong}, wanted {component.announced}" if wrong else ""
 
 
 class Hearing(NodeDriver):
@@ -80,7 +94,8 @@ class Hearing(NodeDriver):
         """The stated texts the window shows, read once."""
         screen = self.nodes()
         found = {name: self.match(screen, component) for name, component in self.announcements.stated.items()}
-        return {name: node.names for name, node in found.items() if node is not None and node.names}
+        return {name: Stood(node.names, sum(each.names == node.names for each in screen))
+                for name, node in found.items() if node is not None and node.names}
 
     def announcement_faults(self, again: Iterable[str] = ()) -> list[str]:
         """What a screen reader heard since the last judgement against the stated texts. A text that appeared and was not
