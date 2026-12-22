@@ -23,7 +23,7 @@ from paddock.tasks.replay import keep_book_in_repo
 from paddock.tasks.judge import Judge, call_agent, render
 from paddock.tasks.stablemate import TrialError, effective, no_leaks, pin_held, stablemate_checkout, uv_run
 from ostler import markdown, registry
-from ostler.milestone_areas import journey_slug, journeys as journeys_of
+from ostler.milestone_areas import journeys as journeys_of
 from ostler.milestones import BOOKS_DIR
 from paddock.runner import CommandResult, RoundInterrupted, Run
 from paddock.registry import Score
@@ -479,37 +479,16 @@ def unlisted_epics(run: Run, fixture: Fixture) -> list[str]:
     return [e.parent.name for e in find_epics(artifacts_of(run)) if not epic_names(e) & listed]
 
 
-def trace_journeys(run: Run, fixture: Fixture) -> list[dict[str, Any]]:
-    """Trace each milestone journey to the listed epic that claims it and that epic's stories."""
-    journeys = milestone_journeys(run.benchmark.root / fixture.milestone)
+def round_stories(run: Run, fixture: Fixture) -> list[dict[str, str]]:
+    """Each story of the epics the milestone lists, with its epic and the status it records."""
     listed = listed_epics(run, fixture)
-
-    owned: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for epic_md in find_epics(artifacts_of(run)):
-        if not epic_names(epic_md) & listed:
-            continue
-        doc = markdown.split(epic_md.read_text(encoding="utf-8"))
-        section = doc.find_section(registry.MILESTONE_JOURNEYS_HEADING)
-        if section is None:
-            continue
-        stories = [
-            {"slug": frontmatter(s).get("slug") or s.parent.name, "status": frontmatter(s).get("status", "unknown")}
-            for s in sorted(epic_md.parent.glob("stories/*/story.md"))
-        ]
-        info = {"epic": epic_md.parent.name, "stories": stories}
-        named = {journey_slug(s.title) for s in section.walk() if s.level > section.level}
-        haystack = " ".join(section.text.split()).lower()
-        for journey in journeys:
-            title = " ".join(str(journey["title"]).split()).lower()
-            if journey["id"] in named or title in haystack:
-                owned[str(journey["id"])].append(info)
-
-    for journey in journeys:
-        owners = owned.get(str(journey["id"]), [])
-        journey["epics"] = [o["epic"] for o in owners]
-        journey["stories"] = [s for o in owners for s in o["stories"]]
-        journey["stories_done"] = [s for s in journey["stories"] if is_done(s["status"])]
-    return journeys
+    return [
+        {"epic": epic_md.parent.name, "slug": header.get("slug") or story_md.parent.name,
+         "status": header.get("status", "unknown")}
+        for epic_md in find_epics(artifacts_of(run)) if epic_names(epic_md) & listed
+        for story_md in sorted(epic_md.parent.glob("stories/*/story.md"))
+        for header in [frontmatter(story_md)]
+    ]
 
 
 def git_commits(repo: Path) -> int:
@@ -521,7 +500,8 @@ def git_commits(repo: Path) -> int:
         return 0
 
 
-def judge_one(judge: Judge, journey: dict[str, Any], rubric: str, repo: Path) -> dict[str, Any]:
+def judge_one(judge: Judge, journey: dict[str, Any], stories: list[dict[str, str]], rubric: str,
+              repo: Path) -> dict[str, Any]:
     """Score one milestone journey by having an agent read the produced repo."""
     prompt = render(
         rubric,
@@ -529,8 +509,8 @@ def judge_one(judge: Judge, journey: dict[str, Any], rubric: str, repo: Path) ->
         journey_title=str(journey["title"]),
         journey_text=str(journey["text"]),
         target=str(repo),
-        epics=", ".join(journey["epics"]) or "(none — no epic claims this journey)",
-        stories="\n".join(f"  - {s['slug']} — {s['status']}" for s in journey["stories"])
+        epics=", ".join(sorted({s["epic"] for s in stories})) or "(none)",
+        stories="\n".join(f"  - {s['slug']} — {s['status']}" for s in stories)
                 or "  (none)",
         levels="\n".join(f"  {n} {name} — {desc}" for n, (name, desc) in LEVELS.items()),
     )
@@ -553,7 +533,7 @@ def judge_one(judge: Judge, journey: dict[str, Any], rubric: str, repo: Path) ->
 
 
 def judge_journeys(run: Run, fixture: Fixture, journeys: list[dict[str, Any]],
-                   jobs: int) -> list[dict[str, Any]]:
+                   stories: list[dict[str, str]], jobs: int) -> list[dict[str, Any]]:
     rubric_path = run.benchmark.root / "rubric.md"
     if not rubric_path.is_file():
         raise TrialError(f"no rubric at {rubric_path}")
@@ -567,29 +547,30 @@ def judge_journeys(run: Run, fixture: Fixture, journeys: list[dict[str, Any]],
     shutil.copytree(run.stage, repo, symlinks=True)
     logger.info("judging %d journey(s) with %s, %d at a time", len(journeys), judge.backend.name, jobs)
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        return list(pool.map(lambda j: judge_one(judge, j, rubric, repo), journeys))
+        return list(pool.map(lambda j: judge_one(judge, j, stories, rubric, repo), journeys))
 
 
-def structural_only(journeys: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The levels a score with no judge is entitled to claim."""
-    return [{**b, "level": 1 if b["epics"] else 0, "evidence": [], "capped": False,
+def structural_only(journeys: list[dict[str, Any]], stories: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """The levels a score with no judge is entitled to claim: the round planned stories, or it did not."""
+    return [{**b, "level": 1 if stories else 0, "evidence": [], "capped": False,
              "unverified_citations": [],
-             "reason": "claimed by an epic" if b["epics"] else "no epic claims it"}
+             "reason": f"the round planned {len(stories)} stories, no judge read them" if stories
+             else "the round planned no story"}
             for b in journeys]
 
 
-def journey_table(journeys: list[dict[str, Any]]) -> list[str]:
+def journey_table(journeys: list[dict[str, Any]], stories: list[dict[str, str]]) -> list[str]:
     lines = [
-        f"  {'journey':<28}{'level':<12}{'epic ✓/n':>9}  why",
+        f"  {'journey':<48}{'level':<12}  why",
         f"  {'-' * 86}",
     ]
     for b in sorted(journeys, key=lambda x: -int(x["level"])):
         name = LEVELS[int(b["level"])][0]
         flag = " ⚠" if b.get("capped") else ""
-        done = f"{len(b['stories_done'])}/{len(b['stories'])}"
-        lines.append(f"  {b['id']:<28}{b['level']} {name:<10}{done:>9}  {str(b['reason'])[:44]}{flag}")
+        lines.append(f"  {b['id']:<48}{b['level']} {name:<10}  {str(b['reason'])[:44]}{flag}")
     lines.append(f"  {'-' * 86}")
-    lines.append("  epic ✓/n = done stories / all stories in the epic(s) claiming the journey")
+    done = sum(is_done(s["status"]) for s in stories)
+    lines.append(f"  stories done: {done}/{len(stories)}")
     return lines
 
 
@@ -657,22 +638,23 @@ def headline(journeys: list[dict[str, Any]], checks: list[dict[str, Any]]) -> st
 
 def score_round(run: Run, fixture: Fixture) -> Score:
     """The rating beside what it cost and beside whether the machinery got there alone."""
-    journeys = trace_journeys(run, fixture)
+    journeys = milestone_journeys(run.benchmark.root / fixture.milestone)
     only = set(inputs.names(run, "only"))
     if only:
         journeys = [j for j in journeys if j["id"] in only]
     if not journeys:
         return Score(headline=f"no journeys found in {fixture.milestone}")
 
+    stories = round_stories(run, fixture)
     gates = build_dir(run) / "gates.json"
     checks: list[dict[str, Any]] = (
         json.loads(gates.read_text(encoding="utf-8")) if gates.is_file() else []
     )
 
     journeys = (
-        judge_journeys(run, fixture, journeys, int(inputs.number(run, "jobs", 4.0)))
+        judge_journeys(run, fixture, journeys, stories, int(inputs.number(run, "jobs", 4.0)))
         if inputs.flag(run, "judge", True)
-        else structural_only(journeys)
+        else structural_only(journeys, stories)
     )
 
     tally: dict[int, int] = defaultdict(int)
@@ -683,7 +665,7 @@ def score_round(run: Run, fixture: Fixture) -> Score:
     runs = fx.read_runs(runs_dir(run))
     nodes = fx.hang_candidates(runs_dir(run), run.workspace / "artifacts")
     detail = [
-        *journey_table(journeys),
+        *journey_table(journeys, stories),
         "  " + "   ".join(f"{LEVELS[n][0]}: {tally[n]}" for n in sorted(LEVELS, reverse=True)),
         *(["", *flags] if flags else []),
         *report.operator_gate_lines(operator_gates),
@@ -705,8 +687,9 @@ def score_round(run: Run, fixture: Fixture) -> Score:
             "judge": {"cli": fixture.judge_cli, "model": fixture.judge_model,
                       "effort": fixture.judge_effort},
             "journeys": [{k: j[k] for k in
-                          ("id", "title", "text", "level", "reason", "evidence", "epics",
+                          ("id", "title", "text", "level", "reason", "evidence",
                            "capped", "unverified_citations")} for j in journeys],
+            "stories": stories,
             "checks": checks,
             "operator_gates": operator_gates,
             "phases": phases_of(run),

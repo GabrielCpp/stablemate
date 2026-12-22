@@ -263,3 +263,27 @@ def test_epics_are_read_from_the_rounds_artifacts_by_their_slug(tmp_path: Path) 
         epic.parent.mkdir(parents=True)
         epic.write_text(f"---\nslug: {slug}\n---\n", encoding="utf-8")
     assert greenfield.unlisted_epics(run, FIXTURE) == ["STAG-02"]
+
+
+def test_the_score_counts_the_stories_of_the_epics_the_milestone_lists(tmp_path: Path) -> None:
+    run = fake_run(tmp_path)
+    milestone = greenfield.produced_milestone(run, FIXTURE)
+    milestone.parent.mkdir(parents=True)
+    milestone.write_text("---\nepics: [shorten-links]\n---\n", encoding="utf-8")
+    epics = greenfield.artifacts_of(run) / "epics"
+    for epic, slug, story, status in (
+        ("STAG-01", "shorten-links", "STAG-11", "QA passed"),
+        ("STAG-01", "shorten-links", "STAG-12", "Not started"),
+        ("STAG-02", "stray", "STAG-21", "QA passed"),
+    ):
+        folder = epics / epic / "stories" / story
+        folder.mkdir(parents=True)
+        (epics / epic / "epic.md").write_text(f"---\nslug: {slug}\nlines: [R1]\n---\n# e\n", encoding="utf-8")
+        (folder / "story.md").write_text(f"---\nstatus: {status}\n---\n# s\n", encoding="utf-8")
+
+    stories = greenfield.round_stories(run, FIXTURE)
+    journeys = greenfield.structural_only([{"id": "open-a-link", "title": "Open a link", "text": ""}], stories)
+
+    assert [s["slug"] for s in stories] == ["STAG-11", "STAG-12"]
+    assert [j["level"] for j in journeys] == [1]
+    assert "  stories done: 1/2" in greenfield.journey_table(journeys, stories)
