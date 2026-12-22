@@ -6,6 +6,7 @@ import inspect
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 from ostler.servicebook import bugs, asking, proving, supplied, words
@@ -194,7 +195,8 @@ class Player:
         if isinstance(given, supplied.Address):
             book = self.library.book(".".join(given.module.split(".")[:3]))
             entry = next(each for each in book.service.entries if each.name == given.entry)
-            return self.stack.at(entry.address) + given.path
+            at = self.stack.at(entry.address)
+            return str(Path(at) / given.path.lstrip("/")) if entry.kind == "files" else at + given.path
         return given
 
     def asked(self, of: Any, account: Account | None, sent: Mapping[str, Any]) -> Asked:

@@ -125,6 +125,16 @@ def test_a_journey_writes_a_file_and_reads_back_what_it_holds(tmp_path: Path) ->
     assert next(tmp_path.glob("copies/**/out/home/note.md")).read_text(encoding="utf-8") == "---\ntitle: Milk\n---\nbuy milk\n"
 
 
+@pytest.mark.parametrize("path", ["home", "/home"])
+def test_the_address_of_a_folder_and_a_path_in_it_is_a_path_on_disk(tmp_path: Path, path: str) -> None:
+    named = JOURNEYS.replace("import Journey", "import Journey, address").replace('text="buy milk\\n"', f'text=address("copies", "{path}")')
+    report = play(tmp_path, named)
+
+    assert [each.service for each in report.findings] == [], report.text()
+    note = next(tmp_path.glob("copies/**/out/home/note.md"))
+    assert note.read_text(encoding="utf-8").split("---\n")[2] == str(note.parent)
+
+
 def test_a_file_that_does_not_hold_what_the_journey_expects_is_a_finding(tmp_path: Path) -> None:
     found = play(tmp_path, JOURNEYS.replace('held.title == "Milk"', 'held.title == "Tea"')).findings
 
