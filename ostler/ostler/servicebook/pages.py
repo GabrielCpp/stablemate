@@ -23,6 +23,7 @@ from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.nearest import Nearest
 from ostler.servicebook.play import Player
+from ostler.servicebook.raising import Unheard
 from ostler.servicebook.seen import (
     BUSY,
     FOCUSED,
@@ -58,7 +59,7 @@ class Pages:
         self.uncompared: set[str] = set()
         self.shown: set[int] = set()
         self.glanced = View(None, "")
-        self.calls, self.clipboard = Calls(player), OfPage()
+        self.calls, self.clipboard, self.again = Calls(player), OfPage(), Unheard()
 
     @staticmethod
     def tries(window: Any, seconds: float) -> Iterator[None]:
@@ -300,11 +301,9 @@ class Pages:
     def _one_case(self, window: Open, of: type[words.Screen], asked: Asked, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         """Holds the page against the cases its last answer leaves, until one is what it shows."""
         outcomes, missed = self.player.judge.outcomes, list[Mismatch]()
-        for row in outcomes.meant(of, asked, answer.met):
-            if not isinstance(row.out[0], Shows):
-                continue
+        for row, case in [(row, case) for row in outcomes.meant(of, asked, answer.met) if isinstance(case := row.out[0], Shows)]:
             try:
-                self._shows(window, of, row.out[0], seen, answer, raw, beside)
+                self._shows(window, of, case, seen, answer, raw, beside)
             except Mismatch as mismatch:
                 missed.append(mismatch)
                 continue
@@ -325,6 +324,7 @@ class Pages:
                 blank = {each.removeprefix("in_"): text for each, text in case.fields.items() if each.startswith("in_")}
                 self.uncompared |= rows_shown(of, words.Part(name.removesuffix("s"), lists=lists), seen, [{**blank, **each} for each in raw[lists]])
         self._nothing_else(of, seen, [*beside, *due])
+        self.again.hold(case, due)
 
     def snapshot(self, window: Open) -> list[Seen]:
         held, busy = self._first(window, "*:focus"), self._first(window, f'{HOLDS}[aria-busy="true"]')

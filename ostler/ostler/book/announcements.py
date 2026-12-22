@@ -5,6 +5,7 @@ repeat that comes between two steps, such as at a resize, is heard too."""
 from __future__ import annotations
 
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -81,11 +82,13 @@ class Hearing(NodeDriver):
         found = {name: self.match(screen, component) for name, component in self.announcements.stated.items()}
         return {name: node.names for name, node in found.items() if node is not None and node.names}
 
-    def announcement_faults(self) -> list[str]:
+    def announcement_faults(self, again: Iterable[str] = ()) -> list[str]:
         """What a screen reader heard since the last judgement against the stated texts. A text that appeared and was not
-        heard yet is waited for within the driver's limit."""
+        heard yet is waited for within the driver's limit, and so is one of `again`, which an act raised while it stood."""
         if not self.announcements.stated or not self.listening:
             return []
+        for name in again:
+            self.announcements.standing.pop(name, None)
         deadline = time.monotonic() + self.timeout
         while True:
             now = self.announced()

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import shutil
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from importlib import import_module
 from pathlib import Path
@@ -49,6 +49,7 @@ class Window:
     states: dict[str, set[str]] = field(default_factory=dict)
     toggles: bool = True
     size: str = "640 by 480"
+    raised: list[str] = field(default_factory=list)
 
     def nodes(self) -> list[Node]:
         return [Accessible(name, (name,), kind, (0, 0, 1, 1), not (name == "Pinned" and not self.title), "", (), kind,
@@ -70,7 +71,8 @@ class Window:
         if component.label[""] == "Save" and self.saves:
             self.shown = [(f"last note: {self.title}", "label"), (f"Saved {self.title}", "label")]
 
-    def announcement_faults(self) -> list[str]:
+    def announcement_faults(self, again: Iterable[str] = ()) -> list[str]:
+        self.raised = list(again)
         return self.faults
 
     def launch(self) -> None:

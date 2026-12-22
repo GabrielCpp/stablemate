@@ -173,6 +173,21 @@ def test_a_text_already_shown_is_silent_through_a_resize(window: Window) -> None
     assert note(surface, Act()) == "saved was already shown and a screen reader heard it again"
 
 
+def test_a_text_the_act_raises_again_is_heard_once_more(window: Window) -> None:
+    window.texts["refused"] = "No"
+    desktop = played(window).browser
+    desktop.timeout = 0.05
+    name = next(name for name in desktop.announcements.stated if "refused" in name)
+
+    assert desktop.announcement_faults([name]) == [f"{name} appeared and a screen reader heard nothing"]
+    window.heard.append(["No", ASSERTIVELY])
+    assert desktop.announcement_faults([name]) == []
+    window.heard += [["No", ASSERTIVELY]] * 2
+    assert desktop.announcement_faults([name]) == [f"{name} appeared and a screen reader heard it 2 times"]
+    window.heard.append(["No", ASSERTIVELY])
+    assert desktop.announcement_faults() == [f"{name} was already shown and a screen reader heard it again"]
+
+
 def test_a_text_that_goes_is_silent(window: Window) -> None:
     window.texts["saved"] = "Saved"
     assert note(played(window, lambda: window.texts.pop("saved")), Act()) == ""

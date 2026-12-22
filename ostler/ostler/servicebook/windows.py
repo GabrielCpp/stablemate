@@ -21,6 +21,7 @@ from ostler.servicebook.framing import named
 from ostler.servicebook.naming import goes_by
 from ostler.servicebook.pages import Open
 from ostler.servicebook.play import Player
+from ostler.servicebook.raising import Raised
 from ostler.servicebook.seen import Act, Seen, reached
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Mismatch, View
@@ -60,6 +61,7 @@ class Windows(Apps):
         super().__init__(player, book, app)
         self.desktop: Desktop | None = None
         self.opening = False
+        self.again = self.raised = Raised(HEARD)
 
     def window(self, account: Account | None) -> Open:
         self.player.stack.folders.home = lambda: self.desktop.home if self.desktop else None
@@ -99,9 +101,10 @@ class Windows(Apps):
         self.stay(window, of)
 
     def after(self, window: Open, of: type[words.Interaction], account: Account, heard: Heard) -> View:
-        self.opening = False
+        self.opening, self.raised.parts = False, ()
         answer = super().after(window, of, account, heard)
-        self.heard(window, of, account.actor)
+        again, self.raised.parts = self.raised.parts, None
+        self.heard(window, of, account.actor, again)
         return answer
 
     def read(self, window: Open, of: type[words.Screen], actor: words.Actor) -> View:
@@ -130,8 +133,8 @@ class Windows(Apps):
         else:
             window.page.paste(*parts, str(sends[each.part.name]))
 
-    def heard(self, window: Open, of: Any, actor: words.Actor) -> None:
-        faults = window.page.announcement_faults()
+    def heard(self, window: Open, of: Any, actor: words.Actor, again: tuple[words.Part, ...] = ()) -> None:
+        faults = window.page.announcement_faults([component(part, HEARD[part.role]).found_by("") for part in again])
         if faults:
             raise Failed(of.__name__, f"as {actor.role}", Mismatch("is heard once, at the urgency the book states",
                                                                      "; ".join(faults)), str(of.source))

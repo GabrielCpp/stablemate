@@ -214,11 +214,12 @@ class Shows(Outcome):
     def __init__(
         self, *given: Any, hides: Sequence[Any] = (), focus: Any = None, checked: Any = None, disabled: Any = None,
         expanded: Any = None, selected: Any = None, pressed: Any = None, invalid: Any = None, busy: Any = None,
-        saves: str | None = None, copied: str | None = None, layout: Sequence[Place] = (), **fields: Any,
+        saves: str | None = None, copied: str | None = None, layout: Sequence[Place] = (), heard: Any = (), **fields: Any,
     ) -> None:
         super().__init__(*given, **fields)
         self.saves, self.copied = saves, copied
         self.hides, self.layout = tuple(hides), tuple(layout)
+        self.heard = tuple(heard) if isinstance(heard, (tuple, list)) else (heard,)
         claimed = {"focus": focus, "checked": checked, "disabled": disabled, "expanded": expanded,
                    "selected": selected, "pressed": pressed, "invalid": invalid, "busy": busy}
         self.claims = {word: tuple(each) if isinstance(each, (tuple, list)) else (each,)
@@ -229,6 +230,8 @@ class Shows(Outcome):
         kept = f'; saves "{self.saves}"' if self.saves else ""
         if self.copied is not None:
             kept += f'; copies "{self.copied}"'
+        if self.heard:
+            kept += f"; heard again {', '.join(said(each) for each in self.heard)}"
         hidden = f"; hides {', '.join(said(each) for each in self.hides)}" if self.hides else ""
         return super().__str__() + hidden + claims + kept + "".join(f"; {str(each).removeprefix('shows ')}" for each in self.layout)
 
