@@ -96,6 +96,22 @@ def test_a_screen_opened_since_is_not_pulled_at_its_top() -> None:
     assert phone.swipes == before
 
 
+def test_a_screen_the_keyboard_moved_is_read_from_its_top() -> None:
+    phone = Screen(ROWS)
+    phone.whole(0)
+    phone.at = 160
+    assert named(phone.whole(1)) == ["Home", *ROWS]
+    assert phone.at <= 7
+
+
+def test_a_screen_whose_content_changed_at_its_top_is_not_pulled() -> None:
+    phone = Screen(["Heading", "Card", *ROWS])
+    phone.whole(0)
+    phone.rows, before = ["Heading", *ROWS], phone.swipes
+    phone.top()
+    assert phone.swipes == before
+
+
 def test_the_hierarchy_says_what_scrolls() -> None:
     raw = '{"attributes": {"bounds": "[0,0][9,9]", "scrollable": "true"}, "children": [{"attributes": {"bounds": "[0,0][3,3]"}}]}'
     assert [node.scrolls for node in nodes_of(raw)] == [True, False]

@@ -58,6 +58,18 @@ def moved(before: list[Node], after: list[Node], by: int) -> int:
     return max(together, key=lambda each: (together[each], -abs(each - by)), default=by)
 
 
+def strayed(before: list[Node], after: list[Node], area: Node) -> int:
+    """How far up the content went on its own between two readings, as when the keyboard brings a field into view. A scroll
+    moves everything, so one node shown once that kept its place says that the content changed and nothing scrolled. One
+    taller than the screen fills it wherever the scroll stands, and says nothing."""
+    once = Counter(node.names for node in before) + Counter(node.names for node in after)
+    whole = (area.box[1], area.box[3])
+    pairs = [(node.box, other.box) for node in before for other in after if node.names == other.names and once[node.names] == 2]
+    if any(abs(old[1] - new[1]) <= NEAR and abs(old[3] - new[3]) <= NEAR for old, new in pairs if (old[1], old[3]) != whole):
+        return 0
+    return moved(before, after, 0)
+
+
 def add(found: list[Node], node: Node) -> None:
     """Adds a node read further down, once: the edge of the screen cuts a node short in one reading and not in the next."""
     for place, each in enumerate(found):
@@ -74,7 +86,7 @@ class Phone(Device):
     def __init__(self, app_id: str, lang: str = "", serial: str = "", timeout: float = 20.0) -> None:
         super().__init__(app_id, lang, serial, timeout)
         self.down = 0
-        self.left: set[tuple[str, ...]] = set()
+        self.left: list[Node] = []
         self.read: tuple[int, list[Node], list[Node]] | None = None
 
     def called(self, node: Node, name: str) -> bool:
@@ -119,7 +131,7 @@ class Phone(Device):
         after = self.nodes()
         gone = moved(held(screen, area), held(after, area), by)
         self.down = max(0, self.down + gone)
-        self.left = {node.names for node in held(after, area)}
+        self.left = held(after, area)
         return after, gone
 
     def pages(self) -> Iterator[tuple[list[Node], int]]:
@@ -141,8 +153,11 @@ class Phone(Device):
         """The screen from its top. A screen opened since the last scroll starts there, and pulling it would refresh it.
         The finger goes `DRAG` further than the content has to, because a phone moves nothing for the first of a swipe."""
         screen = self.nodes()
-        if self.left.isdisjoint(node.names for node in screen if (area := scroller(screen)) is not None and node.inside(area)):
-            self.down = 0
+        area = scroller(screen)
+        shown = [] if area is None else held(screen, area)
+        known = area is not None and not {node.names for node in self.left}.isdisjoint(node.names for node in shown)
+        self.down = max(0, self.down + strayed(self.left, shown, area)) if area is not None and known else 0
+        self.left = shown
         while self.down > NEAR and (area := scroller(screen)) is not None:
             screen, gone = self.scroll(screen, area, -min(self.down + DRAG, (area.box[3] - area.box[1]) // 2))
             if abs(gone) <= NEAR:
