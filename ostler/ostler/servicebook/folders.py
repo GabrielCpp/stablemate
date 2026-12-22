@@ -40,6 +40,10 @@ class Folders(dict[str, Folder]):
             raise BookError(f"the folder {name} is in the home of an app that no step has opened yet")
         return at.replace("{home}", str(home))
 
+    def inside(self, copy: Path) -> list[Path]:
+        """The folders that belong to the copy itself. A container that mounts one that is missing makes it as root."""
+        return [Path(each.at.replace("{dir}", str(copy))) for each in self.values() if each.at.startswith("{dir}")]
+
 
 def folders_told(told: Mapping[str, Any]) -> Folders:
     return Folders({name: Folder(str(body["of"]), str(body["at"])) for name, body in (told.get("folders") or {}).items()})

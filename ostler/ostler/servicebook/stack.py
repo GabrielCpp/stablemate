@@ -255,9 +255,8 @@ class Stack:
         return next((name for name in sorted(self.parts, key=len, reverse=True) if inside.startswith(f"{name}-")), "")
 
     def _prepare(self) -> None:
-        self.copy.mkdir(parents=True, exist_ok=True)
-        for name in ("outputs", "data", "gate"):
-            (self.copy / name).mkdir(exist_ok=True)
+        for made in (*(self.copy / name for name in ("outputs", "data", "gate")), *self.folders.inside(self.copy)):
+            made.mkdir(parents=True, exist_ok=True)
         kept, taken = self.state, free_ports(len(self.parts) + 1)
         self.state = {
             "project": kept.get("project") or self.project_name or f"{self.repository}-{secrets.token_hex(3)}",

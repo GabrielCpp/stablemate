@@ -14,6 +14,9 @@ from ostler.servicebook.loading import Library
 from ostler.servicebook.stack import Stack, StackError, read_stack
 
 STACK = """
+folders:
+  copies: {of: notes, at: "{dir}/out"}
+  settings: {of: phone, at: "{home}/settings"}
 services:
   tables:
     about: creates the tables
@@ -71,6 +74,17 @@ def test_a_service_that_runs_once_runs_after_the_service_it_needs(tmp_path: Path
     assert ran[0] == "tables"
     assert ran[-1] == "first-notes"
     assert ran.index("notes answers") < ran.index("first-notes")
+
+
+def test_a_folder_of_the_stack_is_there_before_a_container_mounts_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    there: list[bool] = []
+    docker = Docker()
+    stack = the_stack(tmp_path, monkeypatch, docker)
+    monkeypatch.setattr(Stack, "_render", lambda self: there.append((self.copy / "out").is_dir()))
+
+    stack.up()
+
+    assert set(there) == {True}
 
 
 def test_a_phone_with_an_address_is_not_a_container_to_wait_for(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
