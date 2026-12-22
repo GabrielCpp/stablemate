@@ -438,7 +438,7 @@ def test_runs_pane_with_an_open_gate_is_accessible(blocked_overview_page):
 def test_the_run_shows_loading_then_its_tabs_without_a_telemetry_feed():
     from playwright.sync_api import expect
 
-    from groom import store
+    from groom import state, store
 
     live = _live()
     assert live is not None, _UNAVAILABLE
@@ -452,6 +452,7 @@ def test_the_run_shows_loading_then_its_tabs_without_a_telemetry_feed():
 
     try:
         with patch.object(store, "detail_spans", held):
+            state.HISTORIES.pop("run-running", None)
             page.get_by_role("button", name=re.compile("author")).click()
             expect(page.get_by_role("status", name="Loading the run")).to_be_visible()
             release.set()
