@@ -48,7 +48,7 @@ class GetPlan(Endpoint):
         "from ostler.servicebook import Entry, Service\n"
         "service = Service('web', format=1, about='Web.', app='web', entries=(Entry('ui', 'page', address='web'),))\n"),
     "web/home.py": '''
-from ostler.servicebook import Action, Frame, From, Gives, GoesTo, Interaction, Part, Screen, Shows
+from ostler.servicebook import Action, Frame, From, Gives, GoesTo, Interaction, Part, Screen, Shows, Unreachable
 from services.acme.api.plan import GetPlan, NotPicked, Picked
 from services.acme.shared.actors import member
 
@@ -64,6 +64,9 @@ class Ready(Gives):
     pass
 
 class Waiting(Gives):
+    pass
+
+class Down(Gives):
     pass
 
 class LoadPlan(Action):
@@ -85,6 +88,36 @@ class Home(Screen):
 
     def result(self) -> Shows:
         return Shows(self.plan) if isinstance(self.loaded, Ready) else Shows(self.pick)
+
+class CheckPlan(Action):
+    """Reads the plan, and says when nothing answers."""
+    plan = From(GetPlan, Unreachable, collapse={"read": (Picked, NotPicked), "lost": (Unreachable,)})
+    source = "web/home.tsx::check"
+
+    def result(self) -> Ready | Down:
+        return Down() if self.plan == "lost" else Ready()
+
+class Status(Screen):
+    """Shows whether the server answers."""
+    path = "/status"
+    well = Part("heading", "All is well")
+    down = Part("alert", "Can't reach the server")
+    checked: Ready | Down = From(CheckPlan)
+    source = "web/home.tsx::Status"
+
+    def result(self) -> Shows:
+        return Shows(self.down) if isinstance(self.checked, Down) else Shows(self.well)
+
+class Glance(Screen):
+    """Shows the plan's name alone."""
+    path = "/glance"
+    title = Part("heading", "Glance")
+    answered: Picked | NotPicked | Unreachable = From(GetPlan, Unreachable)
+    alert = Part("alert", "Try later")
+    source = "web/home.tsx::Glance"
+
+    def result(self) -> Shows:
+        return Shows(self.title, self.alert) if self.answered == Unreachable else Shows(self.title)
 
 class Door(Screen):
     """Asks who is there."""
@@ -169,12 +202,18 @@ def library(tmp_path: Path) -> Library:
     return Library(tmp_path)
 
 
+ASKED = SimpleNamespace(method="GET", url="http://api.test/plan", headers={}, post_data=None, failure="net::ERR_EMPTY_RESPONSE")
+
+
+def answered(reply: dict[str, Any]) -> Any:
+    return SimpleNamespace(url="http://api.test/plan", status=200, text=lambda: json.dumps(reply), request=ASKED)
+
+
 def judged(library: Library, reply: dict[str, Any], look: str, *typed: tuple[str, str]) -> View:
     """What the player says of the home page, after each (interaction, email) a person typed in the same browser."""
     book = library.book("services.acme.web")
     home = next(each for each in book.of(words.Screen) if each.__name__ == "Home")
-    text = json.dumps(reply)
-    answer = SimpleNamespace(url="http://api.test/plan", status=200, text=lambda: text, request=SimpleNamespace(method="GET", url="http://api.test/plan", headers={}, post_data=None))
+    answer = answered(reply)
     account = Account(words.Actor("member"), None, told={"email": "ann@example.com"})
     window = Open(None, Controls(), answers=[answer])
     pages = Held(library, look)
@@ -219,3 +258,35 @@ def test_a_frame_button_is_pressed_under_the_name_the_person_sees(library: Libra
     pages.touch(window, acts["Enter"], {"email": "bob@example.com"})
     pages.touch(window, acts["Leave"], {"email": "ann@example.com"})
     assert controls.pressed == ["Log out - ann@example.com", "Enter", "Log out - bob@example.com"]
+
+
+def left_on(library: Library, screen: str, look: str, *came: Any) -> None:
+    """Judges an open page after what came back for its calls, in order. A bare request is one nothing answered."""
+    shown = next(each for each in library.book("services.acme.web").of(words.Screen) if each.__name__ == screen)
+    pages, window = Held(library, look), Open(None, None)
+    for each in came:
+        window.answers.append(each) if hasattr(each, "status") else pages.lose(window, each)
+    pages.judge(window, shown, Account(words.Actor("member"), None))
+
+
+WELL, DOWN = '- heading "All is well"\n', '- alert: Can\'t reach the server\n'
+GAVE_UP = SimpleNamespace(method="GET", url="http://api.test/plan", failure="net::ERR_ABORTED")
+
+
+@pytest.mark.parametrize(("screen", "look", "came"), [
+    ("Status", DOWN, [answered(PICKED), ASKED]),
+    ("Status", WELL, [ASKED, answered(PICKED)]),
+    ("Status", WELL, [answered(PICKED), GAVE_UP]),
+    ("Glance", '- heading "Glance"\n- alert: Try later\n', [answered(PICKED), ASKED]),
+    ("Home", SKIP + '- heading "Your plan"\n', [answered(PICKED), ASKED]),
+])
+def test_an_open_page_is_held_to_the_newest_call_whether_or_not_it_was_answered(
+    library: Library, screen: str, look: str, came: list[Any]
+) -> None:
+    left_on(library, screen, look, *came)
+
+
+def test_a_page_that_hides_a_lost_call_is_refused(library: Library) -> None:
+    with pytest.raises(Mismatch) as refused:
+        left_on(library, "Status", WELL, answered(PICKED), ASKED)
+    assert 'leaves out heading "All is well"' in str(refused.value)

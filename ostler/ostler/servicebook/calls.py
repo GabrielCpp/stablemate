@@ -10,14 +10,27 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 from ostler.servicebook import asking, signing, words
 from ostler.servicebook.case_parts import Row
+from ostler.servicebook.effects import UNREACHABLE
 from ostler.servicebook.forwarding import arrived
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, Library
+from ostler.servicebook.outcomes import REPLY
 from ostler.servicebook.play import Player
 from ostler.servicebook.seen import Seen
 from ostler.servicebook.states import From, GoesTo, declared
 from ostler.servicebook.values import PLACE, Mismatch, View
 from ostler.servicebook.wire import Said, route_matches
+
+
+@dataclass(frozen=True)
+class Lost:
+    """A request that got no answer, because nothing answered at its address."""
+
+    request: Any
+
+    @property
+    def url(self) -> str:
+        return self.request.url
 
 
 class NotThere(Mismatch):
@@ -78,7 +91,7 @@ class Calls:
             if self.library.home(read).vendor:
                 continue
             for response in reversed(answers):
-                if (path := self.reached(read, response.request.method, response.url)) is not None:
+                if self._told(of, read, response) and (path := self.reached(read, response.request.method, response.url)) is not None:
                     told.add(read, *self._held(read, response, path, account))
                     break
             else:
@@ -91,7 +104,7 @@ class Calls:
             response = answers[heard.since]
             heard.since += 1
             for asked in self.reads(of):
-                path = None if self.library.home(asked).vendor else self.reached(asked, response.request.method, response.url)
+                path = None if self.library.home(asked).vendor or not self._told(of, asked, response) else self.reached(asked, response.request.method, response.url)
                 if path is None:
                     continue
                 try:
@@ -135,7 +148,16 @@ class Calls:
                 elif not issubclass(below, words.Operation):
                     yield from self._links(below)
 
+    def _told(self, of: Any, read: Any, answer: Any) -> bool:
+        """Whether the book says what follows: always for an answer, and for a lost call only where the caller names `Unreachable`."""
+        return not isinstance(answer, Lost) or any(
+            below is read and UNREACHABLE in link.lost.failures for _, link, below in self._links(of))
+
     def _held(self, of: Any, response: Any, path: str, account: Account) -> tuple[View, Any]:
+        if isinstance(response, Lost):
+            lost = View(None, "")
+            lost.met = {(of.__name__, REPLY): frozenset({UNREACHABLE})}
+            return lost, None
         text = self._text(of, response)
         body = json.loads(text) if text.startswith(("{", "[")) else None
         if asking.layered(of):

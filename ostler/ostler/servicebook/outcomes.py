@@ -11,7 +11,7 @@ from typing import Any
 from ostler.servicebook import asking, words
 from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
 from ostler.servicebook.loading import BookError, Library
-from ostler.servicebook.states import MISSING, Answer, Condition, From, GoesTo, Group, Matches, Newest, Sends, Value, Writes, declared
+from ostler.servicebook.states import MISSING, UNREACHABLE, Answer, Condition, From, GoesTo, Group, Matches, Newest, Sends, Value, Writes, declared
 from ostler.servicebook.values import Asked, Fit, Mismatch, View, fit, of_type, short
 from ostler.servicebook.wire import Said
 
@@ -157,13 +157,17 @@ class Outcomes:
 
     def _collapsed(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None) -> dict[Key, frozenset[str]]:
         """The names an element gives the replies its calls got, where it folds a call's replies under names of its own.
-        A call the play never heard may have got any reply its own book gives the same caller."""
+        A call nothing answered is lost, and one the play never heard may have got any reply its own book gives the same caller."""
         found = dict[Key, frozenset[str]]()
         for below in self.reader.chain(of):
             for name, each in declared(below).items():
-                if not isinstance(each, From) or not each.collapse:
+                if not isinstance(each, From) or each.state:
                     continue
                 target = self.library.find(each.element)
+                if not each.collapse:
+                    if (met or {}).get((target.__name__, REPLY)) == {UNREACHABLE}:
+                        found[below.__name__, name] = frozenset({UNREACHABLE})
+                    continue
                 reply = self._replies(target, asked) if met is None else met.get((target.__name__, REPLY))
                 if reply is not None:
                     found[below.__name__, name] = frozenset(

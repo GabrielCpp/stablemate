@@ -175,6 +175,12 @@ class Stack:
         if part.address and part.address not in self.queues:
             self.wait(part)
 
+    def stop(self, part: Part) -> None:
+        self.cut(part) if part in self.answering() else self._compose("stop", "--timeout", "5", part.name)
+
+    def start(self, part: Part) -> None:
+        self.restore(part) if part in self.answering() else self._compose("start", part.name)
+
     def cut(self, part: Part) -> None:
         self._gate("cut", part.name)
 

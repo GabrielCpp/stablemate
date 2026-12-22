@@ -252,8 +252,8 @@ def test_a_step_on_the_desktop_entry_restarts_or_clears_the_app_and_no_container
     played.player.pages = played
     monkeypatch.setattr(played.player.stack, "restart", lambda part: window.acted.append(f"restarted {part.name}"))
 
-    played.player.restart(played.book, restart("app"))
-    played.player.restart(played.book, clear("app"))
+    played.player.entries.act(played.book, restart("app"))
+    played.player.entries.act(played.book, clear("app"))
 
     assert window.acted == ["restarted", "cleared"]
 

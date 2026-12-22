@@ -53,6 +53,22 @@ def clear(entry: str) -> Any:
     return Clear(entry)
 
 
+class Stop(Restart):
+    """Cuts the app behind an entry off, until `start` or the end of the journey."""
+
+
+def stop(entry: str) -> Any:
+    return Stop(entry)
+
+
+class Start(Restart):
+    """Lets the app behind a stopped entry answer again."""
+
+
+def start(entry: str) -> Any:
+    return Start(entry)
+
+
 class Turned:
     def __init__(self, flag: Any, actor: Any, on: bool) -> None:
         self.flag, self.actor, self.on = flag, actor, on

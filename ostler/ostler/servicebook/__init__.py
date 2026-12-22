@@ -69,7 +69,9 @@ from ostler.servicebook.words import (
     restart,
     secret,
     seed,
+    start,
     step,
+    stop,
     turned,
     unique,
     until,
@@ -132,5 +134,5 @@ __all__ = [
     "Above", "InBrowser", "InMemory", "Interaction", "Journey", "LeftOf", "Listed", "Logs", "Matches", "Newest", "Nothing", "OneOf", "Opaque",
     "Over", "Option", "Part", "Paste", "Press", "Promise", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends", "Service", "Setting", "Shows",
     "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Validate", "Viewport", "Whole", "Writes", "address", "derived",
-    "clear", "fixture", "later", "restart", "secret", "seed", "step", "turned", "unique", "until", "wrong_secret",
+    "clear", "fixture", "later", "restart", "secret", "seed", "start", "step", "stop", "turned", "unique", "until", "wrong_secret",
 ]

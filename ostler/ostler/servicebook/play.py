@@ -9,9 +9,10 @@ from contextlib import contextmanager
 from typing import Any
 
 from ostler.servicebook import bugs, asking, proving, supplied, words
+from ostler.servicebook.entries import Entries
 from ostler.servicebook.fresh import new_secret
 from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
-from ostler.servicebook.loading import Book, BookError, Library
+from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.proofs import WRONG_PROOF, proof_sent
 from ostler.servicebook.report import Finding, Report
 from ostler.servicebook.stack import Part, Stack
@@ -34,6 +35,7 @@ class Player:
         self.pages: Any = None
         self.quoted: list[proving.Step] = []
         self.lent: list[tuple[words.Flag, Account, bool]] = []
+        self.entries = Entries(self)
         self.aside: Callable[[Failed], None] | None = None
 
     def ask(
@@ -111,7 +113,7 @@ class Player:
         if isinstance(step, proving.Later):
             raise BookError(f"later({step.time!r}) requires a clock-enabled stack service")
         if isinstance(step, proving.Restart):
-            raise BookError("restart and clear name an entry point of the journey's own book")
+            raise BookError("restart, clear, stop and start name an entry point of the journey's own book")
         if isinstance(step, proving.Step):
             self.quoted = [*self.quoted, step]
             if step.missing:
@@ -146,20 +148,6 @@ class Player:
                 if type(record) is wanted:
                     return record
         return made
-
-    def restart(self, book: Book, step: proving.Restart) -> None:
-        """Restarts the app behind the entry and keeps what it saved, or for a `clear` forgets it."""
-        named = next((each for each in book.service.entries if each.name == step.entry), None)
-        if named is None:
-            raise BookError(f"{book.module} has no entry point named {step.entry}")
-        forgets = isinstance(step, proving.Clear)
-        if named.kind == "desktop" or (forgets and named.kind == "page"):
-            (self.pages.clear if forgets else self.pages.restart)()
-        elif forgets:
-            raise BookError(f"clear({step.entry!r}) names neither a page nor a desktop entry")
-        else:
-            self.stack.restart(self.stack.behind(named.address))
-        self.unsettle()
 
     def unsettle(self) -> None:
         self.settled = time.monotonic() + SETTLING_SECONDS
@@ -351,7 +339,7 @@ class Player:
             f"{inspect.getsource(step.shows).strip()} within {step.within}", f"answered {short(answer.text)}"), str(of.source))
 
     def _within(self, module: str, steps: proving.Steps) -> proving.Steps:
-        """The same steps, with a restart or a clear bound to the book they are written in."""
+        """The same steps, with a restart, a clear, a stop or a start bound to the book they are written in."""
         answer: Any = None
         while True:
             try:
@@ -359,7 +347,7 @@ class Player:
             except StopIteration as end:
                 return end.value
             if isinstance(step, proving.Restart):
-                self.restart(self.library.book(".".join(module.split(".")[:3])), step)
+                self.entries.act(self.library.book(".".join(module.split(".")[:3])), step)
                 answer = None
             else:
                 answer = yield step
@@ -395,6 +383,7 @@ class Player:
         else:
             self.report.played(kind, f"{of.__name__}  {sentence}", ok=not differed)
         self.aside = None
+        self.entries.start_all()
         while self.lent:
             flag, account, before = self.lent.pop()
             self.turn(flag, account, on=before)

@@ -13,7 +13,7 @@ from ostler.servicebook import signing, words
 from ostler.servicebook.acting import act
 from ostler.servicebook.asking import layered
 from ostler.servicebook.browsing import Open, browsing
-from ostler.servicebook.calls import Calls, Heard, NotThere, named_in
+from ostler.servicebook.calls import Calls, Heard, Lost, NotThere, named_in
 from ostler.servicebook.case_parts import Row
 from ostler.servicebook.clipboard import OfPage
 from ostler.servicebook.framing import framed, introduced, same_part
@@ -345,8 +345,15 @@ class Pages:
         context = self.browser.new_context(ignore_https_errors=True)
         window = Open(context, context.new_page())
         window.page.on("response", lambda response: window.answers.append(response))
+        window.page.on("requestfailed", lambda request: self.lose(window, request))
         window.page.on("request", lambda request: self._keep(window, request))
         return window
+
+    @staticmethod
+    def lose(window: Open, request: Any) -> None:
+        """Notes a request nothing answered. One the page gave up itself, by moving on, says nothing about the server."""
+        if request.failure != "net::ERR_ABORTED":
+            window.answers.append(Lost(request))
 
     def _keep(self, window: Open, request: Any) -> None:
         made = (request.method, request.url.split("?")[0])
