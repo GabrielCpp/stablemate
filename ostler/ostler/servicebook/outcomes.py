@@ -10,7 +10,7 @@ from typing import Any
 
 from ostler.servicebook import asking, words
 from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
-from ostler.servicebook.keys import Press
+from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.states import MISSING, Answer, Condition, From, Group, Matches, Newest, Sends, Shows, Value, Writes, declared
 from ostler.servicebook.values import Asked, Fit, Mismatch, View, fit, of_type, short
@@ -379,10 +379,11 @@ def parts_of(shown: Shows, of: type[words.Screen | words.Frame]) -> list[words.P
             *(each for each in given if each not in own)]
 
 
-def acts(of: type[words.Interaction]) -> tuple[words.Part | Press, ...]:
+def acts(of: type[words.Interaction]) -> tuple[words.Part | Press | Paste, ...]:
     """The parts and the keys an interaction acts with, in the order it acts."""
     return of.touches if isinstance(of.touches, tuple) else (of.touches,)
 
 
 def touched(of: type[words.Interaction]) -> tuple[words.Part, ...]:
-    return tuple(each for each in acts(of) if isinstance(each, words.Part))
+    reached = (each.part if isinstance(each, Paste) else each for each in acts(of))
+    return tuple(each for each in reached if isinstance(each, words.Part))

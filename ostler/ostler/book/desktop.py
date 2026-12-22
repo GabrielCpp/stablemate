@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -259,12 +260,21 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         if not self.held(node):
             self.back()
 
-    def type_into(self, component: Component, value: str, within: Component | None = None) -> None:
+    def paste(self, component: Component, value: str) -> None:
+        """Puts `value` on the session's clipboard and pastes it into a field, where the field's caret stands."""
+        self.opened_session().copy(value)
+        self.focus_on(component)
+        self.ask("keys", combo="super+v" if sys.platform == "darwin" else "ctrl+v")
+
+    def focus_on(self, component: Component, within: Component | None = None) -> None:
         node = self.locate(component, within)
         self.ask("window", focus=True)
         if not (isinstance(node, Accessible) and self.ask("focus", path=list(node.path), id=node.id).get("focused")):
             self.ask("click", x=node.centre[0], y=node.centre[1])
         self.until(lambda: "focused" in self.states(component, within), f"{component.found_by(self.lang)} did not take the focus")
+
+    def type_into(self, component: Component, value: str, within: Component | None = None) -> None:
+        self.focus_on(component, within)
         self.ask("keys", combo="ctrl+a")
         self.ask("keys", combo="BackSpace")
         self.ask("type", text=value)

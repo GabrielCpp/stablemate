@@ -17,6 +17,7 @@ SETTINGS = "System Settings > Privacy & Security"
 
 class MacSession(Session):
     service = "the macOS accessibility service"
+    copies, pastes = ("pbcopy",), ("pbpaste",)
     keychain: Path | None = None
 
     def missing(self) -> list[str]:

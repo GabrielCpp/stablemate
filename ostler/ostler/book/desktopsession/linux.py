@@ -28,6 +28,8 @@ def system_python() -> str:
 
 class LinuxSession(Session):
     service = "AT-SPI"
+    copies = ("xclip", "-selection", "clipboard")
+    pastes = ("xclip", "-selection", "clipboard", "-out")
     reads_disabled_fields = False
     secret_service: subprocess.Popen[bytes] | None = None
     daemons: tuple[subprocess.Popen[bytes], ...] = ()

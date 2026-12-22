@@ -17,7 +17,8 @@ from ostler.book.screen import Component
 from ostler.servicebook import words
 from ostler.servicebook.acting import PICKED, TYPED
 from ostler.servicebook.calls import Heard
-from ostler.servicebook.keys import Press
+from ostler.servicebook.clipboard import OfDesktop
+from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.layout import InWindow
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, BookError
@@ -88,6 +89,7 @@ class Windows(Pages):
 
     def __init__(self, player: Player, book: Book, app: words.Entry) -> None:
         super().__init__(player)
+        self.clipboard = OfDesktop()
         self.book, self.app = book, app
         self.parts = [part for kind in (words.Frame, words.Screen) for of in book.of(kind) for part in of.parts().values()]
         self.desktop: Desktop | None = None
@@ -174,8 +176,12 @@ class Windows(Pages):
             if isinstance(each, Press):
                 window.page.strike(each.on_desktop)
                 continue
-            part = named(each, sends.get("email"), sends)
-            if part.role in TYPED or part.role == PICKED and part.name in sends:
+            part = named(each.part if isinstance(each, Paste) else each, sends.get("email"), sends)
+            if isinstance(each, Paste):
+                if each.html:
+                    raise BookError(f"{of.__name__} pastes html, and a desktop play pastes plain text only")
+                window.page.paste(component(part), str(sends[part.name]))
+            elif part.role in TYPED or part.role == PICKED and part.name in sends:
                 window.page.fill(component(part), str(sends[part.name]))
             else:
                 window.page.press(component(part))

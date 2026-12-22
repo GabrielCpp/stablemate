@@ -27,8 +27,13 @@ def library(name: str) -> Any:
     return getattr(ctypes, "WinDLL")(name, use_last_error=True)
 
 
+SHELL = ("powershell", "-NoProfile", "-Command")
+
+
 class WindowsSession(Session):
     service = "UI Automation"
+    copies = (*SHELL, "[Console]::InputEncoding = [Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())")
+    pastes = (*SHELL, "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard -Raw")
     kept_apart = False
 
     def missing(self) -> list[str]:

@@ -15,6 +15,7 @@ from ostler.servicebook.asking import layered
 from ostler.servicebook.browsing import Open, browsing
 from ostler.servicebook.calls import Calls, Heard, NotThere, named_in
 from ostler.servicebook.case_parts import Row
+from ostler.servicebook.clipboard import OfPage
 from ostler.servicebook.framing import framed, introduced, same_part
 from ostler.servicebook.layout import OnPage
 from ostler.servicebook.loading import Book, BookError
@@ -44,7 +45,7 @@ class Pages:
         self.uncompared: set[str] = set()
         self.shown: set[int] = set()
         self.glanced = View(None, "")
-        self.calls = Calls(player)
+        self.calls, self.clipboard = Calls(player), OfPage()
 
     @staticmethod
     def tries(window: Any, seconds: float) -> Iterator[None]:
@@ -72,6 +73,7 @@ class Pages:
         window = self.window(account)
         given = {name: self.player.value(each, of.__module__) for name, each in sends.items()}
         heard = Heard(len(window.answers), stood=named_in(self.glance(window)) if layered(of) else set())
+        self.clipboard.ready(window, self.calls.rows(of, heard, account) if layered(of) else [], given)
         self.touch(window, of, {**account.known(), **given})
         return self.after(window, of, account, heard)
 
@@ -320,6 +322,7 @@ class Pages:
                 raise Mismatch(f'leaves out {part.role} "{part.called}" here', "showed it")
         hold_claims(case, due, seen)
         self.places.hold(window, case, due, seen)
+        self.clipboard.hold(window, case, raw)
         for name, value in case.fields.items():
             lists = next((each for each in raw if answer.cells.get(each) is value), None)
             if lists is not None:

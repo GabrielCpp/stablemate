@@ -3,11 +3,16 @@ one never imports."""
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import IO, Any, Callable, Mapping
 
+from ostler.book.errors import BookError
+
+CLIPBOARD_SECONDS = 20
 HELPER = Path(__file__).parent.parent / "desktophelper" / "helper.py"
 
 
@@ -18,6 +23,8 @@ class Session(ABC):
 
     service = ""
     reads_disabled_fields = True
+    copies: tuple[str, ...] = ()
+    pastes: tuple[str, ...] = ()
 
     def __init__(self, root: Path, log: Callable[[str], IO[bytes]], until: Callable[[Callable[[], Any], str], Any],
                  keyring: bool = False, secrets: str = ""):
@@ -59,6 +66,19 @@ class Session(ABC):
     def still(self, kept: str) -> list[str]:
         """The command that keeps one frame of the display, or nothing where ffmpeg takes it beside the film."""
         return []
+
+    def copy(self, text: str) -> None:
+        """Puts `text` on the clipboard the app reads."""
+        self.clipboard(self.copies, input=text, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def copied(self) -> str:
+        """The text the clipboard holds, or nothing."""
+        return self.clipboard(self.pastes, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout or ""
+
+    def clipboard(self, command: tuple[str, ...], **given: Any) -> subprocess.CompletedProcess[str]:
+        if shutil.which(command[0]) is None:
+            raise BookError(f"a play that reads or fills the clipboard needs {command[0]}, and this machine lacks it")
+        return subprocess.run(command, env=self.env, encoding="utf-8", check=False, timeout=CLIPBOARD_SECONDS, **given)
 
     def close(self) -> None:
         """Takes down what `open` brought up."""
