@@ -23,6 +23,7 @@ okf = Ostler(root)          # root discovered upward, like `ostler -C DIR`; None
 | `search Q …` / `query NAME ARG` | `okf.search("Q", …)` / `okf.query("NAME", "ARG")` |
 | `next-epic` / `next-story E` | `okf.next_epic()` / `okf.next_story("E") -> dict\|None` |
 | (no command) | `okf.milestone_epics() -> list[str]`, every epic the milestones list, in order |
+| (no command) | `okf.select_milestone(status, name="") -> Milestone`, the one with that status, by name when several have it · `okf.open_milestone_dependencies(name) -> list[str]` |
 | `backlog list` | `okf.record_listing(repo, status) -> list[str]` · `okf.records()` · `okf.open_records(repo)` |
 | `doctor [--epic E] --json` | `okf.doctor(epic=…) -> QaOutcome` (`.data` is the report `.as_dict()`) |
 | `path epic E` / `path spec ID` / `path story ID` / `path branch ID` | `okf.epic_path("E")` / `okf.spec_path("ID")` / `okf.story_path("ID")` / `okf.branch("ID", epic=False)` |

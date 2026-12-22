@@ -11,7 +11,7 @@ with a mockup per story that changes a screen. A coder run launched on a named e
 tell the two apart. The owner's judgement replaces the workflow's reviewers at two
 checkpoints.
 
-Start from a milestone with `status: approved`. A milestone still `proposed` goes through
+Start from one milestone with `status: approved`, named when several are. A milestone still `proposed` goes through
 [[milestone-writing]] first.
 
 ## The two pacing modes

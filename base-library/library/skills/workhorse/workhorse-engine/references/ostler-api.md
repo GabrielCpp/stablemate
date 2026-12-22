@@ -17,6 +17,7 @@ fakes it by patching the class:
 from ostler import Ostler
 
 okf = Ostler(root)                         # root discovered upward, like `ostler -C DIR`
+milestone = okf.select_milestone("authored", "")  # the one with that status, or the one named; raises when none or several fit
 epics   = okf.milestone_epics()            # ["epic-a", …]            (every epic the milestones list, in order)
 stories = okf.list("story", epic="epic-a") # [{"slug","status",…}]    (ostler list --type story)
 spec    = okf.spec_path("01-foo")          # "<artifacts_dir>/epics/<epic id>/stories/<story id>/spec" (ostler path spec)

@@ -88,7 +88,8 @@ status: proposed
 ## <closing>
 ```
 
-The optional keys are `id`, `dependsOn`, `sourceItems` and `epics`.
+The optional keys are `id`, `kind`, `dependsOn`, `sourceItems` and `epics`. `kind: technical` marks
+the milestone described in `A technical milestone` below. A page without it is a feature milestone.
 
 - **Epics** belongs to ostler. `ostler milestone epics <milestone> <epic>...` writes it and the
   `epics:` key, in coding order. Leave both empty while the milestone is `proposed`.
@@ -170,6 +171,32 @@ this release changes. A journey that outgrows its page is two journeys.
 
 `Open Decisions` is a heading doctor refuses on every page. Settle the question first.
 
+## A technical milestone
+
+A technical milestone removes one cause of debt and changes nothing a person sees. These
+milestones are the technical roadmap. They sit on the same shelf and run beside the features,
+so debt never waits for the feature roadmap to end.
+
+`ostler create milestone <slug> "<title>" --technical` makes the page, with four headings:
+`Outcome`, `Release Boundary`, `Acceptance` and `Non-Goals`. It has no areas, journeys or mockups.
+
+- **Start from a cause, never from a record.** `workhorse-review-debt run` groups the debt
+  register by cause and lists the causes in the order to fix them. One cause is one milestone.
+  `sourceItems` names every record the cause explains.
+- **Outcome** says what the cause costs the people who build on that code, then what is
+  gone or simpler after it, as `- R1.` points.
+- **Acceptance** holds two things: every existing case of the parts it touches still passes
+  unchanged, and the thing the outcome names is gone, by a check a reader can repeat.
+- **A cause that needs a new rule, or changes what a person meets, is a feature.** Propose it
+  as a feature milestone and leave it out of this one.
+- **Keep it short enough to land in days.** A long one drifts away from the features that land
+  meanwhile.
+- **Close what nobody would notice.** A record whose cause costs nobody anything is dropped with
+  its reason. A cause in code no milestone will change can wait.
+
+The owner approves the ordered list, then each milestone as any other. When the milestone is
+delivered, close its records with `ostler backlog prune`.
+
 ## What lives elsewhere
 
 | What | Where |
@@ -194,7 +221,12 @@ design page the folder links, from the milestone, an area or a journey.
 | `delivered` | The release is available. |
 | `superseded` | Another milestone replaced it. |
 
-One milestone of a product is `approved` at a time. A writer sets `proposed`, and `approved`
+Several milestones of a product can be `approved` at once, and a run builds the one it names.
+`dependsOn` holds a milestone back until the ones it names are built. Two milestones that rewrite
+the same thing may still run together: the second to finish is moved on top of the first and
+every case is played again. Order them with `dependsOn` only when one needs what the other makes.
+
+A writer sets `proposed`, and `approved`
 only on the owner's explicit word. The workflow sets `authored`, and the release sets
 `delivered`.
 
@@ -219,7 +251,7 @@ only on the owner's explicit word. The workflow sets `authored`, and the release
   is linked from the page above it, every link resolves, and every journey names its books.
 - The page check of [[contract-writing]] exits 0 on every Markdown page of the folder, and
   `milestone.md` passes its cold reader.
-- The owner set `status: approved`, and no other milestone of the product is `approved`.
+- The owner set `status: approved`.
 
 Doctor warns while the milestone is `proposed` and errors from `approved` on. Author runs the
 same check and refuses to start on an error.

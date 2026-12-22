@@ -58,7 +58,9 @@ A story's code branch is `story/<story-id>` and its epic's is `epic/<epic-id>`. 
 A decision tied to one service is a file in that service book's `decisions/`. An answer that spans services is a product page. Read both with `ostler search <term> --kind decision|product`.
 
 The milestones order the work: a milestone's `dependsOn` milestones first, then its `epics:` list in
-order. `okf.milestone_epics()` returns that list.
+order. `okf.milestone_epics()` returns that list. Several milestones can be `approved` or `authored` at
+once, and `okf.select_milestone(status, name)` picks the one a run works. `create milestone --technical`
+makes one that removes debt and changes nothing a person sees.
 
 ## `epic.md` — single source of truth for an epic
 
