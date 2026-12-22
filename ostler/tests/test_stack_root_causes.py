@@ -192,6 +192,7 @@ def test_format1_copy_scoped_image_tags_dead_gate_recovery_and_wait_seconds(
     assert s2.definition("api")["image"] == "acme-copy-2-api:stablemate"
     assert s1.definition("api")["image"] != s2.definition("api")["image"]
 
+    monkeypatch.setattr(sb_stack, "run", lambda *_, **__: sb_stack.Ran(0, "", ""))
     assert s1._runs() is False
     assert unified_stack.is_up(artifacts, "copy-1", code=acme) is False
 
@@ -233,6 +234,35 @@ def test_a_play_that_joins_a_stack_still_starting_waits_for_its_parts(tmp_path: 
     joined.up()
 
     assert (waited, joined.ours) == (["api"], False)
+
+
+@pytest.mark.parametrize(("said", "expected"), [
+    pytest.param(sb_stack.Ran(0, "4f1c\n", ""), "joined", id="a busy gate still runs"),
+    pytest.param(sb_stack.Ran(1, "", "Cannot connect to the Docker daemon"), "refused", id="docker is unreachable"),
+])
+def test_a_copy_is_kept_unless_docker_says_its_gate_is_gone(
+    said: sb_stack.Ran, expected: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _write(tmp_path / "stack", {
+        "stack.yml": "services:\n  api:\n    about: api\n    address: api\n    define: services/api.yml.j2\n",
+        "services/api.yml.j2": "image: alpine:3.20\n",
+    })
+    joined = sb_stack.read_stack(root / "stack.yml", {}, tmp_path / "copies")
+    joined.copy.mkdir(parents=True)
+    (joined.copy / "state.json").write_text(json.dumps({"project": "shared", "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
+    thrown: list[str] = []
+    monkeypatch.setattr(sb_stack, "run", lambda *_, **__: said)
+    monkeypatch.setattr(joined, "down", lambda: thrown.append("down"))
+    monkeypatch.setattr(joined, "wait", lambda *_, **__: None)
+    monkeypatch.setattr(joined, "_compose", lambda *_, **__: "")
+
+    if expected == "refused":
+        with pytest.raises(sb_stack.StackError, match="Cannot connect"):
+            joined.up()
+    else:
+        joined.up()
+
+    assert not thrown
 
 
 def test_a_running_copy_brought_up_again_is_rebuilt_and_keeps_its_ports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -337,11 +337,11 @@ class Stack:
             raise StackError(f"{part.name} did not give {', '.join(missing)}")
 
     def _runs(self) -> bool:
-        try:
-            self._gate("calls", "1000000000", wait_seconds=1.0)
-        except (OSError, StackError):
-            return False
-        return True
+        """Docker's own word on the gate. A gate too busy to answer still runs, and a copy that does not run is thrown away."""
+        told = run(["docker", "ps", "-q", "--filter", f"name=^{self.project}-gate-1$"])
+        if told.code:
+            raise StackError(f"docker does not say if {self.project} runs: {told.err.strip()}")
+        return bool(told.out.strip())
 
     def _gate(self, *words: str, wait_seconds: float = 30.0) -> Any:
         for _ in patiently(wait_seconds):
