@@ -83,13 +83,13 @@ def write_milestone(
     return path
 
 
-def write_launch_milestone(repo: Path, *epics: str, status: str = "approved", name: str = "0001-launch") -> Path:
-    """A milestone that lists *epics*, the list a launch over every epic reads."""
+def write_launch_milestone(repo: Path, *epics: str, status: str = "authored", name: str = "0001-launch", extra: str = "") -> Path:
+    """A milestone that lists *epics*, whose id is `MS-` and its number."""
     path = milestone_folder(repo, name) / "milestone.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     listed = "".join(f"- {e}\n" for e in epics)
     path.write_text(
-        f"---\ntype: milestone\ntitle: Launch\nstatus: {status}\nepics:\n{listed}---\n# Launch\n",
+        f"---\nid: MS-{name[:4]}\ntype: milestone\ntitle: Launch\nstatus: {status}\nepics:\n{listed}{extra}---\n# Launch\n",
         encoding="utf-8",
     )
     return path

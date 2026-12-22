@@ -25,7 +25,6 @@ from workhorse_workflows.coder.run_branch.branch import (
     held_question,
     hold_workspace,
     open_story,
-    run_branch,
 )
 from workhorse_workflows.coder.launch.rule import check_launch
 from workhorse_workflows.coder.launch.dependency import check_dependencies
@@ -33,7 +32,7 @@ from workhorse_workflows.coder.run_branch.fold import record_tips, squash_story
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.ship.ship import Ship
-from workhorse_workflows.coder.launch.story import ALL_EPICS, begin_run, refuse_contradiction, resolve_launch
+from workhorse_workflows.coder.launch.story import begin_run, refuse_contradiction, resolve_launch
 from workhorse_workflows.coder.run_branch.story_commit import (
     check_repos_clean,
     commit_leftovers,
@@ -47,9 +46,10 @@ from workhorse_workflows.coder.work_item.value import StoryPaths, WorkspaceDirs
 
 
 class Coder(Workflow):
-    """The main workflow and only owner of a run: it files the launch's stories, walks each work item through the subflows in order and ships the run."""
+    """The main workflow and only owner of a run: it files the stories of one milestone, epic or story, walks each work item through the subflows in order and ships the run."""
 
-    mode: Literal["all", "epic", "story"] = "all"
+    mode: Literal["milestone", "epic", "story"] = "milestone"
+    milestone: str = ""
     epic: str = ""
     story: str = ""
     operator_mode: Literal["auto", "human", "operator"] = "auto"
@@ -74,19 +74,19 @@ class Coder(Workflow):
             "work_id": item.id if item else self.story,
             "story": str(item.payload.get("story_id") or "") if item else "",
             "epic": self._epic_of(item),
-            "mode": self._mode,
+            "mode": self.mode,
             "progress": listing.progress(self._worklist, item.id if item else None).progress,
         }
 
     def start(self) -> Continue | Await:
         """Settle the workspace, then file every story the launch names, in order."""
-        refuse_contradiction(self.epic, self.story, self.mode)
+        refuse_contradiction(self.mode, self.milestone, self.epic, self.story)
         checked = self.call(
             check_launch,
             mode=self.mode,
+            milestone=self.milestone,
             epic=self.epic,
             story=self.story,
-            run_id=self.run_id,
             base_branch=self.base_branch,
             run_dir=str(self.run_dir),
             repo_dir=self.repo_dir or "",
@@ -96,7 +96,7 @@ class Coder(Workflow):
         if held:
             return Await(self.run_dir / "settle-held.md", held, self.start).because("settle holds the branch")
         self.call(begin_run, str(self.run_dir))
-        launch = self.call(resolve_launch, self.epic, self.story, mode=self.mode)
+        launch = self.call(resolve_launch, checked.milestone, self.epic, self.story)
         filed = listing.file(
             self._worklist,
             listing.story_items([entry.model_dump() for entry in launch.entries]),
@@ -144,14 +144,10 @@ class Coder(Workflow):
             open_story,
             story,
             repo_dir=self.repo_dir or "",
-            branch=self._run_branch(story),
+            branch=self.output(check_launch).branch,
             run_dir=str(self.run_dir),
             **kwargs,
         )
-
-    def _run_branch(self, story: str) -> str:
-        """The one branch this run works on, whichever story is in hand."""
-        return self.output(check_launch).branch or run_branch(self.repo_dir or "", self.mode, self.epic, story, self.run_id)
 
     def active_repo_dir(self) -> str:
         """The story's worktree once one is open, else the launch directory."""
@@ -314,18 +310,10 @@ class Coder(Workflow):
             None,
         )
 
-    @property
-    def _mode(self) -> str:
-        """`epic` or `story`, as the launch resolved it."""
-        try:
-            return self.output(resolve_launch).mode
-        except NodeNotRunError:
-            return "story" if self.story else "epic"
-
     def _epic_of(self, item: Item | None) -> str:
         """The epic of the item, or the one the launch named."""
         epic = str(item.payload.get("epic") or "") if item is not None else ""
-        return epic or ("" if self.epic == ALL_EPICS else self.epic)
+        return epic or self.epic
 
     def _branch(self) -> str:
         """The branch planned code repos are put on, or nothing when every repo keeps its own."""

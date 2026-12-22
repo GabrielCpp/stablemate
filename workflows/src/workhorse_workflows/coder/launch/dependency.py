@@ -2,16 +2,38 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from ostler import Ostler
+from ostler.model import Epic, Story
 from ostler.select import is_done
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.branch import repo_folders, resolve_trunk, stack_start_ref
 from workhorse_workflows.coder.run_branch.base_branch import ancestor
 from workhorse_workflows.coder.work_item.story import resolve_story
-from workhorse_workflows.kit import find_docs_root
+from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.kit.worktrees import has_branch
+
+
+def _branches(facade: Ostler, epic: Epic, story: Story) -> list[str]:
+    """Every branch a run may have built *story* on: its own, its epic's and its milestones'."""
+    refs = [story.eid, epic.eid, *(m.eid for m in facade.graph.milestones if epic.name in m.epics)]
+    return [facade.branch(ref) for ref in refs if ref]
+
+
+def _in_place(folders: list[Path], branch: str, requested: str) -> bool:
+    """Whether every repository that holds *branch* has it in its trunk or in the *requested* base."""
+    holders = [folder for folder in folders if has_branch(folder, branch)]
+    return bool(holders) and all(
+        ancestor(folder, branch, resolve_trunk(folder))
+        or (
+            bool(requested)
+            and (ref := stack_start_ref(folder, requested)) is not None
+            and ancestor(folder, branch, ref)
+        )
+        for folder in holders
+    )
 
 
 @blueprint.node
@@ -24,7 +46,7 @@ def check_dependencies(
     earlier: list[str] | None = None,
 ) -> None:
     """Refuse a story whose dependency is in neither trunk, the base branch nor earlier in the run, before any branch is cut."""
-    facade = Ostler(find_docs_root(repo_dir))
+    facade = ostler_for(repo_dir)
     _, found = resolve_story(facade, story)
     folders = repo_folders(repo_dir, workspace)
     requested = base_branch.strip()
@@ -36,18 +58,7 @@ def check_dependencies(
         needed = located[1]
         if is_done(needed.status) or {dep, needed.eid, needed.slug} & ahead:
             continue
-        needed_branch = facade.branch(needed.eid) if needed.eid else ""
-        holders = [folder for folder in folders if needed_branch and has_branch(folder, needed_branch)]
-        landed = bool(holders) and all(
-            ancestor(folder, needed_branch, resolve_trunk(folder))
-            or (
-                bool(requested)
-                and (ref := stack_start_ref(folder, requested)) is not None
-                and ancestor(folder, needed_branch, ref)
-            )
-            for folder in holders
-        )
-        if not landed:
+        if not any(_in_place(folders, branch, requested) for branch in _branches(facade, located[0], needed)):
             where = f"trunk or {requested}" if requested else "trunk"
             raise WorkflowFailed(f"story {found.eid} waits on {dep}, which is not in {where} or earlier in the run")
     logger.info("every dependency of %s is in place", found.eid)

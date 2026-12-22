@@ -35,6 +35,7 @@ class Request(BaseModel):
     lines: list[RequestLine] = Field(description="R1..Rn, each with its text.")
     decisions: list[Decision] = Field(description="Each decision with the lines it serves.")
     tradeoffs: list[str] = Field(description="The accepted tradeoffs, as text.")
+    technical: bool = Field(default=False, description="The milestone removes debt and changes nothing a person sees.")
 
 
 __all__ = ["Decision", "Milestone", "Request", "RequestLine"]

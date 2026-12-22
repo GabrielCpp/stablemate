@@ -50,7 +50,7 @@ def _story(tmp_path: Path, text: str) -> Story:
 
 
 def _faults(repo: Path, logger: logging.Logger, story: Story) -> list[str]:
-    return check_story(logger, story, str(repo))
+    return check_story(logger, story, repo_dir=str(repo))
 
 
 def test_a_story_of_the_shape_passes(repo: Path, logger: logging.Logger, tmp_path: Path) -> None:

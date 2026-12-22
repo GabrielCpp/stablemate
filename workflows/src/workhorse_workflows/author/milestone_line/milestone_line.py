@@ -36,6 +36,7 @@ def blocking(report: Report) -> list[Defect]:
 class Author(Workflow):
     """Author an approved milestone: split it, judge each split, and mark the milestone authored."""
 
+    milestone: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
 
     ENGINE_WORKTREE: ClassVar[bool] = False
@@ -44,7 +45,8 @@ class Author(Workflow):
     start_state: ClassVar[str] = "epic_split"
 
     def setup(self) -> Dirty:
-        """Record what the artifacts folder already holds uncommitted."""
+        """Find the milestone the run writes, and record what the artifacts folder already holds uncommitted."""
+        self.call(select_milestone, self.milestone)
         return self.call(dirty_paths)
 
     def labels(self) -> dict[str, str]:
@@ -62,15 +64,15 @@ class Author(Workflow):
     @churn_detector(max=3)
     def epic_split(self, defects: list[Defect] | None = None) -> Continue:
         """Hand the milestone's request to Epic Split, with the defects on a rework."""
-        milestone = self.call(select_milestone)
+        milestone = self.output(select_milestone)
         request = self.call(read_request, milestone.folder)
-        epics: Epics = self.handoff(EpicSplit, request=request, defects=defects or [])
+        epics: Epics = self.handoff(EpicSplit, milestone=milestone.name, request=request, defects=defects or [])
         self._clean_after("epic split")
         return Continue(epics, self.epic_judge, epics=epics).because("epics written: judge them")
 
     def epic_judge(self, epics: Epics) -> Continue:
         """Have the epics judged, and file them on the work list when the report is clean."""
-        report: Report = self.handoff(Judge, split=epics)
+        report: Report = self.handoff(Judge, milestone=self.output(select_milestone).name, split=epics)
         self._clean_after("judge")
         defects = blocking(report)
         if defects:
@@ -94,13 +96,13 @@ class Author(Workflow):
     @churn_detector(max=3, key=lambda epic, defects: epic.id)
     def story_split(self, epic: Epic, defects: list[Defect]) -> Continue:
         """Hand one epic to Story Split, with the defects on a rework."""
-        stories: Stories = self.handoff(StorySplit, epic=epic, defects=defects)
+        stories: Stories = self.handoff(StorySplit, milestone=self.output(select_milestone).name, epic=epic, defects=defects)
         self._clean_after("story split")
         return Continue(stories, self.story_judge, epic=epic, stories=stories).because("stories written: judge them")
 
     def story_judge(self, epic: Epic, stories: Stories) -> Continue:
         """Have the epic's stories judged, and remove the epic from the list when the report is clean."""
-        report: Report = self.handoff(Judge, split=StoriesSplit(epic=epic, stories=stories.stories))
+        report: Report = self.handoff(Judge, milestone=self.output(select_milestone).name, split=StoriesSplit(epic=epic, stories=stories.stories))
         self._clean_after("judge")
         defects = blocking(report)
         if defects:
@@ -112,7 +114,7 @@ class Author(Workflow):
 
     def close(self) -> Done:
         """Check the written milestone and mark it authored."""
-        authored = self.call(close_milestone)
+        authored = self.call(close_milestone, self.output(select_milestone).name)
         return Done(authored).because("milestone authored")
 
     def _last_defects(self, state: str, value: Epic | list[Defect] | None) -> list[Defect]:

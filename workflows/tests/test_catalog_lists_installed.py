@@ -21,8 +21,8 @@ def test_coder_lists_typed_mode_enums_and_ints_and_no_engine_worktree():
     assert entry.workflow == "coder"
     by_name = {param.name: param for param in entry.params}
     assert by_name["mode"].type == "select"
-    assert by_name["mode"].choices == ["all", "epic", "story"]
-    assert by_name["mode"].default == "all"
+    assert by_name["mode"].choices == ["milestone", "epic", "story"]
+    assert by_name["mode"].default == "milestone"
     assert by_name["operator_mode"].type == "select"
     assert by_name["operator_mode"].choices == ["auto", "human", "operator"]
     assert by_name["target_env"].type == "select"

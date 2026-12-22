@@ -13,12 +13,13 @@ from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.launch.rule import check_launch
 
 CONTRADICTIONS = [
-    ({"story": "STORY-1", "epic": "EPIC-1", "mode": ""}, "names both story="),
-    ({"story": "STORY-1", "epic": "EPIC-1", "mode": "epic"}, "names both"),
-    ({"story": "STORY-1", "epic": "", "mode": "all"}, "mode='all' works every epic: drop story="),
-    ({"story": "", "epic": "EPIC-1", "mode": "all"}, "mode='all' works every epic: drop epic="),
-    ({"story": "", "epic": "", "mode": "story"}, "requires a story"),
-    ({"story": "", "epic": "", "mode": "epic"}, "requires an epic"),
+    ({"mode": "all"}, "mode='all' is none of: milestone, epic, story"),
+    ({"mode": "epic", "epic": "EPIC-1", "story": "STORY-1"}, "works one epic: drop story="),
+    ({"story": "STORY-1"}, "works one milestone: drop story="),
+    ({"epic": "EPIC-1"}, "works one milestone: drop epic="),
+    ({"mode": "epic", "epic": "EPIC-1", "milestone": "0001-launch"}, "works one epic: drop milestone="),
+    ({"mode": "story"}, "requires the name of one story"),
+    ({"mode": "epic"}, "requires the name of one epic"),
 ]
 
 
@@ -36,7 +37,7 @@ def test_a_contradicting_launch_never_reaches_the_settle_handoff(
     handoffs: list[str] = []
     monkeypatch.setattr(Coder, "handoff", lambda self, flow, **_kw: handoffs.append(flow.__name__))
 
-    with pytest.raises(WorkflowFailed, match="names both story="):
+    with pytest.raises(WorkflowFailed, match="works one milestone: drop epic="):
         drive_flow(Coder(story="STORY-1", epic="EPIC-1"), env(), object())
 
     assert handoffs == []

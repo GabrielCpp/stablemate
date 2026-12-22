@@ -19,8 +19,8 @@ NOTES = "Technical Notes"
 CRITERIA = "Acceptance Criteria"
 
 
-def _placed(repo_dir: str) -> set[str]:
-    return {path for page in design_rows(repo_dir) for path in page.paths}
+def _placed(milestone: str, repo_dir: str) -> set[str]:
+    return {path for page in design_rows(milestone, repo_dir) for path in page.paths}
 
 
 def _title_faults(doc: markdown.MarkdownDoc) -> list[str]:
@@ -66,7 +66,7 @@ def _size_faults(doc: markdown.MarkdownDoc) -> list[str]:
     return [f"the story holds {words} words above its technical notes, and the limit is {MAX_WORDS}: cut it in two"]
 
 
-def _notes_faults(doc: markdown.MarkdownDoc, repo_dir: str) -> list[str]:
+def _notes_faults(doc: markdown.MarkdownDoc, milestone: str, repo_dir: str) -> list[str]:
     section = doc.find_section(NOTES)
     if section is None or section.is_empty:
         return []
@@ -76,7 +76,7 @@ def _notes_faults(doc: markdown.MarkdownDoc, repo_dir: str) -> list[str]:
         if raw.strip() and not raw.lstrip().startswith(("- ", "* "))
     ]
     root = find_repo_root(repo_dir)
-    placed = _placed(repo_dir)
+    placed = _placed(milestone, repo_dir)
     for bullet in section.bullets:
         spans = markdown.all_code_spans(bullet.text)
         named = spans[0].split("::")[0].strip().removeprefix("./") if spans else ""
@@ -88,7 +88,7 @@ def _notes_faults(doc: markdown.MarkdownDoc, repo_dir: str) -> list[str]:
 
 
 @blueprint.node
-def check_story(logger: logging.Logger, story: Story, repo_dir: str = "") -> list[str]:
+def check_story(logger: logging.Logger, story: Story, milestone: str = "", repo_dir: str = "") -> list[str]:
     """List the faults of one written story against the story shape, one line each."""
     path = Path(story.path)
     if not path.is_file():
@@ -100,7 +100,7 @@ def check_story(logger: logging.Logger, story: Story, repo_dir: str = "") -> lis
         *_service_faults(doc, repo_dir),
         *_criteria_faults(doc),
         *_size_faults(doc),
-        *_notes_faults(doc, repo_dir),
+        *_notes_faults(doc, milestone, repo_dir),
     ]
     logger.info("story %s: %d fault(s)", story.id, len(faults))
     return faults

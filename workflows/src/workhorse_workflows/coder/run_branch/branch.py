@@ -23,6 +23,7 @@ from workhorse_workflows.kit import (
     resolve_workspace,
     run_tool,
 )
+from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.kit.worktrees import (
     BranchHeld,
     ensure_branch,
@@ -35,7 +36,6 @@ from workhorse_workflows.kit.worktrees import (
 
 EPIC_PREFIX = "epic/"
 STORY_PREFIX = "story/"
-RUN_PREFIX = "run/"
 
 
 def held_question(checkouts: list[str], branch: str) -> str:
@@ -61,16 +61,14 @@ def hold_workspace(
     return "\n".join([*asks, *outcome.parked])
 
 
-def run_branch(repo_dir: str, mode: str, epic: str, story: str, run_id: str) -> str:
-    """The one branch a run works on: the story's in story mode, the epic's in epic mode, the run's own in mode all."""
-    if mode == "all":
-        return f"{RUN_PREFIX}{run_id}"
-    facade = Ostler(find_docs_root(repo_dir))
-    if mode == "story":
+def run_branch(repo_dir: str, *, milestone: str = "", epic: str = "", story: str = "") -> str:
+    """The one branch a run works on: the milestone's, the epic's or the story's."""
+    facade = ostler_for(repo_dir)
+    if story:
         _, found = resolve_story(facade, story)
         return facade.branch(found.eid)
     try:
-        return facade.branch(epic)
+        return facade.branch(epic or milestone)
     except ValueError as exc:
         raise WorkflowFailed(str(exc)) from exc
 

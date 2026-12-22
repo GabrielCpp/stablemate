@@ -8,7 +8,7 @@ import pytest
 from _milestones import write_milestone
 from workhorse._vendor.stablemate_core.config import ConfigError
 
-from workhorse_workflows.author.request.request import read_request, select_milestone
+from workhorse_workflows.author.request.request import read_request, request_text, select_milestone
 
 
 def _folder(repo: Path) -> str:
@@ -69,29 +69,29 @@ def test_a_decision_that_names_no_real_line_is_refused(
 
 def test_the_approved_milestone_is_found(repo: Path, logger: logging.Logger) -> None:
     milestone = write_milestone(repo)
-    found = select_milestone(logger, str(repo))
+    found = select_milestone(logger, repo_dir=str(repo))
     assert found.name == "account-access"
     assert found.folder == str(milestone.parent)
 
 
 def test_no_approved_milestone_is_refused(repo: Path, logger: logging.Logger) -> None:
     write_milestone(repo, status="proposed")
-    with pytest.raises(ConfigError, match="exactly one approved milestone"):
-        select_milestone(logger, str(repo))
+    with pytest.raises(ConfigError, match="found no milestone to write"):
+        select_milestone(logger, repo_dir=str(repo))
 
 
 def test_two_approved_milestones_are_refused(repo: Path, logger: logging.Logger) -> None:
     write_milestone(repo)
     write_milestone(repo, "second")
-    with pytest.raises(ConfigError, match="exactly one approved milestone"):
-        select_milestone(logger, str(repo))
+    with pytest.raises(ConfigError, match="found no milestone to write"):
+        select_milestone(logger, repo_dir=str(repo))
 
 
 def test_an_ostler_error_on_the_milestone_is_refused(repo: Path, logger: logging.Logger) -> None:
     milestone = write_milestone(repo)
     _rewrite(milestone, "## Acceptance\n\nSign-in and recovery pass end to end.\n\n", "")
     with pytest.raises(ConfigError, match="ostler reports errors"):
-        select_milestone(logger, str(repo))
+        select_milestone(logger, repo_dir=str(repo))
 
 
 def _area(milestone: Path, name: str, decision: str) -> None:
@@ -119,3 +119,18 @@ def test_a_decision_number_used_by_two_areas_is_refused(repo: Path, logger: logg
 def test_the_tradeoffs_leave_out_the_paragraph_that_opens_them(repo: Path, logger: logging.Logger) -> None:
     folder = _rewrite(write_milestone(repo), "Profile editing is excluded.", "The release leaves these out.\n\n- Profile editing.")
     assert read_request(logger, folder).tradeoffs == ["Profile editing."]
+
+
+def test_the_named_one_of_two_approved_milestones_is_found(repo: Path, logger: logging.Logger) -> None:
+    write_milestone(repo)
+    write_milestone(repo, "second")
+    assert select_milestone(logger, "second", str(repo)).name == "second"
+
+
+def test_every_prompt_of_a_technical_milestone_is_told_so(repo: Path, logger: logging.Logger) -> None:
+    milestone = write_milestone(repo)
+    feature = request_text(read_request(logger, str(milestone.parent)))
+    folder = _rewrite(milestone, "status: approved", "status: approved\nkind: technical")
+    technical = request_text(read_request(logger, folder), ["R1"])
+    assert "nothing a person sees" not in feature
+    assert "nothing a person sees" in technical

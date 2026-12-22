@@ -73,12 +73,12 @@ def test_a_groom_launch_dry_runs_green(
     assert _tree(seeded_repo) == before
 
 
-def test_a_dry_run_refuses_a_launch_naming_a_story_and_an_epic(tmp_path: Path) -> None:
+def test_a_dry_run_refuses_a_launch_that_also_names_an_epic(tmp_path: Path) -> None:
     done = subprocess.run(
         [sys.executable, "-c", _DRIVER, "workhorse_workflows.coder.launch.command", str(tmp_path / "runs"),
-         "--story", "ACME-1", "--epic", "acme-epic"],
+         "--mode", "story", "--story", "ACME-1", "--epic", "acme-epic"],
         cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False,
     )
 
     assert done.returncode != 0
-    assert "name one of them" in done.stdout + done.stderr
+    assert "drop epic='acme-epic'" in done.stdout + done.stderr

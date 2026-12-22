@@ -19,7 +19,7 @@ from workhorse_workflows.coder.run_branch.story_commit import check_repos_clean,
 from workhorse_workflows.coder.story_line import Coder
 from _epics import epics_root
 from _milestones import write_launch_milestone
-from coder.story_line.stubs import EPIC, RUN_BRANCH, STORY_MD, _Agent, _StubFlow, _Sub, _dirty, _on, _output, _subjects, story_id
+from coder.story_line.stubs import EPIC, MILESTONE, RUN_BRANCH, STORY_MD, _Agent, _StubFlow, _Sub, _dirty, _on, _output, _subjects, story_id
 
 
 
@@ -44,7 +44,6 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     assert _dirty(repo) == "", _dirty(repo)
     assert (_on(repo, RUN_BRANCH) / "src" / "STORY-1.py").is_file()
     assert not (repo / "src" / "STORY-1.py").exists()
-    assert _output(run_env, resolve_launch)["mode"] == "epic"
 
 
 def test_a_coder_run_never_brings_down_the_shared_copy(
@@ -88,35 +87,35 @@ def test_a_launch_over_every_epic_files_what_the_milestones_list_in_their_order(
     _second_epic(write, "EPIC-3", "LOOSE-1")
     write_launch_milestone(repo, "EPIC-2", EPIC)
 
-    launch = resolve_launch(logging.getLogger("test"), repo_dir=str(repo))
+    launch = resolve_launch(logging.getLogger("test"), MILESTONE, repo_dir=str(repo))
 
     assert [(e.epic, e.slug) for e in launch.entries] == [("EPIC-2", "OTHER-1"), (EPIC, "STORY-1")]
 
 
-def test_a_launch_over_every_epic_skips_a_supersededwrite_launch_milestone(
+def test_a_milestone_run_leaves_every_other_milestone_alone(
     epic: Callable[..., Path], write: Callable[[Path, str], Path]
 ) -> None:
     repo = epic()
     _second_epic(write, "EPIC-2", "OTHER-1")
-    write_launch_milestone(repo, "EPIC-2", status="superseded", name="0002-dropped")
+    write_launch_milestone(repo, "EPIC-2", name="0002-next")
 
-    launch = resolve_launch(logging.getLogger("test"), repo_dir=str(repo))
+    launch = resolve_launch(logging.getLogger("test"), MILESTONE, repo_dir=str(repo))
 
     assert [e.epic for e in launch.entries] == [EPIC]
 
 
 @pytest.mark.parametrize(
     ("listed", "refusal"),
-    [((), "no milestone in the book"), (("EPIC-9",), "does not hold: EPIC-9")],
+    [((), "lists no epic"), (("EPIC-9",), "does not hold: EPIC-9")],
 )
-def test_a_launch_over_every_epic_refuses_a_milestone_list_it_cannot_run(
+def test_a_milestone_whose_epics_cannot_run_is_refused(
     listed: tuple[str, ...], refusal: str, epic: Callable[..., Path]
 ) -> None:
     repo = epic()
     write_launch_milestone(repo, *listed)
 
     with pytest.raises(WorkflowFailed, match=refusal):
-        resolve_launch(logging.getLogger("test"), repo_dir=str(repo))
+        resolve_launch(logging.getLogger("test"), MILESTONE, repo_dir=str(repo))
 
 
 def test_a_story_naming_no_service_reaches_dev_and_qa_with_no_spec_commit(

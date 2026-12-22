@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from _milestones import write_launch_milestone
 from _workspace import Workspace
 
 from workhorse_workflows.coder.run_branch import branch as branches
@@ -19,7 +20,7 @@ from workhorse_workflows.coder.launch.rule import check_launch
 Git = Callable[..., subprocess.CompletedProcess]
 
 PARENT = "story/P"
-CHILD = "run/r1"
+CHILD = "milestone/MS-0001"
 
 
 class Hub:
@@ -90,10 +91,9 @@ def _open(logger: logging.Logger, stack: Workspace, base: str = "", run_dir: str
 
 
 def _launch(stack: Workspace, base: str = "", run_dir: str = "") -> Any:
+    write_launch_milestone(stack.api, "EPIC-1")
     return check_launch(
         logging.getLogger("test.launch"),
-        mode="all",
-        run_id="r1",
         base_branch=base,
         run_dir=run_dir,
         repo_dir=str(stack.api),

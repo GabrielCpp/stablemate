@@ -37,6 +37,7 @@ class Judge(Workflow):
     """Check one split, then read it with a fresh turn."""
 
     split: Epics | StoriesSplit
+    milestone: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
 
     ENGINE_WORKTREE: ClassVar[bool] = False
@@ -44,8 +45,8 @@ class Judge(Workflow):
     start_state: ClassVar[str] = "check"
 
     def setup(self) -> Milestone:
-        """Find the approved milestone and read its request."""
-        milestone = self.call(select_milestone)
+        """Find the milestone and read its request."""
+        milestone = self.call(select_milestone, self.milestone)
         self.call(read_request, milestone.folder)
         return milestone
 
@@ -62,7 +63,7 @@ class Judge(Workflow):
         if isinstance(self.split, Epics):
             found = epic_defects(request, self.split, self.call(count_journeys, self.ctx.folder))
         else:
-            shape = {s.id: self.call(check_story, s) for s in self.split.stories}
+            shape = {s.id: self.call(check_story, s, self.ctx.name) for s in self.split.stories}
             found = story_defects(self.split, shape)
         if found:
             self.logger.info("check found %d defect(s):\n%s", len(found), defects_text(found))

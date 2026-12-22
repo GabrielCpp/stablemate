@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 from unittest.mock import patch
 
 from _answering import Operator
+from _milestones import write_launch_milestone
 from _settled import Github
 from _stacked import Git, _beat, _commit
 from workhorse.gates import apply_answer, status_of
@@ -239,6 +240,7 @@ class Stop(Exception):
 def test_a_launch_stacked_on_a_waiting_parent_parks_with_the_report_line_as_its_question(
     world, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
+    write_launch_milestone(world.stack.api, "EPIC-1")
     trees = world.ship(A)
     (trees["web"] / "half-done.py").write_text("x\n", encoding="utf-8")
     seen: dict[str, str] = {}
@@ -260,11 +262,11 @@ def test_a_launch_stacked_on_a_waiting_parent_parks_with_the_report_line_as_its_
 def test_a_launch_continuing_its_own_run_logs_the_run_and_stage_it_continues(
     world, caplog
 ) -> None:
-    from _stacked import _launch
+    from _stacked import CHILD, _launch
 
     run = world.stack.api.parent / "runs" / "coder-earlier"
     run.mkdir(parents=True)
-    world.cut("run/r1", run=str(run))
+    world.cut(CHILD, run=str(run))
 
     with caplog.at_level("INFO"):
         found = _launch(world.stack, run_dir=str(run.parent / "coder-now"))
@@ -283,7 +285,7 @@ class Launcher(Workflow):
 
     def start(self) -> Done:
         self.call(
-            check_launch, mode="all", run_id=self.run_id, run_dir=str(self.run_dir), repo_dir=self.repo_dir or ""
+            check_launch, run_dir=str(self.run_dir), repo_dir=self.repo_dir or ""
         )
         return Done(self.handoff(Settle, launch=True))
 
@@ -291,8 +293,9 @@ class Launcher(Workflow):
 def test_a_relaunch_of_a_stopped_run_that_left_files_is_not_held_on_its_own_branch(
     world, env: Callable[..., RunEnv], drive_flow: Callable[..., Any], tmp_path: Path
 ) -> None:
+    write_launch_milestone(world.stack.api, "EPIC-1")
     earlier = tmp_path / "runs" / "coder-earlier"
-    trees = world.ship("run/t", run=str(earlier))
+    trees = world.ship("milestone/MS-0001", run=str(earlier))
     _beat(earlier, pid=2**22, age=9999)
     (trees["api"] / "left.py").write_text("x\n", encoding="utf-8")
     stranger = tmp_path / "runs" / "coder-stranger"
@@ -302,5 +305,5 @@ def test_a_relaunch_of_a_stopped_run_that_left_files_is_not_held_on_its_own_bran
 
     found = drive_flow(Launcher(), env(), None)
 
-    assert found.lines["run/t"] == "open"
+    assert found.lines["milestone/MS-0001"] == "open"
     assert found.lines[B] == "waiting: run coder-stranger left uncommitted files"

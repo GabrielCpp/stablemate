@@ -13,7 +13,7 @@ def test_no_approved_milestone_exits_2(repo: Path, capsys: pytest.CaptureFixture
     with pytest.raises(SystemExit) as stopped:
         main([])
     assert stopped.value.code == 2
-    assert "approved milestone" in capsys.readouterr().err
+    assert "no milestone is approved" in capsys.readouterr().err
 
 
 def test_a_milestone_with_no_request_line_exits_2(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

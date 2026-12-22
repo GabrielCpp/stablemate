@@ -19,13 +19,13 @@ from _milestones import milestone_folder, write_launch_milestone
 from coder.story_line.stubs import EPIC, GAVE_UP, MILESTONE, RUN_BRANCH, STORY_MD, _Agent, _Sub, _checkout_state, _dirty, _head, _on, _output, _subjects, story_id
 
 
-def test_an_all_run_works_every_story_on_the_one_run_branch_and_opens_no_pr_offline(
+def test_a_milestone_run_works_every_story_on_the_one_run_branch_and_opens_no_pr_offline(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Every story of an all run is built on `coder/NAME`, and the checkout stays where it was."""
+    """Every story of a milestone is built on its one branch, and the checkout stays where it was."""
     repo = epic(count=2)
     sub = _Sub(repo).install(monkeypatch)
     run_env = env()
@@ -47,24 +47,24 @@ def test_an_all_run_works_every_story_on_the_one_run_branch_and_opens_no_pr_offl
 
 def _run_branches(repo: Path) -> list[str]:
     return subprocess.run(
-        ["git", "branch", "--format=%(refname:short)", "--list", "story/*", "epic/*", "run/*"],
+        ["git", "branch", "--format=%(refname:short)", "--list", "story/*", "epic/*", "milestone/*"],
         cwd=repo, check=True, capture_output=True, text=True,
     ).stdout.split()
 
 
 @pytest.mark.parametrize(
     ("mode", "launched", "story", "branch"),
-    [("epic", EPIC, "", f"epic/{EPIC}"), ("story", "", "STORY-1", "story/ID-STORY-1"), ("all", "", "", RUN_BRANCH)],
+    [("epic", EPIC, "", f"epic/{EPIC}"), ("story", "", "STORY-1", "story/ID-STORY-1"), ("milestone", "", "", RUN_BRANCH)],
 )
 def test_a_run_cuts_one_branch_named_for_its_mode(
-    mode: Literal["all", "epic", "story"], launched: str, story: str,
+    mode: Literal["milestone", "epic", "story"], launched: str, story: str,
     branch: str,
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A story run cuts `story/ID`, an epic run `epic/ID`, an all run `run/NAME`, and nothing else, leaving the checkout alone."""
+    """A story run cuts `story/ID`, an epic run `epic/ID`, a milestone run `milestone/ID`, and nothing else, leaving the checkout alone."""
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
 
@@ -130,7 +130,7 @@ def test_the_run_branch_goes_to_the_ship_subflow_and_its_result_is_the_run_s(
     assert result.status == "opened", result
 
 
-def test_a_run_over_two_epics_ships_one_branch(
+def test_a_milestone_of_two_epics_ships_one_branch(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],

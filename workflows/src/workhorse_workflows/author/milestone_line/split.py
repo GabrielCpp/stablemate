@@ -12,6 +12,7 @@ from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
 class Split(Workflow):
     """A subflow that writes one split of the milestone and starts at its write turn."""
 
+    milestone: str = ""
     defects: list[Defect] = []
     turn_minutes: PositiveInt = TURN_MINUTES
 

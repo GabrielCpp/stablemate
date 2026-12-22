@@ -124,3 +124,13 @@ def test_a_milestone_check_error_fails_and_leaves_the_status_approved(
     with pytest.raises(WorkflowFailed, match="broken"):
         drive_flow(Author(), env(), Writer())
     assert _status(repo) == "status: approved"
+
+
+def test_a_named_milestone_is_written_while_another_stays_approved(
+    repo: Path, env: Callable[..., RunEnv], drive_flow: Drive
+) -> None:
+    write_milestone(repo, journeys=4)
+    other = write_milestone(repo, "second", journeys=4)
+    drive_flow(Author(milestone="account-access"), env(), Writer())
+    assert _status(repo) == "status: authored"
+    assert "status: approved" in other.read_text(encoding="utf-8")

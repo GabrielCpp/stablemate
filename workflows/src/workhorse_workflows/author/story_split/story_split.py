@@ -22,8 +22,8 @@ class StorySplit(Split):
     epic: Epic
 
     def setup(self) -> Milestone:
-        """Find the approved milestone and read its request."""
-        milestone = self.call(select_milestone)
+        """Find the milestone and read its request."""
+        milestone = self.call(select_milestone, self.milestone)
         self.call(read_request, milestone.folder)
         return milestone
 
@@ -38,7 +38,7 @@ class StorySplit(Split):
         reworking = bool(self.defects)
         settings = turn_settings(self.turn_minutes)
         stories = self.call(read_stories, self.epic.id, []) if reworking else None
-        pages = self.call(design_pages).pages
+        pages = self.call(design_pages, self.ctx.name).pages
         order: StoryOrder
         args = {
             "milestone": self.ctx.folder,

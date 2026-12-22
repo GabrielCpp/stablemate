@@ -1,4 +1,4 @@
-"""The approved milestone, and the request it holds."""
+"""The milestone a run authors, and the request it holds."""
 from __future__ import annotations
 
 import logging
@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from ostler import markdown, milestone_areas
+from ostler import markdown, milestone_areas, registry
 from ostler.milestones import MilestoneSelectionError
 from ostler.model import read_doc
 from workhorse._vendor.stablemate_core.config import ConfigError
@@ -15,23 +15,28 @@ from workhorse_workflows.author.request.value import Decision, Milestone, Reques
 from workhorse_workflows.kit.paths import ostler_for
 
 _LINE = re.compile(r"^(R\d+)\.\s*(\S.*)$")
+_TECHNICAL = (
+    "This milestone is technical. It changes how the product is built and nothing a person sees. It gives one epic. "
+    "A story names one cause and what is gone from the code once it is removed. Its acceptance is that every existing case still passes "
+    "and that the cause is gone. A story that changes what a person sees is a defect."
+)
 _DECISION = re.compile(r"^\**\s*(?P<id>D\d+)\b\s*(?:\((?P<lines>[^)]*)\))?\s*\**[.:]?\**\s*(?P<text>.*)$")
 
 
 @blueprint.node
-def select_milestone(logger: logging.Logger, repo_dir: str = "") -> Milestone:
-    """Find the one approved milestone and refuse it when ostler reports an error on it."""
+def select_milestone(logger: logging.Logger, milestone: str = "", repo_dir: str = "") -> Milestone:
+    """Find the approved milestone named, or the only approved one, and refuse it when ostler reports an error on it."""
     okf = ostler_for(repo_dir)
     try:
-        milestone = okf.approved_milestone()
+        found = okf.select_milestone("approved", milestone)
     except MilestoneSelectionError as exc:
-        raise ConfigError(f"author needs exactly one approved milestone: {exc}") from exc
-    errors = [f for f in okf.milestone_readiness(milestone.name) if f.severity == "error"]
+        raise ConfigError(f"author found no milestone to write: {exc}") from exc
+    errors = [f for f in okf.milestone_readiness(found.name) if f.severity == "error"]
     if errors:
         listed = "\n".join(f"- [{f.code}] {f.message}" for f in errors)
-        raise ConfigError(f"ostler reports errors on milestone '{milestone.name}':\n{listed}")
-    logger.info("authoring milestone %s", milestone.name)
-    return Milestone(name=milestone.name, folder=milestone.path.parent.resolve().as_posix())
+        raise ConfigError(f"ostler reports errors on milestone '{found.name}':\n{listed}")
+    logger.info("authoring milestone %s", found.name)
+    return Milestone(name=found.name, folder=found.path.parent.resolve().as_posix())
 
 
 def _outcome_lines(doc: markdown.MarkdownDoc) -> list[RequestLine]:
@@ -98,7 +103,8 @@ def read_request(logger: logging.Logger, milestone: str) -> Request:
     if repeated:
         raise ConfigError(f"decision {', '.join(repeated)} is written twice: number the decisions once across the areas")
     logger.info("request of %d line(s) and %d decision(s)", len(lines), len(decisions))
-    return Request(lines=lines, decisions=decisions, tradeoffs=_tradeoffs(doc))
+    technical = (doc.frontmatter or {}).get("kind") == registry.MILESTONE_TECHNICAL
+    return Request(lines=lines, decisions=decisions, tradeoffs=_tradeoffs(doc), technical=technical)
 
 
 def request_text(request: Request, lines: list[str] | None = None) -> str:
@@ -106,7 +112,8 @@ def request_text(request: Request, lines: list[str] | None = None) -> str:
     kept = [line for line in request.lines if lines is None or line.id in lines]
     ids = {line.id for line in kept}
     decisions = [d for d in request.decisions if lines is None or ids.intersection(d.lines)]
-    parts = ["Request lines:", *(f"- {line.id}. {line.text}" for line in kept)]
+    parts = [_TECHNICAL, ""] if request.technical else []
+    parts += ["Request lines:", *(f"- {line.id}. {line.text}" for line in kept)]
     parts += ["", "Decisions:", *(f"- {d.id} ({', '.join(d.lines)}). {d.text}" for d in decisions)] if decisions else []
     if lines is None and request.tradeoffs:
         parts += ["", "Accepted tradeoffs:", *(f"- {t}" for t in request.tradeoffs)]

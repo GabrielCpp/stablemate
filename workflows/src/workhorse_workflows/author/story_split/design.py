@@ -1,4 +1,4 @@
-"""The system design pages the approved milestone links."""
+"""The system design pages a milestone links."""
 from __future__ import annotations
 
 import logging
@@ -26,20 +26,20 @@ class Design(BaseModel):
     pages: list[DesignPage] = Field(description="Each linked page.")
 
 
-def design_rows(repo_dir: str) -> list[DesignPage]:
-    """The pages the approved milestone links, none when no milestone is approved."""
+def design_rows(milestone: str, repo_dir: str) -> list[DesignPage]:
+    """The pages the approved milestone links, none when it is not approved."""
     try:
-        milestone = ostler_for(repo_dir).approved_milestone()
+        found = ostler_for(repo_dir).select_milestone("approved", milestone)
     except MilestoneSelectionError:
         return []
-    rows = linked.linked_pages(milestone.path, agents_repo_root(repo_dir))
+    rows = linked.linked_pages(found.path, agents_repo_root(repo_dir))
     return [DesignPage(page=r["page"], title=r["title"], paths=r["paths"]) for r in rows]
 
 
 @blueprint.node
-def design_pages(logger: logging.Logger, repo_dir: str = "") -> Design:
-    """List the system design pages the approved milestone links."""
-    pages = design_rows(repo_dir)
+def design_pages(logger: logging.Logger, milestone: str, repo_dir: str = "") -> Design:
+    """List the system design pages the milestone links."""
+    pages = design_rows(milestone, repo_dir)
     logger.info("%d linked design page(s)", len(pages))
     return Design(pages=pages)
 

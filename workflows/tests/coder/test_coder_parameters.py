@@ -67,17 +67,17 @@ def _groom_launch(given: dict[str, Any]) -> Coder:
 @pytest.mark.parametrize(
     ("given", "refusal"),
     [
-        ({"story": "ACME-1"}, "mode='all' works every epic: drop story='ACME-1' or set mode='story'"),
-        ({"epic": "acme-epic"}, "mode='all' works every epic: drop epic='acme-epic' or set mode='epic'"),
+        ({"story": "ACME-1"}, "mode='milestone' works one milestone: drop story='ACME-1' or set mode='story'"),
+        ({"epic": "acme-epic"}, "mode='milestone' works one milestone: drop epic='acme-epic' or set mode='epic'"),
     ],
 )
-def test_mode_all_refuses_a_named_story_or_epic(given: dict[str, Any], refusal: str) -> None:
+def test_a_milestone_run_refuses_a_named_story_or_epic(given: dict[str, Any], refusal: str) -> None:
     run = _groom_launch(given)
     with pytest.raises(WorkflowFailed, match=re.escape(refusal)):
-        refuse_contradiction(run.epic, run.story, run.mode)
+        refuse_contradiction(run.mode, run.milestone, run.epic, run.story)
 
 
-@pytest.mark.parametrize("given", [{}, {"mode": "all"}, {"story": "ACME-1", "mode": "story"}, {"epic": "acme-epic", "mode": "epic"}])
+@pytest.mark.parametrize("given", [{}, {"mode": "milestone"}, {"milestone": "0001-launch"}, {"story": "ACME-1", "mode": "story"}, {"epic": "acme-epic", "mode": "epic"}])
 def test_a_launch_with_every_default_filled_is_accepted(given: dict[str, Any]) -> None:
     run = _groom_launch(given)
-    refuse_contradiction(run.epic, run.story, run.mode)
+    refuse_contradiction(run.mode, run.milestone, run.epic, run.story)

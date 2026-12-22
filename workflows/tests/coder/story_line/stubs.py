@@ -21,7 +21,7 @@ from workhorse_workflows.coder.work_item import Outcome, Work, story_of
 
 OutcomeStatus = Literal["passed", "refix"]
 EPIC = "EPIC-1"
-RUN_BRANCH = "run/t"
+RUN_BRANCH = "milestone/MS-0001"
 MILESTONE = "0001-launch"
 
 
