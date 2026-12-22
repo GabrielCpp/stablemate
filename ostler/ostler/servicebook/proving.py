@@ -70,7 +70,7 @@ def start(entry: str) -> Any:
 
 
 class Offline(Restart):
-    """Takes the network from every person's browser, until `online` or the end of the journey."""
+    """Takes the network from every person's browser or from the phone, until `online` or the end of the journey."""
 
 
 def offline(entry: str) -> Any:
@@ -78,11 +78,27 @@ def offline(entry: str) -> Any:
 
 
 class Online(Restart):
-    """Gives the browsers their network back."""
+    """Gives the browsers or the phone their network back."""
 
 
 def online(entry: str) -> Any:
     return Online(entry)
+
+
+class Away(Restart):
+    """Leaves the app open and goes to another one, until `returned`."""
+
+
+def away(entry: str) -> Any:
+    return Away(entry)
+
+
+class Returned(Restart):
+    """Comes back to the app a step went away from, as it was left."""
+
+
+def returned(entry: str) -> Any:
+    return Returned(entry)
 
 
 class TypedLine:

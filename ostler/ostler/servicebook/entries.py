@@ -59,11 +59,15 @@ class Entries:
                 raise BookError(f"clear({step.entry!r}) names no page, desktop or mobile entry")
             self.player.pages.clear()
         elif isinstance(step, (proving.Offline, proving.Online)):
-            if named.kind != "page":
-                raise BookError(f"offline and online take the network from a browser, and {step.entry} names no page entry")
+            if named.kind not in ("page", "mobile"):
+                raise BookError(f"offline and online take the network from a browser or a phone, and {step.entry} names no page or mobile entry")
             if isinstance(step, proving.Online) and not self.offline:
                 raise BookError(f"online names {step.entry}, which no step took offline")
             self._network(off=isinstance(step, proving.Offline))
+        elif isinstance(step, (proving.Away, proving.Returned)):
+            if named.kind != "mobile":
+                raise BookError(f"away and returned leave an app on a phone and come back to it, and {step.entry} names no mobile entry")
+            self.player.pages.leave(back=isinstance(step, proving.Returned))
         elif isinstance(step, (proving.Stop, proving.Start)):
             if named.kind in ("desktop", "mobile", "command"):
                 raise BookError(f"stop and start name an entry a server answers, and {step.entry} is a {named.kind}")

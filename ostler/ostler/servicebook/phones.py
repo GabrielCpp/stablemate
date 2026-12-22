@@ -10,17 +10,21 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from ostler.book.framed import Head, Message
 from ostler.book.nodes import Node
-from ostler.book.proxy import Head, Message, Proxy, Recording
+from ostler.book.proxy import Proxy, Recording
+from ostler.book.screen import Component
 from ostler.servicebook import signing, words
 from ostler.servicebook.apps import Apps, component
 from ostler.servicebook.calls import Lost
 from ostler.servicebook.framing import named
-from ostler.servicebook.gestures import Back, Outside
+from ostler.servicebook.gestures import Back, Outside, Upload
 from ostler.servicebook.judging import Account
+from ostler.servicebook.keys import Press
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.naming import closest, fixed
 from ostler.servicebook.pages import Open
+from ostler.servicebook.photos import pick_photo
 from ostler.servicebook.play import Player
 from ostler.servicebook.scrolling import Phone
 from ostler.servicebook.seen import Act, Seen
@@ -29,6 +33,7 @@ from ostler.servicebook.values import View
 
 ROLE_OF = {"EditText": "textbox", "Button": "button", "ImageButton": "button", "CheckBox": "checkbox", "Switch": "switch", "RadioButton": "radio"}
 CONTROLS = frozenset(ROLE_OF.values())
+TICKED = frozenset({"checkbox", "switch", "radio"})
 PAGES = ("text/html", "text/css", "image/")
 DRAWN_FOR, CALLED, ICON = "sec-fetch-dest", "empty", "/favicon.ico"
 UNTOLD = frozenset({"focused", "expanded", "checked", "pressed", "selected", "busy"})
@@ -89,16 +94,30 @@ class Overheard(Recording):
 def seen_of(nodes: list[Node], parts: list[words.Part]) -> list[Seen]:
     """The phone's screen in a book's role words. Android names the class of a control and says of no text what it is, so
     a text carries the role the book gives it, a control's only when nothing else has that name or it is the control's
-    whole name. A filled field goes by its label, the last of its names, and holds what was typed. It tells nothing of the states a person sees on a control."""
+    whole name. A filled field goes by its label, the last of its names, and holds what was typed. Of the states a person sees
+    on a control it tells whether it is disabled and whether a box is ticked."""
     seen, roles = [], {part.called: part.role for part in sorted(reversed(parts), key=lambda part: part.role not in CONTROLS) if part.called}
     plain = [called for called, role in roles.items() if role not in CONTROLS or fixed(called) == len(called)]
     for node in nodes:
         for name in node.names[:1]:
             role = ROLE_OF.get(node.kind) or roles.get(closest(name, plain) or closest(name, roles) or "", "text")
             states = frozenset[str]() if node.enabled else frozenset({"disabled"})
+            told = frozenset({"checked"}) if role in TICKED and node.checked is not None else frozenset[str]()
             label = node.names[-1] if role == "textbox" else name
-            seen.append(Seen(role, label, value=name if label != name else "", states=states, unread=UNTOLD, box=node.box))
+            seen.append(Seen(role, label, value=name if label != name else "", states=states | (told if node.checked else frozenset()),
+                             unread=UNTOLD - told, box=node.box))
     return seen
+
+
+@dataclass(frozen=True)
+class Line:
+    """The phone's network, cut and mended at every port the app calls."""
+
+    proxies: list[Proxy]
+
+    def set_offline(self, off: bool) -> None:
+        for proxy in self.proxies:
+            proxy.unplug(off)
 
 
 class Phones(Apps):
@@ -141,6 +160,7 @@ class Phones(Apps):
                     held.stop()
                     self.proxies.remove(held)
                 self.proxies.append(Proxy(port, target, Overheard(base, self.hear)).start())
+                self.proxies[-1].unplug(self.player.entries.offline)
 
     def hear(self, answer: Answered | Lost, content: str) -> None:
         """Keeps an answer the app got. What the phone's browser loads to draw a page is no call of the app."""
@@ -165,6 +185,7 @@ class Phones(Apps):
     def window(self, account: Account | None) -> Open:
         """The phone in this person's hands. One person's phone keeps nothing of the last one's."""
         window = super().window(account)
+        window.context = Line(self.proxies)
         self._listen()
         actor = account.actor if account else None
         if actor is not self.holder:
@@ -179,6 +200,11 @@ class Phones(Apps):
 
     def restart(self) -> None:
         super().window(None).page.restart()
+
+    def leave(self, *, back: bool) -> None:
+        """Goes to the phone's home screen, or comes back to the app where it was left."""
+        page = super().window(None).page
+        page.launch() if back else page.leave()
 
     def stranger(self, of: type[words.Screen], sends: Mapping[str, Any] | None = None) -> View:
         self.clear()
@@ -200,8 +226,15 @@ class Phones(Apps):
             window.page.back()
         elif isinstance(each, Outside):
             window.page.press_beside(component(named(each.part, sends.get("email"), sends)))
+        elif isinstance(each, Press):
+            if each.held:
+                raise BookError(f"{of.__name__} holds {' and '.join(each.held)} down, and a phone's keyboard holds none")
+            window.page.adb("shell", "input", *each.on_phone)
         else:
             raise BookError(f"{of.__name__} acts with {type(each).__name__}, and a phone is tapped and typed into")
+
+    def pick_file(self, window: Open, part: words.Part, sent: Upload, within: Component | None) -> None:
+        pick_photo(window.page, component(part), within, sent)
 
     def snapshot(self, window: Open) -> list[Seen]:
         return seen_of(window.page.whole(self.heard), self.parts)

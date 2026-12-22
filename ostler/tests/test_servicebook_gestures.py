@@ -247,7 +247,8 @@ def test_every_browser_loses_the_network_until_a_step_or_the_end_of_the_journey_
 
 
 @pytest.mark.parametrize(("step", "fault"), [
-    (proving.offline("api"), "names no page entry"),
+    (proving.offline("api"), "names no page or mobile entry"),
+    (proving.away("web"), "names no mobile entry"),
     (proving.online("web"), "no step took offline"),
 ])
 def test_a_network_step_that_fits_no_browser_is_told(tmp_path: Path, browser: Any, step: Any, fault: str) -> None:

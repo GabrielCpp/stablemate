@@ -12,7 +12,8 @@ from typing import Any, Iterator
 import pytest
 
 from ostler.book import BookError, DesktopSurface, Device, Environment, MobileSurface, Screen, T, request
-from ostler.book.proxy import Proxy
+from ostler.book.framed import Message
+from ostler.book.proxy import Proxy, Recording
 from ostler.book.screen import Lists, Select
 from book_todo import module
 from test_book_phone_lists import add, phone, titles
@@ -93,7 +94,7 @@ def test_a_chunked_answer_is_decoded(proxy: Proxy) -> None:
 
 
 def test_an_answer_that_cannot_be_framed_is_left_as_raw_bytes_and_says_so() -> None:
-    from ostler.book.proxy import Stream
+    from ostler.book.framed import Stream
 
     stream = Stream(True, lambda: None)
 
@@ -121,6 +122,31 @@ def test_two_concurrent_connections_are_both_recorded(proxy: Proxy) -> None:
         thread.join()
 
     assert sorted(seen.url for seen in proxy.recording.since(0)) == ["/v1/a", "/v1/b"]
+
+
+def test_an_unplugged_proxy_notes_what_the_app_asked_and_answers_nothing(upstream: tuple[int, list[bytes]]) -> None:
+    lost: list[str] = []
+
+    class Listening(Recording):
+        def lose(self, request: Message) -> None:
+            lost.append(request.asked[1])
+
+    held = Proxy(free_port(), ("127.0.0.1", upstream[0]), Listening()).start()
+    open_line = http.client.HTTPConnection("127.0.0.1", held.port)
+    open_line.request("GET", "/before")
+    open_line.getresponse().read()
+
+    held.unplug(True)
+    for line in (open_line, http.client.HTTPConnection("127.0.0.1", held.port)):
+        with pytest.raises((http.client.HTTPException, OSError)):
+            line.request("GET", "/during")
+            line.getresponse()
+    held.unplug(False)
+
+    assert get(held.port, "/after") == [b'{"path": "/after"}']
+    held.stop()
+    assert set(lost) == {"/during"}
+    assert not any(b"/during" in line for line in upstream[1])
 
 
 def test_a_reader_waiting_for_the_next_exchange_returns_when_it_lands(proxy: Proxy) -> None:

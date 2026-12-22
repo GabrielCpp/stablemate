@@ -74,6 +74,9 @@ class Device(NodeDriver):
         self.lists.forget_picks()
         self.adb("shell", "monkey", "--pct-syskeys", "0", "-p", self.app_id, "-c", "android.intent.category.LAUNCHER", "1")
 
+    def leave(self) -> None:
+        self.adb("shell", "input", "keyevent", "3")
+
     def restart(self) -> None:
         self.adb("shell", "am", "force-stop", self.app_id)
         self.launch()

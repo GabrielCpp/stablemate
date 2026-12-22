@@ -116,7 +116,7 @@ class Player:
         if isinstance(step, proving.Later):
             raise BookError(f"later({step.time!r}) requires a clock-enabled stack service")
         if isinstance(step, proving.Restart):
-            raise BookError("restart, clear, stop, start, offline and online name an entry point of the journey's own book")
+            raise BookError("restart, clear, stop, start, offline, online, away and returned name an entry point of the journey's own book")
         if isinstance(step, proving.Step):
             self.quoted = [*self.quoted, step]
             if step.missing:

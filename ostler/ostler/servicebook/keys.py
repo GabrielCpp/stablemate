@@ -9,6 +9,9 @@ NAMED = {"Enter": "Return", "Escape": "Escape", "Tab": "Tab", "Space": "space", 
          "Home": "Home", "End": "End", "PageUp": "Page_Up", "PageDown": "Page_Down", "ArrowUp": "Up", "ArrowDown": "Down",
          "ArrowLeft": "Left", "ArrowRight": "Right", **{f"F{at}": f"F{at}" for at in range(1, 13)}}
 
+ON_PHONE = {"Enter": 66, "Escape": 111, "Tab": 61, "Space": 62, "Backspace": 67, "Delete": 112, "Home": 122, "End": 123, "PageUp": 92,
+            "PageDown": 93, "ArrowUp": 19, "ArrowDown": 20, "ArrowLeft": 21, "ArrowRight": 22, **{f"F{at}": 130 + at for at in range(1, 13)}}
+
 
 class Press:
     """A key, named as a browser names it, with the keys held down before it: `Press("Enter")`, `Press("ctrl+k")`."""
@@ -29,6 +32,11 @@ class Press:
     @property
     def on_desktop(self) -> str:
         return "+".join((*("super" if each == "meta" else each for each in self.held), NAMED.get(self.key, self.key)))
+
+    @property
+    def on_phone(self) -> tuple[str, str]:
+        """What Android's `input` is told: a key by its number, a character as text."""
+        return ("keyevent", str(ON_PHONE[self.key])) if self.key in ON_PHONE else ("text", self.key)
 
 
 class Paste:

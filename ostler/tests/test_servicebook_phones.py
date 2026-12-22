@@ -13,15 +13,17 @@ from typing import Any
 
 import pytest
 
+from ostler.book.framed import Head, Message
+from ostler.book.labels import as_label
 from ostler.book.nodes import Node
-from ostler.book.proxy import Head, Message
 from ostler.book.screen import Component
-from ostler.servicebook import Back, Drag, Interaction, Outside, Part, Viewport, pages as browsing, phones, signing
+from ostler.servicebook import Back, Drag, Interaction, Outside, Part, Press, Upload, Viewport, pages as browsing, phones, signing
 from ostler.servicebook.calls import Lost
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.naming import goes_by
 from ostler.servicebook.outcomes import Outcomes
+from ostler.servicebook.photos import pick_photo
 from ostler.servicebook.seen import Seen, stands_in
 from ostler.servicebook.surfacing import surfaces
 from servicebook_desk import alone
@@ -118,8 +120,15 @@ class Handset:
     def stop(self) -> None:
         self.done.append("stop")
 
-    def adb(self, *args: str, **_: Any) -> None:
-        self.done.append(args[0])
+    def adb(self, *args: str, **_: Any) -> str:
+        self.done.append(" ".join(args) if args[0] == "shell" else args[0])
+        return ""
+
+    def leave(self) -> None:
+        self.done.append("leave")
+
+    def launch(self) -> None:
+        self.done.append("launch")
 
 
 class Api(BaseHTTPRequestHandler):
@@ -167,7 +176,7 @@ def phone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server: str, port: in
         told = {"app": "com.example.desk", "apk": str(tmp_path / "app.apk"), "listens": {port: "api"}}
         stack = SimpleNamespace(file="stack.yml", at=lambda _: server, addresses=lambda: {"api": server},
                                 behind=lambda _: SimpleNamespace(name="app"), launch=lambda _: told)
-        player: Any = SimpleNamespace(library=library, past=lambda failed: failed.view, stack=stack,
+        player: Any = SimpleNamespace(library=library, entries=SimpleNamespace(offline=False), past=lambda failed: failed.view, stack=stack,
                                       judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account)
         pages: Any = surfaces(player, book)
         yield SimpleNamespace(pages=pages, book=book.elements, reader=reader, account=account, told=told)
@@ -246,6 +255,78 @@ def test_a_box_is_tapped_but_takes_no_state_the_phone_cannot_tell(phone: Any) ->
     phone.pages.touch(window, of, {})
     with pytest.raises(BookError, match="does not tell whether alerts is ticked"):
         phone.pages.touch(window, of, {"alerts": True})
+
+
+def test_a_phone_tells_whether_a_box_is_ticked() -> None:
+    boxes = [Node("", (name,), kind, (0, 0, 9, 9), True, name, checked=ticked)
+             for name, kind, ticked in (("Push", "CheckBox", True), ("Text", "Switch", False), ("Read", "Button", False))]
+
+    seen = phones.seen_of(boxes, [])
+    assert [("checked" in each.states, "checked" in each.unread) for each in seen] == [(True, False), (False, False), (False, True)]
+
+
+def test_a_key_is_pressed_on_a_phone_and_none_is_held_down(phone: Any) -> None:
+    window = phone.pages.window(phone.account)
+    window.page.at = "settings"
+    settings = phone.book["Settings"]
+
+    def pressing(key: str) -> Any:
+        return type("Doing", (Interaction,), {"on": settings, "touches": (Press(key),)})
+
+    phone.pages.touch(window, pressing("Enter"), {})
+    phone.pages.touch(window, pressing("a"), {})
+    assert window.page.done[-2:] == ["shell input keyevent 66", "shell input text a"]
+    with pytest.raises(BookError, match="a phone's keyboard holds none"):
+        phone.pages.touch(window, pressing("ctrl+a"), {})
+
+
+def test_an_app_is_left_and_come_back_to_as_it_was(phone: Any) -> None:
+    window = phone.pages.window(phone.account)
+    window.page.at = "settings"
+
+    phone.pages.leave(back=False)
+    phone.pages.leave(back=True)
+
+    assert window.page.done[-2:] == ["leave", "launch"]
+    assert window.page.at == "settings"
+
+
+def test_a_phone_taken_offline_loses_what_the_app_asks_until_it_is_back(phone: Any, port: int) -> None:
+    window = phone.pages.window(phone.account)
+    window.answers.clear()
+
+    window.context.set_offline(True)
+    with pytest.raises((http.client.HTTPException, OSError)):
+        phone_asks(port, "/tickets")
+    window.context.set_offline(False)
+    assert phone_asks(port, "/tickets") == 200
+
+    assert [type(each) for each in window.answers] == [Lost, phones.Answered]
+
+
+def phone_asks(port: int, path: str) -> int:
+    line = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    line.request("GET", path)
+    return line.getresponse().status
+
+
+def test_a_photo_is_picked_as_the_newest_of_the_phone_and_a_text_file_is_refused() -> None:
+    done: list[str] = []
+
+    class Album:
+        def adb(self, *args: str) -> str:
+            done.append(Path(args[1]).name if args[0] == "push" else args[1])
+            return ""
+
+        def press(self, component: Component, within: Component | None = None) -> None:
+            done.append(str(component.label.same if component.label else ""))
+
+    album: Any = Album()
+    opens = Component(None, "button", as_label("Gallery"))
+    pick_photo(album, opens, None, Upload("jam.png", b"png"))
+    assert done == ["mkdir", "jam.png", "content", "Gallery", "Photo taken on {when}"]
+    with pytest.raises(BookError, match="no image"):
+        pick_photo(album, opens, None, Upload("notes.txt", b"words"))
 
 
 def test_a_phone_goes_back_and_is_tapped_beside_a_control_and_is_not_dragged(phone: Any) -> None:

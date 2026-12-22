@@ -12,6 +12,7 @@ from ostler.book.device import SWIPES, Device
 from ostler.book.nodes import Node
 from ostler.book.screen import Component
 from ostler.servicebook.naming import goes_by
+from ostler.servicebook.photos import forget_photos
 
 BROWSER = "com.android.chrome"
 BROWSER_FLAGS = "chrome --disable-fre --no-first-run --no-default-browser-check"
@@ -94,8 +95,9 @@ class Phone(Device):
         self.adb("shell", f"pm grant {BROWSER} android.permission.POST_NOTIFICATIONS || true")
 
     def clear(self) -> None:
-        """Forgets the app's data, and on an emulator the browser's, where a sign-in page may keep a session."""
+        """Forgets the app's data, the photos a play put there, and on an emulator the browser's data, where a sign-in page may keep a session."""
         super().clear()
+        forget_photos(self)
         if self.emulated():
             self.adb("shell", "pm", "clear", BROWSER)
             self.quiet_browser()

@@ -19,12 +19,14 @@ from ostler.servicebook.keys import Paste as Paste, Press as Press
 from ostler.servicebook.placing import Above as Above, LeftOf as LeftOf, Over as Over
 from ostler.servicebook.proving import (
     Steps,
+    away as away,
     clear as clear,
     fixture as fixture,
     later as later,
     offline as offline,
     online as online,
     restart as restart,
+    returned as returned,
     seed as seed,
     signed_in_again as signed_in_again,
     start as start,

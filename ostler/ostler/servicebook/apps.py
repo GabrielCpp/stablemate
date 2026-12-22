@@ -116,7 +116,8 @@ class Apps(Pages):
         """Acts on one control, giving it the value the step sends under its name. A box already in the state sent is left as it is."""
         value = sends.get(part.name)
         if isinstance(value, Upload):
-            raise BookError(f"{part.name} is sent an Upload, which only a browser page takes")
+            self.pick_file(window, part, value, within)
+            return
         if part.role in (*TYPED, *CHOSEN) and part.name not in sends:
             raise BookError(f"the {part.role} {part.name} takes a value, and the step sends no {part.name}")
         if part.role == "slider":
@@ -127,6 +128,9 @@ class Apps(Pages):
             window.page.fill(component(part), str(value), within)
         elif not (isinstance(value, bool) and part.role in ("checkbox", "switch") and self._is_on(window, part) is value):
             window.page.press(component(part), within)
+
+    def pick_file(self, window: Open, part: words.Part, sent: Upload, within: Component | None) -> None:
+        raise BookError(f"{part.name} is sent an Upload, which only a browser page and a phone take")
 
     def _is_on(self, window: Open, part: words.Part) -> bool:
         shown = placed(part, self.snapshot(window))

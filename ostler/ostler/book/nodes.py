@@ -22,6 +22,7 @@ class Node:
     enabled: bool
     text: str
     scrolls: bool = field(default=False, kw_only=True)
+    checked: bool | None = field(default=None, kw_only=True)
 
     def inside(self, outer: "Node") -> bool:
         return self.box[0] >= outer.box[0] and self.box[1] >= outer.box[1] and self.box[2] <= outer.box[2] and self.box[3] <= outer.box[3]
@@ -60,7 +61,8 @@ def nodes_of(raw: str) -> list[Node]:
         kind = (attributes.get("class") or "").rsplit(".", 1)[-1]
         out.append(Node(str(attributes.get("resource-id") or ""), names, kind, (x, y, x2, y2),
                         str(attributes.get("enabled", "true")).lower() != "false", text,
-                        scrolls=str(attributes.get("scrollable")).lower() == "true"))
+                        scrolls=str(attributes.get("scrollable")).lower() == "true",
+                        checked=str(attributes["checked"]).lower() == "true" if "checked" in attributes else None))
     return out
 
 
