@@ -7,7 +7,7 @@ from typing import Any, cast
 import pytest
 
 from ostler.servicebook import Part, Screen, Shows
-from ostler.servicebook.outcomes import parts_of
+from ostler.servicebook.seen import parts_of
 from ostler.servicebook.pages import Open, Pages
 from ostler.servicebook.seen import Seen, hold_claims
 from ostler.servicebook.values import Mismatch, View

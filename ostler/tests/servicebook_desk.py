@@ -14,6 +14,10 @@ from pathlib import Path
 from textwrap import dedent
 from typing import Any
 
+from ostler.servicebook.loading import Library
+from ostler.servicebook.pages import Pages
+from ostler.servicebook.play import Player
+from ostler.servicebook.probes import Probes
 from ostler.servicebook.stack import Ran, Stack, read_stack
 
 LOOPBACK = "http://127.0.0.1:{}"
@@ -115,6 +119,18 @@ def lay(root: Path, files: Mapping[str, str] = BOOK) -> Path:
     stack.parent.mkdir(parents=True, exist_ok=True)
     stack.write_text(STACK, encoding="utf-8")
     return folder
+
+
+def lay_typed(root: Path, repository: str, files: Mapping[str, str]) -> Library:
+    for name, body in files.items():
+        path = root / "services" / repository / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    return Library(root)
+
+
+def probes_of(player: Player, module: str, *, only: tuple[str, ...] = ()) -> Probes:
+    return Probes(player, Pages(player), player.library.book(module), only=only)
 
 
 @contextmanager

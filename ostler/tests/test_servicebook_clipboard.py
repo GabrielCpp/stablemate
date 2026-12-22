@@ -18,7 +18,7 @@ from ostler.servicebook.browsing import Open
 from ostler.servicebook.case_parts import Row
 from ostler.servicebook.clipboard import OfPage
 from ostler.servicebook.loading import BookError
-from ostler.servicebook.outcomes import touched
+from ostler.servicebook.seen import touched
 from ostler.servicebook.values import Mismatch
 
 PAGE = """<!doctype html><title>Desk</title><main>

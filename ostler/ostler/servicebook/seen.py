@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 
 from ostler.servicebook import words
+from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import goes_by
 from ostler.servicebook.placing import Box
@@ -169,3 +170,20 @@ def _same_cell(value: Any, cell: str) -> bool:
         return json.loads(cell) == value
     except ValueError:
         return False
+
+
+def parts_of(shown: Shows, of: type[words.Screen | words.Frame]) -> list[words.Part]:
+    """The parts a case shows, each with the parts inside it."""
+    given = [each for each in shown.given if isinstance(each, words.Part)]
+    inside = {each.name for each in given}
+    return [each for each in of.parts().values() if each in given or each.inside in given or each.inside in inside]
+
+
+def acts(of: type[words.Interaction]) -> tuple[words.Part | Press | Paste, ...]:
+    """The parts and the keys an interaction acts with, in the order it acts."""
+    return of.touches if isinstance(of.touches, tuple) else (of.touches,)
+
+
+def touched(of: type[words.Interaction]) -> tuple[words.Part, ...]:
+    reached = (each.part if isinstance(each, Paste) else each for each in acts(of))
+    return tuple(each for each in reached if isinstance(each, words.Part))

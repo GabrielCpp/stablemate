@@ -21,9 +21,19 @@ from ostler.servicebook.layout import OnPage
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.nearest import Nearest
-from ostler.servicebook.outcomes import parts_of
 from ostler.servicebook.play import Player
-from ostler.servicebook.seen import BUSY, FOCUSED, Seen, Sight, hold_claims, marked, part_shown, read_snapshot, rows_shown
+from ostler.servicebook.seen import (
+    BUSY,
+    FOCUSED,
+    Seen,
+    Sight,
+    hold_claims,
+    marked,
+    part_shown,
+    parts_of,
+    read_snapshot,
+    rows_shown,
+)
 from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Asked, Mismatch, View, fill, short

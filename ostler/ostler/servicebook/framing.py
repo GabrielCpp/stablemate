@@ -8,8 +8,8 @@ from typing import Any
 
 from ostler.servicebook import words
 from ostler.servicebook.naming import filled
-from ostler.servicebook.outcomes import Outcomes, parts_of, touched
-from ostler.servicebook.seen import Seen, part_shown
+from ostler.servicebook.outcomes import Outcomes
+from ostler.servicebook.seen import Seen, part_shown, parts_of, touched
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Asked, Mismatch, View
 

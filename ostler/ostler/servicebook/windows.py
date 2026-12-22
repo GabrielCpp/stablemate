@@ -24,10 +24,9 @@ from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.framing import named
 from ostler.servicebook.naming import goes_by
-from ostler.servicebook.outcomes import acts
 from ostler.servicebook.pages import TOLD_ROLES, Open, Pages
 from ostler.servicebook.play import Player
-from ostler.servicebook.seen import Seen
+from ostler.servicebook.seen import Seen, acts
 from ostler.servicebook.waiting import patiently
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Mismatch, View

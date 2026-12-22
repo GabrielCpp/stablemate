@@ -10,8 +10,7 @@ from ostler.servicebook.acting import TYPED
 from ostler.servicebook.asking import layered
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError
-from ostler.servicebook.outcomes import touched
-from ostler.servicebook.seen import part_shown
+from ostler.servicebook.seen import part_shown, touched
 from ostler.servicebook.values import Mismatch
 
 if TYPE_CHECKING:

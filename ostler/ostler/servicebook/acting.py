@@ -10,7 +10,7 @@ from ostler.servicebook.clipboard import put
 from ostler.servicebook.framing import named
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.naming import pattern
-from ostler.servicebook.outcomes import acts
+from ostler.servicebook.seen import acts
 
 TYPED = ("textbox", "searchbox", "spinbutton")
 PICKED = "combobox"

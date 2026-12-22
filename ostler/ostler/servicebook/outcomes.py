@@ -10,9 +10,8 @@ from typing import Any
 
 from ostler.servicebook import asking, words
 from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
-from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError, Library
-from ostler.servicebook.states import MISSING, Answer, Condition, From, GoesTo, Group, Matches, Newest, Sends, Shows, Value, Writes, declared
+from ostler.servicebook.states import MISSING, Answer, Condition, From, GoesTo, Group, Matches, Newest, Sends, Value, Writes, declared
 from ostler.servicebook.values import Asked, Fit, Mismatch, View, fit, of_type, short
 from ostler.servicebook.wire import Said
 
@@ -54,13 +53,15 @@ class Outcomes:
         self.seen: dict[int, set[str]] = {}
         self.seen_rows: dict[int, set[tuple[tuple[frozenset[str], ...], str]]] = {}
         self.state_values: dict[int, str] = {}
+        self.arranged: dict[Key, str] = {}
 
     def meant(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None = None, *, overheard: bool = False) -> list[Row]:
         """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost.
-        What an earlier answer settled stands, and a call a page made itself may meet any value of a condition."""
+        What the play arranged and an earlier answer settled stands, and a call a page made itself may meet any value of a condition."""
         groups, fixed, known = self.reader.groups(of), self._sent(of, asked), {**(met or {}), **self._collapsed(of, asked, met)}
         allowed = {
-            key: {*known[key]} if key in known and _unsent(group, fixed)
+            key: {self.arranged[key]} if key in self.arranged
+            else {*known[key]} if key in known and _unsent(group, fixed)
             else {*group.names} - {*group.failures} if overheard and isinstance(group, Condition) and _unsent(group, fixed)
             else self._may_be(of, group, fixed.get(id(group)), asked) & known.get(key, {*group.names})
             for key, group in groups.items()}
@@ -173,7 +174,7 @@ class Outcomes:
         """Every reply an operation of the repository may give another service that calls it for this person."""
         if self.library.home(of).vendor or not asking.layered(of):
             return None
-        signed = {id(each): {each.names[0]} for each in self._proofs(of) if getattr(asked.actor, "proof", None)}
+        signed = {id(each): {each.names[0]} for each in self.proofs(of) if getattr(asked.actor, "proof", None)}
         groups = self.reader.groups(of)
         allowed = {key: signed.get(id(group)) or (
             self._may_be(of, group, None, asked) if _kept(group) or isinstance(group, Condition) else {*group.names} - {*group.failures})
@@ -182,7 +183,7 @@ class Outcomes:
         met = [row.out[0] for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
         return frozenset(name for each in met if isinstance(each, Answer) for name in (str(each.case_name), str(each.code)))
 
-    def _proofs(self, of: Any) -> list[Group]:
+    def proofs(self, of: Any) -> list[Group]:
         """What an element and the layers below it tell apart in the proof of who is asking."""
         found = [asking.beside(below).get(asking.proof_key(below)) for below in self.reader.chain(of) if isinstance(below, type)]
         return [each for each in found if isinstance(each, Group)]
@@ -207,7 +208,7 @@ class Outcomes:
             if isinstance(group, Condition) and (made := group.carried(asked.__dict__)):
                 found[id(group)] = {made}
         signed = getattr(asked.actor, "proof", None)
-        return found | {id(each): {each.names[0]} if signed else {MISSING} & {*each.names} for each in self._proofs(of)}
+        return found | {id(each): {each.names[0]} if signed else {MISSING} & {*each.names} for each in self.proofs(of)}
 
     def _fits(self, of: Any, answer: Answer, asked: Asked, said: Said) -> View:
         gave = "kept running" if said.open else f"answered {said.code} {short(said.text)}".rstrip()
@@ -404,22 +405,3 @@ def _as_asker(of: Any, group: Condition, account: Any) -> str:
     if own is not None or not any(each in admitted for each in bound.values()):
         return own or group.names[0]
     return next((name for name, each in bound.items() if each not in admitted and each.signs_in is asker.signs_in), group.names[0])
-
-
-def parts_of(shown: Shows, of: type[words.Screen | words.Frame]) -> list[words.Part]:
-    """The parts a case shows, each with the parts inside it, and the ones it shows of the screen beneath."""
-    given = [each for each in shown.given if isinstance(each, words.Part)]
-    inside = {each.name for each in given}
-    own = list(of.parts().values())
-    return [*(each for each in own if each in given or each.inside in given or each.inside in inside),
-            *(each for each in given if each not in own)]
-
-
-def acts(of: type[words.Interaction]) -> tuple[words.Part | Press | Paste, ...]:
-    """The parts and the keys an interaction acts with, in the order it acts."""
-    return of.touches if isinstance(of.touches, tuple) else (of.touches,)
-
-
-def touched(of: type[words.Interaction]) -> tuple[words.Part, ...]:
-    reached = (each.part if isinstance(each, Paste) else each for each in acts(of))
-    return tuple(each for each in reached if isinstance(each, words.Part))

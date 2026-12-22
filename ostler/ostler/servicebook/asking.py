@@ -54,15 +54,20 @@ def fields(of: Any) -> dict[str, words.Field]:
     return own | {name: each if isinstance(each, words.Field) else field_of(each) for name, each in sent.items()}
 
 
+def described(name: str) -> bool:
+    """Whether a value is told in words, such as `not an address`, and is no value a caller could send."""
+    return " " in name
+
+
 def field_of(group: Group) -> words.Field:
     """A field whose sample is the normal value of a group."""
     inner = group.inner if isinstance(group, Typed) else group
-    required = getattr(group, "default", None) is None and group.names[0] != MISSING
+    required = getattr(group, "default", None) is None and group.names[0] != MISSING and not described(group.names[0])
     if isinstance(inner, Whole):
         return words.Field(int, least=inner.least, most=inner.most, required=required)
     if isinstance(inner, Text):
         return words.Field(str, least=1, most=inner.longest, required=required)
-    return words.Field(str, one_of=inner.names if isinstance(inner, OneOf) else (), required=required)
+    return words.Field(str, one_of=tuple(each for each in inner.names if not described(each)) if isinstance(inner, OneOf) else (), required=required)
 
 
 def settings(of: Any) -> dict[str, words.Field]:

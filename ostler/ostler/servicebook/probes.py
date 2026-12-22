@@ -11,9 +11,9 @@ from typing import Any
 
 from ostler.servicebook import bugs, case_play, proving, words
 from ostler.servicebook.asking import layered
+from ostler.servicebook.call_play import play_calls
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.pages import Pages
-from ostler.servicebook.wire import route_matches
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.play import Player
 from ostler.servicebook.proofs import WRONG_PROOF, proof_sent
@@ -67,13 +67,16 @@ class Probes:
         try:
             play()
         except Exception as error:
-            finding = bugs.failure(label, error)
-            finding.element = finding.element if isinstance(error, Failed) else of.__name__
-            self.report.found(finding)
-            self.report.played(kind, f"{of.__name__}, {label}", ok=False)
+            self.failed(kind, of, label, error)
             return False
         self.report.played(kind, f"{of.__name__}, {label}")
         return True
+
+    def failed(self, kind: str, of: Any, label: str, error: Exception) -> None:
+        finding = bugs.failure(label, error)
+        finding.element = finding.element if isinstance(error, Failed) else of.__name__
+        self.report.found(finding)
+        self.report.played(kind, f"{of.__name__}, {label}", ok=False)
 
     def operation(self, of: Any) -> None:
         account = self._account(of)
@@ -100,7 +103,7 @@ class Probes:
         for rule in of.does.rules if of.does else ():
             found = self._find(of, rule, self._broken(of, account))
             if found is None:
-                self._unplayed(rule, f"no message the play can make breaks {rule.__name__}")
+                self.unplayed(rule, f"no message the play can make breaks {rule.__name__}")
                 continue
             refused.append((found.label, rule, self._tell(of, found)))
         for label, rule, sent in refused:
@@ -170,10 +173,10 @@ class Probes:
                     self.report.found(Finding("Gone", of.__name__, "", f"says nobody can see its answer {answer.code}",
                                               "the play saw it", str(of.source)))
                 elif not given and id(answer) not in self.unseen:
-                    self._unplayed(of, f"nothing made it answer {answer.code} {self._said(answer)}")
+                    self.unplayed(of, f"nothing made it answer {answer.code} {self._said(answer)}")
         for rule in self.book.of(words.Rule):
             if id(rule) not in self.player.judge.proven and id(rule) not in self.unseen:
-                self._unplayed(rule, "nothing broke this rule")
+                self.unplayed(rule, "nothing broke this rule")
 
         for of in self.screens:
             for part in of.parts().values():
@@ -182,48 +185,10 @@ class Probes:
 
     def calls(self) -> None:
         """Holds what each service of the book asked of the others against what the book says it asks."""
-        stack = self.player.stack
-        own = {stack.behind(entry.address).name for entry in self.book.service.entries}
-        near = [self.library.book(each) for each in self.library.siblings(self.book.repository)]
-        known = [call for book in near for of in [*book.of(words.Operation), *book.of(words.Screen)]
-                 if any(stack.behind(entry.address).name in own for entry in book.service.entries)
-                 for call in [*getattr(of, "calls", ()), *(each for each in getattr(of, "reads", ()) if isinstance(each, words.Call))]]
-        made = [each for each in stack.calls() if each["caller"] in own]
-        reached = self._reached()
-        asked_of = {call.dependency.book: call.dependency for call in known}
-        asked_of |= {each.book: each for each in self.library.dependencies(self.book.repository) if each.book in reached}
-        for dependency in asked_of.values():
-            target = self.library.book(dependency.book)
-            if not target.service.entries:
-                continue
-            routes = {call.operation: self.library.named(call.dependency, call.operation) for call in known
-                      if call.dependency.book == dependency.book} | reached.get(dependency.book, {})
-            seen = [each for each in made if each["service"] == self.player.part(dependency).name]
-            for each in seen:
-                if not any(issubclass(of, words.Endpoint) and route_matches(of.route, each["method"], each["path"])
-                           for of in routes.values()):
-                    path = each["path"].split("?")[0]
-                    self.report.found(Finding("Missing", self.book.service.name, "", f"names no call to {dependency.book}",
-                                              f"asked it {each['method']} {path}"))
-            for of in {id(call): call for mine in self.operations for call in mine.calls
-                       if call.dependency.book == dependency.book}.values():
-                wanted = routes[of.operation]
-                if issubclass(wanted, words.Endpoint) and not any(
-                    route_matches(wanted.route, each["method"], each["path"]) for each in seen
-                ):
-                    self._unplayed(wanted, f"nothing made {self.book.service.name} call it")
+        play_calls(self)
         for of, method, url in self.pages.undeclared(self.book):
             self.report.found(Finding("Missing", of.__name__, "", "names no such call", f"asked {method} {url}", str(of.source)))
         self.report.notes += sorted(self.pages.uncompared)
-
-    def _reached(self) -> dict[str, dict[str, Any]]:
-        """The operations of each vendor's book that the surfaces in layers come down to."""
-        found, reader = dict[str, dict[str, Any]](), self.player.judge.outcomes.reader
-        for surface in reader.interfaces(self.book):
-            for each in reader.chain(surface):
-                if issubclass(each, words.Operation) and self.library.home(each).vendor:
-                    found.setdefault(self.library.home(each).module, {})[each.__name__] = each
-        return found
 
     def _ask(self, of: Any, each: Try) -> Any:
         return self.player.ask(of, None, each.sends, account=each.account)
@@ -278,7 +243,7 @@ class Probes:
     def _break(self, of: Any, rule: type[words.Rule], tries: list[Try]) -> None:
         found = self._find(of, rule, tries)
         if found is None:
-            self._unplayed(rule, f"no request the play can make breaks it through {of.__name__}")
+            self.unplayed(rule, f"no request the play can make breaks it through {of.__name__}")
             return
         self.tried("rules", of, f"{found.label}: {rule.__name__}", lambda: self._ask(of, found))
 
@@ -368,7 +333,7 @@ class Probes:
                         held[part.name] = part
         yield from held.values()
 
-    def _unplayed(self, of: Any, why: str) -> None:
+    def unplayed(self, of: Any, why: str) -> None:
         self.report.found(Finding("Unplayed", of.__name__, "", of.sentence(), why, str(of.source)))
 
     def _said(self, answer: words.Answer) -> str:
