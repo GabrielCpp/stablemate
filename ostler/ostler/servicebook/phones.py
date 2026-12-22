@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ostler.book.nodes import Node
-from ostler.book.proxy import Message, Proxy, Recording
+from ostler.book.proxy import Head, Message, Proxy, Recording
 from ostler.servicebook import signing, words
 from ostler.servicebook.apps import Apps, component
 from ostler.servicebook.calls import Lost
@@ -47,6 +47,7 @@ class Asked:
 class Answered:
     request: Asked
     status: int
+    headers: Mapping[str, str]
     body: bytes
 
     @property
@@ -55,6 +56,10 @@ class Answered:
 
     def text(self) -> str:
         return self.body.decode("utf-8", "replace")
+
+
+def _named(head: Head) -> dict[str, str]:
+    return {name.lower(): value for name, value in head.headers}
 
 
 class Overheard(Recording):
@@ -68,7 +73,7 @@ class Overheard(Recording):
         super().add(answer)
         if answer.request is not None:
             status = answer.head.first.split()[1:2]
-            self.hear(Answered(self._asked(answer.request), int(status[0]) if status else 0, answer.body),
+            self.hear(Answered(self._asked(answer.request), int(status[0]) if status else 0, _named(answer.head), answer.body),
                       answer.head.header("content-type"))
 
     def lose(self, request: Message) -> None:
@@ -76,7 +81,7 @@ class Overheard(Recording):
 
     def _asked(self, request: Message) -> Asked:
         method, target = request.asked
-        return Asked(method, f"{self.base}{target}", {name.lower(): value for name, value in request.head.headers},
+        return Asked(method, f"{self.base}{target}", _named(request.head),
                      request.body.decode("utf-8", "replace") if request.body else None)
 
 

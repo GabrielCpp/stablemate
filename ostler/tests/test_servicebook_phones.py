@@ -208,6 +208,7 @@ def test_what_the_app_asks_is_heard_as_the_address_it_reached_sees_it(phone: Any
     first = window.answers[0]
     assert (first.url, first.status, first.text()) == (f"{server}/v1/tickets?open=yes", 200, "[]")
     assert first.request.headers["authorization"] == "Bearer proof"
+    assert first.headers["content-type"] == "application/json"
 
 
 def test_a_request_the_address_never_answered_is_lost(phone: Any) -> None:
