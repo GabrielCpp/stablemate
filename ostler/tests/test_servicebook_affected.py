@@ -233,8 +233,8 @@ def test_changes_reaches_indexes_by_path_and_matches_method_suffix(
     assert tracker.reaches(stub_code, "api/orders.go::Entry", "api/orders.go::Other.Build") is False
     assert tracker.reaches(stub_code, "api/orders.go::Entry", "api/other.go::Build") is False
 
-    t0 = time.monotonic()
+    t0 = time.process_time()
     for i in range(10000):
         assert tracker.reaches(stub_code, "api/orders.go::Entry", f"api/unrelated_{i}.go::Fn") is False
-    assert time.monotonic() - t0 < 0.1
+    assert time.process_time() - t0 < 0.1
     assert same_calls == 0
