@@ -129,7 +129,7 @@ def _node_rows(page) -> dict[str, list[str]]:
     return {row[0]: row for row in _rows(page, "Time and cost per node") if "RUNNING" not in row[0].upper()}
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def breakdown_node_page():
     live = _live()
     assert live is not None, _UNAVAILABLE
@@ -144,7 +144,6 @@ def breakdown_node_page():
             page.close()
 
 
-@pytest.mark.xdist_group("bd-node")
 def test_the_node_view_compares_each_mean_with_the_median_of_successful_runs_only(breakdown_node_page):
     from playwright.sync_api import expect
 
@@ -158,7 +157,6 @@ def test_the_node_view_compares_each_mean_with_the_median_of_successful_runs_onl
     assert not _scan(page)
 
 
-@pytest.mark.xdist_group("bd-node")
 def test_a_live_runs_node_faster_than_its_median_keeps_the_plain_minus_it_always_read(breakdown_node_page):
     review = _node_rows(breakdown_node_page)["review"][5]
     assert review == "-50%", review
