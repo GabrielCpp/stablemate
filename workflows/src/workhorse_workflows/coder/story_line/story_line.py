@@ -221,10 +221,11 @@ class Coder(Workflow):
                 value=work,
                 mode=self.operator_mode,
             )
-        left = file_report(self._worklist, report, repaired=bool(answered))
+        repaired = bool(answered) and not report.of_build
+        left = file_report(self._worklist, report, repaired=repaired)
         if debt := [*report.remarks, *left]:
             self.call(file_remarks, debt, self._story.story_id)
-        if report.defects and not answered:
+        if report.defects and not repaired:
             return Continue(report, self.dev, work=work)
         return Continue(report, self.qa, work=work)
 

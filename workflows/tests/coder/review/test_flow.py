@@ -284,3 +284,30 @@ def test_the_stored_review_counts_every_reading_and_keeps_the_first_head(
     assert (held.readings, held.confirmed, held.closed, held.remarks) == (2, 1, 1, 1), held
     assert held.first_heads[str(api)] == first_head, held
     assert held.heads[str(api)] != first_head, held
+
+
+def test_a_reading_that_starts_at_an_earlier_one_is_of_a_repair(
+    built: str, env: Env, drive_as: Drive, workspace: dict[str, Path], git: Git, write: Write
+) -> None:
+    problem = f"{built}/defect-1: the loop never ends"
+    answered = verified(marks=[mark(f"{built}/defect-1")])
+    first = drive_as(Review(work=story_work(built, (problem,))), env(), ScriptedAgent({READ: [read()], VERIFY: [answered]}))
+    commit(git, write, workspace["api"], "repair", built)
+    second = drive_as(Review(work=story_work(built, (problem,))), env(), ScriptedAgent({READ: [read()], VERIFY: [answered]}))
+
+    assert (first.of_build, second.of_build) == (True, False), (first, second)
+
+
+def test_a_story_whose_read_commits_were_rewritten_is_read_whole_again(
+    built: str, env: Env, drive_as: Drive, workspace: dict[str, Path], git: Git
+) -> None:
+    api = workspace["api"]
+    drive_as(Review(work=story_work(built)), env(), ScriptedAgent({READ: [read()]}))
+    read_head = git(api, "rev-parse", "HEAD").stdout.strip()
+    git(api, "commit", "--amend", "-q", "--no-edit", "--date=2020-01-01T00:00:00")
+    assert git(api, "rev-parse", "HEAD").stdout.strip() != read_head
+    run_env = env()
+
+    again = drive_as(Review(work=story_work(built)), run_env, ScriptedAgent({READ: [read()]}))
+
+    assert again.of_build, again

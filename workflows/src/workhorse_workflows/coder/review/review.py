@@ -44,6 +44,7 @@ from workhorse_workflows.coder.review.value import (
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.work_item import Work, defect, epic_of, labels_of, story_of
+from workhorse_workflows.kit.git import is_ancestor
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.kit.workspace import resolve_workspace
 
@@ -71,12 +72,12 @@ class Review(Workflow):
         return labels_of(self.work.item)
 
     def _starts(self, heads: dict[str, str], story_id: str, story_slug: str) -> dict[str, str]:
-        """Where each repo's reading starts: the head a reading recorded, else where the story's own work begins there."""
+        """Where each repo's reading starts: the head a reading recorded while the branch still holds it, else where the story's own work begins there."""
         starts = dict(heads)
         refs = tuple(dict.fromkeys(ref for ref in (story_id, story_slug) if ref))
         for entry in resolve_workspace(self.workspace, self.repo_dir).values():
             path = entry["path"]
-            if path in starts:
+            if path in starts and is_ancestor(path, starts[path], "HEAD"):
                 continue
             try:
                 starts[path] = story_base(Path(path), refs)
@@ -212,9 +213,12 @@ class Review(Workflow):
             summary=summary,
         )
         report = report.model_copy(update={"summary": top_line(report, len(ranges or []))})
+        story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
+        held = stored_review(story.spec_dir)
+        read_to = held.heads if held else {}
+        report.of_build = bool(ranges) and not any(read_to.get(r.path) == r.base for r in ranges or [])
         report = self.call(write_review_report, report, str(self.run_dir))
         if status != "unread" and ranges:
-            story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
             self.call(record_review, report, {r.path: r.head for r in ranges}, story.spec_dir)
         self.logger.info("%s", report.summary, extra={"activity": True})
         return Done(report).because(f"review {report.status}")

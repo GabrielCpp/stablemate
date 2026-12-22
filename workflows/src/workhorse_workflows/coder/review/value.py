@@ -201,13 +201,14 @@ class CheckoutState(CoderResult):
 
 
 class ReviewOutcome(CoderResult):
-    """`review(work)`'s reply: what the reading found, and which answered defects it closed. A remark is a confirmed finding that blocks nothing."""
+    """`review(work)`'s reply: what the reading found, and which answered defects it closed. A remark is a confirmed finding that blocks nothing. `of_build` says no earlier reading covered any of these commits."""
 
     status: Literal["clean", "findings", "unread"] = "clean"
     defects: list[Item] = []
     remarks: list[Item] = []
     closed: list[str] = []
     still_open: list[str] = []
+    of_build: bool = False
     summary: str = ""
 
 
