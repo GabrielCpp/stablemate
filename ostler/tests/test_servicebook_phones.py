@@ -321,12 +321,18 @@ def test_a_photo_is_picked_as_the_newest_of_the_phone_and_a_text_file_is_refused
             return ""
 
         def press(self, component: Component, within: Component | None = None) -> None:
-            done.append(str(component.label.same if component.label else ""))
+            done.append(f"scrolls to {component.label.same if component.label else None}")
+
+        def await_node(self, component: Component, present: bool) -> Component:
+            return component
+
+        def tap(self, found: Component) -> None:
+            done.append(f"taps {found.label.same if found.label else None}")
 
     album: Any = Album()
     opens = Component(None, "button", as_label("Gallery"))
     pick_photo(album, opens, None, Upload("jam.png", b"png"))
-    assert done == ["mkdir", "jam.png", "content", "Gallery", "Photo taken on {when}"]
+    assert done == ["mkdir", "jam.png", "content", "scrolls to Gallery", "taps Photo taken on {when}"]
     with pytest.raises(BookError, match="no image"):
         pick_photo(album, opens, None, Upload("notes.txt", b"words"))
 

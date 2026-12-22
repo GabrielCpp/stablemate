@@ -17,7 +17,8 @@ SCAN = ("content", "call", "--uri", "content://media", "--method", "scan_volume"
 
 
 def pick_photo(phone: Device, opens: Component, within: Component | None, sent: Upload) -> None:
-    """Puts the photo on the phone, taps what opens the picker, and taps the photo."""
+    """Puts the photo on the phone, taps what opens the picker, and taps the photo. The newest is in view once the picker is
+    open, so nothing is scrolled to find it: a swipe down puts an opening picker away."""
     held = sent.in_browser
     if not str(held["mimeType"]).startswith("image/"):
         raise BookError(f"{sent.name} is no image, and a phone's picker shows photos")
@@ -28,7 +29,8 @@ def pick_photo(phone: Device, opens: Component, within: Component | None, sent: 
         phone.adb("push", str(photo), f"{ALBUM}/{photo.name}")
     phone.adb("shell", *SCAN)
     phone.press(opens, within)
-    phone.press(NEWEST)
+    if (newest := phone.await_node(NEWEST, True)) is not None:
+        phone.tap(newest)
 
 
 def forget_photos(phone: Device) -> None:
