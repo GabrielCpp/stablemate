@@ -288,3 +288,18 @@ def test_the_score_counts_the_stories_of_the_epics_the_milestone_lists(tmp_path:
     assert [s["slug"] for s in stories] == ["STAG-11", "STAG-12"]
     assert [j["level"] for j in journeys] == [1]
     assert "  stories done: 1/2" in greenfield.journey_table(journeys, stories)
+
+
+def test_author_and_coder_work_the_rounds_own_milestone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run = folder_run(tmp_path)
+    seed_milestone_source(run)
+    greenfield.seed_milestone(run, FOLDER_FIXTURE)
+    phases: dict[str, tuple[str, ...]] = {}
+    monkeypatch.setattr(greenfield, "find_epics", lambda _root: [tmp_path])
+    monkeypatch.setattr(greenfield, "run_phase", lambda _run, _fixture, phase, *argv: phases.update({phase: argv}))
+
+    greenfield.run_author(run, FOLDER_FIXTURE)
+    greenfield.run_coder(run, FOLDER_FIXTURE)
+
+    for argv in (phases["author"], phases["coder"]):
+        assert argv[argv.index("--milestone") + 1] == FOLDER_FIXTURE.slug

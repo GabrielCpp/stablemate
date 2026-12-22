@@ -368,14 +368,14 @@ def run_author(run: Run, fixture: Fixture) -> None:
     stop, thread = og.gates_watched(run, "author")
     thread.start()
     try:
-        run_phase(run, fixture, "author", "workhorse-author", "run")
+        run_phase(run, fixture, "author", "workhorse-author", "run", "--milestone", fixture.slug)
     finally:
         stop.set()
         thread.join(timeout=og.GATE_POLL_S * 2)
 
 
 def run_coder(run: Run, fixture: Fixture) -> None:
-    """Implement every epic the milestones list, watching for gates without answering them."""
+    """Implement every epic of the milestone, watching for gates without answering them."""
     if not find_epics(artifacts_of(run)):
         raise TrialError("no epics — author produced none to implement")
     stop, thread = og.gates_watched(run, "coder")
@@ -384,6 +384,7 @@ def run_coder(run: Run, fixture: Fixture) -> None:
         run_phase(
             run, fixture, "coder",
             "workhorse-coder", "run",
+            "--milestone", fixture.slug,
             "--repo-dir", str(code_of(run, fixture)),
         )
     finally:
