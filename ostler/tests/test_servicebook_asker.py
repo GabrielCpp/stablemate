@@ -129,3 +129,17 @@ def test_a_play_finds_only_the_people_the_book_bars_by_mistake(tmp_path: Path, a
         play_layered_operations(Probes(player, Pages(player), library.book(MODULE), only=("ListKeys",)))
 
     assert [each.where.split(",")[0] for each in report.findings] == wrong
+
+
+def test_a_proof_may_be_the_whole_text_of_the_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class SigningIn(Player):
+        def send(self, of: Any, account: Any, sent: Any) -> Said:
+            return Said(200, "aaa.bbb-c_c.ddd", None)
+
+    monkeypatch.setitem(globals(), "ROLES", ROLES.replace("class Proof(Answer, code=200):", 'class Proof(Answer, code=200, shape="<proof>"):')
+                        .replace('Actor("keeper", ', 'Actor("keeper", told={"email": "ann"}, '))
+    with alone():
+        library, roles = laid(tmp_path)
+        player = SigningIn(library, read_stack(tmp_path / "services" / "desk" / "stack" / "stack.yml", {}, tmp_path / "copies"),
+                           Report(MODULE, "local", lambda _: None))
+        assert player.account(roles.keeper).proof == "aaa.bbb-c_c.ddd"
