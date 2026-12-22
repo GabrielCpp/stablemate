@@ -130,3 +130,26 @@ folders:
 - `desktop: true`: a desktop app, not a container. Its template gives `command`, `environment` (`{home}` is the session's home folder), `keyring` and `secrets`, and a play launches it in its own desktop session. `build` is the command that compiles the app. The play runs it to its end before the launch, so a cold build never counts as a window that did not open.
 - `mobile: true`: an app on an Android phone, not a container. Its template gives `app` (the application id), `apk` (the package to install), `build` when the package must be made first, and `listens`, a map from each port the app calls on the phone's host to the `address` that answers there. An emulator reaches that host as `10.0.2.2`. The play listens on each of those ports, passes every request on to the stack and holds the app to what it asked. Set `ANDROID_SERIAL` when more than one phone is attached. On an emulator, the play skips Chrome's first-run questions and clears Chrome between people, because a company sign-in page keeps its session there. It leaves the browser of a physical phone alone, so play a book with a browser sign-in on an emulator.
 - Templates live at `stack/services/<name>.yml.j2` (override with `define:`) and use `{{ repo }}`, `{{ repos["name"] }}` for another repository, `{{ port }}`, `{{ address.x }}`, `{{ output.X }}`, `{{ secret["name"] }}`, and `{{ certificate }}`. Never place real credentials in templates.
+
+### Reading what the app sent
+
+A mail, a text message or a webhook leaves the app and answers nothing a journey can see. Let the stand-in that receives it keep what it was sent and answer it on a path of its own, such as `GET /requests` with `{"letters": [{"to": "...", "text": "..."}]}`. The stand-in is then one more `"http"` entry of the book, and an ordinary Endpoint reads it:
+
+```python
+service = Service("orders", ..., entries=(
+    Entry("api", "http", address="orders"),
+    Entry("mailbox", "http", address="mail"),
+))
+
+class ReadTheMail(Endpoint):
+    """Reads the letters the app sent."""
+    entry = "mailbox"
+    route = "GET /requests"
+    by = buyer
+    seen = From(SeeLetters)
+
+    def result(self) -> Answer:
+        return Answer(200, letters=self.seen.letters)
+```
+
+The app may send after it has answered, so the journey waits for the letter: `mail = yield until(ReadTheMail.by(buyer), lambda answer: answer.letters, within="10 seconds")`. It then asserts what the letter says. A link inside a letter is followed by sending the token it holds to the operation the link opens.
