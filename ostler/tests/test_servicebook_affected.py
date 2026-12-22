@@ -6,6 +6,7 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 from textwrap import dedent
+from typing import Any
 
 import pytest
 
@@ -43,7 +44,7 @@ def changed(old: str, new: str) -> None:
     git(Path.cwd(), "commit", "-qam", "feat: change")
 
 
-def written(out: Path) -> dict[str, object]:
+def written(out: Path) -> dict[str, Any]:
     return json.loads((out / "notes-affected.json").read_text(encoding="utf-8"))
 
 
@@ -56,7 +57,87 @@ def test_a_change_selects_the_journeys_that_walk_over_what_it_reaches(
 
     report = written(tmp_path / "out")
     assert (report["plan"], report["by_journey"]) == ("partial", ["ReadThemBack"])
+    assert "ListNotes" in report["direct_only"]
     assert f"written: {tmp_path / 'out' / 'notes-affected.json'}" in told(capsys)
+
+
+FRONT = {
+    "service.py": """
+        from ostler.book import Entry, Service
+
+        service = Service("front", about="Shows the notes.", app="front", entries=(Entry("api", "http", address="front"),))
+        """,
+    "pages.py": """
+        from ostler.book import Answer, Call, Endpoint, From
+        from services.desk.notes.surface.api.notes import ListNotes
+
+        class PassOn(Endpoint):
+            \"\"\"Hands the notes to the page.\"\"\"
+            route, source = "GET /notes", "front/page.py::notes"
+            notes = From(ListNotes)
+            def result(notes):
+                return notes
+
+        class ShowNotes(Endpoint):
+            \"\"\"Draws the notes.\"\"\"
+            route, source = "GET /", "front/page.py::draw"
+            calls = (Call(PassOn),)
+            def result():
+                return Answer(200)
+
+        class ShowHelp(Endpoint):
+            \"\"\"Draws the help.\"\"\"
+            route, source = "GET /help", "front/page.py::help"
+            def result():
+                return Answer(200)
+        """,
+    "proving/journeys.py": """
+        from ostler.book import Journey
+        from ..pages import ShowHelp, ShowNotes
+
+        class LookAtNotes(Journey):
+            \"\"\"Somebody looks at the notes.\"\"\"
+            def steps(self):
+                yield ShowNotes.by()
+
+        class AskForHelp(Journey):
+            \"\"\"Somebody asks for help.\"\"\"
+            def steps(self):
+                yield ShowHelp.by()
+        """,
+}
+
+
+@pytest.mark.parametrize(("repository", "file"), [("desk", "front"), ("shop", "shop-front")])
+def test_a_change_selects_the_journeys_of_a_book_two_calls_away(
+    root: Path, tmp_path: Path, repository: str, file: str,
+) -> None:
+    for name, text in FRONT.items():
+        laid = root / "services" / repository / "front" / name
+        laid.parent.mkdir(parents=True, exist_ok=True)
+        laid.write_text(dedent(text).lstrip("\n"), encoding="utf-8")
+    changed("return newest(2)", "return newest(3)")
+
+    assert main(["affected", "services.desk.notes", "--app", ".", "--since", "HEAD~1", "--out", str(tmp_path / "out")]) == 0
+
+    report = json.loads((tmp_path / "out" / f"{file}-affected.json").read_text(encoding="utf-8"))
+    assert report["by_journey"] == ["LookAtNotes"]
+    [front] = [each for each in written(tmp_path / "out")["dependent_books"] if each["book"].endswith(".front")]
+    assert "ShowNotes" in front["only"]
+
+
+def test_a_book_that_does_not_load_leaves_the_others_selected(
+    root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    broken = root / "services" / "shop" / "front" / "service.py"
+    broken.parent.mkdir(parents=True)
+    broken.write_text("from services.desk.notes import nothing_there\nabout=1\n", encoding="utf-8")
+    changed("return newest(2)", "return newest(3)")
+
+    assert main(["affected", "services.desk.notes", "--app", ".", "--since", "HEAD~1", "--out", str(tmp_path / "out")]) == 0
+
+    assert written(tmp_path / "out")["by_journey"] == ["ReadThemBack"]
+    assert "not read: services.shop.front" in told(capsys)
 
 
 def test_a_change_no_declaration_names_asks_for_the_whole_book(root: Path, tmp_path: Path) -> None:

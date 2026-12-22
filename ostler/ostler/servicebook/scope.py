@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import CodeType, FunctionType
 from typing import Any
 
-from ostler.servicebook import asking, proving, words
+from ostler.servicebook import asking, words
 from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.changes import Changes, changed_for_story, changed_since, same
+from ostler.servicebook.followers import elsewhere, followers, journeys_over, stepped
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.routes import Routes
 from ostler.servicebook.stamping import code_of, marks_kept, pointers
@@ -195,8 +195,12 @@ def affected(
     for mod, items in promoted.items():
         for surface, _ in items:
             per_book.setdefault(mod, []).append((surface, reader.groups(surface)))
-    if single_book is not None and single_book.module not in per_book:
-        per_book[single_book.module] = []
+    others, unread = elsewhere(library, repo)
+    felt = followers(reader, seed_surfaces | {id(s) for items in promoted.values() for s, _ in items}, [*all_siblings, *others])
+    walked = {book.module: sorted({step.__name__ for each in journeys_over(book, felt) for step in stepped(each) if id(step) in felt})
+              for book in (*all_siblings, *others)}
+    for mod in [each for each, names in walked.items() if names] + ([single_book.module] if single_book else []):
+        per_book.setdefault(mod, [])
 
     folder = Path(out) if out else Path.cwd()
     folder.mkdir(parents=True, exist_ok=True)
@@ -204,24 +208,19 @@ def affected(
     for mod, items in sorted(per_book.items()):
         book = library.book(mod)
         dep_books = [
-            {
-                "book": dep_mod,
-                "book_kind": "service",
-                "only": sorted({s.__name__ for s, _ in dep_items}),
-                "elements": sorted({s.__name__ for s, _ in dep_items}),
-                "paths": [],
-            }
-            for dep_mod, dep_items in sorted(promoted.items())
-            if dep_mod != mod
+            {"book": each, "book_kind": "service", "only": names, "elements": names, "paths": []}
+            for each in sorted(set(promoted) | {one for one in per_book if walked[one]})
+            if each != mod and (names := sorted({*walked[each], *(s.__name__ for s, _ in promoted.get(each, []))}))
         ]
-        report, listings = _book_affected_report(reader, routes, book, items, found, promoted.get(mod, []), dep_books)
-        written = folder / f"{book.service.name}-affected.json"
+        report, listings = _book_affected_report(reader, routes, book, items, found, promoted.get(mod, []), felt, dep_books)
+        written = folder / f"{'' if book.repository == repo else f'{book.repository}-'}{book.service.name}-affected.json"
         written.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         index_entries.append({"service": book.service.name, "module": mod, "file": written.name, "plan": report["plan"]})
         if listings:
             print(*listings, sep="\n\n")
         print(f"journeys to play: {', '.join(report['by_journey']) or 'none'}")
         print(f"written: {written}")
+    print(*unread, sep="\n", end="\n" if unread else "")
     if single_book is None or len(per_book) > 1:
         idx = folder / "affected.json"
         idx.write_text(json.dumps({"repository": repo, "books": index_entries}, indent=2) + "\n", encoding="utf-8")
@@ -236,17 +235,12 @@ def _book_affected_report(
     items: list[tuple[Any, Iterable[Key]]],
     found: Reach,
     promoted_items: list[tuple[Any, str]],
+    felt: set[int],
     dependent_books: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
-    surface_ids = {id(s) for s, _ in items}
-    journeys = [
-        each.__name__ for each in [*book.of(words.Journey), *book.of(words.Promise)]
-        if surface_ids & {id(step) for step in stepped(each)}
-    ]
-    covered_ids = {
-        id(step) for each in [*book.of(words.Journey), *book.of(words.Promise)]
-        if each.__name__ in journeys for step in stepped(each)
-    }
+    direct = journeys_over(book, {id(s) for s, _ in items})
+    journeys = [each.__name__ for each in journeys_over(book, felt)]
+    covered_ids = {id(step) for each in direct for step in stepped(each)}
     only = [s.__name__ for s, _ in items if id(s) not in covered_ids]
     listings: list[str] = []
     unseen_proven: list[str] = []
@@ -272,8 +266,8 @@ def _book_affected_report(
         "plan": plan,
         "only": only,
         "by_journey": journeys,
-        "direct_journeys": journeys,
-        "direct_only": only,
+        "direct_journeys": [each.__name__ for each in direct],
+        "direct_only": [s.__name__ for s, _ in items],
         "dependent_books": dependent_books or [],
         "commits": found.commits,
         "promoted": [{"element": s.__name__, "reason": why} for s, why in promoted_items],
@@ -289,29 +283,3 @@ def _book_affected_report(
         "diff": {"app_files": len({one.partition("::")[0] for one in found.changed})},
     }
     return report, listings
-
-
-def stepped(journey: Any) -> Iterator[Any]:
-    """Every element a journey's steps name, through the fixtures it calls."""
-    seen = set[int]()
-    for each in _named(journey.steps, seen):
-        yield each
-
-
-def _named(function: Any, seen: set[int]) -> Iterator[Any]:
-    if not isinstance(function, FunctionType) or id(function) in seen:
-        return
-    seen.add(id(function))
-    for name in _names(function.__code__):
-        value = function.__globals__.get(name)
-        if isinstance(value, proving.Fixture):
-            yield from _named(value.steps, seen)
-        elif isinstance(value, type) and issubclass(value, words.Element):
-            yield value
-
-
-def _names(code: CodeType) -> Iterator[str]:
-    yield from code.co_names
-    for each in code.co_consts:
-        if isinstance(each, CodeType):
-            yield from _names(each)
