@@ -234,8 +234,8 @@ class DeskStack(Stack):
     def run(self, name: str, words: Sequence[str], settings: Mapping[str, str]) -> Ran:
         return self.ran[tuple(words)] if settings.get("NOTES_URL") == self.address else Ran(2, "", "no address")
 
-    def up(self, *, wait_seconds: int = 120) -> None:
-        _ = wait_seconds
+    def up(self, *, wait_seconds: int = 120, refresh: bool = False) -> None:
+        _ = wait_seconds, refresh
         self.ours = True
 
     def down(self) -> None:
