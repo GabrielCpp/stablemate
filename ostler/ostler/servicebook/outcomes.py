@@ -58,7 +58,7 @@ class Outcomes:
     def meant(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None = None, *, overheard: bool = False) -> list[Row]:
         """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost.
         What an earlier answer settled stands, and a call a page made itself may meet any value of a condition."""
-        groups, fixed, known = self.reader.groups(of), self._sent(of, asked), {**(met or {}), **self._collapsed(of, met or {})}
+        groups, fixed, known = self.reader.groups(of), self._sent(of, asked), {**(met or {}), **self._collapsed(of, asked, met)}
         allowed = {
             key: {*known[key]} if key in known and _unsent(group, fixed)
             else {*group.names} - {*group.failures} if overheard and isinstance(group, Condition) and _unsent(group, fixed)
@@ -154,18 +154,38 @@ class Outcomes:
         kept = any(self._leaves(each, kind) for row in rows for each in row.out)
         return Made(kind(**sent), of) if kept else None
 
-    def _collapsed(self, of: Any, met: Mapping[Key, frozenset[str]]) -> dict[Key, frozenset[str]]:
-        """The names an element gives the replies its calls got, where it folds a call's replies under names of its own."""
+    def _collapsed(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None) -> dict[Key, frozenset[str]]:
+        """The names an element gives the replies its calls got, where it folds a call's replies under names of its own.
+        A call the play never heard may have got any reply its own book gives the same caller."""
         found = dict[Key, frozenset[str]]()
         for below in self.reader.chain(of):
             for name, each in declared(below).items():
                 if not isinstance(each, From) or not each.collapse:
                     continue
-                reply = met.get((self.library.find(each.element).__name__, REPLY))
+                target = self.library.find(each.element)
+                reply = self._replies(target, asked) if met is None else met.get((target.__name__, REPLY))
                 if reply is not None:
                     found[below.__name__, name] = frozenset(
                         bucket for bucket, replies in each.collapse.items() if reply & {str(item) for item in replies})
         return found
+
+    def _replies(self, of: Any, asked: Asked) -> frozenset[str] | None:
+        """Every reply an operation of the repository may give another service that calls it for this person."""
+        if self.library.home(of).vendor or not asking.layered(of):
+            return None
+        signed = {id(each): {each.names[0]} for each in self._proofs(of) if getattr(asked.actor, "proof", None)}
+        groups = self.reader.groups(of)
+        allowed = {key: signed.get(id(group)) or (
+            self._may_be(of, group, None, asked) if _kept(group) or isinstance(group, Condition) else {*group.names} - {*group.failures})
+                   for key, group in groups.items()}
+        rows, _ = self.reader.rows(of, frozenset(groups))
+        met = [row.out[0] for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
+        return frozenset(name for each in met if isinstance(each, Answer) for name in (str(each.case_name), str(each.code)))
+
+    def _proofs(self, of: Any) -> list[Group]:
+        """What an element and the layers below it tell apart in the proof of who is asking."""
+        found = [asking.beside(below).get(asking.proof_key(below)) for below in self.reader.chain(of) if isinstance(below, type)]
+        return [each for each in found if isinstance(each, Group)]
 
     def _may_be(self, of: Any, group: Group, sent: set[str] | None, asked: Asked) -> set[str]:
         if sent is not None:
@@ -187,11 +207,7 @@ class Outcomes:
             if isinstance(group, Condition) and (made := group.carried(asked.__dict__)):
                 found[id(group)] = {made}
         signed = getattr(asked.actor, "proof", None)
-        for below in self.reader.chain(of):
-            token = asking.beside(below).get(asking.proof_key(below)) if isinstance(below, type) else None
-            if isinstance(token, Group):
-                found[id(token)] = {token.names[0]} if signed else {MISSING} & {*token.names}
-        return found
+        return found | {id(each): {each.names[0]} if signed else {MISSING} & {*each.names} for each in self._proofs(of)}
 
     def _fits(self, of: Any, answer: Answer, asked: Asked, said: Said) -> View:
         gave = "kept running" if said.open else f"answered {said.code} {short(said.text)}".rstrip()
@@ -369,7 +385,11 @@ def listed(value: Any) -> words.Listed | None:
 
 def _unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
     """Whether a value is neither the caller's to give nor a state the play keeps."""
-    return id(group) not in fixed and not (isinstance(group.of, type) and issubclass(group.of, words.State))
+    return id(group) not in fixed and not _kept(group)
+
+
+def _kept(group: Group) -> bool:
+    return isinstance(group.of, type) and issubclass(group.of, words.State)
 
 
 def _as_asker(of: Any, group: Condition, account: Any) -> str:

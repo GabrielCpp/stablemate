@@ -250,6 +250,52 @@ def test_typed_event_viewer_passes_check_cases_and_live_hold(tmp_path: Path) -> 
     assert met.view.empty is False
 
 
+def test_a_folded_call_may_get_each_reply_the_states_below_it_allow(tmp_path: Path) -> None:
+    repo = "ev_typed_fold"
+    root = _write(_typed_event_viewer(tmp_path, repo), {
+        f"services/{repo}/viewer/any_events.py": (
+            "from __future__ import annotations\n"
+            "from ostler.servicebook import Answer, Endpoint, From, Unreachable\n"
+            f"from services.{repo}.viewer.model.events import StoredEvents\n\n"
+            "class NoEvents(Answer, code=200, shape='none'):\n    pass\n\n"
+            "class SomeEvents(Answer, code=200, shape='some'):\n    pass\n\n"
+            "class StoreLost(Answer, code=502, shape='store unavailable'):\n    pass\n\n"
+            "class AnyEvents(Endpoint):\n"
+            "    \'\'\'Says whether an event was ever kept.\'\'\'\n"
+            "    route = 'GET /api/any'\n"
+            "    stored: StoredEvents.Value | Unreachable = From(StoredEvents, Unreachable)\n"
+            "    source = 'viewer/server.go::Routes'\n\n"
+            "    def result(self) -> NoEvents | SomeEvents | StoreLost:\n"
+            "        if isinstance(self.stored, Unreachable):\n"
+            "            return StoreLost()\n"
+            "        return NoEvents() if self.stored == StoredEvents.Value.absent else SomeEvents()\n"
+        ),
+        f"services/{repo}/web/tell_events.py": (
+            "from __future__ import annotations\n"
+            "from typing import Literal\n"
+            "from ostler.servicebook import Answer, Endpoint, From, Unreachable\n"
+            f"from services.{repo}.viewer.any_events import AnyEvents, NoEvents, SomeEvents, StoreLost\n\n"
+            "class ToldNone(Answer, code=200, shape='nothing yet'):\n    pass\n\n"
+            "class ToldSome(Answer, code=200, shape='something'):\n    pass\n\n"
+            "class ToldLost(Answer, code=502, shape='lost'):\n    pass\n\n"
+            "class TellEvents(Endpoint):\n"
+            "    \'\'\'Tells a visitor whether anything happened.\'\'\'\n"
+            "    route = 'GET /told'\n"
+            "    viewer: Literal['empty', 'listed', 'lost'] = From(AnyEvents, Unreachable, collapse={\n"
+            "        'empty': (NoEvents,), 'listed': (SomeEvents,), 'lost': (StoreLost, Unreachable)})\n"
+            "    source = 'web/routes/api/events.js::GET'\n\n"
+            "    def result(self) -> ToldNone | ToldSome | ToldLost:\n"
+            "        if self.viewer == 'lost':\n"
+            "            return ToldLost()\n"
+            "        return ToldNone() if self.viewer == 'empty' else ToldSome()\n"
+        ),
+    })
+    library = Library(root)
+    told = library.book(f"services.{repo}.web").elements["TellEvents"]
+    rows = Outcomes(library).meant(told, Asked(None, {}))
+    assert {row.out[0].case_name for row in rows} == {"ToldNone", "ToldSome"}
+
+
 def test_typed_event_viewer_passes_ty_and_basedpyright(tmp_path: Path) -> None:
     root = _typed_event_viewer(tmp_path, "ev_typed_tc")
     venv_bin = Path(sys.executable).parent
