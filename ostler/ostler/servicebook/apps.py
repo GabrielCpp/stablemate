@@ -17,12 +17,11 @@ from ostler.servicebook.clipboard import OfDesktop
 from ostler.servicebook.framing import named
 from ostler.servicebook.gestures import Upload
 from ostler.servicebook.judging import Account
-from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.layout import InWindow
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.pages import TOLD_ROLES, Open, Pages
 from ostler.servicebook.play import Player
-from ostler.servicebook.seen import acts, part_shown, parts_of
+from ostler.servicebook.seen import Act, acts, part_shown, parts_of
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import View
 from ostler.servicebook.waiting import patiently
@@ -106,12 +105,10 @@ class Apps(Pages):
     def touch(self, window: Open, of: type[words.Interaction], sends: Mapping[str, Any]) -> None:
         self.fit(window, of.viewport)
         for each in acts(of):
-            if isinstance(each, (Press, Paste)):
+            if isinstance(each, words.Part):
+                self._use(window, named(each, sends.get("email"), sends), sends)
+            else:
                 self.press(window, of, each, sends)
-                continue
-            if not isinstance(each, words.Part):
-                raise BookError(f"{of.__name__} uses {type(each).__name__}, which only a browser page takes")
-            self._use(window, named(each, sends.get("email"), sends), sends)
 
     def _use(self, window: Open, part: words.Part, sends: Mapping[str, Any]) -> None:
         """Acts on one control, giving it the value the step sends under its name. A box already in the state sent is left as it is."""
@@ -135,6 +132,6 @@ class Apps(Pages):
             raise BookError(f"the app does not tell whether {part.name} is ticked: send no value, and the step taps it")
         return any("checked" in each.states for each in shown)
 
-    def press(self, window: Open, of: type[words.Interaction], each: Press | Paste, sends: Mapping[str, Any]) -> None:
-        """Presses the keys, or pastes, the way the app's own system does."""
+    def press(self, window: Open, of: type[words.Interaction], each: Act, sends: Mapping[str, Any]) -> None:
+        """Does what is no plain use of a control, the way the app's own system does."""
         raise NotImplementedError

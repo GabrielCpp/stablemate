@@ -16,7 +16,7 @@ import pytest
 from ostler.book.nodes import Node
 from ostler.book.proxy import Head, Message
 from ostler.book.screen import Component
-from ostler.servicebook import Viewport, pages as browsing, phones, signing
+from ostler.servicebook import Back, Drag, Interaction, Outside, Viewport, pages as browsing, phones, signing
 from ostler.servicebook.calls import Lost
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError, Library
@@ -98,6 +98,12 @@ class Handset:
             self.at = "accounts"
         elif self.at == "accounts":
             self.at, self.held = "home", name
+
+    def press_beside(self, component: Component) -> None:
+        self.done.append(f"beside {component.label}")
+
+    def back(self) -> None:
+        self.done.append("back")
 
     def restart(self) -> None:
         self.at = "home" if self.held else "welcome"
@@ -238,3 +244,17 @@ def test_a_box_is_tapped_but_takes_no_state_the_phone_cannot_tell(phone: Any) ->
     phone.pages.touch(window, of, {})
     with pytest.raises(BookError, match="does not tell whether alerts is ticked"):
         phone.pages.touch(window, of, {"alerts": True})
+
+
+def test_a_phone_goes_back_and_is_tapped_beside_a_control_and_is_not_dragged(phone: Any) -> None:
+    window = phone.pages.window(phone.account)
+    window.page.at = "settings"
+    alerts = phone.book["Settings"].alerts
+
+    def step(*touches: Any) -> Any:
+        return type("Doing", (Interaction,), {"on": phone.book["Settings"], "touches": touches})
+
+    phone.pages.touch(window, step(Outside(alerts), Back()), {})
+    assert [each.split()[0] for each in window.page.done[-2:]] == ["beside", "back"]
+    with pytest.raises(BookError, match="acts with Drag, and a phone"):
+        phone.pages.touch(window, step(Drag(alerts, onto=alerts)), {})

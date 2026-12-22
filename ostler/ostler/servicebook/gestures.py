@@ -1,4 +1,4 @@
-"""What a person does beyond a click, a key or typing: rest the pointer, answer the browser's own box, hand over a file."""
+"""What a person does beyond a click, a key or typing: rest the pointer, drag, click beside, go back, answer a box, hand over a file."""
 
 from __future__ import annotations
 
@@ -18,6 +18,24 @@ class Hover:
 
     def __init__(self, part: Any) -> None:
         self.part = part
+
+
+class Drag:
+    """Takes hold of one part and lets it go on the middle of another: `Drag(Page.card, onto=Page.column)`."""
+
+    def __init__(self, part: Any, onto: Any) -> None:
+        self.part, self.onto = part, onto
+
+
+class Outside:
+    """Clicks beside a part, which is how a person closes what stands open: `Outside(Page.menu)`."""
+
+    def __init__(self, part: Any) -> None:
+        self.part = part
+
+
+class Back:
+    """Goes back to the page before, with the browser's own button or the phone's."""
 
 
 class Box:

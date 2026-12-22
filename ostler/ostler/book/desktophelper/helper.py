@@ -10,10 +10,12 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 SYSTEMS = {"linux": "linux", "win32": "windows", "darwin": "mac"}
+MOVES, PACE = 12, 0.03
 
 
 def system_module(name: str) -> Any:
@@ -50,9 +52,24 @@ def handle(window: Any, request: dict[str, Any]) -> dict[str, Any]:
         window.keys(request["combo"])
         return {}
     if op == "click":
-        window.click(int(request["x"]), int(request["y"]))
+        window.point(int(request["x"]), int(request["y"]), True)
+        window.point(int(request["x"]), int(request["y"]), False)
+        return {}
+    if op == "drag":
+        drag(window, *(int(request[each]) for each in ("x", "y", "to_x", "to_y")))
         return {}
     raise ValueError(f"no op {op!r}")
+
+
+def drag(window: Any, x: int, y: int, to_x: int, to_y: int) -> None:
+    """Moves with the button held. An app starts to carry after a small move and finds what lies under the pointer when it next
+    draws, so the moves are paced as a hand's are."""
+    window.point(x, y, True)
+    for move in range(1, MOVES + 1):
+        time.sleep(PACE)
+        window.point(x + (to_x - x) * move // MOVES, y + (to_y - y) * move // MOVES, None)
+    time.sleep(PACE)
+    window.point(to_x, to_y, False)
 
 
 def main() -> None:

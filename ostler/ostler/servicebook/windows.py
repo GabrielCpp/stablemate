@@ -13,6 +13,7 @@ from ostler.book.phases import ASSERTIVE, POLITE
 from ostler.servicebook import words
 from ostler.servicebook.apps import Apps, component
 from ostler.servicebook.calls import Heard
+from ostler.servicebook.gestures import Drag, Outside
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, BookError
@@ -20,7 +21,7 @@ from ostler.servicebook.framing import named
 from ostler.servicebook.naming import goes_by
 from ostler.servicebook.pages import Open
 from ostler.servicebook.play import Player
-from ostler.servicebook.seen import Seen
+from ostler.servicebook.seen import Act, Seen, reached
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Mismatch, View
 
@@ -110,14 +111,21 @@ class Windows(Apps):
             self.heard(window, of, actor)
         return answer
 
-    def press(self, window: Open, of: type[words.Interaction], each: Press | Paste, sends: Mapping[str, Any]) -> None:
+    def press(self, window: Open, of: type[words.Interaction], each: Act, sends: Mapping[str, Any]) -> None:
         if isinstance(each, Press):
             window.page.strike(each.on_desktop)
+            return
+        parts = [component(named(one, sends.get("email"), sends)) for one in reached(each)]
+        if isinstance(each, Drag):
+            window.page.drag(*parts)
+        elif isinstance(each, Outside):
+            window.page.press_beside(*parts)
+        elif not isinstance(each, Paste):
+            raise BookError(f"{of.__name__} uses {type(each).__name__}, which only a browser page takes")
         elif each.html:
             raise BookError(f"{of.__name__} pastes html, and a desktop play pastes plain text only")
         else:
-            part = named(each.part, sends.get("email"), sends)
-            window.page.paste(component(part), str(sends[part.name]))
+            window.page.paste(*parts, str(sends[each.part.name]))
 
     def heard(self, window: Open, of: Any, actor: words.Actor) -> None:
         faults = window.page.announcement_faults()

@@ -157,10 +157,10 @@ class X:
         parts = combo.split("+")
         self.press([MODIFIERS.get(part.lower(), part) for part in parts])
 
-    def click(self, x: int, y: int) -> None:
+    def point(self, x: int, y: int, hold: bool | None) -> None:
         self.xtst.XTestFakeMotionEvent(self.display, -1, x, y, CURRENT_TIME)
-        self.xtst.XTestFakeButtonEvent(self.display, 1, 1, CURRENT_TIME)
-        self.xtst.XTestFakeButtonEvent(self.display, 1, 0, CURRENT_TIME)
+        if hold is not None:
+            self.xtst.XTestFakeButtonEvent(self.display, 1, int(hold), CURRENT_TIME)
         self.x11.XSync(self.display, 0)
 
 
@@ -382,5 +382,5 @@ class Window:
     def keys(self, combo: str) -> None:
         self.x.combo(combo)
 
-    def click(self, x: int, y: int) -> None:
-        self.x.click(x, y)
+    def point(self, x: int, y: int, hold: bool | None) -> None:
+        self.x.point(x, y, hold)

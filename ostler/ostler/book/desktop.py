@@ -25,6 +25,7 @@ from ostler.book.errors import BookError, Unhealthy
 from ostler.book.listjudge import ListJudge
 from ostler.book.nodedriver import NodeDriver
 from ostler.book.nodes import Node
+from ostler.book.pointing import holds, place_beside
 from ostler.book.processgroup import alone, end
 from ostler.book.proxy import Recording
 from ostler.book.screen import ROLES, Component
@@ -242,6 +243,28 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         if isinstance(node, Accessible) and node.actions and self.ask("act", path=list(node.path), id=node.id).get("acted"):
             return
         self.ask("click", x=node.centre[0], y=node.centre[1])
+
+    def drag(self, component: Component, onto: Component) -> None:
+        """Holds the button from the middle of one control to the middle of another."""
+        start, end = self.locate(component).centre, self.locate(onto).centre
+        left, top, right, bottom = self.view()
+        for named, (x, y) in ((component, start), (onto, end)):
+            if not holds((left, top, right, bottom), (x, y)):
+                raise BookError(f"{named.found_by(self.lang)} is out of view, and a drag needs both ends in the window")
+        self.ask("drag", x=start[0], y=start[1], to_x=end[0], to_y=end[1])
+
+    def press_beside(self, component: Component) -> None:
+        """Clicks beside a control, where nothing takes the click when the window has such a place."""
+        node, controls = self.locate(component), [each for each in self.nodes() if isinstance(each, Accessible) and each.actions]
+        place = place_beside(node.box, self.view(), lambda at: any(holds(each.box, at) for each in controls))
+        if place is None:
+            raise BookError(f"{component.found_by(self.lang)} leaves no place beside it in the window to click")
+        self.ask("click", x=place[0], y=place[1])
+
+    def view(self) -> tuple[int, int, int, int]:
+        """The edges of the window, once it is in front."""
+        left, top, width, height = self.ask("window", focus=True)["window"]
+        return left, top, left + width, top + height
 
     def strike(self, combo: str) -> None:
         """Presses a key, with the ones held before it, on what holds the focus."""

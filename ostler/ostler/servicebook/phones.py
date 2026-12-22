@@ -13,16 +13,17 @@ from urllib.parse import urlsplit
 from ostler.book.nodes import Node
 from ostler.book.proxy import Message, Proxy, Recording
 from ostler.servicebook import signing, words
-from ostler.servicebook.apps import Apps
+from ostler.servicebook.apps import Apps, component
 from ostler.servicebook.calls import Lost
+from ostler.servicebook.framing import named
+from ostler.servicebook.gestures import Back, Outside
 from ostler.servicebook.judging import Account
-from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.naming import goes_by
 from ostler.servicebook.pages import Open
 from ostler.servicebook.play import Player
 from ostler.servicebook.scrolling import Phone
-from ostler.servicebook.seen import Seen
+from ostler.servicebook.seen import Act, Seen
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import View
 
@@ -170,8 +171,13 @@ class Phones(Apps):
         window.page.restart()
         self.stay(window, of)
 
-    def press(self, window: Open, of: type[words.Interaction], each: Press | Paste, sends: Mapping[str, Any]) -> None:
-        raise BookError(f"{of.__name__} acts with {type(each).__name__}, and a phone is tapped and typed into")
+    def press(self, window: Open, of: type[words.Interaction], each: Act, sends: Mapping[str, Any]) -> None:
+        if isinstance(each, Back):
+            window.page.back()
+        elif isinstance(each, Outside):
+            window.page.press_beside(component(named(each.part, sends.get("email"), sends)))
+        else:
+            raise BookError(f"{of.__name__} acts with {type(each).__name__}, and a phone is tapped and typed into")
 
     def snapshot(self, window: Open) -> list[Seen]:
         return seen_of(window.page.whole(self.heard), self.parts)

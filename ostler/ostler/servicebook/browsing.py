@@ -130,8 +130,8 @@ class Open:
             self.page, self.viewport = before, None
 
 
-def open_in(browser: Any, losses: list[str]) -> Open:
-    context = browser.new_context(ignore_https_errors=True)
+def open_in(browser: Any, losses: list[str], *, offline: bool = False) -> Open:
+    context = browser.new_context(ignore_https_errors=True, offline=offline)
     window = Open(context, None, losses=losses)
     context.on("page", window.follow)
     context.on("dialog", window.answer)

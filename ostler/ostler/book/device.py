@@ -19,6 +19,7 @@ from ostler.book.nodedriver import NodeDriver
 from ostler.book.nodes import Node, nodes_of
 from ostler.book.listjudge import ListJudge
 from ostler.book import placement
+from ostler.book.pointing import holds, place_beside
 from ostler.book.proxy import Recording
 from ostler.book.screen import ROLES, Component
 from ostler.qa import android, phones
@@ -27,6 +28,7 @@ from ostler.qa.harness_host import load_harness_module
 
 
 CHUNK = 40
+TAPPED = frozenset({"Button", "ImageButton", "EditText", "CheckBox", "Switch", "RadioButton"})
 SWIPES = 50
 
 
@@ -138,6 +140,14 @@ class Device(NodeDriver):
     def tap(self, node: Node) -> None:
         x, y = self.on_screen(node)
         self.adb("shell", "input", "tap", str(x), str(y))
+
+    def press_beside(self, component: Component) -> None:
+        """Taps beside a control, where nothing drawn takes the tap when the screen has such a place."""
+        node, screen = self.locate(component), self.nodes()
+        place = place_beside(node.box, placement.display(screen), lambda at: any(holds(each.box, at) and each.kind in TAPPED for each in screen))
+        if place is None:
+            raise BookError(f"{component.found_by(self.lang)} leaves no place beside it on the screen to tap")
+        self.adb("shell", "input", "tap", str(place[0]), str(place[1]))
 
     def swipe(self, node: Node, screen: list[Node]) -> None:
         start, end = placement.swipe_path(node, screen)

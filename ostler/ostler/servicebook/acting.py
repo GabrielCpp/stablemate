@@ -5,20 +5,23 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from ostler.book.pointing import place_beside
 from ostler.servicebook import words
 from ostler.servicebook.clipboard import put
 from ostler.servicebook.framing import named
-from ostler.servicebook.gestures import Box, Hover, Upload
+from ostler.servicebook.gestures import Back, Box, Drag, Hover, Outside, Upload
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import pattern
-from ostler.servicebook.seen import acts
+from ostler.servicebook.seen import acts, reached
 
 TYPED = ("textbox", "searchbox", "spinbutton", "slider")
 PICKED = "combobox"
 CHOSEN = ("radiogroup", "listbox")
 NATIVE = "each => each.tagName"
 HELD_BY = "(each, boxes) => boxes.some(box => box.contains(each))"
+TAKES_A_CLICK = """([x, y]) => !!document.elementFromPoint(x, y)?.closest(
+    "a, button, input, select, textarea, label, summary, [role=button], [role=link], [role=option], [role^=menuitem], [tabindex]")"""
 TAKES_FILES = "each => each.tagName === 'INPUT' && each.type === 'file'"
 
 
@@ -30,9 +33,17 @@ def act(page: Any, of: type[words.Interaction], email: Any, sends: Mapping[str, 
         if isinstance(each, Press):
             page.keyboard.press(each.in_browser)
             continue
-        part = named(each.part if isinstance(each, (Hover, Paste)) else each, email, sends)
-        found = control(page, part, [named(other, email, sends) for other in of.on.parts().values()] if of.on else [])
-        if isinstance(each, Hover):
+        if isinstance(each, Back):
+            page.go_back()
+            continue
+        among = [named(other, email, sends) for other in of.on.parts().values()] if of.on else []
+        part, *rest = [named(one, email, sends) for one in reached(each)]
+        found = control(page, part, among)
+        if isinstance(each, Drag):
+            drag(page, found, control(page, rest[0], among))
+        elif isinstance(each, Outside):
+            click_beside(page, found, part)
+        elif isinstance(each, Hover):
             found.hover()
         elif isinstance(each, Paste):
             put(page, str(sends[part.name]), each.html)
@@ -44,6 +55,25 @@ def act(page: Any, of: type[words.Interaction], email: Any, sends: Mapping[str, 
             raise BookError(f"{of.__name__} acts on the {part.role} {part.name}, and the step sends no {part.name}")
         else:
             found.click()
+
+
+def drag(page: Any, found: Any, onto: Any) -> None:
+    """Holds the button from the middle of one control to the middle of another. A page starts to carry on the first move and
+    learns where it stands on the next, and what it carries may cover the target."""
+    found.hover()
+    page.mouse.down()
+    onto.hover(force=True)
+    onto.hover(force=True)
+    page.mouse.up()
+
+
+def click_beside(page: Any, found: Any, part: words.Part) -> None:
+    box, view = found.bounding_box(), page.viewport_size
+    edges = (round(box["x"]), round(box["y"]), round(box["x"] + box["width"]), round(box["y"] + box["height"]))
+    place = place_beside(edges, (0, 0, view["width"], view["height"]), lambda at: page.evaluate(TAKES_A_CLICK, list(at)))
+    if place is None:
+        raise BookError(f"{part.name} leaves no place beside it in the window to click")
+    page.mouse.click(*place)
 
 
 def control(page: Any, part: words.Part, among: Iterable[words.Part] = ()) -> Any:

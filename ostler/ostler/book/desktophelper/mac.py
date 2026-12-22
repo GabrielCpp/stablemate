@@ -214,9 +214,13 @@ class Window:
             flags &= ~flag
             self.stroke(code, False, flags)
 
-    def click(self, x: int, y: int) -> None:
-        self.in_front()
-        for kind in (self.quartz.kCGEventMouseMoved, self.quartz.kCGEventLeftMouseDown, self.quartz.kCGEventLeftMouseUp):
+    def point(self, x: int, y: int, hold: bool | None) -> None:
+        if hold:
+            self.in_front()
+            kinds = (self.quartz.kCGEventMouseMoved, self.quartz.kCGEventLeftMouseDown)
+        else:
+            kinds = (self.quartz.kCGEventLeftMouseDragged if hold is None else self.quartz.kCGEventLeftMouseUp,)
+        for kind in kinds:
             self.quartz.CGEventPost(self.quartz.kCGHIDEventTap, self.quartz.CGEventCreateMouseEvent(None, kind, (x, y), 0))
 
 

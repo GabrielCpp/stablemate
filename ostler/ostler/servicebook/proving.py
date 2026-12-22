@@ -69,6 +69,22 @@ def start(entry: str) -> Any:
     return Start(entry)
 
 
+class Offline(Restart):
+    """Takes the network from every person's browser, until `online` or the end of the journey."""
+
+
+def offline(entry: str) -> Any:
+    return Offline(entry)
+
+
+class Online(Restart):
+    """Gives the browsers their network back."""
+
+
+def online(entry: str) -> Any:
+    return Online(entry)
+
+
 class TypedLine:
     def __init__(self, line: str, actor: Any) -> None:
         self.line, self.actor = line, actor

@@ -20,6 +20,7 @@ class Entries:
     def __init__(self, player: Player) -> None:
         self.player = player
         self.stopped: list[Part] = []
+        self.offline = False
         self.used = not player.stack.ours
 
     def begin(self, *, empty: bool) -> None:
@@ -52,6 +53,12 @@ class Entries:
             if named.kind not in ("desktop", "mobile", "page"):
                 raise BookError(f"clear({step.entry!r}) names no page, desktop or mobile entry")
             self.player.pages.clear()
+        elif isinstance(step, (proving.Offline, proving.Online)):
+            if named.kind != "page":
+                raise BookError(f"offline and online take the network from a browser, and {step.entry} names no page entry")
+            if isinstance(step, proving.Online) and not self.offline:
+                raise BookError(f"online names {step.entry}, which no step took offline")
+            self._network(off=isinstance(step, proving.Offline))
         elif isinstance(step, (proving.Stop, proving.Start)):
             if named.kind in ("desktop", "mobile", "command"):
                 raise BookError(f"stop and start name an entry a server answers, and {step.entry} is a {named.kind}")
@@ -88,8 +95,16 @@ class Entries:
         self.player.stack.start(part)
         self.stopped.remove(part)
 
+    def _network(self, *, off: bool) -> None:
+        self.offline = off
+        for window in self.player.pages.open_for.values():
+            window.context.set_offline(off)
+
     def start_all(self) -> None:
-        """Starts again what the journey left stopped, so the next one finds the whole app."""
+        """Starts again what the journey left stopped or offline, so the next one finds the whole app."""
+        if self.offline:
+            self._network(off=False)
+            self.player.unsettle()
         for part in [*self.stopped]:
             self._start(part)
             self.player.unsettle()

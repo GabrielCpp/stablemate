@@ -178,9 +178,10 @@ class Screen:
         place = self.user.MapVirtualKeyW(code, PLACE_OF_CODE)
         return self.key(code, flags | (EXTENDED if place >> 8 else 0), place & 0xFF)
 
-    def click(self, x: int, y: int) -> None:
+    def point(self, x: int, y: int, hold: bool | None) -> None:
         self.user.SetCursorPos(x, y)
-        self.send([Input(type=0, of=AnyInput(mi=MouseInput(dwFlags=flag))) for flag in (LEFT_DOWN, LEFT_UP)])
+        if hold is not None:
+            self.send([Input(type=0, of=AnyInput(mi=MouseInput(dwFlags=LEFT_DOWN if hold else LEFT_UP)))])
 
 
 def code_of(key: str) -> int:
@@ -329,10 +330,11 @@ class Window:
         self.in_front()
         self.screen.combo(combo)
 
-    def click(self, x: int, y: int) -> None:
-        self.in_front()
+    def point(self, x: int, y: int, hold: bool | None) -> None:
+        if hold:
+            self.in_front()
         scale = self.screen.scale(self.window())
-        self.screen.click(round(x * scale), round(y * scale))
+        self.screen.point(round(x * scale), round(y * scale), hold)
 
 
 def described(path: tuple[int, ...], read: dict[int, Any], scale: float) -> dict[str, Any]:

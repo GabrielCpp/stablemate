@@ -12,7 +12,7 @@ import yaml
 
 from ostler.servicebook import words
 from ostler.servicebook.gestures import Box as BrowserBox
-from ostler.servicebook.gestures import Hover
+from ostler.servicebook.gestures import Back, Drag, Hover, Outside
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import goes_by
@@ -21,6 +21,7 @@ from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Mismatch, short
 
 ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?(?P<states>(?: \[[^\]]*\])*)')
+type Act = words.Part | Press | Paste | Hover | Drag | Outside | Back | BrowserBox
 FOCUSED = "focused"
 BUSY = "busy"
 CLAIMED = {"focus": FOCUSED, "checked": "checked", "disabled": "disabled", "expanded": "expanded", "selected": "selected",
@@ -227,11 +228,18 @@ def parts_of(shown: Shows, of: type[words.Screen | words.Frame]) -> list[words.P
             *(each for each in given if each not in own)]
 
 
-def acts(of: type[words.Interaction]) -> tuple[words.Part | Press | Paste | Hover | BrowserBox, ...]:
+def acts(of: type[words.Interaction]) -> tuple[Act, ...]:
     """The parts, the keys and the browser's boxes an interaction acts with, in the order it acts."""
     return of.touches if isinstance(of.touches, tuple) else (of.touches,)
 
 
 def touched(of: type[words.Interaction]) -> tuple[words.Part, ...]:
-    reached = (each.part if isinstance(each, (Hover, Paste)) else each for each in acts(of))
-    return tuple(each for each in reached if isinstance(each, words.Part))
+    return tuple(part for each in acts(of) for part in reached(each))
+
+
+def reached(each: Act) -> tuple[words.Part, ...]:
+    if isinstance(each, words.Part):
+        return (each,)
+    if isinstance(each, Drag):
+        return (each.part, each.onto)
+    return (each.part,) if isinstance(each, (Hover, Paste, Outside)) else ()

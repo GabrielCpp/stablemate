@@ -8,13 +8,12 @@ from typing import Any, cast
 
 import pytest
 from ostler.servicebook import Accept, Dismiss, Hover, Interaction, Part, Screen, Shows, Upload
-from ostler.servicebook.acting import act
-from ostler.servicebook.browsing import Open, open_in
+from ostler.servicebook.browsing import Open
 from ostler.servicebook.invariants import touched_controls
 from ostler.servicebook.loading import BookError
-from ostler.servicebook.seen import acts
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.values import Mismatch
+from servicebook_page import play, shown
 
 PAGE = """<!doctype html><title>Order</title><main>
 <fieldset role="radiogroup" aria-label="Side"><label><input type="radio" name="side">Left</label><label><input type="radio" name="side">Right</label></fieldset>
@@ -64,21 +63,8 @@ class Order(Screen):
 
 @pytest.fixture
 def window(browser: Any) -> Iterator[Open]:
-    opened = open_in(browser, [])
-    opened.page.set_default_timeout(3000)
-    opened.page.set_content(PAGE)
-    yield opened
-    opened.context.close()
-
-
-def doing(*touches: Any) -> type[Interaction]:
-    return type("Doing", (Interaction,), {"on": Order, "touches": touches})
-
-
-def do(window: Open, *touches: Any, **sends: Any) -> None:
-    of = doing(*touches)
-    window.expect(acts(of), sends)
-    act(window.page, of, None, sends)
+    with shown(browser, PAGE) as opened:
+        yield opened
 
 
 def told(window: Open, text: str) -> None:
@@ -88,7 +74,7 @@ def told(window: Open, text: str) -> None:
 
 
 def test_a_radio_group_takes_the_choice_it_is_sent(window: Open) -> None:
-    do(window, Order.side, side="Right")
+    play(window, Order, Order.side, side="Right")
 
     assert window.page.get_by_role("radio", name="Right").is_checked()
 
@@ -96,14 +82,14 @@ def test_a_radio_group_takes_the_choice_it_is_sent(window: Open) -> None:
 @pytest.mark.parametrize("wanted", [True, False])
 @pytest.mark.parametrize("part", [Order.terms, Order.alerts], ids=["checkbox", "switch"])
 def test_a_box_ends_in_the_state_it_is_sent_however_it_began(window: Open, part: Part, wanted: bool) -> None:
-    do(window, part, **{part.name: wanted})
-    do(window, part, **{part.name: wanted})
+    play(window, Order, part, **{part.name: wanted})
+    play(window, Order, part, **{part.name: wanted})
 
     assert window.page.get_by_role(part.role, name=part.called).is_checked() is wanted
 
 
 def test_a_slider_and_both_kinds_of_list_box_take_the_value_they_are_sent(window: Open) -> None:
-    do(window, Order.size, Order.wood, Order.finish, size=7, wood="Ash", finish="Gloss")
+    play(window, Order, Order.size, Order.wood, Order.finish, size=7, wood="Ash", finish="Gloss")
 
     assert (window.page.locator("#size").input_value(), window.page.locator("#wood").input_value()) == ("7", "Ash")
     told(window, "Gloss")
@@ -111,14 +97,14 @@ def test_a_slider_and_both_kinds_of_list_box_take_the_value_they_are_sent(window
 
 @pytest.mark.parametrize("part", [Order.evidence, Order.attach], ids=["the browser's own field", "a button that opens it"])
 def test_a_file_is_handed_over_with_its_name_and_what_it_holds(window: Open, part: Part) -> None:
-    do(window, part, **{part.name: Upload("proof.json", {"ok": True})})
+    play(window, Order, part, **{part.name: Upload("proof.json", {"ok": True})})
 
     told(window, 'proof.json {"ok": true}')
 
 
 @pytest.mark.parametrize(("answer", "after"), [(Accept, "deleted"), (Dismiss, "kept")])
 def test_a_box_the_browser_draws_is_answered_as_the_book_says(window: Open, answer: type, after: str) -> None:
-    do(window, Order.delete, answer("Delete order {number}?"), number=12)
+    play(window, Order, Order.delete, answer("Delete order {number}?"), number=12)
 
     told(window, after)
     assert window.box_fault() is None
@@ -130,7 +116,7 @@ def test_a_box_the_browser_draws_is_answered_as_the_book_says(window: Open, answ
     ((Order.help, Accept("Leave?")), "asks \"Leave?\"", "asked nothing"),
 ], ids=["not in the book", "asks something else", "never asked"])
 def test_a_box_the_book_has_wrong_is_a_finding(window: Open, touches: tuple[Any, ...], expected: str, got: str) -> None:
-    do(window, *touches)
+    play(window, Order, *touches)
 
     fault = window.box_fault()
     assert fault is not None
@@ -139,13 +125,13 @@ def test_a_box_the_book_has_wrong_is_a_finding(window: Open, touches: tuple[Any,
 
 
 def test_a_hint_shows_once_the_pointer_rests_on_its_control(window: Open) -> None:
-    do(window, Hover(Order.help))
+    play(window, Order, Hover(Order.help))
 
     assert window.page.get_by_role("tooltip").is_visible()
 
 
 def test_a_saved_file_is_held_to_the_name_the_book_gives_it(window: Open) -> None:
-    do(window, Order.export)
+    play(window, Order, Order.export)
     for _ in Pages.tries(window, 5):
         if window.saved:
             break
@@ -157,7 +143,7 @@ def test_a_saved_file_is_held_to_the_name_the_book_gives_it(window: Open) -> Non
 
 def test_the_window_follows_a_new_tab_and_comes_back_when_it_closes(window: Open) -> None:
     first = window.page
-    do(window, Order.leave)
+    play(window, Order, Order.leave)
     for _ in Pages.tries(window, 5):
         if window.page is not first:
             break
@@ -183,7 +169,7 @@ def test_a_control_the_book_leaves_out_is_reported(window: Open, left_out: str) 
 
 def test_a_choice_with_no_value_to_choose_is_refused(window: Open) -> None:
     with pytest.raises(BookError, match="side"):
-        do(window, Order.side)
+        play(window, Order, Order.side)
 
 
 def test_the_check_refuses_an_act_on_what_is_no_control() -> None:
