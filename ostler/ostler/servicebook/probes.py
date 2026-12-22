@@ -228,11 +228,11 @@ class Probes:
 
     def _look(self, of: Any) -> Any:
         if issubclass(of, words.Screen):
-            return self.pages.show(of, of.role)
+            return self.pages.show(of, _usual(of))
         return self._ask(of, Try("", self._account(of), {}))
 
     def _account(self, of: Any) -> Account | None:
-        return self.player.account(of.role) if of.role is not None else None
+        return self.player.account(_usual(of)) if of.role is not None else None
 
     def _settings(self, of: Any) -> dict[str, words.Field]:
         return dict(getattr(of, "settings", {}))
@@ -371,3 +371,8 @@ class Probes:
 
     def _said(self, answer: words.Answer) -> str:
         return short(answer.shape) if isinstance(answer.shape, str) else getattr(answer.refuses, "__name__", "")
+
+
+def _usual(of: Any) -> Any:
+    """Who asks when a case names nobody: the first of those an element admits."""
+    return of.role[0] if isinstance(of.role, tuple) else of.role

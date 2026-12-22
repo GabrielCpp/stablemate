@@ -61,7 +61,7 @@ class Outcomes:
         allowed = {
             key: {*known[key]} if key in known and _unsent(group, fixed)
             else {*group.names} - {*group.failures} if overheard and isinstance(group, Condition) and _unsent(group, fixed)
-            else self._may_be(group, fixed.get(id(group)), asked) & known.get(key, {*group.names})
+            else self._may_be(of, group, fixed.get(id(group)), asked) & known.get(key, {*group.names})
             for key, group in groups.items()}
         rows, _ = self.reader.rows(of, frozenset(groups))
         return [row for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
@@ -161,12 +161,12 @@ class Outcomes:
                         bucket for bucket, replies in each.collapse.items() if reply & {str(item) for item in replies})
         return found
 
-    def _may_be(self, group: Group, sent: set[str] | None, asked: Asked) -> set[str]:
+    def _may_be(self, of: Any, group: Group, sent: set[str] | None, asked: Asked) -> set[str]:
         if sent is not None:
             return sent
         state = group.of if isinstance(group.of, type) and issubclass(group.of, words.State) else None
         if state is None:
-            return {group.names[0]}
+            return {_as_asker(of, group, asked.actor) if isinstance(group, Condition) else group.names[0]}
         if isinstance(state.copy_of, words.Flag) and {"on", "off"} <= {*group.names}:
             return {"on" if asked.flags.get(state.copy_of.name) else "off"}
         if id(state) in self.state_values and self.state_values[id(state)] in group.names:
@@ -353,6 +353,20 @@ def listed(value: Value) -> words.Listed:
 def _unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
     """Whether a value is neither the caller's to give nor a state the play keeps."""
     return id(group) not in fixed and not (isinstance(group.of, type) and issubclass(group.of, words.State))
+
+
+def _as_asker(of: Any, group: Condition, account: Any) -> str:
+    """The value a condition has for whoever asks. Whoever the element admits meets the usual one. Somebody barred meets the
+    one that names them, or else the one that names somebody barred who signs in the same way."""
+    asker, role = getattr(account, "actor", account), getattr(of, "role", None)
+    admitted = role if isinstance(role, tuple) else (role,)
+    bound = {name: each for name, each in group.bindings.items() if isinstance(each, words.Actor)}
+    if asker is None or role is None or asker in admitted:
+        return group.names[0]
+    own = next((name for name, each in bound.items() if each is asker), None)
+    if own is not None or not any(each in admitted for each in bound.values()):
+        return own or group.names[0]
+    return next((name for name, each in bound.items() if each not in admitted and each.signs_in is asker.signs_in), group.names[0])
 
 
 def parts_of(shown: Shows, of: type[words.Screen | words.Frame]) -> list[words.Part]:
