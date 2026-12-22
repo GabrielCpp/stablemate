@@ -166,7 +166,7 @@ class Passing(BaseHTTPRequestHandler):
         body = self.sent_body()
         link = http.client.HTTPConnection(route["service"], route["port"], timeout=120)
         try:
-            headers = {name: value for name, value in self.headers.items() if name.lower() not in HOP}
+            headers = {name: value for name, value in self.headers.items() if name.lower() not in {*HOP, "content-length"}}
             if route["scheme"] == "https":
                 headers["X-Forwarded-Proto"] = "https"
             if body is not None:
