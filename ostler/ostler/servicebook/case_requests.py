@@ -106,8 +106,14 @@ class CaseRequests:
 
     def _request(self, row: Row) -> Request:
         request = Request(self._usual())
+        people = list[tuple[Key, Condition, frozenset[str]]]()
         for (key, group), values in zip(self.cases.varied.items(), row.values, strict=True):
-            self._choose_any(request, key, group, values)
+            if isinstance(group, Condition) and any(isinstance(group.bindings[each], words.Actor) for each in values):
+                people.append((key, group, values))
+            else:
+                self._choose_any(request, key, group, values)
+        if request.account is not None or self.op.role is None:
+            self._sign_in(request, people)
         asked = self.player.asked(self.op, request.account, self.player.filled(self.op, request.sends, request.account))
         with self._arranged(request):
             meant = {each.values for each in self.outcomes.meant(self.op, asked)}
@@ -120,6 +126,24 @@ class CaseRequests:
         role = self.op.role[0] if isinstance(self.op.role, tuple) else self.op.role
         signs = role or next((each for each in self.given.values() if isinstance(each, words.Actor)), None)
         return self.player.account(signs) if signs is not None else None
+
+    def _sign_in(self, request: Request, people: list[tuple[Key, Condition, frozenset[str]]]) -> None:
+        """Asks as the first person who meets every condition the case binds to people."""
+        usual = [request.account.actor] if request.account else []
+        named = [each for _, group, values in people for name, each in group.bindings.items() if name in values and isinstance(each, words.Actor)]
+        actor = next((each for each in [*usual, *named] if all(self._met_by(each, group, values) for _, group, values in people)), None)
+        if actor is None and people:
+            raise CannotMake("nobody the book names meets it")
+        if actor is not None and actor not in usual:
+            request.account = self.player.account(actor)
+            request.chosen += (("as", actor.role),)
+        if self.op.role is None:
+            request.arranged |= {key: next(each for each in values if group.bindings[each] is actor) for key, group, values in people}
+
+    def _met_by(self, actor: words.Actor, group: Condition, values: frozenset[str]) -> bool:
+        if self.op.role is None:
+            return any(group.bindings[each] is actor for each in values)
+        return asking.as_asker(self.op, group, actor) in values
 
     def _choose_any(self, request: Request, key: Key, group: Group, values: frozenset[str]) -> None:
         """Takes the first value of a case, in the book's order, that a caller can give."""
@@ -163,9 +187,7 @@ class CaseRequests:
 
     def _set_up(self, request: Request, key: Key, group: Condition, value: str) -> None:
         proof = group.bindings[value]
-        if isinstance(proof, words.Actor):
-            request.account = self.player.account(proof)
-        elif isinstance(proof, proving.Fixture):
+        if isinstance(proof, proving.Fixture):
             request.fixtures.append(proof())
         elif isinstance(proof, proving.FixtureCall):
             request.fixtures.append(proof)

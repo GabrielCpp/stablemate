@@ -193,7 +193,7 @@ class Outcomes:
             return sent
         state = group.of if isinstance(group.of, type) and issubclass(group.of, words.State) else None
         if state is None:
-            return {_as_asker(of, group, asked.actor) if isinstance(group, Condition) else group.names[0]}
+            return {asking.as_asker(of, group, asked.actor) if isinstance(group, Condition) else group.names[0]}
         if isinstance(state.copy_of, words.Flag) and {"on", "off"} <= {*group.names}:
             return {"on" if asked.flags.get(state.copy_of.name) else "off"}
         if id(state) in self.state_values and self.state_values[id(state)] in group.names:
@@ -391,17 +391,3 @@ def _unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
 
 def _kept(group: Group) -> bool:
     return isinstance(group.of, type) and issubclass(group.of, words.State)
-
-
-def _as_asker(of: Any, group: Condition, account: Any) -> str:
-    """The value a condition has for whoever asks. Whoever the element admits meets the usual one. Somebody barred meets the
-    one that names them, or else the one that names somebody barred who signs in the same way."""
-    asker, role = getattr(account, "actor", account), getattr(of, "role", None)
-    admitted = role if isinstance(role, tuple) else (role,)
-    bound = {name: each for name, each in group.bindings.items() if isinstance(each, words.Actor)}
-    if asker is None or role is None or asker in admitted:
-        return group.names[0]
-    own = next((name for name, each in bound.items() if each is asker), None)
-    if own is not None or not any(each in admitted for each in bound.values()):
-        return own or group.names[0]
-    return next((name for name, each in bound.items() if each not in admitted and each.signs_in is asker.signs_in), group.names[0])

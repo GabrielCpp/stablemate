@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ostler.servicebook import words
-from ostler.servicebook.states import MISSING, Group, OneOf, Option, Setting, Text, Typed, Whole, declared
+from ostler.servicebook.states import MISSING, Condition, Group, OneOf, Option, Setting, Text, Typed, Whole, declared
 
 
 def layered(of: Any) -> bool:
@@ -90,3 +90,17 @@ def typed(of: Any) -> str:
     options += [each.typed for each in declared(of).values() if isinstance(each, Option)]
     bare = [name for name, each in (getattr(of, "takes", {}) or {}).items() if not name.startswith("-") and not isinstance(each, words.Actor)]
     return " ".join([of.typed, *(f"{name} {{{name.lstrip('-')}}}" for name in options), *(f"{{{name}}}" for name in bare)])
+
+
+def as_asker(of: Any, group: Condition, account: Any) -> str:
+    """The value a condition has for whoever asks. Whoever the element admits meets the usual one. Somebody barred meets the
+    one that names them, or else the one that names somebody barred who signs in the same way."""
+    asker, role = getattr(account, "actor", account), getattr(of, "role", None)
+    admitted = role if isinstance(role, tuple) else (role,)
+    bound = {name: each for name, each in group.bindings.items() if isinstance(each, words.Actor)}
+    if asker is None or role is None or asker in admitted:
+        return group.names[0]
+    own = next((name for name, each in bound.items() if each is asker), None)
+    if own is not None or not any(each in admitted for each in bound.values()):
+        return own or group.names[0]
+    return next((name for name, each in bound.items() if each not in admitted and each.signs_in is asker.signs_in), group.names[0])
