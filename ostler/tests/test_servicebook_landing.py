@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from ostler.servicebook import Actor, GoesTo, Interaction, Part, Screen, Shows, pages
+from ostler.servicebook.browsing import Open
 from ostler.servicebook.calls import Heard
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.pages import Pages
@@ -167,3 +168,14 @@ def test_a_screen_address_takes_the_values_a_step_sends() -> None:
     shown.go(window, Hall, {"house": "7"})
     shown.go(window, Hall)
     assert went == ["http://web/houses/7", "http://web/houses/{house}"]
+
+
+def test_a_request_nobody_stated_is_told_after_an_action_as_after_a_screen() -> None:
+    book: Any = SimpleNamespace()
+    player: Any = SimpleNamespace(
+        library=SimpleNamespace(home=lambda _: book, find=lambda of: of), stack=SimpleNamespace(addresses=dict, answering=list),
+        judge=SimpleNamespace(outcomes=SimpleNamespace(asks=lambda _: [])))
+    shown = Pages(player)
+    shown.open_for[0] = Open(None, None, used=[Door, Knock], asked=[("GET", "http://house.test/bell")])
+
+    assert [(of, method) for of, method, _ in shown.undeclared(book)] == [(Knock, "GET")]

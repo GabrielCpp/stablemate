@@ -120,7 +120,7 @@ class Calls:
         """Each request a page made that nothing it showed or did states."""
         mine = [each for each in used if self.library.home(each) is book]
         known = [read for of in mine for read in self.reads(of)]
-        known += [read for of in mine if of.others_see is not None
+        known += [read for of in mine if issubclass(of, words.Screen) and of.others_see is not None
                   for read in self.library.home(self.library.find(of.others_see)).of(words.Endpoint)]
         for method, url in asked if mine else []:
             if not any(self.reached(read, method, url) is not None for read in known):
