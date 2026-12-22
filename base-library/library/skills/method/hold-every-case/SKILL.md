@@ -23,12 +23,13 @@ are the same pass.
 3. **Code once for the whole list**, with the pass below.
 4. **Play every case.** Run them all, the ones that were green included. A red one goes back
    to step 3 with the whole list, never alone.
-5. **Read once.** When all are green, hand the change and the list to one fresh session that
-   wrote none of it. Ask it which case is missing, and give it none of your doubts. Check each
-   finding against the code yourself. One that breaks an approved rule joins the list, and
-   step 3 runs again. Any other is reported as debt and the code stays. There is no second
-   reading.
-6. **Stop.** All green is the exit. After four coding passes, stop and ask the person with the
+5. **Read what is new.** When all are green, hand the change and the list to one fresh session
+   that wrote none of it. Ask it which case is missing, and give it none of your doubts. Check
+   each finding against the code yourself. It joins the list when one sentence of an approved
+   source says what must happen for its input, and step 3 runs again. Any other is reported as
+   debt and the code stays. After each later pass, a fresh session reads only the code written
+   since the last reading, because a pass that answers findings can break what worked.
+6. **Stop.** All green, with a reading that adds no case, is the exit. After four coding passes, stop and ask the person with the
    list: the cases or the design are wrong, and a fifth pass will not show which.
 
 Keep the list where the next session finds it: the story, the plan or the tests themselves.
@@ -84,4 +85,4 @@ A failure or a finding often has no case yet. Climb until something approved cov
 - Every case names its rule and its source, and ran green on the final code.
 - Every red case was seen red before the change.
 - Every branch the change leaves has a case that fails without it.
-- One fresh reader read it once, and each finding is a case or a line of debt.
+- A fresh reader read every part of the final code, and each finding is a case or a line of debt.
