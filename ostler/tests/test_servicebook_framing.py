@@ -151,7 +151,7 @@ class Held(Pages):
 
     def __init__(self, library: Library, look: str) -> None:
         self.look = look
-        stack = SimpleNamespace(addresses=lambda: defaultdict(lambda: "http://api.test"), answering=list)
+        stack = SimpleNamespace(at=lambda _: "http://api.test", addresses=lambda: defaultdict(lambda: "http://api.test"), answering=list)
         player: Any = SimpleNamespace(library=library, judge=Judge(library, lambda *_: View(None, "")), stack=stack,
                                       asked=lambda of, account, sent: Asked(account, sent))
         super().__init__(player)
