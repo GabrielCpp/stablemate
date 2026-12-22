@@ -11,6 +11,7 @@ from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.base import criterion_rows
 from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.coder.review.value import StoryReview
+from workhorse_workflows.coder.work_item.story import resolve_story
 from workhorse_workflows.kit import find_docs_root
 
 _UNPROVEN = ("unobserved", "none")
@@ -65,7 +66,7 @@ def run_proof(logger: logging.Logger, stories: list[str], repo_dir: str = "") ->
     if not stories:
         return ""
     planning = Ostler(find_docs_root(repo_dir))
-    folders = [Path(planning.spec_path(story)) for story in stories]
+    folders = [Path(planning.spec_path(resolve_story(planning, story)[1].eid)) for story in stories]
     reviews = [stored_review(str(folder)) for folder in folders]
     lines = [_read(reviews), "", "What QA showed of each story, and what review left open:", ""]
     for story, folder, review in zip(stories, folders, reviews, strict=True):

@@ -25,8 +25,13 @@ RUN_BRANCH = "run/t"
 MILESTONE = "0001-launch"
 
 
+def story_id(slug: str) -> str:
+    """The id of the story filed under *slug*, never the slug itself."""
+    return f"ID-{slug}"
+
+
 STORY_MD = """---
-id: {slug}
+id: {id}
 type: story
 {services}---
 

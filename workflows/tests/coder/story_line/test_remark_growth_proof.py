@@ -59,7 +59,7 @@ def test_a_remark_is_filed_as_debt_and_sends_nobody_back(
 
     assert sub.calls.count("Dev") == 1, sub.calls
     [record] = Ostler(repo).records().records
-    assert (record.repo, record.area, record.pattern, record.source_story) == ("acme", area, "reuse", "STORY-1"), record
+    assert (record.repo, record.area, record.pattern, record.source_story) == ("acme", area, "reuse", "ID-STORY-1"), record
     assert record.summary == f"{target}: a copy that agrees", record
 
 

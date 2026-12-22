@@ -16,7 +16,7 @@ from workhorse_workflows.coder.run_branch.story_commit import commit_leftovers, 
 from workhorse_workflows.coder.story_line import Coder
 from _epics import epics_root
 from _milestones import milestone_folder, write_launch_milestone
-from coder.story_line.stubs import EPIC, GAVE_UP, MILESTONE, RUN_BRANCH, STORY_MD, _Agent, _Sub, _checkout_state, _dirty, _head, _on, _output, _subjects
+from coder.story_line.stubs import EPIC, GAVE_UP, MILESTONE, RUN_BRANCH, STORY_MD, _Agent, _Sub, _checkout_state, _dirty, _head, _on, _output, _subjects, story_id
 
 
 def test_an_all_run_works_every_story_on_the_one_run_branch_and_opens_no_pr_offline(
@@ -54,7 +54,7 @@ def _run_branches(repo: Path) -> list[str]:
 
 @pytest.mark.parametrize(
     ("mode", "launched", "story", "branch"),
-    [("epic", EPIC, "", f"epic/{EPIC}"), ("story", "", "STORY-1", "story/STORY-1"), ("all", "", "", RUN_BRANCH)],
+    [("epic", EPIC, "", f"epic/{EPIC}"), ("story", "", "STORY-1", "story/ID-STORY-1"), ("all", "", "", RUN_BRANCH)],
 )
 def test_a_run_cuts_one_branch_named_for_its_mode(
     mode: Literal["all", "epic", "story"], launched: str, story: str,
@@ -87,7 +87,7 @@ def test_the_cut_leaves_its_record_in_the_repository(
 
     drive_flow(Coder(mode="story", story="STORY-1"), run_env, _Agent())
 
-    assert record.read_record(repo, "story/STORY-1") == record.Record(
+    assert record.read_record(repo, "story/ID-STORY-1") == record.Record(
         parent="",
         fork=subprocess.run(
             ["git", "rev-parse", "main"], cwd=repo, check=True, capture_output=True, text=True
@@ -141,11 +141,11 @@ def test_a_run_over_two_epics_ships_one_branch(
     repo = epic()
     write(
         epics_root() / "EPIC-2" / "epic.md",
-        "---\nid: EPIC-2\ntitle: Epic Two\nstatus: active\n---\n\n# Epic Two\n\n## Stories\n\n### STORY-2\n\n- title: Story STORY-2\n",
+        "---\nid: EPIC-2\ntitle: Epic Two\nstatus: active\n---\n\n# Epic Two\n\n## Stories\n\n### STORY-2\n\n- title: Story STORY-2\n- id: ID-STORY-2\n",
     )
     write(
         epics_root() / "EPIC-2" / "stories" / "STORY-2" / "story.md",
-        STORY_MD.format(slug="STORY-2", title="Story STORY-2", status="Not started", services=""),
+        STORY_MD.format(id=story_id("STORY-2"), title="Story STORY-2", status="Not started", services=""),
     )
     write_launch_milestone(repo, EPIC, "EPIC-2")
     git(repo, "add", "-A")
@@ -207,7 +207,7 @@ def test_the_operators_uncommitted_files_never_reach_a_story_worktree(
     lanes = [*sub.calls_to("Spec"), *sub.calls_to("Dev"), *sub.calls_to("Qa")]
     assert lanes, sub.calls
     assert all(lane.preexisting == () for lane in lanes), [lane.preexisting for lane in lanes]
-    assert not (_on(repo, "story/STORY-1") / "src" / "abandoned.py").exists()
+    assert not (_on(repo, "story/ID-STORY-1") / "src" / "abandoned.py").exists()
     assert _dirty(repo) == before
 
 
@@ -249,7 +249,7 @@ def test_a_story_run_keeps_every_commit_the_story_made(
 
     drive_flow(Coder(mode="story", story="STORY-1"), env(), _Agent())
 
-    assert len(_branch_subjects(repo, "story/STORY-1")) > 1, _branch_subjects(repo, "story/STORY-1")
+    assert len(_branch_subjects(repo, "story/ID-STORY-1")) > 1, _branch_subjects(repo, "story/ID-STORY-1")
 
 
 def test_a_story_run_leaves_the_operator_checkout_on_its_branch(

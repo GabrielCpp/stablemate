@@ -40,7 +40,7 @@ def test_a_second_workspace_repo_is_on_the_run_branch_before_dev_starts(
     drive_flow(Coder(mode="story", story="STORY-1"), env(), _Agent())
 
     assert sub.calls_to("Dev"), sub.calls
-    tree = _on(web, "story/STORY-1")
+    tree = _on(web, "story/ID-STORY-1")
     assert tree != web
     assert git(tree, "rev-parse", "HEAD").stdout.strip() == base_sha
     assert git(web, "branch", "--show-current").stdout.strip() == "feat/base"

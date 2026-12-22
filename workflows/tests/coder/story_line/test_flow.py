@@ -19,7 +19,7 @@ from workhorse_workflows.coder.run_branch.story_commit import check_repos_clean,
 from workhorse_workflows.coder.story_line import Coder
 from _epics import epics_root
 from _milestones import write_launch_milestone
-from coder.story_line.stubs import EPIC, RUN_BRANCH, STORY_MD, _Agent, _StubFlow, _Sub, _dirty, _on, _output, _subjects
+from coder.story_line.stubs import EPIC, RUN_BRANCH, STORY_MD, _Agent, _StubFlow, _Sub, _dirty, _on, _output, _subjects, story_id
 
 
 
@@ -75,7 +75,7 @@ def _second_epic(write: Callable[[Path, str], Path], name: str, slug: str) -> No
     )
     write(
         epics_root() / name / "stories" / slug / "story.md",
-        STORY_MD.format(slug=slug, title=f"Story {slug}", status="Not started", services=""),
+        STORY_MD.format(id=story_id(slug), title=f"Story {slug}", status="Not started", services=""),
     )
 
 
@@ -151,7 +151,7 @@ def test_the_dev_owner_is_handed_its_work_item_and_the_branch_it_lands_on(
 
     [dev] = sub.calls_to("Dev")
     assert dev.work.item.id == "STORY-1"
-    assert _output(run_env, open_story)["story_branch"] == "story/STORY-1"
+    assert _output(run_env, open_story)["story_branch"] == "story/ID-STORY-1"
     assert dev.repo_dir == _output(run_env, open_story)["worktree"]
     assert "session_id" not in _StubFlow.model_fields
 
@@ -176,7 +176,7 @@ def test_the_story_commits_as_a_conventional_commit_and_its_status_stamp_does_no
         ["git", "log", "--all", "--format=%b"], cwd=repo, check=True, capture_output=True, text=True
     ).stdout
     assert f"Epic: {EPIC}" not in bodies, bodies
-    assert "Story: STORY-1" in bodies, bodies
+    assert "Story: ID-STORY-1" in bodies, bodies
 
 
 def test_a_fresh_run_drops_the_worklist_and_answers_a_previous_run_left_in_the_run_dir(

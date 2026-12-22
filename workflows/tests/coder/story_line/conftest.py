@@ -11,7 +11,7 @@ from _epics import epics_root
 from _milestones import write_launch_milestone
 
 
-from coder.story_line.stubs import EPIC, STORY_MD
+from coder.story_line.stubs import EPIC, STORY_MD, story_id
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +31,7 @@ def epic(
 
     def _epic(count: int = 1, status: str = "Not started", services: str = "") -> Path:
         slugs = [f"STORY-{n}" for n in range(1, count + 1)]
-        stories = "\n".join(f"### {slug}\n\n- title: Story {slug}\n" for slug in slugs)
+        stories = "\n".join(f"### {slug}\n\n- title: Story {slug}\n- id: {story_id(slug)}\n" for slug in slugs)
         write(
             epics_root() / EPIC / "epic.md",
             f"---\nid: {EPIC}\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n{stories}",
@@ -39,7 +39,7 @@ def epic(
         for slug in slugs:
             write(
                 epics_root() / EPIC / "stories" / slug / "story.md",
-                STORY_MD.format(slug=slug, title=f"Story {slug}", status=status, services=services),
+                STORY_MD.format(id=story_id(slug), title=f"Story {slug}", status=status, services=services),
             )
         write_launch_milestone(repo, EPIC)
         git(repo, "add", "-A")
