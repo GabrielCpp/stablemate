@@ -122,20 +122,15 @@ def of_book(book: Book) -> list[type[words.Journey]]:
     return [each for each in book.of(words.Journey) if each.manual]
 
 
-def is_home(library: Library, book: Book) -> bool:
-    """Whether the book answers for the use cases: a person meets a product on its pages, when it has any."""
-    if book.vendor or not book.service.entries:
-        return False
-    if any(entry.kind == "page" for entry in book.service.entries):
-        return True
-    others = [library.book(module) for module in library.siblings(book.repository)]
-    return not any(entry.kind == "page" for each in others for entry in each.service.entries)
+def homes(library: Library, repository: str) -> list[str]:
+    """The books that answer for the use cases: a person meets a product on its pages, when it has any."""
+    books = [each for each in map(library.book, library.siblings(repository)) if each.service.entries and not each.vendor]
+    paged = [each.module for each in books if any(entry.kind == "page" for entry in each.service.entries)]
+    return paged or [each.module for each in books]
 
 
 def unwritten(library: Library, book: Book) -> tuple[list[UseCase], list[str]]:
     """The use cases no book of the repository has a scenario for, and the manuals that cannot be read."""
-    if not is_home(library, book):
-        return [], []
     cases, refused = use_cases(library, book.repository)
     if not cases:
         return [], refused
@@ -144,6 +139,8 @@ def unwritten(library: Library, book: Book) -> tuple[list[UseCase], list[str]]:
 
 
 def unplayed(library: Library, book: Book) -> Iterator[str]:
+    if book.module not in homes(library, book.repository):
+        return
     left, refused = unwritten(library, book)
     yield from refused
     yield from (f"{each.page}: {each.code} has no scenario: {each.wants}" for each in left)
@@ -270,7 +267,9 @@ def scenarios(library: Library, book: Book, *, write: bool = False) -> int:
     """List each use case with the scenario that plays it. A use case with none, or with one that proves nothing, fails."""
     left, refused = unwritten(library, book)
     cases, _ = use_cases(library, book.repository)
-    made = draft(book, left) if write and left else None
+    home = homes(library, book.repository)
+    mine = book.module in home
+    made = draft(book, left) if write and left and mine else None
     broken = [*refused, *faults(library, book)]
     by_case: dict[str, list[str]] = {}
     for module in library.siblings(book.repository):
@@ -280,13 +279,13 @@ def scenarios(library: Library, book: Book, *, write: bool = False) -> int:
         if played := by_case.get(case.at):
             print(f"{case.at}  {', '.join(played)}")
     for each in left:
-        print(f"{each.page}: {each.code} has no scenario: {each.wants}")
+        print(f"{each.page}: {each.code} has no scenario: {each.wants}" + ("" if mine else f" ({', '.join(home)} answers for it)"))
     for each in broken:
         print(each)
     if made is not None:
         print(f"wrote {len(left)} scenarios to {made}: fill in what each step does and what the app then shows")
     print(f"{book.module}: {len(cases)} use cases, {len(left)} with no scenario, {len(broken)} broken")
-    return 1 if left or broken else 0
+    return 1 if (left and mine) or broken else 0
 
 
 def draft(book: Book, cases: Sequence[UseCase]) -> Path:

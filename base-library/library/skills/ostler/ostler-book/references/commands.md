@@ -44,7 +44,7 @@ Every command accepts a book module such as `services.event_viewer.viewer`. `--a
 
 ## scenarios
 
-`ostler book scenarios <module> [--write]` lists each use case of the system's manuals with the scenario that plays it. `--write` drafts one for each use case that has none. Exits 1 when a use case has no scenario or a scenario is broken, and also right after drafting, because a draft proves nothing yet.
+`ostler book scenarios <module> [--write]` lists each use case of the system's manuals with the scenario that plays it. `--write` drafts one for each use case that has none. Exits 1 when a use case has no scenario or a scenario is broken, and also right after drafting, because a draft proves nothing yet. The books with a page answer for every use case of the repository. Any other book names the missing one and the book that owes it, and `check` prints it as a `note:`.
 
 ## missing
 

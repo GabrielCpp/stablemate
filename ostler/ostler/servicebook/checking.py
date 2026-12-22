@@ -98,6 +98,8 @@ def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack
         print(each)
     for path in apart:
         print(f"note: no element reaches {path}")
+    for each in scenarios.unplayed(library, book):
+        print(f"note: {each}")
     print(f"{book.module}: {len(book.elements)} elements, {len(broken)} broken")
     return 1 if broken else 0
 
