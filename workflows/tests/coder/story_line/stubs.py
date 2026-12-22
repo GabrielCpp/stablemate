@@ -111,6 +111,7 @@ class _Sub:
         qa_statuses: list[OutcomeStatus] | None = None,
         prs: RunPrs | None = None,
         explode: set[str] | None = None,
+        killed_at: int = 0,
         resolve_text: str = "",
     ) -> None:
         self.repo = repo
@@ -126,6 +127,7 @@ class _Sub:
         self.ship_seen: list[_StubFlow] = []
         self.prs = prs or RunPrs()
         self.explode = explode or set()
+        self.killed_at = killed_at
         self.calls: list[str] = []
         self.seen: list[_StubFlow] = []
         self.reports: list[ReviewOutcome] = []
@@ -161,7 +163,7 @@ class _Sub:
         def start(child: _StubFlow) -> Done:
             calls.append(name)
             seen.append(child)
-            if name in explode:
+            if name in explode or (calls is self.calls and len(calls) == self.killed_at):
                 raise RuntimeError(f"killed during {name}")
             return Done(reply(child))
 

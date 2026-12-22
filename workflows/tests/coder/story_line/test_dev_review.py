@@ -128,35 +128,6 @@ def test_an_item_with_no_open_finding_commits_without_a_second_dev_turn(
     assert len(sub.calls_to("Dev")) == 1, sub.calls
 
 
-def test_a_run_killed_in_qa_resumes_on_qa_without_replaying_dev(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A resume hands its parked scope to the first handoff its state makes, so the state that kills in QA makes no handoff before it."""
-    repo = epic()
-    _Sub(repo, explode={"Qa"}).install(monkeypatch)
-    run_env = env()
-    run_dir = run_env.writer.run_dir
-
-    with pytest.raises(RuntimeError, match="killed during Qa"):
-        drive_flow(Coder(), run_env, _Agent())
-
-    checkpoint = parse_checkpoint((run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text())
-    resume = read_resume(checkpoint)
-    assert resume.state == "qa", resume
-    assert resume.flow == "Coder", resume
-
-    sub = _Sub(repo).install(monkeypatch)
-    result = drive_flow(Coder(**resume.inputs), env(run_dir=run_dir), _Agent(), resume)
-
-    assert result.status == "skipped", result
-    assert "Dev" not in sub.calls, sub.calls
-    assert sub.calls == ["Qa", "Review"], sub.calls
-    assert [c.work.item.payload["epic"] for c in sub.calls_to("Qa")] == [EPIC], "the epic is read back, not carried"
-
-
 def _case(item: str, n: int = 1) -> WorkItem:
     return WorkItem(
         id=f"{item}/case-{n}",
@@ -176,6 +147,42 @@ def _case(item: str, n: int = 1) -> WorkItem:
 
 def _line(item: str, n: int) -> str:
     return f"{item}/case-{n}: src/links.py:{n}: case {n} is missed Rule: rule {n} Source: criterion {n}"
+
+
+FOUND = ["Spec", "Dev", "Qa", "Review", "Spec", "Dev", "Qa"]
+
+
+@pytest.mark.parametrize("step", range(1, len(FOUND) + 1), ids=[f"{n}-{name}" for n, name in enumerate(FOUND, 1)])
+def test_a_run_killed_at_any_step_resumes_on_that_step_with_every_case_found(
+    step: int,
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A resume hands its parked scope to the first handoff its state makes, so a state makes no other handoff before it."""
+    repo = epic()
+    found = ReviewOutcome(status="findings", cases=[_case("STORY-1", 1), _case("STORY-1", 2)])
+    killed = _Sub(repo, killed_at=step).install(monkeypatch)
+    killed.reports = [found]
+    run_env = env()
+    run_dir = run_env.writer.run_dir
+
+    with pytest.raises(RuntimeError, match=f"killed during {FOUND[step - 1]}"):
+        drive_flow(Coder(), run_env, _Agent())
+
+    resume = read_resume(parse_checkpoint((run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text()))
+    sub = _Sub(repo).install(monkeypatch)
+    sub.reports = [found] if step <= FOUND.index("Review") + 1 else []
+    drive_flow(Coder(**resume.inputs), env(run_dir=run_dir), _Agent(), resume)
+
+    assert killed.calls == FOUND[:step]
+    assert sub.calls == FOUND[step - 1:], "the resume replays the killed step and nothing before it"
+    assert all(c.work.item.payload["epic"] == EPIC for c in sub.seen), "the epic is read back, not carried"
+    lines = [_line("STORY-1", 1), _line("STORY-1", 2)]
+    assert [c.work.problems for c in sub.calls_to("Dev")][-1:] == ([lines] if step < len(FOUND) else [])
+    [story] = work.worklist(run_dir).items("story")
+    assert story.status == "done", story
 
 
 def test_the_cases_the_one_reading_found_are_written_built_and_played_and_the_story_closes(
