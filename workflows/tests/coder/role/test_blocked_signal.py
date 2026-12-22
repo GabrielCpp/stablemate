@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import json
 
-from workhorse_workflows.coder.role.result import BLOCKED_STATUSES, CoderResult, Finding
-from workhorse_workflows.coder.qa.value import QaFinding, QaOwnerResult
+from workhorse_workflows.coder.role.result import BLOCKED_STATUSES, CoderResult
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.coder.review.value import Candidate, Reading
 
@@ -39,72 +38,25 @@ def test_a_passing_status_is_not_blocked() -> None:
     assert not _Stated(status="approved").blocked
 
 
-def test_a_finding_needs_both_a_target_and_a_repair() -> None:
-    """Either half alone names a problem and nominates nobody."""
-    assert Finding(target="web/src/App.tsx:12", repair="await the fetch").actionable
-    assert not Finding(target="web/src/App.tsx:12", issue="it is wrong").actionable
-    assert not Finding(repair="await the fetch").actionable
-    assert not Finding().actionable
-    assert not Finding(target="   ", repair="  ").actionable
-
-
-class _Complaining(CoderResult):
-    status: str = ""
-    findings: list[Finding] = []
-
-
-def test_actionable_keeps_only_the_findings_a_fixer_could_act_on() -> None:
-    """A non-empty list of complaints reads as evidence and is not."""
-    result = _Complaining(
-        status="blocked",
-        findings=[
-            Finding(target="api/handler.go:88", repair="return the 409"),
-            Finding(issue="the flow feels wrong"),
-        ],
-    )
-    assert result.blocked
-    assert [f.target for f in result.actionable] == ["api/handler.go:88"]
-
-
-def test_a_block_with_no_evidence_is_a_block_with_nothing_to_route() -> None:
-    """This is the case that has to reach the operator rather than the loop."""
-    assert _Complaining(status="unfixable").actionable == []
-
-
-def test_the_narrowed_finding_lists_still_answer_actionable() -> None:
-    """`findings` is read off the subclass, so each lane's own element type must work."""
-    verdict = QaOwnerResult(
-        status="findings",
-        findings=[
-            QaFinding(target="web/src/todo.ts:40", issue="the row stays",
-                      repair="remove the row on delete"),
-            QaFinding(issue="thin"),
-        ]
-    )
-    assert [f.target for f in verdict.actionable] == ["web/src/todo.ts:40"]
-
-
 def test_a_reading_parses_loose_candidates() -> None:
-    """A candidate with no target or repair parses, and nothing can act on it."""
     result = Reading.model_validate(
         {
             "status": "read",
             "candidates": [
-                {"target": "api/db.go:20", "issue": "n+1", "repair": "batch the query",
-                 "category": "Bug", "severity": "high"},
+                {"target": "api/db.go:20", "issue": "n+1", "category": "Bug", "severity": "high"},
                 {"issue": "naming", "category": "Style"},
             ],
         }
     )
     assert not result.blocked
-    assert [c.repair for c in result.candidates if c.actionable] == ["batch the query"]
+    assert [c.target for c in result.candidates] == ["api/db.go:20", ""]
 
 
 def test_the_reading_asks_for_the_candidate_keys_the_verifier_reads() -> None:
     """The reading's schema names every key a candidate is read by, and none a candidate no longer carries."""
     body = schema_block(Reading)
-    for key in ("target", "issue", "repair", "category"):
+    for key in ("target", "issue", "category"):
         assert f'"{key}"' in body, key
     candidate = json.dumps(Candidate.model_json_schema())
-    for dropped in ("required_fix", '"repo"', '"file"', '"line"', '"score"'):
+    for dropped in ("required_fix", '"repair"', '"repo"', '"file"', '"line"', '"score"'):
         assert dropped not in candidate, dropped

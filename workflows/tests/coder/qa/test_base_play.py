@@ -89,13 +89,12 @@ def test_a_red_play_the_review_judges_a_regression_goes_back_to_the_developer_un
         "verdict": "regression",
         "evidence": "the site admin can no longer change a role: 403",
         "target": "acme/role.go:12",
-        "repair": "let the site admin assign roles again",
     }
 
     result = based.drive(_Agent(based.repo, reviews=({**REVIEWED, "base_verdicts": [broke]},)))
 
     assert result.status == "refix", result
-    [filed] = result.defects
+    [filed] = result.cases
     assert filed.payload["summary"].startswith("acme/role.go:12: "), filed
     assert "`api` journey `Onboard staff`" in filed.payload["summary"], filed
     assert scripted.argv["verified"] == []

@@ -10,39 +10,29 @@ from ostler import Ostler
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.base import criterion_rows
 from workhorse_workflows.coder.review.nodes import stored_review
-from workhorse_workflows.coder.review.value import StoryReview
+from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse_workflows.coder.work_item.story import resolve_story
 from workhorse_workflows.kit import find_docs_root
 
 _UNPROVEN = ("unobserved", "none")
 
 
-def _read(reviews: list[StoryReview | None]) -> str:
-    """The first line: who read the change and what they confirmed, with the stories no review read."""
+def _read(reviews: list[ReviewOutcome | None]) -> str:
+    """The first line: who read the change, what they found and what came after them, with the stories no review read."""
     held = [review for review in reviews if review is not None]
     unread = len(reviews) - len(held)
     parts = []
     if held:
         parts.append(
-            f"Fresh agent sessions that did not write this change read it {sum(r.readings for r in held)} time(s). "
-            f"They confirmed {sum(r.confirmed for r in held)} defect(s), saw {sum(r.closed for r in held)} closed "
-            f"and filed {sum(r.remarks for r in held)} remark(s) as debt."
+            f"Fresh agent sessions that did not write this change read {len(held)} story(ies) once each. "
+            f"They found {sum(len(r.cases) for r in held)} missing case(s) and filed "
+            f"{sum(len(r.remarks) for r in held)} remark(s) as debt."
         )
+    if any(review.cases for review in held):
+        parts.append("The code written for those cases was played by QA and not read again.")
     if unread:
         parts.append(f"No recorded review read {unread} of its {len(reviews)} story(ies).")
     return " ".join(parts)
-
-
-def _left(review: StoryReview | None) -> list[str]:
-    """The defects a review confirmed and no later reading saw closed."""
-    if review is None:
-        return []
-    held: dict[str, str] = {}
-    for report in [*review.earlier, review.report]:
-        for item_id in report.closed:
-            held.pop(item_id, None)
-        held.update({it.id: str(it.payload.get("summary") or it.id) for it in report.defects})
-    return [f"  - Left open by review: {summary}" for summary in held.values()]
 
 
 def _shown(story: str, rows: list[tuple[str, str]]) -> list[str]:
@@ -68,9 +58,9 @@ def run_proof(logger: logging.Logger, stories: list[str], repo_dir: str = "") ->
     planning = Ostler(find_docs_root(repo_dir))
     folders = [Path(planning.spec_path(resolve_story(planning, story)[1].eid)) for story in stories]
     reviews = [stored_review(str(folder)) for folder in folders]
-    lines = [_read(reviews), "", "What QA showed of each story, and what review left open:", ""]
-    for story, folder, review in zip(stories, folders, reviews, strict=True):
-        lines += _shown(story, criterion_rows(folder)) + _left(review)
+    lines = [_read(reviews), "", "What QA showed of each story:", ""]
+    for story, folder in zip(stories, folders, strict=True):
+        lines += _shown(story, criterion_rows(folder))
     logger.info("wrote the proof of %d story(ies)", len(stories))
     return "\n".join(lines)
 

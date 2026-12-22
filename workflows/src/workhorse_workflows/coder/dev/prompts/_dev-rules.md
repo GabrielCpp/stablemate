@@ -1,4 +1,6 @@
 {% if not opening_brief %}
+{% include "dev/prompts/_hold-every-case.md" %}
+
 {% include "dev/prompts/_dev-standards.md" %}
 
 {% include "dev/prompts/_dev-scope.md" %}

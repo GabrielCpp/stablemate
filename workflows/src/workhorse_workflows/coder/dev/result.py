@@ -1,4 +1,4 @@
-"""The dev lane's models: the dev owner's readiness claim, its review's findings, and their settlement."""
+"""The dev lane's models: the plan's and the build's readiness claims."""
 from __future__ import annotations
 
 from typing import Literal
@@ -28,26 +28,11 @@ class PlanResult(PlanFields):
 
 
 @dry_run(status="ready")
-class RedesignResult(CoderResult):
-    """`dev/prompts/dev-redesign.md`: the redesign phase's claim that the fix is planned."""
-
-    status: Literal["ready", "blocked"] = Field(
-        description="`ready` when `redesign.md` is written and committed. `blocked` when something only the "
-        "operator can decide stops you, and you have tried every route the repository itself offers.",
-    )
-    notes: str = Field(
-        default="",
-        description="The rule that was broken and the design that holds it. On `blocked`, the one "
-        "question that would unblock you and what you ruled out before asking it.",
-    )
-
-
-@dry_run(status="ready")
 class BuildResult(CoderResult):
-    """`dev/prompts/dev-implement.md`: the build phase's claim that the plan is built."""
+    """`dev/prompts/dev-build.md`: the build phase's claim that the code holds every case."""
 
     status: Literal["ready", "blocked"] = Field(
-        description="`ready` when every planned change is built and committed, every gate the "
+        description="`ready` when the code holds every case and is committed, and every gate the "
         "plan declares ran green in your last pass, apart from a race you filed as older than this story. "
         "`blocked` when something only the operator can decide stops you, and you "
         "have tried every route the repository itself offers.",
@@ -59,38 +44,7 @@ class BuildResult(CoderResult):
     )
 
 
-@dry_run(status="ready")
-class DevResult(CoderResult):
-    """`dev/prompts/dev-repair.md`: the repair phase's claim that every defect handed to it is fixed and answered."""
-
-    status: Literal["ready", "blocked"] = Field(
-        description="`ready` when every defect is fixed and answered, and every "
-        "gate the plan declares ran green in your last pass, apart from a race you filed as "
-        "older than this story. `blocked` when something only "
-        "the operator can decide stops you, and you have tried every route the repository "
-        "itself offers.",
-    )
-    notes: str = Field(
-        default="",
-        description="What you built and the commands you ran green. On `blocked`, the one "
-        "question that would unblock you and what you ruled out before asking it.",
-    )
-
-
-class Settlement(CoderResult):
-    """One sign-off pass: which finding items held, which were declined, which stay open."""
-
-    settled: list[str] = []
-    declined: list[str] = []
-    open: list[str] = []
-    rejected: dict[str, str] = {}
-    errors: list[str] = []
-
-
 __all__ = [
     "BuildResult",
     "PlanResult",
-    "RedesignResult",
-    "DevResult",
-    "Settlement",
 ]

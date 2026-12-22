@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from workhorse_workflows.coder.role.result import Finding
+from workhorse_workflows.coder.role.result import GateFinding
 from workhorse_workflows.coder.dev.value import FailureReport, GateOutcome
 
 MAX_OUTPUT = 12_000
@@ -29,7 +29,7 @@ def from_gate(outcome: GateOutcome, cwd: str, lap: int) -> FailureReport:
 
 
 def from_findings(
-    source: str, findings: Sequence[Finding], cwd: str, lap: int, output: str = ""
+    source: str, findings: Sequence[GateFinding], cwd: str, lap: int, output: str = ""
 ) -> FailureReport:
     """A gate whose verdict is already structured — a review's or QA's hand-off."""
     return FailureReport(

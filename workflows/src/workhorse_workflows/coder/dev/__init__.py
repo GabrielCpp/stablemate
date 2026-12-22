@@ -1,1 +1,1 @@
-"""`dev`: one dev agent per work item, which plans and builds it, or repairs the defects open against it."""
+"""`dev`: one dev agent per work item, which plans it and writes the simplest code that holds every case."""

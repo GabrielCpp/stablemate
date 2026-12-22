@@ -23,16 +23,10 @@ class WorkspaceDirs(CoderResult):
     dirs: list[str] = []
 
 
-class SpecsStamped(CoderResult):
-    """`stamp-specs.py` — how many spec docs were given an OKF `type` this pass."""
-
-    stamped: int = 0
-
-
 class FixturesSynced(CoderResult):
     """Whether the story's `## Fixtures` was rewritten to the fixtures its `qa_plan.py` uses."""
 
     changed: bool = False
 
 
-__all__ = ["FixturesSynced", "SpecsStamped", "StoryPaths", "WorkspaceDirs"]
+__all__ = ["FixturesSynced", "StoryPaths", "WorkspaceDirs"]

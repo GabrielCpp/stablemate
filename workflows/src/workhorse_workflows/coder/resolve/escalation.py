@@ -9,7 +9,7 @@ from workhorse.pyflow import Workflow
 
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.role.result import Finding
+from workhorse_workflows.coder.role.result import GateFinding
 from workhorse_workflows.coder.resolve.value import OperatorGate, OperatorResolution
 from workhorse_workflows.coder.work_item.value import StoryPaths
 
@@ -49,7 +49,7 @@ def compose_escalation(
     where: str = "",
     tried: list[str] | None = None,
     summary: str = "",
-    findings: list[Finding] | None = None,
+    findings: list[GateFinding] | None = None,
 ) -> OperatorGate:
     """Build the gate body for one escalation, preserving what is already on disk."""
     context = story_folder.story_context_path(story_path)
@@ -125,7 +125,7 @@ def escalation(
     notes: str,
     number: int = 1,
     result: OperatorResolution | None = None,
-    findings: Sequence[Finding] = (),
+    findings: Sequence[GateFinding] = (),
     story: StoryPaths | None = None,
 ) -> OperatorGate:
     """The gate body for one block, from any lane."""

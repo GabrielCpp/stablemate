@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from ostler import Ostler, markdown, path as okf_path, registry
+from ostler import Ostler, markdown, path as okf_path
 from ostler.model import Epic, Story, read_doc
 from workhorse.pyflow import Workflow, WorkflowFailed
 from workhorse_workflows.kit import commit_paths, find_book_root, find_docs_root
@@ -13,7 +13,6 @@ from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.work_item.value import (
     FixturesSynced,
-    SpecsStamped,
     StoryPaths,
     WorkspaceDirs,
 )
@@ -166,45 +165,6 @@ def workspace_dirs(flow: Workflow) -> list[str]:
 
 
 @blueprint.node
-def stamp_specs(
-    logger: logging.Logger, story_id: str = "", repo_dir: str = ""
-) -> SpecsStamped:
-    """Give every spec doc in the story's spec dir an OKF `type`, or fail the run."""
-    if not story_id:
-        logger.info("no story id — nothing to stamp")
-        return SpecsStamped()
-
-    docs_root = find_docs_root(repo_dir)
-    facade = Ostler(docs_root)
-    spec_dir = _spec_dir(facade, story_id)
-    if not spec_dir.is_dir():
-        logger.info("no spec dir at %s — nothing to stamp", spec_dir)
-        return SpecsStamped()
-
-    stamped = 0
-    for path in sorted(spec_dir.glob("*.md")):
-        res = facade.create_spec(story_id, path.name)
-        if not res.ok:
-            logger.info("skipped %s: %s", path.name, res.message)
-            continue
-        if res.message.startswith("stamped"):
-            logger.info("%s", res.message)
-            stamped += 1
-
-    untyped = [
-        p.name
-        for p in sorted(spec_dir.glob("*.md"))
-        if p.name not in registry.RESERVED_FILES
-        and not registry.type_of(markdown.split(p.read_text(encoding="utf-8")).frontmatter)
-    ]
-    if untyped:
-        raise WorkflowFailed("still untyped after stamping: " + ", ".join(untyped))
-
-    logger.info("stamped %d doc(s) in %s", stamped, story_id)
-    return SpecsStamped(stamped=stamped)
-
-
-@blueprint.node
 def sync_story_fixtures(
     logger: logging.Logger, story_id: str = "", repo_dir: str = ""
 ) -> FixturesSynced:
@@ -283,7 +243,6 @@ __all__ = [
     "prepare_story",
     "resolve_story",
     "resolve_workspace_dirs",
-    "stamp_specs",
     "sync_story_fixtures",
     "workspace_dirs",
     "criteria_texts",

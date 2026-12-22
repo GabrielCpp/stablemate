@@ -1,0 +1,30 @@
+"""The cases found against one work item since its story was written."""
+from __future__ import annotations
+
+from workhorse import worklist as wl
+
+from workhorse_workflows.coder.work_item import CASE
+
+
+def file_cases(board: wl.WorkList, cases: list[wl.WorkItem]) -> None:
+    """Put each case on the board once. One found again is already there."""
+    held = {it.id for it in board.items(CASE)}
+    board.add(it for it in cases if it.id not in held)
+
+
+def cases_of(board: wl.WorkList, item_id: str) -> list[str]:
+    """Every case found against one item, held or not, as the coding turn reads it."""
+    return [_line(it) for it in board.items(CASE) if it.payload.get("item") == item_id]
+
+
+def _line(found: wl.WorkItem) -> str:
+    payload = found.payload
+    parts = [f"{found.id}: {payload.get('summary') or ''}"]
+    if payload.get("rule"):
+        parts.append(f"Rule: {payload['rule']}")
+    if payload.get("source"):
+        parts.append(f"Source: {payload['source']}")
+    return " ".join(parts)
+
+
+__all__ = ["cases_of", "file_cases"]

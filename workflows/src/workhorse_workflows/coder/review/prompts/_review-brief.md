@@ -17,7 +17,7 @@
 
 Investigate every suspicious pattern and report each candidate you can point at. A separate check reads the code again and decides which candidates hold, so a candidate you doubt is still reported. What the repository's configured linter or type checker already fails on stays out, and so does a preference with no failure attached.
 
-Each candidate names its `target` as `repo/path:line`, the `issue` and what it breaks, the `repair` and its `category` from this exact finite set:
+Each candidate names its `target` as `repo/path:line`, the `issue` and what it breaks, and its `category` from this exact finite set:
 
 - `Bug`: wrong runtime behaviour, crash, race, unhandled error, data loss, regression or unmet acceptance criterion.
 - `Security`: trust-boundary, authentication, authorization, injection or secret-handling defect.

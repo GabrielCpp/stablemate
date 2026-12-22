@@ -5,27 +5,21 @@ from workhorse_workflows.coder.review.value import ReviewOutcome
 
 
 def top_line(report: ReviewOutcome, repos: int) -> str:
-    """The one line that says what a reading of `repos` repo(s) found and which answered defects it closed."""
+    """The one line that says what the reading of `repos` repo(s) found."""
     if report.status == "unread":
         return f"Unread: {report.summary}" if report.summary else "Unread."
-    return (
-        f"Read {repos} repo(s): {len(report.defects)} defect(s) confirmed, "
-        f"{len(report.remarks)} remark(s), "
-        f"{len(report.closed)} closed, {len(report.still_open)} still open."
-    )
+    return f"Read {repos} repo(s): {len(report.cases)} missing case(s), {len(report.remarks)} remark(s)."
 
 
 def render(report: ReviewOutcome) -> str:
-    """The report as markdown: the top line, the defects it confirmed, the remarks beside them and the ids it closed or left open."""
-    out = [report.summary, "", "## Defects", ""]
-    if not report.defects:
+    """The report as markdown: the top line, the cases it found missing and the remarks beside them."""
+    out = [report.summary, "", "## Missing cases", ""]
+    if not report.cases:
         out.append("None.")
-    for defect in report.defects:
-        out += [f"### {defect.payload.get('summary', defect.id)}", "", f"- Id: {defect.id}", f"- Cause: {defect.payload.get('cause', '')}", ""]
-    out += ["## Remarks", ""] + ([f"- {item.payload.get('summary', item.id)}" for item in report.remarks] or ["None."]) + [""]
-    out += ["## Closed", ""] + ([f"- {fid}" for fid in report.closed] or ["None."])
-    out += ["", "## Still open", ""] + ([f"- {fid}" for fid in report.still_open] or ["None."])
-    out.append("")
+    for found in report.cases:
+        payload = found.payload
+        out += [f"### {payload['summary']}", "", f"- Id: {found.id}", f"- Rule: {payload['rule']}", f"- Source: {payload['source']}", ""]
+    out += ["## Remarks", ""] + ([f"- {item.payload['summary']}" for item in report.remarks] or ["None."]) + [""]
     return "\n".join(out)
 
 

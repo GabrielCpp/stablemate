@@ -16,7 +16,7 @@ from _epics import epics_root
 from coder.dev.story import EPIC, STORY, STORY_MD
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.dev import gates
-from workhorse_workflows.coder.role.result import Finding
+from workhorse_workflows.coder.role.result import GateFinding
 from workhorse_workflows.coder.dev.value import CheckSet, CopyCheck, DispatchEntry
 
 
@@ -44,7 +44,7 @@ class CopyStandIn:
 
     def finds(self, target: str, cwd: str) -> None:
         self.result = CopyCheck(
-            findings=[Finding(target=target, issue="a copy", repair="extract it")], cwd=cwd
+            findings=[GateFinding(target=target, issue="a copy", repair="extract it")], cwd=cwd
         )
 
 

@@ -95,7 +95,7 @@ def test_a_story_that_changed_only_tool_output_passes_with_no_seat_and_no_stack(
 
     result = unbooked.drive()
 
-    assert (result.status, result.defects) == ("passed", [])
+    assert (result.status, result.cases) == ("passed", [])
     assert unbooked.resolve.asked == [] and unbooked.agent.calls == []
     assert (unbooked.stack.targets, unbooked.stack.ensured, unbooked.stack.released) == (0, 0, 0)
     assert unbooked.scripted.argv["check"] == [] and unbooked.scripted.argv["run"] == []

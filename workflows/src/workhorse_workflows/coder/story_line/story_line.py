@@ -18,8 +18,7 @@ from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
-from workhorse_workflows.coder.story_line.defects import file_report, keep_answer, open_defects, spent_question
-from workhorse_workflows.coder.story_line.growth import story_growth
+from workhorse_workflows.coder.story_line.cases import cases_of, file_cases
 from workhorse_workflows.coder.story_line.proof import run_proof
 from workhorse_workflows.coder.story_line.remark import file_remarks
 from workhorse_workflows.coder.run_branch.branch import (
@@ -191,76 +190,51 @@ class Coder(Workflow):
         return Continue(story, self.specify, work=work)
 
     def specify(self, work: Work) -> Continue:
-        """Write the story's behaviour model and book delta before any code."""
-        outcome: Outcome = self.handoff(Spec, work=work)
+        """Write the story's cases before any code: its behaviour model and book delta, then the cases its one reading found."""
+        outcome: Outcome = self.handoff(Spec, work=self._facing(work))
         self._clean_after("spec")
         return Continue(outcome, self.dev, work=work)
 
-    @churn_detector(max=2, key=lambda work: work.item.id)
+    @churn_detector(max=4, key=lambda work: work.item.id)
     def dev(self, work: Work) -> Continue:
-        """Hand the item to its dev owner, which builds it or repairs the defects open against it and answers each."""
+        """Hand the item to its dev owner with every case found so far, for the simplest code that holds them all."""
         item = work.item
         self.logger.info("developing %s%s", item.id, self._progress(item), extra={"activity": True})
-        handed = open_defects(self._worklist, item.id)
-        result: Outcome = self.handoff(Dev, work=work.facing(handed))
+        result: Outcome = self.handoff(Dev, work=self._facing(work))
         self._clean_after("dev")
-        return Continue(result, self.review, work=work.told(""))
+        return Continue(result, self.qa, work=work.told(""))
 
-    def review(self, work: Work) -> Continue:
-        """Hand the item's unread commits to a review. A reading of the build sends its defects back to dev. What a reading of a repair leaves open is filed as debt, and the item goes on to QA."""
-        item = work.item
-        answered = open_defects(self._worklist, item.id)
-        report: ReviewOutcome = self.handoff(Review, work=work.facing(answered))
-        self._clean_after("review")
-        if report.status == "unread":
-            return Continue(
-                report,
-                self.operator,
-                question=report.summary,
-                state="review",
-                value=work,
-                mode=self.operator_mode,
-            )
-        repaired = bool(answered) and not report.of_build
-        left = file_report(self._worklist, report, repaired=repaired)
-        if debt := [*report.remarks, *left]:
-            self.call(file_remarks, debt, self._story.story_id)
-        if report.defects and not repaired:
-            return Continue(report, self.dev, work=work)
-        return Continue(report, self.qa, work=work)
-
-    def _clean_after(self, subflow: str) -> None:
-        """Fail the run naming `subflow` when it left a repo dirty beyond what the run found."""
-        story = self._story
-        state = self.call(
-            check_repos_clean, story.story_slug, story.spec_dir, list(self._preexisting()), skip_artifacts=True
-        )
-        if not state.clean:
-            raise WorkflowFailed(f"{subflow} left uncommitted changes: {', '.join(state.dirty)}")
-
-    def operator(self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] | None = None) -> Continue:
-        """Ask through resolve, then enter the state that asked again, with the answer as the work's note. A spent limit names no mode: the run's mode answers the first look backs of a story, and the operator the rest."""
-        if mode is not None:
-            answer = self.handoff(Resolve, ask=value.told(question), operator_mode=mode)
-            return Continue(None, getattr(self, state), work=value.told(answer))
-        growth = self.call(story_growth, self._story.spec_dir, [self._story.story_id, self._story.story_slug])
-        asked, again = spent_question(self._worklist, value.item.id, question, growth)
-        answer = self.handoff(Resolve, ask=value.told(asked), operator_mode="operator" if again else self.operator_mode)
-        keep_answer(self._worklist, value.item.id, answer)
-        return Continue(None, getattr(self, state), work=value.told(answer))
+    def _facing(self, work: Work) -> Work:
+        """This work with every case found against it."""
+        return work.facing(cases_of(self._worklist, work.item.id))
 
     def qa(self, work: Work) -> Continue:
-        """Prove the item: pass it to close, or send what the proof found back to the dev owner."""
+        """Play the item's cases. A red one goes back to the dev owner. All green goes to the item's one reading, or closes it when that reading was made."""
         outcome = self.handoff(Qa, work=work)
         if outcome.status == "refix":
-            self.logger.info("QA found product defects in %s — back to its dev owner", work.item.id)
-            self._worklist.add(outcome.defects)
+            self.logger.info("QA found red cases in %s, back to its dev owner", work.item.id)
+            file_cases(self._worklist, outcome.cases)
             return Continue(outcome, self.dev, work=work.told(""))
-        return Continue(outcome, self.close, work=work)
+        self._commit_leftovers(work.item)
+        if work.read:
+            return Continue(outcome, self.close, work=work)
+        return Continue(outcome, self.review, work=work)
 
-    def close(self, work: Work) -> Continue:
-        """Close a proven item: commit what the proof left uncommitted, stamp a story passed, fold its commits and mark it done."""
-        item = work.item
+    def review(self, work: Work) -> Continue:
+        """Read the proven item once for the cases it misses. The ones an approved rule covers are written and built, and the rest are filed as debt."""
+        report: ReviewOutcome = self.handoff(Review, work=work)
+        if report.status == "unread":
+            return Continue(report, self.operator, question=report.summary, state="review", value=work, mode=self.operator_mode)
+        if report.remarks:
+            self.call(file_remarks, report.remarks, self._story.story_id)
+        read = work.told("").model_copy(update={"read": True})
+        if report.cases:
+            file_cases(self._worklist, report.cases)
+            return Continue(report, self.specify, work=read)
+        return Continue(report, self.close, work=read)
+
+    def _commit_leftovers(self, item: Item) -> None:
+        """Commit what the proof or the reading of this item left in the tree."""
         story = self._story
         state = self.call(
             check_repos_clean, story.story_slug, story.spec_dir, list(self._preexisting())
@@ -274,6 +248,26 @@ class Coder(Workflow):
                 state.dirty,
                 story_id=story.story_id,
             )
+
+    def _clean_after(self, subflow: str) -> None:
+        """Fail the run naming `subflow` when it left a repo dirty beyond what the run found."""
+        story = self._story
+        state = self.call(
+            check_repos_clean, story.story_slug, story.spec_dir, list(self._preexisting()), skip_artifacts=True
+        )
+        if not state.clean:
+            raise WorkflowFailed(f"{subflow} left uncommitted changes: {', '.join(state.dirty)}")
+
+    def operator(self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] = "operator") -> Continue:
+        """Ask through resolve, then enter the state that asked again, with the answer as the work's note. A spent limit names no mode, so it asks the operator."""
+        answer = self.handoff(Resolve, ask=self._facing(value).told(question), operator_mode=mode)
+        return Continue(None, getattr(self, state), work=value.told(answer))
+
+    def close(self, work: Work) -> Continue:
+        """Close a proven item: commit what is left in the tree, stamp a story passed, fold its commits and mark it done."""
+        item = work.item
+        story = self._story
+        self._commit_leftovers(item)
         self.call(
             stamp_story_passed,
             self._epic_of(item),

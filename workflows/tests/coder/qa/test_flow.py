@@ -74,7 +74,6 @@ FINDING: dict[str, str] = {
     "id": "list-drops-token",
     "target": "acme/services/api:1",
     "issue": "the list drops the share token: ListX answered 200 with no token",
-    "repair": "keep the token when the list is built",
 }
 
 CALLS = [{"service": "api", "calls": ["ListX", "BuildX"]}]
@@ -380,7 +379,7 @@ def test_a_green_pass_plays_the_named_calls_and_lands_the_book(
 
     result = drive_flow(_flow(), env(), agent)
 
-    assert (result.status, result.defects) == ("passed", [])
+    assert (result.status, result.cases) == ("passed", [])
     assert agent.counts() == {"qa-book": 1}, agent.counts()
     [argv] = scripted.argv["run"]
     assert argv[argv.index("--only") + 1] == "ListX,BuildX", argv
@@ -646,7 +645,7 @@ def test_a_finding_goes_back_to_the_developer_whatever_the_play_and_the_book_sti
     result = drive_flow(_flow(), env(), agent)
 
     assert (result.status, agent.counts()["qa-book"]) == ("refix", 1), result
-    [filed] = result.defects
+    [filed] = result.cases
     assert filed.payload["summary"].endswith(FINDING["issue"]), filed
     assert "Story: STORY-1" in _commits(lane, git)[0] and stack.released == 1
 
@@ -1869,14 +1868,13 @@ def test_an_unmet_criterion_finishes_refix_with_a_finding_and_no_stamp(
         "verdict": "unmet",
         "evidence": "`acme export --all` is no option of the command",
         "target": "acme/cli.py:10",
-        "repair": "add the option",
     }
     agent = _Agent(lane, reviews=({"verdicts": [unmet, REVIEWED["verdicts"][1]]},))
 
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "refix", result
-    [filed] = result.defects
+    [filed] = result.cases
     assert filed.payload["summary"].startswith("acme/cli.py:10: "), filed
     assert scripted.argv["verified"] == []
     assert _commits(lane, git)[0].startswith("test(acme): play "), _commits(lane, git)[0]
@@ -1956,7 +1954,7 @@ def test_a_refix_commits_the_books_before_it_returns(
     drive_flow: Callable[..., Any],
 ) -> None:
     book()
-    unmet = {"criterion": 1, "verdict": "unmet", "evidence": "no such option", "target": "acme/cli.py:10", "repair": "add it"}
+    unmet = {"criterion": 1, "verdict": "unmet", "evidence": "no such option", "target": "acme/cli.py:10"}
     agent = _Agent(lane, reviews=({"verdicts": [unmet, REVIEWED["verdicts"][1]]},))
 
     result = drive_flow(_flow(), env(), agent)

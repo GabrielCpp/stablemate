@@ -14,7 +14,7 @@ from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.story_base import story_change
-from workhorse_workflows.coder.role.result import Finding
+from workhorse_workflows.coder.role.result import GateFinding
 from workhorse_workflows.coder.dev.value import CopyCheck
 
 SCRIPT_GLOB = "library/skills/**/code-structure/scripts/check_clones.py"
@@ -104,14 +104,14 @@ def _named(side: dict) -> str:
     return f"{side['path']}:{side['start']}-{side['end']}"
 
 
-def _pair_finding(repo: Path, pair: dict) -> Finding:
+def _pair_finding(repo: Path, pair: dict) -> GateFinding:
     added, existing = pair["added"], pair["existing"]
     sits = f" The copy sits in {added['unit']}." if added.get("unit") else ""
     unit = f" ({existing['unit']})" if existing.get("unit") else ""
     builds = (added.get("build"), existing.get("build"))
     across = builds[0] is not None and builds[1] is not None and builds[0] != builds[1]
     split = f" The two sit in separate builds, {builds[0]} and {builds[1]}." if across else ""
-    return Finding(
+    return GateFinding(
         target=f"{repo.name}/{_named(added)}",
         issue=(
             f"this story added a copy of {_named(existing)}{unit}, {pair['lines']} lines.{sits}{split} "
@@ -148,7 +148,7 @@ def check_copies(
         report = _run(script, repo, change.base, list(change.files) if change.narrowed else [])
         findings = [_pair_finding(repo, pair) for pair in report.get("pairs", [])]
         findings += [
-            Finding(
+            GateFinding(
                 target=f"{repo.name}/{COINCIDENCE_CONFIG}",
                 issue=str(problem),
                 repair=PROBLEM_REPAIR,

@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from workhorse.pyflow import dry_run
 
-from workhorse_workflows.coder.role.result import CoderResult, Finding
+from workhorse_workflows.coder.role.result import CoderResult, GateFinding
 
 
 class PlanService(CoderResult):
@@ -162,7 +162,7 @@ class FailureReport(CoderResult):
     command: str = ""
     cwd: str = ""
     output: str = ""
-    findings: list[Finding] = []
+    findings: list[GateFinding] = []
     lap: int = 0
 
     @property
@@ -203,7 +203,7 @@ class DispatchEntry(CoderResult):
 class CopyCheck(CoderResult):
     """What the clone check found in the first repository that has anything to fix."""
 
-    findings: list[Finding] = []
+    findings: list[GateFinding] = []
     cwd: str = ""
 
 

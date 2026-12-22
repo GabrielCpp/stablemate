@@ -6,7 +6,7 @@ from pathlib import Path
 
 from workhorse import gates
 from workhorse_workflows.coder.resolve.escalation import HISTORY_HEAD, HISTORY_TAIL, compose_escalation
-from workhorse_workflows.coder.role.result import Finding
+from workhorse_workflows.coder.role.result import GateFinding
 from workhorse_workflows.coder.resolve.value import OperatorResolution
 from _epics import epics_root
 
@@ -102,9 +102,9 @@ def test_the_node_s_own_findings_reach_the_operator(tmp_path: Path) -> None:
         block_kind="qa",
         block_notes="two scenarios cannot be exercised",
         findings=[
-            Finding(target="web/tests/todo.spec.ts:40", issue="no seeded editor",
+            GateFinding(target="web/tests/todo.spec.ts:40", issue="no seeded editor",
                     repair="add one to the fixture"),
-            Finding(issue="the emulator refuses every account"),
+            GateFinding(issue="the emulator refuses every account"),
         ],
     )
 

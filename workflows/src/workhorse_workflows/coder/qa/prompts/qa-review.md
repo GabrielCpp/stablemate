@@ -62,7 +62,7 @@ its evidence supports:
   this pass's plays shows the same actor doing the same thing with the same answer. Name that step.
 - `repaired`: the same step, with the same actor, input and expected answer, passes in this pass's plays. Name it.
 - `regression`: none of the above. Name the user who loses what, the call, and the answer the app gives now. Give
-  `target` and `repair` as for `unmet`. The workflow sends each regression to the developer.
+  `target` as for `unmet`. The workflow sends each regression to the developer.
 
 {% endif %}
 {% if flag_differences %}
@@ -79,7 +79,7 @@ Read each report and judge whether the flag should change this. Give each differ
 
 - `claimed`: an acceptance criterion of the story, or a decision or page of the books, says the flag should change
   this for the person. Quote it. The book declaring the difference is not that evidence.
-- `harm`: otherwise. Name the person, what they lose and the cell. Give `target` and `repair` as for `unmet`. The
+- `harm`: otherwise. Name the person, what they lose and the cell. Give `target` as for `unmet`. The
   workflow sends each harm to the developer.
 
 {% endif %}
@@ -114,7 +114,7 @@ operator to read. Never pick `unobserved` to skip a check you could run within t
 {% if list_closed %}
 ## The list of cases is closed
 
-An earlier pass wrote the cases that prove this story, and the developer repaired what they showed. The plays you
+An earlier pass and the one reading of this story wrote the cases that prove it, and the developer built the code that holds them. The plays you
 read are a replay of that list. `qa-review.md` in the spec dir holds the earlier verdicts. On this pass a criterion is
 `unmet` only when a step of the list is red, or when what the earlier review found still fails. A new case you think
 of is not evidence. Name it at the end of the criterion's evidence and give the verdict the list supports.
@@ -149,5 +149,4 @@ around them. Any other shape fails to parse, and the turn is asked again.
 {{ result_schema }}
 
 Each verdict names its `criterion` by its number above, and each flag verdict its `difference`. On `unmet`, `target` names where the defect lives as
-`repo/path:line`, or the story's path when the criterion names something that does not exist. `repair` names the
-smallest change that meets the criterion.
+`repo/path:line`, or the story's path when the criterion names something that does not exist.

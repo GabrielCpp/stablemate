@@ -38,7 +38,7 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Qa", "Review"], sub.calls
     assert _output(run_env, check_repos_clean)["clean"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
@@ -132,7 +132,7 @@ def test_a_story_naming_no_service_reaches_dev_and_qa_with_no_spec_commit(
     result = drive_flow(Coder(), run_env, _Agent())
 
     assert result.status == "skipped", result
-    assert sub.calls == ["Spec", "Dev", "Review", "Qa"], sub.calls
+    assert sub.calls == ["Spec", "Dev", "Qa", "Review"], sub.calls
     assert not any("in the book" in subject for subject in _subjects(repo)), _subjects(repo)
 
 

@@ -26,7 +26,7 @@ class _SingleRepoPlanAgent(FakeAgent):
         self.build_start_heads: dict[str, str] = {}
 
     def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
-        if Path(node.prompt).stem == "dev-implement":
+        if Path(node.prompt).stem == "dev-build":
             for name, path in self.workspace.items():
                 self.build_start_branches[name] = self._git(path, "branch", "--show-current").stdout.strip()
                 self.build_start_heads[name] = self._git(path, "rev-parse", "HEAD").stdout.strip()

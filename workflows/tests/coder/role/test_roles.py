@@ -9,7 +9,7 @@ import yaml
 from workhorse.pyflow import WorkflowFailed
 from workhorse.templates import render
 from workhorse_workflows.coder.role import role as roles
-from workhorse_workflows.coder.dev.result import DevResult
+from workhorse_workflows.coder.dev.result import BuildResult
 
 CODER = Path(roles.__file__).resolve().parent.parent
 
@@ -22,7 +22,6 @@ def _stems(directory: Path) -> set[str]:
 PROMPT_DIRS = [d for d in sorted(CODER.glob("*/prompts")) if _stems(d)]
 
 MECHANICS = {
-    "dev-answer-file",
     "dev-follow-up",
     "resolve-operator",
     "resolve-replay",
@@ -117,18 +116,18 @@ def _library(root: Path, role: str, text: str) -> Path:
 
 
 def test_with_no_layers_the_envelope_renders_alone(tmp_path):
-    turn = roles.turn(_flow("dev", tmp_path), "dev-repair", returns=DevResult)
+    turn = roles.turn(_flow("dev", tmp_path), "dev-build", returns=BuildResult)
 
-    assert turn.prompt == "dev/prompts/dev-repair.md"
+    assert turn.prompt == "dev/prompts/dev-build.md"
     assert "body_template" not in turn.args
 
 
 def test_the_envelope_is_the_calling_flows_own_copy(tmp_path):
     """The same role, two flows, two files — which is the whole point of taking `flow`."""
-    assert roles.turn(_flow("qa", tmp_path), "qa-book", returns=DevResult).prompt == (
+    assert roles.turn(_flow("qa", tmp_path), "qa-book", returns=BuildResult).prompt == (
         "qa/prompts/qa-book.md"
     )
-    assert roles.turn(_flow("dev", tmp_path), "qa-book", returns=DevResult).prompt == (
+    assert roles.turn(_flow("dev", tmp_path), "qa-book", returns=BuildResult).prompt == (
         "dev/prompts/qa-book.md"
     )
 
@@ -138,27 +137,27 @@ def test_a_flow_defined_outside_the_package_is_caught_rather_than_mispathed(tmp_
     stray.__module__ = "somewhere.else"
 
     with pytest.raises(WorkflowFailed, match="outside"):
-        roles.turn(stray(), "dev-repair", returns=DevResult)
+        roles.turn(stray(), "dev-build", returns=BuildResult)
 
 
 def test_the_overlay_layer_wins_over_the_base(tmp_path):
-    overlay = _library(tmp_path / "overlay", "dev-repair", "overlay")
-    base = _library(tmp_path / "base", "dev-repair", "base")
+    overlay = _library(tmp_path / "overlay", "dev-build", "overlay")
+    base = _library(tmp_path / "base", "dev-build", "base")
 
-    turn = roles.turn(_flow("dev", tmp_path, (str(overlay), str(base))), "dev-repair", returns=DevResult)
+    turn = roles.turn(_flow("dev", tmp_path, (str(overlay), str(base))), "dev-build", returns=BuildResult)
 
-    assert turn.args["body_template"] == "body/dev-repair.md"
-    assert (Path(turn.args["_body_dir"]) / "dev-repair.md").read_text() == "overlay"
+    assert turn.args["body_template"] == "body/dev-build.md"
+    assert (Path(turn.args["_body_dir"]) / "dev-build.md").read_text() == "overlay"
 
 
 def test_a_layer_without_the_role_is_skipped_rather_than_resolved(tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir()
-    base = _library(tmp_path / "base", "dev-repair", "base")
+    base = _library(tmp_path / "base", "dev-build", "base")
 
-    turn = roles.turn(_flow("dev", tmp_path, (str(empty), str(base))), "dev-repair", returns=DevResult)
+    turn = roles.turn(_flow("dev", tmp_path, (str(empty), str(base))), "dev-build", returns=BuildResult)
 
-    assert (Path(turn.args["_body_dir"]) / "dev-repair.md").read_text() == "base"
+    assert (Path(turn.args["_body_dir"]) / "dev-build.md").read_text() == "base"
 
 
 def test_one_repo_override_serves_every_flows_copy(tmp_path):
@@ -172,7 +171,7 @@ def test_one_repo_override_serves_every_flows_copy(tmp_path):
     )
 
     for name in ("qa", "dev"):
-        turn = roles.turn(_flow(name, repo), "qa-book", returns=DevResult)
+        turn = roles.turn(_flow(name, repo), "qa-book", returns=BuildResult)
         assert turn.prompt == f"{name}/prompts/qa-book.md"
         body = Path(turn.args["_body_dir"]) / Path(turn.args["body_template"]).name
         assert body.read_text() == "the repo's own"
@@ -183,10 +182,10 @@ def test_the_repo_outranks_every_library_layer(tmp_path):
     (repo / ".git").mkdir(parents=True)
     (repo / "go").mkdir()
     (repo / "go" / "fix.md").write_text("the repo's own")
-    (repo / "agents.yml").write_text(yaml.safe_dump({"prompts": {"dev-repair": "go/fix.md"}}))
-    base = _library(tmp_path / "base", "dev-repair", "base")
+    (repo / "agents.yml").write_text(yaml.safe_dump({"prompts": {"dev-build": "go/fix.md"}}))
+    base = _library(tmp_path / "base", "dev-build", "base")
 
-    turn = roles.turn(_flow("dev", repo, (str(base),)), "dev-repair", returns=DevResult)
+    turn = roles.turn(_flow("dev", repo, (str(base),)), "dev-build", returns=BuildResult)
 
     assert (Path(turn.args["_body_dir"]) / Path(turn.args["body_template"]).name).read_text() == (
         "the repo's own"
@@ -197,12 +196,12 @@ def test_a_repo_override_pointing_nowhere_falls_through_to_the_library(tmp_path)
     """A typo in a hand-edited `agents.yml` leaves the story implemented, not parked."""
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    (repo / "agents.yml").write_text(yaml.safe_dump({"prompts": {"dev-repair": "go/gone.md"}}))
-    base = _library(tmp_path / "base", "dev-repair", "base")
+    (repo / "agents.yml").write_text(yaml.safe_dump({"prompts": {"dev-build": "go/gone.md"}}))
+    base = _library(tmp_path / "base", "dev-build", "base")
 
-    turn = roles.turn(_flow("dev", repo, (str(base),)), "dev-repair", returns=DevResult)
+    turn = roles.turn(_flow("dev", repo, (str(base),)), "dev-build", returns=BuildResult)
 
-    assert (Path(turn.args["_body_dir"]) / "dev-repair.md").read_text() == "base"
+    assert (Path(turn.args["_body_dir"]) / "dev-build.md").read_text() == "base"
 
 
 def test_a_malformed_agents_yml_means_no_override_not_a_dead_run(tmp_path):
@@ -210,9 +209,9 @@ def test_a_malformed_agents_yml_means_no_override_not_a_dead_run(tmp_path):
     (repo / ".git").mkdir(parents=True)
     (repo / "agents.yml").write_text("prompts: [not, a, mapping\n  - :")
 
-    turn = roles.turn(_flow("dev", repo), "dev-repair", returns=DevResult)
+    turn = roles.turn(_flow("dev", repo), "dev-build", returns=BuildResult)
 
-    assert turn.prompt == "dev/prompts/dev-repair.md"
+    assert turn.prompt == "dev/prompts/dev-build.md"
     assert "body_template" not in turn.args
 
 
@@ -221,24 +220,24 @@ def test_the_nested_workflow_block_is_read_too(tmp_path):
     (repo / ".git").mkdir(parents=True)
     (repo / "own.md").write_text("nested")
     (repo / "agents.yml").write_text(
-        yaml.safe_dump({"workflow": {"prompts": {"dev-repair": "own.md"}}})
+        yaml.safe_dump({"workflow": {"prompts": {"dev-build": "own.md"}}})
     )
 
-    turn = roles.turn(_flow("dev", repo), "dev-repair", returns=DevResult)
+    turn = roles.turn(_flow("dev", repo), "dev-build", returns=BuildResult)
 
     assert (Path(turn.args["_body_dir"]) / "own.md").read_text() == "nested"
 
 
 def test_an_unregistered_role_is_caught_on_the_transition(tmp_path):
     with pytest.raises(WorkflowFailed, match="unknown prompt role"):
-        roles.turn(_flow("dev", tmp_path), "dev-stroy", returns=DevResult)
+        roles.turn(_flow("dev", tmp_path), "dev-stroy", returns=BuildResult)
 
 
 def test_no_library_anywhere_is_not_an_error(tmp_path):
     """The workflow is installed standalone and must run with nothing else on the machine."""
-    turn = roles.turn(_flow("dev", tmp_path, ()), "dev-repair", returns=DevResult)
+    turn = roles.turn(_flow("dev", tmp_path, ()), "dev-build", returns=BuildResult)
 
-    assert turn.prompt == "dev/prompts/dev-repair.md"
+    assert turn.prompt == "dev/prompts/dev-build.md"
     assert "body_template" not in turn.args
 
 
@@ -250,12 +249,12 @@ def test_a_top_level_role_map_beats_the_nested_one_when_both_are_set(tmp_path):
     (repo / "agents.yml").write_text(
         yaml.safe_dump(
             {
-                "prompts": {"dev-repair": "top.md"},
-                "workflow": {"prompts": {"dev-repair": "nested.md"}},
+                "prompts": {"dev-build": "top.md"},
+                "workflow": {"prompts": {"dev-build": "nested.md"}},
             }
         )
     )
 
-    turn = roles.turn(_flow("dev", repo), "dev-repair", returns=DevResult)
+    turn = roles.turn(_flow("dev", repo), "dev-build", returns=BuildResult)
 
     assert (Path(turn.args["_body_dir"]) / "top.md").read_text() == "top"

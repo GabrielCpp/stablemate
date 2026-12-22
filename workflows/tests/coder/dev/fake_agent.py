@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -18,8 +17,6 @@ RED_MAKEFILE = "lint:\n\t@echo 'links.go:1: undefined: allowList'; exit 1\n"
 TEST_NAME = "TestRejectsRelativeDestination"
 
 BLOCK_NOTE = "nobody has said whether a protocol-relative link counts as relative"
-
-PHASES = ("plan", "redesign", "implement", "repair", "fix")
 
 
 def git_head(repo: Path) -> str:
@@ -41,24 +38,18 @@ class FakeAgent:
         *,
         blocked: dict[str, int] | None = None,
         red: int = 0,
-        unanswered: bool = False,
-        withhold: int = 0,
         stray: bool = False,
         cut: tuple[str, ...] = (),
         silent: tuple[str, ...] = (),
         repo: str = "api",
-        answer_from: Path | None = None,
     ) -> None:
         self.workspace = workspace
         self.blocked = dict(blocked or {})
         self.red = red
-        self.unanswered = unanswered
-        self.withhold = withhold
         self.stray = stray
         self.cut = list(cut)
         self.silent = list(silent)
         self.repo = repo
-        self.answer_from = answer_from
         self.turns: list[str] = []
         self.args: list[dict[str, Any]] = []
         self.stems: list[str] = []
@@ -80,18 +71,9 @@ class FakeAgent:
         nth = Counter(self.turns)[phase]
         if nth <= self.blocked.get(phase, 0):
             return f"(scripted) {node.prompt}", {"status": "blocked", "notes": BLOCK_NOTE}
-        if phase == "redesign":
-            return f"(scripted) {node.prompt}", {"status": "ready", "notes": "redesigned"}
         if phase == "plan":
             return f"(scripted) {node.prompt}", self._plan(data)
         self._code(data)
-        if phase == "repair" and not self.unanswered:
-            self._answer(data)
-        if phase == "fix" and self.unanswered:
-            if self.withhold:
-                self.withhold -= 1
-            else:
-                self._answer_report(data)
         return f"(scripted) {node.prompt}", {"status": "ready", "notes": f"{phase} done"}
 
     def counts(self) -> Counter[str]:
@@ -137,21 +119,3 @@ class FakeAgent:
         for names in (["links.go", "links_test.go"], ["Makefile"]):
             subprocess.run(["git", "add", "-A", "--", *names], cwd=repo, capture_output=True, check=False)
         subprocess.run(["git", "commit", "-qm", message], cwd=repo, capture_output=True, check=False)
-
-    def _answer(self, data: dict[str, Any]) -> None:
-        ids = re.findall(r"^- (\S+): ", str(data["findings"]), re.MULTILINE)
-        self._write_answers(data, ids)
-
-    def _answer_report(self, data: dict[str, Any]) -> None:
-        found = re.findall(r"`(\S+/defect-\d+)`", str(data["report"]))
-        self._write_answers(data, found)
-
-    def _write_answers(self, data: dict[str, Any], ids: list[str]) -> None:
-        sha = git_head(self.answer_from or self.workspace[self.repo])
-        Path(str(data["answers_file"])).write_text(
-            "".join(
-                f"\n## {item}: fixed\n- commit: {sha}\n- path: {self.repo}/links.go\n- test: {TEST_NAME}\n"
-                for item in ids
-            ),
-            encoding="utf-8",
-        )

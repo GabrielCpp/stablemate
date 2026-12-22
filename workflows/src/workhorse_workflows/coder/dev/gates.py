@@ -8,7 +8,7 @@ from workhorse_workflows.coder.work_item.story_status import check_story_status
 from workhorse_workflows.coder.dev.problem import from_findings, from_gate
 from workhorse_workflows.coder.dev.plan import resolve_impl_context
 from workhorse_workflows.coder.dev.service import resolve_check_set
-from workhorse_workflows.coder.role.result import Finding
+from workhorse_workflows.coder.role.result import GateFinding
 from workhorse_workflows.coder.dev.value import FailureReport, GateOutcome
 from workhorse_workflows.coder.dev.service_check import GATE_ORDER, run_gate
 
@@ -28,7 +28,7 @@ def first_failure(flow: Workflow, lap: int) -> FailureReport | None:
         return from_findings(
             "story status",
             [
-                Finding(
+                GateFinding(
                     target=flow.ctx.story_path,
                     issue=(
                         f"the story's Status reads '{stamped.written}', which marks it "

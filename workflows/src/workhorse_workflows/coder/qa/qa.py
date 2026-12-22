@@ -39,7 +39,7 @@ from workhorse_workflows.coder.dev.plan import resolve_impl_context
 from workhorse_workflows.coder.qa.value import BaseRed, BookDecisions, BookPlan, QaFinding, QaOwnerResult, QaReviewResult
 from workhorse_workflows.coder.qa.stack import ensure_stack, hold_copy, release_copy, stack_target
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
-from workhorse_workflows.coder.work_item import Outcome, Work, defect, epic_of, labels_of, story_folder, story_of
+from workhorse_workflows.coder.work_item import Outcome, Work, case, epic_of, labels_of, story_folder, story_of
 from workhorse_workflows.coder.work_item.story import prepare_story, story_criteria
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.kit import book_args, find_book_package
@@ -113,7 +113,7 @@ class Qa(Workflow):
         return None
 
     def _retire(self, status: Literal["passed", "refix"]) -> None:
-        """Release the stack copy, and end the owner's session unless the developer takes the defects."""
+        """Release the stack copy, and end the owner's session unless the developer takes the cases."""
         self._release()
         if status != "refix":
             self.reset_session(self._session)
@@ -364,7 +364,7 @@ class Qa(Workflow):
         if refused:
             return Continue(None, self.write, work=work.facing([gate("the book commit", refused)]))
         self._retire("refix")
-        return Done(Outcome(status="refix", defects=[defect(work, f.target, f.issue, f.repair) for f in found]))
+        return Done(Outcome(status="refix", cases=[case(work, f.target, f.issue) for f in found]))
 
     def stamp(self, work: Work) -> Continue | Done:
         """Record the commit each book was judged at, commit the books, and pass."""

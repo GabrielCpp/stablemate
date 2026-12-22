@@ -45,8 +45,8 @@ finding for the operator, and it goes in `notes`.
 {% if book_services %}## The book
 
 The story's claims for {% for name in book_services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %} live in its executable book under `{{ workhorse_var('service_books') }}/<name>/`, written before you started. The book lane
-updates the book after review, so the plan lists no edit under `{{ workhorse_var('service_books') }}/<name>/`, and the implement and
-repair phases change nothing there. A claim in it you cannot meet is a block that names the claim.
+updates the book after you, so the plan lists no edit under `{{ workhorse_var('service_books') }}/<name>/`, and the build
+phase changes nothing there. A claim in it you cannot meet is a block that names the claim.
 {% endif %}
 
 ## Blocked

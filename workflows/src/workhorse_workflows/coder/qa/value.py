@@ -171,7 +171,6 @@ class ReviewVerdict(Result):
         description="On `unmet`, where the defect lives as `repo/path:line`, or the story's path when the criterion "
         "names something that does not exist.",
     )
-    repair: str = Field(default="", description="On `unmet`, the smallest change that meets the criterion.")
 
 
 BaseVerdictKind = Literal["claimed", "book", "repaired", "regression"]
@@ -193,7 +192,6 @@ class BaseVerdict(Result):
         "and the answer the app gives now.",
     )
     target: str = Field(default="", description="On `regression`, where the defect lives as `repo/path:line`.")
-    repair: str = Field(default="", description="On `regression`, the smallest change that gives the behaviour back.")
 
 
 FlagVerdictKind = Literal["claimed", "harm"]
@@ -221,7 +219,6 @@ class FlagVerdict(Result):
         description="The criterion, decision or page quoted, or on `harm` the person, what they lose and the cell.",
     )
     target: str = Field(default="", description="On `harm`, where the defect lives as `repo/path:line`.")
-    repair: str = Field(default="", description="On `harm`, the smallest change that gives the person back what the flag took.")
 
 
 @dry_run(verdicts=[])

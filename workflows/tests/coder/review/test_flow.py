@@ -19,7 +19,6 @@ from coder.review.scripted import (
     confirmed,
     cut,
     failure,
-    mark,
     read,
     report_json,
     unavailable,
@@ -28,7 +27,7 @@ from coder.review.scripted import (
 from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.review.value import Verdict
-from workhorse_workflows.coder.work_item import DEFECT, STORY, Work
+from workhorse_workflows.coder.work_item import CASE, STORY, Work
 
 Drive = Callable[..., Any]
 Env = Callable[..., RunEnv]
@@ -36,9 +35,9 @@ Git = Callable[..., subprocess.CompletedProcess]
 Write = Callable[[Path, str], Path]
 
 
-def story_work(story: str, problems: tuple[str, ...] = ()) -> Work:
+def story_work(story: str) -> Work:
     item = WorkItem(id=story, kind=STORY, status="active", payload={"story_id": story})
-    return Work(item=item, problems=list(problems))
+    return Work(item=item)
 
 
 def commit(git: Git, write: Write, root: Path, name: str, story: str) -> str:
@@ -56,7 +55,7 @@ def built(workspace: dict[str, Path], story: str, git: Git, write: Write) -> str
     return story
 
 
-def test_nothing_unread_is_clean_without_a_turn(
+def test_no_commit_of_the_story_is_clean_without_a_turn(
     workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git
 ) -> None:
     git(workspace["api"], "reset", "-q", "--hard", "main")
@@ -68,7 +67,7 @@ def test_nothing_unread_is_clean_without_a_turn(
     assert agent.calls == []
 
 
-def test_confirmed_candidate_is_a_defect_item_naming_the_work(
+def test_confirmed_candidate_is_a_case_naming_the_work_its_rule_and_its_source(
     built: str, env: Env, drive_as: Drive
 ) -> None:
     agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
@@ -78,51 +77,12 @@ def test_confirmed_candidate_is_a_defect_item_naming_the_work(
     report = drive_as(Review(work=work), run_env, agent)
 
     assert report.status == "findings", report
-    [defect] = report.defects
-    assert defect.kind == DEFECT
-    assert defect.payload["item"] == work.item.id
-    assert "api/main.go:3" in defect.payload["summary"], defect
+    [found] = report.cases
+    assert found.kind == CASE
+    assert found.payload["item"] == work.item.id
+    assert "api/main.go:3" in found.payload["summary"], found
+    assert (found.payload["rule"], found.payload["source"]) == ("every loop has a bound", "criterion 1")
     assert report_json(run_env.writer.run_dir)["status"] == "findings"
-
-
-@pytest.mark.parametrize(("outcome", "closed", "still_open"), [("closed", True, False), ("open", False, True)])
-def test_answered_defect_is_closed_or_still_open(
-    built: str, env: Env, drive_as: Drive, outcome: str, closed: bool, still_open: bool
-) -> None:
-    problem = f"{built}/defect-1: the loop never ends"
-    agent = ScriptedAgent({READ: [read()], VERIFY: [verified(marks=[mark(f"{built}/defect-1", outcome)])]})
-
-    report = drive_as(Review(work=story_work(built, (problem,))), env(), agent)
-
-    assert (report.closed == [f"{built}/defect-1"]) is closed, report
-    assert (report.still_open == [f"{built}/defect-1"]) is still_open, report
-    assert report.status == ("findings" if still_open else "clean"), report
-
-
-def test_second_review_after_record_is_clean(built: str, env: Env, drive_as: Drive) -> None:
-    first = ScriptedAgent({READ: [read()]})
-    drive_as(Review(work=story_work(built)), env(), first)
-    second = ScriptedAgent({})
-
-    report = drive_as(Review(work=story_work(built)), env(), second)
-
-    assert report.status == "clean", report
-    assert second.calls == []
-
-
-def test_a_repo_first_changed_after_the_first_review_is_read_on_the_second(
-    built: str, workspace: dict[str, Path], env: Env, drive_as: Drive, git: Git, write: Write
-) -> None:
-    first = ScriptedAgent({READ: [read()]})
-    drive_as(Review(work=story_work(built)), env(), first)
-    commit(git, write, workspace["web"], "later", built)
-    second = ScriptedAgent({READ: [read()]})
-
-    report = drive_as(Review(work=story_work(built)), env(), second)
-
-    assert report.status == "clean", report
-    assert second.calls == [READ]
-    assert str(workspace["web"]) in str(second.args[0])
 
 
 def test_unavailable_reader_is_unread(built: str, env: Env, drive_as: Drive) -> None:
@@ -188,27 +148,8 @@ def test_style_only_candidates_are_clean_without_verify_turn(
     report = drive_as(Review(work=story_work(built)), env(), agent)
 
     assert report.status == "clean", report
-    assert report.defects == []
+    assert report.cases == []
     assert agent.calls == [READ]
-
-
-def test_style_candidates_filtered_while_answered_problems_still_verified(
-    built: str, env: Env, drive_as: Drive
-) -> None:
-    problem = f"{built}/defect-1: the loop never ends"
-    agent = ScriptedAgent(
-        {
-            READ: [read(candidate(issue="rename Json to JSON", category="Style"))],
-            VERIFY: [verified(marks=[mark(f"{built}/defect-1", "closed")])],
-        }
-    )
-
-    report = drive_as(Review(work=story_work(built, (problem,))), env(), agent)
-
-    assert report.status == "clean", report
-    assert report.defects == []
-    assert report.closed == [f"{built}/defect-1"]
-    assert agent.args_for(VERIFY)[0]["candidates"] == []
 
 
 def test_verdict_reclassified_as_style_is_filtered_out(
@@ -224,14 +165,14 @@ def test_verdict_reclassified_as_style_is_filtered_out(
     report = drive_as(Review(work=story_work(built)), env(), agent)
 
     assert report.status == "clean", report
-    assert report.defects == []
+    assert report.cases == []
 
 
 @pytest.mark.parametrize(
     "category",
     ["Bug", "Security", "Contract", "Performance", "Test", "Reuse"],
 )
-def test_blocking_categories_become_defects(
+def test_every_other_category_that_breaks_a_rule_becomes_a_case(
     built: str, env: Env, drive_as: Drive, category: str
 ) -> None:
     agent = ScriptedAgent(
@@ -244,70 +185,29 @@ def test_blocking_categories_become_defects(
     report = drive_as(Review(work=story_work(built)), env(), agent)
 
     assert report.status == "findings", report
-    assert len(report.defects) == 1
+    assert len(report.cases) == 1
 
 
-def test_a_remark_is_reported_beside_a_clean_review(built: str, env: Env, drive_as: Drive) -> None:
-    """A confirmed finding that leaves nobody with a wrong result sends no one back to the code."""
-    agent = ScriptedAgent(
-        {READ: [read(candidate(category="Reuse"))], VERIFY: [verified(confirmed(1, category="Reuse", weight="remark"))]}
-    )
+def test_a_finding_no_approved_rule_covers_is_a_remark_beside_a_clean_review(built: str, env: Env, drive_as: Drive) -> None:
+    found = verified(confirmed(1, category="Reuse", rule="", source=""))
+    agent = ScriptedAgent({READ: [read(candidate(category="Reuse"))], VERIFY: [found]})
 
     report = drive_as(Review(work=story_work(built)), env(), agent)
 
-    assert (report.status, report.defects) == ("clean", []), report
+    assert (report.status, report.cases) == ("clean", []), report
     [remark] = report.remarks
     assert remark.payload["target"] == "api/main.go:3", remark
     assert remark.payload["category"] == "Reuse", remark
 
 
-def test_a_confirmed_verdict_with_no_weight_is_refused() -> None:
-    with pytest.raises(ValueError, match="leaves out: weight"):
-        Verdict.model_validate(confirmed(1, weight=""))
+def test_a_rule_with_no_source_is_refused() -> None:
+    with pytest.raises(ValueError, match="leaves out: source"):
+        Verdict.model_validate(confirmed(1, source=""))
 
 
-def test_the_stored_review_counts_every_reading_and_keeps_the_first_head(
-    built: str, env: Env, drive_as: Drive, workspace: dict[str, Path], git: Git, write: Write
-) -> None:
-    api = workspace["api"]
-    first_head = git(api, "rev-parse", "HEAD").stdout.strip()
-    found = verified(confirmed(1), confirmed(2, weight="remark"))
-    drive_as(Review(work=story_work(built)), env(), ScriptedAgent({READ: [read(candidate(), candidate())], VERIFY: [found]}))
-    commit(git, write, api, "repair", built)
-    problem = f"{built}/defect-1: the loop never ends"
-    answered = verified(marks=[mark(f"{built}/defect-1")])
-    drive_as(Review(work=story_work(built, (problem,))), env(), ScriptedAgent({READ: [read()], VERIFY: [answered]}))
+def test_the_spec_folder_holds_what_the_reading_found(built: str, env: Env, drive_as: Drive) -> None:
+    agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
 
-    held = stored_review(str(spec_dir(built)))
+    report = drive_as(Review(work=story_work(built)), env(), agent)
 
-    assert held is not None
-    assert (held.readings, held.confirmed, held.closed, held.remarks) == (2, 1, 1, 1), held
-    assert held.first_heads[str(api)] == first_head, held
-    assert held.heads[str(api)] != first_head, held
-
-
-def test_a_reading_that_starts_at_an_earlier_one_is_of_a_repair(
-    built: str, env: Env, drive_as: Drive, workspace: dict[str, Path], git: Git, write: Write
-) -> None:
-    problem = f"{built}/defect-1: the loop never ends"
-    answered = verified(marks=[mark(f"{built}/defect-1")])
-    first = drive_as(Review(work=story_work(built, (problem,))), env(), ScriptedAgent({READ: [read()], VERIFY: [answered]}))
-    commit(git, write, workspace["api"], "repair", built)
-    second = drive_as(Review(work=story_work(built, (problem,))), env(), ScriptedAgent({READ: [read()], VERIFY: [answered]}))
-
-    assert (first.of_build, second.of_build) == (True, False), (first, second)
-
-
-def test_a_story_whose_read_commits_were_rewritten_is_read_whole_again(
-    built: str, env: Env, drive_as: Drive, workspace: dict[str, Path], git: Git
-) -> None:
-    api = workspace["api"]
-    drive_as(Review(work=story_work(built)), env(), ScriptedAgent({READ: [read()]}))
-    read_head = git(api, "rev-parse", "HEAD").stdout.strip()
-    git(api, "commit", "--amend", "-q", "--no-edit", "--date=2020-01-01T00:00:00")
-    assert git(api, "rev-parse", "HEAD").stdout.strip() != read_head
-    run_env = env()
-
-    again = drive_as(Review(work=story_work(built)), run_env, ScriptedAgent({READ: [read()]}))
-
-    assert again.of_build, again
+    assert stored_review(str(spec_dir(built))) == report

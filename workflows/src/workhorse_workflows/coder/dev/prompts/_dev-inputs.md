@@ -21,7 +21,7 @@ no longer hold either brief, read it again from its path before you act.
 Work **only** the story at that path. Do not search git history or branch state for a
 different story to work.
 
-This work runs in phases on this one conversation: plan, redesign, implement, repair and fix. Each
+This work runs in two phases on this one conversation: plan and build. Each
 phase opens with its own brief. A later turn of the same phase sends only what changed and
 points back at the brief's path above. When you no longer hold this brief, read it again
 from that path before you act.

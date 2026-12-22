@@ -14,16 +14,9 @@ it again from `{{ workhorse_var('brief_path') }}` before you act.
 
 {{ workhorse_var('report') }}
 
-Fix what this report names, and leave the rest of the work as it stands. Do not weaken, skip
-or delete a check.
-{% endif %}
-{% if findings %}
-
-## Defects handed to you
-
-These defects are open, and each one needs a section in the answer file:
-
-{{ workhorse_var('findings') }}
+A red gate names its command and its directory: run it exactly as written, and find why your
+change caused it. Every case of the brief still holds when it is green. Do not weaken, skip or
+delete a check.
 {% endif %}
 {% if note %}
 

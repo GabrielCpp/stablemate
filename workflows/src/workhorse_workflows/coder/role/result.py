@@ -9,7 +9,7 @@ BLOCKED_STATUSES = frozenset({"blocked", "unfixable", "not_passed", "invalid"})
 
 
 class Finding(_Result):
-    """One defect with somewhere to go: where it is, and what has to change there."""
+    """One defect with somewhere to go: where it is and what is wrong there."""
 
     target: str = Field(
         default="",
@@ -18,17 +18,12 @@ class Finding(_Result):
         "place to go is a complaint, and the machine downstream cannot route it.",
     )
     issue: str = Field(default="", description="What is wrong there.")
-    repair: str = Field(
-        default="",
-        description="The smallest acceptable change that closes it. Required for the same "
-        "reason as `target`: a finding that nominates no change bills a repair budget and "
-        "buys nothing.",
-    )
 
-    @property
-    def actionable(self) -> bool:
-        """Both halves present."""
-        return bool(self.target.strip() and self.repair.strip())
+
+class GateFinding(Finding):
+    """One defect a check of the workflow found, with the change its own rule asks for."""
+
+    repair: str = ""
 
 
 class CoderResult(_Result):
@@ -39,11 +34,5 @@ class CoderResult(_Result):
         """This node cannot finish and something outside it has to decide."""
         return str(getattr(self, "status", "")).strip().lower() in BLOCKED_STATUSES
 
-    @property
-    def actionable(self) -> list[Finding]:
-        """The findings a fixer could actually act on — possibly none."""
-        found = getattr(self, "findings", [])
-        return [f for f in found if isinstance(f, Finding) and f.actionable]
 
-
-__all__ = ["BLOCKED_STATUSES", "CoderResult", "Finding"]
+__all__ = ["BLOCKED_STATUSES", "CoderResult", "Finding", "GateFinding"]

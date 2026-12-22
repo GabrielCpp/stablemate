@@ -1,19 +1,17 @@
-"""One dev owner plans, builds or repairs a work item on one conversation, and the run lints it."""
+"""One dev owner plans and builds a work item on one conversation, and the run lints it."""
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, ClassVar, Literal, TypeVar
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, PositiveInt
+from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, dry_run
 
 from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.dev.gates import first_failure
-from workhorse_workflows.coder.dev.report import earlier_text, findings_text, plan_arg, repeats_text, report_text
-from workhorse_workflows.coder.dev.settling import settle_failures
+from workhorse_workflows.coder.dev.report import cases_text, plan_arg, report_text
 from workhorse_workflows.coder.resolve.resolve import Resolve
-from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.run_branch.branch import resolve_trunk
@@ -36,8 +34,7 @@ from workhorse_workflows.coder.role.turn_limit import (
 )
 from workhorse_workflows.coder.dev.plan import record_plan, resolve_impl_context
 from workhorse_workflows.coder.resolve.resolution import product_dir
-from workhorse_workflows.coder.dev.result_check import ANSWERS_FILE
-from workhorse_workflows.coder.dev.result import BuildResult, DevResult, PlanResult, RedesignResult
+from workhorse_workflows.coder.dev.result import BuildResult, PlanResult
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.dev.service_check import declared_services
 from workhorse_workflows.coder.qa.stack import ensure_stack, release_copy, stack_builds
@@ -45,7 +42,6 @@ from workhorse_workflows.coder.work_item.story import (
     guard_story_file,
     prepare_story,
     resolve_workspace_dirs,
-    stamp_specs,
     workspace_dirs,
 )
 from workhorse_workflows.coder.run_branch.story_commit import (
@@ -61,15 +57,11 @@ from workhorse_workflows.kit import (
     find_repo_root,
 )
 
-T = TypeVar("T", bound=BaseModel)
-REVIEW_REFERENCES = {
-    "answer_format": "dev/prompts/dev-answer-file.md",
-}
 
 
 @dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
 class Dev(Workflow):
-    """Dev one work item: plan and build it, or repair the defects handed to it, then lint it until its gates pass."""
+    """Dev one work item: plan it, write the simplest code that holds its cases, and lint that code until its gates pass."""
 
     ENGINE_WORKTREE: ClassVar[bool] = False
 
@@ -117,7 +109,6 @@ class Dev(Workflow):
             "story_path": self.ctx.story_path,
             "story_services": self.ctx.story_services,
             "spec_dir": self.ctx.spec_dir,
-            "answers_file": str(Path(self.ctx.spec_dir) / ANSWERS_FILE),
             "branch": self._branch,
             "spec_book_paths": list(story_folder.spec_book_paths(self.ctx.spec_dir)),
             "book_services": covered,
@@ -126,43 +117,28 @@ class Dev(Workflow):
         }
 
     def start(self) -> Continue:
-        """Plan the item, or repair the defects the owner handed over, with a redesign first where one came back to a repaired file."""
+        """Plan the item, or build at once when it comes back with cases found since its plan."""
         reset_briefs(self._state_dir, self.work.item.id)
         self.call(snapshot_worktree_state)
+        work = self.work.facing([])
         if self.work.problems:
-            return Continue(None, self.redesign if self._repeats(self.work) else self.repair, work=self.work)
-        return Continue(None, self.plan, work=self.work)
-
-    def _repeats(self, work: Work) -> str:
-        """Each file a defect of `work` sits in that an earlier answer already repaired."""
-        answers = Path(self.ctx.spec_dir) / ANSWERS_FILE
-        return repeats_text(work.problems, answers.read_text(encoding="utf-8") if answers.is_file() else "")
+            return Continue(None, self.build, work=work)
+        return Continue(None, self.plan, work=work)
 
     def _power(self, phase: str) -> str:
-        """The plan and the redesign run on the profile's highest tier; the other turns run cheaper only when an advisor can answer their design calls."""
-        if phase in ("plan", "redesign") or not self.has_delegate("advisor"):
+        """The plan runs on the profile's highest tier. The build runs cheaper only when an advisor can answer its design calls."""
+        if phase == "plan" or not self.has_delegate("advisor"):
             return "max"
         return "high"
 
-    def _turn(
-        self,
-        phase: str,
-        work: Work,
-        said: dict[str, Any] | None = None,
-        references: dict[str, str] | None = None,
-    ) -> Any:
+    def _turn(self, phase: str, work: Work) -> Any:
         turn = (
             role.turn(self, "dev-plan", returns=PlanResult)
             if phase == "plan"
-            else role.turn(self, "dev-redesign", returns=RedesignResult)
-            if phase == "redesign"
-            else role.turn(self, "dev-implement", returns=BuildResult)
-            if phase == "implement"
-            else role.turn(self, "dev-repair", returns=DevResult)
-            if phase == "repair"
-            else role.turn(self, "dev-fix", returns=DevResult)
+            else role.turn(self, "dev-build", returns=BuildResult)
         )
         returns = turn.returns
+        report = "\n\n".join(work.problems)
         chain = story_chain(self.ctx.story_slug)
         session = self.chain_session(chain)
         item_id = work.item.id
@@ -170,19 +146,18 @@ class Dev(Workflow):
         folder = brief_dir(self._state_dir, item_id)
         brief = folder / f"{phase}.md"
         opener = opening_phase(ledger, session)
-        refs = {name: folder / Path(template).name for name, template in (references or {}).items()}
         args = (
             turn.args
             | self._story_args(work)
             | {
                 "brief_path": str(brief),
                 "note": work.note,
+                "report": report,
+                "cases": cases_text(self.work.problems),
                 "advisor": self.has_delegate("advisor"),
                 "services": self.call(declared_services).text,
                 "opening_brief": str(folder / f"{opener}.md") if opener else "",
             }
-            | {name: str(path) for name, path in refs.items()}
-            | (said or {})
         )
 
         def rebrief() -> str:
@@ -204,8 +179,6 @@ class Dev(Workflow):
         try:
             if needs_brief(ledger, phase, session):
                 folder.mkdir(parents=True, exist_ok=True)
-                for name, template in (references or {}).items():
-                    refs[name].write_text(self.render_prompt(template, args), encoding="utf-8")
                 brief.write_text(self.render_prompt(turn.prompt, args), encoding="utf-8")
                 result = self.agent(turn.prompt, args=args, **shared)
             else:
@@ -215,8 +188,7 @@ class Dev(Workflow):
                         **self._story_args(work),
                         "phase": phase,
                         "brief_path": str(brief),
-                        "report": (said or {}).get("report", ""),
-                        "findings": (said or {}).get("findings", ""),
+                        "report": report,
                         "note": work.note,
                     },
                     **shared,
@@ -263,57 +235,28 @@ class Dev(Workflow):
             story_id=self.ctx.story_id,
         )
         self.call(resolve_impl_context, self.ctx.spec_dir, plan=recorded.document)
-        return Continue(result, self.implement, work=work.told(""))
+        return Continue(result, self.build, work=work.told(""))
 
-    def implement(self, work: Work) -> Continue:
-        """Run the build turn on the plan's conversation."""
+    @churn_detector(max=4)
+    def build(self, work: Work) -> Continue:
+        """Run one turn that leaves the simplest code holding every case, with the red gates of the last lint in hand."""
         self.logger.info("building %s", work.item.id, extra={"activity": True})
         try:
-            result = self._turn("implement", work)
+            result = self._turn("build", work)
         except AgentTimeout as exc:
-            return self._cut(exc, work, "The build turn", "implement")
+            return self._cut(exc, work, "The build turn", "build")
         if result.status == "blocked":
-            return self._ask(result.notes, "implement", work)
-        return Continue(result, self.lint, work=work)
-
-    def redesign(self, work: Work) -> Continue:
-        """Plan one fix for the whole code a defect came back to, and leave the story's plan as it stands."""
-        self.logger.info("redesigning %s", work.item.id, extra={"activity": True})
-        said = {
-            "findings": findings_text(work.problems),
-            "repeats": self._repeats(work),
-            "earlier": earlier_text(work.problems, stored_review(self.ctx.spec_dir)),
-        }
-        try:
-            result = self._turn("redesign", work, said)
-        except AgentTimeout as exc:
-            return self._cut(exc, work, "The redesign turn", "redesign")
-        if result.status == "blocked":
-            return self._ask(result.notes, "redesign", work)
-        return Continue(result, self.repair, work=work.told(""))
-
-    def repair(self, work: Work) -> Continue:
-        """Run one turn that fixes each defect handed to it and answers it in the answer file."""
-        self.logger.info("repairing %s", work.item.id, extra={"activity": True})
-        said = {"findings": findings_text(work.problems)}
-        try:
-            result = self._turn("repair", work, said, REVIEW_REFERENCES)
-        except AgentTimeout as exc:
-            return self._cut(exc, work, "The repair turn", "repair")
-        self.call(stamp_specs, self.ctx.story_id)
-        if result.status == "blocked":
-            return self._ask(result.notes, "repair", work)
-        return Continue(result, self.lint, work=work)
+            return self._ask(result.notes, "build", work)
+        return Continue(result, self.lint, work=work.facing([]))
 
     def lint(self, work: Work) -> Continue | Done:
-        """Run every gate and check each answer to a defect; send what failed to the fix turn, or commit and finish."""
+        """Run every gate. Send what failed back to the build, or commit and finish."""
         problems = [f"Stack build: {problem}" for problem in self.call(stack_builds).problems]
         failure = first_failure(self, 0)
         if failure is not None:
             problems.append(report_text(failure))
-        problems += settle_failures(self, [_problem_id(line) for line in self.work.problems])
         if problems:
-            return Continue(None, self.fix, work=work.facing(problems))
+            return Continue(None, self.build, work=work.facing(problems))
         state = self.call(
             check_repos_clean,
             self.ctx.story_slug,
@@ -331,19 +274,6 @@ class Dev(Workflow):
                 story_id=self.ctx.story_id,
             )
         return Done(Outcome(status="passed"))
-
-    @churn_detector(max=3)
-    def fix(self, work: Work) -> Continue:
-        """Run one turn that fixes what lint named and nothing else."""
-        self.logger.info("fixing %s", work.item.id, extra={"activity": True})
-        said = {"report": "\n\n".join(work.problems)}
-        try:
-            result = self._turn("fix", work, said)
-        except AgentTimeout as exc:
-            return self._cut(exc, work, "The fix turn", "fix")
-        if result.status == "blocked":
-            return self._ask(result.notes, "fix", work)
-        return Continue(result, self.lint, work=work.facing([]))
 
     def _ask(self, question: str, state: str, work: Work) -> Continue:
         """Ask through the operator state, and come back to `state` with the answer."""
@@ -367,11 +297,6 @@ class Dev(Workflow):
         named = "\n".join([question, "", *value.problems]) if value.problems else question
         answer = self.handoff(Resolve, ask=value.told(named), operator_mode=mode)
         return Continue(None, getattr(self, state), work=value.told(answer))
-
-
-def _problem_id(line: str) -> str:
-    """The defect id a problem line opens with."""
-    return line.split(": ", 1)[0].strip()
 
 
 __all__ = ["Dev"]

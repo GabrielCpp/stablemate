@@ -42,7 +42,6 @@ def unmet_findings(verdicts: list[ReviewVerdict], criteria: list[str], story_pat
             id=f"review-criterion-{n}",
             target=verdict.target or story_path,
             issue=f"Acceptance criterion {n} is unmet: {criteria[n - 1]}. {verdict.evidence}".strip(),
-            repair=verdict.repair or "Meet the criterion as the story states it.",
         )
         for n, verdict in sorted(held.items())
         if verdict.verdict == "unmet"
@@ -117,7 +116,6 @@ def flag_findings(verdicts: list[FlagVerdict], differences: list[FlagDifference]
             id=f"review-flag-{n}",
             target=verdict.target or differences[n - 1].report,
             issue=f"A flag takes something from the person in `{differences[n - 1].service}`: {differences[n - 1].line}. {verdict.evidence}".strip(),
-            repair=verdict.repair or "Give the person back what the flag took, or make a criterion of the story say it should.",
         )
         for n, verdict in sorted(held.items())
         if verdict.verdict == "harm"
@@ -137,7 +135,6 @@ def regression_findings(verdicts: list[BaseVerdict], reds: list[BaseRed]) -> lis
             id=f"review-base-{n}",
             target=verdict.target or reds[n - 1].report,
             issue=f"The story broke what {red_label(reds[n - 1])} held before it: {verdict.evidence}".strip(),
-            repair=verdict.repair or "Give the users back what the book held before the story.",
         )
         for n, verdict in sorted(held.items())
         if verdict.verdict == "regression"

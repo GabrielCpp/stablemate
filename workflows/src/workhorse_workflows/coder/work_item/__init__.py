@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from workhorse.worklist import WorkItem
 
 STORY = "story"
-DEFECT = "defect"
+CASE = "case"
 
 Item = WorkItem
 
@@ -19,13 +19,14 @@ class Work(BaseModel):
     item: Item
     note: str = ""
     problems: list[str] = []
+    read: bool = False
 
     def told(self, note: str) -> Work:
         """This work with `note` as its one text for the subflow."""
         return self.model_copy(update={"note": note})
 
     def facing(self, problems: list[str]) -> Work:
-        """This work with `problems` for the agent turn that must fix them."""
+        """This work with `problems` for the agent turn that must hold them."""
         return self.model_copy(update={"problems": list(problems)})
 
 
@@ -33,7 +34,7 @@ class Outcome(BaseModel):
     """What a subflow returns to the owner."""
 
     status: Literal["passed", "refix"]
-    defects: list[Item] = []
+    cases: list[Item] = []
 
 
 def story_of(item: Item) -> str:
@@ -54,15 +55,15 @@ def labels_of(item: Item) -> dict[str, str]:
     return {"work_id": item.id, "story": str(item.payload.get("story_id") or ""), "epic": epic_of(item)}
 
 
-def defect(work: Work, target: str, issue: str, repair: str) -> Item:
-    """The defect item open against `work`, under an id its target and issue fix."""
+def case(work: Work, target: str, issue: str, rule: str = "", source: str = "") -> Item:
+    """The case `work` must hold, under an id its target and issue fix."""
     key = hashlib.sha256(f"{target}{issue}".encode()).hexdigest()[:8]
     return Item(
-        id=f"{work.item.id}/defect-{key}",
-        kind=DEFECT,
+        id=f"{work.item.id}/case-{key}",
+        kind=CASE,
         status="pending",
-        payload={"item": work.item.id, "summary": f"{target}: {issue}", "cause": repair},
+        payload={"item": work.item.id, "summary": f"{target}: {issue}", "rule": rule, "source": source},
     )
 
 
-__all__ = ["DEFECT", "STORY", "Item", "Outcome", "Work", "defect", "epic_of", "story_of"]
+__all__ = ["CASE", "STORY", "Item", "Outcome", "Work", "case", "epic_of", "story_of"]

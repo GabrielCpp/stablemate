@@ -48,19 +48,17 @@ def test_missing_criteria_names_each_number_with_no_verdict_and_drops_numbers_ou
     assert missing_criteria(verdicts, 3) == [2, 3]
 
 
-def test_an_unmet_verdict_becomes_a_finding_with_its_target_and_repair() -> None:
-    verdicts = [_verdict(1), _verdict(2, "unmet", evidence="no such option", target="acme/cli.py:10", repair="add it")]
+def test_an_unmet_verdict_becomes_a_finding_with_its_target() -> None:
+    verdicts = [_verdict(1), _verdict(2, "unmet", evidence="no such option", target="acme/cli.py:10")]
     [found] = unmet_findings(verdicts, ["a", "b"], "docs/story.md")
     assert found.id == "review-criterion-2"
     assert found.target == "acme/cli.py:10"
     assert found.issue == "Acceptance criterion 2 is unmet: b. no such option"
-    assert found.repair == "add it"
 
 
 def test_an_unmet_verdict_with_no_target_points_at_the_story() -> None:
     [found] = unmet_findings([_verdict(1, "unmet")], ["a"], "docs/story.md")
     assert found.target == "docs/story.md"
-    assert found.repair == "Meet the criterion as the story states it."
 
 
 def test_the_review_file_is_a_table_of_criterion_verdict_and_evidence(tmp_path: Path) -> None:

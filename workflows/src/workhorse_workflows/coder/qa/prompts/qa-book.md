@@ -74,7 +74,7 @@ input so it passes. The end review judges each red play against the criteria.
 
 ## The list of cases is closed
 
-An earlier pass wrote the cases that prove this story, and the developer repaired what they showed. The workflow
+An earlier pass and the one reading of this story wrote the cases that prove it, and the developer built the code that holds them. The workflow
 replayed them, and this turn repairs what its report names. Add no journey, and add no new input to one. Return a
 finding only for a step of the list that is still red. Where the steps below ask you to list claims or to cover more
 states, the earlier pass did that. Name any other case you notice under the unreached states of the coverage plan.
@@ -167,6 +167,5 @@ asked again.
 
 {{ result_schema }}
 
-Each finding names its `target` as `repo/path:line` where the defect lives, the `issue` as
-the claim in the story's words with the call and the answer the app gave, and the `repair`
-the app needs.
+Each finding names its `target` as `repo/path:line` where the defect lives and the `issue` as
+the claim in the story's words with the call and the answer the app gave.

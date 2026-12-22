@@ -39,7 +39,7 @@ def candidate(
     category: str = "Bug",
 ) -> dict[str, Any]:
     """One candidate the way a reader reports it."""
-    return {"target": target, "issue": issue, "repair": "bound the loop", "category": category}
+    return {"target": target, "issue": issue, "category": category}
 
 
 def read(*candidates: dict[str, Any]) -> dict[str, Any]:
@@ -56,7 +56,8 @@ def confirmed(
     number: int,
     target: str = "api/main.go:3",
     category: str = "Bug",
-    weight: str = "blocking",
+    rule: str = "every loop has a bound",
+    source: str = "criterion 1",
 ) -> dict[str, Any]:
     """A verdict that keeps candidate `number`."""
     return {
@@ -65,9 +66,9 @@ def confirmed(
         "evidence": "api/main.go:3 loops on a constant",
         "target": target,
         "issue": "the loop never ends",
-        "repair": "bound the loop",
+        "rule": rule,
+        "source": source,
         "category": category,
-        "weight": weight,
     }
 
 
@@ -76,14 +77,9 @@ def dropped(number: int) -> dict[str, Any]:
     return {"number": number, "outcome": "dropped", "evidence": "the caller bounds it"}
 
 
-def verified(*verdicts: dict[str, Any], marks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """A verification reply carrying these verdicts and the marks of the answered defects."""
-    return {"status": "verified", "verdicts": list(verdicts), "marks": marks or []}
-
-
-def mark(item: str, outcome: str = "closed") -> dict[str, Any]:
-    """The mark the verification gives one answered defect."""
-    return {"id": item, "outcome": outcome, "evidence": "api/main.go:3 was read"}
+def verified(*verdicts: dict[str, Any]) -> dict[str, Any]:
+    """A verification reply carrying these verdicts."""
+    return {"status": "verified", "verdicts": list(verdicts)}
 
 
 class ScriptedAgent(CallLog):

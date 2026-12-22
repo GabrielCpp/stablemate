@@ -20,15 +20,6 @@ ReviewCategory = Literal[
     "Style",
 ]
 
-ReviewWeight = Literal["blocking", "remark"]
-
-
-class ReviewContext(CoderResult):
-    """`resolve-review-context.py` — where the review turns run, and what they may read."""
-
-    docs_repo_path: str = ""
-    affected_repo_paths: list[str] = []
-
 
 class RepoRange(Result):
     """One repository under review: where it is and the range its diff spans."""
@@ -118,20 +109,20 @@ class Verdict(Result):
         default="",
         description="On `confirmed`, what is wrong there and what it breaks. Empty on `dropped`.",
     )
-    repair: str = Field(
+    rule: str = Field(
         default="",
-        description="On `confirmed`, the smallest change that closes it. Empty on `dropped`.",
+        description="On `confirmed`, the approved rule or outcome the code breaks, in one sentence that covers "
+        "every input it holds for and not only this one. Empty when nothing approved states it.",
+    )
+    source: str = Field(
+        default="",
+        description="Where `rule` is approved: the acceptance criterion, the book element, the decision, the "
+        "manual step, the design or product page, or the published standard one of them names. Empty when `rule` is.",
     )
     category: ReviewCategory | None = Field(
         default=None,
         description="On `confirmed`, one of `Bug`, `Security`, `Contract`, `Performance`, `Test`, "
         "`Reuse` or `Style`. Empty on `dropped`.",
-    )
-    weight: ReviewWeight | None = Field(
-        default=None,
-        description="On `confirmed`, `blocking` when the change as it is leaves a person or a caller "
-        "with a wrong result on an input that occurs. `remark` when it gives nobody a wrong result, or "
-        "when you cannot tell. Empty on `dropped`.",
     )
     merged: list[int] = Field(
         default=[],
@@ -139,44 +130,30 @@ class Verdict(Result):
         "verdict. Empty when none do.",
     )
 
-    @field_validator("category", "weight", mode="before")
+    @field_validator("category", mode="before")
     @classmethod
     def _empty_choice_is_none(cls, value: object) -> object:
-        """A verifier that follows the description sends an empty string where it has no category or weight."""
+        """A verifier that follows the description sends an empty string where it has no category."""
         return None if value == "" else value
 
     @model_validator(mode="after")
     def _confirmed_is_complete(self) -> Verdict:
-        """A confirmed verdict names its place, its repair, its category, its weight and what was read."""
+        """A confirmed verdict names its place, its category and what was read, and a rule it breaks names its source."""
         if self.outcome == "confirmed":
             missing = [
                 name
-                for name in ("evidence", "target", "issue", "repair")
+                for name in ("evidence", "target", "issue")
                 if not getattr(self, name).strip()
             ]
             if self.category is None:
                 missing.append("category")
-            if self.weight is None:
-                missing.append("weight")
+            if self.rule.strip() and not self.source.strip():
+                missing.append("source")
             if missing:
                 raise ValueError(
                     f"verdict {self.number} is confirmed and leaves out: {', '.join(missing)}"
                 )
         return self
-
-
-class Mark(Result):
-    """The verification's outcome for one defect the repair answered."""
-
-    id: str = Field(description="The defect's id, as the prompt gives it.")
-    outcome: Literal["closed", "open"] = Field(
-        description="`closed` when the repair removes the defect, or the answer shows the claim "
-        "was wrong or the story asks for the behaviour. `open` when neither.",
-    )
-    evidence: str = Field(
-        description="What you read that settles it: the lines quoted or cited by `repo/path:line`. "
-        "On `open`, what still fails.",
-    )
 
 
 @dry_run(status="verified")
@@ -189,11 +166,6 @@ class Verification(CoderResult):
         description="One verdict per candidate. A candidate folded into another verdict through "
         "`merged` has none of its own.",
     )
-    marks: list[Mark] = Field(
-        default=[],
-        description="One mark per defect the prompt lists under the answered defects, under the "
-        "id the prompt gives it. Empty when the prompt lists none.",
-    )
 
 
 class CheckoutState(CoderResult):
@@ -204,50 +176,22 @@ class CheckoutState(CoderResult):
 
 
 class ReviewOutcome(CoderResult):
-    """`review(work)`'s reply: what the reading found, and which answered defects it closed. A remark is a confirmed finding that blocks nothing. `of_build` says no earlier reading covered any of these commits."""
+    """`review(work)`'s reply: the cases an approved rule asks for, and the remarks nothing approved covers."""
 
     status: Literal["clean", "findings", "unread"] = "clean"
-    defects: list[Item] = []
+    cases: list[Item] = []
     remarks: list[Item] = []
-    closed: list[str] = []
-    still_open: list[str] = []
-    of_build: bool = False
     summary: str = ""
-
-
-class StoryReview(CoderResult):
-    """`<spec_dir>/review.json`: the story's latest review report, every report before it, the head each repo was read to first and last, and the count of what every reading found."""
-
-    summary: str = ""
-    report: ReviewOutcome = ReviewOutcome()
-    earlier: list[ReviewOutcome] = []
-    heads: dict[str, str] = {}
-    first_heads: dict[str, str] = {}
-    readings: int = 0
-    confirmed: int = 0
-    closed: int = 0
-    remarks: int = 0
-
-
-class Feedback(CoderResult):
-    """`check_feedback` — an un-consumed operator note dropped into the run's inbox."""
-
-    present: bool = False
-    content: str = ""
 
 
 __all__ = [
     "Candidate",
     "CheckoutState",
-    "Feedback",
-    "Mark",
     "Reading",
     "ReviewOutcome",
     "RepoRange",
     "ReviewCategory",
-    "ReviewContext",
     "ReviewTarget",
-    "StoryReview",
     "Verdict",
     "Verification",
 ]

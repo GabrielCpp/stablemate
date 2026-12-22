@@ -44,7 +44,6 @@ HARM = {
     "verdict": "harm",
     "evidence": "the person loses the completed items without a warning",
     "target": "acme/todo.ts:12",
-    "repair": "keep the completed items when the flag is on",
 }
 
 
@@ -186,7 +185,7 @@ def test_a_difference_judged_harm_goes_back_to_the_developer_unstamped(decided: 
     result, _ = _judged(decided, {**REVIEWED, "flag_verdicts": [HARM]})
 
     assert result.status == "refix", result
-    [filed] = result.defects
+    [filed] = result.cases
     assert filed.payload["summary"].startswith("acme/todo.ts:12: "), filed
     assert "the completed items from the list" in filed.payload["summary"], filed
 
@@ -271,8 +270,8 @@ def test_review_gaps_names_the_flag_differences_with_no_verdict() -> None:
 
 def test_only_a_harm_verdict_becomes_a_finding_naming_the_difference() -> None:
     held = [FlagDifference(service="services.api", line=DIFFERENCE, report="r.md")]
-    verdicts = [FlagVerdict(difference=1, verdict="harm", evidence="no warning", repair="warn")]
+    verdicts = [FlagVerdict(difference=1, verdict="harm", evidence="no warning")]
     [finding] = flag_findings(verdicts, held)
-    assert finding.id == "review-flag-1" and finding.target == "r.md" and finding.repair == "warn"
+    assert finding.id == "review-flag-1" and finding.target == "r.md"
     assert DIFFERENCE in finding.issue
     assert flag_findings([FlagVerdict(difference=1, verdict="claimed")], held) == []

@@ -7,6 +7,7 @@ from typing import ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFailed, dry_run
+from workhorse_workflows.coder.dev.report import cases_text
 from workhorse_workflows.coder.qa.nodes import changed_book_paths, covered_services, verify_book_spec
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.resolve.resolve import Resolve
@@ -121,7 +122,7 @@ class Spec(Workflow):
         if not self._book:
             self.reset_session(self._chain)
             return Done(Outcome(status="passed"))
-        return Continue(None, self.write, work=self.work)
+        return Continue(None, self.write, work=self.work.facing([]))
 
     @churn_detector(max=3)
     def write(self, work: Work) -> Continue:
@@ -140,7 +141,11 @@ class Spec(Workflow):
                 add_dirs=workspace_dirs(self),
                 args=turn.args
                 | spec_brief(self.ctx, self.repo_dir, self._book)
-                | {"report": "\n\n".join(work.problems), "operator_context": work.note},
+                | {
+                    "cases": cases_text(self.work.problems),
+                    "report": "\n\n".join(work.problems),
+                    "operator_context": work.note,
+                },
             )
         except AgentTimeout as exc:
             return self._ask(cut_notes("The spec turn", exc), work)
@@ -166,7 +171,7 @@ class Spec(Workflow):
     def commit(self, outcome: Outcome) -> Done:
         story = self.ctx
         written = self.call(changed_book_paths, self._book, self._before).paths
-        story_folder.record_spec_book_paths(story.spec_dir, written)
+        story_folder.record_spec_book_paths(story.spec_dir, [*story_folder.spec_book_paths(story.spec_dir), *written])
         self.call(
             commit_book_delta,
             story.story_epic,
