@@ -49,8 +49,9 @@ class Pages:
         return browsing(window, seconds)
 
     def close(self) -> None:
-        if self.driver is not None:
+        if self.browser is not None:
             self.browser.close()
+        if self.driver is not None:
             self.driver.stop()
 
     def restart(self) -> None:

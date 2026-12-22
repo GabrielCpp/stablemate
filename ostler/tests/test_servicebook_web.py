@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from playwright.sync_api import BrowserType, Error as PlaywrightError
 
 from servicebook_desk import DeskStack, LAYERED, LOOPBACK, MODULE, Notes, alone, desk_stack, lay
 
@@ -195,3 +196,15 @@ def test_an_app_that_does_not_do_what_the_action_says_is_a_finding(
     found = told(play(tmp_path, monkeypatch, notes, **page))
 
     assert any(part in said for _, said in found), found
+
+
+def test_a_browser_that_does_not_start_is_the_finding_and_the_next_play_starts_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_: Any, **__: Any) -> None:
+        raise PlaywrightError("no browser is installed")
+
+    with monkeypatch.context() as absent:
+        absent.setattr(BrowserType, "launch", refuse)
+        found = told(play(tmp_path / "absent", absent, Notes()))
+
+    assert any("no browser is installed" in said for _, said in found), found
+    assert told(play(tmp_path / "present", monkeypatch, Notes())) == []
