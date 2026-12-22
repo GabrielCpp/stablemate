@@ -73,8 +73,15 @@ def left_behind(root: Path, pathspecs: Iterable[str]) -> list[str]:
         return []
     git = open_repo(root).git
     found = git.ls_files("--others", "--modified", "--exclude-standard", "--", *specs).splitlines()
-    found += git.diff("--cached", "--name-only", "--", *specs).splitlines()
+    found += git.diff("--cached", "--name-only", "--no-renames", "--", *specs).splitlines()
     return sorted(set(without_compiled(found)))
+
+
+def uncommitted_book_files(root: Path, modules: Iterable[str]) -> list[str]:
+    """The files a commit of the books of *modules* takes: the ones `left_behind` would name under their pathspecs. Empty when *root* is no git checkout."""
+    if not (root / ".git").exists():
+        return []
+    return left_behind(root, [spec for module in modules for spec in book_pathspecs(root, module)])
 
 
 def left_behind_refusal(paths: Iterable[str]) -> str:

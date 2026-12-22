@@ -5,7 +5,6 @@ import logging
 from pathlib import Path
 
 from ostler import registry
-from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.kit.worktrees import main_folder
 from workhorse_workflows.coder.run_branch import commit
@@ -18,7 +17,7 @@ from workhorse_workflows.coder.run_branch.value import (
     WorktreeCleanliness,
 )
 from workhorse_workflows.coder.run_branch.leftover import not_product_roots, untouched_since
-from workhorse_workflows.kit.book_files import is_compiled, left_behind, left_behind_refusal, outside_paths
+from workhorse_workflows.kit.book_files import left_behind, left_behind_refusal, outside_paths, uncommitted_book_files
 from workhorse_workflows.kit import (
     GitError,
     commit_paths,
@@ -251,21 +250,12 @@ def commit_book_delta(
     slug = story_slug or "story"
     root = find_book_root(repo_dir)
     package = find_book_package(repo_dir)
-    folders = [(root / books.package_folder(package) / name).resolve() for name in book_services or []]
-    imported = {path for name in book_services or [] for path in outside_paths(root, f"{package}.{name}")}
+    modules = [f"{package}.{name}" for name in book_services or []]
+    imported = {path for module in modules for path in outside_paths(root, module)}
     excused = untouched_since(root, tuple(preexisting or ()))
-    rels = [
-        rel
-        for rel in uncommitted_paths(root)
-        if rel not in excused
-        and not is_compiled(rel)
-        and (rel in imported or any((root / rel).resolve().is_relative_to(folder) for folder in folders))
-    ]
+    rels = [rel for rel in uncommitted_book_files(root, modules) if rel not in excused]
     if not rels:
         logger.info("the spec pass left no uncommitted book path for %s", slug)
-        return StoryCommitted(committed=False)
-    if not (root / ".git").exists():
-        logger.info("no .git at %s, nothing to commit", root)
         return StoryCommitted(committed=False)
     message = commit.message(
         "docs",

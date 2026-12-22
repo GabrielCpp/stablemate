@@ -40,6 +40,7 @@ from workhorse_workflows.kit.book_files import (
     left_behind,
     left_behind_refusal,
     outside_paths,
+    uncommitted_book_files,
 )
 from workhorse_workflows.kit import (
     GitError,
@@ -815,8 +816,9 @@ def commit_service_book(
     held = {name: service_app(repo_dir, workspace, name) for name in services}
     packages = {name: sa.package if sa is not None else find_book_package(repo_dir) for name, sa in held.items()}
     code = [sa.app for sa in held.values() if sa is not None] or [find_repo_root(repo_dir)]
-    folders = [(book / book_dir(packages[name], name)).resolve() for name in services]
-    imported = {path for name in services for path in outside_paths(book, module_name(packages[name], name))}
+    modules = [module_name(packages[name], name) for name in services]
+    imported = {path for module in modules for path in outside_paths(book, module)}
+    taken = set(uncommitted_book_files(book, modules))
     excluded = not_product_roots(repo_dir)
     inside: list[str] = []
     stray: list[str] = []
@@ -825,7 +827,7 @@ def commit_service_book(
         for rel in uncommitted_paths(root):
             if rel in excused or story_folder.is_gate_context(rel) or is_compiled(rel):
                 continue
-            if root == book and (rel in imported or any((root / rel).resolve().is_relative_to(folder) for folder in folders)):
+            if root == book and rel in taken:
                 inside.append(rel)
             elif is_product(root, rel, excluded):
                 stray.append(rel)
@@ -840,9 +842,6 @@ def commit_service_book(
         )
     if not inside:
         logger.info("the book pass left no uncommitted book path for %s", slug)
-        return StoryCommitted()
-    if not (book / ".git").exists():
-        logger.info("no .git at %s, nothing to commit", book)
         return StoryCommitted()
     message = commits.message(
         "test",

@@ -157,6 +157,29 @@ def test_the_book_delta_commit_takes_the_files_the_book_imports_and_no_compiled_
     assert "pyc" not in git(repo, "ls-files").stdout
 
 
+def test_the_book_delta_commit_of_a_new_book_takes_its_shared_folder_and_its_stack(
+    repo: Path,
+    logger: logging.Logger,
+    write: Callable[[Path, str], Path],
+    git: Callable[..., subprocess.CompletedProcess],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    spec = _book(repo, write, git, monkeypatch, tmp_path)
+    write(repo / "services" / "app" / "service.py", 'service = Service("app", about="Keeps notes.")\n')
+    beside = ["services/shared/actors.py", "services/stack/stack.yml"]
+    for rel in beside:
+        write(repo / rel, "one: 1\n")
+
+    result = story_commit.commit_book_delta(
+        logger, epic=EPIC, story_slug=SLUG, spec_dir=spec, repo_dir=str(repo), book_services=["app"]
+    )
+
+    assert result.committed
+    landed = git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split()
+    assert sorted(landed) == ["services/app/service.py", *beside]
+
+
 def test_the_book_delta_commit_that_leaves_an_imported_file_untracked_fails_naming_it(
     repo: Path,
     logger: logging.Logger,

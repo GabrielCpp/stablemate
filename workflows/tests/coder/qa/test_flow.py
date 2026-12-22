@@ -1022,6 +1022,19 @@ def test_a_monorepo_book_commit_takes_the_files_it_imports_and_no_compiled_file(
     assert "pyc" not in git(lane, "ls-files").stdout
 
 
+def test_a_book_commit_takes_the_shared_folder_and_the_stack_of_a_three_layer_book(
+    lane: Path, write: Callable[[Path, str], Path], git: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    changed = ["services/api/service.py", "services/shared/actors.py", "services/stack/stack.yml"]
+    for rel in changed:
+        write(lane / rel, 'service = Service("api", about="Keeps notes.")\n')
+
+    result = book_nodes.commit_service_book(logging.getLogger("test"), ["api"], repo_dir=str(lane))
+
+    assert result.refused == "", result.refused
+    assert sorted(git(lane, "show", "--name-only", "--format=", "HEAD").stdout.split()) == changed
+
+
 def test_in_a_workspace_the_book_commit_takes_the_files_it_imports_and_no_compiled_file(
     workspace_lane: Workspace, git: Callable[..., subprocess.CompletedProcess[str]]
 ) -> None:
