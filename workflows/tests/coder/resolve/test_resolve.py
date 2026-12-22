@@ -109,6 +109,23 @@ def test_operator_mode_takes_no_turn(
     assert len(human.gates) == 1
 
 
+@pytest.mark.parametrize("mode", ["operator", "auto"])
+def test_every_case_of_the_work_is_in_the_question(
+    mode: Any, story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    cases = ["STORY-1/case-1: a relative url is saved", "STORY-1/case-2: a lone surrogate is rewritten"]
+    human = Operator(OPERATOR)
+    resolver = Resolver("escalated")
+
+    with patch.object(pyflow_park, "wait_for_answer", human):
+        ask = Work(item=item, note=QUESTION, problems=cases)
+        drive_flow(Resolve(ask=ask, operator_mode=mode), env(), resolver)
+
+    assert all(case in human.gates[0] for case in cases), human.gates[0]
+    assert all(case in str(told) for told in resolver.args for case in cases), resolver.args
+    assert cases[0] not in (story.parent / "decisions.md").read_text(encoding="utf-8")
+
+
 def test_operator_answer_is_kept_and_read_next_time(
     story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:

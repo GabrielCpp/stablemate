@@ -53,6 +53,15 @@ class Resolve(Resolving):
         return self.ask.note if isinstance(self.ask, Work) else self.ask
 
     @property
+    def _evidence(self) -> str:
+        """The question with every case found against the work, the newest last."""
+        cases = self.ask.problems if isinstance(self.ask, Work) else []
+        if not cases:
+            return self._question
+        listed = "\n".join(f"- {case}" for case in cases)
+        return f"{self._question}\n\nThe cases found so far, the newest last:\n\n{listed}"
+
+    @property
     def _decisions(self) -> Path:
         return Path(self.ctx.story_path).parent / DECISIONS
 
@@ -77,7 +86,7 @@ class Resolve(Resolving):
         self.logger.info("resolving a question", extra={"activity": True})
         result = self._resolver_turn(
             block_kind=BLOCK_KIND,
-            notes=self._question,
+            notes=self._evidence,
             add_dirs=workspace_dirs(self),
             story=self.ctx,
             decisions=str(self._decisions) if self._decisions.exists() else "",
@@ -94,7 +103,7 @@ class Resolve(Resolving):
             self,
             block_kind=BLOCK_KIND,
             where="the owner's question",
-            notes=cut or self._question,
+            notes=f"{cut}\n\n{self._evidence}" if cut else self._evidence,
             result=resolution,
             story=self.ctx,
         )
