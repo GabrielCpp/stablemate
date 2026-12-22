@@ -8,6 +8,7 @@ import traceback
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
+from ostler.book.errors import BookError
 from ostler.servicebook import asking, proving, words
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.report import BUG, Finding
@@ -45,6 +46,8 @@ def failure(where: str, error: BaseException) -> Finding:
     if book is None:
         if isinstance(error, (NameError, TypeError, AttributeError, LookupError)):
             raise error
+        if isinstance(error, BookError):
+            return Finding("Wrong", where, "", "the app lets this step be done", str(error))
         book = last[-1]
     said = str(error) or f"{type(error).__name__}"
     return Finding("Wrong", where, "", f"{book.line}", said if not isinstance(error, AssertionError) else
