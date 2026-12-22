@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, Callable
 from urllib.parse import parse_qsl, urlsplit
 
@@ -56,3 +58,32 @@ def refusal(method: str, path: str) -> Wanted:
     """Matches a 4xx or 5xx answer to such a request."""
     wanted = request(method, path)
     return lambda response: wanted(asked(response)) and getattr(response, "status", 0) >= 400
+
+
+@contextmanager
+def telling_what_was_sent(page: Any, wanted: tuple[Wanted, ...]) -> Iterator[None]:
+    """Runs the body, and when its wait ends without an answer, notes on the error what became of each request."""
+    became: dict[Any, str] = {}
+
+    def sent(req: Any) -> None:
+        became[req] = "got no answer"
+
+    def failed(req: Any) -> None:
+        became[req] = f"failed with {req.failure}"
+
+    def answered(response: Any) -> None:
+        became[response.request] = f"was answered {response.status}"
+
+    heard = {"request": sent, "requestfailed": failed, "response": answered}
+    for event, hear in heard.items():
+        page.on(event, hear)
+    try:
+        yield
+    except Exception as error:
+        told = [f"{req.method} {req.url} {end}" for req, end in became.items() if any(w(req) for w in wanted)]
+        others = [f"{req.method} {req.url} {end}" for req, end in became.items()]
+        error.add_note("; ".join(told) or f"the page never sent the request waited on. It sent: {'; '.join(others) or 'nothing'}")
+        raise
+    finally:
+        for event, hear in heard.items():
+            page.remove_listener(event, hear)

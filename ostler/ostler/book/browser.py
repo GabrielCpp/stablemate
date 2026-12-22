@@ -24,7 +24,7 @@ from ostler.book.pagedata import Handed, decode, on_route
 from ostler.book.pagescripts import ENTRIES, FIELDS, MARKED, SETTLED_ON_SCREEN
 from ostler.book.roles import ROLES
 from ostler.book.screen import Aspect, Component, Screen, Viewport
-from ostler.book.wanted import Wanted
+from ostler.book.wanted import Wanted, telling_what_was_sent
 from ostler.qa.harness_host import load_harness_module
 
 DEFAULT_SIZE = (1280, 720)
@@ -513,7 +513,8 @@ class Browser(ListReader):
         matches, body included. The answer is in the result; what the page
         does with it is the surface's to wait for."""
         received = Received()
-        with self.page.expect_response(lambda r: any(w(r) for w in wanted), timeout=Allowed.left_ms(self.hang_guard)) as info:
+        matching = self.page.expect_response(lambda r: any(w(r) for w in wanted), timeout=Allowed.left_ms(self.hang_guard))
+        with telling_what_was_sent(self.page, wanted), matching as info:
             yield received
         received.response = info.value
         received.response.body()
