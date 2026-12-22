@@ -58,13 +58,21 @@ FILES = {
         "class Pick(Interaction):\n"
         "    on = PickAccount\n"
         "    touches = (PickAccount.person,)\n\n"
-        "    def result(self) -> GoesTo:\n        return GoesTo(Home)\n"
+        "    def result(self) -> GoesTo:\n        return GoesTo(Home)\n\n"
+        "class Settings(Screen):\n"
+        "    alerts = Part('checkbox', 'Send alerts')\n\n"
+        "    def result(self) -> Shows:\n        return Shows(self.alerts)\n\n"
+        "class TurnAlerts(Interaction):\n"
+        "    on = Settings\n"
+        "    touches = (Settings.alerts,)\n\n"
+        "    def result(self) -> Shows:\n        return Shows(Settings.alerts)\n"
     ),
 }
 SCREENS = {
     "welcome": (("Sign in", "Button"),),
     "accounts": (("Pick an account.", "TextView"), ("Bob (bob@example.com)", "Button"), ("Ann (ann@example.com)", "Button")),
     "home": (("Hello", "View"),),
+    "settings": (("Send alerts", "CheckBox"),),
 }
 
 
@@ -220,3 +228,13 @@ def test_a_stack_that_names_no_package_file_says_so(phone: Any) -> None:
 def test_a_phone_plays_at_its_own_size(phone: Any) -> None:
     with pytest.raises(BookError, match="plays at its own size"):
         phone.pages.fit(phone.pages.window(phone.account), Viewport("narrow", 320, 640))
+
+
+def test_a_box_is_tapped_but_takes_no_state_the_phone_cannot_tell(phone: Any) -> None:
+    window = phone.pages.window(phone.account)
+    window.page.at = "settings"
+    of = phone.book["TurnAlerts"]
+
+    phone.pages.touch(window, of, {})
+    with pytest.raises(BookError, match="does not tell whether alerts is ticked"):
+        phone.pages.touch(window, of, {"alerts": True})
