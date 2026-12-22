@@ -144,6 +144,9 @@ class Stack:
         self._compose("up", "--detach", *(p.name for p in self.parts.values() if not (p.once or p.program or p.desktop)),
                       timeout=max(900, wait_seconds))
         self._wait_for_answers(wait_seconds)
+        for part in self.parts.values():
+            if part.once and part not in first:
+                self._once(part, wait_seconds=wait_seconds)
 
     def _wait_for_answers(self, wait_seconds: int) -> None:
         for part in self.answering():
