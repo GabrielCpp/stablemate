@@ -89,7 +89,12 @@ def test_a_stack_that_failed_to_start_is_started_again(tmp_path: Path, monkeypat
     docker.broken = ""
     docker.told.clear()
     taken: list[str] = []
-    monkeypatch.setattr(Stack, "down", lambda self: taken.append(self.project))
+
+    def down(self: Stack) -> None:
+        taken.append(self.project)
+        self.state = {}
+
+    monkeypatch.setattr(Stack, "down", down)
 
     again = the_stack(tmp_path, monkeypatch, docker)
     again.up()

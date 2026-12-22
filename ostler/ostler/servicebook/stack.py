@@ -263,6 +263,7 @@ class Stack:
             "project": kept.get("project") or self.project_name or f"{self.repository}-{secrets.token_hex(3)}",
             "secrets": {name: new_secret() for name in self.generates} | kept.get("secrets", {}),
             "ports": {name: taken.pop() for name in (*self.parts, "gate")} | kept.get("ports", {}),
+            "ready": kept.get("ready", False),
         }
         (self.copy / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
         (self.copy / "secrets.env").write_text(
