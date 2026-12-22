@@ -17,6 +17,9 @@ from typing import Any, cast
 
 HOP = {"connection", "keep-alive", "transfer-encoding", "proxy-connection", "te", "trailer", "upgrade"}
 CONTROL_PORT = 9
+HTTP2 = b"PRI"
+HTTP2_HELLO = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+SETTINGS = b"\x00\x00\x00\x04\x00\x00\x00\x00\x00"
 
 
 class Door:
@@ -69,6 +72,30 @@ def drop(link: socket.socket) -> None:
         pass
 
 
+def carry(link: socket.socket, service: str, port: int) -> None:
+    """Passes an HTTP/2 connection on byte for byte, which is how a gRPC call travels."""
+    try:
+        far = socket.create_connection((service, port), timeout=120)
+    except OSError:
+        return
+    with far:
+        far.settimeout(None)
+        back = threading.Thread(target=pour, args=(far, link), daemon=True)
+        back.start()
+        pour(link, far)
+        back.join()
+
+
+def pour(source: socket.socket, target: socket.socket) -> None:
+    try:
+        while piece := source.recv(65536):
+            target.sendall(piece)
+    except OSError:
+        pass
+    drop(source)
+    drop(target)
+
+
 class Address(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128
@@ -90,7 +117,10 @@ class Address(ThreadingHTTPServer):
             drop(link)
             return
         try:
-            super().finish_request(link, client_address)
+            if link is request and request.recv(len(HTTP2), socket.MSG_PEEK | socket.MSG_WAITALL) == HTTP2:
+                carry(link, service, self.route["port"])
+            else:
+                super().finish_request(link, client_address)
         finally:
             self.door.release(service, link)
             drop(link)
@@ -212,10 +242,19 @@ def answers(service: str, port: int) -> bool:
         link.request("GET", "/")
         link.getresponse().read(1)
     except (OSError, http.client.HTTPException):
-        return False
+        return answers_http2(service, port)
     finally:
         link.close()
     return True
+
+
+def answers_http2(service: str, port: int) -> bool:
+    try:
+        with socket.create_connection((service, port), timeout=2) as link:
+            link.sendall(HTTP2_HELLO + SETTINGS)
+            return link.recv(len(SETTINGS), socket.MSG_WAITALL)[3:4] == SETTINGS[3:4]
+    except OSError:
+        return False
 
 
 def main(folder: str) -> None:
