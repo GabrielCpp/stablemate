@@ -6,6 +6,8 @@ import secrets
 import socket
 import string
 
+STACK_PORTS = range(20000, 32768)
+
 
 def new_secret() -> str:
     letters = string.ascii_letters + string.digits
@@ -13,9 +15,18 @@ def new_secret() -> str:
 
 
 def free_ports(count: int) -> list[int]:
-    held = [socket.socket() for _ in range(count)]
-    for each in held:
-        each.bind(("127.0.0.1", 0))
+    """Ports nothing holds, below the ones a system gives to outgoing connections, so none of those takes one before the stack starts."""
+    held: list[socket.socket] = []
+    for port in secrets.SystemRandom().sample(STACK_PORTS, len(STACK_PORTS)):
+        each = socket.socket()
+        try:
+            each.bind(("127.0.0.1", port))
+        except OSError:
+            each.close()
+            continue
+        held.append(each)
+        if len(held) == count:
+            break
     ports = [int(each.getsockname()[1]) for each in held]
     for each in held:
         each.close()

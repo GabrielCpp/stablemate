@@ -363,7 +363,7 @@ class Stack:
             except (ConnectionError, TimeoutError):
                 continue
             except OSError as error:
-                if not isinstance(getattr(error, "reason", None), ConnectionResetError):
+                if not isinstance(getattr(error, "reason", None), ConnectionError):
                     raise
         raise StackError("the gate of the stack does not answer")
 

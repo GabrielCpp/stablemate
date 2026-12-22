@@ -21,6 +21,7 @@ from ostler._vendor.stablemate_core.proc import pid_alive, pid_start_token
 from ostler.environments.process import Runner, run_command
 from ostler.environments.render import COMPOSE_FILE, SHARED, Copy
 from ostler.qa import addresses
+from ostler.servicebook.fresh import free_ports
 
 HOME_ENV = "OSTLER_ENV_HOME"
 HOLDER_ENV = "STABLEMATE_LEASE_HOLDER"
@@ -356,10 +357,8 @@ def port_occupants(runner: Runner = run_command) -> dict[int, Occupant]:
 
 
 def free_port() -> int:
-    """A host port no process listens on now."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
+    """A host port no process listens on now, and no outgoing connection can take before the copy starts."""
+    return free_ports(1)[0]
 
 
 def port_free(port: int) -> bool:
