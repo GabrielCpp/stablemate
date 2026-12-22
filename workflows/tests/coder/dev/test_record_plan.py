@@ -95,3 +95,14 @@ def test_a_plan_that_names_its_services_is_recorded_unchanged(
 
     assert result.document == record(logger, acme, NAMED, None).document
     assert [svc["path"] for svc in result.document["services"]] == ["web"]
+
+
+def test_a_type_the_plan_left_blank_is_the_one_its_repo_declares(
+    logger: logging.Logger, acme: Path
+) -> None:
+    blank = {**NAMED, "services": [{**NAMED["services"][0], "type": ""}]}
+
+    result = record(logger, acme, blank, None)
+
+    assert result.status == "valid", result.errors
+    assert [svc["type"] for svc in result.document["services"]] == ["ts"]

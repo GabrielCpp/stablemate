@@ -156,7 +156,7 @@ def owner(path: str, service_paths: list[str]) -> str | None:
     return max(owning, key=len) if owning else None
 
 
-def _service_type(services: Mapping, path: str) -> str:
+def service_type(services: Mapping, path: str) -> str:
     for key, entry in services.items():
         if isinstance(entry, Mapping) and normalize_service_path(entry.get("path")) == path:
             return str(entry.get("type") or key)
@@ -223,7 +223,7 @@ def resolve_check_set(
                 continue
             present.add(key)
             added.append(key)
-            kind = _service_type(services, path)
+            kind = service_type(services, path)
             checks.append(
                 DispatchEntry(
                     service=key,

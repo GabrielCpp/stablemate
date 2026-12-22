@@ -8,7 +8,12 @@ from typing import Any
 
 from ostler import Ostler
 from workhorse_workflows.kit import find_docs_root, find_repo_root, load_json, resolve_workspace
-from workhorse_workflows.coder.dev.service import declared_service_paths, normalize_service_path, service_problems
+from workhorse_workflows.coder.dev.service import (
+    declared_service_paths,
+    normalize_service_path,
+    service_problems,
+    service_type,
+)
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.dev.value import (
     DispatchEntry,
@@ -57,6 +62,9 @@ def plan_document(
     def entry(svc: Any) -> dict[str, Any]:
         svc = dict(svc or {})
         svc["repo"] = canon(str(svc.get("repo", "")))
+        declared = (repos.get(svc["repo"]) or {}).get("services")
+        if not svc.get("type") and isinstance(declared, dict):
+            svc["type"] = service_type(declared, normalize_service_path(svc.get("path")))
         if "plan_file" in svc:
             svc["plan_file"] = _spec_relative(str(svc.get("plan_file", "")), spec_abs, root)
         return svc
