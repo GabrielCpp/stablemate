@@ -103,6 +103,7 @@ def play(
                 write_play_report(report, book, out)
             print(report.text())
             return 0
+    stack = None
     try:
         stack = stack_of(library, book.repository, copy_name=copy_name, code=Path.cwd())
         stack.up()
@@ -111,6 +112,8 @@ def play(
             renew(library.root, stack)
     except StackError as exc:
         print(f"could not judge: {exc}", file=sys.stderr)
+        if stack is not None and stack.ours:
+            stack.down()
         return 3
     try:
         report = play_on(stack, library, book, selected, skip=skip)

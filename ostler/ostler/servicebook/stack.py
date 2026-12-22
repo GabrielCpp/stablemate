@@ -116,7 +116,7 @@ class Stack:
         raise StackError(f"{self.file} has no service at the address {address}")
 
     def answering(self) -> list[Part]:
-        return [part for part in self.parts.values() if part.address and part.address not in self.queues]
+        return [part for part in self.parts.values() if part.address and part.address not in self.queues and not part.desktop]
 
     def definition(self, name: str) -> dict[str, Any]:
         told = yaml.safe_load((self.copy / "compose.yml").read_text(encoding="utf-8"))
@@ -129,7 +129,7 @@ class Stack:
         """Starts the copy, or joins one that runs. A refresh brings a running copy to the checkout and keeps its data."""
         if (self.copy / "state.json").is_file():
             self.state = json.loads((self.copy / "state.json").read_text(encoding="utf-8"))
-            if not self._runs():
+            if not (self.state.get("ready") and self._runs()):
                 self.down()
             elif not refresh:
                 self._wait_for_answers(wait_seconds)
@@ -150,6 +150,8 @@ class Stack:
         for part in self.parts.values():
             if part.once and part not in first:
                 self._once(part, wait_seconds=wait_seconds)
+        self.state["ready"] = True
+        (self.copy / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
 
     def _wait_for_answers(self, wait_seconds: int) -> None:
         for part in self.answering():

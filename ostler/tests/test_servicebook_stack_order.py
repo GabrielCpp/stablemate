@@ -1,12 +1,17 @@
-"""A stack starts its services in the order their needs give, the ones that run once included."""
+"""A stack starts its services in the order their needs give, and is ready only once all of them have."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 
-from ostler.servicebook.stack import Stack, read_stack
+from servicebook_desk import MODULE, alone, lay
+
+from ostler.servicebook import commands
+from ostler.servicebook.loading import Library
+from ostler.servicebook.stack import Stack, StackError, read_stack
 
 STACK = """
 services:
@@ -22,26 +27,102 @@ services:
     about: loads the first notes through the service, because the desk starts with some
     once: true
     needs: [tables, notes]
+  phone:
+    about: the app on a phone
+    mobile: true
+    needs: [notes]
+    address: phone
 """
 
 
-def test_a_service_that_runs_once_runs_after_the_service_it_needs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "stack.yml").write_text(STACK, encoding="utf-8")
-    stack = read_stack(tmp_path / "stack.yml", {}, tmp_path, copy_dir=tmp_path / "copy")
-    told: list[str] = []
+class Docker:
+    """Stands in for the containers, and refuses the service it is told to break."""
 
-    def compose(self: Stack, *words: str, timeout: float) -> None:
-        told.append(" ".join(word for word in words if word in self.parts))
+    def __init__(self, broken: str = "") -> None:
+        self.told: list[str] = []
+        self.broken = broken
 
-    monkeypatch.setattr(Stack, "_prepare", lambda self: None)
+    def compose(self, stack: Stack, *words: str, timeout: float = 0) -> None:
+        self.told.append(" ".join(word for word in words if word in stack.parts))
+        if self.broken and self.broken in words:
+            raise StackError(f"{self.broken} failed")
+
+
+def the_stack(folder: Path, monkeypatch: pytest.MonkeyPatch, docker: Docker) -> Stack:
+    (folder / "stack.yml").write_text(STACK, encoding="utf-8")
+
+    def compose(self: Stack, *words: str, timeout: float = 0) -> None:
+        docker.compose(self, *words, timeout=timeout)
+
     monkeypatch.setattr(Stack, "_render", lambda self: None)
     monkeypatch.setattr(Stack, "_compose", compose)
+    monkeypatch.setattr(Stack, "_runs", lambda self: True)
     monkeypatch.setattr(Stack, "output", lambda self: {"TABLE": "notes"})
-    monkeypatch.setattr(Stack, "wait", lambda self, part, *, wait_seconds: told.append(f"{part.name} answers"))
+    monkeypatch.setattr(Stack, "wait", lambda self, part, *, wait_seconds: docker.told.append(f"{part.name} answers"))
+    return read_stack(folder / "stack.yml", {}, folder, copy_dir=folder / "copy")
 
-    stack.up()
 
-    ran = [each for each in told if each]
+def test_a_service_that_runs_once_runs_after_the_service_it_needs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    docker = Docker()
+
+    the_stack(tmp_path, monkeypatch, docker).up()
+
+    ran = [each for each in docker.told if each]
     assert ran[0] == "tables"
     assert ran[-1] == "first-notes"
     assert ran.index("notes answers") < ran.index("first-notes")
+
+
+def test_a_phone_with_an_address_is_not_a_container_to_wait_for(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    docker = Docker()
+
+    the_stack(tmp_path, monkeypatch, docker).up()
+
+    assert "notes answers" in docker.told
+    assert "phone answers" not in docker.told
+
+
+def test_a_stack_that_failed_to_start_is_started_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    docker = Docker(broken="first-notes")
+    with pytest.raises(StackError, match=re.escape("first-notes failed")):
+        the_stack(tmp_path, monkeypatch, docker).up()
+    docker.broken = ""
+    docker.told.clear()
+    taken: list[str] = []
+    monkeypatch.setattr(Stack, "down", lambda self: taken.append(self.project))
+
+    again = the_stack(tmp_path, monkeypatch, docker)
+    again.up()
+
+    assert len(taken) == 1
+    assert "first-notes" in docker.told
+    assert again.ours
+
+
+def test_a_stack_that_started_is_used_as_it_stands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    docker = Docker()
+    the_stack(tmp_path, monkeypatch, docker).up()
+    docker.told.clear()
+
+    again = the_stack(tmp_path, monkeypatch, docker)
+    again.up()
+
+    assert docker.told == ["notes answers"]
+    assert not again.ours
+
+
+def test_a_play_takes_down_the_stack_that_failed_to_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    stack = the_stack(tmp_path, monkeypatch, Docker(broken="first-notes"))
+    taken: list[str] = []
+    monkeypatch.setattr(Stack, "down", lambda self: taken.append(self.project))
+    monkeypatch.setattr(commands, "stack_of", lambda *_, **__: stack)
+    lay(tmp_path / "books")
+
+    with alone():
+        library = Library(tmp_path / "books")
+        assert commands.play(library, library.book(MODULE)) == 3
+
+    assert "first-notes failed" in capsys.readouterr().err
+    assert taken == [stack.project]
