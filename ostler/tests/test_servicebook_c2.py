@@ -6,10 +6,12 @@ from pathlib import Path
 
 import pytest
 
+from ostler.servicebook import stack as stack_module
 from ostler.servicebook.checking import check
 from ostler.servicebook.commands import stack_of
 from ostler.servicebook.loading import Library
 from ostler.servicebook.outcomes import Outcomes
+from ostler.servicebook.shell import Ran
 from ostler.servicebook.stack import StackError, read_stack
 from ostler.servicebook.values import Asked
 from ostler.servicebook.wire import Said
@@ -268,6 +270,31 @@ def test_seed_without_why_refused(tmp_path: Path) -> None:
     f.write_text("seeds:\n  bad: {}\nservices:\n  api:\n    about: api\n    address: api\n", encoding="utf-8")
     with pytest.raises(StackError, match="must state a non-empty `why`"):
         read_stack(f, {}, tmp_path / "home")
+
+
+@pytest.mark.parametrize(("code", "refused"), [(0, False), (3, True)])
+def test_seed_job_runs_its_own_command_and_a_failure_is_told(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, refused: bool) -> None:
+    folder = _write(tmp_path / "stack", {
+        "stack.yml": "seeds:\n  lock:\n    why: no step can take a permission away\nservices: {}\n",
+        "services/lock.yml.j2": "image: busybox\ncommand: [sh, -c, chmod 555 $PLACE]\nenvironment: {ROOT: /work}\n",
+    })
+    stack = read_stack(folder / "stack.yml", {}, tmp_path / "home", copy_dir=tmp_path / "copy")
+    stack.state = {"project": "acme-lock", "secrets": {}, "ports": {"gate": 9}}
+    told: list[list[str]] = []
+
+    def ran(command: list[str], **_: object) -> Ran:
+        told.append(command)
+        return Ran(code, "", "no such folder")
+
+    monkeypatch.setattr(stack_module, "run", ran)
+    monkeypatch.setattr(stack, "definition", stack.launch)
+    if refused:
+        with pytest.raises(StackError, match="the seed job lock failed: no such folder"):
+            stack.prepare("lock", {"PLACE": "/work/case"})
+    else:
+        stack.prepare("lock", {"PLACE": "/work/case"})
+    assert told[0][-4:] == ["busybox", "sh", "-c", "chmod 555 $PLACE"]
+    assert {"ROOT=/work", "PLACE=/work/case"} <= set(told[0])
 
 
 OWN_ENDPOINT = (

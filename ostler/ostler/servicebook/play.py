@@ -111,7 +111,7 @@ class Player:
         if isinstance(step, proving.SeedCall):
             if step.job not in self.stack.seeds:
                 raise BookError(f"stack.yml has no declared seed job named {step.job!r}")
-            return self.stack.run(step.job, (), {k: str(v) for k, v in step.params.items()})
+            return self.stack.prepare(step.job, {k: str(v) for k, v in step.params.items()})
         if isinstance(step, proving.Later):
             raise BookError(f"later({step.time!r}) requires a clock-enabled stack service")
         if isinstance(step, proving.Restart):

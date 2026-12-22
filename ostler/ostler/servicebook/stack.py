@@ -224,6 +224,13 @@ class Stack:
         command = self.program(name, words, settings, label=label)
         return run([*command[:2], "--rm", *command[2:]], timeout=120)
 
+    def prepare(self, job: str, settings: Mapping[str, str]) -> Ran:
+        """Runs a seed job with its own command and the settings a journey gives it. A job that fails stops the journey."""
+        ran = self.run(job, tuple(self.definition(job).get("command") or ()), {**self.settings(job), **settings})
+        if ran.code:
+            raise StackError(f"the seed job {job} failed: {(ran.out + ran.err).strip()}")
+        return ran
+
     def opens(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, seconds: float) -> Ran | None:
         """Starts a program that is expected to keep running. Gives what it said when it stops within `seconds`."""
         label = secrets.token_hex(4)
@@ -381,6 +388,7 @@ def read_stack(
         seeds[name] = Seed(name, str(body["why"]).strip(), str(body.get("about") or ""), str(body.get("define") or ""))
     stack = Stack(file, repositories, home, queues=told.get("queues") or {}, folders=folders_told(told), generates=tuple(told.get("generates") or ()),
                   accounts=dict(told.get("accounts") or {}), seeds=seeds, copy_dir=copy_dir, project_name=project_name)
+    stack.parts.update({name: Part(name, seed.why, seed.define or f"services/{name}.yml.j2", program=True) for name, seed in seeds.items()})
     for name, body in told["services"].items():
         stack.parts[name] = Part(name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),
                                  body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
