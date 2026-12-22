@@ -44,3 +44,18 @@ def test_stale_names_a_new_file_no_element_reaches_since_the_book_was_stamped(
     said = told(capsys)
     assert said.startswith("verified at ")
     assert "## Changed files no element names\n- app/stray.py (1 commits: " in said
+
+
+def test_a_flutter_file_is_listed_unless_it_only_passes_others_on(
+    root: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    Path("app/home.dart").write_text("class Home {}\n", encoding="utf-8")
+    Path("app/all.dart").write_text("export 'home.dart';\n", encoding="utf-8")
+    git(Path.cwd(), "add", "app")
+    git(Path.cwd(), "commit", "-qm", "feat: phone")
+
+    assert main(["missing", "services.desk.notes", "--app", "."]) == 1
+
+    said = told(capsys)
+    assert "- app/home.dart" in said
+    assert "- app/all.dart" not in said

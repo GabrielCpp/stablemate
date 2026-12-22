@@ -14,6 +14,7 @@ from typing import Any
 from ostler._vendor.stablemate_core import books as repo_books
 from ostler.book.codereach import CodeReach
 from ostler.book.codeunits import language_of
+from ostler.book.dartunits import only_links
 from ostler.book.mentions import TESTS
 from ostler.book.sources import git
 from ostler.book.stamps import read_pointer
@@ -218,7 +219,7 @@ def _since(app: str, base: str, files: set[str] | list[str], cache: StampCache) 
 
 def _sources(book: Book, app: str, under: list[str]) -> tuple[list[str], dict[str, str]]:
     folders = under or [book.service.app or "."]
-    tracked = [path for path in git(app, "ls-files", "--", *folders).splitlines() if language_of(path) and not TESTS.search(path)]
+    tracked = [path for path in git(app, "ls-files", "--", *folders).splitlines() if language_of(path) and not TESTS.search(path) and not only_links(app, path)]
     return tracked, {path: next((each for each in book.service.ignore if fnmatch(path, each)), "") for path in tracked}
 
 

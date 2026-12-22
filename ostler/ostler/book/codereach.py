@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import posixpath
+import re
 import subprocess
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
-from ostler.book.codeunits import BUILDERS, GO, PYTHON, Imported, Symbol, Unit, language_of, meaning, read_unit
+from ostler.book.codeunits import BUILDERS, DART, GO, PYTHON, Imported, Symbol, Unit, language_of, meaning, read_unit
+from ostler.book.dartunits import dart_unit
 from ostler.book.mentions import TESTS
 from ostler.book.sources import git, ignored
 
@@ -61,6 +64,10 @@ def blobs(root: str, rev: str, paths: list[str]) -> dict[str, bytes]:
     return found
 
 
+def unit_of(path: str, source: str) -> Unit:
+    return dart_unit(path, source) if language_of(path) == DART else read_unit(path, source)
+
+
 def changed_symbols_batch(
     root: str,
     paths: list[str],
@@ -79,7 +86,7 @@ def changed_symbols_batch(
         if unit_cache is not None and (path, raw) in unit_cache:
             return unit_cache[path, raw]
         found: dict[str, list[str]] = defaultdict(list)
-        unit = read_unit(path, raw.decode("utf-8", "replace"))
+        unit = unit_of(path, raw.decode("utf-8", "replace"))
         for symbol in unit.symbols:
             found[symbol.name].append(meaning(unit, symbol))
         if unit_cache is not None:
@@ -122,15 +129,18 @@ class CodeReach:
         sources = sorted(path for path in self.tracked if language_of(path) and (path in keep or not (TESTS.search(path) or ignored(path, ignore))))
         modules = sorted(path for path in self.tracked if PurePosixPath(path).name == "go.mod")
         missing_sources = [path for path in sources if units_cache is None or path not in units_cache]
-        read = blobs(root, rev, [*missing_sources, *modules]) if (missing_sources or modules) else {}
+        packages = sorted(path for path in self.tracked if PurePosixPath(path).name == "pubspec.yaml")
+        read = blobs(root, rev, [*missing_sources, *modules, *packages]) if (missing_sources or modules or packages) else {}
         self.modules = {line.split()[1]: PurePosixPath(path).parent.as_posix() for path in modules
                         for line in read[path].decode("utf-8", "replace").splitlines() if line.startswith("module ")}
+        self.packages = {line.split()[1]: PurePosixPath(path).parent for path in packages
+                         for line in read[path].decode("utf-8", "replace").splitlines() if re.match(r"name:\s+\S", line)}
         self.units: dict[str, Unit] = {}
         for path in sources:
             if units_cache is not None and path in units_cache:
                 self.units[path] = units_cache[path]
             else:
-                unit = read_unit(path, read[path].decode("utf-8", "replace"))
+                unit = unit_of(path, read[path].decode("utf-8", "replace"))
                 self.units[path] = unit
                 if units_cache is not None:
                     units_cache[path] = unit
@@ -171,6 +181,8 @@ class CodeReach:
             return []
         if unit.language == PYTHON:
             return self.python_files(unit.path, module)
+        if unit.language == DART:
+            return self.dart_files(unit.path, module)
         return self.script_files(unit.path, module)
 
     def python_files(self, path: str, module: str) -> list[str]:
@@ -183,6 +195,22 @@ class CodeReach:
         last = dotted.rsplit("/", 1)[-1]
         ends = (f"/{dotted}.py", f"/{dotted}/__init__.py")
         return self.nearest(path, [f for f in self.tails.get(last, ()) if f"/{f}".endswith(ends)])
+
+    def dart_files(self, path: str, module: str) -> list[str]:
+        scheme, _, named = module.partition(":")
+        if not named:
+            found = posixpath.normpath(posixpath.join(posixpath.dirname(path), module))
+        else:
+            package, _, tail = named.partition("/")
+            if scheme != "package" or package not in self.packages:
+                return []
+            found = (self.packages[package] / "lib" / tail).as_posix()
+        return [found] if found in self.units else []
+
+    def opened(self, unit: Unit, name: str) -> list[Symbol]:
+        """What a bare name means through the files a Dart file opens whole, or through the file it is a part of."""
+        wholes = [self.units[path] for path in self.scopes_named(unit, unit.part_of)] if unit.part_of else []
+        return [symbol for each in (unit, *wholes) for module in each.opens for symbol in self.exported(each, Imported(module, name))]
 
     def script_files(self, path: str, module: str) -> list[str]:
         if module.startswith("."):
@@ -247,6 +275,8 @@ class CodeReach:
                     found += own
                 elif name in unit.imports and unit.imports[name].name:
                     found += self.exported(unit, unit.imports[name])
+                else:
+                    found += self.opened(unit, name)
                 continue
             if symbol.owner and before == symbol.receiver:
                 own = [s for s in self.members_of(symbol.owner, scope) if last(s) == name]
@@ -285,6 +315,8 @@ class CodeReach:
         symbols = self.units[path].symbols
         if not name:
             return symbols
+        if language_of(path) == DART:
+            return [s for s in symbols if s.name == name.split(".")[0]]
         named = [s for s in symbols if s.name == name] or [s for s in symbols if s.name and last(s) == name.rsplit(".", 1)[-1]]
         return [*named, *(s for s in symbols if s.owner in {n.name for n in named if not n.member} and s not in named and language_of(path) != GO)]
 

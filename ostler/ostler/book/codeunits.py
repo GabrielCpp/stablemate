@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 
 from ostler.book.mentions import declares_type, definitions
 
-GO, PYTHON, SCRIPT = "go", "python", "script"
-LANGUAGES = {".go": GO, ".py": PYTHON, ".ts": SCRIPT, ".tsx": SCRIPT, ".js": SCRIPT, ".jsx": SCRIPT, ".mjs": SCRIPT, ".svelte": SCRIPT}
+DART, GO, PYTHON, SCRIPT = "dart", "go", "python", "script"
+LANGUAGES = {".dart": DART, ".go": GO, ".py": PYTHON, ".ts": SCRIPT, ".tsx": SCRIPT, ".js": SCRIPT, ".jsx": SCRIPT, ".mjs": SCRIPT, ".svelte": SCRIPT}
 TOKEN = re.compile(
     r"""(?P<gap>\s+|(?<!:)//[^\n]*|/\*.*?\*/|<!--.*?-->)"""
     r"""|(?P<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
@@ -62,6 +62,8 @@ class Unit:
     symbols: list[Symbol] = field(default_factory=list)
     imports: dict[str, Imported] = field(default_factory=dict)
     passes_on: list[str] = field(default_factory=list)
+    opens: list[str] = field(default_factory=list)
+    part_of: str = ""
     whole: bool = False
 
 

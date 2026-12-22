@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from ostler.book.sources import BLOCK_OPEN, NOT_NAMES, TYPES, defined, entry_of, git, ignored, read
 
 SOURCE = (".go", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".svelte")
-TESTS = re.compile(r"_test\.go$|(?:^|/)test_[^/]*\.py$|_test\.py$|\.(?:test|spec)\.[jt]sx?$|(?:^|/)(?:tests?|__tests__)/")
+TESTS = re.compile(r"_test\.(?:go|dart)$|(?:^|/)test_[^/]*\.py$|_test\.py$|\.(?:test|spec)\.[jt]sx?$|(?:^|/)(?:tests?|__tests__)/")
 WORD = re.compile(r"\w+")
 STRING = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`[^`]*`")
 CLOSER = re.compile(r"^[)}\]]+[;,]?$")

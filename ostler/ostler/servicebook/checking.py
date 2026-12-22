@@ -9,7 +9,6 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from ostler.book.codeunits import language_of
 from ostler.book.stamps import read_pointer
 from ostler.servicebook import asking, invariants, invariants_links, proving, scenarios, words
 from ostler.servicebook.cases import INTERFACES, Reader
@@ -244,7 +243,7 @@ def _sources(book: Book, app: str, *, code: Any = None) -> tuple[list[str], list
             reached |= found.files
     folder = f"{str(book.service.app).strip('/')}/"
     tracked = subprocess.run(["git", "-C", app, "ls-files", folder], check=True, capture_output=True, text=True, timeout=60).stdout
-    return gone, [path for path in tracked.splitlines() if path in code.units and language_of(path) and path not in reached]
+    return gone, [path for path in tracked.splitlines() if path in code.units and path not in reached and any(symbol.text for symbol in code.units[path].symbols)]
 
 
 def explain(library: Library, book: Book, name: str) -> int:
