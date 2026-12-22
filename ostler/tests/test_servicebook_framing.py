@@ -206,7 +206,7 @@ ASKED = SimpleNamespace(method="GET", url="http://api.test/plan", headers={}, po
 
 
 def answered(reply: dict[str, Any]) -> Any:
-    return SimpleNamespace(url="http://api.test/plan", status=200, text=lambda: json.dumps(reply), request=ASKED)
+    return SimpleNamespace(url="http://api.test/plan", status=200, text=lambda: json.dumps(reply), headers={}, request=ASKED)
 
 
 def judged(library: Library, reply: dict[str, Any], look: str, *typed: tuple[str, str]) -> View:

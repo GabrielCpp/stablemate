@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from ostler.servicebook.browsing import Open
 from ostler.servicebook import signing
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError, Library
@@ -100,9 +101,7 @@ class Browser(Pages):
         self.tab = Tab(first, then)
 
     def _new_window(self) -> Any:
-        return SimpleNamespace(
-            page=self.tab, answers=[], screen=None, viewport=None, email=None, passed=(), used=[], asked=[],
-            context=SimpleNamespace(close=lambda: None))
+        return Open(SimpleNamespace(close=lambda: None), self.tab)
 
     def snapshot(self, window: Any) -> list[Seen]:
         return read_snapshot(window.page.at[1])
