@@ -48,7 +48,7 @@ class View:
         return iter(self.text.splitlines())
 
     def __getattr__(self, name: str) -> Any:
-        raise AttributeError(f"the answer holds no {name}: {short(self.text)}")
+        raise AttributeError(f"the answer holds no {name}: {short(self.text)}", name=name, obj=self)
 
 
 @dataclass

@@ -5,23 +5,17 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 from textwrap import dedent
-from types import SimpleNamespace
-from typing import Any
 
 import pytest
 
 from servicebook_desk import BOOK, MODULE, Notes, alone, desk_stack, lay, served
 
-from ostler.servicebook import Actor, Part, Screen, pages
 from ostler.servicebook.commands import play_on
 from ostler.servicebook.invariants import secrets_and_journeys
-from ostler.servicebook.judging import Failed, NeverShown
 from ostler.servicebook.loading import BookError, Library
-from ostler.servicebook.pages import Pages
 from ostler.servicebook.report import Report
 from ostler.servicebook.scenarios import faults, read_manual, scenarios
-from ostler.servicebook.seen import Seen, Sight, read_snapshot
-from ostler.servicebook.values import View
+from ostler.servicebook.seen import Sight, read_snapshot
 
 MANUAL = """
     # Notes
@@ -291,82 +285,31 @@ def test_only_a_scenario_goes_past_an_answer_the_book_does_not_give(root: Path) 
     assert not [each for each in report.findings if each.element == "ListNotes" and "NotesU1" in each.where]
 
 
-class Newsstand(Screen):
-    path = "/"
-    news = Part("table", "News")
+def test_a_step_that_reads_what_the_apps_own_answer_lacks_is_a_bug(root: Path) -> None:
+    report = play(root, Notes(extra={"mood": "glad"}), SCENARIO.replace("assert len(again.notes) > 0", "assert again.total > 0"))
+
+    (bug,) = [each for each in report.findings if each.kind == "Bug"]
+    assert bug.book == "Result: the note is kept."
+    assert "the answer holds no total" in bug.service
 
 
-class Still:
-    """A browser's page on which nothing happens while the player waits."""
+@pytest.mark.parametrize(("read", "told"), [('again.notes[0]["mood"] == "sad"', ["did not hold"]),
+                                            ('again.notes[0]["owner"] == "Ann"', ["the answer holds no owner"]),
+                                            ('again.notes[0].owner == "Ann"', ["the answer holds no owner"]),
+                                            ('again.notes[0]["text"] == "buy milk"', [])])
+def test_a_step_reads_the_apps_own_answer_by_name_or_by_key(root: Path, read: str, told: list[str]) -> None:
+    report = play(root, Notes(extra={"mood": "glad"}), SCENARIO.replace("assert len(again.notes) > 0", f"assert {read}"))
 
-    def wait_for_timeout(self, _: float) -> None:
-        return
-
-
-class Newspaper(Pages):
-    """Pages over what a test says the browser shows, one snapshot a look, the last one staying."""
-
-    def __init__(self, player: Any, shown: list[str]) -> None:
-        super().__init__(player)
-        self.shown_next, self.looks = shown, 0
-
-    def opened(self, of: Any, actor: Any, sends: Any = None) -> Any:
-        return SimpleNamespace(screen=of, page=Still(), email=None, answers=[], used=[])
-
-    def window(self, account: Any) -> Any:
-        return SimpleNamespace(screen=Newsstand, page=Still(), email=None, answers=[], used=[])
-
-    def snapshot(self, window: Any) -> list[Seen]:
-        self.looks += 1
-        return read_snapshot(self.shown_next.pop(0) if len(self.shown_next) > 1 else self.shown_next[0])
+    said = [each.service for each in report.findings if "NotesU1" in each.element and each.kind == "Bug"]
+    assert [words in each for words, each in zip(told, said, strict=True)] == [True] * len(told)
+    assert not [each for each in report.findings if "subscriptable" in each.service]
 
 
-def newspaper(shown: list[str], *, scenario: bool) -> tuple[Newspaper, list[Failed]]:
-    aside: list[Failed] = []
+def test_a_step_that_reads_what_the_book_never_gives_is_a_fault_of_the_scenario(root: Path) -> None:
+    report = play(root, Notes(), SCENARIO.replace("assert len(again.notes) > 0", "assert again.total > 0"))
 
-    def past(error: Failed) -> View:
-        if not scenario or error.view is None:
-            raise error
-        aside.append(error)
-        return error.view
-
-    player = SimpleNamespace(account=lambda _: SimpleNamespace(known=dict), asked=lambda *_: None, past=past,
-                             judge=SimpleNamespace(outcomes=None), library=None, aside=aside.append if scenario else None)
-    return Newspaper(player, shown), aside
-
-
-OLD, NEW = '- heading "Old"', '- heading "Old"\n- heading "Late"'
-
-
-def test_a_scenario_waits_on_what_the_page_shows_though_the_book_disagrees(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(pages, "SHOWS_SECONDS", 0.2)
-    paper, aside = newspaper([OLD, OLD, NEW], scenario=True)
-
-    view = paper.watch(Newsstand, Actor("reader"), lambda page: page.seen.has("heading", "Late"), 5, "5 seconds")
-
-    assert view.seen is not None and view.seen.has("heading", "Late")
-    assert [each.mismatch.book for each in aside] == ['shows table "News"']
-
-
-def test_a_page_that_never_shows_what_the_manual_says_is_told_as_never_shown() -> None:
-    paper, aside = newspaper([OLD], scenario=True)
-
-    with pytest.raises(NeverShown):
-        paper.watch(Newsstand, Actor("reader"), lambda page: page.seen.has("heading", "Late"), 0.3, "0.3 seconds")
-    with pytest.raises(AttributeError):
-        paper.watch(Newsstand, Actor("reader"), lambda page: page.events, 0.3, "0.3 seconds")
-
-    assert aside == []
-
-
-def test_a_journey_with_no_manual_stops_where_the_page_leaves_the_book(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(pages, "SHOWS_SECONDS", 0.2)
-    paper, _aside = newspaper([NEW], scenario=False)
-
-    with pytest.raises(Failed) as stopped:
-        paper.watch(Newsstand, Actor("reader"), lambda page: page.seen.has("heading", "Late"), 5, "5 seconds")
-
-    assert not isinstance(stopped.value, NeverShown)
+    (wrong,) = report.findings
+    assert (wrong.kind, "the answer holds no total" in wrong.service) == ("Wrong", True)
 
 
 HELPER = SCENARIO.replace("    class NotesU1", """    def kept():

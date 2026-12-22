@@ -6,7 +6,6 @@ import ast
 import linecache
 import traceback
 from collections.abc import Iterator, Mapping, Sequence
-from types import SimpleNamespace
 from typing import Any
 
 from ostler.servicebook import asking, proving, words
@@ -17,8 +16,9 @@ from ostler.servicebook.values import View, fill, short
 from ostler.servicebook.wire import Said, arguments
 
 
-def found(name: str, manual: str, quoted: Sequence[proving.Step], error: Exception) -> Finding | None:
-    """The finding for the step of the manual the app does not keep, or nothing when the book is at fault."""
+def found(name: str, manual: str, quoted: Sequence[proving.Step], error: Exception, differed: Sequence[Failed]) -> Finding | None:
+    """The finding for the step of the manual the app does not keep, or nothing when the book is at fault. A step that reads
+    what an answer lacks is the app's fault when the app gave that answer where the book says another."""
     if not quoted:
         return None
     where, step = f"{manual}, step {len(quoted)}", quoted[-1]
@@ -28,6 +28,10 @@ def found(name: str, manual: str, quoted: Sequence[proving.Step], error: Excepti
         return Finding(BUG, name, where, step.text, f"{error.mismatch.book}: {error.mismatch.service}", error.source)
     if isinstance(error, AssertionError) and (told := broken_claim(error)):
         return Finding(BUG, name, where, step.text, *told)
+    if isinstance(error, AttributeError) and (isinstance(error.obj, AsGiven) or any(error.obj is each.view for each in differed)):
+        frame = next((each for each in reversed(traceback.extract_tb(error.__traceback__)) if "/services/" in each.filename), None)
+        if frame is not None:
+            return Finding(BUG, name, where, step.text, str(error), f"{frame.filename.split('/services/')[-1]}:{frame.lineno}")
     return None
 
 
@@ -65,12 +69,24 @@ def as_answered(said: Said, sent: Mapping[str, Any]) -> View | None:
     if said.code is None:
         return None
     body = _named(said.body)
-    return View(said.code, said.text, {**sent, **(vars(body) if isinstance(body, SimpleNamespace) else {})})
+    return View(said.code, said.text, {**sent, **(body if isinstance(body, AsGiven) else {})})
+
+
+class AsGiven(dict[str, Any]):
+    """An object the app gave where the book says another, read by name as a record is or by key as a mapping is."""
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self:
+            return self[name]
+        raise AttributeError(f"the answer holds no {name}: {short(self)}", name=name, obj=self)
+
+    def __missing__(self, name: str) -> Any:
+        return getattr(self, name)
 
 
 def _named(value: Any) -> Any:
     if isinstance(value, dict):
-        return SimpleNamespace(**{str(name): _named(each) for name, each in value.items()})
+        return AsGiven({str(name): _named(each) for name, each in value.items()})
     return [_named(each) for each in value] if isinstance(value, list) else value
 
 

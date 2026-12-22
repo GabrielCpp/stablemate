@@ -382,7 +382,7 @@ class Player:
         except proving.Due as due:
             self.report.waits(f"{of.__name__}, step {len(self.quoted)}", str(due))
         except Exception as error:
-            bug = bugs.found(of.__name__, manual, self.quoted, error) if manual else None
+            bug = bugs.found(of.__name__, manual, self.quoted, error, differed) if manual else None
             self.report.found(bug or told(error))
             self.report.played(kind, f"{of.__name__}  {sentence}", ok=False)
         else:
