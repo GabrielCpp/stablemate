@@ -141,6 +141,8 @@ def test_the_prompts_render_the_red_plays_of_the_books_as_they_stood(tmp_path: P
 
     assert "journey `Onboard staff`" in seat and "Never hand the step to another actor" in seat
     assert "1. `api`, journey `Onboard staff`: `r.md`" in review
+    for prompt in (seat, review):
+        assert "Nobody checked that these steps passed before" in prompt and "cannot do now" not in prompt
     for verdict in ("claimed", "book", "repaired", "regression"):
         assert f"`{verdict}`" in review, verdict
 

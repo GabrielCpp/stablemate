@@ -53,7 +53,7 @@ def play_base(
     repo_dir: str = "",
     workspace: str = "",
 ) -> BasePlay:
-    """Play the story's selection on each covered book as it stands before the seat edits it, against the story's app, and keep the red plays in `qa-base.json`. Each red step is something a user could do before the story. A journey that outlives its own limit is unjudged, never red, and so is a play the book refused to start. A story plays its base once: a kept file is read back, never played again."""
+    """Play the story's selection on each covered book as it stands before the seat edits it, against the story's app, and keep the red plays in `qa-base.json`. A red step is a behaviour the story broke or a step the book had wrong from the start. A journey that outlives its own limit is unjudged, never red, and so is a play the book refused to start. A story plays its base once: a kept file is read back, never played again."""
     kept = Path(spec_dir) / BASE_FILE
     if kept.is_file():
         return BasePlay.model_validate_json(kept.read_text(encoding="utf-8"))
