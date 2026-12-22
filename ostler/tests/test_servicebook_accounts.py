@@ -12,6 +12,8 @@ import pytest
 
 from servicebook_desk import BOOK, MODULE, STACK, alone, lay
 
+from ostler.servicebook.checking import check
+from ostler.servicebook.commands import stack_of
 from ostler.servicebook.judging import Account
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.pages import Pages
@@ -101,6 +103,21 @@ def test_a_role_the_stack_does_not_name_sends_only_what_it_is_told(tmp_path: Pat
 def test_an_account_the_play_cannot_use_is_refused(tmp_path: Path, accounts: str, role: str, why: str) -> None:
     with pytest.raises(BookError, match=why):
         opened(tmp_path, accounts, role)
+
+
+@pytest.mark.parametrize(("generates", "refused"), [("generates: [reader]\n", False), ("generates: [writer]\n", True), ("", True)])
+def test_a_page_that_names_a_secret_the_stack_does_not_make_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], generates: str, refused: bool,
+) -> None:
+    lay(tmp_path, {**BOOK, "sign_in.py": SIGN_IN})
+    file = tmp_path / "services" / "desk" / "stack" / "stack.yml"
+    file.write_text(generates + STACK, encoding="utf-8")
+
+    with alone():
+        library = Library(tmp_path)
+        check(library, library.book(MODULE), stack_of, None)
+
+    assert ("sign_in.py:13 names the secret reader, which `generates` of stack.yml does not make" in capsys.readouterr().out) is refused
 
 
 def test_a_vendor_that_says_its_sign_in_with_result_gives_a_proof(tmp_path: Path) -> None:

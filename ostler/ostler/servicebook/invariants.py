@@ -343,15 +343,16 @@ def _collect_returned(obj: Any, written: set[type], whole: set[type], fields: se
             _collect_returned(val, written, whole, fields)
 
 
+def page_files(book: Book) -> list[Path]:
+    """The Python files of the book and of the pages its repository shares."""
+    shared = book.folder.parent / "shared"
+    folders = (book.folder, shared) if shared.is_dir() else (book.folder,)
+    return [each for folder in folders for each in sorted(folder.rglob("*.py")) if "__pycache__" not in each.parts]
+
+
 def secrets_and_journeys(book: Book) -> Iterator[str]:
     """Scan book files for hardcoded secrets/emails and enforce Journey discipline."""
-    scan_files = sorted(book.folder.rglob("*.py"))
-    shared = book.folder.parent / "shared"
-    if shared.is_dir():
-        scan_files += sorted(shared.rglob("*.py"))
-    for path in scan_files:
-        if "__pycache__" in path.parts:
-            continue
+    for path in page_files(book):
         yield from _scan_file_secrets(path, book.folder.parent)
     for journey in book.of(words.Journey):
         if not journey.manual:

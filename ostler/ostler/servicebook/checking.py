@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import difflib
 import subprocess
 import sys
@@ -229,6 +230,19 @@ def _addresses(library: Library, book: Book, stack_of: Callable[[Library, str], 
             yield f"the entry {entry.name} states a proof, and a {entry.kind} entry carries none"
         if entry.address not in held:
             yield f"the entry {entry.name} is at {entry.address}, and the stack has {', '.join(sorted(held))}"
+    for name, place in _named_secrets(book):
+        if name not in stack.generates:
+            yield f"{place} names the secret {name}, which `generates` of stack.yml does not make: it makes {', '.join(sorted(stack.generates)) or 'none'}"
+
+
+def _named_secrets(book: Book) -> Iterator[tuple[str, str]]:
+    """Each secret of the stack that a page names, with the line that names it."""
+    for path in invariants.page_files(book):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "secret":
+                for given in (*node.args, *(each.value for each in node.keywords)):
+                    if isinstance(given, ast.Constant) and isinstance(given.value, str):
+                        yield given.value, f"{path.relative_to(book.folder.parent).as_posix()}:{node.lineno}"
 
 
 def _sources(book: Book, app: str, *, code: Any = None) -> tuple[list[str], list[str]]:

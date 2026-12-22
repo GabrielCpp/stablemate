@@ -120,7 +120,7 @@ folders:
     at: "{dir}/exports"
 ```
 
-- `generates`: ephemeral secrets created for each stack run and injected into templates as `{{ secret["name"] }}`.
+- `generates`: ephemeral secrets created for each stack run and injected into templates as `{{ secret["name"] }}`. A page names one with `secret("name")`, and the check refuses a name this list leaves out.
 - `address`: name referenced by `Entry(..., address=...)`.
 - `folders`: the folders a service writes files in, each the `address` of a `"files"` entry. `of` names the service. `at` is where the folder is: `{dir}` is the folder of the running stack, which a container mounts, and `{home}` is the home of a desktop app's session, which exists once a step has opened the app.
 - `once: true`: setup job run to completion before dependent services start; `outputs` lists `NAME=value` keys written to `$STABLEMATE_OUTPUTS`.
