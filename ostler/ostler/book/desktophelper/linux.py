@@ -135,7 +135,8 @@ class X:
         self.x11.XSync(self.display, 0)
 
     def keycode(self, name: str) -> int:
-        code = self.x11.XKeysymToKeycode(self.display, self.x11.XStringToKeysym(name.encode()))
+        symbol = self.x11.XStringToKeysym(name.encode())
+        code = self.x11.XKeysymToKeycode(self.display, symbol) if symbol else 0
         if not code:
             raise ValueError(f"the display has no key for {name!r}")
         return code
@@ -150,12 +151,12 @@ class X:
 
     def type(self, text: str) -> None:
         for char in text:
-            name = KEYSYMS.get(char, char)
-            self.press(["Shift_L", name] if char in SHIFTED else [name])
+            self.press(["Shift_L", KEYSYMS.get(char, char)] if char in SHIFTED else [KEYSYMS.get(char, char)])
 
     def combo(self, combo: str) -> None:
-        parts = combo.split("+")
-        self.press([MODIFIERS.get(part.lower(), part) for part in parts])
+        *held, key = combo.split("+")
+        shift = ["shift"] if key in SHIFTED and key in KEYSYMS else []
+        self.press([*dict.fromkeys(MODIFIERS.get(each.lower(), each) for each in held + shift), KEYSYMS.get(key, key)])
 
     def point(self, x: int, y: int, hold: bool | None) -> None:
         self.xtst.XTestFakeMotionEvent(self.display, -1, x, y, CURRENT_TIME)

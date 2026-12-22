@@ -194,3 +194,29 @@ def test_the_ear_hands_over_every_announcement_that_reached_it_once(monkeypatch:
     assert registered == ["object:announcement"]
     assert ear.taken() == [["Saved", 1], ["No", 2]]
     assert ear.taken() == []
+
+
+NAMES_X_KNOWS = {"slash": 47, "Shift_L": 50, "Control_L": 37, "k": 107, "question": 63}
+KEYCODES = {0: 8, 47: 61, 63: 61, 50: 50, 37: 37, 107: 45}
+
+
+def struck(monkeypatch: pytest.MonkeyPatch, combo: str) -> list[int]:
+    """The keycodes a display was told go down. As the real one does, it answers an unknown name with 0 and gives 0 a key all the same."""
+    helper = loaded(monkeypatch, Bus({}))
+    x, down = helper.X.__new__(helper.X), list[int]()
+    x.display = None
+    x.x11 = types.SimpleNamespace(XStringToKeysym=lambda name: NAMES_X_KNOWS.get(name.decode(), 0),
+                                  XKeysymToKeycode=lambda _display, sym: KEYCODES[sym], XSync=lambda *_: None)
+    x.xtst = types.SimpleNamespace(XTestFakeKeyEvent=lambda _display, code, press, _time: down.append(code) if press else None)
+    x.combo(combo)
+    return down
+
+
+@pytest.mark.parametrize(("combo", "codes"), [("/", [61]), ("?", [50, 61]), ("ctrl+/", [37, 61]), ("ctrl+k", [37, 45])])
+def test_a_key_is_pressed_by_the_name_the_display_has_for_it(monkeypatch: pytest.MonkeyPatch, combo: str, codes: list[int]) -> None:
+    assert struck(monkeypatch, combo) == codes
+
+
+def test_a_key_the_display_has_no_name_for_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match="no key for 'é'"):
+        struck(monkeypatch, "é")
