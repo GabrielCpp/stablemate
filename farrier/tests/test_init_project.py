@@ -75,6 +75,24 @@ def test_an_empty_folder_becomes_a_project_the_coder_accepts(tmp_path: Path, pro
     assert "warning: no `lint` target" in capsys.readouterr().out
 
 
+def test_a_repo_of_a_workspace_is_started_with_its_docs_in_the_artifacts_folder(
+    tmp_path: Path, project_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "acme" / "web-app"
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+    home = tmp_path / "config.toml"
+    home.write_text(
+        f'artifacts_dir = "{project_env.as_posix()}"\n\n[workspaces]\nacme = ["{repo.as_posix()}"]\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("STABLEMATE_CONFIG", str(home))
+
+    assert start(repo, *PARAMS) == 0
+
+    assert (project_env / "epics").is_dir()
+    assert not (repo / "epics").exists()
+
+
 def test_agents_yml_carries_the_service_the_planner_reads(tmp_path: Path) -> None:
     repo = tmp_path / "greenfield"
 

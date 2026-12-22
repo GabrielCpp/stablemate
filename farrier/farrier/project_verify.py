@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from farrier._vendor.stablemate_core.config import docs_home, resolve_artifacts_dir
+from farrier._vendor.stablemate_core.config import resolve_artifacts_dir
 from farrier.manifest import read_manifest
 from farrier.project_git import head_commit
 
@@ -49,13 +49,6 @@ def verify(repo: Path, service_root: str) -> tuple[list[str], list[str]]:
         errors.append(f"no .git at {repo} — ostler will bind to an ancestor repo, and branch-author.py cannot cut a branch")
     elif not head_commit(repo):
         errors.append(f"{repo} has an unborn HEAD (no commit) — there is nothing for a branch to point at")
-
-    bound = docs_home(repo)
-    if bound is not None and bound.resolve() != repo:
-        errors.append(
-            f"ostler binds to {bound}, not {repo}. Ids would be allocated from that repo's "
-            f"registry and docs written into its tree, silently."
-        )
 
     selects = False
     declared: list[str] = []
