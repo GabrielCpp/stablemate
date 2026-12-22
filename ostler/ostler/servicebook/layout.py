@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from ostler.servicebook.acting import control
 from ostler.servicebook.browsing import Open
 from ostler.servicebook.effects import Shows
 from ostler.servicebook.loading import BookError
-from ostler.servicebook.naming import pattern
 from ostler.servicebook.placing import Box
 from ostler.servicebook.seen import Seen, part_shown
 from ostler.servicebook.values import Mismatch
@@ -19,7 +19,7 @@ class OnPage:
     """Reads places from a page in a browser."""
 
     def box(self, window: Open, part: Any, seen: list[Seen]) -> Box | None:
-        found = window.page.get_by_role(part.role, name=pattern(part.called or "") or part.called, exact=True)
+        found = control(window.page, part)
         at = found.first.bounding_box() if found.count() else None
         return (at["x"], at["y"], at["x"] + at["width"], at["y"] + at["height"]) if at else None
 

@@ -30,13 +30,12 @@ def introduced(of: type[words.Interaction], sends: Mapping[str, Any]) -> str | N
 
 def named(part: words.Part, email: Any, sends: Mapping[str, Any] | None = None) -> words.Part:
     """The part as this person sees it, with their email and what they send where the book leaves a place for each."""
-    if not part.called:
-        return part
-    called = filled(part.called if email is None else part.called.replace(EMAIL, str(email)), sends or {})
-    if called == part.called:
+    inside = part.inside if part.inside is None else named(part.inside, email, sends)
+    called = part.called and filled(part.called if email is None else part.called.replace(EMAIL, str(email)), sends or {})
+    if called == part.called and inside is part.inside:
         return part
     mine = copy.copy(part)
-    mine.called = called
+    mine.called, mine.inside = called, inside
     return mine
 
 

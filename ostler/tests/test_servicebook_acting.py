@@ -22,6 +22,8 @@ PAGE = """<!doctype html><title>Desk</title><main>
 <button role="combobox" aria-label="Owner" aria-expanded="false" id="owner">Nobody</button><ul role="listbox" hidden><li role="option">Ana</li></ul>
 <button>Open ACME-1 Fix the door</button><button>Open ACME-2 Paint it</button>
 <button aria-pressed="false" id="bold">Bold</button>
+<button id="add-desk">Add</button><fieldset><legend>Kitchen notes</legend><button id="add-note">Add</button></fieldset>
+<fieldset><legend>Garden notes</legend><button id="add-plant">Add</button></fieldset>
 <p role="status">12 notes in Kitchen</p></main><script>
 const by = id => document.getElementById(id)
 by("find").onkeydown = event => {
@@ -31,7 +33,7 @@ by("find").onkeydown = event => {
 by("owner").onclick = () => document.querySelector("ul").hidden = false
 document.querySelector("li").onclick = event => by("owner").textContent = event.target.textContent
 by("bold").onclick = () => by("bold").setAttribute("aria-pressed", "true")
-document.querySelectorAll("button").forEach(each => each.addEventListener("click", () => document.title = each.textContent))
+document.querySelectorAll("button").forEach(each => each.addEventListener("click", () => document.title = each.id || each.textContent))
 </script>"""
 
 
@@ -45,6 +47,11 @@ class Desk(Screen):
     opened = Part("button", "Open {key} {title}")
     bold = Part("button", "Bold")
     count = Part("status", "{count:number} notes in {place}")
+    add_desk = Part("button", "Add")
+    kitchen = Part("group", "Kitchen notes")
+    add_note = Part("button", "Add", inside=kitchen)
+    room = Part("group", "{room} notes")
+    add_to = Part("button", "Add", inside=room)
 
 
 @pytest.fixture(scope="module")
@@ -80,6 +87,17 @@ def test_a_value_sent_to_a_list_is_picked_whether_the_browser_or_the_app_draws_i
 
     assert page.locator("select").input_value() == "7"
     assert page.locator("#owner").text_content() == "Ana"
+
+
+@pytest.mark.parametrize(("part", "sends", "pressed"), [
+    (Desk.add_desk, {}, "add-desk"),
+    (Desk.add_note, {}, "add-note"),
+    (Desk.add_to, {"room": "Garden"}, "add-plant"),
+], ids=["outside every group", "in the group it names", "in the group the step names"])
+def test_a_control_is_told_from_others_of_its_name_by_where_it_sits(page: Any, part: Part, sends: dict[str, Any], pressed: str) -> None:
+    act(page, doing(part), None, sends)
+
+    assert page.title() == pressed
 
 
 def test_a_control_is_picked_by_what_its_row_holds(page: Any) -> None:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from ostler.servicebook import words
@@ -18,6 +18,7 @@ TYPED = ("textbox", "searchbox", "spinbutton", "slider")
 PICKED = "combobox"
 CHOSEN = ("radiogroup", "listbox")
 NATIVE = "each => each.tagName"
+HELD_BY = "(each, boxes) => boxes.some(box => box.contains(each))"
 TAKES_FILES = "each => each.tagName === 'INPUT' && each.type === 'file'"
 
 
@@ -30,7 +31,7 @@ def act(page: Any, of: type[words.Interaction], email: Any, sends: Mapping[str, 
             page.keyboard.press(each.in_browser)
             continue
         part = named(each.part if isinstance(each, (Hover, Paste)) else each, email, sends)
-        found = page.get_by_role(part.role, name=pattern(part.called or "") or part.called, exact=True)
+        found = control(page, part, [named(other, email, sends) for other in of.on.parts().values()] if of.on else [])
         if isinstance(each, Hover):
             found.hover()
         elif isinstance(each, Paste):
@@ -43,6 +44,20 @@ def act(page: Any, of: type[words.Interaction], email: Any, sends: Mapping[str, 
             raise BookError(f"{of.__name__} acts on the {part.role} {part.name}, and the step sends no {part.name}")
         else:
             found.click()
+
+
+def control(page: Any, part: words.Part, among: Iterable[words.Part] = ()) -> Any:
+    """The part on the page. One the book puts inside another is looked for there, and one it does not is looked for outside the
+    parts that hold others of its name."""
+    within = page if part.inside is None else control(page, part.inside)
+    found = within.get_by_role(part.role, name=pattern(part.called or "") or part.called, exact=True)
+    holders = [each.inside for each in among if part.inside is None and each.inside is not None
+               and each.role == part.role and each.called == part.called]
+    if not holders or found.count() < 2:
+        return found
+    held = [box for each in holders for box in control(page, each).element_handles()]
+    free = [each for each in found.all() if not each.evaluate(HELD_BY, held)]
+    return free[0] if len(free) == 1 else found
 
 
 def give(page: Any, found: Any, role: str, value: Any) -> None:
