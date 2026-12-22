@@ -116,12 +116,7 @@ def dump_frontmatter(fm: dict) -> str:
 
 
 def create_milestone(
-    graph: Graph,
-    name: str,
-    title: str,
-    source_items: list[str] | None = None,
-    *,
-    technical: bool = False,
+    graph: Graph, name: str, title: str, source_items: list[str] | None = None, *, technical: bool = False,
 ) -> Result:
     """Create ``<milestones>/NNNN-<slug>/milestone.md`` with a generated id; the folder's number carries its order. A *technical* one removes debt and has no area."""
     mroot = graph.doc_roots["milestones"]

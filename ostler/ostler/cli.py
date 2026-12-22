@@ -1308,9 +1308,7 @@ def _dispatch(graph, args, store: index_mod.IndexStore) -> int:  # noqa: C901 â€
             res = crud.create_epic(graph, args.name, args.title)
         elif args.what == "milestone":
             res = crud.create_milestone(
-                graph,
-                args.name,
-                args.title,
+                graph, args.name, args.title,
                 [ids_mod.resolve(graph, item) for item in _split(args.source_items)],
                 technical=args.technical,
             )

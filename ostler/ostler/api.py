@@ -399,11 +399,7 @@ class Ostler:
 
     def create_milestone(
         self,
-        name: str,
-        title: str,
-        *,
-        source_items: builtins.list[str] | None = None,
-        technical: bool = False,
+        name: str, title: str, *, source_items: builtins.list[str] | None = None, technical: bool = False,
     ) -> Result:
         """Create a milestone with a generated full id and backlog ownership; a *technical* one removes debt."""
         graph = self._fresh()
