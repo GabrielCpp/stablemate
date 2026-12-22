@@ -1,8 +1,8 @@
-# Settle — Resolve Replay Conflict
+# Resolve Replay Conflict
 
-You are running the **resolve replay** turn of the settle workflow.
+You are running the **resolve replay** turn.
 
-Settle is moving the commits of branch `{{ branch }}` onto `{{ onto }}` in the repository `{{ repo }}` with `git rebase --onto`. The rebase stopped on conflicts in your working directory, with the rebase still open. Your job is to resolve every conflicted file so the commits of `{{ branch }}` keep their intent on top of the new base.
+The run is moving the commits of branch `{{ branch }}` onto `{{ onto }}` in the repository `{{ repo }}` with `git rebase --onto`. The rebase stopped on conflicts in your working directory, with the rebase still open. Your job is to resolve every conflicted file so the commits of `{{ branch }}` keep their intent on top of the new base.
 
 {% if answer %}
 ## Operator answer (authoritative ground truth)
@@ -22,7 +22,7 @@ The same conflict was put to the operator, and it has been answered. Treat the a
 1. Run `git status` and read each conflicted file. Understand both sides before you choose. Keep the intent of the base and of the branch's own commits. Never take one side blindly and never delete code to make a conflict disappear.
 2. Edit each file until it holds no conflict marker. For a generated file, run the repository's codegen command instead of merging by hand.
 3. Stage each resolved file with `git add <file>`.
-4. Do **not** run `git rebase --continue`, `git rebase --abort`, `git commit` or `git push`. Settle continues the rebase and pushes.
+4. Do **not** run `git rebase --continue`, `git rebase --abort`, `git commit` or `git push`. The run continues the rebase and pushes.
 
 If resolving a file needs a product choice that neither side makes, leave that file as it is, stage nothing for it and report `blocked`. State the choice as a question in `notes`, naming the file.
 

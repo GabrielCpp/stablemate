@@ -6,6 +6,7 @@ from workhorse.pyflow import Registry
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.story_line import Coder
+from workhorse_workflows.coder.join.join import Join
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.settle.flow import Settle
@@ -19,6 +20,7 @@ workflow = (
     .add_blueprints(blueprint)
     .add_flows(
         dev=Dev,
+        join=Join,
         qa=Qa,
         settle=Settle,
         ship=Ship,

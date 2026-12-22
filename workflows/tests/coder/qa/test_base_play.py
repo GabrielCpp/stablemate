@@ -72,7 +72,7 @@ def test_a_play_the_book_refused_to_start_is_unjudged_and_never_red(based: _Base
     assert result.status == "passed", result
     kept = json.loads((_spec_dir() / "qa-base.json").read_text(encoding="utf-8"))
     assert kept["reds"] == [], kept
-    assert kept["unjudged"] == ["api: run said exit 2"], kept
+    assert kept["stopped"] == ["api: run said exit 2"], kept
 
 
 def test_a_play_the_book_stopped_halfway_keeps_the_reason_and_not_the_calls_that_passed() -> None:

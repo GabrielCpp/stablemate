@@ -31,6 +31,14 @@ digraph Coder {
       f0__dev__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
       f0__dev__0 -> f0__dev__1 [style=invis];
     }
+    subgraph cluster_f0__join {
+      label="join"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__join__0 [label="handoff → Join", shape=box, fillcolor=plum];
+      f0__join__1 [label="record_tips\nRecord the run branch's tip in each\nrepository that has it, unless this\nstory's tips are already on file.\nWith `again` they are recorded\nafresh, because the branch moved\nunder a story that is reopened.", shape=box, fillcolor=white];
+      f0__join__0 -> f0__join__1 [style=invis];
+    }
     subgraph cluster_f0__open {
       label="open"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
@@ -38,7 +46,7 @@ digraph Coder {
       f0__open__0 [label="open_story\nCut the run's branch and open its\nworktree beside the operator's\ncheckout, which stays where it is.", shape=box, fillcolor=white];
       f0__open__1 [label="snapshot_worktree_state\nRecord what was already dirty before\nthis story's first dev turn, in the\nbook root and each code repo of the\nrun, or in each of *roots*.", shape=box, fillcolor=white];
       f0__open__2 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
-      f0__open__3 [label="record_tips\nRecord the run branch's tip in each\nrepository that has it, unless this\nstory's tips are already on file.", shape=box, fillcolor=white];
+      f0__open__3 [label="record_tips\nRecord the run branch's tip in each\nrepository that has it, unless this\nstory's tips are already on file.\nWith `again` they are recorded\nafresh, because the branch moved\nunder a story that is reopened.", shape=box, fillcolor=white];
       f0__open__4 [label="hold_workspace\nWhat the operator must settle before\nthe run branch opens in every code\nrepo of the workspace, after opening\nit everywhere it can.", shape=box, fillcolor=white];
       f0__open__0 -> f0__open__1 [style=invis];
       f0__open__1 -> f0__open__2 [style=invis];
@@ -93,7 +101,7 @@ digraph Coder {
       f0__start__0 [label="check_launch\nRefuse a launch whose base branch or\nlive run contradicts the\nrepositories, before the run touches\nanything.", shape=box, fillcolor=white];
       f0__start__1 [label="handoff → Settle", shape=box, fillcolor=plum];
       f0__start__2 [label="begin_run\nDrop the worklist and answer log a\nprevious run left in this run dir.", shape=box, fillcolor=white];
-      f0__start__3 [label="resolve_launch\nEvery story this launch works, in\norder, or a launch error before any\nturn runs.", shape=box, fillcolor=white];
+      f0__start__3 [label="resolve_launch\nEvery open story of the milestone,\nepic or story this launch names, in\norder, or a launch error before any\nturn runs.", shape=box, fillcolor=white];
       f0__start__4 [label="check_dependencies\nRefuse a story whose dependency is\nin neither trunk, the base branch\nnor earlier in the run, before any\nbranch is cut.", shape=box, fillcolor=white];
       f0__start__0 -> f0__start__1 [style=invis];
       f0__start__1 -> f0__start__2 [style=invis];
@@ -106,11 +114,13 @@ digraph Coder {
     f0__close__3 -> f0__pick [ltail=cluster_f0__close];
     f0__dev__1 -> f0__qa__0 [tooltip="work", ltail=cluster_f0__dev, lhead=cluster_f0__qa];
     f0__dev__1 -> f0__operator__0 [ltail=cluster_f0__dev, lhead=cluster_f0__operator];
+    f0__join__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__dev];
+    f0__join__1 -> f0__ship__0 [ltail=cluster_f0__join, lhead=cluster_f0__ship];
     f0__open__4 -> f0__specify__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__specify];
     f0__open__4 -> f0__open__0 [tooltip="work", style=dashed, color=darkorange];
     f0__operator__0 -> f0__dev__0 [ltail=cluster_f0__operator, lhead=cluster_f0__dev];
     f0__operator__0 -> f0__review__0 [ltail=cluster_f0__operator, lhead=cluster_f0__review];
-    f0__pick -> f0__ship__0 [lhead=cluster_f0__ship];
+    f0__pick -> f0__join__0 [lhead=cluster_f0__join];
     f0__pick -> f0__open__0 [tooltip="work", lhead=cluster_f0__open];
     f0__qa__2 -> f0__review__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__review];
     f0__qa__2 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__dev];

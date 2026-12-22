@@ -15,6 +15,7 @@ from workhorse._vendor.stablemate_core.proc import pid_alive
 from workhorse.pyflow import WorkflowFailed
 from workhorse.records import parse_run_record
 from workhorse_workflows.coder.run_branch.record import (
+    PLAY,
     REPLAYED_PREFIX,
     SETTLE,
     flag,
@@ -141,6 +142,17 @@ def unmerged(tree: Path) -> list[str]:
     return done.stdout.split() if done is not None and done.returncode == 0 else []
 
 
+def stage_resolved(tree: Path) -> None:
+    """Stage each conflicted file of *tree* that no longer holds a conflict marker, so the operator's edit counts."""
+    for name in unmerged(tree):
+        try:
+            text = (tree / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not any(line.startswith(MARKERS) for line in text.splitlines()):
+            _git(tree, "add", "--", name)
+
+
 def rebase_open(tree: Path) -> bool:
     """Whether a rebase is under way in *tree*."""
     for name in ("rebase-merge", "rebase-apply"):
@@ -152,12 +164,15 @@ def rebase_open(tree: Path) -> bool:
 
 REPLAYING = "replaying:"
 REPLAYED = REPLAYED_PREFIX
+OWED = "owed"
+MARKERS = ("<<<<<<< ", ">>>>>>> ")
 
 
 def _settle_record(folder: Path, branch: str, onto: str, parent: str | None) -> None:
     fork = _merge_base(folder, branch, onto) or rev(folder, onto)
     update_record(folder, branch, fork=fork, parent=parent)
     set_flag(folder, branch, SETTLE, REPLAYED)
+    set_flag(folder, branch, PLAY, OWED)
 
 
 def replay(folder: Path, branch: str, onto: str, fork: str, parent: str | None) -> list[str]:
@@ -263,31 +278,6 @@ def abort_rebase(folder: Path, branch: str) -> None:
         set_flag(folder, branch, SETTLE, "")
 
 
-def follow_parent(logger: logging.Logger, folder: Path, branch: str, parent_pr: Any, trunk: str) -> None:
-    """Before a push, catch *branch* up with its parent's open pull request, or with trunk once the parent has gone. A conflict leaves the branch as it was and is logged."""
-    main = main_folder(folder)
-    record = read_record(main, branch)
-    if record is None or not record.parent:
-        return
-    try:
-        if parent_pr is not None:
-            fetch(main, record.parent)
-            files = catch_up(logger, main, branch, str(parent_pr.head.sha), None)
-        else:
-            files = relaunch(logger, main, branch, lambda _parent: False, trunk)
-    except RuntimeError as exc:
-        logger.warning("%s: %s", main.name, exc)
-        return
-    if files:
-        abort_rebase(main, branch)
-        logger.warning(
-            "%s: %s conflicts in %s, it goes out as it is",
-            main.name,
-            branch,
-            ", ".join(files),
-        )
-
-
 def live(run_dir: Path) -> bool:
     """Whether another process is working the run in *run_dir*: its process runs and it stepped within two minutes."""
     try:
@@ -313,7 +303,6 @@ __all__ = [
     "catch_up",
     "cut_start",
     "fetch",
-    "follow_parent",
     "live",
     "on_origin",
     "on_origin_tip",
@@ -323,6 +312,7 @@ __all__ = [
     "relaunch",
     "replay",
     "resume",
+    "stage_resolved",
     "started_by_coder",
     "rev",
     "unmerged",

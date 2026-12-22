@@ -5,11 +5,10 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from workhorse._vendor.stablemate_core import worktree
 from workhorse_workflows.coder.settle import remote
 from workhorse_workflows.coder.settle.deliveries import Delivery, Leg
 from workhorse_workflows.coder.run_branch import base_branch
-from workhorse_workflows.coder.run_branch.branch import resolve_trunk
+from workhorse_workflows.coder.run_branch.branch import resolve_trunk, trunk_tip
 from workhorse_workflows.coder.run_branch.record import (
     REPLAYED_PREFIX,
     SETTLE,
@@ -18,9 +17,6 @@ from workhorse_workflows.coder.run_branch.record import (
     update_record,
 )
 from workhorse_workflows.kit.worktrees import BranchHeld, checkout_of, ensure_worktree
-
-MARKERS = ("<<<<<<< ", ">>>>>>> ")
-
 
 @dataclass
 class Caught:
@@ -34,27 +30,13 @@ class Caught:
     onto: str = ""
 
 
-def stage_resolved(tree: Path) -> None:
-    """Stage each conflicted file of *tree* that no longer holds a conflict marker, so the operator's edit counts."""
-    for name in base_branch.unmerged(tree):
-        try:
-            text = (tree / name).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        if not any(line.startswith(MARKERS) for line in text.splitlines()):
-            worktree.git(tree, "add", "--", name)
-
-
 def base_of(item: Delivery, leg: Leg, parent: Delivery | None) -> tuple[str, str]:
     """The branch this leg is built on and the ref its tip is: the parent while the parent's pull request is open here, else trunk."""
     held = parent.leg(leg.name) if parent is not None else None
     named = leg.record.parent if leg.record else ""
     if named and held is not None and held.pr.state == "open":
         return named, base_branch.rev(leg.folder, named) or base_branch.rev(leg.folder, f"origin/{named}")
-    trunk = resolve_trunk(leg.folder)
-    base_branch.fetch(leg.folder, trunk)
-    fresh = f"origin/{trunk}"
-    return trunk, fresh if base_branch.rev(leg.folder, fresh) else trunk
+    return resolve_trunk(leg.folder), trunk_tip(leg.folder)
 
 
 def catch_up(logger: logging.Logger, item: Delivery, leg: Leg, parent: Delivery | None) -> Caught:
@@ -62,7 +44,7 @@ def catch_up(logger: logging.Logger, item: Delivery, leg: Leg, parent: Delivery 
     folder, branch = leg.folder, item.branch
     tree = checkout_of(folder, branch)
     if tree is not None and base_branch.rebase_open(tree) and base_branch.started_by_coder(folder, branch):
-        stage_resolved(tree)
+        base_branch.stage_resolved(tree)
         files = base_branch.resume(folder, branch, resolve_trunk(folder), None)
         if files:
             return Caught("conflict", files=files, tree=tree, onto=flag(folder, branch, SETTLE).partition(":")[2])
@@ -108,4 +90,4 @@ def _push(item: Delivery, leg: Leg, base: str) -> Caught:
     return Caught("still")
 
 
-__all__ = ["Caught", "base_of", "catch_up", "stage_resolved"]
+__all__ = ["Caught", "base_of", "catch_up"]

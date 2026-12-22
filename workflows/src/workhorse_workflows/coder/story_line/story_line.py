@@ -16,9 +16,10 @@ from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.resolve.resolve import Resolve
+from workhorse_workflows.coder.join.join import Join
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
-from workhorse_workflows.coder.story_line.cases import cases_of, file_cases
+from workhorse_workflows.coder.story_line.cases import cases_of, file_cases, moved_case
 from workhorse_workflows.coder.story_line.proof import run_proof
 from workhorse_workflows.coder.story_line.remark import file_remarks
 from workhorse_workflows.coder.run_branch.branch import (
@@ -130,12 +131,12 @@ class Coder(Workflow):
             )
 
     def pick(self) -> Continue:
-        """Take the next story off the worklist, or ship the run when none is left."""
+        """Take the next story off the worklist, or join the run with its base when none is left."""
         taken = self._worklist.claim(1, kind=listing.STORY, strict=True)
         if taken:
             return Continue(None, self.open, work=Work(item=taken[0]))
         self.logger.info("the worklist is done")
-        return Continue(None, self.ship)
+        return Continue(None, self.join)
 
     def _open_story(self, story: str) -> StoryCheckout:
         """Cut the story's branch and worktree from the operator's own checkout, whichever worktree the last story used."""
@@ -281,6 +282,22 @@ class Coder(Workflow):
         listing.move(self._worklist, [item.id], listing.DONE, kind=item.kind, by="standing")
         self.logger.info("%s is done%s", item.id, self._progress(item), extra={"activity": True})
         return Continue(None, self.pick)
+
+    def join(self) -> Continue:
+        """Move the finished branch onto its base and prove it there. A journey the move broke is a case of the last story, which goes back to its dev owner."""
+        opened = self._opened()
+        if opened is None:
+            return Continue(None, self.ship)
+        joined = self.handoff(Join, branch=opened.story_branch)
+        if not joined.reds:
+            return Continue(joined, self.ship)
+        last = self._worklist.items(listing.STORY)[-1]
+        work = Work(item=last)
+        self.call(record_tips, self._story.story_id, opened.story_branch, str(self.run_dir), again=True)
+        file_cases(self._worklist, [moved_case(work, red) for red in joined.reds])
+        listing.move(self._worklist, [last.id], listing.ACTIVE, kind=last.kind, by="standing")
+        self.logger.info("%d journey(s) are red on the new base, back to the dev owner of %s", len(joined.reds), last.id)
+        return Continue(joined, self.dev, work=work)
 
     def ship(self) -> Done:
         """Hand the run branch to the ship subflow, which opens its pull requests and gets CI green."""

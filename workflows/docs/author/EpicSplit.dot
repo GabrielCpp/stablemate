@@ -15,7 +15,7 @@ digraph EpicSplit {
       label="commit"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__commit__0 [label="name_epics\nName the epics on the approved\nmilestone in coding order and read\nthem back.", shape=box, fillcolor=white];
+      f0__commit__0 [label="name_epics\nName the epics on the milestone in\ncoding order and read them back.", shape=box, fillcolor=white];
       f0__commit__1 [label="commit_folders\nCommit the given folders and files\nof the artifacts folder.", shape=box, fillcolor=white];
       f0__commit__2 [label="folder_of\nFind the epics folder of the\nmilestone, or the folder of one\nepic.", shape=box, fillcolor=white];
       f0__commit__0 -> f0__commit__1 [style=invis];
@@ -27,7 +27,7 @@ digraph EpicSplit {
       node [style="filled", fontsize=10];
       f0__write__0 [label="folder_of\nFind the epics folder of the\nmilestone, or the folder of one\nepic.", shape=box, fillcolor=white];
       f0__write__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
-      f0__write__2 [label="milestone_epics\nRead the epics the approved\nmilestone lists, in coding order.", shape=box, fillcolor=white];
+      f0__write__2 [label="milestone_epics\nRead the epics the milestone lists,\nin coding order.", shape=box, fillcolor=white];
       f0__write__3 [label="rework-epics.md\nrepair the epics for the defects", shape=note, fillcolor=lightyellow];
       f0__write__4 [label="write-epics.md\nwrite the epics of the milestone", shape=note, fillcolor=lightyellow];
       f0__write__0 -> f0__write__1 [style=invis];

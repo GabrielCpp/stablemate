@@ -1,4 +1,4 @@
-"""Epic and all modes keep one commit per story on the run's branch: the tip before the story builds is recorded, and its commits fold into one once it passes."""
+"""Epic and milestone modes keep one commit per story on the run's branch: the tip before the story builds is recorded, and its commits fold into one once it passes."""
 from __future__ import annotations
 
 import json
@@ -35,12 +35,13 @@ def record_tips(
     run_dir: str = "",
     repo_dir: str = "",
     workspace: str = "",
+    again: bool = False,
 ) -> StoryTips:
-    """Record the run branch's tip in each repository that has it, unless this story's tips are already on file."""
+    """Record the run branch's tip in each repository that has it, unless this story's tips are already on file. With `again` they are recorded afresh, because the branch moved under a story that is reopened."""
     path = Path(run_dir) / TIPS_FILE
     held = _read(path)
     kept = held.get("tips")
-    if held.get("story") == story_id and isinstance(kept, dict):
+    if not again and held.get("story") == story_id and isinstance(kept, dict):
         return StoryTips(tips={str(k): str(v) for k, v in kept.items()})
     tips = {
         str(folder): rev(folder, branch)

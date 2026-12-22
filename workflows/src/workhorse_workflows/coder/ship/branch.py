@@ -80,7 +80,7 @@ def open_run_prs(
             logger.info("%s: no GitHub token — leaving %s for a manual PR", name, branch)
             outcomes.append("pr")
             continue
-        parent, base = _stack_base(logger, path, branch, base)
+        parent, base = _stack_base(path, branch, base)
         title = commit.subject("feat", commit.scope(name), description)
         result, detail = _push_and_pr(logger, path, branch, base, title, proof, token)
         if result == "skipped":
@@ -105,15 +105,14 @@ def open_run_prs(
     )
 
 
-def _stack_base(logger: logging.Logger, path: Path, branch: str, base: str) -> tuple[str, str]:
-    """The branch this repo's PR targets and the parent it is stacked on: the parent where it has an open PR, else trunk. The branch is caught up with whichever it follows first."""
+def _stack_base(path: Path, branch: str, base: str) -> tuple[str, str]:
+    """The branch this repo's PR targets and the parent it is stacked on: the parent where it has an open PR, else trunk."""
     record = read_record(path, branch)
     parent = record.parent if record is not None else ""
     if not parent:
         return "", base
     parent_pr = stacking.open_pr_of(path, parent)
     trunk = resolve_trunk(path) if base == parent else base
-    stacking.follow_parent(logger, path, branch, parent_pr, trunk)
     return (parent, parent) if parent_pr is not None else ("", trunk)
 
 

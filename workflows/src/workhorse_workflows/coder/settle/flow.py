@@ -10,18 +10,13 @@ from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.settle.nodes import release_lock, sweep_deliveries, take_lock, write_report
 from workhorse_workflows.coder.settle.sweep import key_of
 from workhorse_workflows.coder.work_item import story_folder
-from workhorse_workflows.coder.role.turn_limit import (
-    SILENCE_S,
-    TURN_MINUTES,
-    owner_profile,
-    turn_seconds,
-)
+from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
+from workhorse_workflows.coder.settle.turn import conflict_args, conflict_turn
 from workhorse_workflows.coder.settle.value import MergeFixResult
 from workhorse_workflows.coder.launch.value import LaunchChecked
 from workhorse_workflows.coder.settle.value import SettleLoop
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import resolve_workspace_dirs
-from workhorse_workflows.kit.schema import schema_block
 
 KEPT = ("caught up", "landed", "retired")
 
@@ -52,10 +47,6 @@ class Settle(Workflow):
     ENGINE_WORKTREE: ClassVar[bool] = False
 
     max_transitions: ClassVar[int] = 4000
-
-    @property
-    def _turn_s(self) -> float:
-        return turn_seconds(self.turn_minutes)
 
     @property
     def _own(self) -> list[str]:
@@ -113,21 +104,8 @@ class Settle(Workflow):
             result = self.agent(
                 "settle/prompts/resolve-replay.md",
                 returns=MergeFixResult,
-                power="high",
-                timeout=self._turn_s,
-                deadline=self._turn_s,
-                silence=SILENCE_S,
-                profile=owner_profile("ci"),
-                cwd=conflict.tree,
-                add_dirs=list(self.ctx.dirs),
-                args={
-                    "branch": conflict.branch,
-                    "repo": conflict.repo,
-                    "onto": conflict.onto,
-                    "files": conflict.files,
-                    "answer": conflict.answer,
-                    "result_schema": schema_block(MergeFixResult),
-                },
+                args=conflict_args(conflict),
+                **conflict_turn(conflict, self.turn_minutes, self.ctx.dirs),
             )
         except AgentTimeout as exc:
             self.logger.info("the turn on %s was cut: %s", conflict.branch, exc)

@@ -26,7 +26,7 @@ digraph StorySplit {
       f0__write__0 [label="folder_of\nFind the epics folder of the\nmilestone, or the folder of one\nepic.", shape=box, fillcolor=white];
       f0__write__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__write__2 [label="read_stories\nRead the stories of an epic, those\nthe turn named first and in its\norder.", shape=box, fillcolor=white];
-      f0__write__3 [label="design_pages\nList the system design pages the\napproved milestone links.", shape=box, fillcolor=white];
+      f0__write__3 [label="design_pages\nList the system design pages the\nmilestone links.", shape=box, fillcolor=white];
       f0__write__4 [label="rework-stories.md\nrepair the stories for the defects", shape=note, fillcolor=lightyellow];
       f0__write__5 [label="write-stories.md\nwrite every story of one epic", shape=note, fillcolor=lightyellow];
       f0__write__0 -> f0__write__1 [style=invis];

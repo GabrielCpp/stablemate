@@ -14,6 +14,7 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse.records import parse_checkpoint
 
 from workhorse_workflows.coder.work_item import work
+from workhorse_workflows.coder.qa.value import BaseRed
 from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse.worklist import WorkItem
 from workhorse_workflows.coder.work_item import CASE, Outcome, case, story_of
@@ -354,3 +355,27 @@ def test_dirty_repo_after_spec_fails_naming_spec(
         drive_flow(Coder(), env(), _Agent())
 
     assert "Dev" not in sub.calls, sub.calls
+
+
+def test_a_journey_red_on_the_new_base_goes_back_to_the_last_story_and_the_branch_joins_again(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    git: Callable[..., subprocess.CompletedProcess],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The run ships only once a join comes back green, and the repair is the last story's own work."""
+    repo = epic()
+    sub = _Sub(repo).install(monkeypatch)
+    sub.join_reds = [[BaseRed(service="acme.api", journey="Follow a link", report="/r/report.md")]]
+    run_env = env()
+
+    drive_flow(Coder(), run_env, _Agent())
+
+    assert sub.join_calls == ["Join", "Join"]
+    assert sub.ship_calls == ["Ship"]
+    stories = [story_of(child.work.item) for child in sub.calls_to("Dev")]
+    assert stories[-1] == stories[-2], stories
+    (told,) = sub.calls_to("Dev")[-1].work.problems
+    assert "acme.api Follow a link" in told and "/r/report.md" in told, told
+    assert sub.join_seen[0].branch == sub.ship_seen[0].branch

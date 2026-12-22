@@ -3,13 +3,19 @@ from __future__ import annotations
 
 from workhorse import worklist as wl
 
-from workhorse_workflows.coder.work_item import CASE
+from workhorse_workflows.coder.qa.value import BaseRed
+from workhorse_workflows.coder.work_item import CASE, Work, case
 
 
 def file_cases(board: wl.WorkList, cases: list[wl.WorkItem]) -> None:
     """Put each case on the board once. One found again is already there."""
     held = {it.id for it in board.items(CASE)}
     board.add(it for it in cases if it.id not in held)
+
+
+def moved_case(work: Work, red: BaseRed) -> wl.WorkItem:
+    """The case of a journey that went red when the finished branch moved onto its base."""
+    return case(work, f"{red.service} {red.journey}", "red since the branch moved onto its current base", source=red.report)
 
 
 def cases_of(board: wl.WorkList, item_id: str) -> list[str]:
@@ -30,4 +36,4 @@ def _line(found: wl.WorkItem) -> str:
     return line
 
 
-__all__ = ["cases_of", "file_cases"]
+__all__ = ["cases_of", "file_cases", "moved_case"]

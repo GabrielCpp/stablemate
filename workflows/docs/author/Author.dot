@@ -15,7 +15,7 @@ digraph Author {
       label="close"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__close__0 [label="close_milestone\nRun ostler's milestone check, mark\nthe approved milestone authored and\ncommit it.", shape=box, fillcolor=white];
+      f0__close__0 [label="close_milestone\nRun ostler's milestone check, mark\nthe milestone authored and commit\nit.", shape=box, fillcolor=white];
     }
     subgraph cluster_f0__epic_judge {
       label="epic_judge"; fontsize=12;
@@ -29,13 +29,11 @@ digraph Author {
       label="epic_split"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__epic_split__0 [label="select_milestone\nFind the one approved milestone and\nrefuse it when ostler reports an\nerror on it.", shape=box, fillcolor=white];
-      f0__epic_split__1 [label="read_request\nRead the request lines, the\ndecisions, its areas' included, and\nthe accepted tradeoffs of a\nmilestone folder.", shape=box, fillcolor=white];
-      f0__epic_split__2 [label="handoff → EpicSplit", shape=box, fillcolor=plum];
-      f0__epic_split__3 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
+      f0__epic_split__0 [label="read_request\nRead the request lines, the\ndecisions, its areas' included, and\nthe accepted tradeoffs of a\nmilestone folder.", shape=box, fillcolor=white];
+      f0__epic_split__1 [label="handoff → EpicSplit", shape=box, fillcolor=plum];
+      f0__epic_split__2 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__epic_split__0 -> f0__epic_split__1 [style=invis];
       f0__epic_split__1 -> f0__epic_split__2 [style=invis];
-      f0__epic_split__2 -> f0__epic_split__3 [style=invis];
     }
     f0__operator [label="operator"];
     f0__pick [label="pick"];
@@ -61,8 +59,8 @@ digraph Author {
     f0__close__0 -> f0____end [label="milestone authored", color=darkgoldenrod, ltail=cluster_f0__close];
     f0__epic_judge__1 -> f0__pick [label="epics clean: pick the first", ltail=cluster_f0__epic_judge];
     f0__epic_judge__1 -> f0__epic_split__0 [label="defects stand: split again", tooltip="defects", ltail=cluster_f0__epic_judge, lhead=cluster_f0__epic_split];
-    f0__epic_split__3 -> f0__epic_judge__0 [label="epics written: judge them", tooltip="epics", ltail=cluster_f0__epic_split, lhead=cluster_f0__epic_judge];
-    f0__epic_split__3 -> f0__operator [ltail=cluster_f0__epic_split];
+    f0__epic_split__2 -> f0__epic_judge__0 [label="epics written: judge them", tooltip="epics", ltail=cluster_f0__epic_split, lhead=cluster_f0__epic_judge];
+    f0__epic_split__2 -> f0__operator [ltail=cluster_f0__epic_split];
     f0__operator -> f0__epic_split__0 [label="answered: split again", tooltip="defects", lhead=cluster_f0__epic_split];
     f0__operator -> f0__operator [label="split spent its count: ask", tooltip="question, state, value", style=dashed, color=darkorange];
     f0__operator -> f0__story_split__0 [label="answered: split again", tooltip="epic, defects", lhead=cluster_f0__story_split];

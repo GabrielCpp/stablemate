@@ -121,6 +121,7 @@ class BasePlay(CoderResult):
     played: bool = False
     reds: list[BaseRed] = []
     unjudged: list[str] = []
+    stopped: list[str] = []
 
 
 class BookDecisions(CoderResult):

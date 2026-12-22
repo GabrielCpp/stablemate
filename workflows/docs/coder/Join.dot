@@ -1,0 +1,82 @@
+digraph Join {
+  rankdir=TB;
+  bgcolor=white;
+  compound=true;
+  newrank=true;
+  node [shape=box, style="rounded,filled", fillcolor=lightblue];
+  edge [color=darkblue, fontsize=10];
+
+  subgraph cluster_join_f0__ {
+    label="join";
+    style=dashed; color=gray50; fontsize=11;
+
+    f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__operator {
+      label="operator"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
+    }
+    subgraph cluster_f0__play {
+      label="play"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__play__0 [label="stack_target\nThe book whose stack this story's QA\nruns against, and the copy *lease*\nnames there.", shape=box, fillcolor=white];
+      f0__play__1 [label="ensure_stack\nBring the durable QA stack up (or\nadopt one already serving) before\nthe runner.", shape=box, fillcolor=white];
+      f0__play__2 [label="play_branch\nPlay everything the whole branch\naffects at *tips*. A reading of the\nsame tips is read back, and a play\nthat gave none is played again.", shape=box, fillcolor=white];
+      f0__play__3 [label="release_copy\nTear down this run's copy of a per-\nrun stack, so the next pass builds\nthe code it QAs.", shape=box, fillcolor=white];
+      f0__play__4 [label="mark_proved\nRecord that the branch owes no play\nin any repository that holds it.", shape=box, fillcolor=white];
+      f0__play__5 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__play__0 -> f0__play__1 [style=invis];
+      f0__play__1 -> f0__play__2 [style=invis];
+      f0__play__2 -> f0__play__3 [style=invis];
+      f0__play__3 -> f0__play__4 [style=invis];
+      f0__play__4 -> f0__play__5 [style=invis];
+    }
+    subgraph cluster_f0__resolve {
+      label="resolve"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__resolve__0 [label="resolve-replay.md\nResolve Replay Conflict", shape=note, fillcolor=lightyellow];
+    }
+    subgraph cluster_f0__start {
+      label="start"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__start__0 [label="move_branch\nReplay the run branch onto its base\nin each repository that holds it:\nthe parent while the parent is still\nopen, else trunk.", shape=box, fillcolor=white];
+    }
+    f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
+
+    f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__operator__0 -> f0__start__0 [tooltip="answer", ltail=cluster_f0__operator, lhead=cluster_f0__start];
+    f0__play__5 -> f0____end [label="the branch is green on its new base\n/ no book covers the branch, its CI\nis the check / the branch is red on\nits new base", color=darkgoldenrod, ltail=cluster_f0__play];
+    f0__play__5 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__play, lhead=cluster_f0__operator];
+    f0__resolve__0 -> f0__start__0 [label="the turn was cut", tooltip="answer", ltail=cluster_f0__resolve, lhead=cluster_f0__start];
+    f0__resolve__0 -> f0__operator__0 [ltail=cluster_f0__resolve, lhead=cluster_f0__operator];
+    f0__start__0 -> f0__play__0 [ltail=cluster_f0__start, lhead=cluster_f0__play];
+    f0__start__0 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__start, lhead=cluster_f0__operator];
+    f0__start__0 -> f0__resolve__0 [tooltip="conflict", ltail=cluster_f0__start, lhead=cluster_f0__resolve];
+    f0__start__0 -> f0____end [label="nothing moved the branch since it\nwas proved", color=darkgoldenrod, ltail=cluster_f0__start];
+  }
+
+  subgraph cluster_legend {
+    label="legend";
+    style=dashed; color=gray50; fontsize=11;
+    node [shape=plaintext, style="", fillcolor=white, fontsize=10];
+    legend_a [label=""]; legend_b [label=""];
+    legend_c [label=""]; legend_d [label=""];
+    legend_e [label=""]; legend_f [label=""];
+    legend_a -> legend_b [label="continue"];
+    legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
+    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
+    subgraph cluster_legend_state {
+      label="a state: what it runs, top to bottom";
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled"];
+      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
+      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
+      legend_call -> legend_agent -> legend_handoff [style=invis];
+    }
+  }
+}

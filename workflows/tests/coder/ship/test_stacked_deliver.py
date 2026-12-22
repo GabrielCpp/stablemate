@@ -13,7 +13,7 @@ from _stacked import CHILD, PARENT, Git, Hub, _commit, _open, _parent
 from _workspace import Workspace
 
 from workhorse_workflows.coder.ship import branch as pr
-from workhorse_workflows.coder.run_branch import branch as branches, record as delivery
+from workhorse_workflows.coder.run_branch import branch as branches
 from workhorse_workflows.kit.worktrees import worktree_path
 
 
@@ -94,40 +94,6 @@ def test_a_missing_stack_extension_is_a_warning_and_the_prs_stand(
     assert out.status == "opened"
     assert len(out.pr_urls) == 2
     assert "not shown as a stack" in caplog.text
-
-
-def test_deliver_catches_the_branch_up_with_the_parents_pr_head_before_it_pushes(
-    stack: Workspace, logger: logging.Logger, git: Git, hub: Hub, delivered: Delivery
-) -> None:
-    pushed = _stacked_run(logger, stack, git, hub)
-    git(stack.api, "checkout", "-q", PARENT)
-    git(stack.api, "reset", "-q", "--hard", pushed)
-    fixed = _commit(git, stack.api, "review-fix.py")
-    git(stack.api, "push", "-q", "origin", PARENT)
-    git(stack.api, "checkout", "-q", "main")
-    hub.open(stack.api, PARENT, fixed)
-
-    _deliver(logger, stack)
-
-    assert git(stack.api, "rev-list", "--count", f"{fixed}..{CHILD}").stdout.strip() == "1"
-    assert git(stack.api, "merge-base", fixed, CHILD).stdout.strip() == fixed
-    record = delivery.read_record(stack.api, CHILD)
-    assert record is not None
-    assert (record.parent, record.fork) == (PARENT, fixed)
-
-
-def test_deliver_moves_a_branch_whose_parent_merged_during_the_run_onto_trunk(
-    stack: Workspace, logger: logging.Logger, git: Git, hub: Hub, delivered: Delivery
-) -> None:
-    _stacked_run(logger, stack, git, hub)
-    hub.close(stack.api, PARENT)
-    merged = _commit(git, stack.api, "squashed.py")
-
-    _deliver(logger, stack)
-
-    assert delivered.bases[stack.api.name] == "main"
-    assert git(stack.api, "merge-base", "main", CHILD).stdout.strip() == merged
-    assert delivered.links == []
 
 
 def test_an_existing_pr_with_another_base_is_edited_to_the_rule_and_a_new_one_is_made_on_it(

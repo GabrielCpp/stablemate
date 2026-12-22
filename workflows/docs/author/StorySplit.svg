@@ -112,7 +112,7 @@
 <polygon fill="white" stroke="black" points="209.5,-524.71 24.5,-524.71 24.5,-483.71 209.5,-483.71 209.5,-524.71"/>
 <text text-anchor="middle" x="117" y="-512.71" font-family="Times,serif" font-size="10.00">design_pages</text>
 <text text-anchor="middle" x="117" y="-501.71" font-family="Times,serif" font-size="10.00">List the system design pages the</text>
-<text text-anchor="middle" x="117" y="-490.71" font-family="Times,serif" font-size="10.00">approved milestone links.</text>
+<text text-anchor="middle" x="117" y="-490.71" font-family="Times,serif" font-size="10.00">milestone links.</text>
 </g>
 <!-- f0__write__2&#45;&gt;f0__write__3 -->
 <!-- f0__write__4 -->

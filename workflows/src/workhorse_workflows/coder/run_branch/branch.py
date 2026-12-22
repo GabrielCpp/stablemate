@@ -78,6 +78,14 @@ def resolve_trunk(root: Path) -> str:
     return default_branch(root) or "main"
 
 
+def trunk_tip(root: Path) -> str:
+    """The ref of the newest trunk known for *root*: origin's after a fetch, else the local one."""
+    trunk = resolve_trunk(root)
+    stacking.fetch(root, trunk)
+    fresh = f"origin/{trunk}"
+    return fresh if stacking.rev(root, fresh) else trunk
+
+
 def _resolve_base(logger: logging.Logger, root: Path) -> str:
     """The branch the run's PR targets when the launch names none: the repo's trunk."""
     base = resolve_trunk(root)

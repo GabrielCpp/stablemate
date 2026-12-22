@@ -195,9 +195,6 @@ def _touched(
 
 def _story_base(logger: logging.Logger, app: Path, story_slug: str, story_id: str) -> str:
     refs = tuple(dict.fromkeys(ref for ref in (story_id, story_slug) if ref))
-    if not refs:
-        logger.info("no story reference to find a base from")
-        return ""
     try:
         return story_base(app, refs)
     except (GitError, ValueError) as exc:

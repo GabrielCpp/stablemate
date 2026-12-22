@@ -103,4 +103,4 @@ def test_a_base_play_stopped_at_a_journey_s_limit_is_unjudged_and_not_red(based:
     assert result.status == "passed", result
     kept = json.loads((_spec_dir() / "qa-base.json").read_text(encoding="utf-8"))
     assert kept["reds"] == [], kept
-    assert kept["unjudged"] == ["api: Export a year outlived its own limit", "services.web: Add a todo outlived its own limit"], kept
+    assert kept["stopped"] == ["api: Export a year outlived its own limit", "services.web: Add a todo outlived its own limit"], kept

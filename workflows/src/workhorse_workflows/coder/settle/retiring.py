@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from workhorse._vendor.stablemate_core import book_branch, config as core_config, worktree
-from workhorse_workflows.coder.settle import catching, remote
+from workhorse_workflows.coder.settle import remote
 from workhorse_workflows.coder.settle.deliveries import Delivery
 from workhorse_workflows.coder.run_branch import base_branch
 from workhorse_workflows.coder.run_branch.branch import resolve_trunk
@@ -73,7 +73,7 @@ def land_book(logger: logging.Logger, item: Delivery) -> tuple[str, list[Conflic
             tree = checkout_of(top, item.branch)
             try:
                 if tree is not None and base_branch.rebase_open(tree) and base_branch.started_by_coder(top, item.branch):
-                    catching.stage_resolved(tree)
+                    base_branch.stage_resolved(tree)
                     files = base_branch.resume(top, item.branch, base, None) or []
                 else:
                     files = base_branch.catch_up(logger, top, item.branch, base, None)

@@ -12,6 +12,8 @@ from workhorse._vendor.stablemate_core import config as core_config
 from workhorse.pyflow import Done, Workflow
 from workhorse.pyflow.engine import RunEnv
 
+from workhorse_workflows.coder.join.value import Joined
+from workhorse_workflows.coder.qa.value import BaseRed
 from workhorse_workflows.kit import commit_all, commit_paths
 from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder.story_line import story_line as coder_main
@@ -124,6 +126,9 @@ class _Sub:
         self.qa_status: OutcomeStatus = qa_status
         self.qa_statuses: list[OutcomeStatus] = qa_statuses or []
         self.ship_calls: list[str] = []
+        self.join_calls: list[str] = []
+        self.join_seen: list[_StubFlow] = []
+        self.join_reds: list[list[BaseRed]] = []
         self.ship_seen: list[_StubFlow] = []
         self.prs = prs or RunPrs()
         self.explode = explode or set()
@@ -145,6 +150,9 @@ class _Sub:
             monkeypatch.setattr(coder_main, name, self._flow(name, reply))
         monkeypatch.setattr(
             coder_main, "Ship", self._flow("Ship", self._ship, calls=self.ship_calls, seen=self.ship_seen)
+        )
+        monkeypatch.setattr(
+            coder_main, "Join", self._flow("Join", self._join, calls=self.join_calls, seen=self.join_seen)
         )
         return self
 
@@ -214,6 +222,9 @@ class _Sub:
         status = self.qa_statuses.pop(0) if self.qa_statuses else self.qa_status
         self._leave_behind(tree, story_of(child.work.item))
         return Outcome(status=status)
+
+    def _join(self, child: _StubFlow) -> Joined:
+        return Joined(reds=self.join_reds.pop(0) if self.join_reds else [])
 
     def _ship(self, child: _StubFlow) -> RunPrs:
         return self.prs

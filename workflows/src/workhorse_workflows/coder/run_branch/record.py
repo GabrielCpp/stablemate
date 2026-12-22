@@ -13,6 +13,7 @@ RUN = "coder-run"
 MERGED_PARENT = "coder-merged-parent"
 SETTLE = "coder-settle"
 CI = "coder-ci"
+PLAY = "coder-play"
 REPLAYED_PREFIX = "replayed"
 
 
@@ -76,7 +77,7 @@ def read_record(repo: Path, branch: str) -> Record | None:
 def clear_record(repo: Path, branch: str) -> None:
     """Drop the record of *branch*; deleting the branch drops it too."""
     main = main_folder(repo)
-    for name in (PARENT, FORK, RUN, MERGED_PARENT, SETTLE, CI):
+    for name in (PARENT, FORK, RUN, MERGED_PARENT, SETTLE, CI, PLAY):
         worktree.git(main, "config", "--unset", _key(branch, name))
 
 
