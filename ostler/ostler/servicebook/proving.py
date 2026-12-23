@@ -155,6 +155,19 @@ def asked(of: Any, *, times: int = 1, carried: Any = None, **path: Any) -> Any:
     return Counted(of, times, carried, path)
 
 
+class Kept:
+    """Reads the records a person's browser keeps for a state."""
+
+    def __init__(self, state: Any, actor: Any, least: int) -> None:
+        if not isinstance(least, int) or isinstance(least, bool) or least < 0:
+            raise ValueError(f"kept() takes least as a whole number, 0 or more, and got {least!r}")
+        self.state, self.actor, self.least = state, actor, least
+
+
+def kept(state: Any, actor: Any, *, least: int = 1) -> Any:
+    return Kept(state, actor, least)
+
+
 class TypedLine:
     def __init__(self, line: str, actor: Any) -> None:
         self.line, self.actor = line, actor

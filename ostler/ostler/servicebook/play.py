@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from ostler.servicebook import bugs, asking, proving, supplied, words
+from ostler.servicebook import bugs, asking, keeping, proving, supplied, words
 from ostler.servicebook.entries import Entries
 from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
 from ostler.servicebook.loading import BookError, Library, NotSupplied
@@ -132,6 +132,8 @@ class Player:
             return self._until(step)
         if isinstance(step, proving.Counted):
             return self.entries.counting.count(step)
+        if isinstance(step, proving.Kept):
+            return keeping.read(self, step)
         if isinstance(step, proving.Hold):
             return self.entries.keep_waiting(step)
         of = self.library.yielded(step)

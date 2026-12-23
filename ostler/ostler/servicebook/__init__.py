@@ -80,6 +80,7 @@ from ostler.servicebook.words import (
     derived,
     fixture,
     hold,
+    kept,
     later,
     lock,
     offline,
@@ -159,6 +160,6 @@ __all__ = [
     "Interaction", "Journey", "LeftOf", "Legible", "Listed", "Logs", "Matches", "Newest", "Nothing", "OnDark", "OnLight", "OneOf", "Opaque", "Option",
     "Outside", "Over", "Part", "Paste", "Press", "Promise", "Pull", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends",
     "Service", "Setting", "Shows", "State", "States", "Text", "Tick", "Unreachable", "Unseen", "Upload", "Validate",
-    "Viewport", "Whole", "Writes", "address", "asked", "away", "clear", "derived", "fixture", "hold", "later", "lock", "offline", "online",
+    "Viewport", "Whole", "Writes", "address", "asked", "away", "clear", "derived", "fixture", "hold", "kept", "later", "lock", "offline", "online",
     "release", "restart", "returned", "secret", "seed", "signed_in_again", "start", "step", "stop", "turned", "typed", "unique", "unlock", "until", "wrong_secret",
 ]

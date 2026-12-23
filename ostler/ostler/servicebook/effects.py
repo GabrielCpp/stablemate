@@ -52,13 +52,20 @@ def held_in(state: Any) -> tuple[Any, ...]:
 
 
 class InBrowser:
-    """A place in the reader's browser."""
+    """A place in the reader's browser. A database and its store, or a key of the local storage, let a journey read it with `kept`."""
 
-    def __init__(self, place: str) -> None:
-        self.place = place
+    def __init__(self, place: str, *, database: str | None = None, store: str | None = None, key: str | None = None) -> None:
+        if (database is None) != (store is None) or (key is not None and database is not None):
+            raise ValueError("InBrowser() takes a database with its store, or a key, and never both")
+        self.place, self.database, self.store, self.key = place, database, store, key
 
     def __str__(self) -> str:
         return f"{self.place} in the browser"
+
+
+def stored_in(state: Any) -> InBrowser | None:
+    """The browser store a state names, which a journey can read."""
+    return next((each for each in held_in(state) if isinstance(each, InBrowser) and (each.store or each.key)), None)
 
 
 class _OutcomeMeta(type):

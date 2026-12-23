@@ -27,6 +27,7 @@ from ostler.servicebook.proving import (
     clear as clear,
     fixture as fixture,
     hold as hold,
+    kept as kept,
     later as later,
     lock as lock,
     offline as offline,

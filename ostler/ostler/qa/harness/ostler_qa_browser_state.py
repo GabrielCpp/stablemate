@@ -81,7 +81,7 @@ CLIPBOARD_JS = f"""(() => {{
 
 _CLIPBOARD_READ_JS = f"""() => JSON.parse(sessionStorage.getItem("{CLIPBOARD_KEY}") || "[]")"""
 
-_STORED_READ_JS = """async ({key, database, store}) => {
+STORED_READ_JS = """async ({key, database, store}) => {
   if (key !== null) {
     const value = localStorage.getItem(key);
     return value === null ? [] : [value];
@@ -202,7 +202,7 @@ def read_stored(observed: object, args: Args) -> StoredReading:
     location = _stored_location(args)
 
     def read() -> StoredReading:
-        values = _strings(evaluate(_STORED_READ_JS, location))
+        values = _strings(evaluate(STORED_READ_JS, location))
         return StoredReading(values=tuple(value for value in values if _says(value, args)))
 
     return _settled(read, lambda reading: _stored_holds(reading, args), _pause(observed))

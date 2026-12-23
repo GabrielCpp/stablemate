@@ -13,6 +13,7 @@ from ostler.servicebook import asking, carrying, proving, words
 from ostler.servicebook.values import PLACE
 from ostler.servicebook.cases import Reader
 from ostler.servicebook.conditions import StateValue, States, is_constrained_string, validators_of
+from ostler.servicebook.effects import stored_in
 from ostler.servicebook.gestures import ACTED_ON
 from ostler.servicebook.loading import Book
 from ostler.servicebook.routes import Routes, UNTESTED, is_record
@@ -301,11 +302,11 @@ def state_and_record_rules(library: Any, book: Book, reader: Reader, routes: Rou
 
 
 def _check_record_readers(library: Any, book: Book, reader: Reader) -> Iterator[str]:
-    records = book.of(words.Record)
-    if not records:
-        return
     covered_whole: set[type] = set()
     covered_fields: set[tuple[type, str]] = set()
+    for state in book.of(words.State):
+        if state.each and stored_in(state):
+            _collect_returned(library.find(state.each), set(), covered_whole, covered_fields)
     for op in reader.interfaces(book):
         if not issubclass(op, words.Operation):
             continue
@@ -314,17 +315,14 @@ def _check_record_readers(library: Any, book: Book, reader: Reader) -> Iterator[
             head = row.out[0]
             if not isinstance(head, words.Answer):
                 continue
-            _collect_returned(head.shape, written_records, covered_whole, covered_fields)
-            for val in head.fields.values():
+            for val in (head.shape, *head.fields.values()):
                 _collect_returned(val, written_records, covered_whole, covered_fields)
     unseen_targets = {u.of for u in book.unseen}
-    for record in records:
+    for record in book.of(words.Record):
         if record in covered_whole or record in unseen_targets:
             continue
-        missing = [
-            fname for fname, fld in record.fields().items()
-            if (record, fname) not in covered_fields and fld not in unseen_targets
-        ]
+        missing = [fname for fname, fld in record.fields().items()
+                   if (record, fname) not in covered_fields and fld not in unseen_targets]
         if len(missing) == len(record.fields()):
             yield f"{record.__name__} has no non-mutating reader operation and no Unseen({record.__name__}, ...)"
         elif missing:
@@ -332,8 +330,10 @@ def _check_record_readers(library: Any, book: Book, reader: Reader) -> Iterator[
 
 
 def _collect_returned(obj: Any, written: set[type], whole: set[type], fields: set[tuple[type, str]]) -> None:
-    if is_record(obj) and obj not in written:
+    if is_record(obj) and obj not in written and obj not in whole:
         whole.add(obj)
+        for each in obj.fields().values():
+            _collect_returned(each.type, written, whole, fields)
     elif isinstance(obj, words.Listed):
         _collect_returned(obj.of, written, whole, fields)
     elif isinstance(obj, words.Field) and is_record(obj.owner) and obj.owner not in written:
