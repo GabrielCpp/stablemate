@@ -16,6 +16,8 @@ from ostler.servicebook.seen import Sight
 from ostler.servicebook.values import View, fill, short
 from ostler.servicebook.wire import Said, arguments
 
+PAGE_LETTERS = 3000
+
 
 def found(name: str, manual: str, quoted: Sequence[proving.Step], error: Exception, differed: Sequence[Failed]) -> Finding | None:
     """The finding for the step of the manual the app does not keep, or nothing when the book is at fault. A step that reads
@@ -28,7 +30,8 @@ def found(name: str, manual: str, quoted: Sequence[proving.Step], error: Excepti
     if isinstance(error, NeverShown):
         return Finding(BUG, name, where, step.text, f"{error.mismatch.book}: {error.mismatch.service}", error.source)
     if isinstance(error, AssertionError) and (told := broken_claim(error)):
-        return Finding(BUG, name, where, step.text, *told)
+        claim, gave, at = told
+        return Finding(BUG, name, where, step.text, "; ".join([f"`{claim}` did not hold", *gave]), at)
     if isinstance(error, AttributeError) and (isinstance(error.obj, AsGiven) or any(error.obj is each.view for each in differed)):
         frame = next((each for each in reversed(traceback.extract_tb(error.__traceback__)) if "/services/" in each.filename), None)
         if frame is not None:
@@ -49,9 +52,11 @@ def failure(where: str, error: BaseException) -> Finding:
         if isinstance(error, BookError):
             return Finding("Wrong", where, "", "the app lets this step be done", str(error))
         book = last[-1]
-    said = str(error) or f"{type(error).__name__}"
-    return Finding("Wrong", where, "", f"{book.line}", said if not isinstance(error, AssertionError) else
-                   "did not hold", f"{book.filename.split('/services/')[-1]}:{book.lineno}")
+    at = f"{book.filename.split('/services/')[-1]}:{book.lineno}"
+    if not isinstance(error, AssertionError):
+        return Finding("Wrong", where, "", f"{book.line}", str(error) or type(error).__name__, at)
+    told = broken_claim(error)
+    return Finding("Wrong", where, "", f"{book.line}", "; ".join(["did not hold", *(told[1] if told else ())]), at)
 
 
 def request_line(of: Any, sent: Mapping[str, Any], account: Account | None) -> str:
@@ -100,8 +105,8 @@ def _named(value: Any) -> Any:
     return [_named(each) for each in value] if isinstance(value, list) else value
 
 
-def broken_claim(error: AssertionError) -> tuple[str, str] | None:
-    """The assertion of a book file that did not hold, with what the app gave, and where it stands."""
+def broken_claim(error: AssertionError) -> tuple[str, list[str], str] | None:
+    """The assertion of a book file that did not hold, what the app gave for each name in it, and where it stands."""
     frames = [(frame, line) for frame, line in traceback.walk_tb(error.__traceback__) if "/services/" in frame.f_code.co_filename]
     if not frames:
         return None
@@ -112,7 +117,7 @@ def broken_claim(error: AssertionError) -> tuple[str, str] | None:
     if held is None:
         return None
     gave = [f"{name} = {value}" for name, value in _values(held.test, frame.f_locals)]
-    return "; ".join([f"`{ast.unparse(held.test)}` did not hold", *gave]), f"{file.split('/services/')[-1]}:{held.lineno}"
+    return ast.unparse(held.test), gave, f"{file.split('/services/')[-1]}:{held.lineno}"
 
 
 def _values(test: ast.expr, names: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
@@ -134,10 +139,10 @@ def _values(test: ast.expr, names: Mapping[str, Any]) -> Iterator[tuple[str, str
         value = names[node.id]
         for part in reversed(path):
             value = getattr(value, part, None)
-        yield name, short(_told(value))
+        yield name, _told(value)
 
 
-def _told(value: Any) -> Any:
+def _told(value: Any) -> str:
     if isinstance(value, View):
-        return _told(value.seen) if value.seen is not None else value.text
-    return value.text if isinstance(value, Sight) else value
+        return _told(value.seen) if value.seen is not None else short(value.text)
+    return short(" | ".join(value.text.splitlines()), PAGE_LETTERS) if isinstance(value, Sight) else short(value)
