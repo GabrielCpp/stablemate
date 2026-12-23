@@ -18,6 +18,7 @@ from ostler.servicebook.surfaces import Viewport
 
 NETWORK_MOVED = "ERR_NETWORK_CHANGED"
 RELOADS = 3
+BLANK_TAB = "about:blank"
 CALLING = {"fetch", "xhr", "eventsource", "ping", "websocket"}
 UNTOLD = ("", "application/octet-stream")
 DRAWN = ("text/html", "text/css", "text/javascript", "application/javascript", "image/", "font/")
@@ -54,6 +55,7 @@ class Open:
     lost: list[str] = field(default_factory=list)
     losses: list[str] = field(default_factory=list)
     opening: bool = False
+    beside: list[str] | None = None
 
     def visit(self, address: str) -> None:
         """Opens an address. A browser drops what it is loading when the machine's network changes, so that load is made again."""
@@ -119,6 +121,8 @@ class Open:
         """Notes what the page itself asks for, a font it draws with apart. What its worker asks for is judged by the answer."""
         if request.service_worker is not None:
             return
+        if self.beside is not None and request.is_navigation_request() and self._elsewhere(request, self.beside):
+            return
         self.loaded.add(request.url.split("?")[0])
         if request.resource_type in CALLING and not named(request.url).startswith("font/"):
             self._made(request)
@@ -145,8 +149,29 @@ class Open:
         elif request.failure != "net::ERR_ABORTED":
             self.answers.append(Lost(request))
 
+    def _elsewhere(self, request: Any, beside: list[str]) -> bool:
+        """Keeps the address another tab is sent to and closes that tab. The browser names no frame for a tab it is still opening."""
+        from playwright.sync_api import Error
+
+        try:
+            frame = request.frame
+        except Error:
+            frame = None
+        if frame is not None and (frame.page is self.page or frame.parent_frame is not None):
+            return False
+        if request.redirected_from is None:
+            beside.append(request.url)
+        if frame is not None:
+            frame.page.close()
+        return True
+
     def follow(self, tab: Any) -> None:
-        """Turns to a tab the page opened, as a person does, and back to the one before when it closes."""
+        """Turns to a tab the page opened, as a person does, and back to the one before when it closes. A tab the book
+        states by its address alone is closed."""
+        if self.beside is not None:
+            if tab.url != BLANK_TAB:
+                tab.close()
+            return
         before = self.page
         self.page, self.viewport = tab, None
         tab.on("download", lambda file: self.saved.append(file))

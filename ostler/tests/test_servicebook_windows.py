@@ -50,6 +50,7 @@ class Window:
     toggles: bool = True
     size: str = "640 by 480"
     raised: list[str] = field(default_factory=list)
+    ask = staticmethod(lambda op: {op: "Notes"})
 
     def nodes(self) -> list[Node]:
         return [Accessible(name, (name,), kind, (0, 0, 1, 1), not (name == "Pinned" and not self.title), "", (), kind,

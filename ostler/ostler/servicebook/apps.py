@@ -11,9 +11,10 @@ from ostler.book.labels import as_label
 from ostler.book.roles import ROLES
 from ostler.book.screen import Component
 from ostler.servicebook import signing, words
+from ostler.servicebook.following import steady
 from ostler.servicebook.acting import CHOSEN, PICKED, TYPED
+from ostler.servicebook.around import AroundApp
 from ostler.servicebook.asking import layered
-from ostler.servicebook.clipboard import OfDesktop
 from ostler.servicebook.framing import named
 from ostler.servicebook.gestures import Upload
 from ostler.servicebook.judging import Account
@@ -47,11 +48,10 @@ def built(name: str, command: list[str]) -> None:
 
 
 class Apps(Pages):
-    told_roles, places = (TOLD_ROLES | {"text", "checkbox"}) - {"listbox"}, InWindow()
+    told_roles, places, surrounds = (TOLD_ROLES | {"text", "checkbox"}) - {"listbox"}, InWindow(), AroundApp
 
     def __init__(self, player: Player, book: Book, app: words.Entry) -> None:
         super().__init__(player)
-        self.clipboard = OfDesktop()
         self.book, self.app = book, app
         self.parts = [part for kind in (words.Frame, words.Screen) for of in book.of(kind) for part in of.parts().values()]
 
@@ -97,7 +97,7 @@ class Apps(Pages):
         seen = [each for item in self.snapshot(window) for each in item.all()]
         cases = [[part for part in of.parts().values() if part.when is None and not part.lists]]
         if layered(of):
-            cases = [parts_of(case, of) for case in self.cases(of)]
+            cases = [steady(parts_of(case, of)) for case in self.cases(of)]
         return any(due and all(any(part_shown(part, each) for each in seen) for part in due) for due in cases)
 
     def where(self, window: Open) -> str:

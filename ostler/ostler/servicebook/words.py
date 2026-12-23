@@ -335,10 +335,11 @@ class Part:
         *,
         lists: str | None = None,
         when: Any = None,
+        unless: Part | None = None,
         inside: Any = None,
         code: str | Sequence[str] = (),
     ) -> None:
-        self.role, self.called, self.lists, self.when, self.inside = role, name, lists, when, inside
+        self.role, self.called, self.lists, self.when, self.unless, self.inside = role, name, lists, when, unless, inside
         self.code = (code,) if isinstance(code, str) else tuple(code)
 
     def __set_name__(self, owner: type, name: str) -> None:
@@ -368,6 +369,7 @@ class Screen(Askable):
     frame: ClassVar[Any] = _UNSET
     reads: ClassVar[tuple[Any, ...]] = ()
     viewport: ClassVar[Viewport | None] = None
+    window_title: ClassVar[str | None] = None
     actor: Any = None
 
     @classmethod

@@ -16,6 +16,7 @@ from ostler.book.proxy import Proxy, Recording
 from ostler.book.screen import Component
 from ostler.servicebook import signing, words
 from ostler.servicebook.apps import Apps, component
+from ostler.servicebook.around import AroundPhone
 from ostler.servicebook.asking import layered
 from ostler.servicebook.calls import Lost
 from ostler.servicebook.framing import frame_of, named
@@ -65,10 +66,10 @@ class Answered:
     def text(self) -> str:
         return self.body.decode("utf-8", "replace")
 
-
     def all_headers(self) -> dict[str, str]:
         """The headers a browser would hide from a page too, such as the one that sets a cookie."""
         return {**self.headers}
+
 
 def _named(head: Head) -> dict[str, str]:
     return {name.lower(): value for name, value in head.headers}
@@ -127,6 +128,8 @@ class Line:
 
 
 class Phones(Apps):
+    surrounds = AroundPhone
+
     def __init__(self, player: Player, book: Book, app: words.Entry) -> None:
         super().__init__(player, book, app)
         self.device: Phone | None = None

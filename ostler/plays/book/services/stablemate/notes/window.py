@@ -6,6 +6,7 @@ from ostler.servicebook import Interaction, Part, Screen, Shows, Viewport
 class Notes(Screen):
     """The notes window as it opens: an empty title that holds the focus, Pinned off until a note is saved, and no note saved yet."""
 
+    window_title = "Notes"
     title = Part("textbox", "Title")
     save = Part("button", "Save")
     refuse = Part("button", "Refuse")

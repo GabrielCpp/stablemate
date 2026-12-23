@@ -13,6 +13,7 @@ from typing import IO, Any, Callable, Mapping
 from ostler.book.errors import BookError
 
 CLIPBOARD_SECONDS = 20
+UNWATCHED = "this system cannot tell which address an app opens: name it in Unseen with kind=\"device\""
 HELPER = Path(__file__).parent.parent / "desktophelper" / "helper.py"
 
 
@@ -62,6 +63,14 @@ class Session(ABC):
     def lock_secrets(self) -> None:
         """Makes every try of the app to read, save or remove a secret fail, until the secrets are opened again after a close."""
         raise BookError("this system's store cannot be locked for one app")
+
+    def opened(self) -> list[str]:
+        """Each web address the app handed to the system's browser since the last `forget_opened`. None of them opens."""
+        raise BookError(UNWATCHED)
+
+    def forget_opened(self) -> None:
+        """Drops the addresses kept so far."""
+        raise BookError(UNWATCHED)
 
     @abstractmethod
     def filmed(self) -> list[str]:

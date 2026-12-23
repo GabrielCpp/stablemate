@@ -4,6 +4,7 @@ accessibility switched on, and a keyring of its own."""
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,6 +14,7 @@ from ostler.book.desktopsession.session import HELPER, Session
 from ostler.book.errors import BookError
 
 SIZE = "1280x800"
+ADDRESSES = "addresses"
 NO_SECRETS = Path(__file__).parent / "nosecrets.py"
 BINDING = "import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi"
 
@@ -50,7 +52,7 @@ class LinuxSession(Session):
     def open(self) -> None:
         run = self.root / "run"
         run.mkdir(mode=0o700)
-        self.env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": str(run),
+        self.env = {"PATH": f"{self.opener()}:{os.environ.get('PATH', '/usr/bin:/bin')}", "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": str(run),
                     "HOME": str(self.root)}
         read, write = os.pipe()
         self.serve(["Xvfb", "-displayfd", str(write), "-screen", "0", f"{SIZE}x24", "-nolisten", "tcp"], "xvfb", (write,))
@@ -68,6 +70,21 @@ class LinuxSession(Session):
         self.until(lambda: self.gdbus("--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method",
                                       "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>") is not None,
                    "the accessibility bus did not switch on")
+
+    def opener(self) -> Path:
+        """A folder whose `xdg-open` keeps the address it is given and starts no browser."""
+        tool = self.root / "opener" / "xdg-open"
+        tool.parent.mkdir()
+        tool.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$1\" >> {shlex.quote(str(tool.parent / ADDRESSES))}\n")
+        tool.chmod(0o755)
+        return tool.parent
+
+    def opened(self) -> list[str]:
+        kept = self.root / "opener" / ADDRESSES
+        return kept.read_text().splitlines() if kept.exists() else []
+
+    def forget_opened(self) -> None:
+        (self.root / "opener" / ADDRESSES).unlink(missing_ok=True)
 
     def serve(self, argv: list[str], log: str, kept: tuple[int, ...] = ()) -> None:
         self.daemons += (subprocess.Popen(argv, env=self.env, pass_fds=kept, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

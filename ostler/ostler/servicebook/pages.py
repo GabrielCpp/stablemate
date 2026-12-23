@@ -11,12 +11,13 @@ from urllib.parse import urlsplit
 from ostler.book.browser import DEFAULT_SIZE
 from ostler.servicebook import signing, words
 from ostler.servicebook.acting import act
+from ostler.servicebook.around import AroundPage
 from ostler.servicebook.asking import layered
 from ostler.servicebook.browsing import Open, browsing, open_in
 from ostler.servicebook.calls import Calls, Heard, NotThere, named_in, rests_at
 from ostler.servicebook.case_parts import Row
-from ostler.servicebook.clipboard import OfPage
 from ostler.servicebook.gestures import CONTROLS
+from ostler.servicebook.following import case_rows, followed, hold_cards
 from ostler.servicebook.framing import framed, introduced, misfit
 from ostler.servicebook.layout import OnPage, laid_under
 from ostler.servicebook.loading import Book, BookError
@@ -50,7 +51,7 @@ TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "paragraph"
 
 
 class Pages:
-    told_roles, places = TOLD_ROLES, OnPage()
+    told_roles, places, surrounds = TOLD_ROLES, OnPage(), AroundPage
 
     def __init__(self, player: Player) -> None:
         self.player, self.open_for, self.closed = player, dict[int, Open](), list[Open]()
@@ -59,7 +60,7 @@ class Pages:
         self.uncompared: set[str] = set()
         self.shown: set[int] = set()
         self.glanced = View(None, "")
-        self.calls, self.clipboard, self.again = Calls(player), OfPage(), Unheard()
+        self.calls, self.around, self.again = Calls(player), self.surrounds(), Unheard()
 
     @staticmethod
     def tries(window: Any, seconds: float) -> Iterator[None]:
@@ -89,7 +90,7 @@ class Pages:
         window = self.window(account)
         given = {name: self.player.value(each, of.__module__) for name, each in sends.items()}
         heard = Heard(len(window.answers), stood=named_in(self.glance(window)) if layered(of) else set())
-        self.clipboard.ready(window, self.calls.rows(of, heard, account) if layered(of) else [], given)
+        self.around.ready(window, self.calls.rows(of, heard, account) if layered(of) else [], given)
         self.touch(window, of, {**account.known(), **given})
         return self.after(window, of, account, heard)
 
@@ -285,11 +286,11 @@ class Pages:
         shown = [part for part in due if stands_in(part, among, seen)]
         self.shown |= {id(part) for part in shown}
         self._fit(of, shown, [part for part, wanted in due.items() if wanted], beside, seen)
-        for part in of.parts().values():
-            if part.lists and hasattr(answer, part.lists):
-                self.uncompared |= rows_shown(of, part, seen, heard.raw[part.lists])
+        for part, lists in ((each, each.lists) for each in of.parts().values() if each.lists and hasattr(answer, each.lists)):
+            self.uncompared |= rows_shown(of, part, seen, heard.raw[lists])
         self._nothing_else(of, seen, beside)
         self.places.fits(window)
+        self.around.titled(window, of.window_title, heard.raw)
         return answer
 
     def glance(self, window: Open, seen: list[Seen] | None = None) -> list[Seen]:
@@ -313,17 +314,16 @@ class Pages:
         raise missed[0] if missed else Mismatch("opens another screen", f"showed {self._told(seen)}")
 
     def _shows(self, window: Open, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
-        due, beside = parts_of(case, of), [*beside, *laid_under(case)]
-        parts = dict.fromkeys([*of.parts().values(), *due])
-        self._fit(of, [part for part in parts if stands_in(part, [*parts, *beside], seen)], due, beside, seen)
+        stated, beside = parts_of(case, of), [*beside, *laid_under(case)]
+        parts = dict.fromkeys([*of.parts().values(), *stated])
+        shown = [part for part in parts if stands_in(part, [*parts, *beside], seen)]
+        due = followed(stated, shown, raw)
+        self._fit(of, shown, due, beside, seen)
+        hold_cards(due, raw, seen)
         hold_claims(case, due, seen)
         self.places.hold(window, case, due, seen)
-        self.clipboard.hold(window, case, raw)
-        for name, value in case.fields.items():
-            lists = next((each for each in raw if answer.cells.get(each) is value), None)
-            if lists is not None:
-                blank = {each.removeprefix("in_"): text for each, text in case.fields.items() if each.startswith("in_")}
-                self.uncompared |= rows_shown(of, words.Part(name.removesuffix("s"), lists=lists), seen, [{**blank, **each} for each in raw[lists]])
+        self.around.hold(window, of, case, raw)
+        self.uncompared |= case_rows(of, case, answer, raw, seen)
         self._nothing_else(of, seen, [*beside, *due])
         self.again.hold(case, due)
 

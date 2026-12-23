@@ -225,11 +225,12 @@ class Shows(Outcome):
     def __init__(
         self, *given: Any, hides: Sequence[Any] = (), focus: Any = None, checked: Any = None, disabled: Any = None,
         expanded: Any = None, selected: Any = None, pressed: Any = None, invalid: Any = None, busy: Any = None,
-        saves: str | File | None = None, copied: str | None = None, layout: Sequence[Place] = (), heard: Any = (), **fields: Any,
+        saves: str | File | None = None, copied: str | None = None, opens: str | None = None, window_title: str | None = None,
+        layout: Sequence[Place] = (), heard: Any = (), **fields: Any,
     ) -> None:
         super().__init__(*given, **fields)
         self.saves = File(saves) if isinstance(saves, str) else saves
-        self.copied = copied
+        self.copied, self.opens, self.window_title = copied, opens, window_title
         self.hides, self.layout = tuple(hides), tuple(layout)
         self.heard = tuple(heard) if isinstance(heard, (tuple, list)) else (heard,)
         claimed = {"focus": focus, "checked": checked, "disabled": disabled, "expanded": expanded,
@@ -242,6 +243,10 @@ class Shows(Outcome):
         kept = f"; saves {self.saves}" if self.saves else ""
         if self.copied is not None:
             kept += f'; copies "{self.copied}"'
+        if self.opens is not None:
+            kept += f'; opens "{self.opens}"'
+        if self.window_title is not None:
+            kept += f'; is titled "{self.window_title}"'
         if self.heard:
             kept += f"; heard again {', '.join(said(each) for each in self.heard)}"
         hidden = f"; hides {', '.join(said(each) for each in self.hides)}" if self.hides else ""

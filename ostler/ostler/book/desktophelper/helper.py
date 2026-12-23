@@ -34,6 +34,8 @@ def handle(window: Any, request: dict[str, Any]) -> dict[str, Any]:
         return {}
     if op == "window":
         return {"window": window.shown(bool(request.get("focus")))}
+    if op == "title":
+        return {"title": system_module("titles").READERS[sys.platform](window)}
     if op == "resize":
         window.resize(int(request["width"]), int(request["height"]))
         return {}
