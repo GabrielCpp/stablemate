@@ -187,13 +187,13 @@ class Passing(BaseHTTPRequestHandler):
             if body is not None:
                 headers["Content-Length"] = str(len(body))
             link.connect()
+            server.door.saw({**call, **kept(body, self.headers.get("Content-Type"))})
             with contextlib.suppress(BrokenPipeError, ConnectionResetError):
                 link.request(self.command, self.target(), body=body, headers=headers)
             answer = link.getresponse()
         except OSError:
             self.close_connection = True
             return
-        server.door.saw({**call, **kept(body, self.headers.get("Content-Type")), "status": answer.status})
         self.pass_back(link, answer)
 
     def pass_back(self, link: http.client.HTTPConnection, answer: http.client.HTTPResponse) -> None:

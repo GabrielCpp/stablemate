@@ -59,6 +59,23 @@ def test_an_answer_given_before_the_whole_body_is_read_reaches_the_caller() -> N
             gate.shutdown()
 
 
+def test_a_call_its_service_never_answers_is_among_the_calls_seen() -> None:
+    door = Door()
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+        route = {"service": "127.0.0.1", "port": 0, "scheme": "http"}
+        with Address(route, door, "") as gate:
+            route["port"] = listening.getsockname()[1]
+            threading.Thread(target=gate.serve_forever, daemon=True).start()
+            with socket.create_connection(("127.0.0.1", gate.server_address[1]), timeout=5) as link:
+                link.sendall(b"POST /moves HTTP/1.1\r\nhost: app\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}")
+                silent, _ = listening.accept()
+                with silent:
+                    assert silent.recv(64).startswith(b"POST /moves")
+                    seen = [(each["method"], each["path"], each["body"]) for each in door.calls]
+            gate.shutdown()
+    assert seen == [("POST", "/moves", "{}")]
+
+
 @pytest.mark.parametrize(("body", "told", "held"), [
     (b'{"a": 1}', "application/problem+json; charset=utf-8", {"body": '{"a": 1}'}),
     (b"photo", "image/png", {}),
