@@ -8,6 +8,7 @@ from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
 from ostler.servicebook import proving, words
+from ostler.servicebook.forwarding import own_paths
 from ostler.servicebook.invariants import page_files
 from ostler.servicebook.judging import Failed, Mismatch
 from ostler.servicebook.loading import Book, BookError
@@ -71,8 +72,8 @@ class Counting:
         return {name: str(self.player.value(given, of.__module__)) for name, given in path.items()}
 
     def _meets(self, of: Any, call: Mapping[str, Any], wanted: Mapping[str, str]) -> bool:
-        found = route_places(of.route, call["method"], call["path"])
-        return found is not None and all(found[name] == value for name, value in wanted.items())
+        found = (route_places(of.route, call["method"], path) for path in own_paths(self.player.stack, call["service"], call["path"]))
+        return any(places is not None and all(places[name] == value for name, value in wanted.items()) for places in found)
 
     def _missed(self, of: Any, wanted: str, got: str) -> None:
         failed = Failed(of.__name__, "asked", Mismatch(wanted, got), str(of.source))

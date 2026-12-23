@@ -76,6 +76,15 @@ def test_path_parameters_narrow_the_count_to_that_path(played: Any) -> None:
     player.perform(asked(book.ReadKept, id="a b"))
 
 
+def test_a_call_a_gateway_passes_on_under_its_own_prefix_counts_for_the_route(played: Any) -> None:
+    player, stack, book = played
+    stack.parts = {"door": Part("door", "door", "", forwards={"/api": "store", "/old": "store/kept", "/side": "elsewhere"})}
+    player.entries.begin(empty=False)
+    stack.heard += [("store", "GET", "/api/kept/CASE-1"), ("store", "GET", "/old/CASE-1"), ("store", "GET", "/side/kept/CASE-1")]
+
+    player.perform(asked(book.ReadKept, times=2, id="CASE-1"))
+
+
 def test_a_call_made_twice_is_a_finding_that_lists_both(played: Any) -> None:
     player, stack, book = played
     player.entries.begin(empty=False)
