@@ -88,6 +88,21 @@ directory each exit non-zero and name the cause. An item's id is its run id. Whe
 waits on you, `groom status` prints the question and the exact `workhorse-<workflow> control
 answer` line to run.
 
+### On another machine
+
+A machine that runs `groom worker` takes runs from this groom and sends back their folder,
+console, telemetry and transcripts.
+
+```bash
+groom machines list --json                                     # each machine, whether it is connected, its workflows
+groom dispatch enqueue coder --on NAME --dir /absolute/path/there --story S-1 --json
+```
+
+The concurrency of a queue counts for each machine on its own. An item for a machine that is
+away stays pending until it connects. `items` and `stop` work as for a local run. Groom refuses
+an answer or a message for such a run, and `groom status` prints the command to type on its
+machine. The groom README says how to set a machine up.
+
 ## Notifications
 
 Client-side only: a `blocked` push broadcasts a `{"type": "notify", "message": ...}` JSON frame
