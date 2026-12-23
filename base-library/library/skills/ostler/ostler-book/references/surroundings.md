@@ -34,7 +34,7 @@ operator = Actor("operator", about="Somebody with a terminal who runs the servic
 ```
 
 - `signs_in`: imported vendor `Operation`, or `secret("name")` for a shared bearer token.
-- `told`: additional sign-in fields using `secret("name")` and `stack.yml` account keys (never literal emails or passwords).
+- `told`: additional sign-in fields using `secret("name")` and `stack.yml` account keys (never literal emails or passwords). A key the sign-in call takes is sent with it. Any other key stays with the person, so a page can name them, as in `told={"name": "Ann", ...}` for a greeting `Hello {name}`.
 - Shared RFC 7807 `Answer` subclasses may sit in `shared/errors.py`. `shared/vendors.py` and `Dependency()` are retired in Format v1.
 
 ## Vendor books
