@@ -35,6 +35,7 @@ KEYS = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "super": 0x5B, "backspace": 0x
         "page_up": 0x21, "page_down": 0x22, **{f"f{at}": 0x6F + at for at in range(1, 13)}}
 KEY_UP, UNICODE = 0x0002, 0x0004
 LEFT_DOWN, LEFT_UP = 0x0002, 0x0004
+WHEEL, NOTCH = 0x0800, 120
 NO_ORDER_NO_FOCUS = 0x0004 | 0x0010
 CLOAKED = 14
 PLACE_OF_CODE, EXTENDED = 4, 0x0001
@@ -182,6 +183,9 @@ class Screen:
         self.user.SetCursorPos(x, y)
         if hold is not None:
             self.send([Input(type=0, of=AnyInput(mi=MouseInput(dwFlags=LEFT_DOWN if hold else LEFT_UP)))])
+
+    def wheel(self, notches: int) -> None:
+        self.send([Input(type=0, of=AnyInput(mi=MouseInput(mouseData=-notches * NOTCH & 0xFFFFFFFF, dwFlags=WHEEL)))])
 
 
 def code_of(key: str) -> int:
@@ -335,6 +339,11 @@ class Window:
             self.in_front()
         scale = self.screen.scale(self.window())
         self.screen.point(round(x * scale), round(y * scale), hold)
+
+    def wheel(self, x: int, y: int, notches: int) -> None:
+        self.in_front()
+        self.point(x, y, None)
+        self.screen.wheel(notches)
 
 
 def described(path: tuple[int, ...], read: dict[int, Any], scale: float) -> dict[str, Any]:

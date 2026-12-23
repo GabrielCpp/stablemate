@@ -60,6 +60,9 @@ def handle(window: Any, request: dict[str, Any]) -> dict[str, Any]:
     if op == "drag":
         drag(window, *(int(request[each]) for each in ("x", "y", "to_x", "to_y")))
         return {}
+    if op == "wheel":
+        window.wheel(*(int(request[each]) for each in ("x", "y", "notches")))
+        return {}
     raise ValueError(f"no op {op!r}")
 
 

@@ -9,6 +9,7 @@ from typing import Any, Callable
 
 import pytest
 
+from ostler.book.desktophelper import x11
 from ostler.book.desktopsession.session import HELPER
 from ostler.servicebook.windows import ROLE_OF
 
@@ -113,6 +114,7 @@ def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
     states = types.SimpleNamespace(**{name: at for at, name in enumerate(("ACTIVE", "ARMED", "BUSY", "CHECKED", "EDITABLE", "EXPANDED", "FOCUSED",
         "SELECTED", "ENABLED", "SENSITIVE", "SHOWING", "READ_ONLY", "INDETERMINATE", "PRESSED", "INVALID_ENTRY", "EXPANDABLE"))})
     modules = {
+        "x11": x11,
         "gi": types.SimpleNamespace(require_version=lambda *_: None),
         "gi.repository.Atspi": types.SimpleNamespace(CoordType=types.SimpleNamespace(WINDOW=1), StateType=states, Role=int,
                                                      role_get_name=lambda role: {BUTTON: "push button", FRAME: "frame", ALERT: "alert"}[role]),
@@ -235,9 +237,8 @@ KEYCODES = {0: 8, 47: 61, 63: 61, 50: 50, 37: 37, 107: 45}
 
 def struck(monkeypatch: pytest.MonkeyPatch, combo: str) -> list[int]:
     """The keycodes a display was told go down. As the real one does, it answers an unknown name with 0 and gives 0 a key all the same."""
-    helper = loaded(monkeypatch, Bus({}))
-    x, down = helper.X.__new__(helper.X), list[int]()
-    x.display = None
+    x, down = x11.X.__new__(x11.X), list[int]()
+    monkeypatch.setattr(x, "display", None, raising=False)
     x.x11 = types.SimpleNamespace(XStringToKeysym=lambda name: NAMES_X_KNOWS.get(name.decode(), 0),
                                   XKeysymToKeycode=lambda _display, sym: KEYCODES[sym], XSync=lambda *_: None)
     x.xtst = types.SimpleNamespace(XTestFakeKeyEvent=lambda _display, code, press, _time: down.append(code) if press else None)
@@ -253,3 +254,17 @@ def test_a_key_is_pressed_by_the_name_the_display_has_for_it(monkeypatch: pytest
 def test_a_key_the_display_has_no_name_for_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="no key for 'é'"):
         struck(monkeypatch, "é")
+
+
+@pytest.mark.parametrize(("notches", "button"), [(2, 5), (-2, 4)])
+def test_a_wheel_turn_on_linux_presses_the_button_x_keeps_for_that_way(monkeypatch: pytest.MonkeyPatch, notches: int, button: int) -> None:
+    x, sent, moved = x11.X.__new__(x11.X), list[tuple[int, int]](), list[Any]()
+    monkeypatch.setattr(x, "display", None, raising=False)
+    monkeypatch.setattr(x, "point", lambda *told: moved.append(told), raising=False)
+    monkeypatch.setattr(x, "x11", types.SimpleNamespace(XSync=lambda *_: None), raising=False)
+    monkeypatch.setattr(x, "xtst", types.SimpleNamespace(XTestFakeButtonEvent=lambda _d, which, down, _t: sent.append((which, down))), raising=False)
+
+    x.wheel(30, 40, notches)
+
+    assert moved == [(30, 40, None)]
+    assert sent == [(button, 1), (button, 0)] * 2

@@ -19,6 +19,7 @@ from typing import IO, Any, Callable, Mapping, TypeVar
 from ostler.book.announcements import Announcements, Hearing
 from ostler.book.desktopsession import session_of
 from ostler.book.desktopsession.session import Session
+from ostler.book.desktopscroll import Scrolling
 from ostler.book.desktopsize import Sizing
 from ostler.book.desktopvideo import Filming
 from ostler.book.errors import BookError, Unhealthy
@@ -85,7 +86,7 @@ class Gone(BookError):
     """The window drew itself again since it was read, so the node a request names is no longer there. Nothing was done."""
 
 
-class Desktop(Filming, Hearing, Sizing, NodeDriver):
+class Desktop(Filming, Hearing, Sizing, Scrolling, NodeDriver):
     """Same verbs as `Browser`, aimed at a desktop app's window. `command` is the app's argv and `env` the variables it
     adds to the session's. In both, `{home}` is a folder that is new at each `clear()`, so the app starts with no saved
     state. `keyring` gives an app that keeps a secret a store that holds none, and `secrets` is the name it saves them
@@ -265,7 +266,7 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         self.ask("click", x=node.centre[0], y=node.centre[1])
 
     def press(self, component: Component, within: Component | None = None) -> None:
-        self.found_again(lambda: self.tap(self.locate(component, within)))
+        self.found_again(lambda: self.tap(self.in_view(component, within)))
 
     def found_again(self, reach: Callable[[], None]) -> None:
         """Runs `reach` from a new read of the window each time the node it found left before the request got there."""
