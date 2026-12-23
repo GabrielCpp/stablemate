@@ -7,6 +7,9 @@ of the book, so read none of them.
 The format is the `ostler-book` skill, in three layers: surface, business and state. Load it
 first and hold the book to its bar:
 {{ skill_command("ostler-book") }}
+
+The skill and what `ostler` prints are all there is to know of the format. Never read the source of
+`ostler` or of this workflow.
 {% if references %}
 
 The book root already holds finished books:

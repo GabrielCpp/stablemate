@@ -11,6 +11,7 @@ its own coverage as proof.
 
 The book's format is the `ostler-book` skill:
 {{ skill_command("ostler-book") }}
+Never read the source of `ostler` or of this workflow.
 
 Start from the code, one file at a time, and list what a user or a caller can do and see there: each
 command, flag, route, parameter, answer and refusal, each screen, control, dialog, message and empty,
