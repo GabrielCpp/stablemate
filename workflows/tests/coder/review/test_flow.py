@@ -200,6 +200,37 @@ def test_a_finding_no_approved_rule_covers_is_a_remark_beside_a_clean_review(bui
     assert remark.payload["category"] == "Reuse", remark
 
 
+@pytest.mark.parametrize(
+    ("met", "loss", "goes_back"),
+    [
+        ("use", "wrong", True),
+        ("use", "lost", True),
+        ("incident", "lost", True),
+        ("contrived", "exposed", True),
+        ("contrived", "lost", False),
+        ("contrived", "wrong", False),
+        ("use", "none", False),
+        ("incident", "none", False),
+    ],
+)
+def test_a_broken_rule_sends_the_story_back_only_at_a_real_persons_cost(
+    built: str, env: Env, drive_as: Drive, met: str, loss: str, goes_back: bool
+) -> None:
+    agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1, met=met, loss=loss))]})
+
+    report = drive_as(Review(work=story_work(built)), env(), agent)
+
+    assert (len(report.cases), len(report.remarks)) == ((1, 0) if goes_back else (0, 1)), report
+    [found] = report.cases + report.remarks
+    assert "a person opens the page they were sent" in found.payload["cause"], found
+
+
+@pytest.mark.parametrize("field", ["met", "moment", "loss"])
+def test_a_confirmed_verdict_that_does_not_say_who_meets_it_is_refused(field: str) -> None:
+    with pytest.raises(ValueError, match=f"leaves out: {field}"):
+        Verdict.model_validate({**confirmed(1), field: ""})
+
+
 def test_a_rule_with_no_source_is_refused() -> None:
     with pytest.raises(ValueError, match="leaves out: source"):
         Verdict.model_validate(confirmed(1, source=""))

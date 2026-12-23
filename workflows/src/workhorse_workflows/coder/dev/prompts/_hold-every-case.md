@@ -18,8 +18,9 @@ case, the ones that pass today and the ones that are red.
    for the reason it gives. A case that passes already is not fixed by your change: say so.
 5. **Compare with the source.** A rule over many inputs has a table test on the part that owns
    it, called through the function the rest of the code calls. Also compare the code with the
-   rule's source once, on many inputs you did not pick by hand. When they differ, go back to
-   step 3.
+   rule's source once, on many inputs you did not pick by hand. When they differ on an input a
+   real user would have, go back to step 3. Name any other difference in your report and leave
+   the code.
 6. **Cut.** Every branch left has a case that fails without it. For a branch that has none,
    look for the person or the caller who needs it. Write their case, or delete the branch.
    Remove the comparison scripts too.

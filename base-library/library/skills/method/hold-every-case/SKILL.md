@@ -25,12 +25,19 @@ are the same pass.
    to step 3 with the whole list, never alone.
 5. **Read what is new.** When all are green, hand the change and the list to one fresh session
    that wrote none of it. Ask it which case is missing, and give it none of your doubts. Check
-   each finding against the code yourself. It joins the list, and step 3 runs again, when a
-   person loses something they had or were promised in the ordinary life of the product. A
-   crash, a power cut, a full disk and two calls at once are ordinary life, however rare. A
-   size no use reaches is not. It also joins when one sentence of an approved source says what
-   must happen for its input. Any other is reported as debt and the code stays, and so is one
-   whose repair needs a limit or a refusal that no source states. After each later pass, a fresh session reads only the code written
+   each finding against the code yourself. Then ask who
+   meets it and what they lose. It joins the list, and step 3 runs again, when an approved source states
+   the rule it breaks and both answers name something real:
+   - **Who:** a person using the product for what it is for, or anyone when it crashes, loses
+     power, fills its disk or does two things at once. An input you can say how to make, and
+     not who would have, is contrived.
+   - **What:** they lose something they had or were told was saved, or they silently get
+     something other than what was promised. An error message or a wait is no loss, unless the change
+     refuses something that worked before it. That needs no other source.
+
+   Something private reached by someone else always joins. Any other finding is reported as
+   debt and the code stays, and so is one whose repair needs a limit or a refusal that no
+   source states. After each later pass, a fresh session reads only the code written
    since the last reading, because a pass that answers findings can break what worked.
 6. **Stop.** All green, with a reading that adds no case, is the exit. After four coding passes, stop and ask the person with the
    list: the cases or the design are wrong, and a fifth pass will not show which.
@@ -60,8 +67,9 @@ case, the ones that pass today and the ones that are red.
    for the reason it gives. A case that passes already is not fixed by your change: say so.
 5. **Compare with the source.** A rule over many inputs has a table test on the part that owns
    it, called through the function the rest of the code calls. Also compare the code with the
-   rule's source once, on many inputs you did not pick by hand. When they differ, go back to
-   step 3.
+   rule's source once, on many inputs you did not pick by hand. When they differ on an input a
+   real user would have, go back to step 3. Name any other difference in your report and leave
+   the code.
 6. **Cut.** Every branch left has a case that fails without it. For a branch that has none,
    look for the person or the caller who needs it. Write their case, or delete the branch.
    Remove the comparison scripts too.

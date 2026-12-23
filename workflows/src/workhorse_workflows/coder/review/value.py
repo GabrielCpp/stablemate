@@ -117,7 +117,24 @@ class Verdict(Result):
     source: str = Field(
         default="",
         description="Where `rule` is approved: the acceptance criterion, the book element, the decision, the "
-        "manual step, the design or product page, or the published standard one of them names. Empty when `rule` is.",
+        "manual step, the design or product page, the published standard one of them names, or the base commit for what worked before. Empty when `rule` is.",
+    )
+    met: Literal["use", "incident", "contrived"] | None = Field(
+        default=None,
+        description="On `confirmed`, who runs into it: `use` for a person or a program using the product for what "
+        "it is for, `incident` for ordinary input while something around the product fails or overlaps, "
+        "`contrived` for an input, a volume or a hand on the product's own files made to find the gap.",
+    )
+    moment: str = Field(
+        default="",
+        description="On `confirmed`, that moment in one sentence: who they are, what they were doing, and why "
+        "their input or timing had this shape. On `contrived`, how the input is made.",
+    )
+    loss: Literal["lost", "exposed", "wrong", "none"] | None = Field(
+        default=None,
+        description="On `confirmed`, what that person has lost afterwards: `lost` for something they had or were "
+        "told was saved, `exposed` for something private or protected reached by someone else, `wrong` for "
+        "something other than what was promised with nothing telling them, `none` otherwise.",
     )
     category: ReviewCategory | None = Field(
         default=None,
@@ -130,7 +147,14 @@ class Verdict(Result):
         "verdict. Empty when none do.",
     )
 
-    @field_validator("category", mode="before")
+    @property
+    def owed(self) -> bool:
+        """Whether the story goes back for it: an approved rule is broken, and someone who would meet it loses by it."""
+        if not self.rule.strip() or self.loss == "none":
+            return False
+        return self.met != "contrived" or self.loss == "exposed"
+
+    @field_validator("category", "met", "loss", mode="before")
     @classmethod
     def _empty_choice_is_none(cls, value: object) -> object:
         """A verifier that follows the description sends an empty string where it has no category."""
@@ -138,15 +162,14 @@ class Verdict(Result):
 
     @model_validator(mode="after")
     def _confirmed_is_complete(self) -> Verdict:
-        """A confirmed verdict names its place, its category and what was read, and a rule it breaks names its source."""
+        """A confirmed verdict names its place, its category, who meets it and what was read, and a rule it breaks names its source."""
         if self.outcome == "confirmed":
             missing = [
                 name
-                for name in ("evidence", "target", "issue")
+                for name in ("evidence", "target", "issue", "moment")
                 if not getattr(self, name).strip()
             ]
-            if self.category is None:
-                missing.append("category")
+            missing += [name for name in ("category", "met", "loss") if getattr(self, name) is None]
             if self.rule.strip() and not self.source.strip():
                 missing.append("source")
             if missing:

@@ -108,7 +108,7 @@ class Review(Workflow):
     def verify(
         self, ranges: list[RepoRange], candidates: list[Candidate], attempt: int = 0
     ) -> Continue | Done:
-        """One fresh turn that decides every candidate against the code. A confirmed one that breaks an approved rule is a missing case, and any other is a remark."""
+        """One fresh turn that decides every candidate against the code. A confirmed one that breaks an approved rule at a real person's cost is a missing case, and any other is a remark."""
         self.logger.info("verifying %d candidate(s)", len(candidates), extra={"activity": True})
         try:
             verification = self.agent(
@@ -141,8 +141,8 @@ class Review(Workflow):
                     filtered += 1
                     continue
                 found = case(self.work, verdict.target, verdict.issue, verdict.rule, verdict.source)
-                found.payload.update(target=verdict.target, category=verdict.category, cause=verdict.evidence)
-                (cases if verdict.rule.strip() else remarks).append(found)
+                found.payload.update(target=verdict.target, category=verdict.category, cause=f"{verdict.moment}\n\n{verdict.evidence}")
+                (cases if verdict.owed else remarks).append(found)
         if filtered:
             self.logger.info("filtered %d confirmed finding(s) in ignored categories", filtered)
         if len(covered) < len(candidates):
