@@ -20,7 +20,7 @@ from ostler.servicebook.around import AroundPhone
 from ostler.servicebook.asking import layered
 from ostler.servicebook.calls import Lost
 from ostler.servicebook.framing import frame_of, named
-from ostler.servicebook.gestures import Back, Outside, Upload
+from ostler.servicebook.gestures import Back, Outside, Pull, Upload
 from ostler.servicebook.judging import Account
 from ostler.servicebook.keys import Press
 from ostler.servicebook.layout import laid_under
@@ -235,6 +235,8 @@ class Phones(Apps):
     def press(self, window: Open, of: type[words.Interaction], each: Act, sends: Mapping[str, Any]) -> None:
         if isinstance(each, Back):
             window.page.back()
+        elif isinstance(each, Pull):
+            window.page.pull()
         elif isinstance(each, Outside):
             window.page.press_beside(component(named(each.part, sends.get("email"), sends)))
         elif isinstance(each, Press):

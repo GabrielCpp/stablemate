@@ -129,7 +129,7 @@ class Windows(Apps):
         elif isinstance(each, Outside):
             window.page.press_beside(*parts)
         elif not isinstance(each, Paste):
-            raise BookError(f"{of.__name__} uses {type(each).__name__}, which only a browser page takes")
+            raise BookError(f"{of.__name__} uses {type(each).__name__}, which a desktop window does not take")
         elif each.html:
             raise BookError(f"{of.__name__} pastes html, and a desktop play pastes plain text only")
         else:

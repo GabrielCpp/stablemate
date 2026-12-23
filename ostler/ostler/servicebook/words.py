@@ -13,6 +13,7 @@ from ostler.servicebook.gestures import (
     Drag as Drag,
     Hover as Hover,
     Outside as Outside,
+    Pull as Pull,
     Upload as Upload,
 )
 from ostler.servicebook.keys import Paste as Paste, Press as Press

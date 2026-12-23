@@ -32,6 +32,13 @@ def scroller(screen: list[Node]) -> Node | None:
     return max(moving, key=lambda node: node.area) if moving else None
 
 
+def middle(area: Node | None, screen: list[Node]) -> tuple[int, int, int]:
+    """The line a finger moves along: down the middle of what scrolls, or of all the app shows when nothing does."""
+    boxes = [area.box] if area else [node.box for node in screen]
+    left, right = min(box[0] for box in boxes), max(box[2] for box in boxes)
+    return (left + right) // 2, min(box[1] for box in boxes), max(box[3] for box in boxes)
+
+
 def of_app(screen: list[Node]) -> list[Node]:
     """What the app shows, or the page it opened in the browser: neither the phone's status bar nor the browser's own bar."""
     bars = [node for node in screen if node.id.startswith(SYSTEM)]
@@ -133,6 +140,14 @@ class Phone(Device):
         self.down = max(0, self.down + gone)
         self.left = held(after, area)
         return after, gone
+
+    def pull(self) -> None:
+        """Pulls the content down past its top. A list too short to scroll is pulled by the middle of the screen."""
+        screen = self.top()
+        x, top, bottom = middle(scroller(screen), screen)
+        reach = (bottom - top) // 4
+        self.adb("shell", "input", "swipe", str(x), str(top + reach), str(x), str(bottom - reach), str(SWIPE_MS))
+        self.read = None
 
     def pages(self) -> Iterator[tuple[list[Node], int]]:
         """Each reading from the top of the screen to its end, with how far down it was taken."""

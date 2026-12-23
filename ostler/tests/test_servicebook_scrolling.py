@@ -96,6 +96,25 @@ def test_a_screen_opened_since_is_not_pulled_at_its_top() -> None:
     assert phone.swipes == before
 
 
+@pytest.mark.parametrize("rows", [ROWS, ROWS[:3]])
+def test_a_list_is_pulled_from_its_top_whether_or_not_it_fills_the_screen(monkeypatch: pytest.MonkeyPatch, rows: list[str]) -> None:
+    phone, pulled = Screen(rows), []
+    adb = Screen.adb
+
+    def pulling(self: Screen, *args: str, timeout: float = 120) -> str:
+        if args[1:3] == ("input", "swipe"):
+            pulled.append((self.at, int(args[4]), int(args[6])))
+        return adb(self, *args, timeout=timeout)
+
+    phone.locate(Component(None, "button", as_label(rows[-1])))
+    monkeypatch.setattr(Screen, "adb", pulling)
+    phone.pull()
+    at, start, end = pulled[-1]
+    assert at <= 7
+    assert TOP < start < end < BOTTOM
+    assert end - start >= (BOTTOM - TOP) // 2
+
+
 def test_a_screen_the_keyboard_moved_is_read_from_its_top() -> None:
     phone = Screen(ROWS)
     phone.whole(0)

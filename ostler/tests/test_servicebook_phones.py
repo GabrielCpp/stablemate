@@ -17,7 +17,7 @@ from ostler.book.framed import Head, Message
 from ostler.book.labels import as_label
 from ostler.book.nodes import Node
 from ostler.book.screen import Component
-from ostler.servicebook import Back, Drag, Interaction, Outside, Press, Upload, Viewport, pages as browsing, phones, signing
+from ostler.servicebook import Back, Drag, Interaction, Outside, Press, Pull, Upload, Viewport, pages as browsing, phones, signing
 from ostler.servicebook.calls import Lost
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError, Library
@@ -117,6 +117,9 @@ class Handset:
 
     def back(self) -> None:
         self.done.append("back")
+
+    def pull(self) -> None:
+        self.done.append("pull")
 
     def restart(self) -> None:
         self.at = "home" if self.held else "welcome"
@@ -355,8 +358,8 @@ def test_a_phone_goes_back_and_is_tapped_beside_a_control_and_is_not_dragged(pho
     def step(*touches: Any) -> Any:
         return type("Doing", (Interaction,), {"on": phone.book["Settings"], "touches": touches})
 
-    phone.pages.touch(window, step(Outside(alerts), Back()), {})
-    assert [each.split()[0] for each in window.page.done[-2:]] == ["beside", "back"]
+    phone.pages.touch(window, step(Outside(alerts), Pull(), Back()), {})
+    assert [each.split()[0] for each in window.page.done[-3:]] == ["beside", "pull", "back"]
     with pytest.raises(BookError, match="acts with Drag, and a phone"):
         phone.pages.touch(window, step(Drag(alerts, onto=alerts)), {})
 

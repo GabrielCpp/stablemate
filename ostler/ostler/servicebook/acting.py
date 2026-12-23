@@ -9,7 +9,7 @@ from ostler.book.pointing import place_beside
 from ostler.servicebook import words
 from ostler.servicebook.clipboard import put
 from ostler.servicebook.framing import named
-from ostler.servicebook.gestures import Back, Box, Drag, Hover, Outside, Upload
+from ostler.servicebook.gestures import Back, Box, Drag, Hover, Outside, Pull, Upload
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import pattern
@@ -36,6 +36,8 @@ def act(page: Any, of: type[words.Interaction], email: Any, sends: Mapping[str, 
         if isinstance(each, Back):
             page.go_back()
             continue
+        if isinstance(each, Pull):
+            raise BookError(f"{of.__name__} pulls the screen down, which only a phone takes")
         among = [named(other, email, sends) for other in of.on.parts().values()] if of.on else []
         part, *rest = [named(one, email, sends) for one in reached(each)]
         found = control(page, part, among)

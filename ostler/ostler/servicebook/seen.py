@@ -12,7 +12,7 @@ import yaml
 
 from ostler.servicebook import words
 from ostler.servicebook.gestures import Box as BrowserBox
-from ostler.servicebook.gestures import Back, Drag, Hover, Outside
+from ostler.servicebook.gestures import Back, Drag, Hover, Outside, Pull
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import goes_by
@@ -21,7 +21,7 @@ from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Mismatch, short
 
 ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?(?P<states>(?: \[[^\]]*\])*)')
-type Act = words.Part | Press | Paste | Hover | Drag | Outside | Back | BrowserBox
+type Act = words.Part | Press | Paste | Hover | Drag | Outside | Back | Pull | BrowserBox
 LABELS = ("text", "heading")
 FOCUSED = "focused"
 BUSY = "busy"

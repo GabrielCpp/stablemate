@@ -14,7 +14,7 @@ from ostler.book.desktophelper import helper as desktophelper
 from ostler.book.device import Device
 from ostler.book.nodes import Node
 from ostler.book.pointing import beside
-from ostler.servicebook import Accept, Back, Drag, Outside, Part, Screen, proving, words
+from ostler.servicebook import Accept, Back, Drag, Outside, Part, Pull, Screen, proving, words
 from ostler.servicebook.browsing import Lost, Open
 from ostler.servicebook.folders import Folder
 from ostler.servicebook.loading import BookError
@@ -89,6 +89,11 @@ def test_a_dialog_that_covers_the_page_leaves_no_place_beside_it(window: Open) -
 
     with pytest.raises(BookError, match="filters leaves no place beside it"):
         do(window, Outside(Board.filters))
+
+
+def test_a_browser_page_is_not_pulled_down(window: Open) -> None:
+    with pytest.raises(BookError, match="which only a phone takes"):
+        do(window, Pull())
 
 
 def test_the_browser_goes_back_to_the_address_before(window: Open) -> None:
@@ -194,11 +199,11 @@ def test_a_desktop_play_drags_and_clicks_beside_the_parts_a_step_names(desk: tup
     assert shown.acted == ["dragged ACME-1 onto Done", "clicked beside ACME-1"]
 
 
-@pytest.mark.parametrize("gesture", [Back(), Accept("Sure?")])
-def test_a_desktop_play_refuses_what_only_a_browser_has(desk: tuple[Any, Pointed], gesture: Any) -> None:
+@pytest.mark.parametrize("gesture", [Back(), Pull(), Accept("Sure?")])
+def test_a_desktop_play_refuses_what_no_window_takes(desk: tuple[Any, Pointed], gesture: Any) -> None:
     played, shown = desk
 
-    with pytest.raises(BookError, match=f"{type(gesture).__name__}, which only a browser page takes"):
+    with pytest.raises(BookError, match=f"{type(gesture).__name__}, which a desktop window does not take"):
         played.touch(played.open_for[0], in_window(lambda _: (gesture,)), {})
 
     assert shown.acted == []

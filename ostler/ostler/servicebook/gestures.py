@@ -1,4 +1,4 @@
-"""What a person does beyond a click, a key or typing: rest the pointer, drag, click beside, go back, answer a box, hand over a file."""
+"""What a person does beyond a click, a key or typing: rest the pointer, drag, click beside, go back, pull a list down, answer a box, hand over a file."""
 
 from __future__ import annotations
 
@@ -36,6 +36,10 @@ class Outside:
 
 class Back:
     """Goes back to the page before, with the browser's own button or the phone's."""
+
+
+class Pull:
+    """Pulls the content of a phone's screen down past its top, which is how a person asks for it again."""
 
 
 class Box:
