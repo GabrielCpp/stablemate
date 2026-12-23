@@ -17,6 +17,7 @@ from typing import Any, cast
 
 HOP = {"connection", "keep-alive", "transfer-encoding", "proxy-connection", "te", "trailer", "upgrade"}
 CONTROL_PORT = 9
+KEPT_BYTES = 65536
 HTTP2 = b"PRI"
 HTTP2_HELLO = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 SETTINGS = b"\x00\x00\x00\x04\x00\x00\x00\x00\x00"
@@ -131,6 +132,16 @@ class Address(ThreadingHTTPServer):
         return
 
 
+def kept(body: bytes | None, told: str | None) -> dict[str, str]:
+    """The body of a call as the log keeps it: JSON of a readable size, and nothing else."""
+    if not body or len(body) > KEPT_BYTES or "json" not in (told or "").lower():
+        return {}
+    try:
+        return {"body": body.decode()}
+    except UnicodeDecodeError:
+        return {}
+
+
 class Passing(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     disable_nagle_algorithm = True
@@ -176,7 +187,7 @@ class Passing(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True
             return
-        server.door.saw({**call, "status": answer.status})
+        server.door.saw({**call, **kept(body, self.headers.get("Content-Type")), "status": answer.status})
         self.pass_back(link, answer)
 
     def pass_back(self, link: http.client.HTTPConnection, answer: http.client.HTTPResponse) -> None:

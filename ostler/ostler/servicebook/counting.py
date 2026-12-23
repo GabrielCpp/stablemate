@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -10,7 +11,7 @@ from ostler.servicebook import proving, words
 from ostler.servicebook.invariants import page_files
 from ostler.servicebook.judging import Failed, Mismatch
 from ostler.servicebook.loading import Book, BookError
-from ostler.servicebook.values import PLACE, View
+from ostler.servicebook.values import PLACE, View, short
 from ostler.servicebook.waiting import SHOWS_SECONDS, patiently
 from ostler.servicebook.wire import route_places
 
@@ -20,6 +21,13 @@ if TYPE_CHECKING:
 
 def _times(count: int) -> str:
     return "once" if count == 1 else f"{count} times"
+
+
+def _body(call: Mapping[str, Any]) -> Any:
+    try:
+        return json.loads(call.get("body", ""))
+    except ValueError:
+        return None
 
 
 class Counting:
@@ -47,7 +55,13 @@ class Counting:
                 break
         self.marks[of] = since + len(heard)
         if len(made) != step.times:
-            self._missed(of, step.times, made)
+            listed = ", ".join(f"{call['method']} {call['path']}" for call in made)
+            self._missed(of, f"is asked {_times(step.times)}", f"was asked {_times(len(made))}" + (f": {listed}" if listed else ""))
+        elif step.carried is not None:
+            for call in made:
+                if (body := _body(call)) != step.carried:
+                    got = "no JSON that the gate kept" if body is None else short(json.dumps(body))
+                    self._missed(of, f"is asked with {short(json.dumps(step.carried))}", f"{call['method']} {call['path']} carried {got}")
 
     def _narrowed(self, of: Any, path: Mapping[str, Any]) -> dict[str, str]:
         places = PLACE.findall(of.route.split(" ", 1)[1].split("?")[0])
@@ -60,10 +74,8 @@ class Counting:
         found = route_places(of.route, call["method"], call["path"])
         return found is not None and all(found[name] == value for name, value in wanted.items())
 
-    def _missed(self, of: Any, times: int, made: list[dict[str, Any]]) -> None:
-        listed = ", ".join(f"{call['method']} {call['path']}" for call in made)
-        got = f"was asked {_times(len(made))}" + (f": {listed}" if listed else "")
-        failed = Failed(of.__name__, "asked", Mismatch(f"is asked {_times(times)}", got), str(of.source))
+    def _missed(self, of: Any, wanted: str, got: str) -> None:
+        failed = Failed(of.__name__, "asked", Mismatch(wanted, got), str(of.source))
         failed.view = View(None, "")
         self.player.past(failed)
 

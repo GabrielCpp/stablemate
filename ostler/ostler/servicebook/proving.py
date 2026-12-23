@@ -141,16 +141,18 @@ release: Any = Release
 
 
 class Counted:
-    """Holds how often an endpoint was called since the last count of it, or since the journey began."""
+    """Holds how often an endpoint was called since the last count of it, or since the journey began, and what each call carried."""
 
-    def __init__(self, of: Any, times: int, path: dict[str, Any]) -> None:
+    def __init__(self, of: Any, times: int, carried: Any, path: dict[str, Any]) -> None:
         if not isinstance(times, int) or isinstance(times, bool) or times < 0:
             raise ValueError(f"asked() takes times as a whole number, 0 or more, and got {times!r}")
-        self.operation, self.times, self.path = of, times, path
+        if carried is not None and not times:
+            raise ValueError("asked() with times=0 states no call, and carried says what a call carried")
+        self.operation, self.times, self.carried, self.path = of, times, carried, path
 
 
-def asked(of: Any, *, times: int = 1, **path: Any) -> Any:
-    return Counted(of, times, path)
+def asked(of: Any, *, times: int = 1, carried: Any = None, **path: Any) -> Any:
+    return Counted(of, times, carried, path)
 
 
 class TypedLine:

@@ -34,14 +34,13 @@ FILES = {
 
 
 class Gate(Stack):
-    heard: list[tuple[str, str, str]]
+    heard: list[tuple[str, ...]]
 
     def behind(self, address: str) -> Part:
         return Part(address, address, "")
 
     def calls(self, since: int = 0) -> list[dict[str, Any]]:
-        return [{"caller": "", "service": service, "method": method, "path": path}
-                for service, method, path in self.heard][since:]
+        return [{"caller": "", **dict(zip(("service", "method", "path", "body"), call, strict=False))} for call in self.heard][since:]
 
 
 @pytest.fixture
@@ -110,6 +109,37 @@ def test_it_looks_again_until_the_calls_have_come(played: Any, monkeypatch: pyte
     monkeypatch.setattr(stack, "calls", arriving)
 
     player.perform(asked(book.ReadKept, times=3))
+
+
+def test_a_call_that_carries_what_the_book_says_is_held(played: Any) -> None:
+    player, stack, book = played
+    player.entries.begin(empty=False)
+    stack.heard.append(("store", "GET", "/kept/1", '{"fields": {"labels": []}, "id": "1"}'))
+
+    player.perform(asked(book.ReadKept, carried={"id": "1", "fields": {"labels": []}}))
+
+
+@pytest.mark.parametrize(("sent", "told"), [
+    (('{"id": "2"}',), 'GET /kept/1 carried {"id": "2"}'),
+    (('{"id": "1", "extra": true}',), 'GET /kept/1 carried {"id": "1", "extra": true}'),
+    (('{"id"',), "GET /kept/1 carried no JSON that the gate kept"),
+    ((), "GET /kept/1 carried no JSON that the gate kept"),
+])
+def test_a_call_that_carries_something_else_is_a_finding_that_shows_it(played: Any, sent: tuple[str, ...], told: str) -> None:
+    player, stack, book = played
+    player.entries.begin(empty=False)
+    stack.heard.append(("store", "GET", "/kept/1", *sent))
+
+    with pytest.raises(Failed) as failed:
+        player.perform(asked(book.ReadKept, carried={"id": "1"}))
+
+    assert failed.value.mismatch.book == 'is asked with {"id": "1"}'
+    assert failed.value.mismatch.service == told
+
+
+def test_no_call_carries_anything() -> None:
+    with pytest.raises(ValueError, match="carried"):
+        asked(object, times=0, carried={})
 
 
 def test_a_path_parameter_the_route_has_not_is_refused(played: Any) -> None:
