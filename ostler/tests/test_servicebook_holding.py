@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from servicebook_desk import DeskStack, Notes
-from test_servicebook_web import WEB, play, told
+from test_servicebook_web import PAGE, WEB, play, told
 
 FAILS = """
         class ComposeRefused(Compose):
@@ -60,3 +60,18 @@ def test_a_call_let_go_to_a_stopped_service_is_lost(
     report = play(tmp_path, monkeypatch, Gateway(), journeys=("KeepOneWhileTheApiStops",))
 
     assert [element for element, _ in told(report)] == expected, report.text()
+
+
+def test_a_call_a_page_makes_after_a_pause_is_waited_for_before_it_is_let_go(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asks = "const said = await fetch("
+    assert asks in PAGE
+    pauses = PAGE.replace(asks, "await new Promise(go => setTimeout(go, 1500))\n    " + asks)
+    monkeypatch.setattr("test_servicebook_web.PAGE", pauses)
+    notes = Notes()
+
+    report = play(tmp_path, monkeypatch, notes, journeys=("KeepOneSlowly",))
+
+    assert told(report) == [], report.text()
+    assert len(notes.kept) == 1

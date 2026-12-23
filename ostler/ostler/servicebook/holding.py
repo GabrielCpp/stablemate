@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from ostler.servicebook.play import Player
 
 ANSWERS_SECONDS = 20
+ASKED_SECONDS = 10
 
 
 class Holding:
@@ -40,8 +41,8 @@ class Holding:
         if of not in self.held:
             raise BookError(f"release names {of.__name__}, which no step held")
         windows = self.player.pages.open_for
-        waiting = [(actor, window, route) for window, route in self.held.pop(of)
-                   for actor, each in windows.items() if each is window]
+        waiting = self._asked(of)
+        del self.held[of]
         if not waiting:
             return self._missed(of, "asks it while it is held", "never asked it")
         answer = View(None, "")
@@ -52,6 +53,15 @@ class Holding:
             for window in windows.values():
                 window.context.unroute_all()
         return answer
+
+    def _asked(self, of: Any) -> list[tuple[Any, Open, Any]]:
+        """Each open page that asked the call, waited for because a page may pause after a key before it asks."""
+        windows = self.player.pages.open_for
+        for _ in self.player.pages.tries(next(iter(windows.values())), ASKED_SECONDS) if windows else ():
+            if waiting := [(actor, window, route) for window, route in self.held[of]
+                           for actor, each in windows.items() if each is window]:
+                return waiting
+        return []
 
     def drop(self) -> None:
         """Gives up every call still held, so none is left waiting when its browser closes."""
