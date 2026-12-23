@@ -66,6 +66,10 @@ class Answered:
         return self.body.decode("utf-8", "replace")
 
 
+    def all_headers(self) -> dict[str, str]:
+        """The headers a browser would hide from a page too, such as the one that sets a cookie."""
+        return {**self.headers}
+
 def _named(head: Head) -> dict[str, str]:
     return {name.lower(): value for name, value in head.headers}
 

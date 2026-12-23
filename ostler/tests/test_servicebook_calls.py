@@ -8,10 +8,12 @@ from typing import Any
 import pytest
 from playwright.sync_api import Error
 
-from ostler.servicebook import Call, Endpoint, Field, Frame, From, Interaction, Part, Screen, Shows, Unreachable
+from ostler.servicebook import Actor, Call, Endpoint, Field, Frame, From, Interaction, Part, Screen, Shows, Unreachable
 from ostler.servicebook.calls import Calls
 from ostler.servicebook.invariants_links import cross_book_calls
+from ostler.servicebook.judging import Account
 from ostler.servicebook.values import Mismatch, View
+from ostler.servicebook.wire import Said
 
 
 class Buy:
@@ -166,7 +168,7 @@ def test_a_wrong_answer_to_a_call_of_the_shell_fails_the_screen_it_stands_around
     def held(of: Any, *_: Any, **__: Any) -> View:
         raise Mismatch(f"{of.__name__} answers 200", "answered 500")
 
-    answer = SimpleNamespace(url="http://api.test/news", status=500, headers={}, text=lambda: "", request=SimpleNamespace(method="GET"))
+    answer = SimpleNamespace(url="http://api.test/news", status=500, headers={}, all_headers=dict, text=lambda: "", request=SimpleNamespace(method="GET"))
     account: Any = SimpleNamespace()
 
     with pytest.raises(Mismatch, match="ListNews answers 200"):
@@ -191,6 +193,19 @@ def test_a_call_a_shell_reads_is_held_to_what_its_operation_requires() -> None:
     reader: Any = SimpleNamespace()
 
     assert list(cross_book_calls(library, book, reader)) == ["Shell.reads calls ReadNote and omits required sends: note_id"]
+
+
+def test_a_call_a_page_makes_is_held_with_the_headers_it_was_answered_with() -> None:
+    held: list[Said] = []
+    player: Any = SimpleNamespace(
+        library=SimpleNamespace(),
+        asked=lambda *_: None,
+        judge=SimpleNamespace(hold=lambda _of, _asked, said, **_: held.append(said)))
+    answer = SimpleNamespace(status=200, headers={}, all_headers=lambda: {"set-cookie": "a=b"}, text=lambda: "", request=SimpleNamespace(method="GET"))
+
+    Calls(player)._held(ListNews, answer, "/news", Account(Actor("reader", about="Somebody who reads."), None))
+
+    assert held[0].beside == {"set-cookie": "a=b"}
 
 
 def test_a_request_belongs_to_the_route_that_spells_it_out() -> None:

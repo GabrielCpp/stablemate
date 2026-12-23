@@ -77,7 +77,7 @@ class Reads(Calls):
 
 
 def test_a_screen_finds_the_answer_its_page_got_through_the_gateway(stack: Stack) -> None:
-    answer = SimpleNamespace(url="http://gateway.localhost:3/api/items", status=200, headers={}, text=lambda: '{"count": 2}',
+    answer = SimpleNamespace(url="http://gateway.localhost:3/api/items", status=200, headers={}, all_headers=dict, text=lambda: '{"count": 2}',
                              request=SimpleNamespace(method="GET"))
 
     account: Any = SimpleNamespace()

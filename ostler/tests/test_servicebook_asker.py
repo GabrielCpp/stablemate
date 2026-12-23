@@ -10,6 +10,7 @@ import pytest
 
 from servicebook_desk import BOOK, MODULE, alone, lay
 
+from ostler.servicebook import Actor, Answer, Endpoint
 from ostler.servicebook.case_play import play_layered_operations
 from ostler.servicebook.judging import Account
 from ostler.servicebook.loading import Library
@@ -108,6 +109,31 @@ def test_an_answer_is_held_to_the_case_of_the_person_who_asked(tmp_path: Path, t
         for other in {200, 400, 401, 403} - {code}:
             with pytest.raises(Mismatch):
                 outcomes.hold(roles.ListKeys, asked, Said(other, "", None))
+
+
+@pytest.mark.parametrize(("beside", "fault"), [
+    ({"www-authenticate": 'Bearer realm="desk"'}, None),
+    ({"www-authenticate": "Basic"}, "answered www-authenticate: Basic"),
+    ({}, "sent no www-authenticate"),
+])
+def test_an_answer_is_held_to_the_headers_the_book_states(tmp_path: Path, beside: dict[str, str], fault: str | None) -> None:
+    class Asks(Endpoint):
+        """Asks who is calling."""
+
+        route = "GET /who"
+
+        def result(self) -> Answer:
+            return Answer(401, headers={"WWW-Authenticate": 'Bearer realm="<realm>"'})
+
+    with alone():
+        library, _ = laid(tmp_path)
+        said = Said(401, "", None, beside=beside)
+        asked = Asked(Account(Actor("guest", about="Somebody who never signed in."), None), {})
+        if fault is None:
+            assert Outcomes(library)._fits(Asks, Asks().result(), asked, said).code == 401
+            return
+        with pytest.raises(Mismatch, match=fault):
+            Outcomes(library)._fits(Asks, Asks().result(), asked, said)
 
 
 @pytest.mark.parametrize(("admitted", "wrong"), [("(keeper, guest)", []), ("keeper", ["as guest"])])

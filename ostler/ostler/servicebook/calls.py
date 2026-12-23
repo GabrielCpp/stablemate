@@ -254,7 +254,7 @@ class Calls:
         if asking.layered(of):
             account = replace(account, proof=response.request.headers.get(asking.proof_key(of).lower()))
         asked = self.player.asked(of, account, self._sent(of, response, path) if asking.layered(of) else {})
-        return self.player.judge.hold(of, asked, Said(response.status, text, body), overheard=True), body
+        return self.player.judge.hold(of, asked, Said(response.status, text, body, beside=response.all_headers()), overheard=True), body
 
     @staticmethod
     def _sent(of: Any, response: Any, path: str) -> dict[str, Any]:
