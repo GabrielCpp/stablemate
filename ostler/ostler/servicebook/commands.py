@@ -39,6 +39,7 @@ from ostler.servicebook.verbs import (
     write_play_report,
 )
 from ostler.servicebook.surfacing import surfaces
+from ostler.servicebook.untaken import untaken
 from ostler.stack_v1 import renew
 
 
@@ -363,7 +364,7 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
                                since=getattr(args, "since", None), story=getattr(args, "story", None)),
         "stamp": lambda: stamp(book, app or ".", args.elements, audited=args.audited, library=library, apps=apps),
         "verified": lambda: verified(book, app or ".", story=getattr(args, "story", None), library=library, apps=apps),
-        "missing": lambda: missing(book, app or ".", args.under),
+        "missing": lambda: max(missing(book, app or ".", args.under), untaken(library, book)),
         "affected": lambda: affected(library, [book], app=app, since=args.since, story=getattr(args, "story", None),
                                      out=args.out, single_book=book, apps=apps),
         "cells": lambda: cells_command(library, book, app=app or ".", since=getattr(args, "since", None),
