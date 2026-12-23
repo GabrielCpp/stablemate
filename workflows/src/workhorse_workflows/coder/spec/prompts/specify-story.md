@@ -7,7 +7,7 @@ agent: agent
 No code for this story exists yet. You write what it will do, before anyone builds it. The
 dev owner builds to what you write, and the book lane plays the claims you write. A behaviour
 you leave out is one nobody builds on purpose and nobody checks. This turn ends with the
-story's behaviour model written, the book delta derived from it, `ostler book check` exiting 0
+story's behaviour model written, the book delta derived from it, `ostler book check --before-build` exiting 0
 for every service, and the JSON result below.
 
 ## Inputs (authoritative, do not rediscover)
@@ -46,7 +46,7 @@ leave it as it is.
 
 ## The checks failed
 
-The workflow checked your last turn, and `ostler book check` did not hold. Its report:
+The workflow checked your last turn, and `ostler book check --before-build` did not hold. Its report:
 
 {{ workhorse_var('report') }}
 
@@ -141,8 +141,10 @@ the current app until the build. Edit only under `{{ workhorse_var('service_book
 the `shared/` and `stack/` folders beside it, the stack files the bullet above names, and the spec dir.
 
 Run every `ostler book` and `ostler env` command from `{{ workhorse_var('book_root') }}`.
-Run `ostler book check {{ workhorse_var('service_package') }}.<name>` for each service until it exits 0. It builds
-everything the book declares with no stack, so a claim the format cannot read fails there. The
+Run `ostler book check {{ workhorse_var('service_package') }}.<name> --before-build` for each service until it exits 0. It builds
+everything the book declares with no stack, so a claim the format cannot read fails there. It
+notes each `source` or `code` pointer that names code nobody has built, and passes. Point at the
+file and symbol you expect, and dev and the book lane correct it to what was built. The
 workflow reads the changed book paths from the tree.
 
 {% include "role/prompts/_step-cost.md" %}
@@ -168,7 +170,7 @@ reviewer to `worker`.
 
 ## Converge
 
-Run `ostler book check {{ workhorse_var('service_package') }}.<name>` for each service. Fix, re-run and repeat until
+Run `ostler book check {{ workhorse_var('service_package') }}.<name> --before-build` for each service. Fix, re-run and repeat until
 each exits 0.
 
 ## Blocked

@@ -204,7 +204,7 @@ def test_a_documented_turn_with_a_passing_check_commits_the_book_and_passes(
     result = drive_flow(Spec(work=work()), env(), agent)
 
     assert result == Outcome(status="passed"), result
-    assert [argv[2:] for argv in booked.argv] == [["ostler.book", "check", "services.api"]]
+    assert [argv[2:] for argv in booked.argv] == [["ostler.book", "check", "services.api", "--app", str(docs), "--before-build"]]
     assert _subjects(docs).count("docs(acme): specify STORY-1 in the book") == 1, _subjects(docs)
     assert _dirty(docs) == "", _dirty(docs)
     assert story_folder.spec_book_paths(agent.author_args()[0]["spec_dir"]) == ("services/api/journeys/x.py",)
@@ -261,7 +261,7 @@ def test_a_failing_check_reaches_the_second_turn_with_the_gate_notes(
     assert result.status == "passed", result
     assert len(agent.calls) == 2, agent.calls
     report = agent.author_args()[1]["report"]
-    assert "`ostler book check services.api` exited 1" in report and "claim unreadable" in report, report
+    assert "`ostler book check services.api --before-build` exited 1" in report and "claim unreadable" in report, report
 
 
 def test_three_failing_checks_fire_the_churn_gate_and_the_answer_re_enters_write(
