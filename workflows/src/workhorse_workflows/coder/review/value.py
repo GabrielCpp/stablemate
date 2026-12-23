@@ -119,10 +119,11 @@ class Verdict(Result):
         description="Where `rule` is approved: the acceptance criterion, the book element, the decision, the "
         "manual step, the design or product page, the published standard one of them names, or the base commit for what worked before. Empty when `rule` is.",
     )
-    met: Literal["use", "incident", "contrived"] | None = Field(
+    met: Literal["use", "rare", "incident", "contrived"] | None = Field(
         default=None,
         description="On `confirmed`, who runs into it: `use` for a person or a program using the product for what "
-        "it is for, `incident` for ordinary input while something around the product fails or overlaps, "
+        "it is for, in a way many of its users do, `rare` for a real one whose input, setting or tool few of its "
+        "users have, `incident` for ordinary input while something around the product fails or overlaps, "
         "`contrived` for an input, a volume or a hand on the product's own files made to find the gap.",
     )
     moment: str = Field(
@@ -149,10 +150,14 @@ class Verdict(Result):
 
     @property
     def owed(self) -> bool:
-        """Whether the story goes back for it: an approved rule is broken, and someone who would meet it loses by it."""
-        if not self.rule.strip() or self.loss == "none":
+        """Whether the story goes back for it: an approved rule is broken, and what is lost outweighs how few would meet it."""
+        if not self.rule.strip() or self.loss in (None, "none"):
             return False
-        return self.met != "contrived" or self.loss == "exposed"
+        if self.met == "contrived":
+            return self.loss == "exposed"
+        if self.met == "rare":
+            return self.loss in ("exposed", "lost")
+        return True
 
     @field_validator("category", "met", "loss", mode="before")
     @classmethod

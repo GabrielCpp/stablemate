@@ -28,9 +28,10 @@ are the same pass.
    each finding against the code yourself. Then ask who
    meets it and what they lose. It joins the list, and step 3 runs again, when an approved source states
    the rule it breaks and both answers name something real:
-   - **Who:** a person using the product for what it is for, or anyone when it crashes, loses
-     power, fills its disk or does two things at once. An input you can say how to make, and
-     not who would have, is contrived.
+   - **Who:** a person using the product the way many of its users do, or anyone when it
+     crashes, loses power, fills its disk or does two things at once. An input only a few users
+     would have joins only when they lose something they had. An input you can say how to make,
+     and not who would have, is contrived.
    - **What:** they lose something they had or were told was saved, or they silently get
      something other than what was promised. An error message or a wait is no loss, unless the change
      refuses something that worked before it. That needs no other source.
@@ -63,12 +64,14 @@ case, the ones that pass today and the ones that are red.
    rule that you can ask instead of writing the rule again: the standard library, a maintained
    library, a table. Then keep what fits of today's code and delete the rest. A red case is a
    reason to rethink the code that owns the rule. It is never a reason to add a branch beside it.
+   When a red case comes from code written to hold an earlier case, take that code out first.
+   Then choose one design for both cases, and prefer the one with less code of its own.
 4. **See it red, then green.** Run each red case before you change the code, and see it fail
    for the reason it gives. A case that passes already is not fixed by your change: say so.
 5. **Compare with the source.** A rule over many inputs has a table test on the part that owns
    it, called through the function the rest of the code calls. Also compare the code with the
-   rule's source once, on many inputs you did not pick by hand. When a real
-   user would have the input and notice the difference, go back to step 3. Any other difference
+   rule's source once, on many inputs you did not pick by hand. When many
+   users would have the input and notice the difference, go back to step 3. Any other difference
    is a tradeoff.
 6. **Cut.** Every branch left has a case that fails without it. For a branch that has none,
    look for the person or the caller who needs it. Write their case, or delete the branch.
@@ -77,8 +80,9 @@ case, the ones that pass today and the ones that are red.
    and callers who have it. A tool version, a linter setting or a test limit moves only when a
    case fails without the move, and your report names each such move.
 
-**State a tradeoff instead of building a far-fetched case.** More code needs an input a
-real user would have and a difference that user would notice. When either is missing, keep the
+**State a tradeoff instead of building a far-fetched case.** More code needs an input
+many users would have, or an approved page names, and a difference they would notice. A role the
+product serves counts, however few hold it. When either is missing, keep the
 simple code and write the tradeoff down as a decision: the rule, the input or the difference
 left out, what happens to whoever meets it, and what holding it would cost. One short paragraph
 covers a whole kind of input. Being exhaustive is no reason to add code. A
