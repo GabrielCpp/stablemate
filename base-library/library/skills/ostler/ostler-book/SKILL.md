@@ -182,7 +182,7 @@ Read [references/commands.md](references/commands.md) for full flags, outputs, a
 
 | Command | Purpose |
 | --- | --- |
-| `ostler book check [service] [--app APP] [--strict] [--env ENV]` | Static format, link, grant, `Unseen`, secret, and code-pointer verification |
+| `ostler book check [service] [--app APP] [--strict] [--before-build] [--env ENV]` | Static format, link, grant, `Unseen`, secret, and code-pointer verification |
 | `ostler book cases [target] [--changed NAME] [--since COMMIT] [--app APP] [--summary]` | Outcome-grouped case tables and per-service trust summary |
 | `ostler book migrate [service] [--all] [--app APP] [--plan FILE]` | Inspect or execute format migration plan |
 | `ostler book run <module> [--only NAME] [--journey NAME] [--copy NAME] [--out DIR] [--fresh-data]` | Play journeys, promises, and cases against the local stack copy |

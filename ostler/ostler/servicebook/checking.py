@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import ast
 import difflib
 import subprocess
@@ -69,7 +70,13 @@ def decisions_of(book: Book) -> dict[Path, tuple[list[str], str]]:
     return found
 
 
-def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack], app: str | None) -> int:
+def check_flags(checker: argparse.ArgumentParser) -> None:
+    checker.add_argument("--app", action="append", default=None, help="the app's root (or repo=path); repeatable")
+    checker.add_argument("--strict", action="store_true", help="fail when any App-backed checkout is absent")
+    checker.add_argument("--before-build", action="store_true", help="note a pointer to code nobody has built yet, and still pass")
+
+
+def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack], app: str | None, *, before_build: bool = False) -> int:
     fmt_errors, fmt_warnings = invariants.format_version(book)
     reader = Reader(library)
     code = code_of(book, app) if app is not None and not book.vendor else None
@@ -88,18 +95,24 @@ def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack
             *invariants_links.cross_book_calls(library, book, reader),
             *invariants_links.resource_grants_and_runs(library, book, reader),
             *invariants_links.duplicate_owners(library, book),
-            *invariants_links.unseen_rules(library, book, reader, routes, app, code=code),
+            *invariants_links.unseen_rules(library, book, reader, routes, None if before_build else app, code=None if before_build else code),
         ]
     if not book.vendor:
         broken += _addresses(library, book, stack_of)
     apart: list[str] = []
+    unbuilt: list[str] = []
     if app is not None and not book.vendor:
         gone, apart = _sources(book, app, code=code)
-        broken += gone
+        if before_build:
+            unbuilt = gone
+        else:
+            broken += [f"{each}, which does not exist" for each in gone]
     for warn in fmt_warnings:
         print(warn, file=sys.stderr)
     for each in broken:
         print(each)
+    for each in unbuilt:
+        print(f"note: {each}, which nobody has built yet")
     for path in apart:
         print(f"note: {path}: no element reaches it")
     for each in scenarios.unplayed(library, book):
@@ -259,14 +272,14 @@ def _named_secrets(book: Book) -> Iterator[tuple[str, str]]:
 
 
 def _sources(book: Book, app: str, *, code: Any = None) -> tuple[list[str], list[str]]:
-    """The sources that are gone, and the code files no element reaches."""
+    """Each element with a pointer no code answers, and the code files no element reaches."""
     code = code_of(book, app) if code is None else code
     gone, reached = list[str](), set[str]()
     for name, element in book.elements.items():
         for pointer in pointers(element):
             found = read_pointer(code, pointer)
             if not found.found:
-                gone.append(f"{name} points at {pointer}, which does not exist")
+                gone.append(f"{name} points at {pointer}")
             reached |= found.files
     folder = f"{str(book.service.app).strip('/')}/"
     tracked = subprocess.run(["git", "-C", app, "ls-files", folder], check=True, capture_output=True, text=True, timeout=60).stdout

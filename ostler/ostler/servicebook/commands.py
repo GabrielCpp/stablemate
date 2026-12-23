@@ -244,7 +244,7 @@ def print_routes(routes: Routes, surfaces: list[tuple[Any, Iterable[Key]]]) -> N
         print("where each id comes from", *ids, sep="\n", end="\n\n")
 
 
-def check_project(library: Library, apps: Mapping[str, str], *, strict: bool, repository: str | None) -> int:
+def check_project(library: Library, apps: Mapping[str, str], *, strict: bool, repository: str | None, before_build: bool = False) -> int:
     """Check every new-form book of one repository (or every repository under services/), reporting unchecked repos."""
     repos = [repository] if repository else sorted(
         p.name for p in (library.root / "services").iterdir() if p.is_dir() and not p.name.startswith("__")
@@ -262,7 +262,7 @@ def check_project(library: Library, apps: Mapping[str, str], *, strict: bool, re
             if not book.vendor and app is None and repo not in unchecked:
                 unchecked.append(repo)
             checked += 1
-            if check(library, book, stack_of, app) != 0:
+            if check(library, book, stack_of, app, before_build=before_build) != 0:
                 failed += 1
     if checked == 0:
         return 1
@@ -337,7 +337,7 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
         _, apps = _app_for(getattr(args, "app", None), repo or "", cwd)
         if repo is None and not any(library.siblings(p.name) for p in (root / "services").iterdir() if p.is_dir()):
             return None
-        return check_project(library, apps, strict=bool(getattr(args, "strict", False)), repository=repo)
+        return check_project(library, apps, strict=bool(getattr(args, "strict", False)), repository=repo, before_build=args.before_build)
     if args.command in ("files", "pages"):
         return None
     if args.command == "affected" and not getattr(args, "service", None):
@@ -358,7 +358,7 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
                             skip=tuple(args.skip_journey or ()), fresh=args.fresh_data,
                             copy_name=getattr(args, "copy", ""), out=getattr(args, "out", None),
                             cells_file=getattr(args, "cells", None)),
-        "check": lambda: check(library, book, stack_of, app),
+        "check": lambda: check(library, book, stack_of, app, before_build=args.before_build),
         "explain": lambda: explain(library, book, args.name),
         "stale": lambda: stale(book, app or ".", library=library, apps=apps,
                                since=getattr(args, "since", None), story=getattr(args, "story", None)),

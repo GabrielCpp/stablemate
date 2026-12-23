@@ -82,7 +82,7 @@ from ostler.book.sources import missing_files, no_code
 from ostler.book.staleness import show_stale, write_stamps, write_verified
 from ostler.book.surface import Surface
 from ostler.book.touching import aims, touches
-from ostler.servicebook import commands as new_form
+from ostler.servicebook import checking, commands as new_form
 
 
 OUT_HELP = "where the reports go; omitted, a fresh folder under the system temp directory is used and named in the output"
@@ -179,8 +179,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     indexer.add_argument("service")
     checker = sub.add_parser("check", help="build everything the book declares, with no stack, and name what is broken")
     checker.add_argument("service", nargs="?")
-    checker.add_argument("--app", action="append", default=None, help="the app's root (or repo=path); repeatable")
-    checker.add_argument("--strict", action="store_true", help="fail when any App-backed checkout is absent")
+    checking.check_flags(checker)
     for p in (run, explorer, live, checker):
         p.add_argument("--env", help="the environment to reach, by name; omitted, the service's default")
     for name, text in (("stale", "list the elements whose source changed since the verified commit"), ("verified", "record the app's HEAD as the commit the book is verified against")):

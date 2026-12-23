@@ -45,6 +45,20 @@ def test_check_passes_a_book_whose_every_name_resolves(root: Path, capsys: pytes
     assert capsys.readouterr().out == f"{MODULE}: 7 elements, 0 broken\n"
 
 
+def test_before_the_build_a_pointer_to_unbuilt_code_is_a_note(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    rewrite(root, "app/notes.py::listed", "app/gone.py::listed")
+
+    assert main(["check", MODULE, "--app", ".", "--before-build"]) == 0
+    assert "note: ListNotes points at app/gone.py::listed, which nobody has built yet\n" in capsys.readouterr().out
+
+
+def test_before_the_build_a_claim_the_format_refuses_still_fails(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    rewrite(root, '"""Lists every note."""', "")
+
+    assert main(["check", MODULE, "--app", ".", "--before-build"]) == 1
+    assert "ListNotes has no sentence under its name" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(("old", "new", "said"), [
     ("app/notes.py::listed", "app/gone.py::listed", "ListNotes points at app/gone.py::listed, which does not exist"),
     ('"""Lists every note."""', "", "ListNotes has no sentence under its name"),

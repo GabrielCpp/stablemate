@@ -17,9 +17,10 @@ Every command accepts a book module such as `services.event_viewer.viewer`. `--a
 
 ## check
 
-`ostler book check [service] [--app APP] [--strict] [--env ENV]` validates the book without starting containers. It prints `<module>: <n> elements, <m> broken` and exits 0 when `m == 0`.
+`ostler book check [service] [--app APP] [--strict] [--before-build] [--env ENV]` validates the book without starting containers. It prints `<module>: <n> elements, <m> broken` and exits 0 when `m == 0`.
 
 - With `--app`: verifies every `source`, `code`, and `Unseen.proven_in` pointer against the code checkout and notes tracked source files no element reaches.
+- With `--before-build`: notes each pointer that names code nobody has built yet, and passes. A story's delta written before its code is checked this way. The check after the build leaves the flag out.
 - With `--strict`: fails when any `app`-backed checkout is absent.
 
 ## cases

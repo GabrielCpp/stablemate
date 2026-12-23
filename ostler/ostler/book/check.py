@@ -221,15 +221,15 @@ def input_faults(service: Service[Any]) -> list[Finding]:
     return found
 
 
-def source_faults(service: Service[Any], app: str | None) -> list[Finding]:
+def source_faults(service: Service[Any], app: str | None, before_build: bool = False) -> list[Finding]:
     found = [Finding(e.__name__, "no source pointer", blocks=False) for e in (*service.endpoints, *service.records, *service.screens, *service.interactions, *service.routers, *service.runtimes, *service.resources) if not cast(Any, e).source and not (e in service.interactions and cast(Any, e).screen is None)]
     members = books.book_checkouts(Path(app) if app else Path.cwd())
     for name, path in missing(service, app):
         member = path.removeprefix("repo://").partition("/")[0] if path.startswith("repo://") else ""
         if not member:
-            found.append(Finding(name, f"source {path} does not exist under {app}"))
+            found.append(Finding(name, f"source {path} does not exist under {app}", told=before_build))
         elif member in members:
-            found.append(Finding(name, f"source {path} does not exist"))
+            found.append(Finding(name, f"source {path} does not exist", told=before_build))
         else:
             found.append(Finding(name, f"source {path} names no checkout"))
     found += web_faults(service)
@@ -782,7 +782,7 @@ def estimate_faults(service: Service[Any]) -> list[Finding]:
                     "that hangs is stopped at three times that") for name in unestimated(service)]
 
 
-def check(service: Service[Any], module: str, app: str | None = None) -> list[Finding]:
+def check(service: Service[Any], module: str, app: str | None = None, *, before_build: bool = False) -> list[Finding]:
     found: list[Finding] = spoken(service)
     today = date.today()
     for endpoint in service.endpoints:
@@ -839,7 +839,7 @@ def check(service: Service[Any], module: str, app: str | None = None) -> list[Fi
     attempt(found, "unstated lists", lambda: found.extend(unstated_lists(service)) or "done")
     attempt(found, "screen moves", lambda: found.extend([*move_faults(service), *move_notes(service)]) or "done")
     attempt(found, "screen fills", lambda: found.extend(fill_faults(service)) or "done")
-    attempt(found, "sources", lambda: found.extend(source_faults(service, app)) or "done")
+    attempt(found, "sources", lambda: found.extend(source_faults(service, app, before_build)) or "done")
     attempt(found, "decisions", lambda: found.extend(decision_faults(service, module, app)) or "done")
     attempt(found, "questions", lambda: found.extend(question_faults(service, module)) or "done")
     attempt(found, "registration", lambda: found.extend(registration_faults(service, module)) or "done")
@@ -897,7 +897,7 @@ def secret_faults(service: Service[Any], name: str | None) -> list[Finding]:
 def cmd_check(service: Service[Any], args: argparse.Namespace) -> int:
     refreshed: list[Finding] = []
     attempt(refreshed, "index", lambda: refresh_index(service, args.service))
-    found = check(service, args.service, args.app)
+    found = check(service, args.service, args.app, before_build=args.before_build)
     attempt(found, "secrets", lambda: found.extend(secret_faults(service, args.env)) or "done")
     found.extend([*refreshed, *listing_findings(service, args.service, Path(args.app or Path.cwd()))])
     report(found)
