@@ -135,7 +135,8 @@ def fit(shape: Any, value: Any, use: Fit, when: Mapping[str, Any], path: str = "
     if isinstance(shape, words.Listed):
         return fit_list(shape, value, use, when, path)
     if isinstance(shape, words.Field):
-        told = of_type(shape, value)
+        nested = isinstance(shape.type, type) and issubclass(shape.type, words.Record)
+        told = fit(shape.type, value, use, when, path) if nested else of_type(shape, value)
         if shape.owner:
             use.learned.setdefault((shape.owner, shape.name), told)
         return told

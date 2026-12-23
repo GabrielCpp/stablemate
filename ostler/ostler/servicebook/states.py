@@ -333,7 +333,7 @@ def declared(element: Any) -> dict[str, Group | From]:
 def mismatch(element: Any) -> str | None:
     """Why `result` cannot be called with what the element declares, or None."""
     result = getattr(element, "result", None)
-    if result is None:
+    if not callable(result):
         return "declares what can vary and has no result" if declared(element) else None
     params = list(signature(result).parameters)
     if params == ["self"]:
