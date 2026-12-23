@@ -312,4 +312,7 @@ class WritePythonBook(BookFlow):
         unmarked = self.run_dir / FORMAT_UNMARKED
         why = unmarked.read_text(encoding="utf-8") if unmarked.is_file() else ""
         said = f"the format mark was not written, because the format history could not be read: {why}" if why else ""
-        return Done(PythonBookOutcome(service=self.service, laps=lap, unmarked=said, app_bugs=self._app_bugs(), holes=self._holes())).because("the book is committed")
+        bugs, holes = self._app_bugs(), self._holes()
+        for line in (*(f"the app has a bug: {bug}" for bug in bugs), *(f"the book has a hole: {hole}" for hole in holes)):
+            self.logger.warning("%s: %s", self.service, line)
+        return Done(PythonBookOutcome(service=self.service, laps=lap, unmarked=said, app_bugs=bugs, holes=holes)).because("the book is committed")

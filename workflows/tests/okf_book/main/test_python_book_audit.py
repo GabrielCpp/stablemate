@@ -5,10 +5,10 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from okf_book.main.flows import book_exits, build_flow, missing_printed
+from okf_book.main.flows import book_exits, build_flow, missing_printed, written_book
 from okf_book.support import ScriptedRunner, install_book_skill
 from workhorse import templates
-from workhorse.pyflow import Continue
+from workhorse.pyflow import Continue, Done
 
 from workhorse_workflows import okf_book
 from workhorse_workflows.okf_book.main import python_book_flow
@@ -116,3 +116,19 @@ def test_the_audit_prompt_names_the_code_the_book_the_play_and_the_contract(tmp_
     assert str(flow.run_dir / "book-run") in rendered
     assert 'Home.export: button "Export"' in rendered
     assert '"holes"' in rendered
+
+
+def test_the_end_of_the_run_tells_its_launcher_each_hole_the_last_audit_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    book_exits(monkeypatch)
+    flow, _runner = audited(tmp_path, EXPORT)
+    _ = written_book(flow)
+    for _ in range(python_book_flow.AUDITS):
+        flow.audit(lap=1, unpressed=[])
+
+    with caplog.at_level("WARNING"):
+        end = flow.commit(lap=1)
+
+    assert isinstance(end, Done)
+    assert "the book has a hole: absent: The reader saves the ledger as a file. (ledger/export.py::save)" in caplog.text
