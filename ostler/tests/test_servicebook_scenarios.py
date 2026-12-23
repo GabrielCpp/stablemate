@@ -256,6 +256,17 @@ def test_a_scenario_reads_what_the_page_shows() -> None:
     assert page.names("button") == []
 
 
+def test_a_scenario_reads_what_a_field_with_a_placeholder_holds() -> None:
+    page = Sight(read_snapshot(dedent("""
+        - textbox "Telephone":
+          - /placeholder: xxx-xxx-xxxx
+          - text: 418-555-0177
+        """)))
+
+    assert page.value("textbox", "Telephone") == "418-555-0177"
+    assert page.text == "Telephone\n418-555-0177"
+
+
 def test_a_flag_a_scenario_turns_on_is_off_again_after_it(root: Path) -> None:
     flagged = SCENARIO.replace("import Journey, step", "import Flag, Journey, step, turned").replace(
         "    class NotesU1", '    loud = Flag("loud", turned_by=lambda key, person, on: AddNote.by(writer, text=f"{key} {on}"))\n\n    class NotesU1'

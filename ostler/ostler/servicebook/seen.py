@@ -23,6 +23,7 @@ from ostler.servicebook.values import Mismatch, short
 ITEM = re.compile(r'^(?P<role>[a-z]+)(?: (?P<name>"(?:[^"\\]|\\.)*"))?(?P<states>(?: \[[^\]]*\])*)')
 type Act = words.Part | Press | Paste | Hover | Drag | Outside | Back | Pull | BrowserBox
 LABELS = ("text", "heading")
+TYPED = ("textbox", "searchbox", "spinbutton")
 FOCUSED = "focused"
 BUSY = "busy"
 CLAIMED = {"focus": FOCUSED, "checked": "checked", "disabled": "disabled", "expanded": "expanded", "selected": "selected",
@@ -99,6 +100,8 @@ def _seen(items: Any) -> Iterator[Seen]:
                     continue
                 if isinstance(inside, list):
                     told.inside = list(_seen(inside))
+                    if told.role in TYPED and [each.role for each in told.inside] == ["text"]:
+                        told.value, told.inside = told.inside[0].value, []
                 else:
                     told.value = str(inside)
                     told.name = told.name or told.value
