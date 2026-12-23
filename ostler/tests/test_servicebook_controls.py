@@ -8,6 +8,7 @@ from pathlib import Path
 from shutil import which
 from types import SimpleNamespace
 from typing import Any, cast
+from zipfile import ZipFile
 
 import pytest
 from ostler.servicebook import Accept, Dismiss, File, Hover, Interaction, Part, Screen, Shows, Upload
@@ -181,6 +182,24 @@ def test_a_saved_pdf_is_read_as_a_person_reads_it(tmp_path: Path) -> None:
 
     assert lacks(File("order.pdf", holds=("Total 40.00",)), file) is None
     assert lacks(File("order.pdf", holds=("Total 41.00",)), file) == 'holds no "Total 41.00"'
+
+
+SHEET = '<{0} xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">{1}</{0}>'
+
+
+@pytest.mark.parametrize(("said", "expected"), [
+    (("Total 41.5", "Second page"), None),
+    (("Total 42",), 'holds no "Total 42"'),
+], ids=["same cells", "another total"])
+def test_a_saved_workbook_is_read_cell_by_cell(tmp_path: Path, said: tuple[str, ...], expected: str | None) -> None:
+    file = tmp_path / "order.xlsx"
+    with ZipFile(file, "w") as packed:
+        packed.writestr("xl/workbook.xml", SHEET.format("workbook", ""))
+        packed.writestr("xl/sharedStrings.xml", SHEET.format("sst", "<si><r><t>To</t></r><r><t>tal</t></r></si>"))
+        packed.writestr("xl/worksheets/sheet1.xml", SHEET.format("worksheet", '<sheetData><row><c t="s"><v>0</v></c><c><v>41.5</v></c></row></sheetData>'))
+        packed.writestr("xl/worksheets/sheet2.xml", SHEET.format("worksheet", '<sheetData><row><c t="inlineStr"><is><t>Second page</t></is></c></row></sheetData>'))
+
+    assert lacks(File("order.xlsx", holds=said), file) == expected
 
 
 def test_the_window_follows_a_new_tab_and_comes_back_when_it_closes(window: Open) -> None:

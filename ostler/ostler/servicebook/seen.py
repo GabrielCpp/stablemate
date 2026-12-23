@@ -49,10 +49,10 @@ class Seen:
 
 
 class Sight:
-    """The page as a scenario reads it: its rows by column, its controls by role and name, its words."""
+    """The page as a scenario reads it: its rows by column, its controls by role and name, its words, the texts it saved."""
 
-    def __init__(self, items: Sequence[Seen]) -> None:
-        self.items = tuple(items)
+    def __init__(self, items: Sequence[Seen], saved: Sequence[str] = ()) -> None:
+        self.items, self.saved = tuple(items), tuple(saved)
 
     @property
     def rows(self) -> list[dict[str, str]]:

@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ostler.servicebook import words
-from ostler.servicebook.files import lacks
+from ostler.servicebook.files import lacks, told
 from ostler.servicebook.gestures import Accept, Box
 from ostler.servicebook.naming import filled, goes_by
 from ostler.servicebook.states import Shows
@@ -116,6 +116,10 @@ class Open:
             return None
         wrong = [f"{each.suggested_filename}, which {fault}" for each, fault in zip(named, faults, strict=True)]
         return f"saves {case.saves}", f"saved {', '.join(wrong or [each.suggested_filename for each in self.saved]) or 'nothing'}"
+
+    def saved_texts(self) -> tuple[str, ...]:
+        """What a person reads in each file the last act saved, a file with no text left out."""
+        return tuple(text for each in self.saved if (text := told(each.path())) is not None)
 
     def keep(self, request: Any) -> None:
         """Notes what the page itself asks for, a font it draws with apart. What its worker asks for is judged by the answer."""

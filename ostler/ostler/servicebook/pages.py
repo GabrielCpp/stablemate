@@ -132,6 +132,7 @@ class Pages:
             self.glance(window, seen)
             beside = self._beside(window, of.on, self.player.asked(of.on, account, {}), account, seen, heard.view)
             self._shows(window, of.on, goes, seen, heard.view, heard.raw, beside)
+            self.glanced.seen = Sight(seen, window.saved_texts() if goes.saves is not None else ())
             return self.glanced
         raise BookError(f"{of.__name__}.result gives {goes}, and an interaction shows or goes to a screen")
 

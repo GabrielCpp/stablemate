@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -291,3 +292,11 @@ def test_a_message_that_is_gone_at_the_next_reading_was_still_shown() -> None:
     browser = Fleeting([DOOR, ("/houses/7", '- heading "Lamp"\n- status "Sent"'), HALL], [GoesTo(Hall)])
 
     assert "Sent" in after(browser).seen.text
+
+
+def test_a_journey_reads_the_text_of_the_file_an_act_saved(tmp_path: Path) -> None:
+    browser = Browser([DOOR], [Shows(Door.knock, saves="visit.txt")])
+    (kept := tmp_path / "visit").write_text("Knocked twice")
+    browser.page.saved.append(SimpleNamespace(suggested_filename="visit.txt", path=lambda: kept))
+
+    assert after(browser).seen.saved == ("Knocked twice",)
