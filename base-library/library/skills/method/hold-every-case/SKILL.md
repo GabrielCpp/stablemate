@@ -24,22 +24,19 @@ are the same pass.
 4. **Play every case.** Run them all, the ones that were green included. A red one goes back
    to step 3 with the whole list, never alone.
 5. **Read what is new.** When all are green, hand the change and the list to one fresh session
-   that wrote none of it. Ask it which case is missing, and give it none of your doubts. Check
-   each finding against the code yourself. Then ask who
-   meets it and what they lose. It joins the list, and step 3 runs again, when an approved source states
-   the rule it breaks and both answers name something real:
-   - **Who:** a person using the product the way many of its users do, or anyone when it
-     crashes, loses power, fills its disk or does two things at once. An input only a few users
-     would have joins only when they lose something they had. An input you can say how to make,
-     and not who would have, is contrived.
-   - **What:** they lose something they had or were told was saved, or they silently get
-     something other than what was promised. An error message or a wait is no loss, unless the change
-     refuses something that worked before it. That needs no other source.
+   that wrote none of it. Ask it which case is missing, and give it none of your doubts. It
+   reviews what was asked for and never asks for more. A finding joins the list, and step 3
+   runs again, when both hold:
+   - **A test fails for it.** Write the test in the repo's own setup, run it, and see it fail
+     for the reason the finding gives. When a faithful test passes, drop the finding.
+   - **Someone asked for what the test checks.** Quote the request, an approved page, or what
+     the product did before this change. It names that input or that situation. A general
+     promise covers only the ordinary way to it, and what you wrote yourself in this change
+     asks for nothing.
 
-   Something private reached by someone else always joins. Any other finding is reported as
-   debt and the code stays, and so is one whose repair needs a limit or a refusal that no
-   source states. After each later pass, a fresh session reads only the code written
-   since the last reading, because a pass that answers findings can break what worked.
+   Any other finding is optional: report it as debt and leave the code. After each later pass,
+   a fresh session reads only the code written since the last reading, because a pass that
+   answers findings can break what worked.
 6. **Stop.** All green, with a reading that adds no case, is the exit. After four coding passes, stop and ask the person with the
    list: the cases or the design are wrong, and a fifth pass will not show which.
 
