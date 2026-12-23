@@ -1,4 +1,4 @@
-"""One service's Python book in three layers. A service with no book gets one written from its code. A book in the old form is moved to the run folder first, and the owner writes the three-layer book from the code with the old one as a map. One owner turn per lap writes the service's book folder, the run judges it with the book's own check, play and missing list, and a green book is stamped and committed."""
+"""One service's Python book in three layers. A service with no book gets one written from its code. A book in the old form is moved to the run folder first, and the owner writes the three-layer book from the code with the old one as a map. One owner turn per lap writes the service's book folder, the run judges it with the book's own check, play and missing list, a fresh reader audits a green book against the code, and the audited book is stamped and committed."""
 from __future__ import annotations
 
 import logging
@@ -10,9 +10,10 @@ from pydantic import BaseModel
 from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import Await, Continue, Done, Transition, dry_run
 from ostler.servicebook.loading import is_new_form
+from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.okf_book.shared.blueprint import blueprint
 from workhorse_workflows.okf_book.shared.book_format import book_format_delta, mark_book_format
-from workhorse_workflows.okf_book.shared.book_gates import BookGate, PlaySaid, python_book_check, python_book_audited, python_book_missing, python_book_run, python_book_scenarios, python_book_verified, run_flags
+from workhorse_workflows.okf_book.shared.book_gates import BookGate, MissingList, PlaySaid, python_book_check, python_book_audited, python_book_missing, python_book_run, python_book_scenarios, python_book_verified, run_flags
 from workhorse_workflows.okf_book.shared.book_commits import book_commit_subject
 from workhorse_workflows.okf_book.shared.book_flow import (
     BLOCKED_GATE,
@@ -28,10 +29,14 @@ from workhorse_workflows.okf_book.shared.book_flow import (
     red_question,
 )
 from workhorse_workflows.okf_book.main.book_names import book_module, finished_books, owner_chain
-from workhorse_workflows.okf_book.main.models import PythonBookOutcome, PythonBookReply
+from workhorse_workflows.okf_book.main.models import AuditReply, PythonBookOutcome, PythonBookReply
 
 WRITE_PROMPT = "main/prompts/write-python-book.md"
 UPGRADE_PROMPT = "main/prompts/upgrade-python-book.md"
+AUDIT_PROMPT = "main/prompts/audit-python-book.md"
+AUDITS = 3
+AUDIT_ROUNDS = "audits"
+PLAY_REPORTS = "book-run"
 FIRST_BOOK_MARK = "first-book"
 OLD_BOOK = "old-book"
 FORMAT_UNMARKED = "format-unmarked.txt"
@@ -53,7 +58,7 @@ def set_old_book_aside(logger: logging.Logger, package: Path, aside: Path) -> st
 
 @dry_run(service="dry-run")
 class WritePythonBook(BookFlow):
-    """Sends the book's owner until the book's check and run both pass and no source file is left unnamed, stamps the book verified at the app's HEAD, and commits the book's package. A book in the old form is set aside in the run folder first, and the owner writes the three-layer book in its place with the old one as a map."""
+    """Sends the book's owner until the book's check and run both pass and no source file is left unnamed, has a fresh reader audit the book against the code, stamps the book verified at the app's HEAD, and commits the book's package. A book in the old form is set aside in the run folder first, and the owner writes the three-layer book in its place with the old one as a map."""
 
     service: str = ""
     kind: str = "cli"
@@ -182,9 +187,55 @@ class WritePythonBook(BookFlow):
         return red or Continue(gate, self.account, lap=lap).because("the book plays green")
 
     def account(self, lap: int) -> Continue[...] | Await[...]:
-        """List the app's source files each of the book's modules names nowhere. An empty list stamps the book, and the first module with a file left sends the owner another lap."""
+        """List the app's source files each of the book's modules names nowhere. An empty list sends the book to its audit, and the first module with a file left sends the owner another lap."""
         gate, red = self._accounted(lap)
-        return red or Continue(gate, self.stamp, lap=lap).because("no source file is left unnamed")
+        unpressed = list(gate.unpressed) if isinstance(gate, MissingList) else []
+        return red or Continue(gate, self.audit, lap=lap, unpressed=unpressed).because("no source file is left unnamed")
+
+    def _rounds(self) -> list[Path]:
+        return sorted((self.run_dir / AUDIT_ROUNDS).glob("*.json"))
+
+    def _holes(self) -> tuple[str, ...]:
+        """What the last audit found, one line each."""
+        return tuple(str(hole) for file in self._rounds()[-1:] for hole in AuditReply.model_validate_json(file.read_text(encoding="utf-8")).holes)
+
+    def audit(self, lap: int, unpressed: list[str]) -> Continue[...]:
+        """A reader that never saw the owner's session compares the app's code with the green book and names each hole. A hole whose file the app does not hold is dropped. The holes go back to the owner, whose laps start again. The last audit sends nobody back: the run's outcome names what it still found."""
+        done = len(self._rounds())
+        if done >= AUDITS:
+            return Continue(None, self.stamp, lap=lap).because("every audit of this run is spent")
+        args, dirs = self._audit_args(unpressed), self._add_dirs()
+        said = self._timed(
+            AUDIT_PROMPT,
+            AuditReply(holes=()),
+            lambda: self.agent(AUDIT_PROMPT, returns=AuditReply, power="high", timeout=float("inf"), args=args, cwd=self.root, add_dirs=dirs),
+        )
+        found = said.standing_on(self.code_root, self.source_root)
+        file = self.run_dir / AUDIT_ROUNDS / f"{done + 1}.json"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        _ = file.write_text(found.model_dump_json(indent=2), encoding="utf-8")
+        if not found.holes:
+            return Continue(found, self.stamp, lap=lap).because("the audit found no hole")
+        if done + 1 >= AUDITS:
+            return Continue(found, self.stamp, lap=lap).because("the last audit names its holes in the outcome")
+        return Continue(found, self.write, gate=self._owed(), lap=1).because("the audit found holes")
+
+    def _owed(self) -> str:
+        listed = "\n".join(f"- {hole}" for hole in self._holes())
+        return f"A reader who compared the app's code with this book found these holes. Close each one in the book:\n\n{listed}"
+
+    def _audit_args(self, unpressed: list[str]) -> dict[str, object]:
+        return {
+            "service": self.service,
+            "kind": ", ".join(self.kinds),
+            "package": (self.root / self.package).as_posix(),
+            "source_root": self.source_root.as_posix(),
+            "app_root": self.code_root.as_posix(),
+            "reports": (self.run_dir / PLAY_REPORTS).as_posix(),
+            "unpressed": unpressed,
+            "earlier": list(self._holes()),
+            "result_schema": schema_block(AuditReply),
+        }
 
     def _each(self, verb: str, retry: Callable[..., Transition], lap: int, ask: Callable[[str], BookGate]) -> tuple[BookGate, Continue[...] | Await[...] | None]:
         gate = BookGate(exit_code=0)
@@ -202,7 +253,7 @@ class WritePythonBook(BookFlow):
         return self._each("run", self.play, lap, self._play)
 
     def _play(self, module: str) -> PlaySaid:
-        gate = self.call(python_book_run, self.code_root, module, self.run_dir / "book-run" / module, run_flags(self.stack_copy, fresh=True))
+        gate = self.call(python_book_run, self.code_root, module, self.run_dir / PLAY_REPORTS / module, run_flags(self.stack_copy, fresh=True))
         self._keep_bugs(module, gate)
         return gate
 
@@ -261,4 +312,4 @@ class WritePythonBook(BookFlow):
         unmarked = self.run_dir / FORMAT_UNMARKED
         why = unmarked.read_text(encoding="utf-8") if unmarked.is_file() else ""
         said = f"the format mark was not written, because the format history could not be read: {why}" if why else ""
-        return Done(PythonBookOutcome(service=self.service, laps=lap, unmarked=said, app_bugs=self._app_bugs())).because("the book is committed")
+        return Done(PythonBookOutcome(service=self.service, laps=lap, unmarked=said, app_bugs=self._app_bugs(), holes=self._holes())).because("the book is committed")

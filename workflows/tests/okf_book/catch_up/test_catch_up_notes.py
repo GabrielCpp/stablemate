@@ -66,6 +66,13 @@ def test_a_note_is_split_into_its_element_and_its_kind_cut_at_a_colon_or_sixty_c
     assert split_note("loose text") == ("", "loose text")
 
 
+def test_a_note_of_a_three_layer_check_is_read_with_its_element_and_kind() -> None:
+    read = read_check("services.ledger", 0, "note: ledger/home.py: no element reaches it\nservices.ledger: 4 elements, 0 broken\n")
+
+    assert read.noted == ["ledger/home.py: no element reaches it"]
+    assert split_note(read.noted[0]) == ("ledger/home.py", "no element reaches it")
+
+
 def test_a_register_entry_covers_a_note_of_its_element_and_kind_or_a_whole_kind() -> None:
     note = f"screen Home: {LEADS}"
 

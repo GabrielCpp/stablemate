@@ -34,7 +34,7 @@ def missing_printed(unnamed: list[str]) -> str:
 
 
 def book_exits(
-    monkeypatch: pytest.MonkeyPatch, red_module: str = "", unnamed: list[str] | None = None, **codes: int
+    monkeypatch: pytest.MonkeyPatch, red_module: str = "", unnamed: list[str] | None = None, printed: str = "", **codes: int
 ) -> list[list[str]]:
     seen: list[list[str]] = []
 
@@ -43,6 +43,7 @@ def book_exits(
         verb, module = argv[3], argv[4]
         code = codes.get(verb, 0) if module == red_module or not red_module else 0
         said = missing_printed(unnamed) if verb == "missing" and unnamed is not None else f"{verb} said cell 7 differs"
+        said = printed if verb == "missing" and printed else said
         return subprocess.CompletedProcess(argv, code, stdout=said, stderr="")
 
     monkeypatch.setattr(book_gates, "run_tool", _run)

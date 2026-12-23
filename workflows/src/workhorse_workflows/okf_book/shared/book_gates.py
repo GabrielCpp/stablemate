@@ -17,11 +17,12 @@ from workhorse_workflows.kit.tools import run_tool
 from workhorse_workflows.okf_book.shared.blueprint import blueprint
 
 UNNAMED_HEADING = "## Files no element names"
+UNPRESSED_HEADING = "## Controls no interaction presses"
 GATE_TAIL_LINES = 200
 GATE_LINE_CHARS = 2000
 PROGRESS_TAIL_LINES = 20
 AFFECTED_PLANNED = (0, 1)
-NOTE_LINE = "NOTE "
+NOTE_LINES = ("NOTE ", "note: ")
 BOOK_DISAGREES = 1
 BUG_LINE = "Bug "
 BUG_COUNT = re.compile(r"^  app bugs: (\d+) of (\d+) findings$", re.MULTILINE)
@@ -53,9 +54,10 @@ class PlaySaid(BookGate):
 
 
 class MissingList(BookGate):
-    """What the book's missing said, with the files no element names."""
+    """What the book's missing said, with the files no element names and the controls no interaction presses, which its output leaves out."""
 
     unnamed: tuple[str, ...] = ()
+    unpressed: tuple[str, ...] = ()
 
 
 class CheckSaid(BookGate):
@@ -90,22 +92,24 @@ def tail(text: str) -> str:
     return "\n".join(_narrow(line) for line in text.splitlines()[-GATE_TAIL_LINES:])
 
 
-def _unnamed(stdout: str) -> tuple[str, ...]:
-    found: list[str] = []
+def _section(stdout: str, heading: str) -> tuple[list[str], list[str]]:
+    """The lines of one section with its heading, and every other line."""
+    held: list[str] = []
+    others: list[str] = []
     inside = False
     for line in stdout.splitlines():
-        if line == UNNAMED_HEADING:
-            inside = True
-        elif line.startswith("## "):
-            inside = False
-        elif inside and line.startswith("- "):
-            found.append(line[2:])
-    return tuple(found)
+        inside = line == heading if line.startswith("## ") else inside
+        (held if inside else others).append(line)
+    return held, others
+
+
+def _listed(lines: list[str]) -> tuple[str, ...]:
+    return tuple(line[2:] for line in lines if line.startswith("- "))
 
 
 def note_lines(text: str) -> tuple[str, ...]:
     """The notes a check printed, each as `<element>: <problem>`, whole however many there are."""
-    return tuple(_narrow(line[len(NOTE_LINE):].strip()) for line in text.splitlines() if line.startswith(NOTE_LINE))
+    return tuple(_narrow(line[len(mark):].strip()) for line in text.splitlines() for mark in NOTE_LINES if line.startswith(mark))
 
 
 @blueprint.node(stub=_check_green)
@@ -117,10 +121,12 @@ def python_book_check(logger: logging.Logger, root: Path, module: str, app: Path
 
 @blueprint.node(stub=_missing_green)
 def python_book_missing(logger: logging.Logger, root: Path, module: str, app: Path, under: str) -> MissingList:
-    """List the tracked source files of the app, under the folder the run names, that no element of one of the book's modules names, and keep the tail of what it printed."""
+    """List the tracked source files of the app, under the folder the run names, that no element of one of the book's modules names, and the controls no interaction presses, and keep the tail of the rest."""
     where = ("--under", under) if under else ()
     done = run_tool(book_command("missing", module, "--app", str(app), *where), cwd=root, logger=logger, env=BOOK_ENV)
-    return MissingList(exit_code=done.returncode, output=tail(f"{done.stdout}\n{done.stderr}".strip()), unnamed=_unnamed(done.stdout))
+    controls, others = _section(done.stdout, UNPRESSED_HEADING)
+    said = "\n".join((*others, done.stderr)).strip()
+    return MissingList(exit_code=done.returncode, output=tail(said), unnamed=_listed(_section(done.stdout, UNNAMED_HEADING)[0]), unpressed=_listed(controls))
 
 
 def run_flags(stack_copy: str = "", only: tuple[str, ...] = (), fresh: bool = False, journeys: tuple[str, ...] = ()) -> tuple[str, ...]:

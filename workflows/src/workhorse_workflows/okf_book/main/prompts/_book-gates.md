@@ -3,6 +3,22 @@ element names each file that holds behaviour. A file that holds nothing a user c
 such as a generated file or a style sheet, matches a pattern in `Service(ignore=...)` instead.
 A file that holds a page, a route, a handler or a command is never ignored. It gets its element.
 
+The book also answers for every behaviour inside those files. A file with one element is not
+covered by it. State each command, flag, route, parameter and refusal, and each screen, control,
+dialog, message and empty, loading or failed state. Every interaction is taken by a journey. After
+the gates pass, a reader who never saw this session compares the code with the book, tests the
+reason of each `Unseen`, and sends you each hole.
+
+A fixture that depends on something else gets it the way a user of the app gets it:
+
+- A thing only another service or its command makes comes from that book's operation. Import it and
+  yield it in the fixture. Never invent an actor that writes to the queue or the table behind it.
+- A token comes from the sign-in the app offers, through the actor or a fixture that signs in.
+- An id a request names inside its body comes from the case's own fixture: `Carries(order=Order.id)`.
+- A fixture that needs another record yields that record's fixture first.
+
+`Unseen` is for what no operation of any book can bring about. A long chain of fixtures is no reason.
+
 {% include "shared/prompts/_scenarios.md" %}
 
 You are done when every `scenarios`, `check` and `missing` below exits 0, and each element this turn added or

@@ -120,13 +120,13 @@ def test_a_missing_list_that_is_not_empty_sends_the_owner_another_lap_with_the_l
     assert seen[0][3:] == ["missing", "services.ledger", "--app", str(flow.code_root), "--under", "ledger"]
 
 
-def test_an_empty_missing_list_stamps_the_book(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_empty_missing_list_sends_the_book_to_its_audit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     book_exits(monkeypatch)
     flow, _runner = build_flow(tmp_path)
 
     step = flow.account(lap=1)
 
-    assert isinstance(step, Continue) and step.state == "stamp"
+    assert isinstance(step, Continue) and step.state == "audit"
 
 
 def test_a_missing_list_still_full_after_the_last_lap_waits_for_the_operator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
