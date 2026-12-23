@@ -37,6 +37,28 @@ def test_a_body_length_told_in_lower_case_reaches_the_service_once() -> None:
     assert lengths == [["5"]]
 
 
+def test_an_answer_given_before_the_whole_body_is_read_reaches_the_caller() -> None:
+    door = Door()
+
+    def refuse(listening: socket.socket) -> None:
+        link, _ = listening.accept()
+        with link:
+            link.recv(1024)
+            link.sendall(b"HTTP/1.1 413 Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+        route = {"service": "127.0.0.1", "port": 0, "scheme": "http"}
+        with Address(route, door, "") as gate:
+            route["port"] = listening.getsockname()[1]
+            threading.Thread(target=refuse, args=(listening,), daemon=True).start()
+            threading.Thread(target=gate.serve_forever, daemon=True).start()
+            body = b"1" * (8 << 20)
+            with socket.create_connection(("127.0.0.1", gate.server_address[1]), timeout=10) as link:
+                link.sendall(b"POST /reports HTTP/1.1\r\nhost: app\r\ncontent-length: %d\r\n\r\n" % len(body) + body)
+                assert b" 413 " in link.recv(64)
+            gate.shutdown()
+
+
 @pytest.mark.parametrize(("body", "told", "held"), [
     (b'{"a": 1}', "application/problem+json; charset=utf-8", {"body": '{"a": 1}'}),
     (b"photo", "image/png", {}),

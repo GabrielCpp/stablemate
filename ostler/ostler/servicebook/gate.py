@@ -4,6 +4,7 @@ It forwards each call to the service behind the address, remembers who called wh
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import socket
@@ -182,7 +183,9 @@ class Passing(BaseHTTPRequestHandler):
                 headers["X-Forwarded-Proto"] = "https"
             if body is not None:
                 headers["Content-Length"] = str(len(body))
-            link.request(self.command, self.path, body=body, headers=headers)
+            link.connect()
+            with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                link.request(self.command, self.path, body=body, headers=headers)
             answer = link.getresponse()
         except OSError:
             self.close_connection = True
