@@ -53,26 +53,26 @@ class Entries:
             with self.player.setting_up():
                 self.player.accounts[id(step.actor)] = self.player.proved(step.actor, held.record, held.told)
             return None
-        named = next((each for each in book.service.entries if each.name == step.entry), None)
+        named = step.entry if isinstance(step.entry, words.Entry) else next((each for each in book.service.entries if each.name == step.entry), None)
         if named is None:
             raise BookError(f"{book.module} has no entry point named {step.entry}")
         if isinstance(step, proving.Clear):
             if named.kind not in ("desktop", "mobile", "page"):
-                raise BookError(f"clear({step.entry!r}) names no page, desktop or mobile entry")
+                raise BookError(f"clear({named.name!r}) names no page, desktop or mobile entry")
             self.player.pages.clear()
         elif isinstance(step, (proving.Offline, proving.Online)):
             if named.kind not in ("page", "mobile"):
-                raise BookError(f"offline and online take the network from a browser or a phone, and {step.entry} names no page or mobile entry")
+                raise BookError(f"offline and online take the network from a browser or a phone, and {named.name} names no page or mobile entry")
             if isinstance(step, proving.Online) and not self.offline:
-                raise BookError(f"online names {step.entry}, which no step took offline")
+                raise BookError(f"online names {named.name}, which no step took offline")
             self._network(off=isinstance(step, proving.Offline))
         elif isinstance(step, (proving.Away, proving.Returned)):
             if named.kind != "mobile":
-                raise BookError(f"away and returned leave an app on a phone and come back to it, and {step.entry} names no mobile entry")
+                raise BookError(f"away and returned leave an app on a phone and come back to it, and {named.name} names no mobile entry")
             self.player.pages.leave(back=isinstance(step, proving.Returned))
         elif isinstance(step, (proving.Stop, proving.Start)):
             if named.kind in ("desktop", "mobile", "command"):
-                raise BookError(f"stop and start name an entry a server answers, and {step.entry} is a {named.kind}")
+                raise BookError(f"stop and start name an entry a server answers, and {named.name} is a {named.kind}")
             part = self.player.stack.behind(named.address)
             self._stop(part) if isinstance(step, proving.Stop) else self._start(part)
         elif named.kind in ("desktop", "mobile"):

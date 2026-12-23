@@ -70,3 +70,11 @@ def test_every_control_a_screen_leaves_unnamed_is_told_at_once() -> None:
         held(Shows(NewOrder.dialog, NewOrder.create), [*BENEATH, *OVER])
 
     assert 'no button "Settings", no heading "Orders"' in str(missed.value)
+
+
+def test_a_wrong_screen_is_told_to_its_last_part() -> None:
+    rows = [Seen("button", f"Open order number {each}") for each in range(20)]
+    with pytest.raises(Mismatch) as missed:
+        held(CASE, [*rows, Seen("alert", "Orders could not be saved")])
+
+    assert 'alert "Orders could not be saved"' in missed.value.service

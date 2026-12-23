@@ -21,9 +21,11 @@ from ostler.servicebook.stack import Ran
 
 OUTAGE = """
     from ostler.book import Journey
-    from ostler.servicebook import start, stop
+    from ostler.servicebook import Entry, start, stop
     from ..model import writer
     from ..notes import AddNote
+
+    OTHER = Entry("other", "http", address="notes")
 
     class Outage(Journey):
         \"\"\"The server goes away and comes back.\"\"\"
@@ -69,6 +71,7 @@ def gate_after(root: Path, monkeypatch: pytest.MonkeyPatch, *steps: str) -> tupl
 @pytest.mark.parametrize("steps", [
     ('yield stop("api")', 'yield stop("api")', 'yield start("api")'),
     ('yield stop("api")',),
+    ("yield stop(OTHER)",),
 ])
 def test_a_stopped_entry_is_cut_until_a_step_or_the_end_of_the_journey_starts_it(
     root: Path, monkeypatch: pytest.MonkeyPatch, steps: tuple[str, ...]

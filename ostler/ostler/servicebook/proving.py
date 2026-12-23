@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Generator
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ostler.servicebook.words import Entry
 
 
 class FixtureCall:
@@ -38,11 +41,13 @@ def until(request: Any, shows: Callable[[Any], Any], *, within: str) -> Any:
 
 
 class Restart:
-    def __init__(self, entry: str) -> None:
+    """A step on an entry of the journey's own book, by its name, or on one another book declares."""
+
+    def __init__(self, entry: str | Entry) -> None:
         self.entry = entry
 
 
-def restart(entry: str) -> Any:
+def restart(entry: str | Entry) -> Any:
     return Restart(entry)
 
 
@@ -50,7 +55,7 @@ class Clear(Restart):
     """Quits the app behind an entry and forgets everything it saved."""
 
 
-def clear(entry: str) -> Any:
+def clear(entry: str | Entry) -> Any:
     return Clear(entry)
 
 
@@ -58,7 +63,7 @@ class Stop(Restart):
     """Cuts the app behind an entry off, until `start` or the end of the journey."""
 
 
-def stop(entry: str) -> Any:
+def stop(entry: str | Entry) -> Any:
     return Stop(entry)
 
 
@@ -66,7 +71,7 @@ class Start(Restart):
     """Lets the app behind a stopped entry answer again."""
 
 
-def start(entry: str) -> Any:
+def start(entry: str | Entry) -> Any:
     return Start(entry)
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import suppress
 from typing import Any
 from urllib.parse import urlsplit
@@ -234,7 +234,7 @@ class Pages:
 
     def _never(self, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], within: str) -> NeverShown:
         return NeverShown(of.__name__, f"as {actor.role}", Mismatch(
-            f"{inspect.getsource(shows).strip()} within {within}", "never showed it"), str(of.source))
+            f"{inspect.getsource(shows).strip()} within {within}", f"never showed it, and last showed {self._told(self.glanced.seen.items if self.glanced.seen else ())}"), str(of.source))
 
     def read(self, window: Open, of: type[words.Screen], actor: words.Actor) -> View:
         """Holds the open page against the book until the two agree or the time is up."""
@@ -396,5 +396,5 @@ class Pages:
         raise Failed(of.__name__, "opened", Mismatch(
             f"shows {called(missing[0])}", f"showed {self._told(seen)}"), str(of.source))
 
-    def _told(self, seen: list[Seen]) -> str:
-        return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in self.told_roles) or "nothing")
+    def _told(self, seen: Sequence[Seen]) -> str:
+        return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in self.told_roles) or "nothing", most=2000)
