@@ -93,7 +93,7 @@ boots the QA stack as a POSIX process-group leader through start_new_session and
 "groom/groom/attend.py" = """
 starts the attend agent CLI as its own POSIX process group through start_new_session so a stop reaches its children. Exit condition: replace with Windows Job Objects once a Windows CI runner exercises process supervision."""
 
-"groom/groom/dispatch.py" = """
+"groom/groom/dispatch_launch.py" = """
 starts a dispatched run as its own POSIX process group through start_new_session so a stop reaches its children. Exit condition: replace with Windows Job Objects once a Windows CI runner exercises process supervision."""
 
 "groom/groom/procs.py" = """

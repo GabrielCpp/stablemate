@@ -12,6 +12,7 @@ from groom import (
     alerting,
     attend,
     live,
+    machine_mirror,
     native,
     run_inbox,
     state,
@@ -85,6 +86,9 @@ async def inbox_post(run_id: Annotated[str, PathParameter()], data: dict) -> dic
     body = str(data.get("body", ""))
     if not body:
         return {"ok": False, "message": "message body is required"}
+    machine = machine_mirror.machine_of(wf.runs_volume)
+    if machine:
+        return {"ok": False, "message": f"this run is on {machine}, and groom does not carry messages to another machine"}
     message_id = str(data.get("id") or uuid.uuid4().hex[:12])
     at = datetime.now(UTC).isoformat()
     message = await asyncio.to_thread(run_inbox.append, wf, message_id=message_id, body=body, at=at)

@@ -25,7 +25,9 @@ CREATE TABLE IF NOT EXISTS dispatch_items (
     enqueued_at   REAL NOT NULL DEFAULT 0,
     started_at    REAL,
     ended_at      REAL,
-    stop_requested INTEGER NOT NULL DEFAULT 0
+    stop_requested INTEGER NOT NULL DEFAULT 0,
+    machine       TEXT NOT NULL DEFAULT '',
+    error         TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS dispatch_queue_status ON dispatch_items(queue, status);
 CREATE INDEX IF NOT EXISTS dispatch_recent ON dispatch_items(enqueued_at DESC);
@@ -35,6 +37,8 @@ _DISPATCH_ADDED = (
     ("flow", "TEXT NOT NULL DEFAULT ''"),
     ("launch_dir", "TEXT NOT NULL DEFAULT ''"),
     ("stop_requested", "INTEGER NOT NULL DEFAULT 0"),
+    ("machine", "TEXT NOT NULL DEFAULT ''"),
+    ("error", "TEXT NOT NULL DEFAULT ''"),
 )
 
 register_table("dispatch_items", _DISPATCH_DDL, _DISPATCH_ADDED)
@@ -66,17 +70,19 @@ def dispatch_enqueue(
     launch_dir: str = "",
     params: dict[str, Any] | None = None,
     enqueued_at: float | None = None,
+    machine: str = "",
 ) -> bool:
     """Record a new item as ``pending``, replacing an ended item of the same id; False when a live item holds it."""
     with STORE.writing() as conn:
         cursor = conn.execute(
             "INSERT INTO dispatch_items (item_id, queue, command, flow, launch_dir,"
-            " params, status, run_id, pid, exit_code, enqueued_at, started_at, ended_at, stop_requested)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, '', NULL, NULL, ?, NULL, NULL, 0)"
+            " params, status, run_id, pid, exit_code, enqueued_at, started_at, ended_at, stop_requested, machine, error)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, '', NULL, NULL, ?, NULL, NULL, 0, ?, '')"
             " ON CONFLICT(item_id) DO UPDATE SET queue = excluded.queue, command = excluded.command,"
             " flow = excluded.flow, launch_dir = excluded.launch_dir, params = excluded.params,"
             " status = excluded.status, run_id = '', pid = NULL, exit_code = NULL,"
-            " enqueued_at = excluded.enqueued_at, started_at = NULL, ended_at = NULL, stop_requested = 0"
+            " enqueued_at = excluded.enqueued_at, started_at = NULL, ended_at = NULL, stop_requested = 0,"
+            " machine = excluded.machine, error = ''"
             " WHERE dispatch_items.status NOT IN (?, ?)",
             (
                 item_id,
@@ -87,6 +93,7 @@ def dispatch_enqueue(
                 json.dumps(params or {}),
                 DISPATCH_PENDING,
                 float(enqueued_at if enqueued_at is not None else time.time()),
+                machine,
                 DISPATCH_PENDING,
                 DISPATCH_RUNNING,
             ),
@@ -124,22 +131,41 @@ def dispatch_finish(
     status: str,
     exit_code: int | None = None,
     ended_at: float | None = None,
+    error: str = "",
 ) -> bool:
     """Flip a row to a terminal state (`done` / `failed`) — but only if it is not terminal already."""
     with STORE.writing() as conn:
         cursor = conn.execute(
-            "UPDATE dispatch_items SET status = ?, exit_code = ?, ended_at = ?"
+            "UPDATE dispatch_items SET status = ?, exit_code = ?, ended_at = ?, error = ?"
             " WHERE item_id = ? AND status IN (?, ?)",
             (
                 status,
                 exit_code,
                 float(ended_at if ended_at is not None else time.time()),
+                error,
                 item_id,
                 DISPATCH_PENDING,
                 DISPATCH_RUNNING,
             ),
         )
         return cursor.rowcount > 0
+
+
+@resilient
+def dispatch_set_pid(item_id: str, pid: int | None) -> None:
+    """Record the process a machine started for this item."""
+    with STORE.writing() as conn:
+        conn.execute("UPDATE dispatch_items SET pid = ? WHERE item_id = ?", (pid, item_id))
+
+
+@resilient
+def dispatch_requeue(item_id: str) -> None:
+    """Put back to `pending` an item its machine never received."""
+    with STORE.writing() as conn:
+        conn.execute(
+            "UPDATE dispatch_items SET status = ?, run_id = '', started_at = NULL WHERE item_id = ? AND status = ?",
+            (DISPATCH_PENDING, item_id, DISPATCH_RUNNING),
+        )
 
 
 @resilient
@@ -215,10 +241,20 @@ def dispatch_running_for_queue(queue: str) -> list[dict[str, Any]]:
 
 @reading
 def dispatch_orphans() -> list[dict[str, Any]]:
-    """Every row still claiming to be `running`, across every queue — what boot recovery re-checks (§3.5)."""
+    """Every row of this computer still claiming to be `running`, across every queue: what boot recovery re-checks."""
     rows = read_connection().execute(
-        "SELECT * FROM dispatch_items WHERE status = ? ORDER BY started_at ASC",
+        "SELECT * FROM dispatch_items WHERE status = ? AND machine = '' ORDER BY started_at ASC",
         (DISPATCH_RUNNING,),
+    )
+    return [_dispatch_row(row) for row in rows]
+
+
+@reading
+def dispatch_live_on(machine: str) -> list[dict[str, Any]]:
+    """This machine's items still `pending` or `running`."""
+    rows = read_connection().execute(
+        "SELECT * FROM dispatch_items WHERE machine = ? AND status IN (?, ?) ORDER BY enqueued_at ASC",
+        (machine, DISPATCH_PENDING, DISPATCH_RUNNING),
     )
     return [_dispatch_row(row) for row in rows]
 

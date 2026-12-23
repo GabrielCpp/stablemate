@@ -5,6 +5,7 @@ from pathlib import Path
 
 from groom import (
     attend,
+    machine_mirror,
 )
 from groom.models import (
     GateInfo,
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 def _attend_gates(wf: WorkflowContainer, gates: list[GateInfo]) -> None:
     """Put an attendant on the gates this row reports being parked on."""
-    if not wf.native:
+    if not wf.native or machine_mirror.machine_of(wf.runs_volume):
         return
     try:
         if not gates:

@@ -2,21 +2,19 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import subprocess
-import sys
 import threading
 import time
 import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from workhorse.catalog import CatalogEntry, ParamValidationError, encode_param_flags, validate_params
-from workhorse.config_run import AgentResilience
-from workhorse.runner.process import ProcessSupervisor
+from workhorse.catalog import CatalogEntry, ParamValidationError, validate_params
 
-from groom import catalog, dispatch_ledger, live, procs, settings, state, status, store
+from groom import catalog, dispatch_ledger, live, machine_dispatch, machine_link, procs, settings, state, status, store
+from groom.dispatch_launch import launch_run, read_receipt
 from groom.dispatch_refusals import (
     RUN_ID_MAX,
     RUN_ID_SHAPE,
@@ -24,6 +22,8 @@ from groom.dispatch_refusals import (
     InvalidParams,
     InvalidRunId,
     InvalidWorkflowPath,
+    MachineOffline,
+    RemoteDirMissing,
     RunIdTaken,
     UnknownItem,
     UnknownWorkflow,
@@ -70,22 +70,9 @@ def _exit_receipt_path(item_id: str) -> Path:
 def _consume_exit_receipt(item_id: str) -> tuple[int | None, float | None]:
     path = _exit_receipt_path(item_id)
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None, None
+        return read_receipt(path)
     finally:
         path.unlink(missing_ok=True)
-    if not isinstance(payload, dict):
-        return None, None
-    raw_code = payload.get("exit_code")
-    raw_ended = payload.get("ended_at")
-    code = raw_code if isinstance(raw_code, int) and not isinstance(raw_code, bool) else None
-    ended_at = (
-        float(raw_ended)
-        if isinstance(raw_ended, int | float) and not isinstance(raw_ended, bool)
-        else None
-    )
-    return code, ended_at
 
 
 def _launch(
@@ -95,26 +82,9 @@ def _launch(
     launch_dir: str,
     params: dict[str, Any],
 ) -> subprocess.Popen[str]:
-    """Spawn ``<command> run [<flow>] <typed-flags> --run-id <item_id>`` in ``launch_dir``, inside a co-grouped receipt wrapper so its exit code survives a groom restart."""
     receipt = _exit_receipt_path(item_id)
     receipt.unlink(missing_ok=True)
-    argv = [sys.executable, "-m", "groom.dispatch_runner", str(receipt), command, "run"]
-    if flow and flow != "default":
-        argv.append(flow)
-    argv.extend(encode_param_flags((), params))
-    argv.extend(["--run-id", item_id])
-    supervisor = ProcessSupervisor()
-    return supervisor.spawn(
-        argv,
-        f"dispatch:{item_id}",
-        resilience=AgentResilience(),
-        cwd=launch_dir or None,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-        text=True,
-    )
+    return launch_run(item_id, command, flow, launch_dir, params, receipt=receipt)
 
 
 def _finish_owned(item_id: str, queue: str, *, code: int | None, ended_at: float | None) -> None:
@@ -179,17 +149,25 @@ def _own_orphan(item_id: str, queue: str, pid: int, stop_event: threading.Event)
 
 
 def enqueue(
-    workflow: str, params: dict[str, Any] | None, launch_dir: str, run_id: str = ""
+    workflow: str, params: dict[str, Any] | None, launch_dir: str, run_id: str = "", machine: str = ""
 ) -> dict[str, Any]:
-    """Record a new item as `pending`, start it when its workflow has room, and return the row with its run id."""
-    entry = queues().get(workflow)
-    if entry is None:
-        raise UnknownWorkflow(workflow)
+    """Record a new item as `pending`, start it when its workflow has room, and return the row with its run id. With `machine` it runs there, in a directory of that machine."""
+    if machine:
+        entry = machine_dispatch.workflow_on(machine, workflow)
+        schema = list(entry.params)
+    else:
+        here = queues().get(workflow)
+        if here is None:
+            raise UnknownWorkflow(workflow)
+        entry = here
+        schema = catalog.effective_params(entry)
     try:
-        validated = validate_params(catalog.effective_params(entry), params or {}, apply_defaults=True)
+        validated = validate_params(schema, params or {}, apply_defaults=True)
     except ParamValidationError as refused:
         raise InvalidParams(refused.unknown, refused.missing, refused.invalid) from None
-    if not launch_dir or not Path(launch_dir).is_dir():
+    if machine and not Path(launch_dir).is_absolute():
+        raise RemoteDirMissing(machine)
+    if not machine and (not launch_dir or not Path(launch_dir).is_dir()):
         raise InvalidLaunchDir(launch_dir)
     if run_id and (len(run_id) > RUN_ID_MAX or not RUN_ID_SHAPE.fullmatch(run_id)):
         raise InvalidRunId(run_id)
@@ -201,6 +179,7 @@ def enqueue(
         flow=entry.flow,
         launch_dir=launch_dir,
         params=validated,
+        machine=machine,
     )
     if not queued:
         raise RunIdTaken(item_id)
@@ -212,31 +191,57 @@ def enqueue(
 
 
 def _drain(workflow: str) -> None:
-    """Launch pending items of this workflow while fewer than its concurrency are running."""
-    with _DRAIN_LOCK:
-        cap = resolve_dispatch_concurrency(workflow)
-        running = len(dispatch_ledger.dispatch_running_for_queue(workflow))
-        for row in dispatch_ledger.dispatch_pending_for_queue(workflow):
-            if running >= cap:
-                return
-            item_id = str(row.get("item_id") or "")
-            try:
-                proc = _launch(
-                    item_id,
-                    str(row.get("command") or ""),
-                    str(row.get("flow") or ""),
-                    str(row.get("launch_dir") or ""),
-                    dict(row.get("params") or {}),
-                )
-            except Exception:
-                logger.exception("dispatch: could not launch %s/%s", workflow, item_id)
-                dispatch_ledger.dispatch_finish(item_id, status=dispatch_ledger.DISPATCH_FAILED, exit_code=None)
-                live.bump_threadsafe("dispatch")
-                continue
-            dispatch_ledger.dispatch_start(item_id, run_id=item_id, pid=proc.pid)
-            live.bump_threadsafe("dispatch")
-            _own(item_id, workflow, proc)
-            running += 1
+    """Launch pending items of this workflow while fewer than its concurrency are running on each machine."""
+    refused = True
+    while refused:
+        with _DRAIN_LOCK:
+            claimed = _start_pending(workflow)
+        refused = False
+        for row in claimed:
+            refused = not machine_dispatch.start(row) or refused
+
+
+def _start_pending(workflow: str) -> list[dict[str, Any]]:
+    """Start what runs here, and claim and return what a connected machine has room for."""
+    cap = resolve_dispatch_concurrency(workflow)
+    running = Counter(str(row["machine"]) for row in dispatch_ledger.dispatch_running_for_queue(workflow))
+    connected = machine_link.connected()
+    claimed: list[dict[str, Any]] = []
+    for row in dispatch_ledger.dispatch_pending_for_queue(workflow):
+        machine = str(row["machine"])
+        if running[machine] >= cap or (machine and machine not in connected):
+            continue
+        if machine:
+            item_id = str(row["item_id"])
+            dispatch_ledger.dispatch_start(item_id, run_id=item_id, pid=None)
+            claimed.append(row)
+        elif not _start_here(row, workflow):
+            continue
+        running[machine] += 1
+    return claimed
+
+
+def _start_here(row: dict[str, Any], workflow: str) -> bool:
+    item_id = str(row.get("item_id") or "")
+    try:
+        proc = _launch(
+            item_id,
+            str(row.get("command") or ""),
+            str(row.get("flow") or ""),
+            str(row.get("launch_dir") or ""),
+            dict(row.get("params") or {}),
+        )
+    except Exception as failed:
+        logger.exception("dispatch: could not launch %s/%s", workflow, item_id)
+        dispatch_ledger.dispatch_finish(
+            item_id, status=dispatch_ledger.DISPATCH_FAILED, exit_code=None, error=str(failed)
+        )
+        live.bump_threadsafe("dispatch")
+        return False
+    dispatch_ledger.dispatch_start(item_id, run_id=item_id, pid=proc.pid)
+    live.bump_threadsafe("dispatch")
+    _own(item_id, workflow, proc)
+    return True
 
 
 def drain_all() -> None:
@@ -266,7 +271,12 @@ def stop(item_id: str, workflow: str) -> bool:
     row = _item_of(item_id, workflow)
     if row.get("status") != dispatch_ledger.DISPATCH_RUNNING:
         return False
+    machine = str(row["machine"])
+    if machine and machine not in machine_link.connected():
+        raise MachineOffline(machine)
     dispatch_ledger.dispatch_mark_stop_requested(item_id)
+    if machine:
+        return machine_dispatch.stop(row)
     procs.interrupt_group(row.get("pid"))
     return True
 
@@ -292,6 +302,7 @@ def remove_workflow(workflow: str) -> bool:
 def reload_queues() -> list[dict[str, Any]]:
     """Invalidate the catalog cache, drain pending queues with current config, and return fresh queue status."""
     catalog.reset()
+    machine_link.refresh_workflows()
     drain_all()
     live.bump_threadsafe("dispatch")
     return queue_status()
@@ -331,7 +342,9 @@ def item_state(row: dict[str, Any]) -> str:
     telemetry = state.RUNS.get(str(row.get("item_id") or ""))
     if telemetry is not None:
         return status.label_of(status.of_run(telemetry, time.time(), telemetry.wait_kind))
-    if row.get("status") == dispatch_ledger.DISPATCH_RUNNING and procs.alive(row.get("pid")):
+    if row.get("status") == dispatch_ledger.DISPATCH_RUNNING and (
+        row["machine"] or procs.alive(row.get("pid"))
+    ):
         return status.label_of(status.RunStatus.ALIVE)
     code = row.get("exit_code")
     if code == INTERRUPTED_EXIT:
@@ -342,6 +355,10 @@ def item_state(row: dict[str, Any]) -> str:
 def items(workflow: str, limit: int = 200) -> list[dict[str, Any]]:
     """This workflow's items, newest first, each with its state."""
     return [{**row, "state": item_state(row)} for row in dispatch_ledger.dispatch_list(workflow, limit)]
+
+
+def _count_here(rows: list[dict[str, Any]]) -> int:
+    return sum(1 for row in rows if not row["machine"])
 
 
 def queue_status() -> list[dict[str, Any]]:
@@ -355,8 +372,8 @@ def queue_status() -> list[dict[str, Any]]:
             "command": entry.command,
             "flow": entry.flow,
             "concurrency": resolve_dispatch_concurrency(name),
-            "running": len(dispatch_ledger.dispatch_running_for_queue(name)),
-            "pending": len(dispatch_ledger.dispatch_pending_for_queue(name)),
+            "running": _count_here(dispatch_ledger.dispatch_running_for_queue(name)),
+            "pending": _count_here(dispatch_ledger.dispatch_pending_for_queue(name)),
             "registered": name in registered,
             "params": [param.model_dump(mode="json") for param in catalog.effective_params(entry, workspaces)],
         }

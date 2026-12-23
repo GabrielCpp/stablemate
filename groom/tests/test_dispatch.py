@@ -22,7 +22,7 @@ from _dispatch_queue_support import (
     wait_for,
 )
 
-from groom import dispatch, dispatch_ledger, dispatch_refusals, state
+from groom import dispatch, dispatch_launch, dispatch_ledger, dispatch_refusals, state
 from groom.models import RunTelemetry
 
 
@@ -168,7 +168,7 @@ def test_launch_runs_the_queue_flow_in_the_items_launch_dir_with_typed_flags(
             captured.update(argv=argv, cwd=kwargs["cwd"])
             return FakeProc()
 
-    monkeypatch.setattr(dispatch, "ProcessSupervisor", _FakeSupervisor)
+    monkeypatch.setattr(dispatch_launch, "ProcessSupervisor", _FakeSupervisor)
     dispatch._launch(
         "item1",
         "workhorse-okf-book",
@@ -200,7 +200,7 @@ def test_launch_of_the_entry_flow_names_no_flow(
             captured["argv"] = argv
             return FakeProc()
 
-    monkeypatch.setattr(dispatch, "ProcessSupervisor", _FakeSupervisor)
+    monkeypatch.setattr(dispatch_launch, "ProcessSupervisor", _FakeSupervisor)
     dispatch._launch("item1", "workhorse-coder", "default", str(tmp_path), {})
     argv = captured["argv"]
     assert argv[argv.index("workhorse-coder") + 1] == "run"

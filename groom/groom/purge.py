@@ -16,6 +16,7 @@ from groom import (
     dispatch,
     dispatch_ledger,
     history,
+    machine_mirror,
     run_labels,
     store,
     turns,
@@ -121,7 +122,7 @@ def footprints() -> dict[str, Footprint]:
         seen(run_id, ts)
     for run_id, ts, folder in archive.frozen():
         seen(run_id, ts).folders.append(folder)
-    for folder in _run_folders():
+    for folder in [*_run_folders(), *machine_mirror.folders()]:
         known = found.get(folder.name)
         if known is None or not known.last_ts:
             known = seen(folder.name, _mtime(folder))

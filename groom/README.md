@@ -102,15 +102,16 @@ the default port when a run starts.
 
 ```bash
 groom serve                       # binds 127.0.0.1:8787 — loopback only, the default
-groom serve --host 0.0.0.0       # all interfaces: for runs on another machine (see note)
+groom serve --host 0.0.0.0       # all interfaces (see note)
 ```
 
 From a checkout of this workspace, prefix each command with `uv run` (`uv run groom serve`)
 to use the working tree instead of the installed copy.
 
 > **Binding.** groom binds loopback by default because it has **no
-> authentication**, and it answers operator gates. A run on another machine needs
-> `--host 0.0.0.0`. That choice prints a one-line exposure warning, and
+> authentication**, and it answers operator gates. To start a run on another
+> machine, use a [worker](#run-a-workflow-on-another-machine), which keeps groom on loopback.
+> A run started elsewhere by hand reaches it with `--host 0.0.0.0`. That choice prints a one-line exposure warning, and
 > `--allow-non-loopback` acknowledges it. Only do that on a trusted network.
 
 ## Dispatch
@@ -131,6 +132,105 @@ groom dispatch enqueue coder --mode story --story S-12 --run-id coder-S-12
 ```
 
 Without it, groom generates an id. Groom refuses a name that an item still pending or running holds. A name whose run has ended can be reused, and the new run replaces the old one.
+
+## Run a workflow on another machine
+
+Groom can start a run on another computer and show it here like a local one. A worker on
+that computer starts the run. It sends back the run folder, the console output, the
+telemetry and the transcripts while the run goes on.
+
+Open the link on this computer, and register the machine. `machines add` prints its token
+once:
+
+```bash
+groom serve --link-port 8788
+groom machines add mini > mini.token
+```
+
+Install groom and the workflows on the other machine, copy the token file there, and start
+the worker. `groom worker` takes what it finds on its own `PATH`:
+
+```bash
+groom worker --name mini --token-file ~/groom-worker/token
+```
+
+The link listens on this computer only, so the machine reaches it through ssh. Keep this
+running here. It opens port 8788 on the other machine:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -R 127.0.0.1:8788:127.0.0.1:8788 mini
+```
+
+Then send a run there. `--dir` is an absolute path on that machine:
+
+```bash
+groom machines list
+groom dispatch enqueue hello-world --on mini --dir /srv/work/job --task "Say hello"
+```
+
+`groom dispatch items` and `stop` work as they do for a local run. The concurrency of a
+queue counts for each machine on its own. An item sent to a machine that is away waits as
+pending until the machine connects. A run goes on while the link is down or either end
+restarts, and the worker sends what is missing when it is back.
+
+Answer a gate of such a run on its own machine, with the `workhorse-WORKFLOW control`
+command that `groom status` prints. Groom refuses an answer or a message for it.
+
+The copies live in `machines/` beside `groom.db`, and `groom purge` removes them with the
+run. `groom machines remove mini` closes the link, refuses the token from then on and fails
+the items the machine still had. It keeps the copies.
+
+### Keep the worker running
+
+On Linux, use a systemd user unit in `~/.config/systemd/user/groom-worker.service`.
+`KillMode=process` lets a run outlive a restart of the worker. `loginctl enable-linger`
+keeps the unit up when nobody is logged in.
+
+```ini
+[Unit]
+Description=groom worker
+
+[Service]
+Environment=PATH=%h/groom-worker/venv/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/groom-worker/venv/bin/groom worker --name mini --token-file %h/groom-worker/token
+Restart=always
+RestartSec=5
+KillMode=process
+
+[Install]
+WantedBy=default.target
+```
+
+On macOS, use a launchd agent in `~/Library/LaunchAgents/groom-worker.plist`, and load it
+with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/groom-worker.plist`. The `gui`
+domain gives the runs the keychain, where agent logins live. `AbandonProcessGroup` does
+what `KillMode=process` does.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>groom-worker</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/me/groom-worker/venv/bin/groom</string>
+    <string>worker</string>
+    <string>--name</string><string>mini</string>
+    <string>--token-file</string><string>/Users/me/groom-worker/token</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/me/groom-worker/venv/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>AbandonProcessGroup</key><true/>
+  <key>StandardErrorPath</key><string>/Users/me/groom-worker/worker.log</string>
+</dict>
+</plist>
+```
 
 ## Attach a run that is not in a container
 

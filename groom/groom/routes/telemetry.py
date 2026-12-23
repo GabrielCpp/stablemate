@@ -47,6 +47,31 @@ def _store_unavailable() -> Response:
     )
 
 
+async def ingest_traces(spans: list[dict]) -> None:
+    """Store spans, then refresh everything drawn from them. Raises sqlite3.Error when the store cannot take them now."""
+    await _store_history_batch(spans, store.insert_spans)
+    await pools.INGEST.run(run_labels.record, spans)
+    await alerting._dispatch_alerts(alerts.ingest_spans(spans))
+    await _project_native_rows(spans)
+    _schedule_figures(spans, stale=True)
+    await _push_received(spans)
+
+
+async def ingest_metrics(points: list[dict]) -> None:
+    """Store metric points, then refresh what they show live. Raises sqlite3.Error when the store cannot take them now."""
+    await _store_history_batch(points, store.insert_metrics, kind="metrics")
+    await alerting._dispatch_alerts(alerts.ingest_metrics(turn_series.live_turn_points(points)))
+    await _project_native_rows(points)
+    _schedule_figures(points, stale=False)
+    await _push_received(points)
+
+
+async def ingest_logs(records: list[dict]) -> None:
+    """Store log records. Raises sqlite3.Error when the store cannot take them now."""
+    await _store_history_batch(records, store.insert_logs, kind="logs")
+    await _push_received(records)
+
+
 @post("/v1/traces", include_in_schema=False)
 async def otlp_traces(request: Request) -> Response:
     """Standard OTLP/HTTP trace receiver — parse → store → eval rules → broadcast, mirroring push_blocked's shape."""
@@ -68,14 +93,9 @@ async def otlp_traces(request: Request) -> Response:
         )
         return Response(content=b"", status_code=400, media_type="application/x-protobuf")
     try:
-        await _store_history_batch(spans, store.insert_spans)
-        await pools.INGEST.run(run_labels.record, spans)
+        await ingest_traces(spans)
     except sqlite3.Error:
         return _store_unavailable()
-    await alerting._dispatch_alerts(alerts.ingest_spans(spans))
-    await _project_native_rows(spans)
-    _schedule_figures(spans, stale=True)
-    await _push_received(spans)
     return Response(content=b"", media_type="application/x-protobuf", status_code=200)
 
 
@@ -87,13 +107,9 @@ async def otlp_metrics(request: Request) -> Response:
     except Exception:  # noqa: BLE001 - undecodable payload, whatever the cause → 400
         return Response(content=b"", status_code=400, media_type="application/x-protobuf")
     try:
-        await _store_history_batch(points, store.insert_metrics, kind="metrics")
+        await ingest_metrics(points)
     except sqlite3.Error:
         return _store_unavailable()
-    await alerting._dispatch_alerts(alerts.ingest_metrics(turn_series.live_turn_points(points)))
-    await _project_native_rows(points)
-    _schedule_figures(points, stale=False)
-    await _push_received(points)
     return Response(content=b"", media_type="application/x-protobuf", status_code=200)
 
 
@@ -105,10 +121,9 @@ async def otlp_logs(request: Request) -> Response:
     except Exception:  # noqa: BLE001 - undecodable payload, whatever the cause → 400
         return Response(content=b"", status_code=400, media_type="application/x-protobuf")
     try:
-        await _store_history_batch(records, store.insert_logs, kind="logs")
+        await ingest_logs(records)
     except sqlite3.Error:
         return _store_unavailable()
-    await _push_received(records)
     return Response(content=b"", media_type="application/x-protobuf", status_code=200)
 
 

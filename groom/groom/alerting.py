@@ -8,6 +8,7 @@ from typing import Any
 from groom import (
     alerts,
     attend,
+    machine_mirror,
     notify,
     projection,
     state,
@@ -45,7 +46,7 @@ _NOT_A_DEATH_TERMINAL = frozenset(alerts.CLEAN_TERMINALS) | {"interrupted", "rel
 def _attend_death(container_id: str) -> None:
     """Put an attendant on a run that ended without reaching its own end."""
     wf = state.WORKFLOWS.get(container_id)
-    if wf is None or not wf.native:
+    if wf is None or not wf.native or machine_mirror.machine_of(wf.runs_volume):
         return
     try:
         attend.attend_death(

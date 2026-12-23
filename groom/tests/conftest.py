@@ -10,7 +10,7 @@ from collections.abc import Iterator
 
 import pytest
 
-pytest_plugins = ["private_tmp", "quiet_network", "_dispatch_queue_support"]
+pytest_plugins = ["private_tmp", "quiet_network", "_dispatch_queue_support", "_machine_support"]
 
 for _name in [name for name in os.environ if name.startswith("GROOM_")]:
     del os.environ[_name]
@@ -64,10 +64,10 @@ class _RefusingSupervisor:
 
 @pytest.fixture(autouse=True, scope="session")
 def _no_real_spawn() -> Iterator[None]:
-    from groom import attend, dispatch
+    from groom import attend, dispatch_launch
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(dispatch, "ProcessSupervisor", _RefusingSupervisor)
+        patch.setattr(dispatch_launch, "ProcessSupervisor", _RefusingSupervisor)
         patch.setattr(attend, "ProcessSupervisor", _RefusingSupervisor)
         yield
 

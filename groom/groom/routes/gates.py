@@ -5,6 +5,7 @@ from pathlib import Path
 
 from groom import (
     live,
+    machine_mirror,
     projection,
     sidecar_hub,
     state,
@@ -84,6 +85,10 @@ async def _run_questions(wf: WorkflowContainer) -> dict | None:
 
 async def _answer(wf: WorkflowContainer | None, container_id: str, file_path: str, answer: str) -> AnswerResult:
     """Write an operator's answer into one gate and settle the fleet around it — the state flip, the log, the broadcast."""
+    machine = machine_mirror.machine_of(wf.runs_volume) if wf else ""
+    if wf and machine:
+        answer_there = f'workhorse-{wf.workflow_type or wf.name} control --run {wf.container_id} answer --text "<answer>"'
+        return AnswerResult(ok=False, message=f"this run is on {machine}; answer it there: {answer_there}")
     gate = wf.gates.get(file_path) if wf else None
     tel = projection.telemetry_for(wf) if wf else None
     if (gate and gate.kind == "machine") or (

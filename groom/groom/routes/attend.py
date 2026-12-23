@@ -137,9 +137,14 @@ async def dispatch_enqueue(workflow: Annotated[str, PathParameter()], data: dict
     params = data.get("params") if isinstance(data.get("params"), dict) else {}
     launch_dir = str(data.get("launch_dir") or "")
     run_id = str(data.get("run_id") or "")
+    machine = str(data.get("machine") or "")
     try:
-        item = await asyncio.to_thread(dispatch.enqueue, workflow, params, launch_dir, run_id)
-    except dispatch_refusals.UnknownWorkflow as refused:
+        item = await asyncio.to_thread(dispatch.enqueue, workflow, params, launch_dir, run_id, machine)
+    except (
+        dispatch_refusals.UnknownWorkflow,
+        dispatch_refusals.UnknownMachine,
+        dispatch_refusals.NotOnMachine,
+    ) as refused:
         return _refusal(str(refused), 404)
     except dispatch_refusals.InvalidParams as refused:
         return _refusal(
@@ -149,7 +154,11 @@ async def dispatch_enqueue(workflow: Annotated[str, PathParameter()], data: dict
             missing=refused.missing,
             invalid=refused.invalid,
         )
-    except (dispatch_refusals.InvalidLaunchDir, dispatch_refusals.InvalidRunId) as refused:
+    except (
+        dispatch_refusals.InvalidLaunchDir,
+        dispatch_refusals.InvalidRunId,
+        dispatch_refusals.RemoteDirMissing,
+    ) as refused:
         return _refusal(str(refused), 422, unknown=[], missing=[], invalid={})
     except dispatch_refusals.RunIdTaken as refused:
         return _refusal(str(refused), 409)
@@ -184,5 +193,7 @@ async def dispatch_stop(
         stopped = await asyncio.to_thread(dispatch.stop, item_id, workflow)
     except dispatch_refusals.UnknownItem as refused:
         return _refusal(str(refused), 404)
+    except dispatch_refusals.MachineOffline as refused:
+        return _refusal(str(refused), 409)
     live.mark_fleet()
     return Response(content={"ok": stopped}, status_code=201)

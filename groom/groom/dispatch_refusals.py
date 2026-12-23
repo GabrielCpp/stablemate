@@ -77,3 +77,34 @@ class RunIdTaken(Exception):
 
 class InvalidWorkflowPath(Exception):
     """A workflow executable path that does not exist, is not executable, or fails `catalog`."""
+
+
+class UnknownMachine(Exception):
+    """A machine name that is not registered."""
+
+    def __init__(self, machine: str) -> None:
+        super().__init__(f"no such machine: {machine}")
+
+
+class NotOnMachine(Exception):
+    """A workflow the machine did not list."""
+
+    def __init__(self, workflow: str, machine: str) -> None:
+        super().__init__(
+            f"{workflow} is not installed on {machine};"
+            " after installing it there, run `groom dispatch reload`"
+        )
+
+
+class RemoteDirMissing(Exception):
+    """An item for another machine with no absolute directory there."""
+
+    def __init__(self, machine: str) -> None:
+        super().__init__(f"name the directory on {machine} to run in, as an absolute path")
+
+
+class MachineOffline(Exception):
+    """A machine that is not connected, or stopped answering."""
+
+    def __init__(self, machine: str) -> None:
+        super().__init__(f"machine {machine} is not connected")

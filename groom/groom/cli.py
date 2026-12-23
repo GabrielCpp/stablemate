@@ -10,6 +10,7 @@ import sys
 from groom import cli_recent, cli_where
 from groom.cli_archive import format_bytes, archive_ls, archive_now, archive_show, archive_status
 from groom.status_lines import (
+    control_lines as _control_lines,
     process_lines as _process_lines,
     question_lines as _question_lines,
     socket_lines as _socket_lines,
@@ -35,6 +36,7 @@ def serve(
     port: int = DEFAULT_PORT,
     *,
     allow_non_loopback: bool = False,
+    link_port: int = 0,
 ) -> None:
     if not _is_loopback(host) and not allow_non_loopback:
         print(
@@ -50,7 +52,7 @@ def serve(
     from groom.app import create_app
 
     config = uvicorn.Config(
-        create_app(),
+        create_app(link_port=link_port),
         host=host,
         port=port,
         log_level="info",
@@ -86,11 +88,7 @@ def _format_status(rows: list[dict], now: float, detail: bool = False) -> str:
             )
             + (f"   gas: {int(row['gas'])}" if row["gas"] is not None else "")
             + (f"\n  run_dir : {row['run_dir']}" if row["run_dir"] else "")
-            + (
-                f"\n  control : workhorse-{row['workflow']} control --run {row['run_dir']} status"
-                if row["workflow"] and row["run_dir"]
-                else ""
-            )
+            + _control_lines(row)
             + _socket_lines(row)
             + _question_lines(row)
             + _process_lines(row, detail)
@@ -137,10 +135,11 @@ def status(run: str = "", as_json: bool = False) -> None:
             file=sys.stderr,
         )
         raise SystemExit(1)
-    from groom import gates
+    from groom import gates, machine_mirror
 
     for row in rows:
-        row["socket"] = gates.probe_socket_state_sync(row.get("run_dir") or "") or {}
+        if not machine_mirror.machine_of(row.get("run_dir") or ""):
+            row["socket"] = gates.probe_socket_state_sync(row.get("run_dir") or "") or {}
     print(_format_status(rows, time.time(), detail=bool(run)))
 
 
@@ -762,6 +761,9 @@ def _main(argv: list[str] | None) -> None:
         "(the default binds loopback only). groom has no auth — only expose it "
         "on a trusted network.",
     )
+    serve_parser.add_argument(
+        "--link-port", type=int, default=0, help="Loopback port for `groom worker` on other machines (default: off)."
+    )
 
     subparsers.add_parser(
         "channel",
@@ -1050,14 +1052,16 @@ def _main(argv: list[str] | None) -> None:
         "--json", action="store_true", dest="as_json", help="Machine-readable."
     )
 
-    from groom import cli_work, dispatch_cli
+    from groom import cli_work, dispatch_cli, machines_cli
     dispatch_cli.register_subparser(subparsers)
     cli_work.register_subparser(subparsers)
+    machines_cli.register_subparser(subparsers)
 
     args = parser.parse_args(argv)
     if args.command == "serve":
         serve(
-            host=args.host, port=args.port, allow_non_loopback=args.allow_non_loopback
+            host=args.host, port=args.port, allow_non_loopback=args.allow_non_loopback,
+            link_port=args.link_port,
         )
     elif args.command == "channel":
         from groom.channel import run as run_channel
@@ -1155,6 +1159,8 @@ def _main(argv: list[str] | None) -> None:
         purge_older(older_than=args.older_than, dry_run=args.dry_run, vacuum=args.vacuum, as_json=args.as_json)
     elif args.command == "work":
         cli_work.run(args)
+    elif args.command in ("machines", "worker"):
+        machines_cli.run(args)
     elif args.command == "dispatch":
         if args.verb == "queues":
             dispatch_cli.queues(as_json=args.as_json)

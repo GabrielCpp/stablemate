@@ -12,6 +12,7 @@ from groom import (
     history,
     live,
     localfs,
+    machine_server,
     native,
     notify,
     pools,
@@ -84,6 +85,7 @@ from groom.routes.gates import (
     _answer,
     _handle_command,
 )
+from groom.routes.machines import machines_add, machines_list, machines_remove
 from groom.routes.push import (
     inbox_get,
     inbox_post,
@@ -275,7 +277,13 @@ __all__ = [
 ]
 
 
-def create_app() -> Litestar:
+def create_app(link_port: int = 0) -> Litestar:
+    """The web app. A link port also opens the machine link there, for workers on other computers."""
+
+    async def open_machine_link() -> None:
+        if link_port:
+            await machine_server.open_link(link_port)
+
     return Litestar(
         route_handlers=[
             index,
@@ -322,6 +330,9 @@ def create_app() -> Litestar:
             push_blocked,
             push_exited,
             otlp_traces,
+            machines_list,
+            machines_add,
+            machines_remove,
             otlp_metrics,
             otlp_logs,
             api_live,
@@ -341,6 +352,14 @@ def create_app() -> Litestar:
             _spawn_summaries,
             _recover_attend,
             _recover_dispatch,
+            open_machine_link,
         ],
-        on_shutdown=[_stop_rules, _stop_heartbeat, _stop_archive, _stop_summaries, pools.shutdown_all],
+        on_shutdown=[
+            machine_server.close_link,
+            _stop_rules,
+            _stop_heartbeat,
+            _stop_archive,
+            _stop_summaries,
+            pools.shutdown_all,
+        ],
     )

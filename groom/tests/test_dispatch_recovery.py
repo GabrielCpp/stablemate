@@ -12,7 +12,7 @@ import _catalog_support as cat
 import pytest
 from workhorse.runner.process import ProcessSupervisor
 
-from groom import dispatch, dispatch_ledger, store
+from groom import dispatch, dispatch_launch, dispatch_ledger, store
 
 WAIT_S = 3.0
 
@@ -44,7 +44,7 @@ def _write_worker_script(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def isolated_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Path]]:
-    monkeypatch.setattr(dispatch, "ProcessSupervisor", ProcessSupervisor)
+    monkeypatch.setattr(dispatch_launch, "ProcessSupervisor", ProcessSupervisor)
 
     def _configure(**caps: int) -> Path:
         monkeypatch.setenv("GROOM_DB", str(tmp_path / "groom.db"))
