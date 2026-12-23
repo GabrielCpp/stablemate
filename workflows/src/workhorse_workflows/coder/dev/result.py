@@ -48,7 +48,8 @@ class BuildResult(CoderResult):
 
     status: Literal["ready", "blocked"] = Field(
         description="`ready` when every planned change is built and committed, every gate the "
-        "plan declares ran green in your last pass. `blocked` when something only the operator can decide stops you, and you "
+        "plan declares ran green in your last pass, apart from a race you filed as older than this story. "
+        "`blocked` when something only the operator can decide stops you, and you "
         "have tried every route the repository itself offers.",
     )
     notes: str = Field(
@@ -64,7 +65,8 @@ class DevResult(CoderResult):
 
     status: Literal["ready", "blocked"] = Field(
         description="`ready` when every defect is fixed and answered, and every "
-        "gate the plan declares ran green in your last pass. `blocked` when something only "
+        "gate the plan declares ran green in your last pass, apart from a race you filed as "
+        "older than this story. `blocked` when something only "
         "the operator can decide stops you, and you have tried every route the repository "
         "itself offers.",
     )

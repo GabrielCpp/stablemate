@@ -20,8 +20,8 @@ change the plan where it moves and say so in `notes`.
 3. **Verify.** Run every gate and verification command the plan declares, for every service
    touched. Then bring up each touched layer with the plan's Local run (smoke) command, and
    hit the changed path once. Bound every long process with a `timeout`, and stop what you
-   started. A docs-only story has no runtime, so skip the smoke and say so in `notes`.{% if has_skill("testing-races") %}
-   A gate that fails on one run and passes on the next is a race: load {{ skill_command("testing-races") }}, and rerun nothing until it is fixed.{% endif %}
+   started. A docs-only story has no runtime, so skip the smoke and say so in `notes`.
+{% include "dev/prompts/_race-owner.md" %}
 4. **Commit.** Commit, and return the result. Leave nothing this story wrote uncommitted.
 
 ## Subagents

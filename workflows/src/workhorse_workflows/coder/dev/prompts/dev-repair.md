@@ -35,6 +35,7 @@ Triage and fix them as you would a finding you found yourself.
 4. **Verify.** Run every gate and verification command the plan declares, for every service
    a fix touched. Hit each fixed path once on the running product. Bound every long process
    with a `timeout`, and stop what you started.
+{% include "dev/prompts/_race-owner.md" %}
 5. **Answer.** Read `{{ workhorse_var('answer_format') }}`, the answer file's format and the
    checks the workflow runs on it. Then write the answer file, commit, and return the result.
    Leave nothing this story wrote uncommitted. The run checks every repo the story touched.
