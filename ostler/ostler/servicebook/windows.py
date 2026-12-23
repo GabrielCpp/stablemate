@@ -26,7 +26,7 @@ from ostler.servicebook.seen import Act, Seen, reached
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Mismatch, View
 
-ROLE_OF = {kind: role for role, kinds in KINDS.items() for kind in kinds} | {"label": "text", "static": "text", "status bar": "text"}
+ROLE_OF = {kind: role for role, kinds in KINDS.items() for kind in kinds} | {"label": "text", "static": "text", "status bar": "text", "comment": "note"}
 HEARD = {"status": POLITE, "alert": ASSERTIVE}
 
 

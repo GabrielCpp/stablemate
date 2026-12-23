@@ -262,7 +262,7 @@ class Reader:
             read.append({"path": path, "id": properties[at].get("AccessibleId") or "", "name": properties[at].get("Name") or "",
                          "role": role, "description": properties[at].get("Description") or "",
                          "box": (x + origin[0], y + origin[1], x + origin[0] + width, y + origin[1] + height), "text": texts[at],
-                         "value": values[at], "states": states_of(states[at], role, actions),
+                         "value": values[at], **states_of(states[at], role, actions),
                          "actions": actions})
         return read
 
@@ -302,11 +302,11 @@ def role_of(told: int | None) -> str:
     return "alert dialog" if name == "alert" else name
 
 
-def states_of(words: list[int], role: str, actions: list[str]) -> list[str]:
-    """The states a node tells, and `disabled` for a button that offers no press. Some toolkits drop the press of a button
-    that takes none and still call it enabled, and a press nobody can ask for is all a screen reader learns."""
-    told = {word for word, state in STATES.items() if holds(words, state)}
-    return sorted(told | {"disabled"} if role in PRESSED and not actions else told)
+def states_of(words: list[int], role: str, actions: list[str]) -> dict[str, list[str]]:
+    """The states a node tells and the ones its app tells nothing of. A button that offers no press is `disabled`: some
+    toolkits drop its press and still call it enabled. A node silent on busy, or on whether it can expand, leaves that unread."""
+    told = {word for word, state in STATES.items() if holds(words, state)} | ({"disabled"} if role in PRESSED and not actions else set())
+    return {"states": sorted(told), "unread": sorted({"busy", *(() if holds(words, "EXPANDABLE") else ("expanded",))} - told)}
 
 
 class Ear:
