@@ -31,6 +31,12 @@ def contrast(png: bytes, box: Box | None = None, scale: float = 1) -> tuple[floa
     return ratio, f"#{ink.hex()}", f"#{ground.hex()}"
 
 
+def ground_of(colour: str) -> str:
+    """Whether a colour is a dark ground or a light one: a light text stands out more from a dark one."""
+    under = _luminance(bytes.fromhex(colour.removeprefix("#")))
+    return "dark" if _ratio(1, under) > _ratio(0, under) else "light"
+
+
 def _read(png: bytes) -> tuple[int, int, int, bytes]:
     at, head, packed = 8, b"", []
     while at < len(png):

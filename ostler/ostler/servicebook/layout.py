@@ -10,7 +10,7 @@ from ostler.servicebook.acting import control
 from ostler.servicebook.browsing import Open
 from ostler.servicebook.effects import Shows
 from ostler.servicebook.loading import BookError
-from ostler.servicebook.placing import Box, Legible, Over
+from ostler.servicebook.placing import Box, Legible, OnDark, Over
 from ostler.servicebook.seen import Seen, placed
 from ostler.servicebook.values import Mismatch
 
@@ -35,12 +35,15 @@ class OnPage:
         found = control(window.page, part)
         return pixels.contrast(found.first.screenshot(animations="disabled")) if found.count() else None
 
-    def legible(self, window: Open, place: Legible, part: Any, seen: list[Seen]) -> None:
+    def drawn(self, window: Open, place: Legible | OnDark, part: Any, seen: list[Seen]) -> None:
         read = self.contrast(window, part, seen)
         if read is None:
             raise Mismatch(str(place), f"showed no place for {part.name}")
         ratio, ink, ground = read
-        if ratio < place.contrast:
+        if isinstance(place, OnDark):
+            if pixels.ground_of(ground) != place.ground:
+                raise Mismatch(f"shows {part.name} on a {place.ground} ground", f"a ground of {ground}")
+        elif ratio < place.contrast:
             raise Mismatch(f"shows {part.name} at {place.contrast:g} to 1 or more", f"{floor(ratio * 10) / 10:g} to 1, {ink} on {ground}")
 
     def fits(self, window: Open) -> None:
@@ -57,9 +60,9 @@ class OnPage:
             for part in place.parts:
                 if part not in due:
                     raise BookError(f"{case} places {part.name} and does not show it")
-            if isinstance(place, Legible):
+            if isinstance(place, (Legible, OnDark)):
                 for part in place.parts:
-                    self.legible(window, place, part, seen)
+                    self.drawn(window, place, part, seen)
                 continue
             first, second = (self.box(window, part, seen) for part in place.parts)
             if first is None or second is None:

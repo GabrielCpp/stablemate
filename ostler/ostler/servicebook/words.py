@@ -17,7 +17,7 @@ from ostler.servicebook.gestures import (
 )
 from ostler.servicebook.keys import Paste as Paste, Press as Press
 from ostler.servicebook.naming import field_said, part_said
-from ostler.servicebook.placing import Above as Above, Legible as Legible, LeftOf as LeftOf, Over as Over
+from ostler.servicebook.placing import Above as Above, Legible as Legible, LeftOf as LeftOf, OnDark as OnDark, OnLight as OnLight, Over as Over
 from ostler.servicebook.effects import File as File
 from ostler.servicebook.proving import (
     Steps,

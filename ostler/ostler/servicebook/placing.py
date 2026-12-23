@@ -76,5 +76,25 @@ class Legible(Place):
         return f"shows {', '.join(each.name for each in self.parts)} at {self.contrast:g} to 1 or more"
 
 
+class OnDark(Place):
+    """Each part's text stands on a dark ground, as every part does in a dark theme."""
+
+    ground: ClassVar[str] = "dark"
+
+    def __init__(self, *parts: Any) -> None:
+        if not parts:
+            raise ValueError(f"{type(self).__name__}() names no part")
+        self.parts = parts
+
+    def __str__(self) -> str:
+        return f"shows {', '.join(each.name for each in self.parts)} on a {self.ground} ground"
+
+
+class OnLight(OnDark):
+    """Each part's text stands on a light ground, as every part does in a light theme."""
+
+    ground = "light"
+
+
 def _shared(first: Box, second: Box, start: int) -> float:
     return min(first[start + 2], second[start + 2]) - max(first[start], second[start])

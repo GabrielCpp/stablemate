@@ -15,7 +15,7 @@ import pytest
 from ostler.book.desktopsession import session_of
 from ostler.book.device import Device
 from ostler.book.desktopsession.linux import system_python
-from ostler.servicebook import Legible, Part, Screen, Shows, pixels
+from ostler.servicebook import Legible, OnDark, OnLight, Part, Screen, Shows, pixels
 from ostler.servicebook.browsing import Open
 from ostler.servicebook.layout import InWindow, OnPage
 from ostler.servicebook.seen import Seen
@@ -134,6 +134,18 @@ def test_a_page_is_held_to_the_contrast_of_each_part(browser: Any) -> None:
 
     assert failed.value.book == "shows faint at 4.5 to 1 or more"
     assert failed.value.service == "3.5 to 1, #888888 on #ffffff"
+
+
+def test_a_page_is_held_to_the_ground_its_theme_gives(browser: Any) -> None:
+    window = opened(browser)
+    OnPage().hold(window, Shows(Board.night, Board.faint, layout=[OnDark(Board.night), OnLight(Board.faint)]), [Board.night, Board.faint], [])
+
+    for held, told in ((OnDark(Board.faint), "shows faint on a dark ground"), (OnLight(Board.night), "shows night on a light ground")):
+        with pytest.raises(Mismatch) as failed:
+            OnPage().hold(window, Shows(*held.parts, layout=[held]), list(held.parts), [])
+
+        assert failed.value.book == told
+        assert failed.value.service.startswith("a ground of #")
 
 
 def test_a_claim_reads_as_its_parts_and_its_ratio() -> None:
