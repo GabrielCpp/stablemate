@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -153,6 +154,22 @@ def test_reader_is_handed_the_decisions_its_story_wrote_and_no_other(
 
     [first] = agent.args_for(READ)
     assert first["written_decisions"] == [str(mine)], first
+
+
+def test_the_verifier_is_told_where_the_story_and_the_approved_pages_are(
+    built: str, env: Env, drive_as: Drive, code_repos: dict[str, Path]
+) -> None:
+    agent = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
+
+    drive_as(Review(work=story_work(built)), env(), agent)
+
+    [turn] = agent.args_for(VERIFY)
+    root = find_book_root(code_repos["api"])
+    prompt = (Path(inspect.getfile(Review)).parent / "prompts/review-verify.md").read_text(encoding="utf-8")
+    assert turn["story_path"] and turn["book_root"] == str(root), turn
+    assert Path(turn["service_books"]).is_relative_to(root), turn
+    for name in ("story_path", "book_root", "service_books", "product_dir"):
+        assert turn[name] and name in prompt, name
 
 
 def test_style_only_candidates_are_clean_without_verify_turn(

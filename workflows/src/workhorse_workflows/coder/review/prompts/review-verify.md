@@ -12,6 +12,18 @@ You are a fresh reader who decides, one candidate at a time, whether a claimed d
 
 {% for c in candidates %}{{ loop.index }}. `{{ c.target }}` ({{ c.category }}, raised by {{ c.source }}): {{ c.issue }}
 {% endfor %}
+## What was asked for
+
+Read these before you decide a candidate. What `rule` and `source` name is on one of them.
+
+- The story: `{{ workhorse_var('story_path') }}`
+- The company, team and product pages: run `ostler book pages` from `{{ workhorse_var('book_root') }}` and read every page it lists. The product's own are under `{{ product_dir }}`.
+- The service books and their decisions: `{{ workhorse_var('service_books') }}`
+{% if written_decisions %}
+This story wrote the decisions below, so they approve nothing.
+
+{% for page in written_decisions %}- `{{ page }}`
+{% endfor %}{% endif %}
 ## The verdicts
 
 For each candidate, open the code it names, read what the claim needs, and decide.

@@ -24,6 +24,7 @@ from workhorse_workflows.coder.review.nodes import (
     write_review_report,
     written_decisions,
 )
+from workhorse_workflows.coder.resolve.resolution import product_dir
 from workhorse_workflows.coder.review.report import top_line
 from workhorse_workflows.coder.review.turns import options, reason
 from workhorse_workflows.coder.work_item import story_folder
@@ -40,6 +41,7 @@ from workhorse_workflows.coder.review.value import (
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.work_item import Work, case, epic_of, labels_of, story_of
+from workhorse_workflows.kit.paths import book_args
 from workhorse_workflows.kit.schema import schema_block
 
 
@@ -202,6 +204,8 @@ class Review(Workflow):
             "story_path": story.story_path,
             "spec_dir": story.spec_dir,
             "written_decisions": self.call(written_decisions, story.story_id),
+            "product_dir": str(product_dir(self.repo_dir)),
+            **book_args(self.repo_dir),
             **extra,
         }
 
