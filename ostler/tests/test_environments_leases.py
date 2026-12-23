@@ -184,3 +184,13 @@ def test_every_verb_finds_the_leased_copy_from_a_directory_that_names_another_ow
     assert not isinstance(argv, commands.EnvOutcome)
     assert leased.project in argv
     assert runtime.copy_for(root, "other", elsewhere).directory.name != leased.directory.name
+
+
+def test_a_copy_brought_up_with_no_lease_is_held_by_the_process_the_environment_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = _repo(tmp_path)
+    monkeypatch.delenv(addresses.LEASE_ENV, raising=False)
+    monkeypatch.setenv(runtime.HOLDER_ENV, str(os.getppid()))
+    up = commands.cmd_up(root, ["web"], copy_name="story-e2e", runner=FakeDocker())
+    assert runtime.read_manifest(Path(up.data["directory"]))["holder"] == runtime.holder_stamp(os.getppid())

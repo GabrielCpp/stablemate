@@ -152,7 +152,7 @@ def cmd_up(
         taken = _taken_ports(prepared, targets, runner)
         if taken:
             return _fail(taken, copy=copy.name)
-    if holder is None and os.environ.get(addresses.LEASE_ENV, "") == copy.name:
+    if holder is None and os.environ.get(addresses.LEASE_ENV, "") in ("", copy.name):
         holder = runtime.holder_from_env()
     return _bring_up(root, prepared, fresh=fresh, cwd=cwd, wait_seconds=wait_seconds,
                      holder=holder, runner=runner, reclaimed=reclaimed, pruned=pruned, code=code)
