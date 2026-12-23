@@ -16,7 +16,7 @@ Beside the feature modules sit `model/` (shared `State`, `Record`, and `Field` d
 A book is held to these at once. Fall back on them when no rule below covers the case.
 
 - **True.** Every claim is one a play can observe on the running app.
-- **Complete.** Every endpoint, screen, message, and command of the service is an element. `ostler book missing` names each source file no element reaches.
+- **Complete.** Every endpoint, screen, message, and command of the service is an element. `ostler book missing` names each source file no element reaches and each interaction no journey takes. It cannot see a behaviour nobody wrote inside a file that has an element, so compare the code with the book, file by file.
 - **Sufficient.** A reader holding only the book and its stack can start the service, sign in as each actor, and reach every screen and call.
 - **Intelligible.** The Python says what. A file under `decisions/` says why without restating shapes or statuses the Python already declares.
 - **Technology agnostic.** A state names the product's own thing (`StoredEvents`), and points at an infrastructure `Resource` (`EventsTable`) for where it lives.
@@ -130,6 +130,8 @@ class ListEvents(Action):
 
 - **A stack starts empty.** Data no operation makes is loaded by a stack service with `once: true` and an `about` line explaining why.
 - **A fixture uses only book operations.** Never run shell scripts or write database rows inside a fixture.
+- **A fixture that depends on something else gets it as a user does.** What only another service or its command makes comes from that book's operation, imported and yielded in the fixture. A token comes from the app's own sign-in. A record that needs another yields that record's fixture first. Never invent an actor that writes to the queue or the table behind the real way in.
+- **`Unseen` is for what no operation of any book can bring about.** A long chain of fixtures, an id inside a body or a token is no reason.
 - **A list holds at least what the play made.** Assert membership, never exact global length.
 - **A wait is `until(request, shows, within="10 seconds")`.** Never call `time.sleep` or `asyncio.sleep`.
 - **Journeys assert domain fields, not transport internals.** Pass `expect=AnswerClass` to `.by(...)`; never assert raw `.code` or `.text`. A scenario is free of this, because its manual says what a person reads.
@@ -185,7 +187,7 @@ Read [references/commands.md](references/commands.md) for full flags, outputs, a
 | `ostler book migrate [service] [--all] [--app APP] [--plan FILE]` | Inspect or execute format migration plan |
 | `ostler book run <module> [--only NAME] [--journey NAME] [--copy NAME] [--out DIR] [--fresh-data]` | Play journeys, promises, and cases against the local stack copy |
 | `ostler book scenarios <module> [--write]` | Each manual use case with its scenario; `--write` drafts the missing ones |
-| `ostler book missing <module> --app <root>` | Tracked source files no element reaches |
+| `ostler book missing <module> --app <root>` | Tracked source files no element reaches, interactions no journey takes, controls no interaction presses |
 | `ostler book stale <module> --app <root>` | Elements whose stamped code changed |
 | `ostler book stamp <module> [ELEMENT...] --app <root> [--audited]` | Update `STAMPS` hashes |
 | `ostler book affected [service] --app <root> --since <commit> [--out DIR]` | Cases and journeys touched since a commit |

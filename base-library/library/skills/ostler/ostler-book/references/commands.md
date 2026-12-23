@@ -48,7 +48,7 @@ Every command accepts a book module such as `services.event_viewer.viewer`. `--a
 
 ## missing
 
-`ostler book missing <module> --app <root> [--under FOLDER]...` lists tracked source files not named by any `source` or `code` pointer, and files excluded by `Service.ignore`. Exits 1 when any file is unnamed.
+`ostler book missing <module> --app <root> [--under FOLDER]...` lists tracked source files not named by any `source` or `code` pointer, and files excluded by `Service.ignore`. It then lists each interaction no journey takes, and each control no interaction presses. An interaction a sibling book's journey takes, or an `Unseen` names, is left out. Exits 1 when any file is unnamed or any interaction is untaken. The controls never fail the command, because a control may do nothing worth a play. Read each one and decide.
 
 ## stale, verified, and stamp
 
