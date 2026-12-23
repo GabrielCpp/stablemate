@@ -104,6 +104,8 @@ def _seen(items: Any) -> Iterator[Seen]:
                         told.value, told.inside = told.inside[0].value, []
                 else:
                     told.value = str(inside)
+                    if told.name and told.role not in TYPED:
+                        told.inside = [Seen("text", told.value, value=told.value)]
                     told.name = told.name or told.value
                 yield told
         else:

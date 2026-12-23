@@ -352,3 +352,11 @@ def test_two_fields_together_may_tell_records_apart(root: Path) -> None:
     assert paired != BOOK
 
     assert play(root, Notes(), book=paired).findings == []
+
+
+def test_a_page_tells_the_words_a_named_banner_holds_beside_its_name() -> None:
+    page = Sight([each for item in read_snapshot('- status "No copy": No copy Nothing was kept here.') for each in item.all()])
+
+    assert page.has("status", "No copy")
+    assert page.has("text", "No copy Nothing was kept here.")
+    assert page.text == "No copy\nNo copy Nothing was kept here."
