@@ -20,6 +20,7 @@ Call = tuple[Address, str, str, Any]
 
 ACCESSIBLE = "org.a11y.atspi.Accessible"
 ACTION = "org.a11y.atspi.Action"
+CACHE = "org.a11y.atspi.Cache"
 COMPONENT = "org.a11y.atspi.Component"
 TEXT = "org.a11y.atspi.Text"
 VALUE = "org.a11y.atspi.Value"
@@ -28,6 +29,7 @@ BUS = "org.freedesktop.DBus"
 REGISTRY = "org.a11y.atspi.Registry"
 ROOT = "/org/a11y/atspi/accessible/root"
 NOTHING = "/org/a11y/atspi/null"
+UNTOLD = (None, None, None, None)
 BATCH = 500
 VIEWABLE = 2
 REVERT_TO_PARENT = 2
@@ -165,18 +167,6 @@ class X:
         self.x11.XSync(self.display, 0)
 
 
-def application(pid: int) -> Any:
-    desktop = Atspi.get_desktop(0)
-    for at in range(desktop.get_child_count()):
-        app = desktop.get_child_at_index(at)
-        try:
-            if app is not None and app.get_process_id() == pid:
-                return app
-        except GLib.Error:
-            continue
-    return None
-
-
 class Reader:
     """Reads a whole window off the accessibility bus. It sends the requests for many nodes at once and then collects the
     answers, so a busy machine makes the app wait for its turn a few times in a read and not once for each request."""
@@ -213,29 +203,44 @@ class Reader:
         owners = self.ask([((BUS, "/org/freedesktop/DBus"), BUS, "GetConnectionUnixProcessID", GLib.Variant("(s)", (name,))) for name, _ in apps])
         found: list[dict[str, Any]] = []
         level: list[Placed] = [([], app) for app, owner in zip(apps, owners, strict=True) if owner == pid][:1]
+        told = self.told(level[0][1][0]) if level else {}
         while level:
             below: list[Placed] = []
             for start in range(0, len(level), BATCH):
                 batch = level[start:start + BATCH]
-                children = self.ask([(address, ACCESSIBLE, "GetChildren", None) for _, address in batch])
+                held_by = [[] if told.get(address, UNTOLD)[0] == 0 else None for _, address in batch]
+                children = self.completed([address for _, address in batch], held_by, "GetChildren")
                 below += [([*path, at], child) for (path, _), held in zip(batch, children, strict=True)
                           for at, child in enumerate(held or []) if child[1] != NOTHING]
             level = []
             for start in range(0, len(below), BATCH):
                 batch = below[start:start + BATCH]
-                for placed, node in zip(batch, self.described(batch, origin), strict=True):
+                for placed, node in zip(batch, self.described(batch, origin, told), strict=True):
                     if node is not None:
                         found.append(node)
                         level.append(placed)
         return sorted(found, key=lambda node: node["path"])
 
-    def described(self, placed: list[Placed], origin: tuple[int, int]) -> list[dict[str, Any] | None]:
+    def told(self, app: str) -> dict[Address, tuple[Any, ...]]:
+        """The child count, the role, the states and the interfaces of every node, which most toolkits give in one answer.
+        A toolkit that gives none leaves this empty, and each node is asked."""
+        items = self.ask([((app, "/org/a11y/atspi/cache"), CACHE, "GetItems", None)])[0] or []
+        return {item[0]: (item[4], item[7], item[9], item[5]) for item in items if len(item) == 10}
+
+    def completed(self, nodes: list[Address], told: list[Any], method: str) -> list[Any]:
+        """`told` with the answer to `method` of each node it holds None for."""
+        asked = [at for at, value in enumerate(told) if value is None]
+        for at, answer in zip(asked, self.ask([(nodes[at], ACCESSIBLE, method, None) for at in asked]), strict=True):
+            told[at] = answer
+        return told
+
+    def described(self, placed: list[Placed], origin: tuple[int, int], told: dict[Address, tuple[Any, ...]]) -> list[dict[str, Any] | None]:
         """Each node as the driver reads it, or None for one that left the window and answered only some of the calls."""
         nodes = [address for _, address in placed]
         every = GLib.Variant("(s)", (ACCESSIBLE,))
-        own = self.ask([(node, PROPERTIES, "GetAll", every) for node in nodes]
-                       + [(node, ACCESSIBLE, method, None) for method in ("GetRole", "GetState", "GetInterfaces") for node in nodes])
-        properties, roles, states, offers = (own[at:at + len(nodes)] for at in range(0, len(own), len(nodes)))
+        properties = self.ask([(node, PROPERTIES, "GetAll", every) for node in nodes])
+        roles, states, offers = (self.completed(nodes, [told.get(node, UNTOLD)[at] for node in nodes], method)
+                                 for at, method in ((1, "GetRole"), (2, "GetState"), (3, "GetInterfaces")))
         window = GLib.Variant("(u)", (int(Atspi.CoordType.WINDOW),))
         boxes = self.offered(nodes, offers, COMPONENT, "GetExtents", [window] * len(nodes), (-origin[0], -origin[1], 0, 0))
         lengths = self.offered(nodes, offers, TEXT, "CharacterCount", None, 0)
@@ -304,15 +309,6 @@ def states_of(words: list[int], role: str, actions: list[str]) -> list[str]:
     return sorted(told | {"disabled"} if role in PRESSED and not actions else told)
 
 
-def at_path(app: Any, path: list[int]) -> Any:
-    node = app
-    for at in path:
-        node = node.get_child_at_index(at)
-        if node is None:
-            raise LookupError(f"no node at {path}")
-    return node
-
-
 class Ear:
     """Hears what the app tells a screen reader, as its text and its urgency, from the moment it is made."""
 
@@ -345,13 +341,21 @@ class Window:
         self.pid = pid
 
     def app(self) -> Any:
-        found = application(self.pid)
-        if found is None:
-            raise LookupError(f"no application of process {self.pid} on the accessibility bus")
-        return found
+        desktop = Atspi.get_desktop(0)
+        for app in (desktop.get_child_at_index(at) for at in range(desktop.get_child_count())):
+            try:
+                if app is not None and app.get_process_id() == self.pid:
+                    return app
+            except GLib.Error:
+                continue
+        raise LookupError(f"no application of process {self.pid} on the accessibility bus")
 
     def node(self, path: list[int], wanted: str) -> Any:
-        node = at_path(self.app(), path)
+        node = self.app()
+        for at in path:
+            node = node.get_child_at_index(at)
+            if node is None:
+                raise LookupError(f"no node at {path}")
         if wanted and (node.get_accessible_id() or "") != wanted:
             raise LookupError(f"the node at {path} is no longer {wanted!r}")
         return node

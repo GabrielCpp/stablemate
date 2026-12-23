@@ -66,11 +66,13 @@ class Bus:
         self.nodes = nodes
         self.pending: deque[tuple[Callable[..., None], Any, int]] = deque()
         self.turns = 0
+        self.asked: list[tuple[str, str]] = []
         self.sending = False
 
     def call(self, name: str, path: str, interface: str, method: str, arguments: Any, *rest: Any) -> None:
         self.turns += not self.sending
         self.sending = True
+        self.asked.append((path, method))
         self.pending.append((rest[-2], (name, path, interface.rsplit(".", 1)[1], method, arguments), rest[-1]))
 
     def call_finish(self, asked: Any) -> Any:
@@ -86,6 +88,8 @@ class Bus:
             return PID if arguments == (APP,) else 1
         if name == "org.a11y.atspi.Registry":
             return [(":1.3", ROOT), (APP, ROOT)]
+        if method == "GetItems":
+            return self.items()
         node = self.nodes[path]
         if method in node.get("refuses", ()):
             raise Refused
@@ -95,6 +99,14 @@ class Bus:
                    "GetInterfaces": ["org.a11y.atspi." + kind for kind in node.get("offers", ("Component",))]}
         held = {"CharacterCount": len(node.get("text", "")), "NActions": 1, "CurrentValue": 0.5}
         return held[arguments[1]] if method == "Get" else answers[method]
+
+    def items(self) -> list[tuple[Any, ...]]:
+        """Every node as a toolkit gives them all at once, for a test that says its toolkit does."""
+        if not self.nodes[ROOT].get("lists_all"):
+            raise Refused
+        return [((APP, path), (APP, ROOT), (APP, ROOT), 0, len(node.get("children", ())),
+                 ["org.a11y.atspi." + kind for kind in node.get("offers", ("Component",))], "", node.get("role", BUTTON), "", ENABLED)
+                for path, node in self.nodes.items()]
 
 
 def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
@@ -159,6 +171,17 @@ def test_a_node_that_leaves_during_the_read_is_left_out_with_what_it_held(monkey
     read_nodes, _ = read(monkeypatch, nodes)
 
     assert [node["id"] for node in read_nodes] == ["/window", "/stays"]
+
+
+def test_a_toolkit_that_tells_all_its_nodes_at_once_is_asked_two_things_of_each_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [f"/row{at}" for at in range(3)]
+    nodes = {ROOT: {"children": ["/window"]}, "/window": {"role": FRAME, "children": rows}, **{row: {"name": row} for row in rows}}
+    asked_of_each, _ = read(monkeypatch, nodes)
+
+    told_at_once, bus = read(monkeypatch, {**nodes, ROOT: {**nodes[ROOT], "lists_all": True}})
+
+    assert told_at_once == asked_of_each
+    assert [method for path, method in bus.asked if path == "/row1"] == ["GetAll", "GetExtents"]
 
 
 def test_the_turns_of_a_read_do_not_grow_with_the_rows_of_the_window(monkeypatch: pytest.MonkeyPatch) -> None:
