@@ -62,6 +62,28 @@ def test_a_page_is_held_to_where_its_parts_sit_at_the_width_the_book_states(
         OnPage().hold(window, Shows(*DUE, layout=[wrong]), DUE, [])
 
 
+TEXTS = """<div style="clear:both"><div role="alert"><b>Not saved.</b><span>Try again</span></div>
+<p>12 notes are <i>kept</i> here</p><p>Nothing else</p></div>"""
+
+
+class Told(Screen):
+    """A board that says in words what became of its notes."""
+
+    path = "/"
+    failed = Part("alert", "Not saved. Try again")
+    kept = Part("paragraph", "{count:number} notes are kept here")
+    gone = Part("paragraph", "Nothing")
+
+
+def test_a_part_told_by_its_text_is_placed_where_the_text_stands(browser: Any) -> None:
+    window, due = opened(browser, WIDE, TEXTS), [Told.failed, Told.kept, Told.gone]
+    OnPage().hold(window, Shows(*due, layout=[Above(Told.failed, Told.kept)]), due, [])
+    with pytest.raises(Mismatch, match="showed them at"):
+        OnPage().hold(window, Shows(*due, layout=[Above(Told.kept, Told.failed)]), due, [])
+    with pytest.raises(Mismatch, match="showed no place for gone"):
+        OnPage().hold(window, Shows(*due, layout=[Above(Told.failed, Told.gone)]), due, [])
+
+
 def test_a_page_wider_than_the_width_the_book_states_is_refused_there_and_nowhere_else(browser: Any) -> None:
     table = "<table><tr><td>wide</td></tr></table>"
     OnPage().fits(opened(browser, WIDE, table))

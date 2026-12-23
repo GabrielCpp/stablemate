@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from math import floor
 from typing import Any
 
@@ -10,6 +11,7 @@ from ostler.servicebook.acting import control
 from ostler.servicebook.browsing import Open
 from ostler.servicebook.effects import Shows
 from ostler.servicebook.loading import BookError
+from ostler.servicebook.naming import pattern
 from ostler.servicebook.placing import Box, Legible, OnDark, Over
 from ostler.servicebook.seen import Seen, placed
 from ostler.servicebook.values import Mismatch
@@ -23,16 +25,27 @@ def laid_under(case: Shows) -> list[Any]:
     return [part for above, below in pairs if below.owner is not above.owner for part in below.owner.parts().values()]
 
 
+def standing(page: Any, part: Any) -> Any:
+    """The part on the page. A browser names no paragraph, alert or status after its text, so one of these is found by what it says."""
+    found = control(page, part)
+    if found.count() or not part.called:
+        return found
+    within = page if part.inside is None else standing(page, part.inside).first
+    shape = pattern(part.called)
+    says = shape.pattern[1:-1] if shape else re.escape(" ".join(part.called.split()))
+    return within.get_by_role(part.role).filter(has_text=re.compile(rf"^\s*{says.replace(re.escape(' '), chr(92) + 's*')}\s*$"))
+
+
 class OnPage:
     """Reads places from a page in a browser."""
 
     def box(self, window: Open, part: Any, seen: list[Seen]) -> Box | None:
-        found = control(window.page, part)
+        found = standing(window.page, part)
         at = found.first.bounding_box() if found.count() else None
         return (at["x"], at["y"], at["x"] + at["width"], at["y"] + at["height"]) if at else None
 
     def contrast(self, window: Open, part: Any, seen: list[Seen]) -> tuple[float, str, str] | None:
-        found = control(window.page, part)
+        found = standing(window.page, part)
         return pixels.contrast(found.first.screenshot(animations="disabled")) if found.count() else None
 
     def drawn(self, window: Open, place: Legible | OnDark, part: Any, seen: list[Seen]) -> None:
