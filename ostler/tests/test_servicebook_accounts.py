@@ -37,6 +37,7 @@ class SignIn(Endpoint):
 
 
 reader = Actor("site reader", signs_in=SignIn, told={"password": secret("reader")})
+named = Actor("site reader", signs_in=SignIn, told={"password": secret("reader"), "name": "Ada Reader"})
 newcomer = Actor("newcomer", signs_in=SignIn, told={"password": secret("reader")}, fresh=True)
 """
 
@@ -94,6 +95,13 @@ def test_a_role_the_stack_does_not_name_sends_only_what_it_is_told(tmp_path: Pat
     _, sent = opened(tmp_path, "accounts:\n  somebody else: other@example.com\n", "reader")
 
     assert sent == {"password": "generated"}
+
+
+def test_what_a_sign_in_does_not_take_stays_with_the_person(tmp_path: Path) -> None:
+    account, sent = opened(tmp_path, "accounts:\n  site reader: reader@example.com\n", "named")
+
+    assert sent == {"email": "reader@example.com", "password": "generated"}
+    assert account.known()["name"] == "Ada Reader"
 
 
 @pytest.mark.parametrize(("accounts", "role", "why"), [

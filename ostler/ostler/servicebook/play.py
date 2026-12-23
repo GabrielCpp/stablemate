@@ -302,7 +302,8 @@ class Player:
             own = {name: each for name, each in of.fields().items() if each.owner is type(record)}
             told = {**{name: getattr(record, each.name) for name, each in own.items()}, **told}
             person = next((str(getattr(record, each.name)) for each in own.values() if each.name in record.unique), "")
-        answer = self.ask(of, None, told)
+        takes = asking.fields(of).keys() | asking.settings(of).keys()
+        answer = self.ask(of, None, {name: value for name, value in told.items() if name in takes})
         if asking.layered(of):
             name = self.judge.outcomes.proof(of)
         else:
