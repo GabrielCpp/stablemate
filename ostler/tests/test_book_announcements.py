@@ -152,6 +152,27 @@ def test_a_text_not_heard_once_as_the_book_states_fails_the_step(window: Window,
     assert note(played(window, shows(window, "saved", "Saved", *heard)), Act()) == fault
 
 
+@pytest.mark.parametrize(("heard", "fault"), [
+    ((POLITELY,), ""),
+    ((), "saved appeared and a screen reader heard nothing"),
+    ((POLITELY, POLITELY), "saved appeared and a screen reader heard it 2 times"),
+])
+def test_a_text_that_comes_just_after_the_look_is_judged_with_the_next_step(
+    window: Window, monkeypatch: pytest.MonkeyPatch, heard: tuple[int, ...], fault: str,
+) -> None:
+    surface, ask, comes = played(window), window.ask, [shows(window, "saved", "Saved", *heard)]
+
+    def asked(op: str, **fields: Any) -> dict[str, Any]:
+        if op == "heard" and comes:
+            comes.pop()()
+        return ask(op, **fields)
+
+    monkeypatch.setattr(window, "ask", asked)
+
+    assert note(surface, Act()) == ""
+    assert note(surface, Act()) == fault
+
+
 def test_a_text_that_changes_is_heard_again(window: Window) -> None:
     surface = played(window, lambda: None)
     shows(window, "refused", "No: a", ASSERTIVELY)()

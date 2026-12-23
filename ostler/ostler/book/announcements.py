@@ -2,7 +2,7 @@
 at the urgency the book states, and never again while it stands. A screen that comes to show one text in several places
 may say it once for each. A text that stood and is gone may be heard once, because the panel that replaced its own can raise
 it anew and close before the look. Each judgement starts where the last one ended, so a
-repeat that comes between two steps, such as at a resize, is heard too."""
+repeat that comes between two steps, such as at a resize, is heard too. So is a text that came just after the last look."""
 
 from __future__ import annotations
 
@@ -50,10 +50,13 @@ class Announcements:
     def said(self, names: tuple[str, ...]) -> list[str]:
         return [URGENCIES.get(urgency, "with no urgency") for text, urgency in self.heard if text in names]
 
-    def judge(self, now: Standing) -> list[str]:
-        """What was heard against the texts that stand now, which the next judgement starts from."""
+    def judge(self, now: Standing, last: list[Said]) -> list[str]:
+        """What was heard against the texts that stand now, which the next judgement starts from. A text of `last`, heard
+        after the look, that no look has shown yet appeared since, so the next judgement still counts it."""
+        shown = {text for stood in (*self.standing.values(), *now.values()) for text in stood.names}
         faults = [fault for name, component in self.stated.items() if (fault := self.fault(name, component, now.get(name, Stood())))]
         self.begin(now)
+        self.heard = [said for said in last if said[0] not in shown]
         return faults
 
     def fault(self, name: str, component: Component, now: Stood) -> str:
@@ -110,6 +113,7 @@ class Hearing(NodeDriver):
         deadline = time.monotonic() + self.timeout
         while True:
             now = self.announced()
-            self.announcements.heard += [(text, urgency) for text, urgency in self.ask("heard")["heard"]]
+            last = [(text, urgency) for text, urgency in self.ask("heard")["heard"]]
+            self.announcements.heard += last
             if not self.announcements.missing(now) or time.monotonic() > deadline:
-                return self.announcements.judge(now)
+                return self.announcements.judge(now, last)
