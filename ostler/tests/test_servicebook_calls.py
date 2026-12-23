@@ -41,6 +41,17 @@ def test_an_answer_whose_body_the_browser_dropped_is_told() -> None:
         Calls._text(Buy, answered(200, {"content-length": "12"}))
 
 
+def taken_as_a_file(kind: str, size: int) -> Any:
+    request = SimpleNamespace(sizes=lambda: {"responseBodySize": size})
+    return SimpleNamespace(status=200, headers={"content-type": kind}, text=lambda: "", request=request)
+
+
+@pytest.mark.parametrize(("kind", "size", "read"), [
+    ("application/pdf", 8013, "a file of 8013 bytes"), ("application/pdf", 5, ""), ("application/json", 40, "")])
+def test_an_answer_a_page_took_as_a_file_is_read_by_its_size(kind: str, size: int, read: str) -> None:
+    assert Calls._text(Buy, taken_as_a_file(kind, size)) == read
+
+
 class ListNews(Endpoint):
     """Lists the news."""
 
@@ -168,7 +179,7 @@ def test_a_wrong_answer_to_a_call_of_the_shell_fails_the_screen_it_stands_around
     def held(of: Any, *_: Any, **__: Any) -> View:
         raise Mismatch(f"{of.__name__} answers 200", "answered 500")
 
-    answer = SimpleNamespace(url="http://api.test/news", status=500, headers={}, all_headers=dict, text=lambda: "", request=SimpleNamespace(method="GET"))
+    answer = SimpleNamespace(url="http://api.test/news", status=500, headers={}, all_headers=dict, text=lambda: "[]", request=SimpleNamespace(method="GET"))
     account: Any = SimpleNamespace()
 
     with pytest.raises(Mismatch, match="ListNews answers 200"):
@@ -201,7 +212,7 @@ def test_a_call_a_page_makes_is_held_with_the_headers_it_was_answered_with() -> 
         library=SimpleNamespace(),
         asked=lambda *_: None,
         judge=SimpleNamespace(hold=lambda _of, _asked, said, **_: held.append(said)))
-    answer = SimpleNamespace(status=200, headers={}, all_headers=lambda: {"set-cookie": "a=b"}, text=lambda: "", request=SimpleNamespace(method="GET"))
+    answer = SimpleNamespace(status=200, headers={}, all_headers=lambda: {"set-cookie": "a=b"}, text=lambda: "[]", request=SimpleNamespace(method="GET"))
 
     Calls(player)._held(ListNews, answer, "/news", Account(Actor("reader", about="Somebody who reads."), None))
 

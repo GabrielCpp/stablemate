@@ -28,6 +28,8 @@ from ostler.servicebook.wire import Said, route_matches
 
 BODILESS = (204, 205, 304)
 
+NO_CHUNKS = len(b"0\r\n\r\n")
+
 
 class NotThere(Mismatch):
     """What an action itself did not do: ask a call, or open the screen it leads to."""
@@ -282,6 +284,10 @@ class Calls:
         if response.status in BODILESS or response.headers.get("content-length") == "0":
             return ""
         try:
-            return str(response.text())
+            text = str(response.text())
+            size = 0 if text else response.request.sizes()["responseBodySize"]
         except Error as error:
             raise Mismatch(f"asks {read.__name__}", f"its answer was not kept: {error}") from None
+        if size <= NO_CHUNKS or "json" in response.headers.get("content-type", ""):
+            return text
+        return f"a file of {size} bytes"
