@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib
 import json
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -44,6 +45,19 @@ def test_observe_reports_head_branch_and_clean():
         assert state.branch == "main"
         assert state.dirty is False
         assert state.observed is True
+
+
+def test_observe_leaves_the_index_to_whoever_commits(tmp_path: Path):
+    if not HAVE_GIT:
+        return
+    _repo(tmp_path)
+    os.utime(tmp_path / "file.txt", (1, 1))
+    index = tmp_path / ".git" / "index"
+    before = index.read_bytes()
+
+    assert gitstate.observe(tmp_path).dirty is False
+
+    assert index.read_bytes() == before
 
 
 def test_observe_preserves_the_exact_origin_url():

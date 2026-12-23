@@ -163,7 +163,7 @@ def observe(path: str | Path, *, dirty: bool = True, stash: bool = False) -> Rep
         branch = ""
     is_dirty: bool | None = None
     if dirty:
-        is_dirty = bool(_git(path, "status", "--porcelain"))
+        is_dirty = bool(_git(path, "--no-optional-locks", "status", "--porcelain"))
     blob = ""
     if stash and is_dirty is not False:
         blob = _git(path, "stash", "create")
