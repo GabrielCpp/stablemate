@@ -32,6 +32,9 @@ A red gate names its command and its directory: run it exactly as written, and f
 item's change caused it. Do not weaken, skip or delete a check.
 
 {% endif %}
+{% if cases or report %}
+{% include "dev/prompts/_root-cause.md" %}
+{% endif %}
 ## How to work
 
 1. **Read the plan.** Read `plan.md` in the spec dir and every service plan file it names. When

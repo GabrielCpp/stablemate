@@ -17,6 +17,7 @@ it again from `{{ workhorse_var('brief_path') }}` before you act.
 A red gate names its command and its directory: run it exactly as written, and find why your
 change caused it. Every case of the brief still holds when it is green. Do not weaken, skip or
 delete a check.
+{% include "dev/prompts/_root-cause.md" %}
 {% endif %}
 {% if note %}
 

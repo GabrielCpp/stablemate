@@ -27,4 +27,4 @@ Each phase writes its full brief to the run's state before its turn. A phase tha
 
 ## Prompts
 
-`dev-plan` and `dev-build` are the roles. `_hold-every-case.md` is the method both briefs carry, and `dev-follow-up` is the note a continued turn gets.
+`dev-plan` and `dev-build` are the roles. `_hold-every-case.md` is the method both briefs carry, `_root-cause.md` sends a build that answers a failure to the skill of that name, and `dev-follow-up` is the note a continued turn gets.
