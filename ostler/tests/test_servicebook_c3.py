@@ -136,7 +136,7 @@ def test_layered_probes_auto_play_cases_and_validate_bounds(tmp_path: Path) -> N
 
     class FakePlayer(Player):
         def __init__(self) -> None:
-            super().__init__(library, FakeStack(tmp_path / "stack.yml", {}, tmp_path), report)
+            super().__init__(library, FakeStack(tmp_path / "stack.yml", {}, tmp_path, state={"secrets": {}}), report)
 
         def ask(self, of: Any, actor: Any = None, sends: Any = None, *, account: Any = None, expect: str | None = None, strict: bool = False) -> View:
             calls.append((of.__name__, dict(sends or {})))

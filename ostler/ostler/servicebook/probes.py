@@ -12,6 +12,7 @@ from typing import Any
 from ostler.servicebook import bugs, case_play, proving, words
 from ostler.servicebook.asking import layered
 from ostler.servicebook.call_play import play_calls
+from ostler.servicebook.leaking import play_leaks
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.judging import Account, Failed
@@ -60,6 +61,7 @@ class Probes:
         if not self.only:
             self.left_over()
             self.calls()
+        play_leaks(self)
 
     def _asked_for(self, kind: Any) -> list[Any]:
         return [of for of in self.book.of(kind) if not layered(of) and (not self.only or of.__name__ in self.only)]

@@ -107,6 +107,7 @@ class Desktop(Filming, Hearing, Sizing, Scrolling, NodeDriver):
         self.recording: Recording | None = None
         self.marked = 0
         self.typed: dict[str, str] = {}
+        self.hidden: set[str] = set()
         self.root: Path | None = None
         self.home: Path | None = None
         self.locked = False
@@ -388,6 +389,7 @@ class Desktop(Filming, Hearing, Sizing, Scrolling, NodeDriver):
         if component.kind != "select" and self.secret(component, within):
             self.type_into(component, value, within)
             self.typed[component.found_by(self.lang)] = value
+            self.hidden.add(value)
             return
         super().fill(component, value, within)
 

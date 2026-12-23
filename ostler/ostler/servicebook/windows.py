@@ -57,11 +57,15 @@ class Window(Desktop):
     def called(self, node: Node, name: str) -> bool:
         return any(goes_by(name, each) for each in node.names)
 
+    def printed(self) -> str:
+        log = self.root / "app.log" if self.root is not None else None
+        return log.read_text(encoding="utf-8", errors="replace") if log is not None and log.is_file() else ""
+
 
 class Windows(Apps):
     def __init__(self, player: Player, book: Book, app: words.Entry) -> None:
         super().__init__(player, book, app)
-        self.desktop: Desktop | None = None
+        self.desktop: Window | None = None
         self.opening = False
         self.again = self.raised = Raised(HEARD)
 
@@ -69,7 +73,7 @@ class Windows(Apps):
         self.player.stack.folders.home = lambda: self.desktop.home if self.desktop else None
         return super().window(account)
 
-    def _started(self) -> Desktop:
+    def _started(self) -> Window:
         told = self.launched("command")
         desktop = Window(tuple(str(each) for each in told["command"]),
                           {name: str(value) for name, value in (told.get("environment") or {}).items()},
@@ -83,6 +87,14 @@ class Windows(Apps):
     def close(self) -> None:
         if self.desktop is not None:
             self.desktop.stop()
+
+    def printed(self) -> str:
+        """What the app wrote on its output since the play opened it, through every restart."""
+        return self.desktop.printed() if self.desktop is not None else ""
+
+    def hidden(self) -> set[str]:
+        """Every text the play typed into a field that hides it."""
+        return self.desktop.hidden if self.desktop is not None else set()
 
     def restart(self) -> None:
         self.window(None).page.restart()

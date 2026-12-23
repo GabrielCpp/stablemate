@@ -219,11 +219,20 @@ class DeskStack(Stack):
     """The stack of the desk, with the service in this process and no container."""
 
     address = ""
+    printed = ""
+    kept_secret: dict[str, str] = {}
     asked: tuple[dict[str, Any], ...] = ()
     ran: dict[tuple[str, ...], Ran]
 
     def addresses(self) -> dict[str, str]:
         return {"notes": self.address, "clock": self.address}
+
+    @property
+    def secret(self) -> dict[str, str]:
+        return self.kept_secret
+
+    def said(self, name: str, *, lines: int = 20) -> str:
+        return self.printed
 
     def calls(self, since: int = 0) -> list[dict[str, Any]]:
         return list(self.asked)

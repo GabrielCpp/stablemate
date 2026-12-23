@@ -61,6 +61,12 @@ class Pages:
         if self.driver is not None:
             self.driver.stop()
 
+    def printed(self) -> str:
+        return ""
+
+    def hidden(self) -> set[str]:
+        return set()
+
     def restart(self) -> None:
         raise BookError("a page entry restarts with the server behind its address, and no browser restarts")
 
