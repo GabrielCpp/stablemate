@@ -66,8 +66,9 @@ def test_a_later_reading_starts_where_the_last_one_ended_and_keeps_what_it_found
     commit(git, write, api, "second", story)
     drive_as(Review(work=work.model_copy(update={"read": found.read})), env(), agent)
 
-    [_, later] = agent.args_for(READ)
+    [first, later] = agent.args_for(READ)
     assert [r["base"] for r in later["repos"]] == [first_build], later
+    assert [r["story_start"] for r in later["repos"]] == [first["repos"][0]["base"]], later
     kept = stored_review(str(spec_dir(story)))
     assert kept is not None and [c.id for c in kept.cases] == [c.id for c in found.cases], kept
 

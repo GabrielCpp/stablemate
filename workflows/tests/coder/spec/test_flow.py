@@ -25,7 +25,6 @@ from _epics import epics_root
 
 BLOCK_NOTE = "the slug contract is ambiguous"
 OPERATOR_ANSWER = "One slug per locale."
-CASE = f"{STORY}/case-1: an unknown slug answers 500"
 
 
 class _Checks:
@@ -343,23 +342,6 @@ def test_a_second_handoff_starts_with_a_fresh_count(
     assert resolve.asked == [], resolve.asked
 
 
-def test_found_cases_reach_every_turn_apart_from_the_gate_report(
-    booked: _Checks,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(book_nodes, "play_tool", _Checks(1, 0))
-    agent = _Agent()
-
-    drive_flow(Spec(work=work().facing([CASE])), env(), agent)
-
-    first, second = agent.author_args()
-    assert first["cases"] == second["cases"] == f"- {CASE}", first
-    assert first["report"] == "", first
-    assert "claim unreadable" in second["report"] and CASE not in second["report"], second
-
-
 def test_a_second_pass_keeps_the_book_paths_of_the_first(
     docs: Path,
     booked: _Checks,
@@ -375,7 +357,7 @@ def test_a_second_pass_keeps_the_book_paths_of_the_first(
             write(docs / "services" / "api" / "journeys" / "y.py", "JOURNEY = 2\n")
             return super().__call__(node, ctx, *args, **kwargs)
 
-    drive_flow(Spec(work=work().facing([CASE])), env(), _Other())
+    drive_flow(Spec(work=work()), env(), _Other())
 
     paths = story_folder.spec_book_paths(agent.author_args()[0]["spec_dir"])
     assert set(paths) == {"services/api/journeys/x.py", "services/api/journeys/y.py"}, paths

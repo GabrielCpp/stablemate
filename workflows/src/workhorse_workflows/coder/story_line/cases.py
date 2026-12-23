@@ -24,7 +24,10 @@ def _line(found: wl.WorkItem) -> str:
         parts.append(f"Rule: {payload['rule']}")
     if payload.get("source"):
         parts.append(f"Source: {payload['source']}")
-    return " ".join(parts)
+    line = " ".join(parts)
+    if payload.get("test"):
+        line += f"\n\nTest that fails:\n\n{payload['test']}\n\nIt printed:\n\n{payload.get('failure') or ''}\n"
+    return line
 
 
 __all__ = ["cases_of", "file_cases"]

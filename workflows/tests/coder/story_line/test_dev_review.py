@@ -149,7 +149,7 @@ def _line(item: str, n: int) -> str:
     return f"{item}/case-{n}: src/links.py:{n}: case {n} is missed Rule: rule {n} Source: criterion {n}"
 
 
-FOUND = ["Spec", "Dev", "Qa", "Review", "Spec", "Dev", "Qa", "Review"]
+FOUND = ["Spec", "Dev", "Qa", "Review", "Dev", "Qa", "Review"]
 
 
 @pytest.mark.parametrize("step", range(1, len(FOUND) + 1), ids=[f"{n}-{name}" for n, name in enumerate(FOUND, 1)])
@@ -202,10 +202,10 @@ def test_the_cases_a_reading_found_are_built_and_the_next_reading_starts_where_i
 
     drive_flow(Coder(), run_env, _Agent())
 
-    assert sub.calls == ["Spec", "Dev", "Qa", "Review"] * 3, sub.calls
+    assert sub.calls == ["Spec", *["Dev", "Qa", "Review"] * 3], sub.calls
     assert [w.read for w in sub.reviewed] == [{}, {"/api": "a1", "/web": "b1"}, {"/api": "a2", "/web": "b1"}]
     lines = [_line("STORY-1", n) for n in (1, 2, 3)]
-    assert sub.calls_to("Spec")[1].work.problems == lines[:2]
+    assert sub.calls_to("Dev")[1].work.problems == lines[:2]
     assert sub.calls_to("Dev")[2].work.problems == lines
     [story] = work.worklist(run_env.writer.run_dir).items("story")
     assert story.status == "done", story

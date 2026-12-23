@@ -116,7 +116,7 @@ digraph Coder {
     f0__qa__2 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__dev];
     f0__review__1 -> f0__close__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__close];
     f0__review__1 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__review, lhead=cluster_f0__operator];
-    f0__review__1 -> f0__specify__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__specify];
+    f0__review__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__dev];
     f0__ship__1 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__ship];
     f0__specify__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__specify, lhead=cluster_f0__dev];
     f0__start__4 -> f0__pick [ltail=cluster_f0__start];

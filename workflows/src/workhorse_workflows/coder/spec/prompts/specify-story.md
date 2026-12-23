@@ -18,30 +18,6 @@ for every service, and the JSON result below.
 - Docs root: `{{ workhorse_var('docs_root') }}`
 - Book root: `{{ workhorse_var('book_root') }}`
 - Parent epic with authoritative user journeys: `{{ workhorse_var('epic_path') }}`
-{% if cases %}
-
-## The cases found since the story was written
-
-The story is built. QA or the reader of its code found these cases, and each one names its rule
-and the source of that rule when it has them:
-
-{{ workhorse_var('cases') }}
-
-The model and the book already hold the rest of the story, so this turn changes only what a case
-below needs. Bring each one to the first line that fits it:
-
-1. The book states the rule. Add the case as an example under that rule.
-2. The book has no rule for it, and an approved page or criterion promises the outcome it breaks.
-   Write that promise for the case in the book, in one sentence that says what a person or a
-   caller sees, with the case as its example. How the code keeps the promise stays out of the
-   book, and so does what happens when keeping it fails too.
-3. No call and no step of the book can set the case up, such as a full disk or two processes at
-   once. Name it in `notes`. The coding turn writes an ordinary test for it.
-4. It contradicts an approved page or criterion. Return `blocked` and quote both.
-
-Never write a rule nobody approved. A case may already stand in the book from an earlier round:
-leave it as it is.
-{% endif %}
 {% if report %}
 
 ## The checks failed

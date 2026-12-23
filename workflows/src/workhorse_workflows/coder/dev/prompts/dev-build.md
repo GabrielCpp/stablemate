@@ -17,6 +17,9 @@ already, because an earlier build turn held them, and they must still hold when 
 
 {{ workhorse_var('cases') }}
 
+A case that comes with a failing test is a finding of the review. Put that test in the service's
+suite, and make it pass with no behaviour beyond the case's rule.
+
 `plan.md` in the spec dir is the first design. It was made without these cases, so rethink the
 part of it that owns a red one.{% endif %}
 

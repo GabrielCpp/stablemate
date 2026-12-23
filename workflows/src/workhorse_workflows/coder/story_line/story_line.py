@@ -190,8 +190,8 @@ class Coder(Workflow):
         return Continue(story, self.specify, work=work)
 
     def specify(self, work: Work) -> Continue:
-        """Write the story's cases before any code: its behaviour model and book delta, then the cases a reading found."""
-        outcome: Outcome = self.handoff(Spec, work=self._facing(work))
+        """Write the story's behaviour model and book delta before any code."""
+        outcome: Outcome = self.handoff(Spec, work=work)
         self._clean_after("spec")
         return Continue(outcome, self.dev, work=work)
 
@@ -219,7 +219,7 @@ class Coder(Workflow):
         return Continue(outcome, self.review, work=work)
 
     def review(self, work: Work) -> Continue:
-        """Read what was built since the last reading for the cases it misses. The ones an approved rule covers are written and built, and the rest are filed as debt."""
+        """Read what was built since the last reading for the cases it misses. The ones a failing test shows go back to the dev owner, and the rest are filed as debt. No reading changes what the story asks for."""
         report: ReviewOutcome = self.handoff(Review, work=work)
         if report.status == "unread":
             return Continue(report, self.operator, question=report.summary, state="review", value=work, mode=self.operator_mode)
@@ -228,7 +228,7 @@ class Coder(Workflow):
         read = work.told("").model_copy(update={"read": work.read | report.read})
         if report.cases:
             file_cases(self._worklist, report.cases)
-            return Continue(report, self.specify, work=read)
+            return Continue(report, self.dev, work=read)
         return Continue(report, self.close, work=read)
 
     def _commit_leftovers(self, item: Item) -> None:

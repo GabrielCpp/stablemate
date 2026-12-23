@@ -58,8 +58,8 @@ def confirmed(
     category: str = "Bug",
     rule: str = "every loop has a bound",
     source: str = "criterion 1",
-    met: str = "use",
-    loss: str = "wrong",
+    test: str = "go test -run TestLoop ./...",
+    failure: str = "FAIL: TestLoop timed out",
 ) -> dict[str, Any]:
     """A verdict that keeps candidate `number`."""
     return {
@@ -70,9 +70,8 @@ def confirmed(
         "issue": "the loop never ends",
         "rule": rule,
         "source": source,
-        "met": met,
-        "moment": "a person opens the page they were sent",
-        "loss": loss,
+        "test": test,
+        "failure": failure,
         "category": category,
     }
 

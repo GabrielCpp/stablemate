@@ -32,7 +32,7 @@ REPORT_JSON = "review.json"
 def _stub_target(*_args: object, **_kwargs: object) -> ReviewTarget:
     """`resolve_review_target` under `--dry-run`: one repository with a change to read."""
     return ReviewTarget(
-        repos=[RepoRange(path="/dry-run/repo", base="main", head="0" * 40, dirty=False)],
+        repos=[RepoRange(path="/dry-run/repo", base="main", story_start="main", head="0" * 40, dirty=False)],
         workspace_paths=["/dry-run/repo"],
     )
 
@@ -79,8 +79,8 @@ def resolve_review_target(
         if head_sha(path):
             readable.append(path)
         try:
-            ref, mine = _story_start(path, refs)
-            ref = (read or {}).get(path, ref)
+            start, mine = _story_start(path, refs)
+            ref = (read or {}).get(path, start)
         except (GitError, ValueError) as exc:
             logger.info("%s could not be read for the story, so it is not reviewed: %s", name, exc)
             skipped.append(f"{name} was not reviewed: it could not be read for the story")
@@ -112,7 +112,14 @@ def resolve_review_target(
         if len(own) < among:
             logger.info("%s: reading %d of the %d commits past %s, the rest belong to other stories", name, len(own), among, ref)
         repos.append(
-            RepoRange(path=path, base=ref, head=head_sha(path), dirty=dirty, commits=own if len(own) < among else [])
+            RepoRange(
+                path=path,
+                base=ref,
+                story_start=start,
+                head=head_sha(path),
+                dirty=dirty,
+                commits=own if len(own) < among else [],
+            )
         )
     if not found:
         raise WorkflowFailed("no repository of this run holds the ref the story starts at")

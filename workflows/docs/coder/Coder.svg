@@ -16,13 +16,13 @@
 </g>
 <g id="clust2" class="cluster">
 <title>cluster_f0__close</title>
-<path fill="lightblue" stroke="steelblue" d="M40,-16C40,-16 238,-16 238,-16 244,-16 250,-22 250,-28 250,-28 250,-371 250,-371 250,-377 244,-383 238,-383 238,-383 40,-383 40,-383 34,-383 28,-377 28,-371 28,-371 28,-28 28,-28 28,-22 34,-16 40,-16"/>
-<text text-anchor="middle" x="139" y="-369.4" font-family="Times,serif" font-size="12.00">close</text>
+<path fill="lightblue" stroke="steelblue" d="M43,-16C43,-16 241,-16 241,-16 247,-16 253,-22 253,-28 253,-28 253,-371 253,-371 253,-377 247,-383 241,-383 241,-383 43,-383 43,-383 37,-383 31,-377 31,-371 31,-371 31,-28 31,-28 31,-22 37,-16 43,-16"/>
+<text text-anchor="middle" x="142" y="-369.4" font-family="Times,serif" font-size="12.00">close</text>
 </g>
 <g id="clust3" class="cluster">
 <title>cluster_f0__dev</title>
-<path fill="lightblue" stroke="steelblue" d="M135,-929C135,-929 333,-929 333,-929 339,-929 345,-935 345,-941 345,-941 345,-1101 345,-1101 345,-1107 339,-1113 333,-1113 333,-1113 135,-1113 135,-1113 129,-1113 123,-1107 123,-1101 123,-1101 123,-941 123,-941 123,-935 129,-929 135,-929"/>
-<text text-anchor="middle" x="234" y="-1099.4" font-family="Times,serif" font-size="12.00">dev</text>
+<path fill="lightblue" stroke="steelblue" d="M158,-929C158,-929 356,-929 356,-929 362,-929 368,-935 368,-941 368,-941 368,-1101 368,-1101 368,-1107 362,-1113 356,-1113 356,-1113 158,-1113 158,-1113 152,-1113 146,-1107 146,-1101 146,-1101 146,-941 146,-941 146,-935 152,-929 158,-929"/>
+<text text-anchor="middle" x="257" y="-1099.4" font-family="Times,serif" font-size="12.00">dev</text>
 </g>
 <g id="clust4" class="cluster">
 <title>cluster_f0__open</title>
@@ -41,8 +41,8 @@
 </g>
 <g id="clust7" class="cluster">
 <title>cluster_f0__review</title>
-<path fill="lightblue" stroke="steelblue" d="M50,-402C50,-402 246,-402 246,-402 252,-402 258,-408 258,-414 258,-414 258,-552 258,-552 258,-558 252,-564 246,-564 246,-564 50,-564 50,-564 44,-564 38,-558 38,-552 38,-552 38,-414 38,-414 38,-408 44,-402 50,-402"/>
-<text text-anchor="middle" x="148" y="-550.4" font-family="Times,serif" font-size="12.00">review</text>
+<path fill="lightblue" stroke="steelblue" d="M51,-402C51,-402 247,-402 247,-402 253,-402 259,-408 259,-414 259,-414 259,-552 259,-552 259,-558 253,-564 247,-564 247,-564 51,-564 51,-564 45,-564 39,-558 39,-552 39,-552 39,-414 39,-414 39,-408 45,-402 51,-402"/>
+<text text-anchor="middle" x="149" y="-550.4" font-family="Times,serif" font-size="12.00">review</text>
 </g>
 <g id="clust8" class="cluster">
 <title>cluster_f0__ship</title>
@@ -51,13 +51,13 @@
 </g>
 <g id="clust9" class="cluster">
 <title>cluster_f0__specify</title>
-<path fill="lightblue" stroke="steelblue" d="M135,-1132C135,-1132 333,-1132 333,-1132 339,-1132 345,-1138 345,-1144 345,-1144 345,-1304 345,-1304 345,-1310 339,-1316 333,-1316 333,-1316 135,-1316 135,-1316 129,-1316 123,-1310 123,-1304 123,-1304 123,-1144 123,-1144 123,-1138 129,-1132 135,-1132"/>
-<text text-anchor="middle" x="234" y="-1302.4" font-family="Times,serif" font-size="12.00">specify</text>
+<path fill="lightblue" stroke="steelblue" d="M149,-1132C149,-1132 347,-1132 347,-1132 353,-1132 359,-1138 359,-1144 359,-1144 359,-1304 359,-1304 359,-1310 353,-1316 347,-1316 347,-1316 149,-1316 149,-1316 143,-1316 137,-1310 137,-1304 137,-1304 137,-1144 137,-1144 137,-1138 143,-1132 149,-1132"/>
+<text text-anchor="middle" x="248" y="-1302.4" font-family="Times,serif" font-size="12.00">specify</text>
 </g>
 <g id="clust10" class="cluster">
 <title>cluster_f0__start</title>
-<path fill="lightblue" stroke="steelblue" d="M29,-1920.71C29,-1920.71 369,-1920.71 369,-1920.71 375,-1920.71 381,-1926.71 381,-1932.71 381,-1932.71 381,-2354.71 381,-2354.71 381,-2360.71 375,-2366.71 369,-2366.71 369,-2366.71 29,-2366.71 29,-2366.71 23,-2366.71 17,-2360.71 17,-2354.71 17,-2354.71 17,-1932.71 17,-1932.71 17,-1926.71 23,-1920.71 29,-1920.71"/>
-<text text-anchor="middle" x="199" y="-2353.11" font-family="Times,serif" font-size="12.00">start</text>
+<path fill="lightblue" stroke="steelblue" d="M58,-1920.71C58,-1920.71 398,-1920.71 398,-1920.71 404,-1920.71 410,-1926.71 410,-1932.71 410,-1932.71 410,-2354.71 410,-2354.71 410,-2360.71 404,-2366.71 398,-2366.71 398,-2366.71 58,-2366.71 58,-2366.71 52,-2366.71 46,-2360.71 46,-2354.71 46,-2354.71 46,-1932.71 46,-1932.71 46,-1926.71 52,-1920.71 58,-1920.71"/>
+<text text-anchor="middle" x="228" y="-2353.11" font-family="Times,serif" font-size="12.00">start</text>
 </g>
 <g id="clust11" class="cluster">
 <title>cluster_legend</title>
@@ -72,63 +72,63 @@
 <!-- f0____start -->
 <g id="node1" class="node">
 <title>f0____start</title>
-<ellipse fill="lightgreen" stroke="black" cx="158" cy="-2448.97" rx="45.01" ry="45.01"/>
-<text text-anchor="middle" x="158" y="-2445.27" font-family="Times,serif" font-size="14.00">START</text>
+<ellipse fill="lightgreen" stroke="black" cx="228" cy="-2448.97" rx="45.01" ry="45.01"/>
+<text text-anchor="middle" x="228" y="-2445.27" font-family="Times,serif" font-size="14.00">START</text>
 </g>
 <!-- f0__start__0 -->
 <g id="node24" class="node">
 <title>f0__start__0</title>
-<polygon fill="white" stroke="black" points="264.5,-2337.71 51.5,-2337.71 51.5,-2274.71 264.5,-2274.71 264.5,-2337.71"/>
-<text text-anchor="middle" x="158" y="-2325.71" font-family="Times,serif" font-size="10.00">check_launch</text>
-<text text-anchor="middle" x="158" y="-2314.71" font-family="Times,serif" font-size="10.00">Refuse a launch whose base branch or</text>
-<text text-anchor="middle" x="158" y="-2303.71" font-family="Times,serif" font-size="10.00">live run contradicts the</text>
-<text text-anchor="middle" x="158" y="-2292.71" font-family="Times,serif" font-size="10.00">repositories, before the run touches</text>
-<text text-anchor="middle" x="158" y="-2281.71" font-family="Times,serif" font-size="10.00">anything.</text>
+<polygon fill="white" stroke="black" points="334.5,-2337.71 121.5,-2337.71 121.5,-2274.71 334.5,-2274.71 334.5,-2337.71"/>
+<text text-anchor="middle" x="228" y="-2325.71" font-family="Times,serif" font-size="10.00">check_launch</text>
+<text text-anchor="middle" x="228" y="-2314.71" font-family="Times,serif" font-size="10.00">Refuse a launch whose base branch or</text>
+<text text-anchor="middle" x="228" y="-2303.71" font-family="Times,serif" font-size="10.00">live run contradicts the</text>
+<text text-anchor="middle" x="228" y="-2292.71" font-family="Times,serif" font-size="10.00">repositories, before the run touches</text>
+<text text-anchor="middle" x="228" y="-2281.71" font-family="Times,serif" font-size="10.00">anything.</text>
 </g>
 <!-- f0____start&#45;&gt;f0__start__0 -->
 <g id="edge18" class="edge">
 <title>f0____start&#45;&gt;f0__start__0</title>
-<path fill="none" stroke="darkblue" d="M158,-2403.43C158,-2394.96 158,-2385.91 158,-2376.87"/>
-<polygon fill="darkblue" stroke="darkblue" points="161.5,-2376.71 158,-2366.71 154.5,-2376.71 161.5,-2376.71"/>
+<path fill="none" stroke="darkblue" d="M228,-2403.43C228,-2394.96 228,-2385.91 228,-2376.87"/>
+<polygon fill="darkblue" stroke="darkblue" points="231.5,-2376.71 228,-2366.71 224.5,-2376.71 231.5,-2376.71"/>
 </g>
 <!-- f0__close__0 -->
 <g id="node2" class="node">
 <title>f0__close__0</title>
-<polygon fill="white" stroke="black" points="242,-354 36,-354 36,-280 242,-280 242,-354"/>
-<text text-anchor="middle" x="139" y="-342" font-family="Times,serif" font-size="10.00">check_repos_clean</text>
-<text text-anchor="middle" x="139" y="-331" font-family="Times,serif" font-size="10.00">Did the agent commit its own work in</text>
-<text text-anchor="middle" x="139" y="-320" font-family="Times,serif" font-size="10.00">every repo the story touched? With</text>
-<text text-anchor="middle" x="139" y="-309" font-family="Times,serif" font-size="10.00">*skip_artifacts*, the artifacts dir</text>
-<text text-anchor="middle" x="139" y="-298" font-family="Times,serif" font-size="10.00">does not count, because workflow</text>
-<text text-anchor="middle" x="139" y="-287" font-family="Times,serif" font-size="10.00">lanes write there.</text>
+<polygon fill="white" stroke="black" points="245,-354 39,-354 39,-280 245,-280 245,-354"/>
+<text text-anchor="middle" x="142" y="-342" font-family="Times,serif" font-size="10.00">check_repos_clean</text>
+<text text-anchor="middle" x="142" y="-331" font-family="Times,serif" font-size="10.00">Did the agent commit its own work in</text>
+<text text-anchor="middle" x="142" y="-320" font-family="Times,serif" font-size="10.00">every repo the story touched? With</text>
+<text text-anchor="middle" x="142" y="-309" font-family="Times,serif" font-size="10.00">*skip_artifacts*, the artifacts dir</text>
+<text text-anchor="middle" x="142" y="-298" font-family="Times,serif" font-size="10.00">does not count, because workflow</text>
+<text text-anchor="middle" x="142" y="-287" font-family="Times,serif" font-size="10.00">lanes write there.</text>
 </g>
 <!-- f0__close__1 -->
 <g id="node3" class="node">
 <title>f0__close__1</title>
-<polygon fill="white" stroke="black" points="238,-243 38,-243 38,-191 238,-191 238,-243"/>
-<text text-anchor="middle" x="138" y="-231" font-family="Times,serif" font-size="10.00">commit_leftovers</text>
-<text text-anchor="middle" x="138" y="-220" font-family="Times,serif" font-size="10.00">Commit exactly the paths a passed</text>
-<text text-anchor="middle" x="138" y="-209" font-family="Times,serif" font-size="10.00">story left uncommitted, and nothing</text>
-<text text-anchor="middle" x="138" y="-198" font-family="Times,serif" font-size="10.00">else in the tree.</text>
+<polygon fill="white" stroke="black" points="241,-243 41,-243 41,-191 241,-191 241,-243"/>
+<text text-anchor="middle" x="141" y="-231" font-family="Times,serif" font-size="10.00">commit_leftovers</text>
+<text text-anchor="middle" x="141" y="-220" font-family="Times,serif" font-size="10.00">Commit exactly the paths a passed</text>
+<text text-anchor="middle" x="141" y="-209" font-family="Times,serif" font-size="10.00">story left uncommitted, and nothing</text>
+<text text-anchor="middle" x="141" y="-198" font-family="Times,serif" font-size="10.00">else in the tree.</text>
 </g>
 <!-- f0__close__0&#45;&gt;f0__close__1 -->
 <!-- f0__close__2 -->
 <g id="node4" class="node">
 <title>f0__close__2</title>
-<polygon fill="white" stroke="black" points="238.5,-154 37.5,-154 37.5,-113 238.5,-113 238.5,-154"/>
-<text text-anchor="middle" x="138" y="-142" font-family="Times,serif" font-size="10.00">stamp_story_passed</text>
-<text text-anchor="middle" x="138" y="-131" font-family="Times,serif" font-size="10.00">Record the story&#39;s passing outcome,</text>
-<text text-anchor="middle" x="138" y="-120" font-family="Times,serif" font-size="10.00">and commit that one line.</text>
+<polygon fill="white" stroke="black" points="240.5,-154 39.5,-154 39.5,-113 240.5,-113 240.5,-154"/>
+<text text-anchor="middle" x="140" y="-142" font-family="Times,serif" font-size="10.00">stamp_story_passed</text>
+<text text-anchor="middle" x="140" y="-131" font-family="Times,serif" font-size="10.00">Record the story&#39;s passing outcome,</text>
+<text text-anchor="middle" x="140" y="-120" font-family="Times,serif" font-size="10.00">and commit that one line.</text>
 </g>
 <!-- f0__close__1&#45;&gt;f0__close__2 -->
 <!-- f0__close__3 -->
 <g id="node5" class="node">
 <title>f0__close__3</title>
-<polygon fill="white" stroke="black" points="235,-76 37,-76 37,-24 235,-24 235,-76"/>
-<text text-anchor="middle" x="136" y="-64" font-family="Times,serif" font-size="10.00">squash_story</text>
-<text text-anchor="middle" x="136" y="-53" font-family="Times,serif" font-size="10.00">Fold the story&#39;s commits into one in</text>
-<text text-anchor="middle" x="136" y="-42" font-family="Times,serif" font-size="10.00">each repository whose tip moved</text>
-<text text-anchor="middle" x="136" y="-31" font-family="Times,serif" font-size="10.00">since the story began.</text>
+<polygon fill="white" stroke="black" points="238,-76 40,-76 40,-24 238,-24 238,-76"/>
+<text text-anchor="middle" x="139" y="-64" font-family="Times,serif" font-size="10.00">squash_story</text>
+<text text-anchor="middle" x="139" y="-53" font-family="Times,serif" font-size="10.00">Fold the story&#39;s commits into one in</text>
+<text text-anchor="middle" x="139" y="-42" font-family="Times,serif" font-size="10.00">each repository whose tip moved</text>
+<text text-anchor="middle" x="139" y="-31" font-family="Times,serif" font-size="10.00">since the story began.</text>
 </g>
 <!-- f0__close__2&#45;&gt;f0__close__3 -->
 <!-- f0__pick -->
@@ -140,25 +140,25 @@
 <!-- f0__close__3&#45;&gt;f0__pick -->
 <g id="edge19" class="edge">
 <title>f0__close__3&#45;&gt;f0__pick</title>
-<path fill="none" stroke="darkblue" d="M28,-101.15C21.19,-110.08 17,-120.47 17,-132.5 17,-1774.71 17,-1774.71 17,-1774.71 17,-1798.91 8.49,-1810.13 24,-1828.71 48.54,-1858.11 92.72,-1868.1 124.48,-1871.37"/>
+<path fill="none" stroke="darkblue" d="M31,-97.45C22.43,-107.16 17,-118.74 17,-132.5 17,-1774.71 17,-1774.71 17,-1774.71 17,-1798.91 8.49,-1810.13 24,-1828.71 48.54,-1858.11 92.72,-1868.1 124.48,-1871.37"/>
 <polygon fill="darkblue" stroke="darkblue" points="124.48,-1874.88 134.74,-1872.24 125.07,-1867.91 124.48,-1874.88"/>
 </g>
 <!-- f0__dev__0 -->
 <g id="node6" class="node">
 <title>f0__dev__0</title>
-<polygon fill="plum" stroke="black" points="279,-1084 189,-1084 189,-1048 279,-1048 279,-1084"/>
-<text text-anchor="middle" x="234" y="-1063.5" font-family="Times,serif" font-size="10.00">handoff → Dev</text>
+<polygon fill="plum" stroke="black" points="302,-1084 212,-1084 212,-1048 302,-1048 302,-1084"/>
+<text text-anchor="middle" x="257" y="-1063.5" font-family="Times,serif" font-size="10.00">handoff → Dev</text>
 </g>
 <!-- f0__dev__1 -->
 <g id="node7" class="node">
 <title>f0__dev__1</title>
-<polygon fill="white" stroke="black" points="337,-1011 131,-1011 131,-937 337,-937 337,-1011"/>
-<text text-anchor="middle" x="234" y="-999" font-family="Times,serif" font-size="10.00">check_repos_clean</text>
-<text text-anchor="middle" x="234" y="-988" font-family="Times,serif" font-size="10.00">Did the agent commit its own work in</text>
-<text text-anchor="middle" x="234" y="-977" font-family="Times,serif" font-size="10.00">every repo the story touched? With</text>
-<text text-anchor="middle" x="234" y="-966" font-family="Times,serif" font-size="10.00">*skip_artifacts*, the artifacts dir</text>
-<text text-anchor="middle" x="234" y="-955" font-family="Times,serif" font-size="10.00">does not count, because workflow</text>
-<text text-anchor="middle" x="234" y="-944" font-family="Times,serif" font-size="10.00">lanes write there.</text>
+<polygon fill="white" stroke="black" points="360,-1011 154,-1011 154,-937 360,-937 360,-1011"/>
+<text text-anchor="middle" x="257" y="-999" font-family="Times,serif" font-size="10.00">check_repos_clean</text>
+<text text-anchor="middle" x="257" y="-988" font-family="Times,serif" font-size="10.00">Did the agent commit its own work in</text>
+<text text-anchor="middle" x="257" y="-977" font-family="Times,serif" font-size="10.00">every repo the story touched? With</text>
+<text text-anchor="middle" x="257" y="-966" font-family="Times,serif" font-size="10.00">*skip_artifacts*, the artifacts dir</text>
+<text text-anchor="middle" x="257" y="-955" font-family="Times,serif" font-size="10.00">does not count, because workflow</text>
+<text text-anchor="middle" x="257" y="-944" font-family="Times,serif" font-size="10.00">lanes write there.</text>
 </g>
 <!-- f0__dev__0&#45;&gt;f0__dev__1 -->
 <!-- f0__operator__0 -->
@@ -170,21 +170,21 @@
 <!-- f0__dev__1&#45;&gt;f0__operator__0 -->
 <g id="edge21" class="edge">
 <title>f0__dev__1&#45;&gt;f0__operator__0</title>
-<path fill="none" stroke="darkblue" d="M174.49,-929C167.9,-922.97 161.57,-916.58 156,-910 139.76,-890.81 125.48,-867.1 114.32,-845.91"/>
-<polygon fill="darkblue" stroke="darkblue" points="117.43,-844.29 109.74,-837 111.2,-847.49 117.43,-844.29"/>
+<path fill="none" stroke="darkblue" d="M177.56,-929C169.84,-923.13 162.48,-916.78 156,-910 138.39,-891.58 123.75,-867.64 112.7,-846.08"/>
+<polygon fill="darkblue" stroke="darkblue" points="115.77,-844.39 108.18,-837 109.51,-847.51 115.77,-844.39"/>
 </g>
 <!-- f0__qa__0 -->
 <g id="node15" class="node">
 <title>f0__qa__0</title>
-<polygon fill="plum" stroke="black" points="293,-881 209,-881 209,-845 293,-845 293,-881"/>
-<text text-anchor="middle" x="251" y="-860.5" font-family="Times,serif" font-size="10.00">handoff → Qa</text>
+<polygon fill="plum" stroke="black" points="303,-881 219,-881 219,-845 303,-845 303,-881"/>
+<text text-anchor="middle" x="261" y="-860.5" font-family="Times,serif" font-size="10.00">handoff → Qa</text>
 </g>
 <!-- f0__dev__1&#45;&gt;f0__qa__0 -->
 <g id="edge20" class="edge">
 <title>f0__dev__1&#45;&gt;f0__qa__0</title>
 <g id="a_edge20"><a xlink:title="work">
-<path fill="none" stroke="darkblue" d="M240.86,-929C241.32,-926.07 241.78,-923.09 242.25,-920.11"/>
-<polygon fill="darkblue" stroke="darkblue" points="245.74,-920.42 243.83,-910 238.83,-919.34 245.74,-920.42"/>
+<path fill="none" stroke="darkblue" d="M258.61,-929C258.72,-926.07 258.83,-923.09 258.94,-920.11"/>
+<polygon fill="darkblue" stroke="darkblue" points="262.44,-920.12 259.31,-910 255.45,-919.86 262.44,-920.12"/>
 </a>
 </g>
 </g>
@@ -211,21 +211,21 @@
 <!-- f0__open__2 -->
 <g id="node10" class="node">
 <title>f0__open__2</title>
-<polygon fill="white" stroke="black" points="236.5,-1597.36 45.5,-1597.36 45.5,-1545.36 236.5,-1545.36 236.5,-1597.36"/>
-<text text-anchor="middle" x="141" y="-1585.36" font-family="Times,serif" font-size="10.00">prepare_story</text>
-<text text-anchor="middle" x="141" y="-1574.36" font-family="Times,serif" font-size="10.00">Resolve a story handle (id or slug)</text>
-<text text-anchor="middle" x="141" y="-1563.36" font-family="Times,serif" font-size="10.00">and epic to the canonical absolute</text>
-<text text-anchor="middle" x="141" y="-1552.36" font-family="Times,serif" font-size="10.00">paths every flow uses.</text>
+<polygon fill="white" stroke="black" points="237.5,-1597.36 46.5,-1597.36 46.5,-1545.36 237.5,-1545.36 237.5,-1597.36"/>
+<text text-anchor="middle" x="142" y="-1585.36" font-family="Times,serif" font-size="10.00">prepare_story</text>
+<text text-anchor="middle" x="142" y="-1574.36" font-family="Times,serif" font-size="10.00">Resolve a story handle (id or slug)</text>
+<text text-anchor="middle" x="142" y="-1563.36" font-family="Times,serif" font-size="10.00">and epic to the canonical absolute</text>
+<text text-anchor="middle" x="142" y="-1552.36" font-family="Times,serif" font-size="10.00">paths every flow uses.</text>
 </g>
 <!-- f0__open__1&#45;&gt;f0__open__2 -->
 <!-- f0__open__3 -->
 <g id="node11" class="node">
 <title>f0__open__3</title>
-<polygon fill="white" stroke="black" points="242.5,-1495 45.5,-1495 45.5,-1443 242.5,-1443 242.5,-1495"/>
-<text text-anchor="middle" x="144" y="-1483" font-family="Times,serif" font-size="10.00">record_tips</text>
-<text text-anchor="middle" x="144" y="-1472" font-family="Times,serif" font-size="10.00">Record the run branch&#39;s tip in each</text>
-<text text-anchor="middle" x="144" y="-1461" font-family="Times,serif" font-size="10.00">repository that has it, unless this</text>
-<text text-anchor="middle" x="144" y="-1450" font-family="Times,serif" font-size="10.00">story&#39;s tips are already on file.</text>
+<polygon fill="white" stroke="black" points="243.5,-1495 46.5,-1495 46.5,-1443 243.5,-1443 243.5,-1495"/>
+<text text-anchor="middle" x="145" y="-1483" font-family="Times,serif" font-size="10.00">record_tips</text>
+<text text-anchor="middle" x="145" y="-1472" font-family="Times,serif" font-size="10.00">Record the run branch&#39;s tip in each</text>
+<text text-anchor="middle" x="145" y="-1461" font-family="Times,serif" font-size="10.00">repository that has it, unless this</text>
+<text text-anchor="middle" x="145" y="-1450" font-family="Times,serif" font-size="10.00">story&#39;s tips are already on file.</text>
 </g>
 <!-- f0__open__2&#45;&gt;f0__open__3 -->
 <!-- f0__open__4 -->
@@ -251,23 +251,23 @@
 <!-- f0__specify__0 -->
 <g id="node22" class="node">
 <title>f0__specify__0</title>
-<polygon fill="plum" stroke="black" points="281.5,-1287 186.5,-1287 186.5,-1251 281.5,-1251 281.5,-1287"/>
-<text text-anchor="middle" x="234" y="-1266.5" font-family="Times,serif" font-size="10.00">handoff → Spec</text>
+<polygon fill="plum" stroke="black" points="265.5,-1287 170.5,-1287 170.5,-1251 265.5,-1251 265.5,-1287"/>
+<text text-anchor="middle" x="218" y="-1266.5" font-family="Times,serif" font-size="10.00">handoff → Spec</text>
 </g>
 <!-- f0__open__4&#45;&gt;f0__specify__0 -->
 <g id="edge22" class="edge">
 <title>f0__open__4&#45;&gt;f0__specify__0</title>
 <g id="a_edge22"><a xlink:title="work">
-<path fill="none" stroke="darkblue" d="M188.78,-1335C191.17,-1331.57 193.62,-1328.05 196.08,-1324.51"/>
-<polygon fill="darkblue" stroke="darkblue" points="199.17,-1326.2 202,-1316 193.42,-1322.21 199.17,-1326.2"/>
+<path fill="none" stroke="darkblue" d="M182.83,-1335C184.61,-1331.71 186.44,-1328.33 188.27,-1324.94"/>
+<polygon fill="darkblue" stroke="darkblue" points="191.43,-1326.46 193.11,-1316 185.28,-1323.13 191.43,-1326.46"/>
 </a>
 </g>
 </g>
 <!-- f0__operator__0&#45;&gt;f0__dev__0 -->
 <g id="edge24" class="edge">
 <title>f0__operator__0&#45;&gt;f0__dev__0</title>
-<path fill="none" stroke="darkblue" d="M94.79,-837C101.6,-889.95 112.85,-973.35 119.76,-1002.38"/>
-<polygon fill="darkblue" stroke="darkblue" points="116.56,-1003.85 123,-1012.26 123.21,-1001.67 116.56,-1003.85"/>
+<path fill="none" stroke="darkblue" d="M94.24,-837C97.31,-859.25 101.81,-886.24 108,-910 119.15,-952.83 113.85,-972.56 139.27,-1004.19"/>
+<polygon fill="darkblue" stroke="darkblue" points="136.84,-1006.73 146,-1012.05 142.15,-1002.18 136.84,-1006.73"/>
 </g>
 <!-- f0__review__0 -->
 <g id="node18" class="node">
@@ -331,8 +331,8 @@
 <g id="edge29" class="edge">
 <title>f0__qa__2&#45;&gt;f0__dev__0</title>
 <g id="a_edge29"><a xlink:title="work">
-<path fill="none" stroke="darkblue" d="M382,-678.75C382.34,-679.17 382.67,-679.58 383,-680 393.29,-693.04 393,-699.39 393,-716 393,-975 393,-975 393,-975 393,-1001.25 376.38,-1019.94 353.88,-1033.21"/>
-<polygon fill="darkblue" stroke="darkblue" points="352.12,-1030.18 345,-1038.03 355.46,-1036.34 352.12,-1030.18"/>
+<path fill="none" stroke="darkblue" d="M382,-678.75C382.34,-679.17 382.67,-679.58 383,-680 393.29,-693.04 393,-699.39 393,-716 393,-975 393,-975 393,-975 393,-991.28 386.14,-1004.79 375.5,-1015.94"/>
+<polygon fill="darkblue" stroke="darkblue" points="372.92,-1013.56 368,-1022.94 377.7,-1018.68 372.92,-1013.56"/>
 </a>
 </g>
 </g>
@@ -348,19 +348,28 @@
 <!-- f0__review__1 -->
 <g id="node19" class="node">
 <title>f0__review__1</title>
-<polygon fill="white" stroke="black" points="250.5,-462 45.5,-462 45.5,-410 250.5,-410 250.5,-462"/>
-<text text-anchor="middle" x="148" y="-450" font-family="Times,serif" font-size="10.00">file_remarks</text>
-<text text-anchor="middle" x="148" y="-439" font-family="Times,serif" font-size="10.00">File each remark as debt under an id</text>
-<text text-anchor="middle" x="148" y="-428" font-family="Times,serif" font-size="10.00">its place and issue fix, and say how</text>
-<text text-anchor="middle" x="148" y="-417" font-family="Times,serif" font-size="10.00">many are new.</text>
+<polygon fill="white" stroke="black" points="251.5,-462 46.5,-462 46.5,-410 251.5,-410 251.5,-462"/>
+<text text-anchor="middle" x="149" y="-450" font-family="Times,serif" font-size="10.00">file_remarks</text>
+<text text-anchor="middle" x="149" y="-439" font-family="Times,serif" font-size="10.00">File each remark as debt under an id</text>
+<text text-anchor="middle" x="149" y="-428" font-family="Times,serif" font-size="10.00">its place and issue fix, and say how</text>
+<text text-anchor="middle" x="149" y="-417" font-family="Times,serif" font-size="10.00">many are new.</text>
 </g>
 <!-- f0__review__0&#45;&gt;f0__review__1 -->
 <!-- f0__review__1&#45;&gt;f0__close__0 -->
 <g id="edge30" class="edge">
 <title>f0__review__1&#45;&gt;f0__close__0</title>
 <g id="a_edge30"><a xlink:title="work">
-<path fill="none" stroke="darkblue" d="M145.46,-402C145.24,-399.14 145.01,-396.18 144.78,-393.15"/>
-<polygon fill="darkblue" stroke="darkblue" points="148.26,-392.7 144,-383 141.28,-393.24 148.26,-392.7"/>
+<path fill="none" stroke="darkblue" d="M147.03,-402C146.85,-399.14 146.68,-396.18 146.5,-393.15"/>
+<polygon fill="darkblue" stroke="darkblue" points="149.98,-392.77 145.89,-383 142.99,-393.19 149.98,-392.77"/>
+</a>
+</g>
+</g>
+<!-- f0__review__1&#45;&gt;f0__dev__0 -->
+<g id="edge32" class="edge">
+<title>f0__review__1&#45;&gt;f0__dev__0</title>
+<g id="a_edge32"><a xlink:title="work">
+<path fill="none" stroke="darkblue" d="M259,-449.77C331.45,-461.36 413,-481.96 413,-516 413,-975 413,-975 413,-975 413,-999.97 397.82,-1018.12 376.93,-1031.27"/>
+<polygon fill="darkblue" stroke="darkblue" points="374.91,-1028.4 368,-1036.43 378.41,-1034.46 374.91,-1028.4"/>
 </a>
 </g>
 </g>
@@ -370,15 +379,6 @@
 <g id="a_edge31"><a xlink:title="question, state, value, mode">
 <path fill="none" stroke="darkblue" d="M89,-564C89,-662 89,-662 89,-662 89,-696.34 89,-735.9 89,-761.63"/>
 <polygon fill="darkblue" stroke="darkblue" points="85.5,-754 89,-764 92.5,-754 85.5,-754"/>
-</a>
-</g>
-</g>
-<!-- f0__review__1&#45;&gt;f0__specify__0 -->
-<g id="edge32" class="edge">
-<title>f0__review__1&#45;&gt;f0__specify__0</title>
-<g id="a_edge32"><a xlink:title="work">
-<path fill="none" stroke="darkblue" d="M258,-449.63C330.83,-461.18 413,-481.78 413,-516 413,-1178 413,-1178 413,-1178 413,-1211.98 386.94,-1233.13 354.7,-1246.3"/>
-<polygon fill="darkblue" stroke="darkblue" points="353.11,-1243.16 345,-1249.97 355.59,-1249.7 353.11,-1243.16"/>
 </a>
 </g>
 </g>
@@ -405,48 +405,48 @@
 <!-- f0__specify__1 -->
 <g id="node23" class="node">
 <title>f0__specify__1</title>
-<polygon fill="white" stroke="black" points="337,-1214 131,-1214 131,-1140 337,-1140 337,-1214"/>
-<text text-anchor="middle" x="234" y="-1202" font-family="Times,serif" font-size="10.00">check_repos_clean</text>
-<text text-anchor="middle" x="234" y="-1191" font-family="Times,serif" font-size="10.00">Did the agent commit its own work in</text>
-<text text-anchor="middle" x="234" y="-1180" font-family="Times,serif" font-size="10.00">every repo the story touched? With</text>
-<text text-anchor="middle" x="234" y="-1169" font-family="Times,serif" font-size="10.00">*skip_artifacts*, the artifacts dir</text>
-<text text-anchor="middle" x="234" y="-1158" font-family="Times,serif" font-size="10.00">does not count, because workflow</text>
-<text text-anchor="middle" x="234" y="-1147" font-family="Times,serif" font-size="10.00">lanes write there.</text>
+<polygon fill="white" stroke="black" points="351,-1214 145,-1214 145,-1140 351,-1140 351,-1214"/>
+<text text-anchor="middle" x="248" y="-1202" font-family="Times,serif" font-size="10.00">check_repos_clean</text>
+<text text-anchor="middle" x="248" y="-1191" font-family="Times,serif" font-size="10.00">Did the agent commit its own work in</text>
+<text text-anchor="middle" x="248" y="-1180" font-family="Times,serif" font-size="10.00">every repo the story touched? With</text>
+<text text-anchor="middle" x="248" y="-1169" font-family="Times,serif" font-size="10.00">*skip_artifacts*, the artifacts dir</text>
+<text text-anchor="middle" x="248" y="-1158" font-family="Times,serif" font-size="10.00">does not count, because workflow</text>
+<text text-anchor="middle" x="248" y="-1147" font-family="Times,serif" font-size="10.00">lanes write there.</text>
 </g>
 <!-- f0__specify__0&#45;&gt;f0__specify__1 -->
 <!-- f0__specify__1&#45;&gt;f0__dev__0 -->
 <g id="edge34" class="edge">
 <title>f0__specify__1&#45;&gt;f0__dev__0</title>
 <g id="a_edge34"><a xlink:title="work">
-<path fill="none" stroke="darkblue" d="M234,-1132C234,-1129.07 234,-1126.09 234,-1123.11"/>
-<polygon fill="darkblue" stroke="darkblue" points="237.5,-1123 234,-1113 230.5,-1123 237.5,-1123"/>
+<path fill="none" stroke="darkblue" d="M251.63,-1132C251.87,-1129.07 252.12,-1126.09 252.37,-1123.11"/>
+<polygon fill="darkblue" stroke="darkblue" points="255.87,-1123.25 253.2,-1113 248.89,-1122.68 255.87,-1123.25"/>
 </a>
 </g>
 </g>
 <!-- f0__start__1 -->
 <g id="node25" class="node">
 <title>f0__start__1</title>
-<polygon fill="plum" stroke="black" points="194.5,-2237.71 95.5,-2237.71 95.5,-2201.71 194.5,-2201.71 194.5,-2237.71"/>
-<text text-anchor="middle" x="145" y="-2217.21" font-family="Times,serif" font-size="10.00">handoff → Settle</text>
+<polygon fill="plum" stroke="black" points="325.5,-2237.71 226.5,-2237.71 226.5,-2201.71 325.5,-2201.71 325.5,-2237.71"/>
+<text text-anchor="middle" x="276" y="-2217.21" font-family="Times,serif" font-size="10.00">handoff → Settle</text>
 </g>
 <!-- f0__start__0&#45;&gt;f0__start__1 -->
 <!-- f0__start__2 -->
 <g id="node26" class="node">
 <title>f0__start__2</title>
-<polygon fill="white" stroke="black" points="219,-2158.71 25,-2158.71 25,-2117.71 219,-2117.71 219,-2158.71"/>
-<text text-anchor="middle" x="122" y="-2146.71" font-family="Times,serif" font-size="10.00">begin_run</text>
-<text text-anchor="middle" x="122" y="-2135.71" font-family="Times,serif" font-size="10.00">Drop the worklist and answer log a</text>
-<text text-anchor="middle" x="122" y="-2124.71" font-family="Times,serif" font-size="10.00">previous run left in this run dir.</text>
+<polygon fill="white" stroke="black" points="402,-2158.71 208,-2158.71 208,-2117.71 402,-2117.71 402,-2158.71"/>
+<text text-anchor="middle" x="305" y="-2146.71" font-family="Times,serif" font-size="10.00">begin_run</text>
+<text text-anchor="middle" x="305" y="-2135.71" font-family="Times,serif" font-size="10.00">Drop the worklist and answer log a</text>
+<text text-anchor="middle" x="305" y="-2124.71" font-family="Times,serif" font-size="10.00">previous run left in this run dir.</text>
 </g>
 <!-- f0__start__1&#45;&gt;f0__start__2 -->
 <!-- f0__start__3 -->
 <g id="node27" class="node">
 <title>f0__start__3</title>
-<polygon fill="white" stroke="black" points="227.5,-2080.71 34.5,-2080.71 34.5,-2028.71 227.5,-2028.71 227.5,-2080.71"/>
-<text text-anchor="middle" x="131" y="-2068.71" font-family="Times,serif" font-size="10.00">resolve_launch</text>
-<text text-anchor="middle" x="131" y="-2057.71" font-family="Times,serif" font-size="10.00">Every story this launch works, in</text>
-<text text-anchor="middle" x="131" y="-2046.71" font-family="Times,serif" font-size="10.00">order, or a launch error before any</text>
-<text text-anchor="middle" x="131" y="-2035.71" font-family="Times,serif" font-size="10.00">turn runs.</text>
+<polygon fill="white" stroke="black" points="342.5,-2080.71 149.5,-2080.71 149.5,-2028.71 342.5,-2028.71 342.5,-2080.71"/>
+<text text-anchor="middle" x="246" y="-2068.71" font-family="Times,serif" font-size="10.00">resolve_launch</text>
+<text text-anchor="middle" x="246" y="-2057.71" font-family="Times,serif" font-size="10.00">Every story this launch works, in</text>
+<text text-anchor="middle" x="246" y="-2046.71" font-family="Times,serif" font-size="10.00">order, or a launch error before any</text>
+<text text-anchor="middle" x="246" y="-2035.71" font-family="Times,serif" font-size="10.00">turn runs.</text>
 </g>
 <!-- f0__start__2&#45;&gt;f0__start__3 -->
 <!-- f0__start__4 -->
@@ -469,9 +469,9 @@
 <!-- f0__start__4&#45;&gt;f0__start__0 -->
 <g id="edge36" class="edge">
 <title>f0__start__4&#45;&gt;f0__start__0</title>
-<path fill="none" stroke="darkorange" stroke-dasharray="5,2" d="M217.17,-1991.88C237.2,-2007.31 255,-2028.21 255,-2053.71 255,-2220.71 255,-2220.71 255,-2220.71 255,-2239.92 244.05,-2255.76 229.51,-2268.33"/>
-<polygon fill="darkorange" stroke="darkorange" points="227.27,-2265.64 221.62,-2274.6 231.62,-2271.12 227.27,-2265.64"/>
-<text text-anchor="middle" x="314" y="-2135.71" font-family="Times,serif" font-size="10.00">settle holds the branch</text>
+<path fill="none" stroke="darkorange" stroke-dasharray="5,2" d="M109.13,-1991.85C89.54,-2007.4 72,-2028.39 72,-2053.71 72,-2220.71 72,-2220.71 72,-2220.71 72,-2246.93 89.25,-2265.06 112.28,-2277.57"/>
+<polygon fill="darkorange" stroke="darkorange" points="110.85,-2280.77 121.36,-2282.1 113.97,-2274.51 110.85,-2280.77"/>
+<text text-anchor="middle" x="131" y="-2135.71" font-family="Times,serif" font-size="10.00">settle holds the branch</text>
 </g>
 <!-- legend_a -->
 <g id="node30" class="node">

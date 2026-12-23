@@ -4,10 +4,10 @@ The main workflow of the coder, and its only owner. It files the stories the lau
 
 `pick` claims the next story. A story then goes round one loop:
 
-1. `specify` writes its cases in the book, with the cases a reader found when there are any.
+1. `specify` writes its cases in the book, once, before any code.
 2. `dev` gets every case found so far, the ones that hold today included, and leaves the code that holds them all.
 3. `qa` plays them. A red one is filed on the worklist as a case, and the item goes back to `dev`.
-4. `review` runs on every green play. The first reading covers the whole story, and a later one covers only the code built since. A finding that breaks an approved rule is filed as a case and the item goes back to `specify`. Any other finding goes to the debt register.
+4. `review` runs on every green play. The first reading covers the whole story, and a later one covers only the code built since. A finding is filed as a case, and the item goes back to `dev`, when a test fails for it and the test checks something the story or an approved page asked for. Any other finding is optional and goes to the debt register. No finding goes back to `specify`, so a reader never adds to what was asked.
 5. A reading that finds no missing case closes the story.
 
 `dev` takes 4 entries per item. The next entry asks the operator, whatever the mode of the run. An unread review asks in the mode of the run and then reads again.
