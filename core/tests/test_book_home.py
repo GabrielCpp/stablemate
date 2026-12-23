@@ -8,7 +8,7 @@ from stablemate_core import books
 from stablemate_core import config as cfgmod
 from stablemate_core.config import ConfigError
 
-from test_run_checkouts import _repo, _tree
+from test_run_checkouts import _git, _repo, _tree
 
 BRANCH = "run/coder-t"
 IN_REPO = "book:\n  home: repo\n"
@@ -79,6 +79,24 @@ def test_a_branch_with_no_artifacts_worktree_reads_the_artifacts_dir(world):
     code = _tree(world["code"], world["trees"])
 
     assert books.book_home(code) == world["artifacts"]
+
+
+@pytest.mark.parametrize("branch", ["main", "master"])
+def test_an_artifacts_dir_set_to_another_branchs_worktree_is_the_book_root(world, monkeypatch, branch):
+    book = _tree(world["artifacts"], world["trees"])
+    _git(world["code"], "branch", "-M", branch)
+    monkeypatch.setenv(cfgmod.ARTIFACTS_DIR_ENV, str(book))
+
+    assert books.book_home(world["code"]) == book
+
+
+def test_the_starts_branch_wins_over_an_artifacts_dir_set_to_another_worktree(world, monkeypatch):
+    other = _tree(world["artifacts"], world["trees"], "book/other")
+    book = _tree(world["artifacts"], world["trees"])
+    code = _tree(world["code"], world["trees"])
+    monkeypatch.setenv(cfgmod.ARTIFACTS_DIR_ENV, str(other))
+
+    assert books.book_home(code) == book
 
 
 def test_a_start_in_the_artifacts_repo_or_its_worktree_is_its_own_checkout(world):

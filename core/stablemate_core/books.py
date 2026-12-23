@@ -103,7 +103,8 @@ def book_home(start: Path) -> Path:
     branch = _symbolic_head(start)
     if top is None or branch is None:
         return artifacts
-    return config.checkout_on(top, branch) / config.artifacts_subpath()
+    found = config.checkout_on(top, branch)
+    return artifacts if found == top else found / config.artifacts_subpath()
 
 
 def namespaced(root: Path) -> bool:
