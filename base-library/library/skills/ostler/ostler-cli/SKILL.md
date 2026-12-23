@@ -161,21 +161,21 @@ the check.
 
 **The service book.** A service's behaviour lives in the book under `services/<repo>/<name>/` in the artifacts folder, or `services/<name>/` in a repository that keeps its book, written
 with [[ostler-book]] and read with `ostler search`, `ostler book explain` and `ostler book decisions`.
-`ostler search` ranks one full-text index of the service books, the company, team and product pages,
-the artifacts `docs/` folder and the planning records. A term may be a label in any of the book's
+`ostler search` ranks one full-text index of the service books, the manuals, the system pages, the
+company, team and product pages, the artifacts `docs/` folder and the planning records. Each use case
+of a manual is a hit of its own, of kind `use-case`. A term may be a label in any of the book's
 languages, a source file or a part of its path, or several words in any order. A hit holding every
 word ranks above one holding a few.
 
 Say what you are looking for in three to six words, quoted, and name the kind when you know it:
 `ostler search 'edit project name' --kind endpoint`. One bare word matches too many entries, and the
-one you want lands below the ten hits a search prints. A search that prints nothing is run again with
-another word for the same thing. A search that prints ten hits has more below them, so add a word or
+one you want lands below the ten hits a search prints. Small words such as `the` or `how` are left out. A search that prints ten hits has more below them, so add a word or
 a `--kind` before you conclude the book says nothing.
 
 A machine that holds the `vectors` extra of ostler and its model also ranks by meaning, so a phrase or
 a whole question finds an entry that shares none of its words. Nothing changes in how you type a
-search. `ostler index embed` makes the vectors: the whole corpus once, then only the entries that
-changed. Run it when a search says on standard error that entries have no vector. A machine without
+search. `ostler index embed` makes the vectors once. After that a search embeds the few entries that
+changed. Run it again when a search says on standard error that entries have no vector. A machine without
 the extra or the model searches by words, as before, and says nothing about it.
 `ostler index fetch-model` prints the model, its size and where it comes from, and downloads nothing.
 It downloads only with `--yes`. That yes belongs to the person whose machine it is, so ask before you
@@ -185,6 +185,32 @@ pass it.
 book's elements, and `--root books,pages,docs` names the roots to read. Without `--root` it reads
 every root but epics, milestones, specs and the register. `ostler book search` is the same search over
 `books,pages`.
+
+Read what a search says of itself before you act on it:
+
+- `status:` under a use case says whether the app keeps it: a test plays every step, a milestone still
+  has to build a step, the app lacks something, or no test plays it. It is read from the scenario.
+- "no page holds every word of the question" on standard error means the hits are only the nearest pages.
+- "nothing found" and exit code 0 mean that no page says it. Try another word once, then treat the
+  behaviour as undecided.
+- "could not search" and exit code 2 mean that the search broke. It says nothing about the product.
+
+A word the pages never use is taught to the project in its `agents.yml`. Each group holds words that
+mean the same, and `book.pages` names pages of the repository that state behaviour, such as its design
+system:
+
+```yaml
+book:
+  pages: [docs/design-system.md]
+  same_words:
+    - [customer, client]
+    - [sign out, log out]
+```
+
+`ostler index check` lists each page that says how the product behaves and that no search reads.
+`ostler index ask <file>` asks each question of a TOML file and lists those whose answer is not in the
+first three hits. A question names what it `finds`, or an empty list when no page answers it. Add a
+question there each time a search misses.
 
 ## Id allocation, profiles, templates
 
