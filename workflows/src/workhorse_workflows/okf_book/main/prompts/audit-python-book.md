@@ -25,6 +25,8 @@ A hole is one of these:
   `Unseen` and of every case the play left out. A reason holds when no operation, command or fixture
   of any book under the book root can bring the app there. "It needs an id" or "it needs a token" is
   no reason when a call the book states makes one.
+  Put a file of `decisions/` that leaves a behaviour out to the same test. When its reason holds, the
+  behaviour is no hole, `absent` included.
 - **shortcut**: a fixture, a journey or a scenario makes its data by a way the app does not have. An
   actor that puts a message on a queue the app's own command fills is one, and so is a token no
   sign-in gave.
