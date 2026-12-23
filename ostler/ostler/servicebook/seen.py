@@ -208,9 +208,17 @@ def hold_claims(case: Shows, due: list[words.Part], seen: list[Seen]) -> None:
                 continue
             has = any(state in each.states for each in matches)
             if wanted and not has:
-                raise Mismatch(f"{told} {state}", f"showed it not {state}")
+                raise Mismatch(f"{told} {state}", f"showed it not {state}{_elsewhere(state, seen)}")
             if has and not wanted:
                 raise Mismatch(f"{told} not {state}", f"showed it {state}")
+
+
+def _elsewhere(state: str, seen: list[Seen]) -> str:
+    """What holds the focus in the place of the part a case names."""
+    if state != FOCUSED:
+        return ""
+    holder = next((each for each in seen if FOCUSED in each.states), None)
+    return ", and nothing the page tells of focused" if holder is None else f', and {holder.role} "{holder.name}" focused'
 
 
 def rows_shown(of: type[words.Screen], part: words.Part, seen: list[Seen], due: list[dict[str, Any]]) -> set[str]:

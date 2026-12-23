@@ -236,6 +236,7 @@ def test_a_part_the_case_puts_the_focus_on_holds_it(root: Path, monkeypatch: pyt
         played.perform(elements["SaveNote"], writer, {"title": "Milk"})
 
     assert 'button "Save" focused' in str(failed.value)
+    assert 'showed it not focused, and textbox "Title" focused' in str(failed.value)
 
 
 @dataclass
