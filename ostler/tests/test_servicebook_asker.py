@@ -43,7 +43,18 @@ class SignIn(Endpoint):
         return Proof()
 
 
+class SignInByLink(Endpoint):
+    \"\"\"Gives a person who followed a link a proof of who they are.\"\"\"
+    route = "POST /sign-in-by-link"
+    takes = {"email": Field(str)}
+    source = "app/notes.py::add"
+
+    def result(self) -> Proof:
+        return Proof()
+
+
 keeper = Actor("keeper", signs_in=SignIn)
+invited = Actor("invited", signs_in=SignInByLink)
 reader = Actor("reader", signs_in=SignIn)
 guest = Actor("guest", signs_in=SignIn)
 newcomer = Actor("newcomer")
@@ -98,7 +109,7 @@ def laid(root: Path, trusted: str = "keeper", admitted: str = "keeper") -> tuple
 
 
 @pytest.mark.parametrize("trusted", ["keeper", "reader"])
-@pytest.mark.parametrize(("who", "code"), [("keeper", 200), ("reader", 403), ("guest", 403), ("newcomer", 403), ("forger", 401)])
+@pytest.mark.parametrize(("who", "code"), [("keeper", 200), ("reader", 403), ("guest", 403), ("newcomer", 403), ("invited", 403), ("forger", 401)])
 def test_an_answer_is_held_to_the_case_of_the_person_who_asked(tmp_path: Path, trusted: str, who: str, code: int) -> None:
     with alone():
         library, roles = laid(tmp_path, trusted)
@@ -138,7 +149,7 @@ def test_an_answer_is_held_to_the_headers_the_book_states(tmp_path: Path, beside
 
 @pytest.mark.parametrize(("admitted", "wrong"), [("(keeper, guest)", []), ("keeper", ["as guest"])])
 def test_a_play_finds_only_the_people_the_book_bars_by_mistake(tmp_path: Path, admitted: str, wrong: list[str]) -> None:
-    codes = {"keeper": 200, "guest": 200, "reader": 403, "forger": 401}
+    codes = {"keeper": 200, "guest": 200, "reader": 403, "invited": 403, "forger": 401}
 
     class Answering(Player):
         settled = 0.0
