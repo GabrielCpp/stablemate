@@ -49,6 +49,21 @@ FILES = {
         "    title = Part('heading', 'Notes')\n\n"
         "    def result(self) -> GoesTo | Shows:\n"
         "        if self.actor != reader:\n            return GoesTo(SignInPage)\n"
+        "        return Shows(self.title)\n\n"
+        "class NoCopy(Screen):\n"
+        "    path = '/kept'\n"
+        "    leave = Part('link', 'Leave')\n\n"
+        "    def result(self) -> Shows:\n        return Shows(self.leave)\n\n"
+        "class Leave(Interaction):\n"
+        "    on = NoCopy\n"
+        "    touches = (NoCopy.leave,)\n\n"
+        "    def result(self) -> GoesTo:\n        return GoesTo(SignInPage)\n\n"
+        "class Kept(Screen):\n"
+        "    path = '/kept'\n"
+        "    by = reader\n"
+        "    title = Part('heading', 'Kept')\n\n"
+        "    def result(self) -> GoesTo | Shows:\n"
+        "        if self.actor != reader:\n            return GoesTo(NoCopy)\n"
         "        return Shows(self.title)\n"
     ),
 }
@@ -147,6 +162,11 @@ def test_a_page_with_no_field_to_fill_is_no_sign_in(tmp_path: Path) -> None:
     browser = Browser(tmp_path, BLANK)
     assert signing.doors(browser.player, browser.book["Notes"]) == [browser.book["SignInPage"]]
     assert signing.doors(browser.player, browser.book["Help"]) == []
+
+
+def test_a_screen_at_the_same_address_that_asks_nobody_is_no_way_in(tmp_path: Path) -> None:
+    browser = Browser(tmp_path, ("/kept", '- heading "Kept"'))
+    assert browser.show(browser.book["Kept"], browser.reader).passed == ()
 
 
 def test_a_journey_reads_what_a_person_with_no_account_is_shown(tmp_path: Path) -> None:

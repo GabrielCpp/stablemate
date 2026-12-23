@@ -21,11 +21,12 @@ SHOWS_SECONDS = 20
 
 
 def doors(player: Player, of: type[words.Screen]) -> list[type[words.Screen]]:
-    """The screens that may ask a person to sign in before they see this one."""
+    """The screens that may ask a person to sign in before they see this one. One at the same address must ask them itself."""
     find = player.library.find
     if not layered(of):
         return [find(of.others_see)] if of.others_see is not None else []
-    return [each for each in map(find, player.judge.outcomes.leads(of)) if way_in(player, each, of)]
+    ways = ((each, way_in(player, each, of)) for each in map(find, player.judge.outcomes.leads(of)))
+    return [each for each, way in ways if way and (way[0] is way[-1] or not of.path or each.path != of.path)]
 
 
 def enter(pages: Pages, window: Open, of: type[words.Screen], account: Account) -> tuple[type[words.Screen], ...]:
