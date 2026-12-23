@@ -67,8 +67,13 @@ def attach_otel(logger_provider: Any) -> None:
     if logger_provider is None or _otel_handler is not None:
         return
     try:
-        from opentelemetry.sdk._logs import LoggingHandler
+        from opentelemetry.instrumentation.logging.handler import LoggingHandler
     except ImportError:
+        print(
+            "[workhorse] ⚠ opentelemetry-instrumentation-logging is not installed; "
+            "spans and metrics still export, logs stay console-only",
+            file=sys.stderr,
+        )
         return
     handler = LoggingHandler(level=logging.NOTSET, logger_provider=logger_provider)
     handler.addFilter(_NodeFilter())

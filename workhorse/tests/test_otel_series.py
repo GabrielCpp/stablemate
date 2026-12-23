@@ -67,7 +67,6 @@ def _until(batches: queue.Queue[Batch], name: str, attrs: dict[str, str], value:
     raise AssertionError(f"{name} {attrs} never read {value} in {MAX_BATCHES} batches")
 
 
-@pytest.mark.filterwarnings("ignore:.LoggingHandler.:DeprecationWarning")
 def test_each_message_states_one_current_value_per_name(collector: tuple[str, queue.Queue[Batch]]) -> None:
     endpoint, batches = collector
     host = otel.TelemetryHost(settings=otel.OtelSettings(

@@ -6,6 +6,9 @@ import logging
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 
+from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+
 from workhorse import logsetup, otel
 
 
@@ -94,6 +97,25 @@ def test_attach_and_detach_otel_are_safe_without_a_provider():
         logsetup.detach_otel()
     finally:
         root.handlers[:] = saved
+
+
+def test_an_attached_provider_receives_the_run_s_log_records(monkeypatch):
+    """A fresh install resolves the newest SDK, and one that dropped the handler left every run without a log line in groom."""
+    monkeypatch.setattr(otel, "current_node", lambda: "select_item")
+    exported = InMemoryLogRecordExporter()
+    provider = LoggerProvider()
+    provider.add_log_record_processor(SimpleLogRecordProcessor(exported))
+    root, saved = _fresh_root()
+    try:
+        logsetup.attach_otel(provider)
+        logging.getLogger("script.demo").warning("picked %s", "S-1")
+    finally:
+        logsetup.detach_otel()
+        root.handlers[:] = saved
+
+    [sent] = exported.get_finished_logs()
+    assert sent.log_record.body == "picked S-1"
+    assert (sent.log_record.attributes or {})["node"] == "select_item"
 
 
 def test_detach_removes_the_handler_before_the_provider_dies():
