@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 from ostler.mcp import PROTOCOL_VERSION, SEARCH_ROOTS, Server
+from ostler.textanswers import Answer, SearchFailed
 
 
 def _rpc(lines: list[dict[str, Any]], searcher) -> list[dict[str, Any]]:
@@ -40,12 +41,12 @@ def test_initialize_ping_and_tools_list() -> None:
 def test_search_formats_hits_and_clamps_limit() -> None:
     seen: list[tuple[Any, ...]] = []
 
-    def _searcher(q: str, kind: str | None, root: str, service: str | None, limit: int) -> list[dict[str, Any]]:
+    def _searcher(q: str, kind: str | None, root: str, service: str | None, limit: int) -> Answer:
         seen.append((q, kind, root, service, limit))
-        return [
+        return Answer([
             {"root": "books", "path": "services/app/rules.py", "heading": "Billing", "body": "Charge monthly."},
             {"root": "pages", "path": "product/pricing.md", "heading": "", "body": "Free tier ends at 3 seats."},
-        ]
+        ], ["books", "pages"])
 
     out = _rpc(
         [
@@ -86,9 +87,27 @@ def test_search_rejects_non_business_roots_and_missing_q() -> None:
     assert "specs" in out[1]["result"]["content"][0]["text"]
 
 
-def test_search_empty_returns_none_marker() -> None:
-    out = _rpc(
-        [{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search", "arguments": {"q": "ghost"}}}],
-        lambda *_args: [],
-    )
-    assert out[0]["result"] == {"content": [{"type": "text", "text": "(none)"}], "isError": False}
+def _asked(searcher) -> dict[str, Any]:
+    ask = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search", "arguments": {"q": "ghost"}}}
+    return _rpc([ask], searcher)[0]["result"]
+
+
+def test_a_search_that_finds_nothing_names_where_it_looked_and_is_no_error() -> None:
+    result = _asked(lambda *_args: Answer([], ["books", "pages"]))
+    assert result == {"content": [{"type": "text", "text": "nothing found: no page of books, pages says 'ghost'"}], "isError": False}
+
+
+def test_a_search_that_could_not_run_is_an_error() -> None:
+    def _broken(*_args):
+        raise SearchFailed("the index cannot be read")
+
+    result = _asked(_broken)
+    assert result["isError"] is True
+    assert "the index cannot be read" in result["content"][0]["text"]
+
+
+def test_a_hit_shows_its_status_and_the_notices_follow_the_hits() -> None:
+    hit = {"root": "manuals", "path": "manuals/desk.md", "heading": "U1", "body": "Lend a drill.", "status": "a test plays every step"}
+    result = _asked(lambda *_args: Answer([hit], ["manuals"], ["the last edits may be missing"]))
+    assert result["content"][0]["text"] == (
+        "manuals manuals/desk.md U1\na test plays every step\nLend a drill.\n\nnote: the last edits may be missing")

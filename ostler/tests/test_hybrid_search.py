@@ -182,23 +182,25 @@ def test_a_filter_narrows_both_rankings(store: VectorStore):
 def test_an_entry_with_no_vector_is_still_found_by_its_words_and_the_search_says_so(shop: TextIndex, store: VectorStore):
     encoder = WordCountEncoder()
     embed(shop, store, encoder)
-    shop.insert([row("Carrier", "The carrier collects each parcel at noon.")])
+    others = [row(f"Carrier{at}", f"Another parcel waits at the desk of carrier {at}.") for at in range(hybrid.CAUGHT_UP)]
+    grown = TextIndex.of([*SHOP, row("Carrier", "The carrier collects each parcel at noon, " + "whatever the weather is, " * 5), *others])
     said: list[str] = []
 
-    hits = hybrid.search(shop, "carrier noon", hybrid.Meaning(encoder, store), notice=said.append)
+    hits = hybrid.search(grown, "carrier noon", hybrid.Meaning(encoder, store), notice=said.append)
 
     assert titles(hits)[0] == "Carrier"
-    assert titles(shop.search("carrier noon"))[0] == "Carrier"
-    assert said == ["ostler search: 1 of 5 entries have no vector and are ranked by words alone: run `ostler index embed`"]
+    assert titles(grown.search("carrier noon"))[0] == "Carrier"
+    assert len(encoder.embedded) == hybrid.CAUGHT_UP
+    assert said == [f"1 of {5 + hybrid.CAUGHT_UP} entries have no vector and are ranked by words alone: run `ostler index embed`"]
 
 
 def test_a_plan_record_with_no_vector_raises_no_notice(shop: TextIndex, store: VectorStore):
     encoder = WordCountEncoder()
     embed(shop, store, encoder)
-    shop.insert([row("ship-labels", "Print the parcel label.", root="epics", kind="story")])
+    grown = TextIndex.of([*SHOP, row("ship-labels", "Print the parcel label.", root="epics", kind="story")])
     said: list[str] = []
 
-    hits = hybrid.search(shop, "parcel label", hybrid.Meaning(encoder, store), root="all", notice=said.append)
+    hits = hybrid.search(grown, "parcel label", hybrid.Meaning(encoder, store), root="all", notice=said.append)
 
     assert "ship-labels" in titles(hits)
     assert said == []

@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import json
 import os
-import sqlite3
 from pathlib import Path
 
 import pytest
 
-from ostler import index, textindex, textrows
+from ostler import index, textanswers, textindex, textrows
 from ostler.cli import main
 from ostler.model import load
 
@@ -44,7 +43,7 @@ def _concept(slug: str, title: str, body: str) -> str:
 
 def _search(repo: Path, q: str, **kw) -> list[dict]:
     with index.session(repo, enabled=False):
-        return textindex.search(load(repo), q, **kw)
+        return textanswers.search(load(repo), q, **kw)
 
 
 def _refresh(repo: Path, store: index.IndexStore | None) -> textindex.RefreshReport:
@@ -76,6 +75,8 @@ def test_rows_for_gives_preamble_and_section_rows(repo: Path):
 def test_title_match_outranks_body_match(repo: Path):
     write(notes(repo) / "area/a.md", _concept("a", "Zebra crossing", "nothing relevant"))
     write(notes(repo) / "area/b.md", _concept("b", "Other", "a zebra appears here"))
+    for name in ("c", "d", "e"):
+        write(notes(repo) / f"area/{name}.md", _concept(name, name.upper(), "a horse"))
     hits = _search(repo, "zebra")
     assert [h["path"] for h in hits][:2] == ["docs/notes/area/a.md", "docs/notes/area/b.md"]
     assert hits[0]["score"] > hits[1]["score"]
@@ -111,27 +112,22 @@ def test_a_camel_case_title_of_a_page_is_found_by_its_words(repo: Path):
     assert [h["path"] for h in _search(repo, "ledger")] == ["docs/notes/area/n.md"]
 
 
-_SECTIONS_BEFORE_NAME_WORDS = """
-DROP TABLE sections;
-CREATE VIRTUAL TABLE sections USING fts5(
-    root UNINDEXED, type UNINDEXED, node UNINDEXED, path UNINDEXED, anchor UNINDEXED,
-    heading, title, slug, body, source UNINDEXED, context UNINDEXED, tokenize='porter unicode61');
-"""
-
-
-def test_a_store_built_before_name_words_is_rebuilt(repo: Path, index_home: Path):
+def test_a_damaged_index_is_thrown_away_and_read_again(repo: Path, index_home: Path):
     write(notes(repo) / "area/n.md", _concept("n", "ZebraLedger", "counts the stripes"))
-    store = index.IndexStore(repo, directory=index_home)
-    first = _refresh(repo, store)
-    conn = sqlite3.connect(next((index_home / "textindex").glob("*.sqlite")))
-    conn.executescript(_SECTIONS_BEFORE_NAME_WORDS)
-    conn.close()
-    assert _refresh(repo, store).indexed == first.files
-    ti = textindex.TextIndex.open(store, load(repo))
-    try:
-        assert [h["path"] for h in ti.search("ledger")] == ["docs/notes/area/n.md"]
-    finally:
-        ti.close()
+    with index.session(repo, directory=index_home):
+        textanswers.search(load(repo), "ledger")
+        kept = next((index_home / "textindex").glob("*.sqlite"))
+        kept.write_bytes(b"not a database" * 400)
+        assert [h["path"] for h in textanswers.search(load(repo), "ledger")] == ["docs/notes/area/n.md"]
+
+
+def test_a_plan_indexed_later_moves_no_score_of_a_page(repo: Path, index_home: Path):
+    write(notes(repo) / "area/n.md", _concept("n", "Zebra", "counts the stripes"))
+    write(spec_dir("STORY-1") / "plan.md", "---\ntype: spec.plan\n---\n\n# Plan\n\nThe zebra plan.\n")
+    with index.session(repo, directory=index_home):
+        before = textanswers.search(load(repo), "zebra")
+        assert textanswers.search(load(repo), "zebra", root="specs")
+        assert textanswers.search(load(repo), "zebra") == before
 
 
 def test_refresh_is_incremental(repo: Path, index_home: Path):
@@ -252,14 +248,14 @@ def test_one_page_cannot_fill_the_hits(repo: Path):
 
 def test_disabled_index_searches_without_a_file(repo: Path, index_home: Path):
     with index.session(repo, directory=index_home, enabled=False):
-        hits = textindex.search(load(repo), "thing works", root="all")
+        hits = textanswers.search(load(repo), "thing works", root="all")
     assert hits
     assert not (index_home / "textindex").exists()
 
 
 def test_enabled_index_writes_one_file(repo: Path, index_home: Path):
     with index.session(repo, directory=index_home):
-        textindex.search(load(repo), "thing works")
+        textanswers.search(load(repo), "thing works")
     assert len(list((index_home / "textindex").glob("*.sqlite"))) == 1
 
 
@@ -287,7 +283,9 @@ def test_cli_index_build_json(repo: Path, index_home: Path, capsys):
 
 def test_cli_match_rejects_bad_syntax(repo: Path, index_home: Path, capsys):
     assert main(["-C", str(repo), "search", '"unterminated', "--match"]) == 2
-    assert capsys.readouterr().out.startswith("error:")
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("error: could not search:")
 
 
 def test_no_document_root_is_named_adrs(repo: Path):

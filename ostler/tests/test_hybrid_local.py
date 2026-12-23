@@ -60,6 +60,7 @@ class Runtime:
 
         class SessionOptions:
             intra_op_num_threads = 0
+            graph_optimization_level = "all"
 
         class InferenceSession:
             def __init__(self, path: str, options: SessionOptions, providers: list[str]) -> None:
@@ -81,7 +82,8 @@ class Runtime:
             return ""
 
         return {
-            "onnxruntime": module("onnxruntime", SessionOptions=SessionOptions, InferenceSession=InferenceSession),
+            "onnxruntime": module("onnxruntime", SessionOptions=SessionOptions, InferenceSession=InferenceSession,
+                                  GraphOptimizationLevel=types.SimpleNamespace(ORT_DISABLE_ALL="none")),
             "tokenizers": module("tokenizers", Tokenizer=Tokenizer),
             "huggingface_hub": module("huggingface_hub", snapshot_download=snapshot_download),
         }

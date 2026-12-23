@@ -18,7 +18,7 @@ import yaml
 from ostler import crud, crud_generic, doctor, edit, ids as ids_mod, layout as layout_mod, path as path_mod, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
 from ostler import checks as checks_mod, mcp as mcp_mod, vet as vet_mod, artifact as artifact_mod, qa as qa_mod, index as index_mod, textindex as textindex_mod
 from ostler.hybrid import commands as index_commands
-from ostler import textrows
+from ostler import textanswers, textrows
 from ostler._vendor.stablemate_core import books, config as core_config
 from ostler.environments import cli as env_cli
 from ostler.system_design import cli as design_cli
@@ -135,9 +135,9 @@ def _build_parser() -> argparse.ArgumentParser:
     se = sub.add_parser("search", help="ranked full-text search over the books, the pages, the docs and the records")
     se.add_argument("q")
     se.add_argument("--type", dest="etype", help="a frontmatter type, such as concept or flow")
-    se.add_argument("--kind", choices=textrows.BOOK_KINDS, help="a book element kind, or company, team or product")
+    se.add_argument("--kind", choices=textrows.BOOK_KINDS, help="a book element kind, use-case, manual, design, or company, team or product")
     se.add_argument("--service", help="keep only this service book of the books, such as services.<repo>.<name>")
-    se.add_argument("--root", help="books, pages, docs, epics, milestones, specs, register, a comma list, or all")
+    se.add_argument("--root", help="books, pages, manuals, systems, docs, epics, milestones, specs, register, a comma list, or all")
     se.add_argument("--limit", type=int, default=10, help="most hits to return")
     se.add_argument(
         "--match", action="store_true",
@@ -146,16 +146,9 @@ def _build_parser() -> argparse.ArgumentParser:
     se.add_argument("--full", action="store_true", help="give each hit its whole section text")
     se.add_argument("--json", action="store_true")
 
-    sub.add_parser("mcp", help="stdio MCP server exposing read-only business search over books, pages and milestones")
+    sub.add_parser("mcp", help="stdio MCP server exposing read-only search over the books, pages, manuals, designs, docs and milestones")
 
-    ix = sub.add_parser("index", help="the full-text index over every document root")
-    ixs = ix.add_subparsers(dest="op", required=True)
-    ixb = ixs.add_parser("build", help="build or refresh the index and report its counts")
-    ixb.add_argument("--json", action="store_true")
-    ixe = ixs.add_parser("embed", help="embed each entry the vector store lacks, so search also ranks by meaning")
-    ixe.add_argument("--json", action="store_true")
-    ixf = ixs.add_parser("fetch-model", help="say which model search by meaning runs on, and download it on --yes")
-    ixf.add_argument("--yes", action="store_true", help="download the model; without it nothing is downloaded")
+    index_commands.add_parser(sub)
 
     qy = sub.add_parser("query", help="reverse-index queries")
     qy.add_argument("name", choices=query_mod.QUERIES)
@@ -821,21 +814,22 @@ def _cmd_cache(args) -> int:
     return 0
 
 
-def _cmd_search(graph, args) -> int:
+def _cmd_search(graph, args, cwd: Path | None) -> int:
     try:
-        hits = query_mod.search(
-            graph, args.q, args.kind or args.etype, root=args.root, limit=args.limit, raw=args.match, service=args.service, full=args.full
+        answer = textanswers.ask(
+            graph, args.q, etype=args.kind or args.etype, root=args.root, limit=args.limit, raw=args.match, service=args.service, full=args.full
         )
-    except ValueError as exc:
-        _out(f"error: {exc}")
+    except (ValueError, OSError, textanswers.SearchFailed) as exc:
+        print(f"error: could not search: {exc}", file=sys.stderr)
         return 2
-    if args.json:
-        _out(json.dumps(hits, indent=2))
-        return 0
-    for line in textindex_mod.render(hits):
+    for notice in answer.notices:
+        textindex_mod.say(notice)
+    lines = [json.dumps(answer.hits, indent=2)] if args.json else textindex_mod.render(answer.hits)
+    if args.handles or (not args.full_ids and not args.json):
+        if any(ids_mod.mentions(line) for line in lines):
+            _use_handles(load(cwd), args)
+    for line in lines or [answer.nothing(args.q)]:
         _out(line)
-    if not hits:
-        _out("(none)")
     return 0
 
 
@@ -1260,10 +1254,14 @@ def _main(argv: list[str] | None) -> int:
         enabled=not args.no_index,
     ) as store:
         try:
-            graph = load(cwd)
+            graph = load(cwd, plans=args.command not in ("search", "index"))
         except layout_mod.LayoutMoveRequired as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
+        if args.command == "search":
+            return _cmd_search(graph, args, cwd)
+        if args.command == "index":
+            return index_commands.run(graph, args, _out)
         _use_handles(graph, args)
         return _dispatch(graph, args, store)
 
@@ -1286,10 +1284,6 @@ def _dispatch(graph, args, store: index_mod.IndexStore) -> int:  # noqa: C901 â€
             query_mod.list_entities(graph, str(args.etype), args.epic, args.status, args.repo),
             args.json,
         )
-    if c == "search":
-        return _cmd_search(graph, args)
-    if c == "index":
-        return index_commands.run(graph, args, _out)
     if c == "query":
         return _emit(
             query_mod.query(graph, args.name, ids_mod.resolve(graph, args.arg)),

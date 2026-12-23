@@ -474,7 +474,9 @@ def load(
     *,
     root_overrides: Mapping[str, str | Path] | None = None,
     start: Path | None = None,
+    plans: bool = True,
 ) -> Graph:
+    """The graph of the checkout at `cwd`. A search reads the pages itself, so it leaves the plans out."""
     root = find_root(cwd or Path.cwd())
     code = Path(start or cwd or Path.cwd())
     config = load_config(root)
@@ -499,6 +501,8 @@ def load(
     graph = Graph(root=root, org_name=org_name, profile=profile, doc_roots=roots,
                   template_kinds=template_kinds, code=code)
 
+    if not plans:
+        return graph
     _load_milestones(graph)
     if profile == "full":
         _load_epics(graph)

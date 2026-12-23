@@ -9,39 +9,42 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
-from ostler import index as index_mod, layout as layout_mod, query as query_mod
+from ostler import index as index_mod, layout as layout_mod
 from ostler._vendor.stablemate_core.config import ConfigError
+from ostler.textanswers import Answer, ask
 from ostler.model import find_root, load
 
 PROTOCOL_VERSION = "2025-06-18"
-SEARCH_ROOTS = "books,pages,milestones"
-ALLOWED_ROOTS = frozenset({"books", "pages", "milestones"})
+SEARCH_ROOTS = "books,pages,manuals,systems,docs,milestones"
+ALLOWED_ROOTS = frozenset(SEARCH_ROOTS.split(","))
 SEARCH_LIMIT = 8
 SEARCH_LIMIT_MAX = 20
 
 INSTRUCTIONS = (
     "ostler searches the product knowledge: the service books (what the app does today, its rules, journeys and "
-    "decisions), the product, team and company pages, and the milestones. "
-    "Use the search tool to read what a person meets today and why the business wants it."
+    "decisions), the manuals and their use cases, the product, team and company pages, the system designs, the docs "
+    "and the milestones. Use the search tool to read what a person meets today and why the business wants it. "
+    "A use case says whether a test plays it, which milestone promises it, or what the app lacks."
 )
 
 SEARCH_TOOL: dict[str, Any] = {
     "name": "search",
     "description": (
         "Search the product knowledge: the service books (what the app does today, its rules, journeys and "
-        "decisions), the product, team and company pages, and the milestones. Each hit carries its whole section. "
+        "decisions), the manuals and their use cases, the product, team and company pages, the system designs, the docs "
+        "and the milestones. Each hit carries its whole section. A search that could not run comes back as an error. "
         "Use it to learn what a person meets today and why the business wants it."
     ),
     "inputSchema": {
         "type": "object",
         "properties": {
             "q": {"type": "string", "description": "The words to search for."},
-            "kind": {"type": "string", "description": "Keep one kind of hit, such as rule, journey or decision."},
+            "kind": {"type": "string", "description": "Keep one kind of hit, such as use-case, rule, journey or decision."},
             "root": {
                 "type": "string",
-                "description": f"Comma list of business roots to read (default {SEARCH_ROOTS}; allowed: books, pages, milestones).",
+                "description": f"Comma list of business roots to read (default {SEARCH_ROOTS}; each is allowed).",
             },
-            "service": {"type": "string", "description": "Keep only the book of this service."},
+            "service": {"type": "string", "description": "Keep only the book of this service, by its name such as web."},
             "limit": {
                 "type": "integer",
                 "description": f"Most hits to return (default {SEARCH_LIMIT}, at most {SEARCH_LIMIT_MAX}).",
@@ -52,7 +55,7 @@ SEARCH_TOOL: dict[str, Any] = {
 }
 
 Send = Callable[[dict[str, Any]], None]
-Searcher = Callable[[str, str | None, str, str | None, int], list[dict[str, Any]]]
+Searcher = Callable[[str, str | None, str, str | None, int], Answer]
 
 
 def _server_version() -> str:
@@ -75,17 +78,17 @@ def _validate_roots(raw: str) -> str:
 
 
 def _default_searcher(cwd: Path | None) -> Searcher:
-    def _search(q: str, kind: str | None, root: str, service: str | None, limit: int) -> list[dict[str, Any]]:
+    def _search(q: str, kind: str | None, root: str, service: str | None, limit: int) -> Answer:
         base = cwd if cwd is not None else Path.cwd()
         with index_mod.session(find_root(base)):
-            graph = load(cwd)
-            return query_mod.search(graph, q, kind, root=root, limit=limit, service=service, full=True)
+            graph = load(cwd, plans=False)
+            return ask(graph, q, etype=kind, root=root, limit=limit, service=service, full=True)
 
     return _search
 
 
 def _hit_text(hit: dict[str, Any]) -> str:
-    return f"{hit['root']} {hit['path']} {hit.get('heading') or ''}".rstrip() + f"\n{hit.get('body', '')}"
+    return f"{hit['root']} {hit['path']} {hit.get('heading') or ''}".rstrip() + "".join(f"\n{hit[key]}" for key in ("status", "body") if hit.get(key))
 
 
 def _tool_result(text: str, *, error: bool = False) -> dict[str, Any]:
@@ -148,12 +151,11 @@ class Server:
         kind = str(arguments.get("kind") or "").strip() or None
         service = str(arguments.get("service") or "").strip() or None
         try:
-            hits = self._searcher(q, kind, root, service, limit)
+            answer = self._searcher(q, kind, root, service, limit)
         except (ConfigError, OSError, ValueError, RuntimeError, layout_mod.LayoutMoveRequired) as exc:
             return _tool_result(f"ostler search failed: {exc}", error=True)
-        if not hits:
-            return _tool_result("(none)")
-        return _tool_result("\n\n".join(_hit_text(hit) for hit in hits))
+        said = [_hit_text(hit) for hit in answer.hits] or [answer.nothing(q)]
+        return _tool_result("\n\n".join([*said, *(f"note: {notice}" for notice in answer.notices)]))
 
 
 def run(cwd: Path | None = None) -> int:

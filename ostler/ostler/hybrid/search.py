@@ -3,7 +3,7 @@ an encoder and vectors made with it."""
 
 from __future__ import annotations
 
-import sys
+import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -12,9 +12,10 @@ from ostler.hybrid.encoder import Encoder
 from ostler.hybrid.fusion import fuse
 from ostler.hybrid.ranking import DEPTH, PASSAGE_BODY, nearest, passage, question
 from ostler.hybrid.store import VectorStore, fingerprint
-from ostler.textindex import TextIndex, capped
+from ostler.textindex import Entry, TextIndex, capped, say
 
 EMBED_COMMAND = "ostler index embed"
+CAUGHT_UP = 2
 
 
 @dataclass(frozen=True)
@@ -43,10 +44,6 @@ def meaning() -> Meaning | None:
     return Meaning(found, store)
 
 
-def _say(line: str) -> None:
-    print(line, file=sys.stderr)
-
-
 def search(
     ti: TextIndex,
     q: str,
@@ -58,19 +55,23 @@ def search(
     raw: bool = False,
     service: str | None = None,
     full: bool = False,
-    notice: Callable[[str], None] = _say,
+    notice: Callable[[str], None] = say,
 ) -> list[dict]:
     """The hits of a search. A raw query is word syntax, so it is ranked by words alone. An entry with no vector stands
-    in the ranking by meaning where the word ranking put it, so a fresh edit is not ranked below its older neighbours."""
+    in the ranking by meaning where the word ranking put it, so a fresh edit is not ranked below its older neighbours.
+    A search embeds a few of what is missing, so small edits never wait for a pass and no search waits long. A corpus
+    no pass has read is ranked by words."""
     if by_meaning is None or raw or not any(c.isalnum() for c in q):
         return ti.search(q, etype=etype, root=root, limit=limit, raw=raw, service=service, full=full)
     entries = ti.entries(head=PASSAGE_BODY, etype=etype, root=root, service=service)
     marks = [fingerprint(passage(entry)) for entry in entries]
     held = by_meaning.store.vectors(by_meaning.encoder.identity, marks)
+    if held:
+        held |= _caught_up(by_meaning, [entry for entry, mark in zip(entries, marks, strict=True) if entry.usual and mark not in held], notice)
     known = [(entry, held[mark]) for entry, mark in zip(entries, marks, strict=True) if mark in held]
     missing = sum(1 for entry, mark in zip(entries, marks, strict=True) if entry.usual and mark not in held)
     if missing:
-        notice(f"ostler search: {missing} of {len(entries)} entries have no vector and are ranked by words alone: "
+        notice(f"{missing} of {len(entries)} entries have no vector and are ranked by words alone: "
                f"run `{EMBED_COMMAND}`")
     depth = max(DEPTH, limit)
     words = ti.ranked(q, depth=depth, etype=etype, root=root, service=service, full=full)
@@ -90,11 +91,27 @@ def search(
     return [{**(by_words.get(rowid) or by_head[rowid]), "score": round(score, 3)} for rowid, score in top]
 
 
-def ask(ti: TextIndex, q: str, **kw: Any) -> list[dict]:
-    """A search ranked with whatever this machine has."""
-    by_meaning = meaning()
+def _caught_up(by_meaning: Meaning, entries: list[Entry], notice: Callable[[str], None]) -> dict[str, bytes]:
+    texts = sorted(set(map(passage, entries)), key=len)[:CAUGHT_UP]
+    if not texts:
+        return {}
+    made = dict(zip(map(fingerprint, texts), by_meaning.encoder.passages(texts), strict=True))
     try:
-        return search(ti, q, by_meaning, **kw)
+        by_meaning.store.keep(by_meaning.encoder.identity, made.items())
+    except sqlite3.OperationalError as exc:
+        notice(f"the vectors of {len(made)} entries could not be kept: {exc}")
+    return made
+
+
+def ask(ti: TextIndex, q: str, *, notice: Callable[[str], None] = say, **kw: Any) -> list[dict]:
+    """A search ranked with whatever this machine has."""
+    try:
+        by_meaning = meaning()
+    except sqlite3.Error as exc:
+        notice(f"the vectors cannot be read ({exc}), so pages are ranked by words alone")
+        by_meaning = None
+    try:
+        return search(ti, q, by_meaning, notice=notice, **kw)
     finally:
         if by_meaning is not None:
             by_meaning.store.close()

@@ -16,7 +16,7 @@ from conftest import keep_book_in_repo
 from ostler._vendor.stablemate_core import book_branch
 from ostler._vendor.stablemate_core import config as core_config
 from ostler.book.pages import cmd_pages
-from ostler import index, textindex
+from ostler import index, textanswers
 from ostler.book import index as book_index
 from ostler.book.index import cmd_search_book
 from ostler.cli import main
@@ -382,6 +382,6 @@ def test_a_search_of_named_roots_reads_only_those_and_loads_no_book_it_leaves_ou
     _all_levels(root, artifacts)
     graph = load_graph(root)
     with index.session(root, enabled=False):
-        assert {hit["root"] for hit in textindex.search(graph, "ceramic", root="books,pages")} == {"books", "pages"}
+        assert {hit["root"] for hit in textanswers.search(graph, "ceramic", root="books,pages")} == {"books", "pages"}
         monkeypatch.setattr(book_index, "text_of", lambda *_: pytest.fail("a book was loaded"))
-        assert {hit["root"] for hit in textindex.search(graph, "ceramic", root="pages")} == {"pages"}
+        assert {hit["root"] for hit in textanswers.search(graph, "ceramic", root="pages")} == {"pages"}

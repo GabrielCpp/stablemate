@@ -19,7 +19,8 @@ _QUERY_THREADS = 1
 
 class LocalTransformer:
     """A text's vector is the state of the model's first token, brought to unit length. A query is one short text, so
-    it runs on one thread: starting more costs longer than they save."""
+    it runs on one thread and on the model as it is stored: starting more threads, or reworking the model first, costs
+    longer than it saves."""
 
     def __init__(self, folder: Path) -> None:
         self._folder = folder
@@ -41,6 +42,8 @@ class LocalTransformer:
             ort = importlib.import_module("onnxruntime")
             options = ort.SessionOptions()
             options.intra_op_num_threads = threads
+            if threads == _QUERY_THREADS:
+                options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
             session = ort.InferenceSession(str(self._folder / WEIGHTS), options, providers=["CPUExecutionProvider"])
             self._sessions[threads] = (session, {given.name for given in session.get_inputs()})
         return self._sessions[threads]

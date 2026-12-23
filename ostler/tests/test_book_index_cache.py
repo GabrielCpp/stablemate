@@ -62,7 +62,7 @@ def test_a_first_search_builds_and_writes_the_cache_and_a_second_reads_it(tmp_pa
     folder = _book(root, "services.demo", "ambrosia\n")
     assert _words(root, "services.demo") == ["ambrosia"]
     assert Path(book_index.cache_path(str(folder))).is_file()
-    assert Path(book_index.cache_path(str(folder))).is_relative_to(cache / "stablemate" / "book-index")
+    assert Path(book_index.cache_path(str(folder))).is_relative_to(cache / "stablemate" / "book-index-2")
     assert not (folder / "index.tsv").exists()
     assert loads == ["services.demo"]
     assert _words(root, "services.demo") == ["ambrosia"]
@@ -111,7 +111,7 @@ def test_check_with_no_cache_reports_no_index_finding_and_writes_the_cache(tmp_p
                           capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
     assert done.stdout.strip().endswith("check: 0 findings")
-    assert list((tmp_path / "xdg" / "stablemate" / "book-index").glob("*.tsv"))
+    assert list((tmp_path / "xdg" / "stablemate" / "book-index-2").glob("*.tsv"))
     assert not (root / "services" / "digest" / "index.tsv").exists()
 
 

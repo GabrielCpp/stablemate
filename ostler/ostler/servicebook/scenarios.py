@@ -54,6 +54,12 @@ def plain(text: str) -> str:
     return " ".join(_LINK.sub(r"\1", _POINTER.sub("", text)).split())
 
 
+def case_named(line: str) -> tuple[str, str] | None:
+    """The number of the use case a line of a manual opens, and what the person wants."""
+    opened = _CASE.match(line)
+    return (opened["code"], plain(opened["wants"])) if opened else None
+
+
 def read_manual(path: Path, page: str) -> tuple[UseCase, ...]:
     """The use cases of one manual. A manual that says it has some and gives none that can be read is refused."""
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -151,6 +157,7 @@ class _Section:
     text: str
     missing: bool
     due: ast.expr | None
+    lacks: str = ""
     body: list[ast.stmt] = field(default_factory=list)
 
 
@@ -160,7 +167,9 @@ def _quoted(statement: ast.stmt) -> _Section | None:
         return None
     text = call.args[0].value if call.args and isinstance(call.args[0], ast.Constant) else ""
     given = {each.arg: each.value for each in call.keywords}
-    return _Section(plain(str(text)), "missing" in given, given.get("due"))
+    lacks = given.get("missing")
+    said = str(lacks.value) if isinstance(lacks, ast.Constant) else ast.unparse(lacks) if lacks is not None else ""
+    return _Section(plain(str(text)), "missing" in given, given.get("due"), said)
 
 
 def _sections(scenario: type[words.Journey]) -> tuple[list[_Section], set[str]]:
@@ -219,9 +228,18 @@ def _milestone(scenario: type[words.Journey], due: ast.expr) -> str:
     return str(due.value) if isinstance(due, ast.Constant) else ast.unparse(due)
 
 
-def _over(library: Library, milestone: str) -> str:
+def held(scenario: type[words.Journey]) -> list[dict[str, str]]:
+    """Each step a scenario quotes, with what the app lacks for it or the milestone it waits on."""
+    return [
+        {"text": each.text, **({"missing": each.lacks or "what the step needs"} if each.missing else {}),
+         **({"due": _milestone(scenario, each.due)} if each.due is not None else {})}
+        for each in _sections(scenario)[0]
+    ]
+
+
+def over(root: Path, milestone: str) -> str:
     """Why nothing can wait on a milestone, or an empty text while it still has work to deliver."""
-    page = library.root / milestone / "milestone.md"
+    page = root / milestone / "milestone.md"
     if not milestone or not page.is_file():
         return "no milestone is there"
     status = str((markdown.split(page.read_text(encoding="utf-8")).frontmatter or {}).get("status") or "")
@@ -242,7 +260,7 @@ def _told(library: Library, scenario: type[words.Journey], case: UseCase) -> Ite
             return
         if section.due is not None:
             milestone = _milestone(scenario, section.due)
-            if why := _over(library, milestone):
+            if why := over(library.root, milestone):
                 yield f"{name}, step {number} waits on {milestone}, and {why}"
             return
         if not _shows(section, answered):

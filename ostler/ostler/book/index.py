@@ -17,7 +17,7 @@ from typing import Any
 from ostler._vendor.stablemate_core import base_cache, books
 from ostler.book.search import Item, items
 
-CACHE_FOLDER = "book-index"
+CACHE_FOLDER = "book-index-2"
 ESCAPED = re.compile(r"\\(.?)", re.DOTALL)
 LOWERS_TO_ASCII = ("\u0130".encode(), "\u212a".encode())
 
@@ -218,13 +218,13 @@ BOOK_ROOTS = "books,pages"
 
 def flat_hits(graph: Any, root: str, args: Any) -> list[dict]:
     """A book still at the old flat place stays out of the index, so a search that names it reads it with the pages in memory."""
-    from ostler import textindex, textrows
+    from ostler import textindex, textrows, textsources
 
     if root not in sys.path:
         sys.path.insert(0, root)
     rows = textrows.book_rows(args.service, entries_of(root, args.service))
-    rows += [row for doc in textrows.documents(graph, {textrows.PAGES})
-             for row in textrows.rows_for(doc.root, doc.path, graph, doc.type, doc.superseded, doc.name)]
+    rows += [row for doc in textsources.documents(graph, {textsources.PAGES}, textindex.say)
+             for row in textrows.document_rows(graph, doc)]
     return textindex.search_rows(rows, args.term, etype=args.kind, root=BOOK_ROOTS, limit=BOOK_LIMIT)
 BOOK_LIMIT = 20
 
@@ -232,7 +232,7 @@ BOOK_LIMIT = 20
 def cmd_search_book(args: Any) -> int:
     """`ostler search --root books,pages`, kept under its old name: it names a flat book's move and refuses an unknown service first."""
     from ostler import index as index_mod
-    from ostler import textindex
+    from ostler import textanswers, textindex
     from ostler.model import load as load_graph
 
     root, names, flat = book_modules(os.getcwd())
@@ -245,12 +245,12 @@ def cmd_search_book(args: Any) -> int:
         if not os.path.isdir(os.path.join(root, *name.split("."))):
             hint = flat_name_of(name, flat)
             raise SystemExit(f"no service {name!r} under {root}" + (f"; {moved_hint(hint, package)}" if hint else ""))
-    graph = load_graph(Path(os.getcwd()))
+    graph = load_graph(Path(os.getcwd()), plans=False)
     with index_mod.session(graph.root):
         if args.service in {f"services.{name}" for name in flat}:
             hits = flat_hits(graph, root, args)
         else:
-            hits = textindex.search(graph, args.term, etype=args.kind, root=BOOK_ROOTS, limit=BOOK_LIMIT,
+            hits = textanswers.search(graph, args.term, etype=args.kind, root=BOOK_ROOTS, limit=BOOK_LIMIT,
                                     service=args.service)
     for line in textindex.render(hits):
         print(line)

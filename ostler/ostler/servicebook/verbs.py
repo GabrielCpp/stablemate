@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
 
 from ostler.book import cellselect, decisions as book_decisions, index as book_index
-from ostler.book.search import Item
 from ostler.servicebook import words
 from ostler.servicebook.cases import Reader
+from ostler.servicebook.indexing import element_kind, index_items
 from ostler.servicebook.loading import Book, Library
 from ostler.servicebook.report import Report
 from ostler.servicebook.routes import Routes
@@ -17,29 +16,6 @@ from ostler.servicebook.scope import reach
 from ostler.servicebook.trust import collapse_value_buckets, row_bucket
 
 _CELL_ENTRY = re.compile(r"^- (?P<name>[A-Za-z_]\w*)\b")
-
-
-def _element_kind(element: Any) -> str:
-    if isinstance(element, type):
-        if issubclass(element, words.Interaction):
-            return "interaction"
-        if issubclass(element, (words.Endpoint, words.Command, words.Heard, words.Tick)):
-            return "endpoint"
-        if issubclass(element, (words.Screen, words.Frame)):
-            return "screen"
-        if issubclass(element, words.Action):
-            return "action"
-        if issubclass(element, (words.Journey, words.Promise)):
-            return "journey"
-        if issubclass(element, words.Record):
-            return "record"
-        if issubclass(element, words.State):
-            return "state"
-        if issubclass(element, words.Resource):
-            return "resource"
-        if issubclass(element, words.Dependency):
-            return "dependency"
-    return "element"
 
 
 def write_play_report(report: Report, book: Book, out_dir: str | Path) -> Path:
@@ -121,21 +97,6 @@ def cells_command(
     return 0
 
 
-def index_items(book: Book) -> list[Item]:
-    items: list[Item] = []
-    for name, element in sorted(book.elements.items()):
-        if not isinstance(element, type):
-            continue
-        kind = _element_kind(element)
-        doc = (element.__doc__ or "").strip().splitlines()
-        summary = doc[0].strip() if doc else name
-        source = getattr(element, "source", "")
-        src_line = f"source: {source}" if isinstance(source, str) and source else ""
-        lines = tuple(line for line in (summary, src_line) if line)
-        items.append(Item(kind=kind, address=f"{book.module}:{name}", name=name, lines=lines))
-    return items
-
-
 def build_index(book: Book) -> str:
     return book_index.render(index_items(book))
 
@@ -174,7 +135,7 @@ def decisions_command(
             name
             for name, elem in sorted(book.elements.items())
             if isinstance(elem, type)
-            and (kind is None or _element_kind(elem) == kind)
+            and (kind is None or element_kind(elem) == kind)
             and name not in named
         ]
         print("\n".join(missing))

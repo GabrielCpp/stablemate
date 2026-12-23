@@ -143,7 +143,7 @@ def test_a_bad_config_prints_its_message_and_exits_2(tmp_path, monkeypatch, caps
     from ostler import cli
     from ostler._vendor.stablemate_core.config import ConfigError
 
-    def broken(_cwd=None):
+    def broken(_cwd=None, *, plans=True):
         raise ConfigError("config.toml is not a valid stablemate config")
 
     monkeypatch.setattr(cli, "load", broken)

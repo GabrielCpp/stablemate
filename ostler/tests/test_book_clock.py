@@ -66,4 +66,4 @@ def test_a_search_for_a_word_of_the_moment_finds_the_clocked_action():
     service = replace(_service(languages=("en",)), new_model=State, endpoints=(Overdue,))
     hits = search(service, "book_desk", "due time goes by", "action")
     assert [hit["title"] for hit in hits] == ["Breach"]
-    assert "[due] [time] [goes] [by]" in hits[0]["snippet"]
+    assert "[due] [time] [goes] by" in hits[0]["snippet"]

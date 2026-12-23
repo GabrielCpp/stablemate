@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ostler import crud_generic, ids, textindex
+from ostler import crud_generic, ids, textanswers
 from ostler.path import display_path
 from ostler._vendor.stablemate_core.config import ConfigError
 from ostler.model import Graph
@@ -77,7 +77,7 @@ def list_entities(graph: Graph, etype: str, epic: str | None = None,
 
 
 def search(graph: Graph, q: str, etype: str | None = None, **kw) -> list[dict]:
-    return textindex.search(graph, q, etype=etype, **kw)
+    return textanswers.search(graph, q, etype=etype, **kw)
 
 
 def query(graph: Graph, name: str, arg: str) -> list[dict]:

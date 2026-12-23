@@ -15,6 +15,7 @@ from ostler.hybrid import search as hybrid
 from ostler.hybrid.ranking import PASSAGE_BODY
 from ostler.hybrid.store import VectorStore, store_path
 from ostler.hybrid.topup import BATCH, top_up
+from ostler.textanswers import NEAREST
 from ostler.textindex import TextIndex
 
 from conftest import write
@@ -154,13 +155,13 @@ def test_index_embed_then_search_finds_a_note_by_its_meaning(repo: Path, home: P
     assert main(["-C", str(repo), "search", "money refund", "--json"]) == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out)[0]["node"].endswith("notes/returns")
-    assert captured.err == ""
+    assert captured.err == f"ostler search: {NEAREST}\n"
 
     assert main(["-C", str(repo), "index", "embed", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["embedded"] == 0
 
 
-def test_a_search_names_the_command_when_an_entry_changed_since_the_pass(repo: Path, home: Path, encoder: WordCountEncoder, capsys):
+def test_a_search_embeds_the_few_entries_that_changed_since_the_pass(repo: Path, home: Path, encoder: WordCountEncoder, capsys):
     write(notes(repo) / "returns.md", "# Returns\n\nA customer is reimbursed when the parcel comes back.\n")
     assert main(["-C", str(repo), "index", "embed"]) == 0
     write(notes(repo) / "labels.md", "# Labels\n\nThe label prints the parcel weight.\n")
@@ -170,8 +171,9 @@ def test_a_search_names_the_command_when_an_entry_changed_since_the_pass(repo: P
     captured = capsys.readouterr()
 
     assert json.loads(captured.out)[0]["node"].endswith("notes/labels")
-    assert "1 of " in captured.err
-    assert "run `ostler index embed`" in captured.err
+    assert captured.err == ""
+    assert main(["-C", str(repo), "index", "embed", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["embedded"] == 0
 
 
 def test_a_machine_that_lost_its_encoder_searches_by_words_as_before(repo: Path, home: Path, monkeypatch: pytest.MonkeyPatch, capsys):

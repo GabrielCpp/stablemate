@@ -88,8 +88,11 @@ book:
 
 You decide what counts as a service. With no list, the books found on disk are the services.
 
+`book.pages` lists pages of the repository that state behaviour, such as a design system, so a
+search reads them. `book.same_words` lists groups of words that mean the same to the product.
+
 `ostler search` started in a repository reads the company pages, its team's pages, its
-product's pages, the `docs/` folder and its own service books. Started in the artifacts folder,
+product's pages, the manuals, the system pages, the `docs/` folder and its own service books. Started in the artifacts folder,
 it reads every team's pages and every repository's books. `--service services.<other>.<name>`
 keeps the hits of one book. `ostler book search` is the same search over the books and the pages.
 

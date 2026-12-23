@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from ostler.textindex import Entry, name_words
+from ostler.textindex import Entry
+from ostler.textstore import name_words
 
 PASSAGE_BODY = 1000
 DEPTH = 50

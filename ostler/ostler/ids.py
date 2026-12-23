@@ -242,6 +242,11 @@ _ID_TOKEN = re.compile(
 )
 
 
+def mentions(text: str) -> bool:
+    """Whether a text may hold a minted id."""
+    return _ID_TOKEN.search(text) is not None
+
+
 def shorten(data: Any, handles: dict[str, str]) -> Any:
     """*data* with every id in *handles* replaced by its handle, in strings and inside containers."""
     if isinstance(data, str):

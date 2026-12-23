@@ -10,6 +10,7 @@ from ostler.hybrid.ranking import passage
 from ostler.hybrid.store import VectorStore, fingerprint
 from ostler.textindex import Entry
 
+
 BATCH = 16
 
 
