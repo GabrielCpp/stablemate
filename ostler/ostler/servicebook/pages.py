@@ -18,7 +18,7 @@ from ostler.servicebook.calls import Calls, Heard, NotThere, named_in, rests_at
 from ostler.servicebook.case_parts import Row
 from ostler.servicebook.gestures import CONTROLS
 from ostler.servicebook.following import case_rows, followed, hold_cards
-from ostler.servicebook.framing import framed, introduced, misfit
+from ostler.servicebook.framing import elsewhere, framed, introduced, misfit
 from ostler.servicebook.layout import OnPage, laid_under
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
@@ -300,7 +300,7 @@ class Pages:
                 continue
             outcomes.see(of, row)
             return
-        raise missed[0] if missed else Mismatch("opens another screen", f"showed {self._told(seen)}")
+        raise missed[0] if missed else elsewhere(outcomes, of, meant, self._told(seen))
 
     def _shows(self, window: Open, of: type[words.Screen], case: Shows, seen: list[Seen], answer: View, raw: dict[str, Any], beside: list[words.Part]) -> None:
         stated, beside = parts_of(case, of), [*beside, *laid_under(case)]

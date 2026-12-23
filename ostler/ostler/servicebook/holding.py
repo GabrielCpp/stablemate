@@ -31,6 +31,10 @@ class Holding:
                 self._stand_before(window)
         self.held.setdefault(of, [])
 
+    def caught(self, of: Any) -> bool:
+        """Whether a page asked the call since the hold, and waits for it."""
+        return bool(self.held.get(of))
+
     def release(self, of: Any) -> View:
         """Lets the call through and holds each answer against its book, so what it changed is known from here on."""
         if of not in self.held:

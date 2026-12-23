@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from ostler.servicebook import words
+from ostler.servicebook.holding import Holding
 from ostler.servicebook.judging import Account, Judge
 from ostler.servicebook.loading import Library
 from ostler.servicebook.pages import Open, Pages
@@ -172,6 +173,16 @@ class Door(Screen):
     def result(self) -> Shows:
         return Shows(self.email, self.enter)
 
+class Desk(Screen):
+    """Shows the plan, and sends whoever has none to the door."""
+    path = "/desk"
+    plan = Part("heading", "Your desk")
+    loaded: Ready | Waiting = From(LoadPlan)
+    source = "web/home.tsx::Desk"
+
+    def result(self) -> Shows | GoesTo:
+        return Shows(self.plan) if isinstance(self.loaded, Ready) else GoesTo(Door)
+
 class Invites(Screen):
     """Asks a colleague in."""
     path = "/invites"
@@ -231,6 +242,7 @@ class Held(Pages):
         player: Any = SimpleNamespace(library=library, judge=Judge(library, lambda *_: View(None, "")), stack=stack,
                                       asked=lambda of, account, sent: Asked(account, sent))
         super().__init__(player)
+        player.pages, player.entries = self, SimpleNamespace(holding=Holding(player))
 
     def snapshot(self, window: Any) -> list[Seen]:
         return read_snapshot(self.look)

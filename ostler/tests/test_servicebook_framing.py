@@ -174,3 +174,29 @@ def test_a_page_that_hides_a_lost_call_is_refused(library: Library) -> None:
     with pytest.raises(Mismatch) as refused:
         left_on(library, "Status", WELL, answered(PICKED), ASKED)
     assert 'leaves out heading "All is well"' in str(refused.value)
+
+
+def test_a_page_the_book_leaves_says_where_to_and_which_value_sends_it_there(library: Library) -> None:
+    with pytest.raises(Mismatch) as refused:
+        judged(library, NOT_PICKED, '- heading "Your desk"\n', at="Desk")
+    assert str(refused.value) == 'opens Door, because LoadPlan.plan is waiting / showed heading "Your desk"'
+
+
+@pytest.mark.parametrize(("asked", "fault"), [(True, None), (False, "asks GetPlan / never asked it")])
+def test_a_call_the_journey_keeps_waiting_counts_as_asked_once_the_page_made_it(
+    library: Library, asked: bool, fault: str | None
+) -> None:
+    pages = Held(library, SKIP + '- heading "Your plan"\n')
+    stands = list[Any]()
+    window = Open(SimpleNamespace(route=lambda _, meet: stands.append(meet)), None)
+    pages.open_for[0] = window
+    pages.player.entries.holding.hold(library.book("services.acme.api").elements["GetPlan"])
+    if asked:
+        stands[0](SimpleNamespace(request=ASKED))
+    home = library.book("services.acme.web").elements["Home"]
+    said = None
+    try:
+        pages.judge(window, home, Account(words.Actor("member"), None))
+    except Mismatch as refused:
+        said = str(refused)
+    assert said == fault

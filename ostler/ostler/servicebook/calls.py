@@ -109,14 +109,15 @@ class Calls:
     def newest(self, answers: list[Any], of: type[words.Screen], account: Account) -> Heard:
         """The newest answer of each call the screen makes, held against that call's own book. Opening a screen changes
         nothing, so a call that writes is due from the act that makes it and is read here only when it was made.
-        A call only some cases need is due when the other answers leave no case that goes without it."""
+        A call only some cases need is due when the other answers leave no case that goes without it, and a call the
+        journey keeps waiting was asked."""
         told = Heard(0)
         for read in self.reads(of):
             if self.library.home(read).vendor:
                 continue
             if (held := self._latest(answers, of, read, account)) is not None:
                 told.add(read, *held)
-            elif not self._writes(read):
+            elif not self._writes(read) and not self.player.entries.holding.caught(read):
                 told.skipped.append(read)
         if told.skipped and (due := self._due(of, told, account)) is not None:
             raise Mismatch(f"asks {due.__name__}", "never asked it")

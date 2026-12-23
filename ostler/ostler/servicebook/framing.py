@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from ostler.servicebook import words
+from ostler.servicebook.case_parts import Row
 from ostler.servicebook.cases import Key
 from ostler.servicebook.naming import EMAIL, filled
 from ostler.servicebook.outcomes import Outcomes
 from ostler.servicebook.seen import Seen, called, parts_of, placed, stands_in, touched
-from ostler.servicebook.states import Shows
+from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.values import Asked, Mismatch
 
 WHO = frozenset({"anyone", "signed in"})
@@ -67,6 +68,18 @@ def _misses(parts: dict[str, words.Part], due: set[str], own: list[words.Part], 
     told = ", ".join(f'{each.role} "{each.name}"' for each in seen if each.name)
     shown = [part for part in parts.values() if stands_in(part, [*parts.values(), *own], seen)]
     return misfit(shown, [part for name, part in parts.items() if name in due], own, told[:300] or "nothing")
+
+
+def elsewhere(outcomes: Outcomes, of: type[words.Screen], left: Sequence[Row], told: str) -> Mismatch:
+    """Why no case left to a page stays on it: the screens those cases open, and each value that rules out a look at this one."""
+    stays = [row for row in outcomes.rows(of) if isinstance(row.out[0], Shows)]
+    settled = [
+        f"{'.'.join(map(str, key))} is {' or '.join(sorted(values))}"
+        for at, key in enumerate(outcomes.reader.groups(of))
+        if (values := {each for row in left for each in row.values[at]}) and all(values.isdisjoint(row.values[at]) for row in stays)
+    ]
+    opens = dict.fromkeys(out.given[0].__name__ for row in left if isinstance(out := row.out[0], GoesTo))
+    return Mismatch(f"opens {' or '.join(opens) or 'another screen'}{', because ' if settled else ''}{' and '.join(settled)}", f"showed {told}")
 
 
 def misfit(
