@@ -52,6 +52,23 @@ def test_worker_temp():
     assert list(outer.iterdir()) == []
 
 
+def test_a_test_reads_no_config_of_the_operator(pytester, outer, monkeypatch):
+    monkeypatch.setenv("STABLEMATE_CONFIG", "/home/acme/config.toml")
+    pytester.makepyfile(
+        test_inner="""
+import os
+import tempfile
+
+
+def test_config():
+    assert os.path.dirname(os.environ["STABLEMATE_CONFIG"]) == tempfile.gettempdir()
+    assert not os.path.exists(os.environ["STABLEMATE_CONFIG"])
+"""
+    )
+    result = pytester.runpytest_subprocess("-p", "private_tmp", "-p", "no:cacheprovider")
+    result.assert_outcomes(passed=1)
+
+
 def test_run_that_collects_nothing_leaves_the_temp_folder_empty(pytester, outer):
     result = pytester.runpytest_subprocess("-p", "private_tmp", "-p", "no:cacheprovider")
     assert result.ret == pytest.ExitCode.NO_TESTS_COLLECTED

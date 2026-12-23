@@ -1,4 +1,4 @@
-"""Pytest plugin: the run owns a private temp folder and removes it when it passes. Each test leaves the working directory where it found it."""
+"""Pytest plugin: the run owns a private temp folder and removes it when it passes. No test reads the operator's stablemate config. Each test leaves the working directory where it found it."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 PREFIX = "sm-t-"
+CONFIG_ENV = "STABLEMATE_CONFIG"
 MAX_AGE_SECONDS = 24 * 60 * 60
 
 _state: dict[str, object] = {}
@@ -28,11 +29,11 @@ def _sweep_stale() -> None:
 
 
 def _restore() -> None:
-    previous = _state.get("previous")
-    if previous is None:
-        os.environ.pop("TMPDIR", None)
-    else:
-        os.environ["TMPDIR"] = str(previous)
+    for name, previous in (("TMPDIR", _state.get("previous")), (CONFIG_ENV, _state.get("config"))):
+        if previous is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = str(previous)
     tempfile.tempdir = None
 
 
@@ -46,6 +47,8 @@ def pytest_configure(config: pytest.Config) -> None:
     folder = tempfile.mkdtemp(prefix=PREFIX)
     _state["folder"] = folder
     os.environ["TMPDIR"] = folder
+    _state["config"] = os.environ.get(CONFIG_ENV)
+    os.environ[CONFIG_ENV] = str(Path(folder) / "config.toml")
     tempfile.tempdir = None
     if config.option.basetemp is None:
         config.option.basetemp = Path(folder) / "b"
