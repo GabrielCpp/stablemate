@@ -116,7 +116,7 @@ class Player:
         if isinstance(step, proving.Later):
             raise BookError(f"later({step.time!r}) requires a clock-enabled stack service")
         if isinstance(step, proving.Restart):
-            raise BookError("restart, clear, stop, start, offline, online, away and returned name an entry point of the journey's own book")
+            raise BookError("restart, clear, stop, start, offline, online, away, returned, lock and unlock name an entry point of the journey's own book")
         if isinstance(step, proving.Step):
             self.quoted = [*self.quoted, step]
             if step.missing:
@@ -130,6 +130,8 @@ class Player:
             return self.turn(step.flag, account, on=step.on)
         if isinstance(step, proving.Until):
             return self._until(step)
+        if isinstance(step, proving.Counted):
+            return self.entries.counting.count(step)
         if isinstance(step, proving.Hold):
             return self.entries.keep_waiting(step)
         of = self.library.yielded(step)

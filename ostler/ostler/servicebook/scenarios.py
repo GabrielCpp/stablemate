@@ -199,6 +199,8 @@ def _waits(statement: ast.stmt) -> bool:
     if not isinstance(statement, (ast.Expr, ast.Assign)):
         return False
     for call in ast.walk(statement):
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "asked":
+            return True
         if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "until" and len(call.args) > 1:
             shows = call.args[1]
             if not isinstance(shows, ast.Lambda) or _names(shows.body) & {each.arg for each in shows.args.args}:

@@ -59,9 +59,16 @@ class Session(ABC):
     def close_secrets(self) -> None:
         """Forgets the secrets the app kept. Nothing happens when none were opened."""
 
+    def lock_secrets(self) -> None:
+        """Makes every try of the app to read, save or remove a secret fail, until the secrets are opened again after a close."""
+        raise BookError("this system's store cannot be locked for one app")
+
     @abstractmethod
     def filmed(self) -> list[str]:
         """The arguments that make ffmpeg read the display."""
+
+    pointerless: tuple[str, ...] = ()
+    """What tells ffmpeg to leave the pointer out of a still."""
 
     def still(self, kept: str) -> list[str]:
         """The command that keeps one frame of the display, or nothing where ffmpeg takes it beside the film."""

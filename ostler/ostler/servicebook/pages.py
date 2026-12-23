@@ -42,8 +42,8 @@ from ostler.servicebook.seen import (
 from ostler.servicebook.states import GoesTo, Shows
 from ostler.servicebook.surfaces import Viewport
 from ostler.servicebook.values import Asked, Mismatch, View, fill, short
+from ostler.servicebook.waiting import SHOWS_SECONDS
 
-SHOWS_SECONDS = 20
 MOVED_MS = 500
 HOLDS = ":is([role], button, a, input, select, textarea, table, ul, ol, form, section, main, dialog)"
 TOLD_ROLES = {"heading", "table", "columnheader", "alert", "status", "paragraph", "dialog", "alertdialog"} | CONTROLS

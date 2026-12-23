@@ -106,5 +106,7 @@ class WindowsSession(Session):
         wanted = self.secrets.lower()
         return [(target, kind) for target, user, kind in every if wanted in target.lower() or wanted in user.lower()]
 
+    pointerless = ("-draw_mouse", "0")
+
     def filmed(self) -> list[str]:
         return ["-f", "gdigrab", "-framerate", "10", "-i", "desktop"]

@@ -107,6 +107,22 @@ def returned(entry: str) -> Any:
     return Returned(entry)
 
 
+class Lock(Restart):
+    """Takes the secret store from a desktop app, until `unlock` or the end of the journey."""
+
+
+def lock(entry: str) -> Any:
+    return Lock(entry)
+
+
+class Unlock(Restart):
+    """Gives a desktop app its secret store back."""
+
+
+def unlock(entry: str) -> Any:
+    return Unlock(entry)
+
+
 class Hold:
     """Keeps a call of a page from being answered, until `release` or the end of the journey."""
 
@@ -122,6 +138,19 @@ class Release(Hold):
 
 
 release: Any = Release
+
+
+class Counted:
+    """Holds how often an endpoint was called since the last count of it, or since the journey began."""
+
+    def __init__(self, of: Any, times: int, path: dict[str, Any]) -> None:
+        if not isinstance(times, int) or isinstance(times, bool) or times < 0:
+            raise ValueError(f"asked() takes times as a whole number, 0 or more, and got {times!r}")
+        self.operation, self.times, self.path = of, times, path
+
+
+def asked(of: Any, *, times: int = 1, **path: Any) -> Any:
+    return Counted(of, times, path)
 
 
 class TypedLine:

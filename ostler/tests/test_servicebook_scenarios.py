@@ -155,6 +155,13 @@ def test_a_scenario_that_does_not_prove_its_manual_is_a_fault(root: Path, old: s
     assert any(part in each for each in found), found
 
 
+def test_a_count_of_the_calls_shows_a_step(root: Path) -> None:
+    counted = SCENARIO.replace('assert note.text == "buy milk"', "yield asked(AddNote)")
+    library = opened(root, counted.replace("import Journey, step", "import Journey, step\n    from ostler.servicebook import asked"))
+
+    assert list(faults(library, library.book(MODULE))) == []
+
+
 def test_an_edited_manual_is_a_fault_of_the_scenario(root: Path) -> None:
     manual(root, MANUAL.replace("The note is\n       there.", "The newest note is\n       first."))
     library = opened(root)

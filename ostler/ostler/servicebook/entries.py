@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import shlex
 from os.path import commonprefix
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ostler.servicebook import asking, proving, words
+from ostler.servicebook.counting import Counting
 from ostler.servicebook.holding import Holding
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.stack import Part
@@ -22,7 +23,9 @@ class Entries:
         self.player = player
         self.stopped: list[Part] = []
         self.offline = False
+        self.locked: Any = None
         self.holding = Holding(player)
+        self.counting = Counting(player)
         self.used = not player.stack.ours
 
     def begin(self, *, empty: bool) -> None:
@@ -42,6 +45,7 @@ class Entries:
             self.player.flags.clear()
             self.player.unsettle()
         self.used = True
+        self.counting.begin()
         self.player.stack.folders.home = lambda: None
 
     def act(self, book: Book, step: proving.Restart | proving.TypedLine | proving.SignedInAgain) -> View | None:
@@ -75,6 +79,8 @@ class Entries:
                 raise BookError(f"stop and start name an entry a server answers, and {named.name} is a {named.kind}")
             part = self.player.stack.behind(named.address)
             self._stop(part) if isinstance(step, proving.Stop) else self._start(part)
+        elif isinstance(step, (proving.Lock, proving.Unlock)):
+            self._store(named, step)
         elif named.kind in ("desktop", "mobile"):
             self.player.pages.restart()
         else:
@@ -113,6 +119,24 @@ class Entries:
         self.player.stack.start(part)
         self.stopped.remove(part)
 
+    def _store(self, named: words.Entry, step: proving.Lock | proving.Unlock) -> None:
+        if named.kind != "desktop":
+            raise BookError(f"lock and unlock take the secret store from a desktop app, and {step.entry} is a {named.kind}")
+        if not self.player.stack.launch(self.player.stack.behind(named.address).name).get("keyring"):
+            raise BookError(f"lock and unlock take the secret store from a desktop app, and {step.entry} keeps no keyring")
+        if isinstance(step, proving.Unlock) and self.locked is None:
+            raise BookError(f"unlock names {step.entry}, which no step locked")
+        desktop = self.player.pages.window(None).page
+        if isinstance(step, proving.Lock):
+            desktop.lock()
+            self.locked = desktop
+        else:
+            self._unlock()
+
+    def _unlock(self) -> None:
+        self.locked.unlock()
+        self.locked = None
+
     def _network(self, *, off: bool) -> None:
         self.offline = off
         for window in self.player.pages.open_for.values():
@@ -121,6 +145,9 @@ class Entries:
     def start_all(self) -> None:
         """Starts again what the journey left stopped or offline, so the next one finds the whole app."""
         self.holding.drop()
+        if self.locked is not None:
+            self._unlock()
+            self.player.unsettle()
         if self.offline:
             self._network(off=False)
             self.player.unsettle()

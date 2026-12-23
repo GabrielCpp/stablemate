@@ -108,6 +108,7 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         self.typed: dict[str, str] = {}
         self.root: Path | None = None
         self.home: Path | None = None
+        self.locked = False
         self.session: Session | None = None
         self.app: subprocess.Popen[bytes] | None = None
         self.helper: subprocess.Popen[str] | None = None
@@ -228,11 +229,24 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         self.quit_app()
         self.launch()
 
+    def lock(self) -> None:
+        """Takes the secret store from the app. A `clear` or a `restart` leaves it taken."""
+        self.opened_session().lock_secrets()
+        self.locked = True
+
+    def unlock(self) -> None:
+        """Gives the store back with everything it held."""
+        session = self.opened_session()
+        session.close_secrets()
+        if self.home is not None:
+            session.open_secrets(self.home)
+        self.locked = False
+
     def clear(self) -> None:
         """Quits the app and forgets everything it saved: its folders and its keyring. The next `launch` starts it new."""
         self.lists.forget_picks()
         self.quit_app()
-        if self.session is not None:
+        if self.session is not None and not self.locked:
             self.session.close_secrets()
         self.home = None
 
@@ -284,6 +298,13 @@ class Desktop(Filming, Hearing, Sizing, NodeDriver):
         """The edges of the window, once it is in front."""
         left, top, width, height = self.ask("window", focus=True)["window"]
         return left, top, left + width, top + height
+
+    def picture(self) -> tuple[bytes, float]:
+        """The window in front, as a PNG of the display, and how many of its pixels one unit of a box covers."""
+        assert self.root is not None
+        self.view()
+        png = self.still(self.root / "still.png")
+        return png, int.from_bytes(png[16:20]) / self.display().size()[0]
 
     def strike(self, combo: str) -> None:
         """Presses a key, with the ones held before it, on what holds the focus."""

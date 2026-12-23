@@ -7,6 +7,8 @@ import time
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+SHOWS_SECONDS = 20
+
 
 def patience(told: Mapping[str, Any], floor: float) -> float:
     """How long a part may take to answer: the stack's floor, or the time its healthcheck gives it to start and settle."""

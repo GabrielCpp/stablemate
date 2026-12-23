@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ostler.book.stamps import read_pointer
-from ostler.servicebook import asking, invariants, invariants_links, proving, scenarios, words
+from ostler.servicebook import asking, counting, invariants, invariants_links, proving, scenarios, words
 from ostler.servicebook.cases import INTERFACES, Reader
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.routes import Routes, is_record, taken_by
@@ -83,6 +83,7 @@ def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack
             *invariants.action_and_surface_rules(library, book, reader),
             *invariants.state_and_record_rules(library, book, reader, routes),
             *invariants.secrets_and_journeys(book),
+            *counting.bad_counts(book),
             *invariants_links.cross_book_calls(library, book, reader),
             *invariants_links.resource_grants_and_runs(library, book, reader),
             *invariants_links.duplicate_owners(library, book),

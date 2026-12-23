@@ -62,5 +62,19 @@ class Over(Place):
         return min(_shared(first, second, 0), _shared(first, second, 1)) > SLACK
 
 
+class Legible(Place):
+    """Each part's text stands out from its background by at least a WCAG contrast ratio."""
+
+    def __init__(self, *parts: Any, contrast: float = 4.5) -> None:
+        if not parts:
+            raise ValueError("Legible() names no part")
+        if not 1 <= contrast <= 21:
+            raise ValueError(f"Legible() takes a contrast between 1 and 21, and got {contrast!r}")
+        self.parts, self.contrast = parts, contrast
+
+    def __str__(self) -> str:
+        return f"shows {', '.join(each.name for each in self.parts)} at {self.contrast:g} to 1 or more"
+
+
 def _shared(first: Box, second: Box, start: int) -> float:
     return min(first[start + 2], second[start + 2]) - max(first[start], second[start])

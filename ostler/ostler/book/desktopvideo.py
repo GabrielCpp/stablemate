@@ -52,14 +52,25 @@ class Filming:
             return ""
         _, kept, began = self.filming
         shot = f"{kept.removesuffix('.mp4')}-{time.monotonic() - began:06.1f}s.png"
-        command = self.display().still(shot) or self.grab("-frames:v", "1", shot)
+        self.keep(self.display().still(shot) or self.grab("-frames:v", "1", shot))
+        return shot
+
+    def still(self, kept: Path) -> bytes:
+        """The display as it is now, as a PNG with no pointer on it, film or none."""
+        command = self.display().still(str(kept))
+        if not command:
+            command = self.grab("-frames:v", "1", str(kept))
+            command[command.index("-i"):command.index("-i")] = self.display().pointerless
+        self.keep(command)
+        return kept.read_bytes()
+
+    def keep(self, command: list[str]) -> None:
         try:
             done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=PATIENCE)
         except subprocess.TimeoutExpired as slow:
             raise BookError(f"the system gave no frame of the display in {PATIENCE:.0f} s") from slow
         if done.returncode != 0:
             raise BookError(f"the display could not be grabbed: {done.stderr.strip()}")
-        return shot
 
     def finish(self) -> str:
         if self.filming is None:

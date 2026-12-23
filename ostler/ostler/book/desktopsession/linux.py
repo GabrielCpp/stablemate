@@ -13,6 +13,7 @@ from ostler.book.desktopsession.session import HELPER, Session
 from ostler.book.errors import BookError
 
 SIZE = "1280x800"
+NO_SECRETS = Path(__file__).parent / "nosecrets.py"
 BINDING = "import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi"
 
 
@@ -109,9 +110,17 @@ class LinuxSession(Session):
         if self.env:
             self.until(lambda: not self.owned("org.freedesktop.secrets"), "the session's keyring did not stop")
 
+    def lock_secrets(self) -> None:
+        self.close_secrets()
+        self.secret_service = subprocess.Popen([system_python(), "-I", str(NO_SECRETS)], env=self.env, stdin=subprocess.DEVNULL,
+                                               stdout=subprocess.DEVNULL, stderr=self.log("keyring"))
+        self.until(lambda: self.owned("org.freedesktop.secrets"), "the session's keyring did not lock")
+
     def copy(self, text: str) -> None:
         super().copy(text)
         self.until(lambda: self.copied() == text, "the clipboard did not take what was copied")
+
+    pointerless = ("-draw_mouse", "0")
 
     def filmed(self) -> list[str]:
         return ["-f", "x11grab", "-framerate", "10", "-video_size", SIZE, "-i", self.env["DISPLAY"]]

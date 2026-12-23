@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from ostler.servicebook.folders import file_ask
 from ostler.servicebook.loading import BookError
@@ -234,8 +234,16 @@ def own_queues(queues: Iterable[tuple[str, Cloud]], settings: Mapping[str, str])
             cloud.drop_queue(url)
 
 
-def route_matches(route: str, method: str, path: str) -> bool:
+def route_places(route: str, method: str, path: str) -> dict[str, str] | None:
+    """What a path puts in each place of a route, or None when the route does not match it."""
     wanted, pattern = route.split(" ", 1)
     pieces = PLACE.split(pattern.split("?")[0])
-    made = "".join(re.escape(piece) if at % 2 == 0 else "[^/]+" for at, piece in enumerate(pieces))
-    return wanted == method and re.fullmatch(made, path.split("?")[0]) is not None
+    made = "".join(re.escape(piece) if at % 2 == 0 else "([^/]+)" for at, piece in enumerate(pieces))
+    found = re.fullmatch(made, path.split("?")[0])
+    if wanted != method or found is None:
+        return None
+    return {name: unquote(value) for name, value in zip(pieces[1::2], found.groups(), strict=True)}
+
+
+def route_matches(route: str, method: str, path: str) -> bool:
+    return route_places(route, method, path) is not None

@@ -263,6 +263,7 @@ def in_the_home(desk: tuple[Any, Pointed], monkeypatch: pytest.MonkeyPatch, home
     played, _ = desk
     played.player.stack.folders["notes"] = Folder("notes", "{home}/notes")
     monkeypatch.setattr(played, "desktop", SimpleNamespace(home=home))
+    monkeypatch.setattr(played.player.stack, "calls", list)
     played.window(None)
     return played.player
 

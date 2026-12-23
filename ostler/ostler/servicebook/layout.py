@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from math import floor
 from typing import Any
 
+from ostler.servicebook import pixels
 from ostler.servicebook.acting import control
 from ostler.servicebook.browsing import Open
 from ostler.servicebook.effects import Shows
 from ostler.servicebook.loading import BookError
-from ostler.servicebook.placing import Box, Over
+from ostler.servicebook.placing import Box, Legible, Over
 from ostler.servicebook.seen import Seen, placed
 from ostler.servicebook.values import Mismatch
 
@@ -29,6 +31,18 @@ class OnPage:
         at = found.first.bounding_box() if found.count() else None
         return (at["x"], at["y"], at["x"] + at["width"], at["y"] + at["height"]) if at else None
 
+    def contrast(self, window: Open, part: Any, seen: list[Seen]) -> tuple[float, str, str] | None:
+        found = control(window.page, part)
+        return pixels.contrast(found.first.screenshot(animations="disabled")) if found.count() else None
+
+    def legible(self, window: Open, place: Legible, part: Any, seen: list[Seen]) -> None:
+        read = self.contrast(window, part, seen)
+        if read is None:
+            raise Mismatch(str(place), f"showed no place for {part.name}")
+        ratio, ink, ground = read
+        if ratio < place.contrast:
+            raise Mismatch(f"shows {part.name} at {place.contrast:g} to 1 or more", f"{floor(ratio * 10) / 10:g} to 1, {ink} on {ground}")
+
     def fits(self, window: Open) -> None:
         """Holds a page a book sizes to that width: a person never scrolls it sideways."""
         if window.viewport is None:
@@ -43,6 +57,10 @@ class OnPage:
             for part in place.parts:
                 if part not in due:
                     raise BookError(f"{case} places {part.name} and does not show it")
+            if isinstance(place, Legible):
+                for part in place.parts:
+                    self.legible(window, place, part, seen)
+                continue
             first, second = (self.box(window, part, seen) for part in place.parts)
             if first is None or second is None:
                 raise Mismatch(str(place), f"showed no place for {place.parts[0 if first is None else 1].name}")
@@ -56,6 +74,13 @@ class InWindow(OnPage):
 
     def box(self, window: Open, part: Any, seen: list[Seen]) -> Box | None:
         return next((each.box for each in placed(part, seen)), None)
+
+    def contrast(self, window: Open, part: Any, seen: list[Seen]) -> tuple[float, str, str] | None:
+        box = self.box(window, part, seen)
+        if box is None:
+            return None
+        picture, scale = window.page.picture()
+        return pixels.contrast(picture, box, scale)
 
     def fits(self, window: Open) -> None:
         """A window never scrolls sideways as a whole, so its width holds nothing to compare."""

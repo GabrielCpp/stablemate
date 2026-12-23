@@ -17,15 +17,17 @@ from ostler.servicebook.gestures import (
 )
 from ostler.servicebook.keys import Paste as Paste, Press as Press
 from ostler.servicebook.naming import field_said, part_said
-from ostler.servicebook.placing import Above as Above, LeftOf as LeftOf, Over as Over
+from ostler.servicebook.placing import Above as Above, Legible as Legible, LeftOf as LeftOf, Over as Over
 from ostler.servicebook.effects import File as File
 from ostler.servicebook.proving import (
     Steps,
+    asked as asked,
     away as away,
     clear as clear,
     fixture as fixture,
     hold as hold,
     later as later,
+    lock as lock,
     offline as offline,
     online as online,
     release as release,
@@ -38,6 +40,7 @@ from ostler.servicebook.proving import (
     stop as stop,
     turned as turned,
     typed as typed,
+    unlock as unlock,
     until as until,
 )
 from ostler.servicebook.service import Basic as Basic, Entry as Entry, Service as Service

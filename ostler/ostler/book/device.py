@@ -31,6 +31,7 @@ CHUNK = 40
 TAPPED = frozenset({"Button", "ImageButton", "EditText", "CheckBox", "Switch", "RadioButton"})
 SWIPES = 50
 READER_START = 120.0
+PICTURED_SECONDS = 60.0
 
 
 class Device(NodeDriver):
@@ -71,6 +72,13 @@ class Device(NodeDriver):
         if done.returncode:
             raise BookError(f"adb {' '.join(args[:3])} exited {done.returncode}: {(done.stderr or done.stdout).strip()}")
         return done.stdout
+
+    def picture(self) -> tuple[bytes, float]:
+        """The screen as a PNG, whose pixels are the units of a box."""
+        done = subprocess.run([*android.adb(self.serial), "exec-out", "screencap", "-p"], capture_output=True, timeout=PICTURED_SECONDS, check=False)
+        if done.returncode:
+            raise BookError(f"adb screencap exited {done.returncode}: {done.stderr.decode(errors='replace').strip()}")
+        return done.stdout, 1.0
 
     def launch(self) -> None:
         self.lists.forget_picks()
