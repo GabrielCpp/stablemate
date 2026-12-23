@@ -84,7 +84,7 @@ class ListKeys(Endpoint):
     token: Literal["a token", "missing"] = OneOf("a token", "missing", alone="the caller sends it", code="app/notes.py::add")
     headers = {"Authorization": token}
     trust: Literal["signed", "forged"] = Condition({"signed": TRUSTED, "forged": forger}, code="app/notes.py::add")
-    keeps: Literal["keeps keys", "keeps none"] = Condition({"keeps keys": keeper, "keeps none": reader}, code="app/notes.py::add")
+    keeps: Literal["keeps keys", "keeps none"] = Condition({"keeps keys": keeper, "keeps none": BARRED}, code="app/notes.py::add")
     goes_to: Literal["somebody else", "whoever asks"] = Condition(
         {"somebody else": reader, "whoever asks": keeper}, code="app/notes.py::add")
     source = "app/notes.py::add"
@@ -100,9 +100,10 @@ class ListKeys(Endpoint):
 """
 
 
-def laid(root: Path, trusted: str = "keeper", admitted: str = "keeper") -> tuple[Library, Any]:
+def laid(root: Path, trusted: str = "keeper", admitted: str = "keeper", barred: str = "reader") -> tuple[Library, Any]:
     service = BOOK["service.py"].replace('app="app",', 'app="app", format=1,')
-    lay(root, {**BOOK, "service.py": service, "roles.py": ROLES.replace("TRUSTED", trusted).replace("ADMITTED", admitted)})
+    roles = ROLES.replace("TRUSTED", trusted).replace("ADMITTED", admitted).replace("BARRED", barred)
+    lay(root, {**BOOK, "service.py": service, "roles.py": roles})
     library = Library(root)
     library.book(MODULE)
     return library, import_module(f"{MODULE}.roles")
@@ -120,6 +121,15 @@ def test_an_answer_is_held_to_the_case_of_the_person_who_asked(tmp_path: Path, t
         for other in {200, 400, 401, 403} - {code}:
             with pytest.raises(Mismatch):
                 outcomes.hold(roles.ListKeys, asked, Said(other, "", None))
+
+
+@pytest.mark.parametrize(("who", "code"), [("keeper", 200), ("guest", 200), ("invited", 403)])
+def test_whoever_signs_in_as_the_admitted_one_does_and_nobody_barred_does_is_let_in(tmp_path: Path, who: str, code: int) -> None:
+    with alone():
+        library, roles = laid(tmp_path, barred="invited")
+        asked = Asked(Account(getattr(roles, who), "signed"), {})
+
+        assert Outcomes(library).hold(roles.ListKeys, asked, Said(code, "", None)).view.code == code
 
 
 @pytest.mark.parametrize(("beside", "fault"), [
