@@ -12,6 +12,7 @@ from workhorse_workflows.coder.settle.flow import Settle
 from workhorse_workflows.coder.ship.ship import Ship
 from workhorse_workflows.coder.spec.spec import Spec
 from workhorse_workflows.coder import blueprint
+from workhorse_workflows.kit.leased_env import holding_its_copies
 
 workflow = (
     Registry("coder", package="workhorse_workflows.coder")
@@ -26,7 +27,7 @@ workflow = (
         spec=Spec,
     )
 )
-main = console_script(workflow.entry_point(Coder))
+main = holding_its_copies(console_script(workflow.entry_point(Coder)))
 
 
 __all__ = ["Coder", "main", "workflow"]
