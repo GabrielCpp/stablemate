@@ -329,12 +329,6 @@ def test_a_status_bar_reads_as_text_until_the_book_states_it_as_heard() -> None:
     assert [each.role for each in seen_of([bar], [words.Part("status", "7 notes")])] == ["status"]
 
 
-def test_what_linux_calls_a_comment_is_the_note_a_book_states() -> None:
-    note = Accessible("locked", ("This text is locked.",), "comment", (0, 0, 1, 1), True, "", (), "comment", frozenset())
-
-    assert [each.role for each in seen_of([note], [words.Part("note", "This text is locked.")])] == ["note"]
-
-
 class Launched:
     def __init__(self, command: tuple[str, ...], env: dict[str, str], **_: Any) -> None:
         self.command, self.announcements = command, type("Heard", (), {"stated": {}})()

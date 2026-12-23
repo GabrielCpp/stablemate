@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from ostler.book.desktop import Accessible
-from ostler.servicebook import Shows
+from ostler.servicebook import Shows, words
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.windows import seen_of
 from test_servicebook_windows import MODULE, Window, player_with, root  # noqa: F401
@@ -59,3 +59,9 @@ def test_a_browser_page_refuses_a_text_heard_again(root: Path, monkeypatch: pyte
 
     with pytest.raises(BookError, match="only a desktop play hears"):
         Unheard().hold(case, list(case.given))
+
+
+def test_what_linux_calls_a_comment_is_the_note_a_book_states() -> None:
+    note = Accessible("locked", ("This text is locked.",), "comment", (0, 0, 1, 1), True, "", (), "comment", frozenset())
+
+    assert [each.role for each in seen_of([note], [words.Part("note", "This text is locked.")])] == ["note"]
