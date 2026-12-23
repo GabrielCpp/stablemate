@@ -121,6 +121,17 @@ class Merging(Screen):
     def result(self) -> Shows:
         return Shows(self.sheet, self.box) if isinstance(self.loaded, Ready) else Shows(self.sheet)
 
+class Kept(Screen):
+    """Says whose plan this browser keeps."""
+    path = "/kept"
+    context = Part("list", "Kept for")
+    account = Part("listitem", "Account: {actor.email}", inside=context)
+    loaded: Ready | Waiting = From(LoadPlan)
+    source = "web/home.tsx::Kept"
+
+    def result(self) -> Shows:
+        return Shows(self.context) if isinstance(self.loaded, Ready) else Shows(self.context, hides=(self.account,))
+
 class CheckPlan(Action):
     """Reads the plan, and says when nothing answers."""
     plan = From(GetPlan, Unreachable, collapse={"read": (Picked, NotPicked), "lost": (Unreachable,)})

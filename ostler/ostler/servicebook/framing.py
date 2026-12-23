@@ -8,13 +8,12 @@ from typing import Any
 
 from ostler.servicebook import words
 from ostler.servicebook.cases import Key
-from ostler.servicebook.naming import filled
+from ostler.servicebook.naming import EMAIL, filled
 from ostler.servicebook.outcomes import Outcomes
 from ostler.servicebook.seen import Seen, called, parts_of, placed, stands_in, touched
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Asked, Mismatch
 
-EMAIL = "{actor.email}"
 WHO = frozenset({"anyone", "signed in"})
 
 

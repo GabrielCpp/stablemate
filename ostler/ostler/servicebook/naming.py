@@ -8,6 +8,7 @@ from functools import cache
 from typing import Any
 
 BLANK = re.compile(r"\{(?P<name>\w+)(?::(?P<kind>\w*))?\}")
+EMAIL = "{actor.email}"
 KINDS = {"text": r"\S(?:.*\S)?", "number": r"[-+]?\d(?:[\d.,'\u00a0\u202f ]*\d)?"}
 
 

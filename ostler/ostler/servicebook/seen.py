@@ -15,7 +15,7 @@ from ostler.servicebook.gestures import Box as BrowserBox
 from ostler.servicebook.gestures import Back, Drag, Hover, Outside, Pull
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
-from ostler.servicebook.naming import goes_by
+from ostler.servicebook.naming import EMAIL, goes_by
 from ostler.servicebook.placing import Box, beneath, lies_in
 from ostler.servicebook.states import Shows
 from ostler.servicebook.values import Mismatch, short
@@ -39,6 +39,7 @@ class Seen:
     unread: frozenset[str] = frozenset()
     box: Box | None = None
     path: tuple[int, ...] = ()
+    reader: str | None = None
 
     def all(self) -> Iterator[Seen]:
         yield self
@@ -125,8 +126,16 @@ def marked(seen: list[Seen], found: list[Seen], state: str) -> list[Seen]:
     return seen
 
 
+def read_by(seen: list[Seen], email: str | None) -> list[Seen]:
+    """The page as seen, with the email of the person who reads it, which a part may name."""
+    for each in seen:
+        each.reader = email
+    return seen
+
+
 def part_shown(part: words.Part, seen: Seen) -> bool:
-    return seen.role == part.role and (part.called is None or goes_by(part.called, seen.name))
+    called = part.called if part.called is None or seen.reader is None else part.called.replace(EMAIL, seen.reader)
+    return seen.role == part.role and (called is None or goes_by(called, seen.name))
 
 
 def placed(part: words.Part, seen: Sequence[Seen], among: Iterable[words.Part] = ()) -> list[Seen]:

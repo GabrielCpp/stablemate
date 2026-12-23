@@ -26,18 +26,7 @@ from ostler.servicebook.nearest import Nearest
 from ostler.servicebook.play import Player
 from ostler.servicebook.raising import Unheard
 from ostler.servicebook.seen import (
-    BUSY,
-    FOCUSED,
-    Seen,
-    Sight,
-    acts,
-    called,
-    hold_claims,
-    marked,
-    placed,
-    parts_of,
-    read_snapshot,
-    rows_shown,
+    BUSY, FOCUSED, Seen, Sight, acts, called, hold_claims, marked, parts_of, placed, read_by, read_snapshot, rows_shown,
     stands_in,
 )
 from ostler.servicebook.states import GoesTo, Shows
@@ -150,7 +139,7 @@ class Pages:
 
     def _beside(self, window: Open, of: type[words.Screen], asked: Asked, account: Account, seen: list[Seen], answer: View) -> list[words.Part]:
         email, shell = window.email or account.known().get("email"), self.calls.shell(window.answers, of, account)
-        return framed(self.player.judge.outcomes, of, asked, email, seen, {**shell, **answer.met})
+        return framed(self.player.judge.outcomes, of, asked, email, read_by(seen, email), {**shell, **answer.met})
 
     @staticmethod
     def stay(window: Open, of: type[words.Screen]) -> None:

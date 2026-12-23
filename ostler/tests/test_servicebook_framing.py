@@ -43,6 +43,20 @@ def test_a_page_that_strays_from_its_frame_or_its_reply_is_refused(
     assert fault in str(refused.value)
 
 
+def kept_for(email: str) -> str:
+    return f'- list "Kept for":\n  - listitem: "Account: {email}"\n'
+
+
+def test_a_part_inside_a_list_names_the_person_who_reads_the_page(library: Library) -> None:
+    judged(library, PICKED, kept_for("ann@example.com"), at="Kept")
+
+
+def test_a_page_that_names_somebody_else_as_its_reader_is_refused(library: Library) -> None:
+    with pytest.raises(Mismatch) as refused:
+        judged(library, PICKED, kept_for("bob@example.com"), at="Kept")
+    assert 'shows listitem "Account: {actor.email}"' in str(refused.value)
+
+
 ASK = '- checkbox "Ann (ann@example.com)"\n'
 ALLOWED = '- checkbox "Ann"\n'
 
