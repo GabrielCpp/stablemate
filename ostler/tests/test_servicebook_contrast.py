@@ -116,6 +116,41 @@ def test_a_text_drawn_one_screen_colour_at_a_time_is_read_at_its_full_colour() -
     assert read[0] > 4.5
 
 
+def test_a_thin_text_spread_over_three_pixels_is_read_at_its_full_colour() -> None:
+    white, left, middle, right = (255, 255, 255), (255, 200, 115), (160, 115, 160), (115, 200, 255)
+
+    read = pixels.contrast(png(5, [(0, [white, left, middle, right, white])] * 4))
+
+    assert read is not None and read[1:] == ("#737373", "#ffffff")
+
+
+def test_strokes_that_each_miss_a_little_of_the_colour_give_it_together() -> None:
+    white = (255, 255, 255)
+    strokes = [(115, 130, 130), (130, 115, 130), (130, 130, 115)]
+
+    read = pixels.contrast(png(3, [(0, [white, stroke, white]) for stroke in strokes]))
+
+    assert read is not None and read[1:] == ("#737373", "#ffffff")
+
+
+def test_a_box_with_nothing_drawn_has_no_contrast() -> None:
+    assert pixels.contrast(png(2, [(0, [(255, 255, 255)] * 2)] * 2)) == (1.0, "#ffffff", "#ffffff")
+
+
+def test_two_colours_in_one_box_are_not_read_as_a_darker_third() -> None:
+    white, red, cyan = (255, 255, 255), (255, 120, 120), (120, 255, 255)
+
+    read = pixels.contrast(png(5, [(0, [white, red, white, cyan, white])] * 4))
+
+    assert read is not None and read[1] == "#ff7878"
+
+
+def test_a_colour_met_on_one_row_is_not_taken_for_the_text() -> None:
+    white, left, right = (255, 255, 255), (255, 160, 0), (0, 0, 192)
+
+    assert pixels.contrast(png(4, [(0, [white, left, right, white])] + [(0, [white] * 4)] * 4)) == (1.0, "#ffffff", "#ffffff")
+
+
 def test_only_the_box_of_a_part_is_read_at_the_scale_of_the_picture() -> None:
     white, black, gray = (255, 255, 255), (0, 0, 0), (136, 136, 136)
     rows = [(0, [white] * 6 + [black] * 2), (0, [white] * 3 + [gray] * 3 + [black] * 2)]

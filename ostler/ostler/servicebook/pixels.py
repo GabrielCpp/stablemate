@@ -5,14 +5,15 @@ from __future__ import annotations
 import struct
 import zlib
 from collections import Counter
-from collections.abc import Iterator
-from itertools import islice, pairwise
+from collections.abc import Iterable, Iterator
+from itertools import groupby, islice
 
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.placing import Box
 
 STEPS = {2: 3, 6: 4}
 INKED = 3
+NEARLY = 0.8
 
 
 def contrast(png: bytes, box: Box | None = None, scale: float = 1) -> tuple[float, str, str] | None:
@@ -22,16 +23,13 @@ def contrast(png: bytes, box: Box | None = None, scale: float = 1) -> tuple[floa
     left, top, right, bottom = max(left, 0), max(top, 0), min(right, width), min(bottom, height)
     if left >= right or top >= bottom:
         return None
-    seen, beside = Counter[bytes](), Counter[tuple[bytes, bytes]]()
-    for line in islice(_rows(packed, width * step, step), top, bottom):
-        colours = [line[at:at + 3] for at in range(left * step, right * step, step)]
-        seen.update(colours)
-        beside.update(pairwise(colours))
+    rows = [[line[at:at + 3] for at in range(left * step, right * step, step)] for line in islice(_rows(packed, width * step, step), top, bottom)]
+    seen = Counter(colour for row in rows for colour in row)
     ground = seen.most_common(1)[0][0]
-    for (one, other), count in beside.items():
-        whole = _whole(one, other, ground)
-        if whole not in (one, other):
-            seen[whole] += count
+    strokes = [_strongest(run, ground) for row in rows for bare, run in groupby(row, ground.__eq__) if not bare]
+    whole = _full_colour(strokes, ground) if strokes else None
+    if whole is not None:
+        seen[whole] += INKED
     under = _luminance(ground)
     ratio, ink = max(((_ratio(_luminance(colour), under), colour) for colour, count in seen.items() if count >= INKED),
                      default=(1.0, ground))
@@ -44,9 +42,16 @@ def ground_of(colour: str) -> str:
     return "dark" if _ratio(1, under) > _ratio(0, under) else "light"
 
 
-def _whole(one: bytes, other: bytes, ground: bytes) -> bytes:
-    """The colour of a stroke whose red, green and blue are spread over two neighbouring pixels, as a screen with coloured subpixels draws it."""
-    return bytes(here if abs(here - behind) >= abs(there - behind) else there for here, there, behind in zip(one, other, ground, strict=True))
+def _strongest(colours: Iterable[bytes], ground: bytes) -> bytes:
+    """The strongest value each of the three colours takes against a ground."""
+    return bytes(max(values, key=lambda value: abs(value - behind)) for *values, behind in zip(*colours, ground, strict=True))
+
+
+def _full_colour(strokes: list[bytes], ground: bytes) -> bytes | None:
+    """The colour of a text whose thin strokes a screen spreads over its coloured subpixels, or None when no few strokes nearly have it whole, as in a box of two colours."""
+    whole = _strongest(strokes, ground)
+    near = sum(all(abs(one - behind) >= NEARLY * abs(full - behind) for one, full, behind in zip(stroke, whole, ground, strict=True)) for stroke in strokes)
+    return whole if near >= INKED else None
 
 
 def _read(png: bytes) -> tuple[int, int, int, bytes]:
