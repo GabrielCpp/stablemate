@@ -23,6 +23,8 @@ class BookSettings:
     product: str
     team: str
     services: tuple[str, ...] = ()
+    pages: tuple[str, ...] = ()
+    same_words: tuple[tuple[str, ...], ...] = ()
 
 
 def book_settings(start: Path) -> BookSettings:
@@ -42,7 +44,8 @@ def book_settings(start: Path) -> BookSettings:
     if found is None:
         return BookSettings(folder, "artifacts", default, "")
     table = load_manifest(found).book
-    return BookSettings(folder, table.home, table.product or default, table.team or "", tuple(table.services))
+    return BookSettings(folder, table.home, table.product or default, table.team or "", tuple(table.services), tuple(table.pages),
+                        tuple(tuple(group) for group in table.same_words))
 
 
 def book_in_repo(start: Path) -> bool:

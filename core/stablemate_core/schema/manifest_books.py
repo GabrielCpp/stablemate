@@ -60,6 +60,16 @@ class BookTable(Section):
         description="The services of this repository, each with a book of its own under that name. While it is empty, the books found on disk are the list.",
         examples=[["api", "web", "infra"]],
     )
+    pages: list[str] = setting(
+        factory=list,
+        description="Markdown pages outside `docs/` that also say how the product behaves, as globs from the manifest. `ostler search` reads them with the docs.",
+        examples=[["design/*.md"]],
+    )
+    same_words: list[list[str]] = setting(
+        factory=list,
+        description="Groups of words or phrases that mean the same to this product, in any language. `ostler search` reads each word of a group as all of them.",
+        examples=[[["customer", "client"], ["sign out", "log out"]]],
+    )
 
 
 class QaTable(Section):
