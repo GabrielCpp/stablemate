@@ -54,6 +54,20 @@ def story_base(root: Path, refs: tuple[str, ...]) -> str:
     return trunk_story_base(root, trunk_base(root), refs)
 
 
+def without_other_stories(root: Path, base: str, refs: tuple[str, ...]) -> tuple[list[str], int]:
+    """The commits since `base`, oldest first, that no other story claims, and how many the range holds."""
+    log = open_repo(root).git.log("--reverse", "--no-merges", "--format=%x1e%H%x00%B", f"{base}..HEAD")
+    wanted = set(refs)
+    kept: list[str] = []
+    records = log.split("\x1e")[1:]
+    for record in records:
+        sha, _, message = record.partition("\x00")
+        trailers = _story_trailers(message)
+        if not trailers or trailers & wanted:
+            kept.append(sha.strip())
+    return kept, len(records)
+
+
 def _lines(root: Path, *args: str) -> list[str]:
     try:
         done = subprocess.run(
@@ -129,4 +143,4 @@ def changed_files(
     return ChangedFiles(paths=sorted(set(change.files)))
 
 
-__all__ = ["StoryChange", "changed_files", "story_base", "story_change", "trunk_story_base"]
+__all__ = ["StoryChange", "changed_files", "story_base", "story_change", "trunk_story_base", "without_other_stories"]

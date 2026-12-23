@@ -5,11 +5,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from jinja2 import Environment, FileSystemLoader
 from workhorse.pyflow.engine import RunEnv
 
 from coder.review.scripted import READ, ScriptedAgent, read
 from coder.review.test_flow import commit, story_work
+from workhorse_workflows.coder.review import review as review_module
 from workhorse_workflows.coder.review.review import Review
+
+PROMPTS = Path(review_module.__file__).parent / "prompts"
 
 Drive = Callable[..., Any]
 Env = Callable[..., RunEnv]
@@ -44,3 +48,40 @@ def test_a_repo_with_no_commit_of_the_story_and_a_clean_tree_is_left_out(
 
     [first] = agent.args_for(READ)
     assert [Path(r["path"]).name for r in first["repos"]] == ["api"], first
+
+
+def test_a_story_built_before_others_is_read_without_their_commits(
+    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+) -> None:
+    api = workspace["api"]
+    git(api, "reset", "-q", "--hard", "main")
+    commit(git, write, api, "mine", story)
+    first_own = git(api, "rev-parse", "HEAD").stdout.strip()
+    commit(git, write, api, "other", "OTHER-1")
+    other = git(api, "rev-parse", "HEAD").stdout.strip()
+    commit(git, write, api, "again", story)
+    last_own = git(api, "rev-parse", "HEAD").stdout.strip()
+    agent = ScriptedAgent({READ: [read()]})
+
+    drive_as(Review(work=story_work(story)), env(), agent)
+
+    [args] = agent.args_for(READ)
+    [target] = args["repos"]
+    assert target["commits"] == [first_own, last_own], target
+    prompt = Environment(loader=FileSystemLoader(PROMPTS)).get_template("_review-target.md").render(repos=[target])
+    assert first_own in prompt and last_own in prompt and other not in prompt
+
+
+def test_a_range_with_no_other_story_is_read_whole(
+    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+) -> None:
+    api = workspace["api"]
+    git(api, "reset", "-q", "--hard", "main")
+    commit(git, write, api, "mine", story)
+    git(api, "commit", "-q", "--allow-empty", "-m", "chore(api): carry no story")
+    agent = ScriptedAgent({READ: [read()]})
+
+    drive_as(Review(work=story_work(story)), env(), agent)
+
+    [args] = agent.args_for(READ)
+    assert [r["commits"] for r in args["repos"]] == [[]], args

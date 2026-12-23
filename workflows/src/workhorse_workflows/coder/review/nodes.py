@@ -13,7 +13,7 @@ from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.review.report import render
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.branch import stack_start_ref
-from workhorse_workflows.coder.run_branch.story_base import story_base
+from workhorse_workflows.coder.run_branch.story_base import story_base, without_other_stories
 from workhorse_workflows.coder.review.value import CheckoutState, RepoRange, ReviewOutcome, ReviewTarget, StoryReview
 from workhorse_workflows.kit import (
     branch_exists,
@@ -114,6 +114,7 @@ def resolve_review_target(
         try:
             ahead = _ahead(path, ref)
             dirty = bool(_porcelain(path).strip())
+            own, among = without_other_stories(Path(path), ref, refs) if refs and not base else ([], 0)
         except (GitError, ValueError) as exc:
             logger.info("%s could not be read against %s, so it is not reviewed: %s", name, ref, exc)
             skipped.append(f"{name} was not reviewed: it could not be read against {ref}")
@@ -125,7 +126,14 @@ def resolve_review_target(
         if refs and not base and bases is None and not mine and not dirty:
             logger.info("%s holds no commit of the story and no change", name)
             continue
-        repos.append(RepoRange(path=path, base=ref, head=head_sha(path), dirty=dirty))
+        if among and not own and not dirty:
+            logger.info("%s holds only other stories' commits past %s", name, ref)
+            continue
+        if len(own) < among:
+            logger.info("%s: reading %d of the %d commits past %s, the rest belong to other stories", name, len(own), among, ref)
+        repos.append(
+            RepoRange(path=path, base=ref, head=head_sha(path), dirty=dirty, commits=own if len(own) < among else [])
+        )
     if not found:
         raise WorkflowFailed(f"no repository of this run holds the ref {base or 'of its trunk'!r}")
     return ReviewTarget(

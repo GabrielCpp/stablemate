@@ -37,6 +37,9 @@ class RepoRange(Result):
     base: str = Field(description="The git ref the change is measured from.")
     head: str = Field(description="The full sha the change ends at.")
     dirty: bool = Field(description="Whether the working tree holds changes that no commit carries.")
+    commits: list[str] = Field(
+        default=[], description="The commits to read, when the range also holds other stories' commits. Empty reads the whole range."
+    )
 
 
 class ReviewTarget(CoderResult):
