@@ -293,3 +293,23 @@ what the row says, and the evidence lives where the row points. Groom run ids re
   about two minutes. The second play found nothing to compile and took 22 seconds.
 - **By hand:** the story commit, the worktrees, and the script that called the nodes. No workhorse
   run and no agent turn took part.
+
+## 2026-12-23: a green book still had 23 holes, and the audit sent them back to its writer
+
+- **Run:** `book-coverage-proof-2`, `python_book` on the page of the event viewer benchmark. The
+  books of its other services existed. The page had none.
+- **Stablemate:** `e1cef72af`.
+- **Proved:** the first book passed every check and named every source file. A fresh reader then
+  compared it with the code and found 23 holes. The writer repaired them. The second audit found 8
+  and the writer repaired those. The third found 8 more, 7 behaviours no play shows and 1 bug of the
+  page that no element states. None of the 8 kept the run open. Every event a play reads is an order
+  sent with the command line, the one way the app offers, and sign-in, the flag and outages are
+  fixtures on top of it.
+- **Not proved:** a book with no hole. Three audits end the run whatever the last one finds. This run
+  left its last holes in `context.json` alone. The end of a run now logs each one.
+- **Gates' last lines:** `52 stamped, 0 never read`, `the book is committed`.
+- **Cost:** $13.75 and 140 minutes of turns: $9.15 for the writer's 3 turns, $4.59 for the 3 audits.
+- **By hand:** a first run was stopped because its writer read the player's source. A hook refused
+  that on this run. The skill was refreshed while the run was going, so the last audit could ask for
+  window titles and headers that the first two turns had no word for.
+- **Evidence:** groom run as named.
