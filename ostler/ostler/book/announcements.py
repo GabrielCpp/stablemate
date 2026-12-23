@@ -104,8 +104,9 @@ class Hearing(NodeDriver):
         heard yet is waited for within the driver's limit, and so is one of `again`, which an act raised while it stood."""
         if not self.announcements.stated or not self.listening:
             return []
-        for name in again:
-            self.announcements.standing.pop(name, None)
+        standing = self.announcements.standing
+        raised = {standing[name].names for name in again if name in standing}
+        self.announcements.standing = {name: stood for name, stood in standing.items() if stood.names not in raised}
         deadline = time.monotonic() + self.timeout
         while True:
             now = self.announced()

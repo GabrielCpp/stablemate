@@ -188,6 +188,21 @@ def test_a_text_the_act_raises_again_is_heard_once_more(window: Window) -> None:
     assert desktop.announcement_faults() == [f"{name} was already shown and a screen reader heard it again"]
 
 
+def test_a_text_two_components_state_is_raised_again_for_both(window: Window) -> None:
+    window.texts["refused"] = "No"
+    desktop = played(window).browser
+    desktop.timeout = 0.05
+    stated = desktop.announcements.stated
+    name = next(name for name in stated if "refused" in name)
+    stated["the general one"] = stated[name]
+    desktop.listen()
+
+    window.heard.append(["No", ASSERTIVELY])
+    assert desktop.announcement_faults([name]) == []
+    window.heard.append(["No", ASSERTIVELY])
+    assert desktop.announcement_faults() == [f"{each} was already shown and a screen reader heard it again" for each in (name, "the general one")]
+
+
 def test_a_text_shown_in_two_places_is_heard_once_for_each(window: Window) -> None:
     window.texts["refused"] = "No"
     desktop = played(window).browser
