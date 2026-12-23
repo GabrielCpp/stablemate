@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ostler.servicebook import words
-from ostler.servicebook.browsing import Open
+from ostler.servicebook.browsing import Lost, Open
 from ostler.servicebook.judging import Failed, Mismatch
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.values import View
@@ -79,10 +79,17 @@ class Holding:
 
     def _answered(self, of: Any, window: Open, request: Any, account: Any) -> View:
         for _ in self.player.pages.tries(window, ANSWERS_SECONDS):
-            for answer in window.answers:
+            for place, answer in enumerate(window.answers):
                 if answer.request is request:
+                    if self._stopped(of):
+                        answer = window.answers[place] = Lost(request)
                     return self.player.pages.calls.judged(of, answer, account, "let go by release")
         return self._missed(of, "answers once it is let go", "never answered")
+
+    def _stopped(self, of: Any) -> bool:
+        """Whether a step stopped what answers the call. An answer that still comes is a gateway's own, and tells nothing of the call."""
+        address = self.player.library.home(of).entry(of).address
+        return self.player.stack.behind(address) in self.player.entries.stopped
 
     def _missed(self, of: Any, expected: str, got: str) -> View:
         failed = Failed(of.__name__, "held back", Mismatch(expected, got), str(of.source))
