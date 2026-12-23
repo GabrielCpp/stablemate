@@ -16,6 +16,7 @@ from typing import Any
 
 SYSTEMS = {"linux": ("x11", "linux"), "win32": ("windows",), "darwin": ("mac",)}
 MOVES, PACE = 12, 0.03
+STROKE = 0.1
 
 
 def system_module(name: str) -> Any:
@@ -51,7 +52,7 @@ def handle(window: Any, request: dict[str, Any]) -> dict[str, Any]:
         window.type(request["text"])
         return {}
     if op == "keys":
-        window.keys(request["combo"])
+        strike(window, request["combo"])
         return {}
     if op == "click":
         window.point(int(request["x"]), int(request["y"]), True)
@@ -64,6 +65,13 @@ def handle(window: Any, request: dict[str, Any]) -> dict[str, Any]:
         window.wheel(*(int(request[each]) for each in ("x", "y", "notches")))
         return {}
     raise ValueError(f"no op {op!r}")
+
+
+def strike(window: Any, combo: str) -> None:
+    """Presses a key and leaves the time a hand takes to reach the next one. An app moves the focus among what it last drew,
+    so a key that comes before the next draw lands where the one before it already was."""
+    window.keys(combo)
+    time.sleep(STROKE)
 
 
 def drag(window: Any, x: int, y: int, to_x: int, to_y: int) -> None:

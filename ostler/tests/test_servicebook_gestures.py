@@ -158,6 +158,16 @@ def test_a_desktop_drag_holds_the_button_through_small_moves(monkeypatch: pytest
     assert len({place[:2] for place in moves}) > 5
 
 
+def test_a_desktop_key_leaves_the_app_the_time_to_draw_before_the_next_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    done = list[object]()
+    monkeypatch.setattr(desktophelper.time, "sleep", done.append)
+
+    for combo in ("s", "Tab"):
+        desktophelper.handle(SimpleNamespace(keys=done.append), {"op": "keys", "combo": combo})
+
+    assert done == ["s", desktophelper.STROKE, "Tab", desktophelper.STROKE]
+
+
 def test_a_phone_is_tapped_beside_a_control(monkeypatch: pytest.MonkeyPatch) -> None:
     sent = list[tuple[str, ...]]()
     drawn = [Node("", (), "View", (0, 0, 400, 800), True, ""), Node("sign-in-site", ("Jira site",), "EditText", (0, 0, 400, 200), True, ""),
