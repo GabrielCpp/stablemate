@@ -256,10 +256,11 @@ KEYCODES = {0: 8, 47: 61, 63: 61, 50: 50, 37: 37, 107: 45}
 def struck(monkeypatch: pytest.MonkeyPatch, combo: str) -> list[int]:
     """The keycodes a display was told go down. As the real one does, it answers an unknown name with 0 and gives 0 a key all the same."""
     x, down = x11.X.__new__(x11.X), list[int]()
-    monkeypatch.setattr(x, "display", None, raising=False)
-    x.x11 = types.SimpleNamespace(XStringToKeysym=lambda name: NAMES_X_KNOWS.get(name.decode(), 0),
+    names = types.SimpleNamespace(XStringToKeysym=lambda name: NAMES_X_KNOWS.get(name.decode(), 0),
                                   XKeysymToKeycode=lambda _display, sym: KEYCODES[sym], XSync=lambda *_: None)
-    x.xtst = types.SimpleNamespace(XTestFakeKeyEvent=lambda _display, code, press, _time: down.append(code) if press else None)
+    keys = types.SimpleNamespace(XTestFakeKeyEvent=lambda _display, code, press, _time: down.append(code) if press else None)
+    for name, library in {"display": None, "x11": names, "xtst": keys}.items():
+        monkeypatch.setattr(x, name, library, raising=False)
     x.combo(combo)
     return down
 
