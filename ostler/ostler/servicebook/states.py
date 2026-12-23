@@ -98,6 +98,13 @@ class Group:
 class OneOf(Group):
     """A closed set of named values, the normal one first."""
 
+    def __init__(self, *names: str, of: Any = None, alone: str = "", code: str | Sequence[str] = ()) -> None:
+        unnamed = [each for each in names if not isinstance(each, str)]
+        if unnamed:
+            raise ValueError(f"OneOf names its values in text, and {unnamed[0]!r} is none: "
+                             f"write a Condition that binds a name to Carries(<field>={unnamed[0]!r})")
+        super().__init__(*names, of=of, alone=alone, code=code)
+
 
 class Carries:
     """What a request carries that makes one value of a condition: plain values, and the id of a record a fixture makes, at any depth."""

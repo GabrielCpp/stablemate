@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from servicebook_desk import BOOK, MODULE, alone, lay
 
-from ostler.servicebook import Actor, Answer, Endpoint
+from ostler.servicebook import Actor, Answer, Endpoint, OneOf
 from ostler.servicebook.case_play import play_layered_operations
 from ostler.servicebook.judging import Account
 from ostler.servicebook.loading import Library
@@ -155,6 +155,35 @@ def test_an_answer_is_held_to_the_headers_the_book_states(tmp_path: Path, beside
             return
         with pytest.raises(Mismatch, match=fault):
             Outcomes(library)._fits(Asks, Asks().result(), asked, said)
+
+
+@pytest.mark.parametrize(("beside", "fault"), [
+    ({}, None),
+    ({"access-control-allow-origin": "https://other.example"}, "answered access-control-allow-origin: https://other.example"),
+])
+def test_an_answer_the_book_says_carries_no_header_is_held_to_that(tmp_path: Path, beside: dict[str, str], fault: str | None) -> None:
+    class Asks(Endpoint):
+        """Asks from another web origin."""
+
+        route = "GET /who"
+
+        def result(self) -> Answer:
+            return Answer(200, headers={"Access-Control-Allow-Origin": None})
+
+    with alone():
+        library, _ = laid(tmp_path)
+        said = Said(200, "", None, beside=beside)
+        asked = Asked(Account(Actor("guest", about="Somebody who never signed in."), None), {})
+        if fault is None:
+            assert Outcomes(library)._fits(Asks, Asks().result(), asked, said).code == 200
+            return
+        with pytest.raises(Mismatch, match=fault):
+            Outcomes(library)._fits(Asks, Asks().result(), asked, said)
+
+
+def test_a_number_among_named_values_is_refused_with_the_way_to_write_it() -> None:
+    with pytest.raises(ValueError, match=r"Carries\(<field>=20\)"):
+        OneOf("10", cast(str, 20), alone="how many rows")
 
 
 @pytest.mark.parametrize(("admitted", "wrong"), [("(keeper, guest)", []), ("keeper", ["as guest"])])

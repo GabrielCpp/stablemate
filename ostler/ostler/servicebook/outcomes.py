@@ -247,6 +247,10 @@ class Outcomes:
             raise Mismatch(f"answers {answer.code}", gave, kind="Wrong" if said.code in known or said.code is None else "Missing")
         for name, value in answer.beside.items():
             got = said.beside.get(name)
+            if value is None:
+                if got is not None:
+                    raise Mismatch(f"answers with no {name}", f"answered {name}: {got}")
+                continue
             if got is None or isinstance(value, str) and self._line(value, asked).fullmatch(got) is None:
                 raise Mismatch(f"answers {name}: {value}", f"answered {name}: {got}" if got is not None else f"sent no {name}")
         if isinstance(answer.shape, str):
