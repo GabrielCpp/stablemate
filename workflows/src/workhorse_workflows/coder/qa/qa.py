@@ -256,16 +256,13 @@ class Qa(Workflow):
             if owed:
                 plans[-1] = plan = plan.model_copy(update={"owed": owed_summary(owed), "owed_reasons": owed})
                 self.logger.info("owed to the scheduled whole play for %s: %s", name, plan.owed)
-            direct_titles, direct_calls = (plan.direct_journeys, plan.direct_only) if plan.direct else (plan.by_journey, plan.only)
+            selected, direct_calls = (plan.direct_journeys, plan.direct_only) if plan.direct else (plan.by_journey, plan.only)
+            direct_titles = list(dict.fromkeys([*selected, *scope.journeys]))
             if not direct_calls and not direct_titles and not held.cells:
                 self.logger.info("no play for %s: %s", name, plan.reason or f"the plan is {plan.plan}")
                 continue
             self.logger.info(
-                "playing %d call(s) and %d journey(s) of %s",
-                len(direct_calls),
-                len(direct_titles),
-                name,
-                extra={"activity": True},
+                "playing %d call(s) and %d journey(s) of %s", len(direct_calls), len(direct_titles), name, extra={"activity": True}
             )
             play = self.call(
                 book_run, name, direct_calls, target.lease, out_dir, direct_titles, True, direct=plan.direct, cells=held.cells

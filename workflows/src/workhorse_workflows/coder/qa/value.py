@@ -140,11 +140,12 @@ class FlagDifferences(CoderResult):
 
 
 class BookScope(CoderResult):
-    """`book_scope`: whether a play of one service's book is the whole book, and the changed paths that decided it."""
+    """`book_scope`: whether a play of one service's book is the whole book, the changed paths that decided it, and the journeys this pass wrote or edited."""
 
     whole: bool = False
     shared: list[str] = []
     changed: int = 0
+    journeys: list[str] = []
 
 
 ReviewVerdictKind = Literal["played", "tested", "recorded", "checked", "unobserved", "unmet"]

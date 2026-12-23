@@ -16,6 +16,7 @@ from ostler.book.index import parse as parse_index
 from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
 from workhorse_workflows.coder.qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
+from workhorse_workflows.coder.qa.edited_journeys import edited_journeys
 from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
@@ -431,7 +432,7 @@ def book_scope(
     repo_dir: str = "",
     workspace: str = "",
 ) -> BookScope:
-    """Decide whether the play of a service's book is the whole book: it is when this pass changed a shared part of it."""
+    """Decide whether the play of a service's book is the whole book: it is when this pass changed a shared part of it. Name the journeys this pass wrote or edited, because the story's selection misses one that reaches the story's code through another call."""
     root = find_book_root(repo_dir)
     excused = untouched_since(root, tuple(preexisting or ()))
     package = _package(repo_dir, workspace, service)
@@ -449,7 +450,7 @@ def book_scope(
         "the pass changed %d path(s) of %s, %d of them shared: %s book",
         len(changed), service, len(shared), "whole" if shared else "named-call",
     )
-    return BookScope(whole=bool(shared), shared=shared, changed=len(changed))
+    return BookScope(whole=bool(shared), shared=shared, changed=len(changed), journeys=edited_journeys(root, changed))
 
 
 @blueprint.node
