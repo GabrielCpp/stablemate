@@ -34,7 +34,7 @@ STATES = {"enabled": "ENABLED", "sensitive": "SENSITIVE", "focused": "FOCUSED", 
           "expanded": "EXPANDED", "editable": "EDITABLE", "showing": "SHOWING", "read-only": "READ_ONLY", "indeterminate": "INDETERMINATE",
           "pressed": "PRESSED", "invalid": "INVALID_ENTRY", "busy": "BUSY"}
 PRESSED = {"push button", "button"}
-PICKED = {"list item"}
+OPTION, PICK_LIST = "list item", "list box"
 
 
 class Reader:
@@ -89,7 +89,8 @@ class Reader:
                     if node is not None:
                         found.append(node)
                         level.append(placed)
-        return sorted(found, key=lambda node: node["path"])
+        roles = {tuple(node["path"]): node["role"] for node in found}
+        return [unpicked(node, roles.get(tuple(node["path"][:-1]), "")) for node in sorted(found, key=lambda node: node["path"])]
 
     def told(self, app: str) -> dict[Address, tuple[Any, ...]]:
         """The child count, the role, the states and the interfaces of every node, which most toolkits give in one answer.
@@ -173,11 +174,18 @@ def role_of(told: int | None) -> str:
 
 
 def states_of(words: list[int], role: str, actions: list[str]) -> dict[str, list[str]]:
-    """The states a node tells and the ones its app tells nothing of. A button that offers no press is `disabled`, and so is
-    an option of a list to pick from: some toolkits drop the press and still call the node enabled. A node silent on busy, or on whether it can expand, leaves that unread."""
-    pressable = role in PRESSED or (role in PICKED and holds(words, "SELECTABLE"))
-    told = {word for word, state in STATES.items() if holds(words, state)} | ({"disabled"} if pressable and not actions else set())
+    """The states a node tells and the ones its app tells nothing of. A button that offers no press is `disabled`: some
+    toolkits drop its press and still call it enabled. A node silent on busy, or on whether it can expand, leaves that unread."""
+    told = {word for word, state in STATES.items() if holds(words, state)} | ({"disabled"} if role in PRESSED and not actions else set())
     return {"states": sorted(told), "unread": sorted({"busy", *(() if holds(words, "EXPANDABLE") else ("expanded",))} - told)}
+
+
+def unpicked(node: dict[str, Any], holder: str) -> dict[str, Any]:
+    """The node as read, `disabled` too when it is an option of a list to pick from and offers no press. A toolkit tells a
+    disabled option as a plain line, so the list that holds it says which of the two it is."""
+    if node["role"] != OPTION or holder != PICK_LIST or node["actions"]:
+        return node
+    return {**node, "states": sorted({*node["states"], "disabled"})}
 
 
 class Ear:
