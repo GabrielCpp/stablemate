@@ -40,6 +40,13 @@ class Said:
     raw: bytes = b""
 
 
+def _asked_for(path: str, shown: Mapping[str, Any]) -> str:
+    """The path without the query fields the caller left out."""
+    place, _, query = path.partition("?")
+    given = [pair for pair in query.split("&") if {*PLACE.findall(pair)} <= {*shown}]
+    return "?".join(filter(None, (place, "&".join(given))))
+
+
 def http_ask(
     address: str,
     route: str,
@@ -52,7 +59,7 @@ def http_ask(
     in_path = set(PLACE.findall(path))
     shown = {name: quote(str(value), safe="") for name, value in sends.items() if value is not None}
     rest = {name: value for name, value in sends.items() if name not in in_path and value is not None}
-    path = fill(path, shown)
+    path = fill(_asked_for(path, shown), shown)
     headers = dict(headers)
     body = None
     if body_spec is not None:
