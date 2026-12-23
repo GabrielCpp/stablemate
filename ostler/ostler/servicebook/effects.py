@@ -187,8 +187,10 @@ class Answer(Outcome):
             self.code, self.shape, self.case_name, self.when = code_val, shape_val, case_name, dict(when or {})
             self.refuses, self.files, self.stays_open = refuses, dict(files or {}), open_flag
             self.beside = {k.lower(): value for k, value in {**(headers or {}), **(metadata or {})}.items()}
+            own = set(vars(self))
             for k, v in bound.items():
-                object.__setattr__(self, k, v)
+                if k not in own:
+                    object.__setattr__(self, k, v)
             return
         code_arg = args[0]
         shape_arg = args[1] if len(args) > 1 else None

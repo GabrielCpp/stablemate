@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from ostler.servicebook import Actor
+from ostler.servicebook import Actor, Answer
 from ostler.servicebook.judging import Account, Judge
 from ostler.servicebook.loading import Library
 from ostler.servicebook.values import Asked, View
@@ -68,3 +68,15 @@ def test_a_record_made_by_a_shaped_answer_keeps_the_id_it_was_given(tmp_path: Pa
     view = judge.hold(keep, Asked(Account(Actor("ann"), "a"), {"board": "home"}), Said(201, "{}", body), strict=True)
 
     assert [each.known() for each in view.made] == [NOTE]
+
+
+def test_a_body_field_named_like_the_status_leaves_the_status_alone() -> None:
+    class CannotSend(Answer, code=502):
+        code: str
+        message: str
+
+    said = CannotSend(code="mail_refused", message="not sent")
+
+    assert said.code == 502
+    assert said.fields == {"code": "mail_refused", "message": "not sent"}
+    assert said.message == "not sent"
