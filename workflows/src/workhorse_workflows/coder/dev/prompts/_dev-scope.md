@@ -46,10 +46,13 @@ finding for the operator, and it goes in `notes`.
 
 The story's claims for {% for name in book_services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %} live in its executable book under `{{ workhorse_var('service_books') }}/<name>/`, written before you started. The book lane
 updates the book after you, so the plan lists no edit under `{{ workhorse_var('service_books') }}/<name>/`, and the build
-phase changes nothing there. A claim in it you cannot meet is a block that names the claim.
+phase changes nothing there except one kind of file: a tradeoff you settle goes in that book's
+`decisions/`, in the form of the files already there, with this story's id on its `story:` line. A claim in it you cannot meet is a block that names the claim.
 {% endif %}
 
-## Blocked
+{% if not book_services %}A tradeoff you settle goes in `plan.md` in the spec dir, under `## Tradeoffs`.
+
+{% endif %}## Blocked
 
 Return `blocked` only for a decision an operator alone can make: a product call the story
 and the repo's decisions leave open, a credential, a real deploy, a spend, a change to how the

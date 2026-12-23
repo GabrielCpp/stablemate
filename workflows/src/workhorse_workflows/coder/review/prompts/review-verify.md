@@ -44,6 +44,7 @@ For each candidate, open the code it names, read what the claim needs, and decid
   - What this story wrote in the book is its builder's reading of an approved page, and approves nothing. That holds for a claim, for a decision whose `story:` line names this story, and for a sentence the story added to an older page. `git log` on the file tells who wrote the sentence. Look for the page the sentence rests on, and judge the input by that page's own words.
   - State the rule for every input it covers, in the source's terms. The candidate's input is one example of it.
   - Leave `rule` and `source` empty when nothing approved covers the input, when two sources pull it opposite ways, or when holding the rule for it needs a limit or a refusal that no source states. Never write a rule of your own to fill the field.
+- A tradeoff this story recorded says what its builder left out and why. It is no reason to drop a candidate and no reason to keep one. Answer `met` and `loss` for the input it leaves out: a real user who loses by it brings the story back, and a contrived input does not.
 - The workflow decides from `met`, `loss` and `rule` whether the story goes back. Answer each one for itself.
 - `evidence` quotes or cites what you read.
 - Two candidates that name the same defect become one verdict, with the other's number in `merged`.
