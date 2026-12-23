@@ -14,7 +14,7 @@ The reader is handed the story and never the plan, because a plan can misread th
 
 ## Reports
 
-A confirmed candidate is a missing case when a test fails for it and that test checks something the story or an approved page asked for. Any other is a remark, which the owner files as optional debt. A reader reviews the feature and never asks for more of it.
+A confirmed candidate is a missing case when a test fails for it and that test checks something the story or an approved page asked for. Any other is a remark, which the owner files as optional debt. A far-fetched input stays a remark: few users have it and no page names it. The coder leaves such an input out by the same bar. A reader reviews the feature and never asks for more of it.
 
 A report is `unread` when nothing could be read, a turn failed or ran out of time, the reader replied unavailable, or the verification left a candidate undecided. The owner asks and reads again. `review.json` in the spec folder holds what every clean or findings reading of the story found, for the proof. The flow fails when a reading changed a checkout.
 
