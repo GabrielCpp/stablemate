@@ -320,7 +320,8 @@ HELPER = SCENARIO.replace("    class NotesU1", """    def kept():
     class NotesU1""")
 
 
-@pytest.mark.parametrize(("given", "told"), [("kept()", "kept(...), a helper with steps of its own: put @fixture(Record) above it"), ("'milk'", "got 'milk'")])
+@pytest.mark.parametrize(("given", "told"), [("kept()", "kept(...), a helper with steps of its own: put @fixture(Record) above it"), ("'milk'", "got 'milk'"),
+                                            ("writer(text='milk')", "got Request of <ostler.servicebook.surfaces.Actor")])
 def test_a_yield_of_something_that_is_no_call_says_what_to_write(root: Path, given: str, told: str) -> None:
     report = play(root, Notes(), HELPER.replace('AddNote.by(writer, text="buy milk")', given))
 

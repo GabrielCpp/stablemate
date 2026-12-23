@@ -397,4 +397,4 @@ class Pages:
             f"shows {called(missing[0])}", f"showed {self._told(seen)}"), str(of.source))
 
     def _told(self, seen: Sequence[Seen]) -> str:
-        return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in self.told_roles) or "nothing", most=2000)
+        return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in {*self.told_roles, "text"} and (each.name or each.role != "paragraph")) or "nothing", most=4000)

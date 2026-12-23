@@ -73,11 +73,12 @@ def test_a_scenario_waits_on_what_the_page_shows_though_the_book_disagrees(monke
 
 
 def test_a_page_that_never_shows_what_the_manual_says_is_told_as_never_shown() -> None:
-    paper, aside = newspaper([OLD], scenario=True)
+    paper, aside = newspaper([f"{OLD}\n- text: Printed on Monday"], scenario=True)
 
     with pytest.raises(NeverShown) as waited:
         paper.watch(Newsstand, Actor("reader"), lambda page: page.seen.has("heading", "Late"), 0.3, "0.3 seconds")
     assert 'heading "Old"' in waited.value.mismatch.service
+    assert "Printed on Monday" in waited.value.mismatch.service
     with pytest.raises(AttributeError):
         paper.watch(Newsstand, Actor("reader"), lambda page: page.events, 0.3, "0.3 seconds")
 

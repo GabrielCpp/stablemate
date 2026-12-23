@@ -218,7 +218,10 @@ class Library:
         if not hasattr(step, "of"):
             made = f"{step.gi_code.co_name}(...), a helper with steps of its own: put @fixture(Record) above it" if isinstance(step, GeneratorType) else repr(step)
             raise BookError(f"yield takes a call of the book, such as an element's .by(...), and got {made}")
-        return self.find(step.of)
+        found = self.find(step.of)
+        if not isinstance(found, type):
+            raise BookError(f"yield takes a call of the book, such as an element's .by(...), and got {type(step).__name__} of {found!r}")
+        return found
 
     def asked(self, call: words.Call) -> Any:
         """The operation a call names, by its class or by its name in another book."""

@@ -242,11 +242,14 @@ class Askable(Element):
 
     def __init_subclass__(cls, *, by: Any = None, **rest: Any) -> None:
         super().__init_subclass__(**rest)
+        asking = Askable.__dict__["by"]
+        given = next(base.__dict__["by"] for base in cls.__mro__ if "by" in base.__dict__)
         if by is not None:
             cls.role = by
-        elif "by" in cls.__dict__:
-            cls.role = cls.__dict__["by"]
-            del cls.by
+        elif given is not asking:
+            cls.role = given
+        if given is not asking:
+            cls.by = asking
 
     if TYPE_CHECKING:
         by: ClassVar[Any]

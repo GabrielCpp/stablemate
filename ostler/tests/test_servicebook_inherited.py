@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 from servicebook_frames import LEAVE, PICKED, SKIP, judged, lay_shell
 
+from ostler.servicebook import words
 from ostler.servicebook.loading import Library
 from ostler.servicebook.values import Mismatch
 
 BILLS = '''
 from ostler.servicebook import Frame, From, Part, Screen, Shows
+from services.acme.shared.actors import member
 from services.acme.web.home import LoadPlan, Ready, Shell, Waiting
 
 def slim_bar(shell: Frame) -> Shows:
@@ -70,6 +72,18 @@ class SameBills(Bills):
     path = "/bills/same"
     frame = SameShell
 
+class OfMembers:
+    """What the pages of a member share, with who opens them."""
+    by = member
+
+class MemberBills(OfMembers, Bills):
+    """Shows the bills to a member the shared part names."""
+    path = "/bills/member"
+
+class OldMemberBills(MemberBills):
+    """Shows the bills of last year to the same member."""
+    path = "/bills/member/old"
+
 class LateBills(Bills):
     """Shows the bills of last year, and never asks for a plan."""
     path = "/bills/late"
@@ -104,3 +118,11 @@ def test_a_screen_built_on_another_leaves_out_what_the_other_shows(library: Libr
     with pytest.raises(Mismatch) as refused:
         judged(library, PICKED, f'{WIDE}{PLAN}- heading "Pick a plan"\n', at="LateBills")
     assert 'leaves out heading "Pick a plan" here' in str(refused.value)
+
+
+@pytest.mark.parametrize("screen", ["MemberBills", "OldMemberBills"])
+def test_a_screen_whose_actor_comes_from_a_shared_part_is_still_asked_for(library: Library, screen: str) -> None:
+    bills = next(each for each in library.book("services.acme.web").of(words.Screen) if each.__name__ == screen)
+    asked = bills.by("anyone")
+
+    assert (asked.of, asked.actor, bills.role.role) == (bills, "anyone", "member")
