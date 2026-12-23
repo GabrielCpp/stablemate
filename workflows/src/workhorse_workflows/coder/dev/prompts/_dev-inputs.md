@@ -55,8 +55,9 @@ build. Plan from the model's cells, use the names the book gives each endpoint a
 make every claim pass before you hand off, except one the book itself has wrong. A red claim is
 the book's own mistake when no app could turn it green: another claim or a criterion requires
 what this one refuses, such as a part of the screen it leaves out, or it names no single expected
-answer. Name that claim in `notes`, with the finding and what contradicts it, and hand off with
-it red. The book lane plays it after you and corrects it. Any other claim you cannot meet is a
+answer. Name that claim in `plan.md`, under `## Claims the book has wrong`, with the finding and
+what contradicts it, and hand off with it red. The book lane reads that list, plays the claim after
+you and corrects it. Any other claim you cannot meet is a
 block that names the claim, not a change you make silently. A tradeoff you settle is a new file under `decisions/`. You do not edit these paths. The book lane plays them after
 you and keeps their `source=` pointers and index current.
 

@@ -62,9 +62,12 @@ against the story's app. These plays went red:
 {% for red in base_reds %}- `{{ red.service }}`{% if red.journey %}, journey `{{ red.journey }}`{% endif %}: `{{ red.report }}`
 {% endfor %}
 Nobody checked that these steps passed before the story. A red step is a behaviour the story broke, or a step the book
-had wrong from the start. Read each report. A step is the book's own mistake when the run could not judge it whatever
-the app did: the book named no single expected answer, or the stack gives no value the step needs. Correct that step so
-it states the one answer the code gives for that actor and input. Hold every other red step against the app. Keep its
+had wrong from the start. Read each report. A step is the book's own mistake when no app could turn it green:
+another claim, a criterion or a decision requires what this one refuses, such as a part of the screen it leaves out, or
+the book named no single expected answer, or the stack gives no value the step needs. `plan.md` may list some under
+`## Claims the book has wrong`. Check each against the book yourself, because that list is the developer's reading.
+Correct a mistaken step so it states the one answer the code gives for that actor and input, when nothing in the story
+or its decisions says otherwise. Hold every other red step against the app. Keep its
 actor, input and expected answer unless an acceptance criterion of the story changes that behaviour. When no criterion
 changes it, keep the step, leave it red, and report a finding:
 the user who lost what, the call, the answer the app gives now. Never hand the step to another actor or change its

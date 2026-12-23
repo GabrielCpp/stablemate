@@ -48,7 +48,7 @@ The story's claims for {% for name in book_services %}`{{ name }}`{% if not loop
 updates the book after you, so the plan lists no edit under `{{ workhorse_var('service_books') }}/<name>/`, and the build
 phase changes nothing there except one kind of file: a tradeoff you settle goes in that book's
 `decisions/`, in the form of the files already there, with this story's id on its `story:` line. A claim no app
-could turn green is the book's own mistake: name it in `notes` and hand off, for the book lane to correct.
+could turn green is the book's own mistake: name it in `plan.md` under `## Claims the book has wrong` and hand off, for the book lane to correct.
 {% endif %}
 
 {% if not book_services %}A tradeoff you settle goes in `plan.md` in the spec dir, under `## Tradeoffs`.
