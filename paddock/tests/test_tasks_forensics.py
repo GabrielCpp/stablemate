@@ -101,6 +101,19 @@ def test_a_question_the_run_asked_is_shown_above_its_repairs(tmp_path: Path) -> 
     assert "asked  (1 repairs, 1 questions)" in "\n".join(fx.reliability_lines([row]))
 
 
+def test_a_question_asked_inside_a_flow_that_waited_for_a_person_is_shown(tmp_path: Path) -> None:
+    """A round that stood still until somebody answered was reported clean."""
+    run = tmp_path / "runs" / "coder"
+    write_phases(run, ("open", "enter"), *BUILT)
+    write_phases(run / "dev" / "_flow", ("operator", "enter"), ("operator", "done"))
+    write_phases(run / "dev" / "_flow" / "resolve" / "_flow", ("decide", "enter"), ("park", "enter"))
+
+    (row,) = fx.read_runs(run.parent)
+    text = "\n".join(fx.reliability_lines([row]))
+    assert "waited  (1 questions, 1 waited for a person)" in text
+    assert "0/1 run(s)" in text
+
+
 def test_a_run_stopped_at_its_time_limit_is_not_clean(tmp_path: Path) -> None:
     """The coder was reported clean after three hours that delivered no story."""
     runs = tmp_path / "runs"

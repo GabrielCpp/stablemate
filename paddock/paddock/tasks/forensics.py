@@ -21,6 +21,7 @@ MAIN_FLOW = "main"
 STORY_NODE = "open"
 BUILD_NODE = "dev"
 QUESTION_NODE = "operator"
+WAIT_NODE = "park"
 
 
 
@@ -44,7 +45,7 @@ def entered_nodes(path: Path) -> list[str]:
 
 
 def read_runs(runs_root: Path) -> list[dict[str, Any]]:
-    """One row per recorded run: nodes entered, repairs of a built story, questions asked and why it stopped."""
+    """One row per recorded run: nodes entered, repairs of a built story, questions asked, waits for a person and why it stopped."""
     rows: list[dict[str, Any]] = []
     for directory in sorted(p for p in runs_root.glob("*") if p.is_dir()):
         path = directory / "events.jsonl"
@@ -61,9 +62,10 @@ def read_runs(runs_root: Path) -> list[dict[str, Any]]:
                 repairs += built
                 built = True
         last = events[-1] if events else {}
+        inside = [node for flow in directory.glob("**/events.jsonl") for node in entered_nodes(flow)]
         rows.append({
             "run": directory.name, "nodes": len(entered), "repairs": repairs,
-            "questions": entered.count(QUESTION_NODE),
+            "questions": inside.count(QUESTION_NODE), "waits": inside.count(WAIT_NODE),
             "failed": any(node.endswith("_failed") for node in entered),
             "stopped": str(last.get("error") or "no reason given") if last.get("phase") == "interrupted" else "",
         })
@@ -493,9 +495,10 @@ def reliability_lines(rows: list[dict[str, Any]]) -> list[str]:
         return [*lines, "  no runs recorded yet"]
     for r in rows:
         status = ("STOPPED" if r["stopped"] else "FAILED" if r["failed"]
-                  else "asked" if r["questions"] else "repaired" if r["repairs"] else "clean")
-        mark = {"clean": "✓", "repaired": "⚠", "asked": "⚠"}.get(status, "✗")
+                  else "waited" if r["waits"] else "asked" if r["questions"] else "repaired" if r["repairs"] else "clean")
+        mark = {"clean": "✓", "repaired": "⚠", "asked": "⚠", "waited": "⚠"}.get(status, "✗")
         bits = [f"{r[key]} {key}" for key in ("repairs", "questions") if r[key]]
+        bits += [f"{r['waits']} waited for a person"] if r["waits"] else []
         note = f"  ({', '.join(bits)})" if bits else ""
         lines.append(f"  {mark} {str(r['run']):<40} {r['nodes']:>3} nodes  {status}{note}")
         if r["stopped"]:
