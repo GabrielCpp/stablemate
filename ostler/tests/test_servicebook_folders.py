@@ -239,3 +239,11 @@ def test_a_picture_nothing_here_can_open_says_what_to_install(tmp_path: Path, mo
 
     with pytest.raises(BookError, match="needs Pillow"):
         file_ask(tmp_path, "GET", "/map.png", None)
+
+
+def test_an_address_of_an_entry_the_book_lacks_names_the_entry_and_the_book(tmp_path: Path) -> None:
+    named = JOURNEYS.replace("import Journey", "import Journey, address").replace('text="buy milk\\n"', 'text=address("copier", "home")')
+
+    report = play(tmp_path, named)
+
+    assert f"address('copier') names no entry point of {MODULE}" in report.text()

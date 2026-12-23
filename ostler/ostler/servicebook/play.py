@@ -200,7 +200,9 @@ class Player:
             return self.stack.secret[given.name] if given.name else given.made
         if isinstance(given, supplied.Address):
             book = self.library.book(".".join(given.module.split(".")[:3]))
-            entry = next(each for each in book.service.entries if each.name == given.entry)
+            entry = next((each for each in book.service.entries if each.name == given.entry), None)
+            if entry is None:
+                raise BookError(f"address({given.entry!r}) names no entry point of {book.module}: write it in a module of the book that has it")
             at = self.stack.at(entry.address)
             return str(Path(at) / given.path.lstrip("/")) if entry.kind == "files" else at + given.path
         return given
