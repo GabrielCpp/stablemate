@@ -52,8 +52,12 @@ Before you started, the spec pass wrote the story's behaviour model to
 
 Build to them. Each claim states behaviour the story owes, and it is expected to fail until your
 build. Plan from the model's cells, use the names the book gives each endpoint and field, and
-make every claim pass before you hand off. A claim you cannot meet is a block that names the
-claim, not a change you make silently. A tradeoff you settle is a new file under `decisions/`. You do not edit these paths. The book lane plays them after
+make every claim pass before you hand off, except one the book itself has wrong. A red claim is
+the book's own mistake when no app could turn it green: another claim or a criterion requires
+what this one refuses, such as a part of the screen it leaves out, or it names no single expected
+answer. Name that claim in `notes`, with the finding and what contradicts it, and hand off with
+it red. The book lane plays it after you and corrects it. Any other claim you cannot meet is a
+block that names the claim, not a change you make silently. A tradeoff you settle is a new file under `decisions/`. You do not edit these paths. The book lane plays them after
 you and keeps their `source=` pointers and index current.
 
 To see a claim pass, play only the calls those paths state: `ostler book run {{ workhorse_var('service_package') }}.<name>
