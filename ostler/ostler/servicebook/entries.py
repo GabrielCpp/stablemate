@@ -10,6 +10,7 @@ from ostler.servicebook import asking, proving, words
 from ostler.servicebook.counting import Counting
 from ostler.servicebook.holding import Holding
 from ostler.servicebook.loading import Book, BookError
+from ostler.servicebook.proofs import nearly_over
 from ostler.servicebook.stack import Part
 from ostler.servicebook.values import View
 from ostler.stack_v1 import renew
@@ -45,6 +46,9 @@ class Entries:
             self.player.flags.clear()
             self.player.unsettle()
         self.used = True
+        for actor_id, held in [each for each in accounts.items() if each[1].actor.signs_in and nearly_over(each[1].proof)]:
+            with self.player.setting_up():
+                accounts[actor_id] = self.player.proved(held.actor, held.record, held.told)
         self.counting.begin()
         self.player.stack.folders.home = lambda: None
 

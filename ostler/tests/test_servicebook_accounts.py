@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import time
+from base64 import urlsafe_b64encode
 from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
@@ -64,16 +66,17 @@ reader = Actor("site reader", signs_in=SignIn, told={"password": secret("reader"
 """
 
 
-def opened(root: Path, accounts: str, role: str) -> tuple[Any, dict[str, Any]]:
+def made(root: Path, accounts: str, role: str, *proofs: str) -> tuple[Player, Any, dict[str, Any]]:
     lay(root, {**BOOK, "sign_in.py": SIGN_IN})
     file = root / "services" / "desk" / "stack" / "stack.yml"
     file.write_text(accounts + STACK, encoding="utf-8")
     sent: dict[str, Any] = {}
+    given = iter(proofs)
 
     class Asking(Player):
         def ask(self, of: Any, actor: Any = None, sends: Any = None, **_: Any) -> View:
             sent.update(sends or {})
-            return View(200, "", {"proof": "signed"})
+            return View(200, "", {"proof": next(given, "signed")})
 
     with alone():
         library = Library(root)
@@ -81,7 +84,14 @@ def opened(root: Path, accounts: str, role: str) -> tuple[Any, dict[str, Any]]:
         stack = read_stack(file, {}, root / "copies")
         stack.state["secrets"] = {"reader": "generated"}
         actor = getattr(import_module(f"{MODULE}.sign_in"), role)
-        return Asking(library, stack, Report(MODULE, "local", lambda _: None)).account(actor), sent
+        player = Asking(library, stack, Report(MODULE, "local", lambda _: None))
+        player.account(actor)
+        return player, actor, sent
+
+
+def opened(root: Path, accounts: str, role: str) -> tuple[Any, dict[str, Any]]:
+    player, actor, sent = made(root, accounts, role)
+    return player.account(actor), sent
 
 
 def test_a_role_signs_in_with_the_account_its_stack_names(tmp_path: Path) -> None:
@@ -175,3 +185,21 @@ def test_a_person_types_what_they_sign_in_with_unless_the_step_says_otherwise() 
         {"email": "reader@example.com", "password": "generated"},
         {"email": "reader@example.com", "password": "wrong"},
     ]
+
+
+def token(ends: float) -> str:
+    return ".".join(urlsafe_b64encode(json.dumps(part).encode()).decode().rstrip("=") for part in ({"alg": "none"}, {"exp": ends}, {}))
+
+
+@pytest.mark.parametrize(("left", "signs_in_again"), [(120, True), (3600, False)])
+def test_a_role_whose_token_nearly_ends_signs_in_again_before_the_next_journey(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, left: int, signs_in_again: bool
+) -> None:
+    held = token(time.time() + left)
+
+    player, reader, _ = made(tmp_path, "accounts:\n  site reader: reader@example.com\n", "reader", held)
+    monkeypatch.setattr(player.stack, "calls", lambda since=0: [])
+    player.entries.begin(empty=False)
+
+    assert (player.account(reader).proof != held) == signs_in_again
+    assert player.account(reader).told == {"email": "reader@example.com", "password": "generated"}

@@ -2,13 +2,29 @@
 
 from __future__ import annotations
 
-from base64 import b64encode
+import json
+import time
+from base64 import b64encode, urlsafe_b64decode
 
 from ostler.servicebook import words
 from ostler.servicebook.judging import Account
 from ostler.servicebook.loading import BookError
 
 WRONG_PROOF = "not-a-proof"
+LAST_SECONDS = 600
+
+
+def nearly_over(proof: str | None) -> bool:
+    """Whether a signed token says it ends before a long journey could. A proof that says no end is never over."""
+    held = (proof or "").split(".")
+    if len(held) != 3:
+        return False
+    try:
+        told = json.loads(urlsafe_b64decode(held[1] + "=" * (-len(held[1]) % 4)))
+    except ValueError:
+        return False
+    end = told.get("exp") if isinstance(told, dict) else None
+    return isinstance(end, (int, float)) and end < time.time() + LAST_SECONDS
 
 
 def proof_sent(entry: words.Entry, account: Account | None) -> str | None:
