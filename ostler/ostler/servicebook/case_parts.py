@@ -8,6 +8,7 @@ import textwrap
 from collections.abc import Mapping
 from dataclasses import dataclass
 from inspect import signature
+from types import FunctionType
 from typing import Any
 
 from ostler.servicebook import words
@@ -140,19 +141,47 @@ def uses_self(element: Any) -> bool:
 
 
 def self_attrs(element: Any) -> set[str]:
-    """Attribute names accessed via `self.<name>` inside `element.result`."""
+    """Attribute names `element.result` reads of itself, in its own body or in a helper, a method or a parent it hands itself to."""
     attrs: set[str] = set()
-    result_fn = getattr(element, "result", None)
-    if result_fn is None:
-        return attrs
-    try:
-        tree = ast.parse(textwrap.dedent(inspect.getsource(result_fn)))
-    except (OSError, TypeError, SyntaxError):
-        return attrs
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self":
-            attrs.add(node.attr)
+    seen: set[FunctionType] = set()
+    ahead = [(each, "self") for each in _defined(element, "result")]
+    while ahead:
+        function, me = ahead.pop()
+        if function in seen:
+            continue
+        seen.add(function)
+        try:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
+        except (OSError, TypeError, SyntaxError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == me:
+                attrs.add(node.attr)
+                ahead += [(each, "self") for each in _defined(element, node.attr)]
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                ahead += _handed(function.__globals__.get(node.func.id), node, me)
     return attrs
+
+
+def _defined(element: Any, name: str) -> list[FunctionType]:
+    """The method an element answers to, and the ones of its parents that it calls through `super`."""
+    found: list[FunctionType] = []
+    for each in inspect.getmro(element):
+        method = vars(each).get(name)
+        if isinstance(method, FunctionType):
+            found.append(method)
+            if "super" not in method.__code__.co_names:
+                break
+    return found
+
+
+def _handed(helper: object, call: ast.Call, me: str) -> list[tuple[FunctionType, str]]:
+    """The helper a call hands the element itself to, with the name the helper gives it."""
+    if not isinstance(helper, FunctionType):
+        return []
+    names = list(signature(helper).parameters)
+    given = [*zip(names, call.args, strict=False), *((each.arg, each.value) for each in call.keywords if each.arg)]
+    return [(helper, name) for name, value in given if isinstance(value, ast.Name) and value.id == me]
 
 
 def actor_group(element: Any) -> Group | None:

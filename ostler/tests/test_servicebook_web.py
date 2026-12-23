@@ -139,6 +139,13 @@ SLOWLY = {
                 yield KeepItWhileTheApiIsSlow.by(writer, text="{text}")
                 kept = yield release(AddNote)
                 yield until(Board.by(writer), lambda page: kept.text and page.seen, within="5 seconds")
+
+        class LeaveWhileItIsKept(Journey):
+            \"\"\"A writer sees that a note is being kept, and leaves before it is.\"\"\"
+            def steps(self):
+                yield Compose.by(writer)
+                yield hold(AddNote)
+                yield KeepItWhileTheApiIsSlow.by(writer, text="{text}")
         """,
 }
 
@@ -188,7 +195,7 @@ def play(root: Path, monkeypatch: pytest.MonkeyPatch, notes: Notes, *, text: str
     monkeypatch.setattr("ostler.servicebook.pages.SHOWS_SECONDS", 5)
     told = {"send": "true", "refused": "false", "prefix": "", "lands": "/board", "waits": "Keeping", **page}
     way = "front" if told["prefix"] else "notes"
-    lay(root, {name: each.replace("{text}", text).replace("{front}", way) for name, each in {**WEB, **(SLOWLY if "KeepOneSlowly" in journeys else {})}.items()})
+    lay(root, {name: each.replace("{text}", text).replace("{front}", way) for name, each in {**WEB, **(SLOWLY if {"KeepOneSlowly", "LeaveWhileItIsKept"} & {*journeys} else {})}.items()})
     with alone(), site(notes, PAGE.format(**told), told["prefix"]) as address:
         library = Library(root)
         stack = desk_stack(root, address)
@@ -201,6 +208,17 @@ def play(root: Path, monkeypatch: pytest.MonkeyPatch, notes: Notes, *, text: str
 
 def told(report: Report) -> list[tuple[str, str]]:
     return [(each.element, f"{each.book} / {each.service}") for each in report.findings]
+
+
+def test_a_call_still_held_when_the_journey_ends_is_dropped_without_a_word(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    notes = Notes()
+    report = play(tmp_path, monkeypatch, notes, journeys=("LeaveWhileItIsKept",))
+
+    assert told(report) == [], report.text()
+    assert notes.kept == []
+    assert "CancelledError" not in caplog.text
 
 
 @pytest.mark.parametrize("prefix", ["", "/api"])

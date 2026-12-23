@@ -120,7 +120,7 @@ class Entries:
 
     def start_all(self) -> None:
         """Starts again what the journey left stopped or offline, so the next one finds the whole app."""
-        self.holding.held.clear()
+        self.holding.drop()
         if self.offline:
             self._network(off=False)
             self.player.unsettle()

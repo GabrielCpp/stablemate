@@ -49,6 +49,13 @@ class Holding:
                 window.context.unroute_all()
         return answer
 
+    def drop(self) -> None:
+        """Gives up every call still held, so none is left waiting when its browser closes."""
+        for waiting in self.held.values():
+            for _, route in waiting:
+                route.abort()
+        self.held.clear()
+
     def ready(self, window: Open) -> Open:
         """A browser opened while a call is held holds it too."""
         if self.held:

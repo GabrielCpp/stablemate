@@ -341,13 +341,19 @@ class Part:
             self.__name__ = name
 
 
+def _parts_of(surface: type) -> dict[str, Part]:
+    """The parts a surface names, with the ones of the surfaces it is built on."""
+    known = {name: value for each in reversed(surface.__mro__) for name, value in vars(each).items()}
+    return {name: value for name, value in known.items() if isinstance(value, Part)}
+
+
 class Frame(Askable):
     reads: ClassVar[tuple[Any, ...]] = ()
     actor: Any = None
 
     @classmethod
     def parts(cls) -> dict[str, Part]:
-        return {name: value for name, value in vars(cls).items() if isinstance(value, Part)}
+        return _parts_of(cls)
 
 
 class Screen(Askable):
@@ -360,7 +366,7 @@ class Screen(Askable):
 
     @classmethod
     def parts(cls) -> dict[str, Part]:
-        return {name: value for name, value in vars(cls).items() if isinstance(value, Part)}
+        return _parts_of(cls)
 
 
 class Interaction(Askable):
