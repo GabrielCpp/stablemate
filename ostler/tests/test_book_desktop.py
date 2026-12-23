@@ -115,6 +115,14 @@ def test_a_click_on_a_control_misses_the_control_drawn_in_its_middle(helper: Hel
     assert [fields for op, fields in helper.sent if op == "click"] == [{"x": 325, "y": 215}]
 
 
+def test_a_control_with_an_action_and_a_chip_in_its_middle_is_clicked_beside_the_chip(helper: Helper) -> None:
+    helper.tree.append(raw([0, 2, 0], "push button", (130, 205, 170, 225), name="Label", actions=("click",)))
+
+    window().press(SignIn.submit)
+
+    assert [(op, fields) for op, fields in helper.sent if op in ("act", "click")] == [("click", {"x": 125, "y": 215})]
+
+
 @pytest.mark.parametrize(("op", "does"), [("act", lambda desktop: desktop.press(SignIn.submit)),
                                           ("focus", lambda desktop: desktop.fill(SignIn.site, "http://acme"))])
 def test_a_control_the_window_drew_elsewhere_since_the_read_is_found_again(helper: Helper, monkeypatch: pytest.MonkeyPatch, op: str,

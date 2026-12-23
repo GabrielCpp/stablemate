@@ -26,7 +26,7 @@ from ostler.book.errors import BookError, Unhealthy
 from ostler.book.listjudge import ListJudge
 from ostler.book.nodedriver import NodeDriver
 from ostler.book.nodes import Node
-from ostler.book.pointing import holds, place_beside, place_inside
+from ostler.book.pointing import covered, holds, place_beside, place_inside
 from ostler.book.processgroup import alone, end
 from ostler.book.proxy import Recording
 from ostler.book.screen import ROLES, Component
@@ -260,18 +260,15 @@ class Desktop(Filming, Hearing, Sizing, Scrolling, NodeDriver):
         return kinds is None or node.kind in kinds
 
     def tap(self, node: Node) -> None:
-        """Runs the node's own action when it offers one, and clicks it when it offers none."""
+        """Runs the node's own action, or clicks it when it offers none or a control drawn in its middle would take the action."""
         self.ask("window", focus=True)
-        if isinstance(node, Accessible) and node.actions and self.ask("act", path=list(node.path), id=node.id).get("acted"):
+        taken = covered(node, self.nodes())
+        if isinstance(node, Accessible) and node.actions and not taken(node.centre) and self.ask("act", path=list(node.path), id=node.id).get("acted"):
             return
         self.click(node)
 
     def click(self, node: Node) -> None:
-        """Clicks a node where no control drawn inside it takes the click."""
-        path = getattr(node, "path", ())
-        within = [each for each in self.nodes() if isinstance(each, Accessible) and each.actions and len(each.path) > len(path)
-                  and each.path[:len(path)] == path]
-        x, y = place_inside(node.box, lambda at: any(holds(each.box, at) for each in within))
+        x, y = place_inside(node.box, covered(node, self.nodes()))
         self.ask("click", x=x, y=y)
 
     def press(self, component: Component, within: Component | None = None) -> None:

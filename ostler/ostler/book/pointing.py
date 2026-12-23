@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+
+from ostler.book.nodes import Node
 
 type Box = tuple[int, int, int, int]
 type Place = tuple[int, int]
@@ -41,3 +43,10 @@ def place_inside(box: Box, taken: Callable[[Place], bool]) -> Place:
 
 def holds(box: Box, place: Place) -> bool:
     return box[0] <= place[0] < box[2] and box[1] <= place[1] < box[3]
+
+
+def covered(node: Node, among: Iterable[Node]) -> Callable[[Place], bool]:
+    """Tells whether a control drawn inside `node` takes what happens at a point. Only a node with a place in a tree has any."""
+    path = getattr(node, "path", ())
+    within = [each.box for each in among if getattr(each, "actions", ()) and len(at := getattr(each, "path", ())) > len(path) and at[:len(path)] == path]
+    return lambda place: any(holds(box, place) for box in within)
