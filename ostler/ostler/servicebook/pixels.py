@@ -6,7 +6,7 @@ import struct
 import zlib
 from collections import Counter
 from collections.abc import Iterator
-from itertools import islice
+from itertools import islice, pairwise
 
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.placing import Box
@@ -22,9 +22,16 @@ def contrast(png: bytes, box: Box | None = None, scale: float = 1) -> tuple[floa
     left, top, right, bottom = max(left, 0), max(top, 0), min(right, width), min(bottom, height)
     if left >= right or top >= bottom:
         return None
-    seen = Counter(line[at:at + 3] for line in islice(_rows(packed, width * step, step), top, bottom)
-                   for at in range(left * step, right * step, step))
+    seen, beside = Counter[bytes](), Counter[tuple[bytes, bytes]]()
+    for line in islice(_rows(packed, width * step, step), top, bottom):
+        colours = [line[at:at + 3] for at in range(left * step, right * step, step)]
+        seen.update(colours)
+        beside.update(pairwise(colours))
     ground = seen.most_common(1)[0][0]
+    for (one, other), count in beside.items():
+        whole = _whole(one, other, ground)
+        if whole not in (one, other):
+            seen[whole] += count
     under = _luminance(ground)
     ratio, ink = max(((_ratio(_luminance(colour), under), colour) for colour, count in seen.items() if count >= INKED),
                      default=(1.0, ground))
@@ -35,6 +42,11 @@ def ground_of(colour: str) -> str:
     """Whether a colour is a dark ground or a light one: a light text stands out more from a dark one."""
     under = _luminance(bytes.fromhex(colour.removeprefix("#")))
     return "dark" if _ratio(1, under) > _ratio(0, under) else "light"
+
+
+def _whole(one: bytes, other: bytes, ground: bytes) -> bytes:
+    """The colour of a stroke whose red, green and blue are spread over two neighbouring pixels, as a screen with coloured subpixels draws it."""
+    return bytes(here if abs(here - behind) >= abs(there - behind) else there for here, there, behind in zip(one, other, ground, strict=True))
 
 
 def _read(png: bytes) -> tuple[int, int, int, bytes]:

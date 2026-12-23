@@ -107,6 +107,15 @@ def test_a_colour_that_covers_two_pixels_is_not_taken_for_the_text() -> None:
     assert pixels.contrast(png(4, [(0, [white, black, black, white])])) == (1.0, "#ffffff", "#ffffff")
 
 
+def test_a_text_drawn_one_screen_colour_at_a_time_is_read_at_its_full_colour() -> None:
+    white, left, right = (255, 255, 255), (255, 160, 115), (115, 115, 192)
+
+    read = pixels.contrast(png(4, [(0, [white, left, right, white])] * 4))
+
+    assert read is not None and read[1:] == ("#737373", "#ffffff")
+    assert read[0] > 4.5
+
+
 def test_only_the_box_of_a_part_is_read_at_the_scale_of_the_picture() -> None:
     white, black, gray = (255, 255, 255), (0, 0, 0), (136, 136, 136)
     rows = [(0, [white] * 6 + [black] * 2), (0, [white] * 3 + [gray] * 3 + [black] * 2)]
