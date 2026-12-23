@@ -130,7 +130,7 @@ class Graph:
         return {s.slug for e in self.epics for s in e.stories}
 
     def epic_by_ref(self, ref: str) -> Epic | None:
-        """The epic *ref* names: its id, its directory, or its slug, in that order; a numbered ``NNNN-slug`` from the old layout names it by its slug."""
+        """The epic *ref* names: its id, its directory, the handle ostler prints for its id, or its slug, in that order; a numbered ``NNNN-slug`` from the old layout names it by its slug."""
         ref = ref.strip()
         if not ref:
             return None
@@ -140,13 +140,21 @@ class Graph:
         exact = next((e for e in self.epics if e.name == ref), None)
         if exact is not None:
             return exact
+        full = self.full_id(ref)
         slug = registry.epic_slug(ref)
-        return next((e for e in self.epics if e.slug == slug), None)
+        return next((e for e in self.epics if e.eid == full), None) or next((e for e in self.epics if e.slug == slug), None)
+
+    def full_id(self, ref: str) -> str:
+        """The id whose handle is *ref*, or *ref* itself."""
+        from ostler import ids
+
+        return ids.resolve(self, ref)
 
     def milestone_by_name(self, name: str) -> Milestone | None:
-        """The milestone *name* names: its id, its folder, or its folder's slug without the number."""
+        """The milestone *name* names: its id, its folder, the handle ostler prints for its id, or its folder's slug without the number."""
+        full = self.full_id(name)
         for milestone in self.milestones:
-            if name in (milestone.name, milestone.eid):
+            if name == milestone.name or full == milestone.eid:
                 return milestone
         if registry.epic_seq(name) is not None:
             return None
@@ -155,11 +163,9 @@ class Graph:
 
     def find_story(self, ref: str) -> tuple[Epic, Story] | None:
         """The story whose id is *ref*, or whose id ostler prints as the handle *ref*. A slug is not a story reference: see :meth:`no_story`."""
-        from ostler import ids
-
         story_ids = [story.eid for epic in self.epics for story in epic.stories if story.eid]
         if ref and ref not in story_ids:
-            ref = ids.expand(ref, ids.known(self)) or ref
+            ref = self.full_id(ref)
         matches = [
             (epic, story)
             for epic in self.epics

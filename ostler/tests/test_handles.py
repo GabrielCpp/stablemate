@@ -166,6 +166,26 @@ def test_a_handle_is_accepted_wherever_an_id_is(tmp_path: Path, capsys):
     assert register.Record.read(record.path).status == "done"
 
 
+def test_a_command_takes_back_the_epic_and_milestone_handles_it_printed(tmp_path: Path, capsys):
+    (tmp_path / ".git").mkdir()
+    assert run(tmp_path, "create", "epic", "checkout", "--title", "Checkout") == 0
+    assert run(tmp_path, "create", "milestone", "first", "--title", "First") == 0
+    capsys.readouterr()
+    graph = Ostler(tmp_path).graph
+    table = ids.table(ids.known(graph))
+    epic, milestone = table[graph.epics[0].eid], table[graph.milestones[0].eid]
+
+    assert run(tmp_path, "milestone", "epics", milestone, epic) == 0, capsys.readouterr()
+    assert run(tmp_path, "create", "story", epic, "pay", "--title", "Pay") == 0, capsys.readouterr()
+    capsys.readouterr()
+    assert run(tmp_path, "--full-ids", "path", "epic", epic) == 0
+    assert capsys.readouterr().out.strip().endswith(graph.epics[0].eid)
+
+    after = Ostler(tmp_path).graph
+    assert after.milestones[0].epic_refs == [after.epics[0].eid]
+    assert [story.slug for story in after.epics[0].stories] == ["pay"]
+
+
 def test_seed_add_by_handle_updates_rather_than_filing_a_second_seed(tmp_path: Path):
     okf, minted = _repo(tmp_path)
     handle = ids.table(ids.known(okf.graph))[minted["seed"]]

@@ -125,8 +125,8 @@ def epic_dir_in(root: Path, name: str) -> Path:
 
 
 def epic_dir(graph: Graph, name: str) -> Path:
-    """The directory of epic *name*, by folder, id or slug."""
-    return epic_dir_under(epics_root(graph), name)
+    """The directory of epic *name*, by folder, id, the handle ostler prints for the id, or slug."""
+    return epic_dir_under(epics_root(graph), graph.full_id(name))
 
 
 def _story_id_under(epic_dir_path: Path, story: str) -> str:
