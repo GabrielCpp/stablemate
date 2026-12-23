@@ -84,6 +84,17 @@ cherry-pick` of its commits, never a merge, a rebase or a push. `## Decision` na
 to re-run. A fix that would change what this story claims, or relax an assertion about
 it, is yours as the interested party and goes to the operator.
 
+A fault in the tool that plays the claim, such as ostler or the gate in front of its stack, is not a question
+either when the tool is not yours to edit. Prove it by calling the running service without the tool:
+
+- **The service gives the claimed answer.** The code is right and the play cannot show it. Answer that the claim
+  leaves the play and is listed with the claims no play observes, beside the repository test that holds it.
+  When no test holds it, the producer writes one first. The claim is still held, so nothing is relaxed. `## Decision`
+  names the tool's fault, the file it is in and the repair, for whoever keeps the tool. `## Grounded in` quotes
+  the direct call and its answer.
+- **The service gives another answer.** The tool is not the cause. Answer that the code is to be repaired.
+- **The service cannot be called without the tool.** Escalate, and say what you tried.
+
 Escalate, and do not answer, when:
 
 - **It is a product or scope call nobody has written down.** What the product should do,

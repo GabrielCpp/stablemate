@@ -65,6 +65,12 @@ def test_the_resolver_never_settles_a_conflict_between_levels() -> None:
     assert "you do not settle it" in _flat("resolve/prompts/resolve-operator.md", book_root="/book")
 
 
+def test_the_resolver_settles_a_fault_of_the_play_tool_on_the_running_service() -> None:
+    text = _flat("resolve/prompts/resolve-operator.md", book_root="/book")
+    assert "calling the running service without the tool" in text
+    assert "The service gives another answer.** The tool is not the cause" in text
+
+
 def test_the_resolver_writes_a_rule_that_outlives_the_story_to_the_product_book() -> None:
     text = _render("resolve/prompts/resolve-operator.md", book_root="/book", product_dir="/book/products/acme")
     assert "`/book/products/acme/<slug>.md`" in text
