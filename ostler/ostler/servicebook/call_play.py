@@ -59,7 +59,6 @@ def _stated(probes: Any, book: Book) -> Iterator[Any]:
         if issubclass(of, words.Operation) and probes.library.home(of) is not book:
             yield of
             continue
-        calls = [*getattr(of, "calls", ()), *(each for each in getattr(of, "reads", ()) if isinstance(each, words.Call))]
-        waiting += [probes.library.asked(each) for each in calls]
+        waiting += asking.named(probes.library, of)
         waiting += [each.element for each in probes.player.judge.outcomes.reader.effective_declared(of).values() if isinstance(each, From)]
         waiting += [each.element for each in asking.unshown(of)]

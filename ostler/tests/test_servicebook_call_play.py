@@ -60,12 +60,12 @@ class HeardStack(Stack):
         return [{"caller": "desk", "service": "store", "method": method, "path": path} for method, path in self.heard]
 
 
-def report_of(root: Path, *heard: tuple[str, str], parts: dict[str, Part] | None = None) -> Report:
+def report_of(root: Path, *heard: tuple[str, str], parts: dict[str, Part] | None = None, files: dict[str, str] = FILES) -> Report:
     stack = HeardStack(root / "stack.yml", {}, root)
     stack.parts = parts or {}
     stack.heard = heard
     report = Report("services.callwork.desk", "local", lambda _: None)
-    probes_of(Player(lay_typed(root, "callwork", FILES), stack, report), report.module).calls()
+    probes_of(Player(lay_typed(root, "callwork", files), stack, report), report.module).calls()
     return report
 
 
@@ -93,3 +93,19 @@ def test_a_stated_call_nothing_made_is_named(tmp_path: Path) -> None:
     report = report_of(tmp_path, ("GET", "/kept/7"))
 
     assert [(each.element, each.service) for each in report.findings] == [("Tally", "nothing made desk call it")]
+
+
+PAGE = (
+    "from ostler.servicebook import Interaction, Part, Screen\n"
+    "from services.callwork.store.keep import ReadKept, Tally\n\n"
+    "class Kept(Screen):\n    path = '/'\n    reads = (ReadKept,)\n    count = Part('button', 'Count')\n\n"
+    "class Count(Interaction):\n    on = Kept\n    touches = (Kept.count,)\n    sends = Tally\n"
+)
+
+
+def test_a_call_a_screen_or_an_interaction_names_by_its_operation_is_stated(tmp_path: Path) -> None:
+    files = {name: text for name, text in FILES.items() if name != "desk/look.py"} | {"desk/page.py": PAGE}
+
+    report = report_of(tmp_path, ("GET", "/kept/7"), ("POST", "/tally"), ("DELETE", "/kept/7"), files=files)
+
+    assert [each.service for each in report.findings] == ["asked it DELETE /kept/7"]

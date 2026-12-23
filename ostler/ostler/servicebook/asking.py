@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ostler.servicebook import words
 from ostler.servicebook.states import MISSING, Carries, Condition, From, Group, OneOf, Option, Setting, Text, Typed, Whole, declared
+
+if TYPE_CHECKING:
+    from ostler.servicebook.loading import Library
 
 
 def layered(of: Any) -> bool:
@@ -17,6 +20,12 @@ def layered(of: Any) -> bool:
 def unshown(of: Any) -> list[From]:
     """The calls an element makes and shows no answer of: a `From` among its `reads`."""
     return [each for each in getattr(of, "reads", ()) if isinstance(each, From)]
+
+
+def named(library: Library, of: Any) -> list[Any]:
+    """The operations an element says it makes or sends, each written as a `Call` or as the operation itself."""
+    said = (*getattr(of, "calls", ()), *getattr(of, "reads", ()), getattr(of, "sends", None) if isinstance(of, type) and issubclass(of, words.Interaction) else None)
+    return [library.asked(each) if isinstance(each, words.Call) else library.find(each) for each in said if isinstance(each, (words.Call, type))]
 
 
 def taken(of: Any) -> dict[str, Any]:
