@@ -60,8 +60,9 @@ class HeardStack(Stack):
         return [{"caller": "desk", "service": "store", "method": method, "path": path} for method, path in self.heard]
 
 
-def report_of(root: Path, *heard: tuple[str, str]) -> Report:
+def report_of(root: Path, *heard: tuple[str, str], parts: dict[str, Part] | None = None) -> Report:
     stack = HeardStack(root / "stack.yml", {}, root)
+    stack.parts = parts or {}
     stack.heard = heard
     report = Report("services.callwork.desk", "local", lambda _: None)
     probes_of(Player(lay_typed(root, "callwork", FILES), stack, report), report.module).calls()
@@ -70,6 +71,14 @@ def report_of(root: Path, *heard: tuple[str, str]) -> Report:
 
 def test_calls_a_typed_book_states_are_no_finding(tmp_path: Path) -> None:
     report = report_of(tmp_path, ("GET", "/kept/7"), ("POST", "/tally"))
+
+    assert (report.findings, report.notes) == ([], [])
+
+
+def test_a_call_a_gateway_passed_on_with_its_prefix_is_the_call_the_book_states(tmp_path: Path) -> None:
+    door = Part("door", "door", "", forwards={"/api": "store"})
+
+    report = report_of(tmp_path, ("GET", "/api/kept/7"), ("POST", "/api/tally"), parts={"door": door})
 
     assert (report.findings, report.notes) == ([], [])
 

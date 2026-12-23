@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from ostler.servicebook import asking, words
+from ostler.servicebook.forwarding import own_paths
 from ostler.servicebook.loading import Book
 from ostler.servicebook.report import Finding
 from ostler.servicebook.states import From
@@ -33,12 +34,17 @@ def play_calls(probes: Any) -> None:
         seen = [each for each in made if each["service"] == part.name]
         endpoints = [of for of in routes.values() if issubclass(of, words.Endpoint)]
         for each in seen:
-            if not any(route_matches(of.route, each["method"], each["path"]) for of in endpoints):
+            if not any(_meets(stack, of, each) for of in endpoints):
                 probes.report.found(Finding("Missing", book.service.name, "", f"names no call to {module}",
                                             f"asked it {each['method']} {each['path'].split('?')[0]}"))
         for of in endpoints:
-            if id(of) in wanted and not any(route_matches(of.route, each["method"], each["path"]) for each in seen):
+            if id(of) in wanted and not any(_meets(stack, of, each) for each in seen):
                 probes.unplayed(of, f"nothing made {book.service.name} call it")
+
+
+def _meets(stack: Any, of: Any, call: dict[str, Any]) -> bool:
+    """Whether a call is one of the endpoint, under its own path or the one a gateway passed on."""
+    return any(route_matches(of.route, call["method"], path) for path in own_paths(stack, call["service"], call["path"]))
 
 
 def _stated(probes: Any, book: Book) -> Iterator[Any]:
