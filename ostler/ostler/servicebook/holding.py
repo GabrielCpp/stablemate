@@ -1,0 +1,79 @@
+"""The calls a journey holds back, so the look a page has only while it waits can be read."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from ostler.servicebook import words
+from ostler.servicebook.browsing import Open
+from ostler.servicebook.judging import Failed, Mismatch
+from ostler.servicebook.loading import BookError
+from ostler.servicebook.values import View
+
+if TYPE_CHECKING:
+    from ostler.servicebook.play import Player
+
+ANSWERS_SECONDS = 20
+
+
+class Holding:
+    """Keeps every request for a held call inside the browsers, and lets them go in the order they were made."""
+
+    def __init__(self, player: Player) -> None:
+        self.player = player
+        self.held: dict[Any, list[tuple[Open, Any]]] = {}
+
+    def hold(self, of: Any) -> None:
+        if not issubclass(of, words.Endpoint):
+            raise BookError(f"hold takes a call a page makes over HTTP, and {of.__name__} is none")
+        if not self.held:
+            for window in self.player.pages.open_for.values():
+                self._stand_before(window)
+        self.held.setdefault(of, [])
+
+    def release(self, of: Any) -> View:
+        """Lets the call through and holds each answer against its book, so what it changed is known from here on."""
+        if of not in self.held:
+            raise BookError(f"release names {of.__name__}, which no step held")
+        windows = self.player.pages.open_for
+        waiting = [(actor, window, route) for window, route in self.held.pop(of)
+                   for actor, each in windows.items() if each is window]
+        if not waiting:
+            return self._missed(of, "asks it while it is held", "never asked it")
+        answer = View(None, "")
+        for actor, window, route in waiting:
+            route.continue_()
+            answer = self._answered(of, window, route.request, self.player.accounts[actor])
+        if not self.held:
+            for window in windows.values():
+                window.context.unroute_all()
+        return answer
+
+    def ready(self, window: Open) -> Open:
+        """A browser opened while a call is held holds it too."""
+        if self.held:
+            self._stand_before(window)
+        return window
+
+    def _stand_before(self, window: Open) -> None:
+        window.context.route("**/*", lambda route: self._meet(window, route))
+
+    def _meet(self, window: Open, route: Any) -> None:
+        request = route.request
+        for of, waiting in self.held.items():
+            if self.player.pages.calls.reached(of, request.method, request.url) is not None:
+                waiting.append((window, route))
+                return
+        route.continue_()
+
+    def _answered(self, of: Any, window: Open, request: Any, account: Any) -> View:
+        for _ in self.player.pages.tries(window, ANSWERS_SECONDS):
+            for answer in window.answers:
+                if answer.request is request:
+                    return self.player.pages.calls.judged(of, answer, account, "let go by release")
+        return self._missed(of, "answers once it is let go", "never answered")
+
+    def _missed(self, of: Any, expected: str, got: str) -> View:
+        failed = Failed(of.__name__, "held back", Mismatch(expected, got), str(of.source))
+        failed.view = View(None, "")
+        return self.player.past(failed)

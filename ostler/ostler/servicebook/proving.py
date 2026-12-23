@@ -102,6 +102,23 @@ def returned(entry: str) -> Any:
     return Returned(entry)
 
 
+class Hold:
+    """Keeps a call of a page from being answered, until `release` or the end of the journey."""
+
+    def __init__(self, call: Any) -> None:
+        self.call = call
+
+
+hold: Any = Hold
+
+
+class Release(Hold):
+    """Lets a held call through, and gives its answer."""
+
+
+release: Any = Release
+
+
 class TypedLine:
     def __init__(self, line: str, actor: Any) -> None:
         self.line, self.actor = line, actor

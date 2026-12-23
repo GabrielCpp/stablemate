@@ -130,6 +130,8 @@ class Player:
             return self.turn(step.flag, account, on=step.on)
         if isinstance(step, proving.Until):
             return self._until(step)
+        if isinstance(step, proving.Hold):
+            return self.entries.keep_waiting(step)
         of = self.library.yielded(step)
         if issubclass(of, (words.Screen, words.Interaction)):
             return self.pages.perform(of, step.actor, step.sends)

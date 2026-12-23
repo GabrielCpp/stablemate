@@ -182,11 +182,20 @@ class Calls:
                 path = None if self.library.home(asked).vendor or not self._told(of, asked, response) else self.reached(asked, response.request.method, response.url)
                 if path is None:
                     continue
-                try:
-                    heard.add(asked, *self._held(asked, response, path, account))
-                except Mismatch as mismatch:
-                    raise Failed(asked.__name__, f"asked by {of.__name__}", mismatch, str(asked.source)) from None
+                heard.add(asked, *self._judged(asked, response, path, account, f"asked by {of.__name__}"))
                 break
+
+    def judged(self, of: Any, response: Any, account: Account, when: str) -> View:
+        """Holds one answer against its call's own book, so the records it changed are known from here on."""
+        path = self.reached(of, response.request.method, response.url)
+        assert path is not None
+        return self._judged(of, response, path, account, when)[0]
+
+    def _judged(self, of: Any, response: Any, path: str, account: Account, when: str) -> tuple[View, Any]:
+        try:
+            return self._held(of, response, path, account)
+        except Mismatch as mismatch:
+            raise Failed(of.__name__, when, mismatch, str(of.source)) from None
 
     def rows(self, of: Any, heard: Heard, account: Account) -> list[Row]:
         """The cases of an action that its calls' answers leave."""

@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ostler.servicebook import words
+from ostler.servicebook.files import lacks
 from ostler.servicebook.gestures import Accept, Box
 from ostler.servicebook.naming import filled, goes_by
 from ostler.servicebook.states import Shows
@@ -49,7 +50,7 @@ class Open:
     passed: tuple[type[words.Screen], ...] = ()
     boxes: list[tuple[Box, str]] = field(default_factory=list)
     unnamed: list[str] = field(default_factory=list)
-    saved: list[str] = field(default_factory=list)
+    saved: list[Any] = field(default_factory=list)
     lost: list[str] = field(default_factory=list)
     losses: list[str] = field(default_factory=list)
     opening: bool = False
@@ -105,9 +106,14 @@ class Open:
         return (f'names no box "{self.unnamed[0]}"', asked) if self.unnamed else None
 
     def save_fault(self, case: Shows) -> tuple[str, str] | None:
-        if case.saves is None or any(goes_by(case.saves, each) for each in self.saved):
+        if case.saves is None:
             return None
-        return f'saves "{case.saves}"', f"saved {', '.join(self.saved) or 'nothing'}"
+        named = [each for each in self.saved if goes_by(case.saves.called, each.suggested_filename)]
+        faults = [lacks(case.saves, each.path()) for each in named]
+        if None in faults:
+            return None
+        wrong = [f"{each.suggested_filename}, which {fault}" for each, fault in zip(named, faults, strict=True)]
+        return f"saves {case.saves}", f"saved {', '.join(wrong or [each.suggested_filename for each in self.saved]) or 'nothing'}"
 
     def keep(self, request: Any) -> None:
         """Notes what the page itself asks for, a font it draws with apart. What its worker asks for is judged by the answer."""
@@ -143,7 +149,7 @@ class Open:
         """Turns to a tab the page opened, as a person does, and back to the one before when it closes."""
         before = self.page
         self.page, self.viewport = tab, None
-        tab.on("download", lambda file: self.saved.append(file.suggested_filename))
+        tab.on("download", lambda file: self.saved.append(file))
         tab.on("close", lambda _: self.back_to(before, tab))
 
     def back_to(self, before: Any, tab: Any) -> None:

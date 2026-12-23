@@ -18,14 +18,17 @@ from ostler.servicebook.gestures import (
 from ostler.servicebook.keys import Paste as Paste, Press as Press
 from ostler.servicebook.naming import field_said, part_said
 from ostler.servicebook.placing import Above as Above, LeftOf as LeftOf, Over as Over
+from ostler.servicebook.effects import File as File
 from ostler.servicebook.proving import (
     Steps,
     away as away,
     clear as clear,
     fixture as fixture,
+    hold as hold,
     later as later,
     offline as offline,
     online as online,
+    release as release,
     restart as restart,
     returned as returned,
     seed as seed,

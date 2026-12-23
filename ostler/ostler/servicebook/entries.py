@@ -7,6 +7,7 @@ from os.path import commonprefix
 from typing import TYPE_CHECKING
 
 from ostler.servicebook import asking, proving, words
+from ostler.servicebook.holding import Holding
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.stack import Part
 from ostler.servicebook.values import View
@@ -21,6 +22,7 @@ class Entries:
         self.player = player
         self.stopped: list[Part] = []
         self.offline = False
+        self.holding = Holding(player)
         self.used = not player.stack.ours
 
     def begin(self, *, empty: bool) -> None:
@@ -80,6 +82,13 @@ class Entries:
         self.player.unsettle()
         return None
 
+    def keep_waiting(self, step: proving.Hold) -> View | None:
+        """Holds a call of a page back, or lets it through."""
+        of = self.player.library.find(step.call)
+        if self.player.pages is None or hasattr(self.player.pages, "app"):
+            raise BookError(f"hold and release stand between a page and its server, and no browser plays {of.__name__}")
+        return self.holding.release(of) if isinstance(step, proving.Release) else self.holding.hold(of)
+
     def _type(self, book: Book, step: proving.TypedLine) -> View:
         """Runs the line as typed. No outcome is asked of the book, because a wrong line is no request it states."""
         line = shlex.split(step.line)
@@ -111,6 +120,7 @@ class Entries:
 
     def start_all(self) -> None:
         """Starts again what the journey left stopped or offline, so the next one finds the whole app."""
+        self.holding.held.clear()
         if self.offline:
             self._network(off=False)
             self.player.unsettle()

@@ -37,8 +37,11 @@ async function board() {{
 }}
 async function keep() {{
   const text = document.querySelector("input").value
+  const button = document.querySelector("button")
   if (send) {{
+    button.textContent = "{waits}"
     const said = await fetch(prefix + "/notes", {{method: "POST", body: JSON.stringify({{text}})}})
+    button.textContent = "Keep"
     if (!said.ok || refused) {{
       const alert = document.createElement("p")
       alert.setAttribute("role", "alert")
@@ -97,6 +100,15 @@ WEB = {
                 if kept.code == 201:
                     return GoesTo(Board)
                 return Shows(Compose.title, Compose.text, Compose.keep, Compose.refused)
+
+        class KeepItWhileTheApiIsSlow(Interaction):
+            \"\"\"Keeps a note, and the button says so until the API answers.\"\"\"
+            on = Compose
+            touches = (Compose.text, Compose.keep)
+            reads = (AddNote,)
+            source = "app/notes.py::add"
+            def result(self):
+                return Shows(Compose.title, Compose.text, Part("button", "Keeping"))
         """,
     "proving/journeys.py": """
         from ostler.book import Journey
@@ -108,6 +120,25 @@ WEB = {
             def steps(self):
                 yield Compose.by(writer)
                 yield KeepIt.by(writer, text="{text}")
+        """,
+}
+
+SLOWLY = {
+    "proving/slowly.py": """
+        from ostler.book import Journey
+        from ostler.servicebook import hold, release, until
+        from ..model import writer
+        from ..surface.api.notes import AddNote
+        from ..surface.web.notes import Board, Compose, KeepItWhileTheApiIsSlow
+
+        class KeepOneSlowly(Journey):
+            \"\"\"A writer sees that a note is being kept, then the board that holds it.\"\"\"
+            def steps(self):
+                yield Compose.by(writer)
+                yield hold(AddNote)
+                yield KeepItWhileTheApiIsSlow.by(writer, text="{text}")
+                kept = yield release(AddNote)
+                yield until(Board.by(writer), lambda page: kept.text and page.seen, within="5 seconds")
         """,
 }
 
@@ -155,9 +186,9 @@ def site(notes: Notes, page: str, prefix: str) -> Iterator[str]:
 
 def play(root: Path, monkeypatch: pytest.MonkeyPatch, notes: Notes, *, text: str = "buy milk", journeys: tuple[str, ...] = ("KeepOne",), **page: str) -> Report:
     monkeypatch.setattr("ostler.servicebook.pages.SHOWS_SECONDS", 5)
-    told = {"send": "true", "refused": "false", "prefix": "", "lands": "/board", **page}
+    told = {"send": "true", "refused": "false", "prefix": "", "lands": "/board", "waits": "Keeping", **page}
     way = "front" if told["prefix"] else "notes"
-    lay(root, {name: each.replace("{text}", text).replace("{front}", way) for name, each in WEB.items()})
+    lay(root, {name: each.replace("{text}", text).replace("{front}", way) for name, each in {**WEB, **(SLOWLY if "KeepOneSlowly" in journeys else {})}.items()})
     with alone(), site(notes, PAGE.format(**told), told["prefix"]) as address:
         library = Library(root)
         stack = desk_stack(root, address)
@@ -181,6 +212,22 @@ def test_an_action_is_held_to_the_screen_its_answer_leads_to(
 
     assert told(report) == [], report.text()
     assert report.counts["journeys"] == [1, 1]
+
+
+@pytest.mark.parametrize(("page", "expected"), [
+    ({}, []),
+    ({"waits": "Keep"}, ["KeepItWhileTheApiIsSlow"]),
+    ({"send": "false"}, ["KeepItWhileTheApiIsSlow", "AddNote"]),
+], ids=["waits", "says nothing", "never asks"])
+def test_a_page_is_seen_waiting_while_its_call_is_held_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, page: dict[str, str], expected: list[str]
+) -> None:
+    notes = Notes()
+
+    report = play(tmp_path, monkeypatch, notes, journeys=("KeepOneSlowly",), **page)
+
+    assert [each.element for each in report.findings] == expected, report.text()
+    assert len(notes.kept) == (0 if "send" in page else 1)
 
 
 @pytest.mark.parametrize("named", ["KeepIt", "Compose", "Board"])

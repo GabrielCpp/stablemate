@@ -47,6 +47,12 @@ def goes_by(called: str, name: str) -> bool:
     return read == " ".join(called.split()) if shape is None else shape.search(read) is not None
 
 
+def within(called: str, text: str) -> bool:
+    """Whether these words stand anywhere in a longer text, however its lines break."""
+    shape, read = pattern(called), " ".join(text.split())
+    return " ".join(called.split()) in read if shape is None else re.search(shape.pattern[1:-1], read) is not None
+
+
 def field_said(self: Any) -> str:
     return f"{self.owner.__name__}.{self.name}" if self.owner else f"a {getattr(self.type, '__name__', self.type)}"
 

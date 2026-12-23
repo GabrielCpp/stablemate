@@ -357,7 +357,7 @@ class Pages:
 
             self.driver = sync_playwright().start()
             self.browser = self.driver.chromium.launch()
-        return open_in(self.browser, self.player.losses, offline=self.player.entries.offline)
+        return self.player.entries.holding.ready(open_in(self.browser, self.player.losses, offline=self.player.entries.offline))
 
     def _due(self, part: words.Part, asked: Asked, answer: View | None) -> bool | None:
         """Whether a part shows now. None when nothing the play knows can tell."""

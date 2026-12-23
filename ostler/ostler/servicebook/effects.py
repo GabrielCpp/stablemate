@@ -206,6 +206,17 @@ class Answer(Outcome):
         return base
 
 
+class File:
+    """The name a saved file goes by, and texts that stand in it, both with blanks as in a part's name."""
+
+    def __init__(self, called: str, *, holds: Sequence[str] = ()) -> None:
+        self.called = called
+        self.holds = (holds,) if isinstance(holds, str) else tuple(holds)
+
+    def __str__(self) -> str:
+        return f'"{self.called}"' + (f" holding {', '.join(f'"{each}"' for each in self.holds)}" if self.holds else "")
+
+
 class Shows(Outcome):
     """The parts of a screen a person then sees."""
 
@@ -214,10 +225,11 @@ class Shows(Outcome):
     def __init__(
         self, *given: Any, hides: Sequence[Any] = (), focus: Any = None, checked: Any = None, disabled: Any = None,
         expanded: Any = None, selected: Any = None, pressed: Any = None, invalid: Any = None, busy: Any = None,
-        saves: str | None = None, copied: str | None = None, layout: Sequence[Place] = (), heard: Any = (), **fields: Any,
+        saves: str | File | None = None, copied: str | None = None, layout: Sequence[Place] = (), heard: Any = (), **fields: Any,
     ) -> None:
         super().__init__(*given, **fields)
-        self.saves, self.copied = saves, copied
+        self.saves = File(saves) if isinstance(saves, str) else saves
+        self.copied = copied
         self.hides, self.layout = tuple(hides), tuple(layout)
         self.heard = tuple(heard) if isinstance(heard, (tuple, list)) else (heard,)
         claimed = {"focus": focus, "checked": checked, "disabled": disabled, "expanded": expanded,
@@ -227,7 +239,7 @@ class Shows(Outcome):
 
     def __str__(self) -> str:
         claims = "".join(f"; {word} {', '.join(said(each) for each in parts) or 'nothing'}" for word, parts in self.claims.items())
-        kept = f'; saves "{self.saves}"' if self.saves else ""
+        kept = f"; saves {self.saves}" if self.saves else ""
         if self.copied is not None:
             kept += f'; copies "{self.copied}"'
         if self.heard:

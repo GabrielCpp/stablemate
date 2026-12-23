@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from base64 import b64encode
 from collections.abc import Iterator
+from pathlib import Path
+from shutil import which
 from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from ostler.servicebook import Accept, Dismiss, Hover, Interaction, Part, Screen, Shows, Upload
+from ostler.servicebook import Accept, Dismiss, File, Hover, Interaction, Part, Screen, Shows, Upload
 from ostler.servicebook.browsing import Open
+from ostler.servicebook.files import lacks
 from ostler.servicebook.invariants import touched_controls
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.pages import Pages
@@ -139,6 +143,44 @@ def test_a_saved_file_is_held_to_the_name_the_book_gives_it(window: Open) -> Non
     assert window.save_fault(Shows(saves="order-{number:number}.csv")) is None
     assert window.save_fault(Shows(saves="invoice.csv")) == ('saves "invoice.csv"', "saved order-12.csv")
     assert window.save_fault(Shows()) is None
+
+
+@pytest.mark.parametrize(("kept", "expected"), [
+    (b"Order 12\nTotal  40.00 $", None),
+    (b"Order 12\nTotal 41.00 $", 'holds no "Total 40.00 $"'),
+    (b"\xff\xfe\x00", "is no text"),
+], ids=["same words", "another total", "not text"])
+def test_a_saved_file_is_held_to_the_words_the_book_gives_it(window: Open, kept: bytes, expected: str | None) -> None:
+    link = f'<a href="data:application/x-note;base64,{b64encode(kept).decode()}" download="order.txt">Export</a>'
+    window.page.set_content(link)
+    play(window, Order, Order.export)
+    for _ in Pages.tries(window, 5):
+        if window.saved:
+            break
+
+    fault = window.save_fault(Shows(saves=File("order.txt", holds=("Order {number:number}", "Total 40.00 $"))))
+
+    assert (fault is None) if expected is None else (fault is not None and expected in fault[1]), fault
+
+
+@pytest.mark.skipif(which("pdftotext") is None, reason="the machine has no pdftotext")
+def test_a_saved_pdf_is_read_as_a_person_reads_it(tmp_path: Path) -> None:
+    drawn = b"BT /F1 12 Tf 20 100 Td (Total 40.00) Tj ET"
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+             b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+             b"<</Length %d>>stream\n%s\nendstream" % (len(drawn), drawn),
+             b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    body, starts = b"%PDF-1.4\n", []
+    for number, part in enumerate(parts, 1):
+        starts.append(len(body))
+        body += b"%d 0 obj%s endobj\n" % (number, part)
+    table = b"".join(b"%010d 00000 n \n" % start for start in starts)
+    end = b"xref\n0 6\n0000000000 65535 f \n%strailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (table, len(body))
+    file = tmp_path / "order.pdf"
+    file.write_bytes(body + end)
+
+    assert lacks(File("order.pdf", holds=("Total 40.00",)), file) is None
+    assert lacks(File("order.pdf", holds=("Total 41.00",)), file) == 'holds no "Total 41.00"'
 
 
 def test_the_window_follows_a_new_tab_and_comes_back_when_it_closes(window: Open) -> None:
