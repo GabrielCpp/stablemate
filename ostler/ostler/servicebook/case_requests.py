@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
-from ostler.servicebook import asking, proving, words
+from ostler.servicebook import asking, carrying, proving, words
 from ostler.servicebook.cases import Key, Row, tested
 from ostler.servicebook.conditions import field_violation_specs
 from ostler.servicebook.judging import Account
@@ -31,6 +31,7 @@ class Request:
     arranged: dict[Key, str] = field(default_factory=dict)
     chosen: tuple[tuple[str, str], ...] = ()
     unmade: set[type[words.Record]] = field(default_factory=set)
+    carried: set[type[words.Record]] = field(default_factory=set)
 
 
 class CaseRequests:
@@ -77,9 +78,10 @@ class CaseRequests:
     def _ask(self, row: Row, request: Request) -> frozenset[str] | None:
         try:
             made = {self._record(each): self.player.make(each) for each in request.fixtures
-                    if self._record(each) not in request.unmade}
+                    if self._record(each) not in request.unmade or self._record(each) in request.carried}
+            sends = carrying.supplied(self.probes.library, request.sends, made)
             with self._arranged(request):
-                answer = self.player.ask(self.op, None, self._ids_of(made) | request.sends, account=request.account)
+                answer = self.player.ask(self.op, None, self._ids_of(made) | sends, account=request.account)
         except Exception as error:
             self.probes.failed("boxes", self.op, self._label(row), error)
             return None
@@ -232,6 +234,10 @@ class CaseRequests:
             request.fixtures.append(proof)
         elif isinstance(proof, Carries):
             request.sends.update(proof.sends)
+            for record, maker in carrying.makers(self.probes.library, self.probes.book, proof).items():
+                request.carried.add(record)
+                if record not in map(self._record, request.fixtures):
+                    request.fixtures.append(maker())
         elif value != group.names[0]:
             raise CannotMake(f'the book binds "{value}" to nothing a play can do')
         request.arranged[key] = value

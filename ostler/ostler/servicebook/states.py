@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from inspect import signature
 from typing import Any
 
@@ -100,7 +100,7 @@ class OneOf(Group):
 
 
 class Carries:
-    """What a request carries that makes one value of a condition, such as a number where the text goes."""
+    """What a request carries that makes one value of a condition: plain values, and the id of a record a fixture makes, at any depth."""
 
     def __init__(self, **sends: Any) -> None:
         if not sends:
@@ -108,7 +108,46 @@ class Carries:
         self.sends = sends
 
     def made_by(self, asked: Mapping[str, Any]) -> bool:
-        return all(name in asked and _written(asked[name]) == _written(value) for name, value in self.sends.items())
+        return all(name in asked and _carries(value, asked[name]) for name, value in self.sends.items())
+
+    def fields(self) -> list[Any]:
+        """The fields of records that stand for a value the play has yet to make."""
+        return list(_fields(self.sends))
+
+    def supplied(self, made: Callable[[Any], Any]) -> dict[str, Any]:
+        """What the request sends, with each field replaced by the value made for it."""
+        return {name: _supplied(value, made) for name, value in self.sends.items()}
+
+
+def _is_field(value: Any) -> bool:
+    return all(hasattr(value, each) for each in ("owner", "name", "one_of"))
+
+
+def _fields(value: Any) -> Iterator[Any]:
+    if _is_field(value):
+        yield value
+    elif isinstance(value, dict | list | tuple):
+        for each in value.values() if isinstance(value, dict) else value:
+            yield from _fields(each)
+
+
+def _supplied(value: Any, made: Callable[[Any], Any]) -> Any:
+    if _is_field(value):
+        return made(value)
+    if isinstance(value, dict):
+        return {name: _supplied(each, made) for name, each in value.items()}
+    return [_supplied(each, made) for each in value] if isinstance(value, list | tuple) else value
+
+
+def _carries(value: Any, given: Any) -> bool:
+    """Whether a request gave the value, where any single value may stand for a field."""
+    if _is_field(value):
+        return given is not None and not isinstance(given, dict | list | tuple)
+    if isinstance(value, dict) and isinstance(given, Mapping):
+        return value.keys() == given.keys() and all(_carries(each, given[name]) for name, each in value.items())
+    if isinstance(value, list | tuple) and isinstance(given, list | tuple):
+        return len(value) == len(given) and all(map(_carries, value, given))
+    return _written(value) == _written(given)
 
 
 def _written(value: Any) -> str:
@@ -136,9 +175,9 @@ class Condition(Group):
         return tuple(seen.values())
 
     def carried(self, asked: Mapping[str, Any]) -> str | None:
-        """The value whose fields a request carries, the one that names the most fields first."""
-        made = [(len(each.sends), name) for name, each in self.bindings.items() if isinstance(each, Carries) and each.made_by(asked)]
-        return max(made)[1] if made else None
+        """The value whose fields a request carries, the one that names the most fields first, and then the one that leaves the fewest open."""
+        made = [(len(each.sends), -len(each.fields()), name) for name, each in self.bindings.items() if isinstance(each, Carries) and each.made_by(asked)]
+        return max(made)[-1] if made else None
 
 
 class FieldGroup(Group):

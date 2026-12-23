@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from ostler.servicebook import asking, proving, words
+from ostler.servicebook import asking, carrying, proving, words
 from ostler.servicebook.values import PLACE
 from ostler.servicebook.cases import Reader
 from ostler.servicebook.conditions import StateValue, States, is_constrained_string, validators_of
@@ -198,8 +198,8 @@ def _check_carried(book: Book, reader: Reader) -> Iterator[str]:
         taken = {*asking.fields(op), *asking.settings(op)}
         for (_, dname), group in reader.groups(op).items():
             for value, proof in group.bindings.items() if isinstance(group, Condition) else ():
-                if isinstance(proof, words.Carries) and (unknown := proof.sends.keys() - taken):
-                    yield f"{op.__name__} takes no {', '.join(sorted(unknown))}, which {dname}[{value!r}] says a request carries"
+                if isinstance(proof, words.Carries):
+                    yield from carrying.refused(reader.library, book, op, f"{dname}[{value!r}]", proof, taken)
 
 
 def _check_mutations_and_browser(library: Any, book: Book, reader: Reader) -> Iterator[str]:

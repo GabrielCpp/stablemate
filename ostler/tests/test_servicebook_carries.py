@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from servicebook_desk import LAYERED, MODULE, STACK, DeskStack, Notes, alone, lay, served
+import pytest
+
+from servicebook_desk import LAYERED, MODULE, STACK, DeskStack, Notes, alone, desk_stack, lay, served
 
 from ostler.servicebook.cases import Reader
 from ostler.servicebook.commands import play_on
@@ -92,6 +94,113 @@ def test_a_play_of_the_endpoint_sends_the_wrong_shape_with_no_journey(tmp_path: 
 
     assert held.findings == [], held.text()
     assert "422" in found.text(), found.text()
+
+
+FORWARDS = {
+    **LAYERED,
+    "service.py": SERVICE,
+    "business/notes.py": LAYERED["business/notes.py"].replace("import Action,", "import Action, Carries, Condition,") + """
+        class PinNotes(Action):
+            \"\"\"Pins the notes a list names.\"\"\"
+            named = Condition({"kept": Carries(pins=[{"note": Note.id}]), "unknown": Carries(pins=[{"note": "n-none"}])}, code="app/notes.py::add")
+            source = "app/notes.py::add"
+            def result(named):
+                return Gives("pinned") if named == "kept" else Gives("not there")
+        """,
+    "surface/api/notes.py": LAYERED["surface/api/notes.py"].replace("KeepNote, ReadNotes", "KeepNote, PinNotes, ReadNotes").replace(
+        "import Answer,", "import Answer, Field,") + """
+        class Pin(Endpoint):
+            \"\"\"Pins several notes at once.\"\"\"
+            route = "POST /pins"
+            by = writer
+            takes = {"pins": Field(list)}
+            pinned = From(PinNotes)
+            source = "app/notes.py::add"
+            def result(pinned):
+                return Answer(204) if pinned == "pinned" else Answer(404)
+        """,
+    "proving/fixtures.py": """
+        from ostler.book import fixture
+        from ..model import Note, writer
+        from ..surface.api.notes import AddNote
+
+        @fixture(Note)
+        def kept_note():
+            \"\"\"A note somebody kept.\"\"\"
+            return (yield AddNote.by(writer, text="buy milk"))
+        """,
+    "proving/journeys.py": """
+        from ostler.book import Journey
+        from ..model import writer
+        from ..surface.api.notes import Pin
+        from .fixtures import kept_note
+
+        class PinOne(Journey):
+            \"\"\"A writer pins a note, and one that never was.\"\"\"
+            def steps(self):
+                note = yield kept_note()
+                done = yield Pin.by(writer, pins=[{"note": note.id}])
+                assert done.code == 204
+                refused = yield Pin.by(writer, pins=[{"note": "n-none"}])
+                assert refused.code == 404
+        """,
+}
+
+
+class Pins(Notes):
+    """The service, which pins the notes it keeps and knows no other."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.pinned = list[str]()
+
+    def add(self, sent: dict[str, Any]) -> tuple[int, Any]:
+        if "pins" not in sent:
+            return super().add(sent)
+        named = [each["note"] for each in sent["pins"]]
+        if not {*named} <= {each["id"] for each in self.kept}:
+            return 404, ""
+        self.pinned += named
+        return 204, ""
+
+
+def pinning(root: Path, only: str, notes: Notes, files: dict[str, str]) -> Report:
+    lay(root, files)
+    with alone(), served(notes) as address:
+        library = Library(root)
+        return play_on(desk_stack(root, address), library, library.book(MODULE), (only,))
+
+
+def test_a_case_sends_the_id_its_fixture_made_inside_the_body(tmp_path: Path) -> None:
+    notes = Pins()
+
+    report = pinning(tmp_path, "Pin", notes, FORWARDS)
+
+    assert report.findings == [], report.text()
+    assert report.counts["boxes"] == [2, 2], report.text()
+    assert notes.pinned == [notes.kept[0]["id"]]
+
+
+def test_a_journey_that_sends_a_made_id_meets_the_value_that_carries_one(tmp_path: Path) -> None:
+    report = pinning(tmp_path, "PinOne", Pins(), FORWARDS)
+
+    assert report.findings == [], report.text()
+    assert report.counts == {"journeys": [1, 1]}
+
+
+@pytest.mark.parametrize(("files", "why"), [
+    ({"proving/fixtures.py": "", "proving/journeys.py": ""},
+     "Pin: named['kept'] carries Note.id, and no fixture makes a Note"),
+    ({"business/notes.py": FORWARDS["business/notes.py"].replace('{"note": Note.id}', '{"note": Note.text}')},
+     "Pin: named['kept'] carries Note.text, which is no id: a request carries plain values and the ids of records"),
+])
+def test_an_id_no_fixture_makes_and_a_field_that_is_no_id_are_refused(tmp_path: Path, files: dict[str, str], why: str) -> None:
+    lay(tmp_path, {**FORWARDS, **files})
+    with alone():
+        library = Library(tmp_path)
+        said = list(_check_carried(library.book(MODULE), Reader(library)))
+
+    assert said == [why]
 
 
 def test_a_value_that_carries_a_field_the_endpoint_does_not_take_is_refused(tmp_path: Path) -> None:

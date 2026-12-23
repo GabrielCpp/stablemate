@@ -79,6 +79,8 @@ def field_of(group: Group, name: str = "") -> words.Field:
     usual = next(iter(inner.bindings.values())) if isinstance(inner, Condition) else None
     if isinstance(usual, Carries) and name in usual.sends:
         value = usual.sends[name]
+        if usual.fields():
+            return words.Field(type(value), required=False)
         return words.Field(type(value), example=value, required=value is not None)
     required = getattr(group, "default", None) is None and group.names[0] != MISSING and not described(group.names[0])
     if isinstance(inner, Whole):
