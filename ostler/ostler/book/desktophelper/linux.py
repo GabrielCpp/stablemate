@@ -34,6 +34,7 @@ STATES = {"enabled": "ENABLED", "sensitive": "SENSITIVE", "focused": "FOCUSED", 
           "expanded": "EXPANDED", "editable": "EDITABLE", "showing": "SHOWING", "read-only": "READ_ONLY", "indeterminate": "INDETERMINATE",
           "pressed": "PRESSED", "invalid": "INVALID_ENTRY", "busy": "BUSY"}
 PRESSED = {"push button", "button"}
+PICKED = {"list item"}
 
 
 class Reader:
@@ -172,9 +173,10 @@ def role_of(told: int | None) -> str:
 
 
 def states_of(words: list[int], role: str, actions: list[str]) -> dict[str, list[str]]:
-    """The states a node tells and the ones its app tells nothing of. A button that offers no press is `disabled`: some
-    toolkits drop its press and still call it enabled. A node silent on busy, or on whether it can expand, leaves that unread."""
-    told = {word for word, state in STATES.items() if holds(words, state)} | ({"disabled"} if role in PRESSED and not actions else set())
+    """The states a node tells and the ones its app tells nothing of. A button that offers no press is `disabled`, and so is
+    an option of a list to pick from: some toolkits drop the press and still call the node enabled. A node silent on busy, or on whether it can expand, leaves that unread."""
+    pressable = role in PRESSED or (role in PICKED and holds(words, "SELECTABLE"))
+    told = {word for word, state in STATES.items() if holds(words, state)} | ({"disabled"} if pressable and not actions else set())
     return {"states": sorted(told), "unread": sorted({"busy", *(() if holds(words, "EXPANDABLE") else ("expanded",))} - told)}
 
 

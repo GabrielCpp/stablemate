@@ -22,6 +22,7 @@ PID = 4242
 BUTTON = 43
 FRAME = 23
 ALERT = 2
+OPTION = 3
 ENABLED = [1 << 8, 0]
 
 
@@ -114,12 +115,12 @@ class Bus:
 
 def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
     states = types.SimpleNamespace(**{name: at for at, name in enumerate(("ACTIVE", "ARMED", "BUSY", "CHECKED", "EDITABLE", "EXPANDED", "FOCUSED",
-        "SELECTED", "ENABLED", "SENSITIVE", "SHOWING", "READ_ONLY", "INDETERMINATE", "PRESSED", "INVALID_ENTRY", "EXPANDABLE"))})
+        "SELECTED", "ENABLED", "SENSITIVE", "SHOWING", "READ_ONLY", "INDETERMINATE", "PRESSED", "INVALID_ENTRY", "EXPANDABLE", "SELECTABLE"))})
     modules = {
         "desktophelper_x11": x11,
         "gi": types.SimpleNamespace(require_version=lambda *_: None),
         "gi.repository.Atspi": types.SimpleNamespace(CoordType=types.SimpleNamespace(WINDOW=1), StateType=states, Role=int,
-                                                     role_get_name=lambda role: {BUTTON: "push button", FRAME: "frame", ALERT: "alert"}[role]),
+                                                     role_get_name=lambda role: {BUTTON: "push button", FRAME: "frame", ALERT: "alert", OPTION: "list item"}[role]),
         "gi.repository.Gio": types.SimpleNamespace(DBusCallFlags=types.SimpleNamespace(NONE=0)),
         "gi.repository.GLib": types.SimpleNamespace(Error=Refused, Variant=lambda _shape, values: values,
                                                     MainContext=types.SimpleNamespace(default=lambda: bus)),
@@ -182,6 +183,17 @@ def test_a_button_that_offers_no_press_reads_disabled_when_its_toolkit_calls_it_
     (window, checking, go), _ = read(monkeypatch, nodes)
 
     assert [node["states"] for node in (window, checking, go)] == [["enabled"], ["disabled", "enabled"], ["enabled"]]
+
+
+def test_an_option_that_offers_no_press_reads_disabled_and_a_line_of_a_plain_list_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    selectable, press = 1 << 16, ("Component", "Action")
+    nodes = {ROOT: {"children": ["/window"]}, "/window": {"role": FRAME, "children": ["/saving", "/free", "/line"]},
+             "/saving": {"role": OPTION, "state": [selectable, 0]}, "/free": {"role": OPTION, "state": [selectable, 0], "offers": press},
+             "/line": {"role": OPTION}}
+
+    (_, saving, free, line), _ = read(monkeypatch, nodes)
+
+    assert ["disabled" in node["states"] for node in (saving, free, line)] == [True, False, False]
 
 
 def test_a_node_whose_toolkit_tells_neither_busy_nor_that_it_can_expand_leaves_both_unread(monkeypatch: pytest.MonkeyPatch) -> None:
