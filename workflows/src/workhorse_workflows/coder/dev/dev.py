@@ -101,7 +101,10 @@ class Dev(Workflow):
         return "" if branch == resolve_trunk(root) else branch
 
     def _story_args(self, work: Work) -> dict[str, Any]:
-        covered = list(self.call(covered_services, list(self.ctx.story_services)).services)
+        covered = self.call(
+            covered_services, list(self.ctx.story_services),
+            story_slug=self.ctx.story_slug, story_id=self.ctx.story_id,
+        ).services
         return {
             "story_slug": self.ctx.story_slug,
             "story_id": self.ctx.story_id,
@@ -111,7 +114,7 @@ class Dev(Workflow):
             "spec_dir": self.ctx.spec_dir,
             "branch": self._branch,
             "spec_book_paths": list(story_folder.spec_book_paths(self.ctx.spec_dir)),
-            "book_services": covered,
+            "book_services": list(covered),
             "product_dir": str(product_dir(self.repo_dir)),
             **book_args(self.repo_dir),
         }

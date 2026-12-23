@@ -96,7 +96,7 @@ class Spec(Workflow):
     def setup(self) -> StoryPaths:
         self.call(resolve_workspace_dirs)
         story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
-        self.call(covered_services, list(story.story_services))
+        self.call(covered_services, list(story.story_services), story_slug=story.story_slug, story_id=story.story_id)
         self._refuse_unbooked(story)
         return story
 
