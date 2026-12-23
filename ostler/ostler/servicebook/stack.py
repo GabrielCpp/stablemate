@@ -128,6 +128,9 @@ class Stack:
             if not (self.state.get("ready") and self._runs()):
                 self.down()
             elif not refresh:
+                if lacking := [part.name for part in self.answering() if part.name not in self.state["ports"]]:
+                    raise StackError(f"{self.project} runs without {', '.join(lacking)}, because the book it was started from does not name them: "
+                                     "bring it to this book with `ostler env up`, or play on a copy of its own with `--copy NAME`")
                 self._wait_for_answers(wait_seconds)
                 return
         self.ours = not self.state

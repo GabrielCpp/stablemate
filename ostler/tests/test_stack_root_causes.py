@@ -236,6 +236,21 @@ def test_a_play_that_joins_a_stack_still_starting_waits_for_its_parts(tmp_path: 
     assert (waited, joined.ours) == (["api"], False)
 
 
+def test_a_play_refuses_a_running_copy_that_lacks_a_service_of_its_book(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _write(tmp_path / "stack", {"stack.yml": (
+        "services:\n  api:\n    about: api\n    address: api\n  docs:\n    about: docs\n    address: docs\n"
+    )})
+    joined = sb_stack.read_stack(root / "stack.yml", {}, tmp_path / "copies")
+    joined.copy.mkdir(parents=True)
+    (joined.copy / "state.json").write_text(json.dumps({"project": "acme-shared", "ready": True, "ports": {"gate": 1, "api": 2}}), encoding="utf-8")
+    monkeypatch.setattr(joined, "_runs", lambda: True)
+
+    with pytest.raises(sb_stack.StackError, match=r"acme-shared runs without docs.*ostler env up.*--copy"):
+        joined.up()
+
+    assert not joined.ours
+
+
 @pytest.mark.parametrize(("said", "expected"), [
     pytest.param(sb_stack.Ran(0, "4f1c\n", ""), "joined", id="a busy gate still runs"),
     pytest.param(sb_stack.Ran(1, "", "Cannot connect to the Docker daemon"), "refused", id="docker is unreachable"),
