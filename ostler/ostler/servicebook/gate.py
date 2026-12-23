@@ -155,6 +155,9 @@ class Passing(BaseHTTPRequestHandler):
             return self.forward
         raise AttributeError(name)
 
+    def target(self) -> str:
+        return self.requestline.split()[1]
+
     def sent_body(self) -> bytes | None:
         if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
             return b"".join(self.chunks())
@@ -173,7 +176,7 @@ class Passing(BaseHTTPRequestHandler):
         route = server.route
         call = {
             "service": route["service"], "caller": server.door.caller(self.client_address[0]),
-            "method": self.command, "path": self.path,
+            "method": self.command, "path": self.target(),
         }
         body = self.sent_body()
         link = http.client.HTTPConnection(route["service"], route["port"], timeout=120)
@@ -185,7 +188,7 @@ class Passing(BaseHTTPRequestHandler):
                 headers["Content-Length"] = str(len(body))
             link.connect()
             with contextlib.suppress(BrokenPipeError, ConnectionResetError):
-                link.request(self.command, self.path, body=body, headers=headers)
+                link.request(self.command, self.target(), body=body, headers=headers)
             answer = link.getresponse()
         except OSError:
             self.close_connection = True
