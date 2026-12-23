@@ -78,6 +78,16 @@ def _lines(root: Path, *args: str) -> list[str]:
     return [line.strip() for line in done.stdout.splitlines() if line.strip()]
 
 
+def committed_files(root: Path, refs: tuple[str, ...]) -> tuple[str, ...]:
+    """The files under `root` that the story's own commits touched."""
+    commits = dict.fromkeys(c for ref in refs if ref for c in story_commits(str(root), ref))
+    touched = [
+        _lines(root, "diff-tree", "--no-commit-id", "--no-renames", "--relative", "-r", "--name-only", "--root", commit)
+        for commit in commits
+    ]
+    return tuple(dict.fromkeys(rel for files in touched for rel in files))
+
+
 @dataclass(frozen=True)
 class StoryChange:
     base: str

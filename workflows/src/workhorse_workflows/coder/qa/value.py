@@ -88,7 +88,7 @@ class QaOwnerResult(CoderResult):
 
 
 class BookPaths(CoderResult):
-    """`changed_book_paths`: the uncommitted paths under the covered services' book folders."""
+    """`changed_book_paths`: the paths the story changed under the covered services' book folders."""
 
     paths: list[str] = []
 

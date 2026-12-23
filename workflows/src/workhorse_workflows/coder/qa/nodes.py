@@ -20,7 +20,7 @@ from workhorse_workflows.coder.qa.edited_journeys import edited_journeys
 from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.run_branch.story_base import story_base
+from workhorse_workflows.coder.run_branch.story_base import committed_files, story_base
 from workhorse_workflows.coder.qa.value import (
     BookDecisions,
     BookPaths,
@@ -365,16 +365,17 @@ def changed_book_paths(
     logger: logging.Logger,
     services: list[str],
     preexisting: list[str] | None = None,
+    story_slug: str = "",
+    story_id: str = "",
     repo_dir: str = "",
     workspace: str = "",
 ) -> BookPaths:
-    """The uncommitted paths under each covered service's book folder, less what was dirty before the story."""
+    """The paths under each covered service's book folder the story committed or left uncommitted, less what was dirty before it."""
     root = find_book_root(repo_dir)
     excused = untouched_since(root, tuple(preexisting or ()))
     prefixes = tuple(book_dir(_package(repo_dir, workspace, name), name) + "/" for name in services)
-    found = [
-        rel for rel in uncommitted_paths(root) if rel.startswith(prefixes) and rel not in excused
-    ]
+    left = [rel for rel in uncommitted_paths(root) if rel not in excused]
+    found = [rel for rel in dict.fromkeys([*committed_files(root, (story_id, story_slug)), *left]) if rel.startswith(prefixes)]
     logger.info("the spec pass changed %d book path(s)", len(found))
     return BookPaths(paths=found)
 

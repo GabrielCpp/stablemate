@@ -168,7 +168,7 @@ class Spec(Workflow):
 
     def commit(self, outcome: Outcome) -> Done:
         story = self.ctx
-        written = self.call(changed_book_paths, self._book, self._before).paths
+        written = self.call(changed_book_paths, self._book, self._before, story.story_slug, story.story_id).paths
         story_folder.record_spec_book_paths(story.spec_dir, [*story_folder.spec_book_paths(story.spec_dir), *written])
         self.call(
             commit_book_delta,

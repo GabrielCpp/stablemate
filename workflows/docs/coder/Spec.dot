@@ -23,7 +23,7 @@ digraph Spec {
       node [style="filled", fontsize=10];
       f0__commit__0 [label="commit_book_delta\nCommit the book files the spec pass\nleft uncommitted, so an owner's\nclean-repo check never counts the\nbook as its leftovers. A service's\nbook is committed by its book\nfolder.", shape=box, fillcolor=white];
       f0__commit__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
-      f0__commit__2 [label="changed_book_paths\nThe uncommitted paths under each\ncovered service's book folder, less\nwhat was dirty before the story.", shape=box, fillcolor=white];
+      f0__commit__2 [label="changed_book_paths\nThe paths under each covered\nservice's book folder the story\ncommitted or left uncommitted, less\nwhat was dirty before it.", shape=box, fillcolor=white];
       f0__commit__3 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
       f0__commit__0 -> f0__commit__1 [style=invis];
       f0__commit__1 -> f0__commit__2 [style=invis];
