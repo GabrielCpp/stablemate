@@ -10,7 +10,7 @@ gi.require_version("Atspi", "2.0")
 Atspi: Any = importlib.import_module("gi.repository.Atspi")
 Gio: Any = importlib.import_module("gi.repository.Gio")
 GLib: Any = importlib.import_module("gi.repository.GLib")
-x11: Any = importlib.import_module("x11")
+x11: Any = importlib.import_module("desktophelper_x11")
 
 Address = tuple[str, str]
 Placed = tuple[list[int], Address]

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
+import sys
 import types
 from collections import deque
 from typing import Any, Callable
@@ -114,7 +116,7 @@ def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
     states = types.SimpleNamespace(**{name: at for at, name in enumerate(("ACTIVE", "ARMED", "BUSY", "CHECKED", "EDITABLE", "EXPANDED", "FOCUSED",
         "SELECTED", "ENABLED", "SENSITIVE", "SHOWING", "READ_ONLY", "INDETERMINATE", "PRESSED", "INVALID_ENTRY", "EXPANDABLE"))})
     modules = {
-        "x11": x11,
+        "desktophelper_x11": x11,
         "gi": types.SimpleNamespace(require_version=lambda *_: None),
         "gi.repository.Atspi": types.SimpleNamespace(CoordType=types.SimpleNamespace(WINDOW=1), StateType=states, Role=int,
                                                      role_get_name=lambda role: {BUTTON: "push button", FRAME: "frame", ALERT: "alert"}[role]),
@@ -128,6 +130,22 @@ def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
     helper = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(helper)
     return helper
+
+
+ALONE = """
+import runpy, sys
+from unittest.mock import MagicMock
+for name in ("gi", "gi.repository", "gi.repository.Atspi", "gi.repository.Gio", "gi.repository.GLib"):
+    sys.modules[name] = MagicMock()
+helper = runpy.run_path(sys.argv[1])
+*_, system = map(helper["system_module"], helper["SYSTEMS"]["linux"])
+print(system.Window.__name__)
+"""
+
+
+def test_the_linux_helper_loads_its_own_modules_on_an_isolated_python() -> None:
+    ran = subprocess.run([sys.executable, "-I", "-c", ALONE, str(HELPER)], capture_output=True, text=True, check=False, timeout=60)
+    assert ran.stdout.strip() == "Window", ran.stderr
 
 
 def read(monkeypatch: pytest.MonkeyPatch, nodes: dict[str, dict[str, Any]]) -> tuple[list[dict[str, Any]], Bus]:

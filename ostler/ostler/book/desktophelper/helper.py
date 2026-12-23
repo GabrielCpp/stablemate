@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-SYSTEMS = {"linux": "linux", "win32": "windows", "darwin": "mac"}
+SYSTEMS = {"linux": ("x11", "linux"), "win32": ("windows",), "darwin": ("mac",)}
 MOVES, PACE = 12, 0.03
 
 
@@ -86,7 +86,8 @@ def answered(window: Any, request: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
-    window = system_module(SYSTEMS[sys.platform]).Window()
+    *_, system = map(system_module, SYSTEMS[sys.platform])
+    window = system.Window()
     for line in sys.stdin:
         if not line.strip():
             continue
