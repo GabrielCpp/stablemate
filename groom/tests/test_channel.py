@@ -349,7 +349,8 @@ def test_search_runs_ostler_with_the_defaults_and_gives_each_hit_its_section(
     channel = _channel(FakeGroom(), sent, channels, ostler=ostler)
     result = _search(channel, sent, q="refund")
     assert ostler.calls == [[
-        "ostler", "search", "refund", "--json", "--full", "--root", "books,pages,milestones", "--limit", "8",
+        "ostler", "search", "refund", "--json", "--full", "--root", "books,pages,manuals,systems,docs,milestones",
+        "--limit", "8",
     ]]
     assert result["isError"] is False
     assert result["content"][0]["text"] == "books services/web/rules.py Refuse\nA rule's whole text."
@@ -378,3 +379,20 @@ def test_search_without_q_is_a_tool_error_and_runs_nothing(sent: Sink, channels:
     channel = _channel(FakeGroom(), sent, channels, ostler=ostler)
     assert _search(channel, sent, q=" ")["isError"] is True
     assert ostler.calls == []
+
+
+def test_a_use_case_is_shown_with_whether_the_app_keeps_it(sent: Sink, channels: list[Channel]) -> None:
+    hits = [{"root": "manuals", "path": "manuals/refunds.md", "heading": "U1. Refund an order", "body": "1. Presses Refund.",
+             "status": "status: a test plays every step (refunds.py)"}]
+    channel = _channel(FakeGroom(), sent, channels, ostler=FakeOstler(stdout=json.dumps(hits)))
+    result = _search(channel, sent, q="refund")
+    assert result["content"][0]["text"] == (
+        "manuals manuals/refunds.md U1. Refund an order\nstatus: a test plays every step (refunds.py)\n1. Presses Refund."
+    )
+
+
+def test_a_question_no_page_answers_says_so_and_is_no_error(sent: Sink, channels: list[Channel]) -> None:
+    channel = _channel(FakeGroom(), sent, channels, ostler=FakeOstler(stderr="ostler search: 3 entries have no vector\n"))
+    result = _search(channel, sent, q="teleport")
+    assert result["isError"] is False
+    assert result["content"][0]["text"] == "nothing found: no page says 'teleport'\n\nostler search: 3 entries have no vector"

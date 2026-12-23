@@ -313,9 +313,8 @@ class Channel:
             hits = json.loads(done.stdout)
         except json.JSONDecodeError as exc:
             return _tool_result(f"ostler search gave no JSON: {exc}", error=True)
-        if not hits:
-            return _tool_result("(none)")
-        return _tool_result("\n\n".join(_hit_text(hit) for hit in hits))
+        said = [_hit_text(hit) for hit in hits] or [f"nothing found: no page says {q!r}"]
+        return _tool_result("\n\n".join([*said, *(line for line in [done.stderr.strip()] if line)]))
 
     def _watch(self, run: str, arguments: dict[str, Any]) -> dict[str, Any]:
         with self._watches_lock:
@@ -356,7 +355,8 @@ class Channel:
 
 
 def _hit_text(hit: dict[str, Any]) -> str:
-    return f"{hit['root']} {hit['path']} {hit.get('heading') or ''}".rstrip() + f"\n{hit.get('body', '')}"
+    lines = [f"{hit['root']} {hit['path']} {hit.get('heading') or ''}".rstrip(), hit.get("status"), hit.get("body", "")]
+    return "\n".join(line for line in lines if line is not None)
 
 
 def _tool_result(text: str, *, error: bool = False) -> dict[str, Any]:

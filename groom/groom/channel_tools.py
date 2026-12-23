@@ -5,7 +5,7 @@ from typing import Any
 DEFAULT_EVERY_MIN = 30.0
 DEFAULT_AWAIT_S = 3600.0
 MAX_AWAIT_S = 7200.0
-SEARCH_ROOTS = "books,pages,milestones"
+SEARCH_ROOTS = "books,pages,manuals,systems,docs,milestones"
 SEARCH_LIMIT = 8
 SEARCH_LIMIT_MAX = 20
 
@@ -94,8 +94,9 @@ REPLY_TOOL: dict[str, Any] = {
 SEARCH_TOOL: dict[str, Any] = {
     "name": "search",
     "description": (
-        "Deprecated alias for `ostler mcp`'s search tool. Search the product knowledge: the service books, "
-        "the product, team and company pages, and the milestones."
+        "Deprecated alias for `ostler mcp`'s search tool. Search the product knowledge: the manuals' use "
+        "cases with whether the app keeps each, the service books, the system, product, team and company pages, "
+        "the constitution and the design system, and the milestones."
     ),
     "inputSchema": {
         "type": "object",
