@@ -26,7 +26,7 @@ from ostler.book.errors import BookError, Unhealthy
 from ostler.book.listjudge import ListJudge
 from ostler.book.nodedriver import NodeDriver
 from ostler.book.nodes import Node
-from ostler.book.pointing import holds, place_beside
+from ostler.book.pointing import holds, place_beside, place_inside
 from ostler.book.processgroup import alone, end
 from ostler.book.proxy import Recording
 from ostler.book.screen import ROLES, Component
@@ -259,11 +259,19 @@ class Desktop(Filming, Hearing, Sizing, Scrolling, NodeDriver):
         return kinds is None or node.kind in kinds
 
     def tap(self, node: Node) -> None:
-        """Runs the node's own action when it offers one, and clicks its centre when it offers none."""
+        """Runs the node's own action when it offers one, and clicks it when it offers none."""
         self.ask("window", focus=True)
         if isinstance(node, Accessible) and node.actions and self.ask("act", path=list(node.path), id=node.id).get("acted"):
             return
-        self.ask("click", x=node.centre[0], y=node.centre[1])
+        self.click(node)
+
+    def click(self, node: Node) -> None:
+        """Clicks a node where no control drawn inside it takes the click."""
+        path = getattr(node, "path", ())
+        within = [each for each in self.nodes() if isinstance(each, Accessible) and each.actions and len(each.path) > len(path)
+                  and each.path[:len(path)] == path]
+        x, y = place_inside(node.box, lambda at: any(holds(each.box, at) for each in within))
+        self.ask("click", x=x, y=y)
 
     def press(self, component: Component, within: Component | None = None) -> None:
         self.found_again(lambda: self.tap(self.in_view(component, within)))
@@ -340,7 +348,7 @@ class Desktop(Filming, Hearing, Sizing, Scrolling, NodeDriver):
     def give_focus(self, node: Node) -> None:
         self.ask("window", focus=True)
         if not (isinstance(node, Accessible) and self.ask("focus", path=list(node.path), id=node.id).get("focused")):
-            self.ask("click", x=node.centre[0], y=node.centre[1])
+            self.click(node)
 
     def type_into(self, component: Component, value: str, within: Component | None = None) -> None:
         self.focus_on(component, within)

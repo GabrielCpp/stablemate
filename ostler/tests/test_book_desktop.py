@@ -107,6 +107,14 @@ def test_pressing_runs_the_nodes_action_and_clicks_a_node_without_one(helper: He
     assert acts == [("act", {"path": [0, 2], "id": "sign-in-submit"}), ("click", {"x": 350, "y": 215})]
 
 
+def test_a_click_on_a_control_misses_the_control_drawn_in_its_middle(helper: Helper) -> None:
+    helper.tree.append(raw([0, 3, 0], "push button", (330, 205, 370, 225), name="Copy", actions=("click",)))
+
+    window().press(SignIn.help)
+
+    assert [fields for op, fields in helper.sent if op == "click"] == [{"x": 325, "y": 215}]
+
+
 @pytest.mark.parametrize(("op", "does"), [("act", lambda desktop: desktop.press(SignIn.submit)),
                                           ("focus", lambda desktop: desktop.fill(SignIn.site, "http://acme"))])
 def test_a_control_the_window_drew_elsewhere_since_the_read_is_found_again(helper: Helper, monkeypatch: pytest.MonkeyPatch, op: str,

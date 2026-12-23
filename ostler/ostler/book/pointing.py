@@ -1,4 +1,4 @@
-"""Where a person clicks to leave a box: a place beside it, inside the window."""
+"""Where a person clicks: a place inside a box that no control within it takes, or a place beside the box to leave it."""
 
 from __future__ import annotations
 
@@ -30,6 +30,13 @@ def place_beside(box: Box, view: Box, taken: Callable[[Place], bool]) -> Place |
     """The first place beside the box that no control takes, or the first of all when every one is taken."""
     places = [*beside(box, view)]
     return next((each for each in places if not taken(each)), places[0] if places else None)
+
+
+def place_inside(box: Box, taken: Callable[[Place], bool]) -> Place:
+    """The middle of the box, or the first other place in it when a control within takes the middle."""
+    places = [(round(box[0] + (box[2] - box[0]) * across), round(box[1] + (box[3] - box[1]) * down)) for down in ALONG for across in ALONG]
+    middle = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+    return next((each for each in (middle, *places) if not taken(each)), middle)
 
 
 def holds(box: Box, place: Place) -> bool:
