@@ -15,7 +15,7 @@ digraph Spec {
       label="check"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__check__0 [label="verify_book_spec\nGate the spec pass of covered\nservices: it ends when `ostler book\ncheck` exits 0 for each. A claim red\nagainst the app is expected before\nthe build and is not read here.", shape=box, fillcolor=white];
+      f0__check__0 [label="verify_book_spec\nGate the spec pass of covered\nservices: it ends when `ostler book\ncheck` exits 0 for each. The check\nreads no app code, because the\nclaims point at code the build has\nyet to write. The QA pass checks\nthose pointers.", shape=box, fillcolor=white];
     }
     subgraph cluster_f0__commit {
       label="commit"; fontsize=12;

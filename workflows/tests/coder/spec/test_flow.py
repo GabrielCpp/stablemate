@@ -203,7 +203,7 @@ def test_a_documented_turn_with_a_passing_check_commits_the_book_and_passes(
     result = drive_flow(Spec(work=work()), env(), agent)
 
     assert result == Outcome(status="passed"), result
-    assert [argv[2:] for argv in booked.argv] == [["ostler.book", "check", "services.api", "--app", str(docs)]]
+    assert [argv[2:] for argv in booked.argv] == [["ostler.book", "check", "services.api"]]
     assert _subjects(docs).count("docs(acme): specify STORY-1 in the book") == 1, _subjects(docs)
     assert _dirty(docs) == "", _dirty(docs)
     assert story_folder.spec_book_paths(agent.author_args()[0]["spec_dir"]) == ("services/api/journeys/x.py",)

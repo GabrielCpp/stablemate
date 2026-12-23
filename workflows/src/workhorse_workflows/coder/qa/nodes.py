@@ -138,8 +138,8 @@ def play_tool(
     )
 
 
-def _check_argv(module: str, app: str) -> list[str]:
-    return [sys.executable, "-m", "ostler.book", "check", module, "--app", app]
+def _check_argv(module: str, app: str = "") -> list[str]:
+    return [sys.executable, "-m", "ostler.book", "check", module, *(["--app", app] if app else [])]
 
 
 def _stale_argv(module: str, app: str, since: str = "", story: str = "") -> list[str]:
@@ -336,7 +336,7 @@ def verify_book_spec(
     repo_dir: str = "",
     workspace: str = "",
 ) -> DocumentationGate:
-    """Gate the spec pass of covered services: it ends when `ostler book check` exits 0 for each. A claim red against the app is expected before the build and is not read here."""
+    """Gate the spec pass of covered services: it ends when `ostler book check` exits 0 for each. The check reads no app code, because the claims point at code the build has yet to write. The QA pass checks those pointers."""
     root = find_book_root(repo_dir)
     problems: list[str] = []
     failures: list[str] = []
@@ -350,7 +350,7 @@ def verify_book_spec(
             failures.append(f"B:{name}")
             continue
         for module in book_modules(root, sa.package, name):
-            play = play_tool(_check_argv(module, str(sa.app)), sa.cwd)
+            play = play_tool(_check_argv(module), sa.cwd)
             logger.info("book check of %s exited %d", module, play.exit_code)
             if play.exit_code != 0:
                 problems.append(f"`ostler book check {module}` exited {play.exit_code}:\n{play.output}")
