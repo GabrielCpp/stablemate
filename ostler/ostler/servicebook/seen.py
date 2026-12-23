@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -41,6 +42,7 @@ class Seen:
     box: Box | None = None
     path: tuple[int, ...] = ()
     reader: str | None = None
+    id: str = ""
 
     def all(self) -> Iterator[Seen]:
         yield self
@@ -76,6 +78,14 @@ class Sight:
     def names(self, role: str) -> list[str]:
         """The name of every control of a role, in the order the page shows them."""
         return [each.name for each in self.items if each.role == role]
+
+    @property
+    def shared_ids(self) -> list[str]:
+        """Each accessibility id that two or more controls of the window carry, which no program can tell them apart by."""
+        told = Counter(each.id for each in self.items if each.id)
+        if not told:
+            raise BookError("the page tells no accessibility id, so nothing says whether two controls share one")
+        return sorted(each for each, times in told.items() if times > 1)
 
     @property
     def text(self) -> str:

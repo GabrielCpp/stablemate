@@ -57,6 +57,32 @@ def test_a_text_typed_into_a_secret_field_and_printed_by_the_app_is_told(tmp_pat
     assert "typed-secret" not in told
 
 
+class Keeping(Typing):
+    def printed(self) -> str:
+        return ""
+
+    def wrote(self) -> str:
+        return '{"email": "ann@acme.test", "token": "typed-secret"}'
+
+
+def test_a_text_typed_into_a_secret_field_and_kept_in_a_file_is_told(tmp_path: Path) -> None:
+    told = "\n".join(found_in(tmp_path, "started\n", Keeping))
+
+    assert "a file of the app holds a text typed into a secret field" in told
+    assert "typed-secret" not in told
+
+
+def test_the_files_of_every_home_the_play_gave_the_app_are_read(tmp_path: Path) -> None:
+    window = Window(("notes",))
+    window.root = tmp_path
+    for home, text in (("home-a", "first"), ("home-b", "second")):
+        (tmp_path / home / "config").mkdir(parents=True)
+        (tmp_path / home / "config" / "kept.json").write_text(text)
+    (tmp_path / "home-b" / "link").symlink_to(tmp_path / "home-b" / "config" / "kept.json")
+
+    assert sorted(window.wrote().split()) == ["first", "second"]
+
+
 @pytest.mark.parametrize("person", ["a@acme.test", "ab@acme.test", "abc@acme.test"])
 @pytest.mark.parametrize("after", ["", "x", "xy"])
 def test_a_secret_inside_a_basic_header_is_told(person: str, after: str) -> None:

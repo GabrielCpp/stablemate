@@ -64,6 +64,9 @@ class Pages:
     def printed(self) -> str:
         return ""
 
+    def wrote(self) -> str:
+        return ""
+
     def hidden(self) -> set[str]:
         return set()
 

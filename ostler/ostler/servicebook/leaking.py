@@ -1,4 +1,4 @@
-"""Holds what a service and an app print against the secrets of the play: no log may hold one."""
+"""Holds what a service and an app print, and the files an app keeps, against the secrets of the play: none may hold one."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ WHOLE_LOG = 100_000
 
 
 def play_leaks(probes: Any) -> None:
-    """Reads what every service of the book and its app printed. A finding names the secret and never writes it."""
+    """Reads what every service of the book and its app printed, and the files the app kept. A finding names the secret and never writes it."""
     stack, book = probes.player.stack, probes.book
     secrets = {**{value: f"the stack's secret {name}" for name, value in stack.secret.items()},
                **{account.proof: f"the proof of {account.actor.role}" for account in probes.player.accounts.values() if account.proof},
@@ -24,6 +24,8 @@ def play_leaks(probes: Any) -> None:
     for name, text in {**printed, "the app": probes.pages.printed()}.items():
         for told in leaked(text, secrets):
             probes.report.found(Finding("Leaked", book.service.name, "", "prints no secret", f"{name} printed {told}", str(book.folder / "service.py")))
+    for told in leaked(probes.pages.wrote(), secrets):
+        probes.report.found(Finding("Leaked", book.service.name, "", "keeps no secret in a file", f"a file of the app holds {told}", str(book.folder / "service.py")))
 
 
 def leaked(text: str, secrets: Mapping[str, str]) -> list[str]:

@@ -47,7 +47,7 @@ def seen_of(nodes: list[Node], parts: list[words.Part], *, fields_read: bool = T
         if role == "text":
             role = next((part.role for part in heard if goes_by(part.called or "", name)), role)
         seen.append(Seen(role, name, value=node.text if role == "textbox" else "", states=states, unread=unread, box=node.box,
-                         path=path))
+                         path=path, id=node.id))
     return seen
 
 
@@ -60,6 +60,11 @@ class Window(Desktop):
     def printed(self) -> str:
         log = self.root / "app.log" if self.root is not None else None
         return log.read_text(encoding="utf-8", errors="replace") if log is not None and log.is_file() else ""
+
+    def wrote(self) -> str:
+        """What every file holds that the app kept in a home of the play, through every start as new."""
+        files = [each for home in (self.root.glob("home-*") if self.root is not None else ()) for each in home.rglob("*")]
+        return "\n".join(each.read_text(encoding="utf-8", errors="replace") for each in files if each.is_file() and not each.is_symlink())
 
 
 class Windows(Apps):
@@ -91,6 +96,9 @@ class Windows(Apps):
     def printed(self) -> str:
         """What the app wrote on its output since the play opened it, through every restart."""
         return self.desktop.printed() if self.desktop is not None else ""
+
+    def wrote(self) -> str:
+        return self.desktop.wrote() if self.desktop is not None else ""
 
     def hidden(self) -> set[str]:
         """Every text the play typed into a field that hides it."""
