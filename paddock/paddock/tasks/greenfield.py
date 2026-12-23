@@ -282,7 +282,7 @@ def seed_milestone(run: Run, fixture: Fixture) -> None:
         raise TrialError(f"no {epics} — farrier init did not make the epics folder")
     shutil.copytree(source, milestone_folder(run, fixture), dirs_exist_ok=True)
     for surface in fixture.surfaces:
-        book = home / BOOKS_DIR / surface.repo / surface.service if tree.stage_members(run) else home / BOOKS_DIR / surface.service
+        book = home / BOOKS_DIR / books.folder_name(surface.repo) / surface.service if tree.stage_members(run) else home / BOOKS_DIR / surface.service
         book.mkdir(parents=True, exist_ok=True)
         (book / "service.py").write_text(f'"""The {surface.service} book."""\n', encoding="utf-8")
     if not tree.stage_members(run):

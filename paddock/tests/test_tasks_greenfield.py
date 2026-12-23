@@ -127,8 +127,9 @@ def test_a_folder_seeds_each_surfaces_book_in_its_member_folder_of_the_docs_home
     greenfield.seed_milestone(run, FOLDER_FIXTURE)
 
     books = run.stage / DOCS / BOOKS_DIR
-    assert (books / PRODUCTS[0] / "api" / "service.py").is_file()
-    assert (books / PRODUCTS[1] / "web" / "service.py").is_file()
+    assert (books / "api_service" / "api" / "service.py").is_file()
+    assert (books / "web_app" / "web" / "service.py").is_file()
+    assert not (books / PRODUCTS[0]).exists()
     assert not (books / "api").exists()
     assert not (books / "web").exists()
 
@@ -156,7 +157,7 @@ def test_init_starts_each_surface_in_its_member(tmp_path: Path, monkeypatch: pyt
     home = run.stage / DOCS
     assert (home / "products" / PRODUCTS[0] / "milestones" / "m1" / greenfield.MILESTONE_FILE).is_file()
     assert not (home / "docs" / "milestones").exists()
-    assert (home / BOOKS_DIR / PRODUCTS[1] / "web").is_dir()
+    assert (home / BOOKS_DIR / "web_app" / "web").is_dir()
     assert (home / "products" / PRODUCTS[0] / "0001.md").is_file()
     assert not (home / "docs" / "decisions").exists()
     assert not (run.stage / PRODUCTS[0] / "docs" / "milestones").exists()
