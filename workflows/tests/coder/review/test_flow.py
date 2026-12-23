@@ -28,6 +28,7 @@ from workhorse_workflows.coder.review.nodes import stored_review
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.review.value import Verdict
 from workhorse_workflows.coder.work_item import CASE, STORY, Work
+from workhorse_workflows.kit import find_book_root
 
 Drive = Callable[..., Any]
 Env = Callable[..., RunEnv]
@@ -138,6 +139,20 @@ def test_reader_is_handed_story_not_plan(built: str, env: Env, drive_as: Drive) 
     assert first["has_story"] is True, first
     assert first["story_path"], first
     assert "plan" not in {key for key in first if "plan" in key}, first
+
+
+def test_reader_is_handed_the_decisions_its_story_wrote_and_no_other(
+    built: str, env: Env, drive_as: Drive, write: Write, code_repos: dict[str, Path]
+) -> None:
+    root = find_book_root(code_repos["api"])
+    mine = write(root / "services/api/decisions/one-file.md", f"story: {built} keep-links\nstatus: accepted\n\nTwo copies lose links.\n")
+    write(root / "services/api/decisions/older.md", "story: none\nstatus: accepted\n\nKeys are short.\n")
+    agent = ScriptedAgent({READ: [read()]})
+
+    drive_as(Review(work=story_work(built)), env(), agent)
+
+    [first] = agent.args_for(READ)
+    assert first["written_decisions"] == [str(mine)], first
 
 
 def test_style_only_candidates_are_clean_without_verify_turn(

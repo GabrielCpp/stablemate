@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 
 from git.exc import GitError
+from ostler.book.decisions import parse
 from ostler.book.sources import story_commits
 from workhorse.pyflow import WorkflowFailed
 
@@ -18,6 +19,7 @@ from workhorse_workflows.coder.work_item import Item
 from workhorse_workflows.kit import (
     branch_exists,
     current_branch,
+    find_book_root,
     head_sha,
     open_repo,
     resolve_workspace,
@@ -123,6 +125,15 @@ def resolve_review_target(
         skipped=skipped,
         unreadable=unreadable,
     )
+
+
+@blueprint.node
+def written_decisions(logger: logging.Logger, story_id: str, repo_dir: str = "") -> list[str]:
+    """The decision files of the service books whose `story:` line names this story: what its own spec and build settled."""
+    pages = sorted(find_book_root(repo_dir).glob("services/**/decisions/*.md"))
+    written = [str(page) for page in pages if story_id in parse(str(page)).story.split()]
+    logger.info("the story wrote %d decision(s)", len(written))
+    return written
 
 
 def _digest(path: str, porcelain: str | None = None) -> str:

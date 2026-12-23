@@ -20,10 +20,12 @@ digraph Review {
       f0__read__2 [label="checkout_state\nA digest of each repository's head,\nbranch and working tree, read and\nnever changed.", shape=box, fillcolor=white];
       f0__read__3 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
       f0__read__4 [label="record_review\nKeep what the story's readings found\nas `review.json` in its spec dir,\nfor the proof its pull requests open\non. A later reading adds to the ones\nbefore it.", shape=box, fillcolor=white];
+      f0__read__5 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory: what its own spec and build\nsettled.", shape=box, fillcolor=white];
       f0__read__0 -> f0__read__1 [style=invis];
       f0__read__1 -> f0__read__2 [style=invis];
       f0__read__2 -> f0__read__3 [style=invis];
       f0__read__3 -> f0__read__4 [style=invis];
+      f0__read__4 -> f0__read__5 [style=invis];
     }
     subgraph cluster_f0__start {
       label="start"; fontsize=12;
@@ -48,20 +50,22 @@ digraph Review {
       f0__verify__2 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
       f0__verify__3 [label="record_review\nKeep what the story's readings found\nas `review.json` in its spec dir,\nfor the proof its pull requests open\non. A later reading adds to the ones\nbefore it.", shape=box, fillcolor=white];
       f0__verify__4 [label="review-verify.md\nverify each candidate defect against\nthe code", shape=note, fillcolor=lightyellow];
+      f0__verify__5 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory: what its own spec and build\nsettled.", shape=box, fillcolor=white];
       f0__verify__0 -> f0__verify__1 [style=invis];
       f0__verify__1 -> f0__verify__2 [style=invis];
       f0__verify__2 -> f0__verify__3 [style=invis];
       f0__verify__3 -> f0__verify__4 [style=invis];
+      f0__verify__4 -> f0__verify__5 [style=invis];
     }
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__read__4 -> f0__verify__0 [label="candidates raised: verify them", tooltip="ranges, candidates", ltail=cluster_f0__read, lhead=cluster_f0__verify];
-    f0__read__4 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__read];
+    f0__read__5 -> f0__verify__0 [label="candidates raised: verify them", tooltip="ranges, candidates", ltail=cluster_f0__read, lhead=cluster_f0__verify];
+    f0__read__5 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__read];
     f0__start__4 -> f0__read__0 [label="target fixed: first reading", tooltip="ranges", ltail=cluster_f0__start, lhead=cluster_f0__read];
     f0__start__4 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__start];
-    f0__verify__4 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__verify];
-    f0__verify__4 -> f0__verify__0 [label="verification failed once: try again", tooltip="ranges, candidates, attempt"];
+    f0__verify__5 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__verify];
+    f0__verify__5 -> f0__verify__0 [label="verification failed once: try again", tooltip="ranges, candidates, attempt"];
   }
 
   subgraph cluster_legend {

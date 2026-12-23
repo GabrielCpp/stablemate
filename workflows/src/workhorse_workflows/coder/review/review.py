@@ -22,6 +22,7 @@ from workhorse_workflows.coder.review.nodes import (
     record_review,
     resolve_review_target,
     write_review_report,
+    written_decisions,
 )
 from workhorse_workflows.coder.review.report import top_line
 from workhorse_workflows.coder.review.turns import options, reason
@@ -200,6 +201,7 @@ class Review(Workflow):
             "has_story": True,
             "story_path": story.story_path,
             "spec_dir": story.spec_dir,
+            "written_decisions": self.call(written_decisions, story.story_id),
             **extra,
         }
 
