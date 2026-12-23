@@ -18,8 +18,9 @@ case, the ones that pass today and the ones that are red.
    for the reason it gives. A case that passes already is not fixed by your change: say so.
 5. **Compare with the source.** A rule over many inputs has a table test on the part that owns
    it, called through the function the rest of the code calls. Also compare the code with the
-   rule's source once, on many inputs you did not pick by hand. When they differ on an input a
-   real user would have, go back to step 3. Any other difference is a tradeoff.
+   rule's source once, on many inputs you did not pick by hand. When a real
+   user would have the input and notice the difference, go back to step 3. Any other difference
+   is a tradeoff.
 6. **Cut.** Every branch left has a case that fails without it. For a branch that has none,
    look for the person or the caller who needs it. Write their case, or delete the branch.
    Remove the comparison scripts too.
@@ -27,10 +28,11 @@ case, the ones that pass today and the ones that are red.
    and callers who have it. A tool version, a linter setting or a test limit moves only when a
    case fails without the move, and your report names each such move.
 
-**State a tradeoff instead of building a far-fetched case.** When an input no real user would
-have asks for more code, keep the simple code and write the tradeoff down as a decision: the
-rule, the input left out, what happens to whoever sends it, and what holding it would cost. One
-short paragraph covers a whole kind of input. Being exhaustive is no reason to add code. A
+**State a tradeoff instead of building a far-fetched case.** More code needs an input a
+real user would have and a difference that user would notice. When either is missing, keep the
+simple code and write the tradeoff down as a decision: the rule, the input or the difference
+left out, what happens to whoever meets it, and what holding it would cost. One short paragraph
+covers a whole kind of input. Being exhaustive is no reason to add code. A
 tradeoff never gives up something a user had or was told was saved, something private, or an
 example a case names.
 

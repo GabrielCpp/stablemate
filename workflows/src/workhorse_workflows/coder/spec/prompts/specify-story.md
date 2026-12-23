@@ -114,10 +114,10 @@ Write the story's claims into each covered service's book as intent, before any 
   story owes. A book element the story changes is rewritten to the new behaviour, never annotated
   with what the story adds.
 - Every decided cell of the model becomes a claim the run can judge. The empty value, the bound and
-  the refusal each get their own, not only the happy path. An input class no real user would have
-  gets no claim when holding it needs a mechanism of its own. State the tradeoff as a decision
-  instead: the rule, the input left out, what happens to whoever sends it, and what holding it
-  would cost. Never trade away something a user had or was told was saved, or something private.
+  the refusal each get their own, not only the happy path. An input class no real user would have,
+  or a difference no real user would notice, gets no claim when holding it needs a mechanism of its
+  own. State the tradeoff as a decision instead: the rule, what is left out, what happens to whoever
+  meets it, and what holding it would cost. Never trade away something a user had or was told was saved, or something private.
 - A condition states its rule and where the rule comes from, and its examples sit under it. Name the
   condition for the rule, never for the inputs that broke it. When a published standard owns the
   rule, name the standard. A second condition for one rule means the first one states an example:
