@@ -7,6 +7,8 @@ from typing import Any
 
 from unittest.mock import patch
 
+import pytest
+
 from workhorse.pyflow import Await, Continue, Done, Workflow
 from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.engine import RunEnv
@@ -70,3 +72,26 @@ def test_each_key_has_its_own_count(tmp_path: Path) -> None:
     flow = Flow()
     assert flow.dev(Work(item=Item(id="a", kind="story"))) == "a"
     assert flow.dev(Work(item=Item(id="b", kind="story"))) == "b"
+
+
+def test_an_entry_cut_before_the_state_returns_is_not_counted(tmp_path: Path) -> None:
+    class Flow:
+        run_dir = tmp_path
+        cut = True
+
+        @churn_detector(max=1, key=lambda work: work.item.id)
+        def dev(self, work: Work) -> str:
+            if self.cut:
+                raise KeyboardInterrupt
+            return work.item.id
+
+        def operator(self, question: str, state: str, value: Work) -> None:
+            raise AssertionError(question)
+
+    flow = Flow()
+    work = Work(item=Item(id="a", kind="story"))
+    for _ in range(2):
+        with pytest.raises(KeyboardInterrupt):
+            flow.dev(work)
+    flow.cut = False
+    assert flow.dev(work) == "a"
