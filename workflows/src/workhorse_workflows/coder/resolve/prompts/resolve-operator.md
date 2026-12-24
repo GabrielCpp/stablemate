@@ -81,7 +81,7 @@ it. The shipped code, a passing check or the decided story says what correct is,
 `## Grounded in` quotes it. Re-run the command that failed and leave it passing. Commit
 each fix in the repo it belongs to, and bring sibling code in with a local `git
 cherry-pick` of its commits, never a merge, a rebase or a push. `## Decision` names each commit and tells the producer
-to re-run. A fix that would change what this story claims, or relax an assertion about
+the cause is gone. A fix that would change what this story claims, or relax an assertion about
 it, is yours as the interested party and goes to the operator.
 
 A fault in the tool that plays the claim, such as ostler or the gate in front of its stack, is not a question
@@ -135,7 +135,10 @@ a resolver has said exactly that and then written the file out at five lines.
 - A whole-line `SCOPE: story` — or `SCOPE: epic` if what you found invalidates the epic's
   premise rather than this story's plan.
 - `## Decision` — the instruction the producer needs, written to be acted on: what to do,
-  concretely, in the same voice a human operator would have used.
+  concretely, in the same voice a human operator would have used. It never tells the producer to run a
+  play, a suite, a lint or a build. The workflow runs those once the producer's turn ends, and the producer
+  obeys this answer over its own rules, so such an order makes the run pay for them twice. What you did not
+  check yourself goes in the summary.
 - `## Grounded in` — one bullet per source that decided it, each naming the file and
   quoting the line. If you cannot write this section, you are not answering; escalate.
 
