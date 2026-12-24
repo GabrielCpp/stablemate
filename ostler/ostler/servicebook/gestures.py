@@ -14,7 +14,7 @@ ACTED_ON = CONTROLS | {"cell", "gridcell", "img", "listitem", "option", "row", "
 
 
 class Hover:
-    """Rests the pointer on a control, which is how its hint shows: `Hover(Page.help)`."""
+    """Rests the pointer on a control or a plain text, which is how its hint shows: `Hover(Page.help)`."""
 
     def __init__(self, part: Any) -> None:
         self.part = part

@@ -135,6 +135,21 @@ def test_a_hint_shows_once_the_pointer_rests_on_its_control(window: Open) -> Non
     assert window.page.get_by_role("tooltip").is_visible()
 
 
+def test_a_hint_shows_once_the_pointer_rests_on_a_label(window: Open) -> None:
+    window.page.set_content("""<style>label:hover + [role=tooltip] { display: block } [role=tooltip] { display: none }</style>
+<label for="size">Roof size</label><div role="tooltip">Count the eaves</div><input id="size">
+<fieldset style="visibility: hidden"><legend>Roof size</legend></fieldset>""")
+
+    class Roof(Screen):
+        """A form whose label carries a hint."""
+
+        size_label = Part("text", "Roof size")
+
+    play(window, Roof, Hover(Roof.size_label))
+
+    assert window.page.get_by_role("tooltip").is_visible()
+
+
 def test_a_saved_file_is_held_to_the_name_the_book_gives_it(window: Open) -> None:
     play(window, Order, Order.export)
     for _ in Pages.tries(window, 5):

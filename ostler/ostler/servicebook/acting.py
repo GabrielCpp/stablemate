@@ -80,9 +80,12 @@ def click_beside(page: Any, found: Any, part: words.Part) -> None:
 
 def control(page: Any, part: words.Part, among: Iterable[words.Part] = ()) -> Any:
     """The part on the page. One the book puts inside another is looked for there, and one it does not is looked for outside the
-    parts that hold others of its name."""
+    parts that hold others of its name. A plain text has no role, so its words find it."""
     within = page if part.inside is None else control(page, part.inside)
-    found = within.get_by_role(part.role, name=pattern(part.called or "") or part.called, exact=True)
+    called = pattern(part.called or "") or part.called
+    if part.role == "text" and called:
+        return within.get_by_text(called, exact=True).filter(visible=True)
+    found = within.get_by_role(part.role, name=called, exact=True)
     holders = [each.inside for each in among if part.inside is None and each.inside is not None
                and each.role == part.role and each.called == part.called]
     if not holders or found.count() < 2:
