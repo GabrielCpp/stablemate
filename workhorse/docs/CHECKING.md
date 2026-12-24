@@ -97,7 +97,8 @@ the registry's node index with every node's body replaced by its stand-in, so `s
 runs the same code path it always does — see
 [The node index is the substitution seam](https://github.com/GabrielCpp/stablemate/blob/main/workhorse/docs/AUTHORING.md#the-node-index-is-the-substitution-seam).
 A node's stand-in is whatever `@blueprint.node(stub=…)` declared, or a blank instance of
-its declared return type. An agent turn's stand-in comes from the first of three places
+its declared return type. A node that returns a list, a tuple, a dict or a set gets an
+empty one. An agent turn's stand-in comes from the first of three places
 that has one: the entry `Registry.stub_agents({...})` declared for that prompt stem or
 inline label, then the reply its return model declared with `@dry_run(...)`, then a blank
 reply model. A `@dry_run` declaration belongs to the model it decorates, so a subclass

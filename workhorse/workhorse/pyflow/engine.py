@@ -8,7 +8,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, get_origin
 
 from pydantic import BaseModel
 
@@ -76,14 +76,15 @@ def _revive(payload: dict[str, Any], returns: Any) -> Any:
 
 
 def _blank(returns: Any) -> Any:
-    """A stand-in value for `--dry-run`, where no node actually runs: the reply the model declared, else its defaults."""
+    """A stand-in value for `--dry-run`, where no node actually runs: the reply the model declared, else its defaults, and an empty collection for a node that returns one."""
     if isinstance(returns, type) and issubclass(returns, BaseModel):
         reply = declared_reply(returns)
         try:
             return returns.model_construct() if reply is None else returns.model_validate(reply)
         except Exception:  # noqa: BLE001 — a stand-in is never worth failing over
             return None
-    return None
+    collection = get_origin(returns) or returns
+    return collection() if collection in (list, tuple, dict, set, frozenset) else None
 
 
 def _stubbed(spec: NodeSpec) -> NodeSpec:
