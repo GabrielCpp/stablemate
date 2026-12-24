@@ -9,7 +9,7 @@ from workhorse_workflows.coder.dev.value import FailureReport, GateOutcome
 MAX_OUTPUT = 12_000
 
 
-def _clip(output: str) -> str:
+def clip(output: str) -> str:
     """The tail of `output`, bounded."""
     text = output.strip()
     if len(text) <= MAX_OUTPUT:
@@ -23,7 +23,7 @@ def from_gate(outcome: GateOutcome, cwd: str, lap: int) -> FailureReport:
         source=outcome.gate or "gate",
         command=outcome.command,
         cwd=cwd,
-        output=_clip(outcome.output),
+        output=clip(outcome.output),
         lap=lap,
     )
 
@@ -35,10 +35,10 @@ def from_findings(
     return FailureReport(
         source=source,
         cwd=cwd,
-        output=_clip(output),
+        output=clip(output),
         findings=list(findings),
         lap=lap,
     )
 
 
-__all__ = ["MAX_OUTPUT", "from_findings", "from_gate"]
+__all__ = ["MAX_OUTPUT", "clip", "from_findings", "from_gate"]

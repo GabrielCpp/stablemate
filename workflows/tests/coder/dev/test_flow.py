@@ -16,6 +16,7 @@ from coder.dev.conftest import ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
 from coder.dev.story import STORY, make_dev
 from workhorse_workflows.coder.dev import dev as dev_module
+from workhorse_workflows.coder.dev import story_check
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import CUT_CONTINUE_NOTE
 from workhorse_workflows.coder.work_item import Outcome
@@ -155,6 +156,32 @@ def test_a_copy_the_story_added_comes_back_to_the_build(
     assert result.status == "passed", result
     report = str(agent.args_for("build")[1]["report"])
     assert "api/links.go:1-9" in report, report
+
+
+def test_the_story_checks_judge_the_committed_build_and_send_it_back(
+    git: Callable[..., subprocess.CompletedProcess],
+    monkeypatch: pytest.MonkeyPatch,
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    """A check reads committed work only, so a build left uncommitted would pass unread."""
+    dirty: list[str] = []
+
+    def failing(root: Path, since: str, pathspecs: tuple[str, ...] = ()) -> list[tuple[str, str]]:
+        dirty.append(git(root, "status", "--porcelain").stdout)
+        return [("make names", "links.go names a client")] if len(dirty) == 1 else []
+
+    monkeypatch.setattr(story_check, "failing_checks", failing)
+    agent = FakeAgent(workspace)
+
+    result = drive_flow(make_dev(docs), env(), agent)
+
+    assert result.status == "passed", result
+    assert agent.turns == ["plan", "build", "build"], agent.turns
+    assert dirty == ["", ""]
+    assert "links.go names a client" in str(agent.args_for("build")[1]["report"])
 
 
 def test_build_churn_parks_through_resolve(

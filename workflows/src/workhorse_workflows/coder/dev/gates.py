@@ -1,4 +1,4 @@
-"""Every failing check of a dev lap: the story's status line, a copy the story added, and each service gate."""
+"""Every failing check of a dev lap: the story's status line, a copy the story added, each repository check, and each service gate."""
 from __future__ import annotations
 
 from workhorse.pyflow import NodeNotRunError, Workflow
@@ -7,6 +7,7 @@ from workhorse_workflows.coder.dev.copy import check_copies
 from workhorse_workflows.coder.work_item.story_status import check_story_status
 from workhorse_workflows.coder.dev.problem import from_findings, from_gate
 from workhorse_workflows.coder.dev.plan import resolve_impl_context
+from workhorse_workflows.coder.dev.story_check import check_repositories
 from workhorse_workflows.coder.dev.service import resolve_check_set
 from workhorse_workflows.coder.role.result import GateFinding
 from workhorse_workflows.coder.dev.value import FailureReport
@@ -50,14 +51,22 @@ def failures(flow: Workflow, lap: int) -> list[FailureReport]:
                 lap,
             )
         )
+    roots = [entry.cwd for entry in impl.dispatch_list if entry.type != "docs"]
     copies = flow.call(
         check_copies,
-        [entry.cwd for entry in impl.dispatch_list if entry.type != "docs"],
+        roots,
         story_slug=flow.ctx.story_slug,
         story_id=flow.ctx.story_id,
     )
     if copies.findings:
         found.append(from_findings("copies", copies.findings, copies.cwd, lap))
+    found += flow.call(
+        check_repositories,
+        roots,
+        story_slug=flow.ctx.story_slug,
+        story_id=flow.ctx.story_id,
+        lap=lap,
+    )
     checks = flow.call(
         resolve_check_set,
         tuple(impl.dispatch_list),

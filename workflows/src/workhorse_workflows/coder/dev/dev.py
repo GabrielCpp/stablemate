@@ -253,11 +253,17 @@ class Dev(Workflow):
         return Continue(result, self.lint, work=work.facing([]))
 
     def lint(self, work: Work) -> Continue | Done:
-        """Run every gate. Send all that failed back to the build, or commit and finish."""
+        """Commit the build and run every check over it. Send all that failed back to the build, or finish."""
+        self._commit_rest()
         problems = [f"Stack build: {problem}" for problem in self.call(stack_builds).problems]
         problems += [report_text(failure) for failure in failures(self, 0)]
         if problems:
             return Continue(None, self.build, work=work.facing(problems))
+        self._commit_rest()
+        return Done(Outcome(status="passed"))
+
+    def _commit_rest(self) -> None:
+        """Commit what the build or a check left uncommitted, because the repository checks read finished work only."""
         state = self.call(
             check_repos_clean,
             self.ctx.story_slug,
@@ -274,7 +280,6 @@ class Dev(Workflow):
                 state.dirty,
                 story_id=self.ctx.story_id,
             )
-        return Done(Outcome(status="passed"))
 
     def _ask(self, question: str, state: str, work: Work) -> Continue:
         """Ask through the operator state, and come back to `state` with the answer."""

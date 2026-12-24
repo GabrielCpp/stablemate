@@ -53,7 +53,8 @@ def check_script(library_dirs: tuple[str, ...]) -> Path | None:
     return None
 
 
-def _repositories(roots: list[str]) -> list[Path]:
+def repositories(roots: list[str]) -> list[Path]:
+    """The repository each root sits in, each named once."""
     seen: list[Path] = []
     for root in roots:
         if not root:
@@ -137,7 +138,7 @@ def check_copies(
             f"no {SCRIPT_GLOB} in any library layer searched: {searched}"
         )
     refs = tuple(dict.fromkeys(ref for ref in (story_id, story_slug) if ref))
-    for repo in _repositories(roots):
+    for repo in repositories(roots):
         try:
             change = story_change(repo, refs)
         except (GitError, ValueError) as exc:
@@ -161,4 +162,4 @@ def check_copies(
     return CopyCheck()
 
 
-__all__ = ["check_copies", "check_script"]
+__all__ = ["check_copies", "check_script", "repositories"]

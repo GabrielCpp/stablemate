@@ -211,9 +211,11 @@ def ran() -> Callable[[RunEnv, Any], bool]:
 def _no_ambient_farrier(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """Skip cold `farrier` CLI subprocesses in coder tests that do not test farrier hooks or worktree install."""
     from workhorse_workflows.coder.run_branch import branch as branches
+    from workhorse_workflows.coder.dev import story_check
     from workhorse_workflows.kit import commit_checks
 
-    monkeypatch.setattr(commit_checks, "_declared", lambda root: [])
+    for module in (commit_checks, story_check):
+        monkeypatch.setattr(module, "failing_checks", lambda *args: [])
     if request.path.name != "test_story_worktrees.py":
         monkeypatch.setattr(branches, "_install_checkout", lambda logger, tree: None)
 
