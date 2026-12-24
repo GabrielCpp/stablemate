@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,7 @@ from saddlebag.ssh import address
 
 INCLUDE = b"Include ~/.saddlebag/ssh/config"
 MINE = "# This device: "
+LISTED = "# Machine: "
 HEADER = "# Written by saddlebag device add, which replaces it on each run."
 KNOWN = "~/.saddlebag/ssh/known-servers"
 SSH_PORT = 22
@@ -20,7 +23,9 @@ SSH_PORT = 22
 
 @dataclass(frozen=True)
 class Device:
-    """One machine of the operator, and how the others log in to it. With no address, it accepts no login."""
+    """One machine of the operator, and how the others log in to it. With no address, it accepts no login.
+
+    ``since`` is when it was added, or when it was taken out if it is ``gone``."""
 
     name: str
     user: str = ""
@@ -28,6 +33,8 @@ class Device:
     port: int = SSH_PORT
     jump: str = ""
     identity: tuple[str, ...] = ()
+    since: float = 0
+    gone: bool = False
 
     def record(self) -> dict[str, Any]:
         return asdict(self)
@@ -43,10 +50,19 @@ class Device:
 
 @dataclass(frozen=True)
 class Network:
-    """What one device knows: its own name, and the devices it can log in to."""
+    """What one device knows: its own name, and the other devices, also the ones that accept no login or are gone."""
 
     me: str = ""
     others: tuple[Device, ...] = ()
+
+
+def newest(devices: Iterable[Device]) -> list[Device]:
+    """The latest word on each machine. Of two as late, the first one counts."""
+    latest: list[Device] = []
+    for device in sorted(devices, key=lambda device: -device.since):
+        if not any(device.is_same_machine(other) for other in latest):
+            latest.append(device)
+    return latest
 
 
 def _known_name(host: str, port: int) -> str:
@@ -57,6 +73,11 @@ def _block(name: str, options: dict[str, str]) -> str:
     socket = address.WINDOWS_PIPE if os.name == "nt" else "~/.saddlebag/ssh/agent.sock"
     shared = {"IdentityAgent": socket, "UserKnownHostsFile": f"{KNOWN} ~/.ssh/known_hosts"}
     return "\n".join([f"Host {name}", *(f"  {key} {value}" for key, value in {**options, **shared}.items() if value)])
+
+
+def literal(host: str) -> str:
+    """An address as ``HostName`` takes it, where a percent sign starts a token."""
+    return host.replace("%", "%%")
 
 
 def hop_at(user: str, host: str, port: int) -> str:
@@ -94,15 +115,15 @@ def write(network: Network, github: list[str]) -> None:
     """Write both files, and make the operator's SSH config read them first."""
     blocks = [_block(GITHUB, {"User": "git"})]
     known = [f"{GITHUB} {key}" for key in github]
-    for device in sorted(network.others, key=lambda device: device.name):
-        if not device.address:
-            continue
+    listed = [f"{LISTED}{json.dumps(device.record())}" for device in network.others]
+    reached = [device for device in network.others if device.address and not device.gone]
+    for device in reached:
         port = "" if device.port == SSH_PORT else str(device.port)
-        blocks.append(_block(device.name, {"HostName": device.address, "User": device.user, "Port": port, "ProxyJump": device.jump}))
+        blocks.append(_block(device.name, {"HostName": literal(device.address), "User": device.user, "Port": port, "ProxyJump": device.jump}))
         known.extend(f"{_known_name(device.address, device.port)} {key}" for key in device.identity)
-    hops = {_hop_address(hop) for device in network.others for hop in device.jump.split(",") if hop}
+    hops = {_hop_address(hop) for device in reached for hop in device.jump.split(",") if hop}
     blocks.extend(_block(hop, {"StrictHostKeyChecking": "accept-new"}) for hop in sorted(hops))
-    _write(address.config(), "\n\n".join([f"{HEADER}\n{MINE}{network.me}", *blocks, ""]).encode())
+    _write(address.config(), "\n\n".join(["\n".join([HEADER, f"{MINE}{network.me}", *listed]), *blocks, ""]).encode())
     _write(_known(), ("\n".join(known) + "\n").encode())
     _write(_operators(), INCLUDE + b"\n" + _without_include())
     _windows_git(use=True)
@@ -112,26 +133,9 @@ def read() -> Network:
     """The network as the files of this device state it."""
     if not address.config().exists():
         return Network()
-    known: dict[str, list[str]] = {}
-    for line in _known().read_text(encoding="utf-8").splitlines():
-        host, _, key = line.partition(" ")
-        known.setdefault(host, []).append(key)
-    me, blocks = "", []
-    for line in address.config().read_text(encoding="utf-8").splitlines():
-        if line.startswith(MINE):
-            me = line.removeprefix(MINE)
-        key, _, value = line.strip().partition(" ")
-        if key == "Host":
-            blocks.append({"Host": value})
-        elif blocks:
-            blocks[-1][key] = value
-    others = []
-    for block in blocks:
-        if "HostName" not in block:
-            continue
-        port = int(block.get("Port", SSH_PORT))
-        identity = tuple(known.get(_known_name(block["HostName"], port), ()))
-        others.append(Device(block["Host"], block.get("User", ""), block["HostName"], port, block.get("ProxyJump", ""), identity))
+    lines = address.config().read_text(encoding="utf-8").splitlines()
+    me = next((line.removeprefix(MINE) for line in lines if line.startswith(MINE)), "")
+    others = [Device.of(json.loads(line.removeprefix(LISTED))) for line in lines if line.startswith(LISTED)]
     return Network(me, tuple(others))
 
 

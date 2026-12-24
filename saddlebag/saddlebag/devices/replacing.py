@@ -6,6 +6,7 @@ import sys
 
 from saddlebag.devices import github, onepassword
 from saddlebag.devices.fleet import Fleet, Member, each, say
+from saddlebag.devices.host import NO_SERVER
 from saddlebag.devices.link import Link, Unreachable
 from saddlebag.devices.network import Device
 from saddlebag.devices.onepassword import Item
@@ -38,8 +39,10 @@ def _accepts(fleet: Fleet, member: Member) -> Link | None:
         return member.link
     try:
         return fleet.logins.to(Device("localhost", fleet.here.device.user, "localhost"))
-    except Unreachable:
-        return None
+    except Unreachable as exc:
+        if str(exc).endswith(NO_SERVER):
+            return None
+        raise
 
 
 def _login(fleet: Fleet, name: str) -> str | None:
@@ -49,7 +52,7 @@ def _login(fleet: Fleet, name: str) -> str | None:
 
 def replace_key(fleet: Fleet, name: str) -> None:
     """Shut ``name`` out: GitHub first, then each device takes the new key before it drops the old one."""
-    known = [device.name for device in fleet.known.others]
+    known = {device.name: device for device in fleet.others}
     if name not in known and not any(item.lost == name and not item.replaced for item in onepassword.items()):
         raise DeviceError(f"{name} is not one of your devices. They are: {', '.join(known) or 'none'}")
     github.need_permission()
@@ -69,7 +72,8 @@ def replace_key(fleet: Fleet, name: str) -> None:
         for was in old:
             there.step("refuse", old=was)
 
-    fleet.reach(device for device in fleet.known.others if device.name != name)
+    fleet.take_out(known.get(name) or Device(name))
+    fleet.gather(installing=False)
     fleet.here.link.step("start", renewed=False)
     fleet.here.link.step("keep", value=private)
     github.add(public, new.title)
@@ -82,9 +86,7 @@ def replace_key(fleet: Fleet, name: str) -> None:
     fleet.write(fleet.members)
     fleet.check()
     fleet.need_all()
-    if fleet.away:
-        names = ", ".join(device.name for device in fleet.away)
-        raise DeviceError(f"not finished: {names}. They cannot push until they are. Run the command again when they answer")
+    fleet.need_reached("They cannot push until they are")
     for item in ended:
         onepassword.archive(item)
     onepassword.finish(new)

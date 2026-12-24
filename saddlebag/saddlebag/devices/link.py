@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from saddlebag.devices.host import ssh_program
-from saddlebag.devices.network import Device, hop_at, operators_config
+from saddlebag.devices.network import Device, hop_at, literal, operators_config
 from saddlebag.devices.places import PYTHON, DeviceError
 
 type System = Literal["unix", "windows"]
@@ -135,10 +135,11 @@ class SshLink(Link):
             raise Unreachable("the SSH login gave no answer. Approve it in 1Password, or see that the machine is on") from exc
 
     def copy(self, data: bytes, to: str) -> None:
+        where = f"[{self._where}]" if ":" in self._where else self._where
         with tempfile.TemporaryDirectory(prefix="saddlebag-") as folder:
             file = Path(folder) / "copy"
             file.write_bytes(data)
-            done = self._start([ssh_program("scp"), "-q", *self._options, str(file), f"{self._where}:{to}"], b"", SHORT_S)
+            done = self._start([ssh_program("scp"), "-q", *self._options, str(file), f"{where}:{to}"], b"", SHORT_S)
         if done.returncode != 0:
             raise DeviceError(f"the copy to the device failed: {_last(done.stderr)}")
 
@@ -185,7 +186,8 @@ class Logins:
         if jump == "none":
             return ""
         hops = [self._said(f"ssh://{hop.removeprefix('ssh://')}") for hop in jump.split(",")]
-        return ",".join(hop_at(hop["user"], hop["hostname"], int(hop["port"])) for hop in hops)
+        addresses = [hop_at(hop["user"], hop["hostname"], int(hop["port"])) for hop in hops]
+        return ",".join(filter(None, [self._jump(hops[0]), *addresses]))
 
     def find(self, host: str, known: Sequence[Device]) -> Device:
         """How to log in to ``host``: as the operator's SSH config says, or as an earlier run did when it says nothing."""
@@ -199,7 +201,7 @@ class Logins:
     def to(self, device: Device) -> Link:
         """Log in to ``device``, or Unreachable."""
         options = ["-F", str(self._config), "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=accept-new"]
-        options += ["-o", f"HostName={device.address}", "-o", f"User={device.user}", "-o", f"Port={device.port}"]
+        options += ["-o", f"HostName={literal(device.address)}", "-o", f"User={device.user}", "-o", f"Port={device.port}"]
         options += ["-o", "UserKnownHostsFile=~/.ssh/known_hosts ~/.saddlebag/ssh/known-servers"]
         if device.jump and self._said(device.name).get("proxyjump", "none") == "none":
             options += ["-o", f"ProxyJump={device.jump}"]

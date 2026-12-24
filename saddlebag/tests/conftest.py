@@ -23,6 +23,8 @@ from saddlebag.models import Secret, Tag
 from saddlebag.protocol import Reply, Request
 from saddlebag.store import StoreHealth
 
+from device_world import World, three_machines
+
 pytest_plugins = ["private_tmp"]
 
 
@@ -130,6 +132,11 @@ def keyring_route(backend: FakeBackend, catalogue: Catalogue, monkeypatch: pytes
         lambda: sorted(account for service, account in backend.items if service == SERVICE),
     )
     return backend
+
+
+@pytest.fixture
+def world(monkeypatch: pytest.MonkeyPatch) -> World:
+    return three_machines(monkeypatch)
 
 
 @pytest.fixture

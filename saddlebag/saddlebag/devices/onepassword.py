@@ -11,6 +11,7 @@ from saddlebag.devices.places import DeviceError
 APPROVE_S = 180
 REPLACED = " (replaced by saddlebag)"
 LOST = "saddlebag lost "
+FOUND = "-"
 AS_OPENSSH = "ssh-format=openssh"
 
 
@@ -29,7 +30,7 @@ class Item:
 
     @property
     def lost(self) -> str:
-        """The lost device this key was made for, until every other device has it."""
+        """The lost device this key was made for, until every other device has it. ``FOUND`` when that device has it too."""
         return next((tag.removeprefix(LOST) for tag in self.tags if tag.startswith(LOST)), "")
 
 
@@ -90,6 +91,11 @@ def create_after(old: Item, lost: str) -> Item:
     kind = ("--category", "ssh", "--ssh-generate-key", "Ed25519")
     made = _op("item", "create", *kind, "--title", title, "--vault", old.vault, "--tags", LOST + lost, "--format", "json")
     return _item(json.loads(made))
+
+
+def found(item: Item) -> None:
+    """Say that the device this new key was made to shut out has it now, while others may still miss it."""
+    _op("item", "edit", item.id, "--vault", item.vault, "--tags", LOST + FOUND)
 
 
 def finish(item: Item) -> None:

@@ -15,6 +15,7 @@ from saddlebag.ssh.address import address
 
 LOGIN_S = 60
 GITHUB_WELCOME = "successfully authenticated"
+NO_SERVER = "Connection refused"
 ADMINISTRATORS = "S-1-5-32-544"
 
 
@@ -83,7 +84,7 @@ def login_to_itself() -> str | None:
     """Why this machine refuses itself a login with the kept key, or None. With no SSH server here, no login can be lost."""
     here = ("-F", "none", "-o", f"IdentityAgent={address()}", "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={os.devnull}")
     failed = _login("localhost", *here)
-    return None if failed and failed.endswith("Connection refused") else failed
+    return None if failed and failed.endswith(NO_SERVER) else failed
 
 
 def _accepted() -> Path:

@@ -5,7 +5,9 @@ from __future__ import annotations
 import io
 import json
 import stat
+import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +20,7 @@ from saddlebag.devices.link import LocalLink, Logins
 from saddlebag.devices.places import DeviceError
 from saddlebag.keyring_store import KeyringStore
 from saddlebag.protocol import Reply, Request
-from saddlebag.ssh.address import address
+from saddlebag.ssh.address import address, config
 from saddlebag.ssh.agent import Agent
 from saddlebag.ssh.listener import listening
 
@@ -53,6 +55,43 @@ def test_the_devices_read_back_as_they_were_written(operators: Path) -> None:
     network.write(known, ["ssh-ed25519 AAAAgithub"])
 
     assert network.read() == known
+
+
+def test_a_device_that_accepts_no_login_is_known_and_has_no_block(operators: Path) -> None:
+    tablet = Device("tablet", identity=("ssh-ed25519 AAAAtablet",), since=5)
+    network.write(Network("here", (tablet, LAPTOP)), [])
+
+    assert network.read().others == (tablet, LAPTOP)
+    assert "Host tablet" not in config().read_text(encoding="utf-8")
+
+
+def test_a_removed_device_is_remembered_and_has_no_block(operators: Path) -> None:
+    gone = replace(LAPTOP, since=7, gone=True)
+
+    network.write(Network("here", (gone,)), [])
+
+    assert network.read().others == (gone,)
+    assert "Host laptop" not in config().read_text(encoding="utf-8")
+
+
+def test_a_config_file_that_was_cut_short_reads_as_no_network(home: Path) -> None:
+    network.write(Network("here", (LAPTOP,)), [])
+    config().write_bytes(b"")
+
+    assert network.read() == Network()
+
+
+def test_ssh_reads_an_address_that_names_its_interface(home: Path) -> None:
+    here = Device("here", "me", "fe80::1%eth0")
+    network.write(Network("laptop", (here,)), [])
+
+    done = subprocess.run(
+        ["ssh", "-F", str(home / ".saddlebag" / "ssh" / "config"), "-G", "here"],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False,
+    )
+
+    assert "hostname fe80::1%eth0" in done.stdout.splitlines(), done.stderr
+    assert network.read().others == (here,)
 
 
 def test_the_operators_config_reads_saddlebags_part_first_and_once(operators: Path) -> None:
@@ -171,6 +210,38 @@ def test_a_jump_host_is_given_by_its_address_so_that_every_device_reaches_it(hom
     for host_name in ("203.0.113.5", "2001:db8::5"):
         assert f"Host {host_name}\n  StrictHostKeyChecking accept-new\n  IdentityAgent ~/.saddlebag/ssh/agent.sock\n" in config
     assert network.read().others == (found,)
+
+
+NESTED = """Host laptop
+  HostName 192.0.2.10
+  ProxyJump gate
+Host gate
+  HostName 203.0.113.5
+  ProxyJump outer
+Host outer
+  HostName 198.51.100.7
+Host *
+  User me
+"""
+
+
+def test_a_jump_host_behind_another_one_keeps_it(operators: Path) -> None:
+    operators.write_text(NESTED, encoding="utf-8")
+
+    with Logins() as logins:
+        found = logins.find("laptop", [])
+
+    assert found.jump == "me@198.51.100.7:22,me@203.0.113.5:22"
+
+
+def test_a_file_is_copied_to_a_device_named_by_its_ipv6_address(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    program(home, monkeypatch, "ssh", "echo Linux")
+    calls = program(home, monkeypatch, "scp", "exit 0")
+
+    with Logins() as logins:
+        logins.to(Device("2001:db8::10", "me", "2001:db8::10")).copy(b"digest", ".saddlebag/tool/digest")
+
+    assert calls.read_text(encoding="utf-8").split()[-1] == "[2001:db8::10]:.saddlebag/tool/digest"
 
 
 REFUSED = 'echo "ssh: connect to host localhost port 22: Connection refused" >&2; exit 255'
