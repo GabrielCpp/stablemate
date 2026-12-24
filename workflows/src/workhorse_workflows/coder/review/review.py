@@ -18,6 +18,7 @@ from workhorse.worklist import WorkItem
 from pydantic import PositiveInt
 
 from workhorse_workflows.coder.review.nodes import (
+    book_repository,
     checkout_state,
     record_review,
     resolve_review_target,
@@ -41,6 +42,7 @@ from workhorse_workflows.coder.review.value import (
 from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.work_item import Work, case, epic_of, labels_of, story_of
+from workhorse_workflows.kit import head_sha
 from workhorse_workflows.kit.paths import book_args
 from workhorse_workflows.kit.schema import schema_block
 
@@ -92,7 +94,7 @@ class Review(Workflow):
                 "review/prompts/review-read.md",
                 returns=Reading,
                 **options(self, f"review:{self.run_id}:read", self.turn_minutes),
-                args=self._args(ranges, result_schema=schema_block(Reading)),
+                args=self._args(ranges, self.work.read, result_schema=schema_block(Reading)),
             )
         except (AgentTimeout, AgentTurnFailed, OutputParseError) as ended:
             return self._done("unread", ranges, summary=f"the reading failed: {reason(ended)}")
@@ -177,7 +179,7 @@ class Review(Workflow):
             status=status,
             cases=cases or [],
             remarks=remarks or [],
-            read={r.path: r.head for r in ranges or []},
+            read={r.path: r.head for r in ranges or []} | self._book_read(before),
             summary=summary,
         )
         report = report.model_copy(update={"summary": top_line(report, len(ranges or []))})
@@ -188,6 +190,12 @@ class Review(Workflow):
         self.logger.info("%s", report.summary, extra={"activity": True})
         return Done(report).because(f"review {report.status}")
 
+    def _book_read(self, before: CheckoutState) -> dict[str, str]:
+        """The commit the service books stood at, when a repository of their own holds them."""
+        home = book_repository(self.repo_dir)
+        head = head_sha(home) if home and home not in before.states else ""
+        return {home: head} if head else {}
+
     def _before(self) -> CheckoutState:
         """The checkouts as `start` recorded them, or none when it recorded none."""
         try:
@@ -195,7 +203,7 @@ class Review(Workflow):
         except NodeNotRunError:
             return CheckoutState()
 
-    def _args(self, ranges: list[RepoRange], **extra: object) -> dict[str, object]:
+    def _args(self, ranges: list[RepoRange], read: dict[str, str] | None = None, **extra: object) -> dict[str, object]:
         """What every review prompt reads about the change, with the turn's own values."""
         story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
         return {
@@ -203,7 +211,7 @@ class Review(Workflow):
             "has_story": True,
             "story_path": story.story_path,
             "spec_dir": story.spec_dir,
-            "written_decisions": self.call(written_decisions, story.story_id),
+            "written_decisions": self.call(written_decisions, story.story_id, read=read or {}),
             "product_dir": str(product_dir(self.repo_dir)),
             **book_args(self.repo_dir),
             **extra,

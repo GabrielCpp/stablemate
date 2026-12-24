@@ -156,6 +156,27 @@ def test_reader_is_handed_the_decisions_its_story_wrote_and_no_other(
     assert first["written_decisions"] == [str(mine)], first
 
 
+def test_a_later_reader_is_handed_only_the_decisions_changed_since_the_last_reading(
+    built: str, env: Env, drive_as: Drive, git: Git, write: Write, code_repos: dict[str, Path]
+) -> None:
+    root = find_book_root(code_repos["api"])
+    page = f"story: {built}\nstatus: accepted\n\nTwo copies lose links.\n"
+    write(root / "services/api/decisions/settled.md", page)
+    revised = write(root / "services/api/decisions/revised.md", page)
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "docs: settle two decisions")
+    first = drive_as(Review(work=story_work(built)), env(), ScriptedAgent({READ: [read()]}))
+    revised.write_text(page + "\nA third copy keeps them.\n", encoding="utf-8")
+    added = write(root / "services/api/decisions/added.md", page)
+    commit(git, write, code_repos["api"], "repair", built)
+    later = ScriptedAgent({READ: [read(candidate())], VERIFY: [verified(confirmed(1))]})
+
+    drive_as(Review(work=story_work(built).model_copy(update={"read": first.read})), env(), later)
+
+    assert later.args_for(READ)[0]["written_decisions"] == [str(added), str(revised)]
+    assert len(later.args_for(VERIFY)[0]["written_decisions"]) == 3
+
+
 def test_the_verifier_is_told_where_the_story_and_the_approved_pages_are(
     built: str, env: Env, drive_as: Drive, code_repos: dict[str, Path]
 ) -> None:

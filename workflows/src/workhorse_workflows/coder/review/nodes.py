@@ -23,6 +23,7 @@ from workhorse_workflows.kit import (
     head_sha,
     open_repo,
     resolve_workspace,
+    show_file,
 )
 
 REPORT_MD = "review.md"
@@ -135,12 +136,30 @@ def resolve_review_target(
 
 
 @blueprint.node
-def written_decisions(logger: logging.Logger, story_id: str, repo_dir: str = "") -> list[str]:
-    """The decision files of the service books whose `story:` line names this story: what its own spec and build settled."""
-    pages = sorted(find_book_root(repo_dir).glob("services/**/decisions/*.md"))
-    written = [str(page) for page in pages if story_id in parse(str(page)).story.split()]
-    logger.info("the story wrote %d decision(s)", len(written))
-    return written
+def written_decisions(
+    logger: logging.Logger, story_id: str, repo_dir: str = "", read: dict[str, str] | None = None
+) -> list[str]:
+    """The decision files of the service books whose `story:` line names this story, less the ones that stand as an earlier reading ended at them."""
+    root = find_book_root(repo_dir)
+    pages = [p for p in sorted(root.glob("services/**/decisions/*.md")) if story_id in parse(str(p)).story.split()]
+    home = book_repository(repo_dir)
+    ended = (read or {}).get(home, "")
+    fresh = [str(p) for p in pages if not ended or _changed_since(home, ended, p)]
+    logger.info("the story wrote %d decision(s), %d of them since the last reading", len(pages), len(fresh))
+    return fresh
+
+
+def book_repository(repo_dir: str = "") -> str:
+    """The checkout that holds the service books, or "" when no repository does."""
+    try:
+        return str(open_repo(find_book_root(repo_dir)).working_tree_dir or "")
+    except GitError:
+        return ""
+
+
+def _changed_since(repository: str, commit: str, page: Path) -> bool:
+    held = show_file(repository, commit, page.resolve().relative_to(Path(repository).resolve()).as_posix())
+    return held is None or held.strip() != page.read_text(encoding="utf-8").strip()
 
 
 def _digest(path: str, porcelain: str | None = None) -> str:
@@ -222,6 +241,7 @@ def stored_review(spec_dir: str) -> ReviewOutcome | None:
 __all__ = [
     "REPORT_JSON",
     "REPORT_MD",
+    "book_repository",
     "checkout_state",
     "record_review",
     "resolve_review_target",

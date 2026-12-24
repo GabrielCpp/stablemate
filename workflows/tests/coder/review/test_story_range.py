@@ -61,7 +61,7 @@ def test_a_later_reading_starts_where_the_last_one_ended_and_keeps_what_it_found
     work = story_work(story)
     agent = ScriptedAgent({READ: [read(candidate()), read()], VERIFY: [verified(confirmed(1))]})
     found = drive_as(Review(work=work), env(), agent)
-    assert found.read == {str(api): first_build}, found
+    assert found.read[str(api)] == first_build, found
 
     commit(git, write, api, "second", story)
     drive_as(Review(work=work.model_copy(update={"read": found.read})), env(), agent)
