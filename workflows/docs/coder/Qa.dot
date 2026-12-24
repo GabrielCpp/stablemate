@@ -24,8 +24,9 @@ digraph Qa {
       f0__judge__6 [label="hold_copy\nName this run as the holder of its\ncopy, so a resumed run is not\nreclaimed mid-play.", shape=box, fillcolor=white];
       f0__judge__7 [label="ensure_stack\nBring the durable QA stack up (or\nadopt one already serving) before\nthe runner.", shape=box, fillcolor=white];
       f0__judge__8 [label="stray_edits\nName each product path the turn\nchanged outside the covered books,\nright after the turn, so no play\nruns on a tree the commit would\nrefuse.", shape=box, fillcolor=white];
-      f0__judge__9 [label="qa-review.md\nReview Each Acceptance Criterion\nAfter The Plays", shape=note, fillcolor=lightyellow];
-      f0__judge__10 [label="judged_criteria\nThe acceptance criteria an earlier\nend review judged, as the review\nfile names them. None were judged\nwhen no pass got that far.", shape=box, fillcolor=white];
+      f0__judge__9 [label="tell_conflicts\nLeave the operator one message in\nthe launch's inbox for each\nconflict, once, and hold nothing\nback for an answer.", shape=box, fillcolor=white];
+      f0__judge__10 [label="qa-review.md\nReview Each Acceptance Criterion\nAfter The Plays", shape=note, fillcolor=lightyellow];
+      f0__judge__11 [label="judged_criteria\nThe acceptance criteria an earlier\nend review judged, as the review\nfile names them. None were judged\nwhen no pass got that far.", shape=box, fillcolor=white];
       f0__judge__0 -> f0__judge__1 [style=invis];
       f0__judge__1 -> f0__judge__2 [style=invis];
       f0__judge__2 -> f0__judge__3 [style=invis];
@@ -36,6 +37,7 @@ digraph Qa {
       f0__judge__7 -> f0__judge__8 [style=invis];
       f0__judge__8 -> f0__judge__9 [style=invis];
       f0__judge__9 -> f0__judge__10 [style=invis];
+      f0__judge__10 -> f0__judge__11 [style=invis];
     }
     subgraph cluster_f0__operator {
       label="operator"; fontsize=12;
@@ -122,11 +124,11 @@ digraph Qa {
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__judge__10 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__judge];
-    f0__judge__10 -> f0__stamp__0 [tooltip="work", ltail=cluster_f0__judge, lhead=cluster_f0__stamp];
-    f0__judge__10 -> f0__write__0 [tooltip="work", ltail=cluster_f0__judge, lhead=cluster_f0__write];
-    f0__judge__10 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__judge, lhead=cluster_f0__operator];
-    f0__judge__10 -> f0__judge__0 [tooltip="work"];
+    f0__judge__11 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__judge];
+    f0__judge__11 -> f0__stamp__0 [tooltip="work", ltail=cluster_f0__judge, lhead=cluster_f0__stamp];
+    f0__judge__11 -> f0__write__0 [tooltip="work", ltail=cluster_f0__judge, lhead=cluster_f0__write];
+    f0__judge__11 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__judge, lhead=cluster_f0__operator];
+    f0__judge__11 -> f0__judge__0 [tooltip="work"];
     f0__operator__0 -> f0__judge__0 [ltail=cluster_f0__operator, lhead=cluster_f0__judge];
     f0__operator__0 -> f0__play__0 [ltail=cluster_f0__operator, lhead=cluster_f0__play];
     f0__operator__0 -> f0__write__0 [ltail=cluster_f0__operator, lhead=cluster_f0__write];

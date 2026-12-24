@@ -222,6 +222,15 @@ class FlagVerdict(Result):
     target: str = Field(default="", description="On `harm`, where the defect lives as `repo/path:line`.")
 
 
+class RuleConflict(Result):
+    """Two levels of the product's rules that contradict each other on one criterion. The operator settles it."""
+
+    criterion: int = Field(description="The criterion's number in the list the prompt gives, from 1.")
+    higher: str = Field(description="The rule of the higher level: its page or story, then its words, quoted.")
+    lower: str = Field(description="The rule of the lower level: its page, decision or story, then its words, quoted.")
+    app: str = Field(description="What a person meets in the app now, and which of the two rules that follows.")
+
+
 @dry_run(verdicts=[])
 class QaReviewResult(CoderResult):
     """`qa/prompts/qa-review.md`: the end review's verdict on each acceptance criterion."""
@@ -234,6 +243,9 @@ class QaReviewResult(CoderResult):
     )
     flag_verdicts: list[FlagVerdict] = Field(
         default=[], description="One entry per declared flag difference the prompt lists, each with its number."
+    )
+    conflicts: list[RuleConflict] = Field(
+        default=[], description="One entry per pair of rules that contradict each other. The workflow tells the operator each one."
     )
     notes: str = Field(default="", description="What you read and ran, in a few lines.")
 

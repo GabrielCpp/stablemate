@@ -10,6 +10,7 @@ from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFai
 
 from workhorse_workflows.coder.qa.apps import module_name, service_app, service_apps, unproven_changes
 from workhorse_workflows.coder.qa.base import added_journeys, criterion_label, judged_criteria, play_base, read_base_play, write_qa_review
+from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text, read_flag_differences
 from workhorse_workflows.coder.qa.dependents import play_dependents
 from workhorse_workflows.coder.qa.nodes import (
@@ -346,6 +347,8 @@ class Qa(Workflow):
             if gaps:
                 return Continue(result, self.judge, work=work.facing([gate("the end review", gaps)]), **carry)
             unmet = judged_findings(result, criteria, reds, flags, self.ctx.story_path)
+            if result.conflicts:
+                self.call(tell_conflicts, str(self.run_dir), self.ctx.story_slug, result.conflicts)
             self.call(
                 write_qa_review, self.ctx.spec_dir, criteria, result.verdicts, reds, result.base_verdicts, flags, result.flag_verdicts
             )
