@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from saddlebag import totp
-from saddlebag.models import VALUE_FIELDS, Secret, validate_meta_key, validate_name, validate_var
+from saddlebag.models import SSH_KEY, STORED_FIELDS, VALUE_FIELDS, Secret, validate_meta_key, validate_name, validate_var
 from saddlebag.store import SecretStore, StoreUnavailable
 
 FORMAT = "saddlebag-export"
@@ -36,7 +36,10 @@ class ExportedSecret:
     def to_dict(self) -> dict[str, object]:
         record = self.secret.to_dict()
         del record["fields"]
-        record["values"] = {name: self.values.get(name, "") for name in VALUE_FIELDS}
+        values = {name: self.values.get(name, "") for name in VALUE_FIELDS}
+        if key := self.values.get(SSH_KEY):
+            values[SSH_KEY] = key
+        record["values"] = values
         return record
 
 
@@ -47,7 +50,7 @@ def export(store: SecretStore) -> dict[str, object]:
         secret = store.get(name)
         if secret is None:
             continue
-        values = {key: (store.value(name, key) or "") if key in secret.fields else "" for key in VALUE_FIELDS}
+        values = {key: (store.value(name, key) or "") if key in secret.fields else "" for key in STORED_FIELDS}
         secrets.append(ExportedSecret(secret, values))
     return document(secrets)
 
@@ -104,12 +107,12 @@ def _metadata(raw: Any, where: str, problems: list[str]) -> dict[str, str]:
 
 def _values(raw: Any, where: str, problems: list[str]) -> dict[str, str]:
     if not isinstance(raw, dict):
-        problems.append(f"{where}: values must be an object with {' and '.join(VALUE_FIELDS)}")
+        problems.append(f"{where}: values must be an object with {' and '.join(VALUE_FIELDS)}, and {SSH_KEY} for a secret that holds one")
         return {}
     values: dict[str, str] = {}
     for key, value in raw.items():
-        if key not in VALUE_FIELDS:
-            problems.append(f"{where}: unknown value {key!r}, expected {' or '.join(VALUE_FIELDS)}")
+        if key not in STORED_FIELDS:
+            problems.append(f"{where}: unknown value {key!r}, expected {' or '.join(STORED_FIELDS)}")
         elif not isinstance(value, str):
             problems.append(f"{where}: values.{key} must be a string")
         else:
@@ -119,6 +122,14 @@ def _values(raw: Any, where: str, problems: list[str]) -> dict[str, str]:
         try:
             totp.decode_seed(seed)
         except totp.SeedError as exc:
+            problems.append(f"{where}: {exc}")
+    key = values.get(SSH_KEY)
+    if key:
+        from saddlebag.ssh.key import KeptKey, KeyRefused
+
+        try:
+            values[SSH_KEY] = KeptKey.parse(key).text()
+        except KeyRefused as exc:
             problems.append(f"{where}: {exc}")
     return values
 
@@ -186,6 +197,22 @@ def _parse(payload: Any) -> tuple[list[ExportedSecret], list[str]]:
     return secrets, problems
 
 
+def _write(store: SecretStore, item: ExportedSecret, *, exists: bool) -> None:
+    """Put one secret in ``store``. The file wins whole, except that an entry with no SSH key leaves the kept one."""
+    name = item.secret.name
+    if exists:
+        store.update(item.secret)
+    else:
+        store.create(item.secret)
+    held = store.get(name)
+    for key in STORED_FIELDS:
+        value = item.values.get(key)
+        if value:
+            store.set_value(name, key, value)
+        elif key != SSH_KEY and held is not None and key in held.fields:
+            store.unset_value(name, key)
+
+
 def load(store: SecretStore, payload: object, *, replace: bool = False) -> list[str]:
     """Write the document's secrets into ``store`` once all of them pass, and return their names."""
     secrets, problems = _parse(payload)
@@ -199,12 +226,7 @@ def load(store: SecretStore, payload: object, *, replace: bool = False) -> list[
     for item in secrets:
         name = item.secret.name
         try:
-            if name in existing:
-                store.remove(name)
-            store.create(item.secret)
-            for key in VALUE_FIELDS:
-                if item.values.get(key):
-                    store.set_value(name, key, item.values[key])
+            _write(store, item, exists=name in existing)
         except Exception as exc:
             reason = str(exc) if isinstance(exc, StoreUnavailable) else type(exc).__name__
             done = ", ".join(written) or "none"

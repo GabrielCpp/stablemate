@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
-from saddlebag.models import META_PREFIX, VALUE_FIELDS, Secret, Tag
+from saddlebag.models import META_PREFIX, STORED_FIELDS, Secret, Tag
 from saddlebag.store import StoreHealth
 
 
@@ -18,18 +18,49 @@ class VaultError(RuntimeError):
 class VaultStore:
     """A :class:`~saddlebag.store.SecretStore` over one KV v2 mount."""
 
+    kind = "vault"
+
     def __init__(self, addr: str, token: str, mount: str = "secret", prefix: str = "saddlebag") -> None:
         self.mount = mount
         self.prefix = prefix
         try:
             import hvac
             import hvac.exceptions
+            import requests
         except ImportError as exc:
             raise VaultError("hvac is not installed: reinstall saddlebag so hvac is present") from exc
         self._invalid_path: type[Exception] = hvac.exceptions.InvalidPath
         self._client: Any = hvac.Client(url=addr, token=token)
-        if not self._client.is_authenticated():
+        self._addr = addr
+        self._unreachable: type[Exception] = requests.RequestException
+        self._refused: type[Exception] = hvac.exceptions.VaultError
+        if not self._reach(self.is_authenticated):
             raise VaultError(f"Vault at {addr} rejected the token")
+
+    def _reach[T](self, call: Callable[[], T]) -> T:
+        try:
+            return call()
+        except self._unreachable as exc:
+            raise VaultError(f"cannot reach Vault at {self._addr}: {type(exc).__name__}") from exc
+        except self._refused as exc:
+            raise VaultError(f"Vault at {self._addr} refused: {exc}") from exc
+
+    def trouble(self) -> str | None:
+        """Why Vault cannot be read now, or None."""
+        try:
+            if self._reach(self.is_authenticated):
+                return None
+        except VaultError as exc:
+            return str(exc)
+        return f"Vault at {self._addr} no longer accepts the token. Start saddlebag serve again with a new one"
+
+    def lifetime(self) -> Mapping[str, object]:
+        """What Vault says of the token's own lifetime."""
+        return self._reach(lambda: self._client.auth.token.lookup_self()["data"])
+
+    def renew(self, increment: str | None = None) -> int:
+        """Ask Vault for more time. Returns the seconds it gave."""
+        return self._reach(lambda: self._client.auth.token.renew_self(increment=increment)["auth"]["lease_duration"])
 
     def _path(self, name: str) -> str:
         return f"{self.prefix}/{name}"
@@ -86,7 +117,7 @@ class VaultStore:
             description=custom.get("description"),
             var=custom.get("var"),
             tags=frozenset((k, v) for k, v in json.loads(custom.get("tags", "[]"))),
-            fields=frozenset(key for key in VALUE_FIELDS if data.get(key)),
+            fields=frozenset(key for key in STORED_FIELDS if data.get(key)),
             metadata=json.loads(custom.get("metadata", "{}")),
         )
 

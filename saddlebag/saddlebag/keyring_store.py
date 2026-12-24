@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import secrets
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -13,21 +14,28 @@ import keyring.errors
 from keyring.backend import KeyringBackend
 
 from saddlebag.catalogue import Catalogue
-from saddlebag.models import META_PREFIX, VALUE_FIELDS, Secret, Tag
+from saddlebag.models import META_PREFIX, SSH_KEY, VALUE_FIELDS, Secret, Tag
 from saddlebag.store import StoreHealth, StoreUnavailable
 
 SERVICE = "stablemate-saddlebag"
 SECRET_SERVICE_BACKEND = "keyring.backends.SecretService.Keyring"
 MACOS_BACKEND = "keyring.backends.macOS.Keyring"
-ALLOWED_BACKENDS = frozenset({SECRET_SERVICE_BACKEND, MACOS_BACKEND})
+WINDOWS_BACKEND = "keyring.backends.Windows.WinVaultKeyring"
+ALLOWED_BACKENDS = frozenset({SECRET_SERVICE_BACKEND, MACOS_BACKEND, WINDOWS_BACKEND})
+MACOS_NO_DIALOG = -25308
+WINDOWS_NO_LOGON = (1312, 1008)
 
 LOCKED = (
     "the OS keyring is locked. Unlock it (desktop: answer the prompt; SSH: pipe your login password to "
     "gnome-keyring-daemon --unlock), or start a daemon with saddlebag serve and set SADDLEBAG_BACKEND=daemon."
 )
 ABSENT = (
-    "no OS keyring on this session: no Secret Service on the session bus and no Keychain. Run saddlebag from a "
-    "desktop session, or start a daemon with saddlebag serve and set SADDLEBAG_BACKEND=daemon."
+    "no OS keyring on this session: no Secret Service on the session bus, no Keychain and no Credential Manager. Run "
+    "saddlebag from a desktop session, or start a daemon with saddlebag serve and set SADDLEBAG_BACKEND=daemon."
+)
+REMOTE = (
+    "this login cannot reach the OS keyring: it opens only in the session of the person signed in at the machine. For an "
+    "SSH key, start saddlebag serve --store keyring in that session. saddlebag device add does it for you."
 )
 DISTRUSTED = (
     "the Keychain refused this interpreter ({interpreter}) for {name}. Choose Always Allow in the Keychain "
@@ -51,6 +59,24 @@ def open_door() -> KeyringBackend:
     return backend
 
 
+def _windows_errors() -> tuple[type[Exception], ...]:
+    """What the Credential Manager raises, which is no KeyringError."""
+    if sys.platform != "win32":
+        return ()
+    from win32ctypes.pywin32 import pywintypes
+
+    return (pywintypes.error,)
+
+
+def _no_session(exc: BaseException | None) -> bool:
+    """Whether the keyring refused because this login is not the one of the person at the machine."""
+    if exc is None:
+        return False
+    if getattr(exc, "winerror", None) in WINDOWS_NO_LOGON or MACOS_NO_DIALOG in exc.args:
+        return True
+    return _no_session(exc.__cause__)
+
+
 def _guarded[T](fn: Callable[[], T], name: str) -> T:
     try:
         return fn()
@@ -58,7 +84,11 @@ def _guarded[T](fn: Callable[[], T], name: str) -> T:
         raise StoreUnavailable(LOCKED) from exc
     except (keyring.errors.NoKeyringError, keyring.errors.InitError) as exc:
         raise StoreUnavailable(ABSENT) from exc
+    except _windows_errors() as exc:
+        raise StoreUnavailable(REMOTE if _no_session(exc) else REFUSED.format(name=name, error=exc)) from exc
     except keyring.errors.KeyringError as exc:
+        if _no_session(exc):
+            raise StoreUnavailable(REMOTE) from exc
         if sys.platform != "darwin":
             raise StoreUnavailable(REFUSED.format(name=name, error=exc)) from exc
         raise StoreUnavailable(DISTRUSTED.format(interpreter=sys.executable, name=name, account=name)) from exc
@@ -84,8 +114,20 @@ def _account(name: str, field: str) -> str:
     return f"{name}/{field}"
 
 
+def _key_entry(secret: Secret) -> str | None:
+    """The entry that holds the secret's SSH key. Each kept key gets an entry of its own name."""
+    return next((field for field in secret.fields if field.startswith(f"{SSH_KEY}.")), None)
+
+
+def holds_key(secret: Secret) -> bool:
+    """Whether a record of the catalogue has an SSH key in the keyring."""
+    return _key_entry(secret) is not None
+
+
 class KeyringStore:
     """A SecretStore with values in the OS keyring and records in a Catalogue."""
+
+    kind = "keyring"
 
     def __init__(
         self,
@@ -109,8 +151,9 @@ class KeyringStore:
         def delete() -> None:
             try:
                 self._backend.delete_password(SERVICE, account)
-            except keyring.errors.PasswordDeleteError:
-                return
+            except keyring.errors.PasswordDeleteError as exc:
+                if exc.__cause__ is not None and type(exc.__cause__).__name__ != "NotFound":
+                    raise
 
         _guarded(delete, account)
 
@@ -124,6 +167,8 @@ class KeyringStore:
             for field in sorted(record.fields):
                 account = _account(name, field)
                 claimed.add(account)
+                if field == _key_entry(record):
+                    continue
                 if _guarded(lambda account=account: self._backend.get_password(SERVICE, account), account) is None:
                     missing.append(account)
         held = self._accounts()
@@ -135,24 +180,36 @@ class KeyringStore:
         return self._catalogue.names()
 
     def get(self, name: str) -> Secret | None:
-        return self._catalogue.get(name)
+        secret = self._catalogue.get(name)
+        if secret is None or (entry := _key_entry(secret)) is None:
+            return secret
+        return replace(secret, fields=secret.fields - {entry} | {SSH_KEY})
 
     def create(self, secret: Secret) -> None:
         self._catalogue.put(replace(secret, fields=frozenset()))
 
     def set_value(self, name: str, field: str, value: str) -> None:
         secret = self._record(name)
-        account = _account(name, field)
+        old = _key_entry(secret) if field == SSH_KEY else None
+        entry = f"{SSH_KEY}.{secrets.token_hex(4)}" if field == SSH_KEY else field
+        account = _account(name, entry)
         _guarded(lambda: self._backend.set_password(SERVICE, account, value), account)
-        self._catalogue.put(replace(secret, fields=secret.fields | {field}))
+        self._catalogue.put(replace(secret, fields=secret.fields - {old} | {entry}))
+        if old is not None:
+            with contextlib.suppress(StoreUnavailable):
+                self._delete(name, old)
 
     def unset_value(self, name: str, field: str) -> None:
         secret = self._record(name)
-        self._delete(name, field)
-        self._catalogue.put(replace(secret, fields=secret.fields - {field}))
+        entry = _key_entry(secret) if field == SSH_KEY else field
+        if entry is None:
+            return
+        self._delete(name, entry)
+        self._catalogue.put(replace(secret, fields=secret.fields - {entry}))
 
     def remove(self, name: str) -> None:
-        for field in VALUE_FIELDS:
+        key = _key_entry(self._record(name))
+        for field in (*VALUE_FIELDS, *([key] if key else [])):
             self._delete(name, field)
         self._catalogue.drop(name)
 
@@ -163,7 +220,14 @@ class KeyringStore:
         if field.startswith(META_PREFIX):
             secret = self._catalogue.get(name)
             return secret.metadata.get(field[len(META_PREFIX) :]) if secret else None
-        account = _account(name, field)
+        entry = field
+        if field == SSH_KEY:
+            secret = self._catalogue.get(name)
+            found = _key_entry(secret) if secret else None
+            if found is None:
+                return None
+            entry = found
+        account = _account(name, entry)
         return _guarded(lambda: self._backend.get_password(SERVICE, account), account)
 
     def retag(self, name: str, tags: frozenset[Tag]) -> None:

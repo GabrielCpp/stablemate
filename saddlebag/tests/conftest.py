@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import tempfile
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
@@ -27,6 +28,8 @@ pytest_plugins = ["private_tmp"]
 
 class FakeVault:
     """An in-memory :class:`~saddlebag.store.SecretStore`."""
+
+    kind = "vault"
 
     def __init__(self) -> None:
         self.metadata: dict[str, Secret] = {}
@@ -102,6 +105,7 @@ class FakeBackend(KeyringBackend):
 @pytest.fixture(autouse=True)
 def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "stablemate-config" / "config.toml"
+    monkeypatch.setenv("HOME", tempfile.mkdtemp())
     monkeypatch.setenv("STABLEMATE_CONFIG", str(path))
     return path
 

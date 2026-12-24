@@ -2400,6 +2400,7 @@ name = "stablemate-saddlebag"
 version = "5.0.0"
 source = { editable = "saddlebag" }
 dependencies = [
+    { name = "cryptography" },
     { name = "hvac" },
     { name = "keyring" },
     { name = "platformdirs" },
@@ -2416,6 +2417,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=43" },
     { name = "hvac", specifier = ">=2.0" },
     { name = "keyring", specifier = ">=25" },
     { name = "platformdirs", specifier = ">=4.0" },

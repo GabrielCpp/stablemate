@@ -29,7 +29,9 @@ class StoreHealth:
 
 
 class SecretStore(Protocol):
-    """Where the secrets live."""
+    """Where the secrets live. ``kind`` is ``keyring`` or ``vault``."""
+
+    kind: str
 
     def health(self) -> StoreHealth: ...
     def names(self) -> list[str]: ...

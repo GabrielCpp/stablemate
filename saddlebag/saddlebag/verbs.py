@@ -13,6 +13,8 @@ from typing import Any
 from saddlebag import browser, device, redact, shapes, totp, transfer
 from saddlebag.models import (
     META_PREFIX,
+    SSH_KEY,
+    STORED_FIELDS,
     VALUE_FIELDS,
     Secret,
     Tag,
@@ -53,6 +55,13 @@ def _text(args: dict[str, Any], key: str, *, required: bool = True) -> str | Non
 def _required(args: dict[str, Any], key: str) -> str:
     value = _text(args, key)
     assert value is not None
+    return value
+
+
+def _flag(args: dict[str, Any], key: str) -> bool:
+    value = args.get(key, False)
+    if not isinstance(value, bool):
+        raise RequestError(f"argument {key!r} must be a boolean")
     return value
 
 
@@ -151,10 +160,12 @@ class Verbs:
 
     def verb_set(self, args: dict[str, Any]) -> dict[str, Any]:
         secret = self._existing(args)
-        field = _checked(lambda f: validate_field(f, VALUE_FIELDS), _required(args, "field"))
+        field = _checked(lambda f: validate_field(f, STORED_FIELDS), _required(args, "field"))
         value = _required(args, "value")
         if not value:
             raise RequestError("the value is empty")
+        if field == SSH_KEY:
+            return self._keep_key(secret, value, replace=_flag(args, "replace"))
         if field == "totp":
             try:
                 totp.decode_seed(value)
@@ -163,11 +174,19 @@ class Verbs:
         self.store.set_value(secret.name, field, value)
         return {"name": secret.name, "field": field, "characters": len(value)}
 
+    def _keep_key(self, secret: Secret, text: str, *, replace: bool) -> dict[str, Any]:
+        from saddlebag.ssh import keep, key
+
+        try:
+            return keep.keep(self.store, secret, text, replace=replace)
+        except key.KeyRefused as exc:
+            raise RequestError(str(exc)) from exc
+
     def verb_unset(self, args: dict[str, Any]) -> dict[str, Any]:
         secret = self._existing(args)
-        field = _checked(lambda f: validate_field(f, VALUE_FIELDS), _required(args, "field"))
+        field = _checked(lambda f: validate_field(f, STORED_FIELDS), _required(args, "field"))
         self.store.unset_value(secret.name, field)
-        return {"name": secret.name, "field": field}
+        return {"name": secret.name, "field": field, "store": self.store.kind}
 
     def verb_remove(self, args: dict[str, Any]) -> dict[str, Any]:
         secret = self._existing(args)
@@ -337,14 +356,16 @@ class Verbs:
         return {"verdicts": verdicts}
 
     def verb_export(self, args: dict[str, Any]) -> dict[str, Any]:
+        if self.store.kind == "vault":
+            holders = [secret.name for secret in self._matching(frozenset()) if SSH_KEY in secret.fields]
+            if holders:
+                raise RequestError(f"export from Vault stops, because an SSH key never leaves it: {', '.join(holders)}")
         payload = transfer.export(self.store)
         logger.info("exported %d secrets", transfer.count(payload))
         return {"document": payload}
 
     def verb_import(self, args: dict[str, Any]) -> dict[str, Any]:
-        replace = args.get("replace", False)
-        if not isinstance(replace, bool):
-            raise RequestError("argument 'replace' must be a boolean")
+        replace = _flag(args, "replace")
         try:
             names = transfer.load(self.store, args.get("document"), replace=replace)
         except (transfer.DocumentError, transfer.ImportInterrupted) as exc:

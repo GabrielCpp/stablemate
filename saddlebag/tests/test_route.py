@@ -54,7 +54,7 @@ def test_nothing_set_and_no_socket_chooses_the_keyring(keyring_door: None, monke
     assert isinstance(route.choose({"STABLEMATE_CONFIG": str(isolated_config)}), InProcessRoute)
 
 
-def test_a_missing_keyring_surfaces_when_the_keyring_route_is_chosen(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_missing_keyring_surfaces_when_the_keyring_route_is_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     from saddlebag.store import StoreUnavailable
 
     def absent() -> FakeBackend:
@@ -62,7 +62,7 @@ def test_a_missing_keyring_surfaces_when_the_keyring_route_is_chosen(monkeypatch
 
     monkeypatch.setattr(route, "open_door", absent)
     with pytest.raises(StoreUnavailable, match="no OS keyring"):
-        route.choose({"SADDLEBAG_BACKEND": "keyring"})
+        route.choose({"SADDLEBAG_BACKEND": "keyring"}).ask(Request("list"))
     assert isinstance(route.choose({"SADDLEBAG_BACKEND": "daemon"}), SocketRoute)
 
 

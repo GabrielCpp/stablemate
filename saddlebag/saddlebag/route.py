@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from functools import cached_property
 from pathlib import Path
 from typing import Protocol
 
@@ -12,6 +13,7 @@ from saddlebag.catalogue import Catalogue
 from saddlebag.keyring_store import KeyringStore, open_door, secret_service_accounts
 from saddlebag.preference import read as read_preference
 from saddlebag.protocol import DaemonNotRunning, ProtocolError, Reply, Request
+from saddlebag.ssh.client import through_serve
 from saddlebag.store import RouteError, SecretStore
 from saddlebag.verbs import Verbs
 
@@ -32,17 +34,21 @@ class SocketRoute:
 
 
 class InProcessRoute:
-    """Answers the request in this process over a store."""
+    """Answers the request in this process over a store. A change of an SSH key goes to the keyring ``serve`` when one runs."""
 
-    def __init__(self, store: SecretStore) -> None:
-        self._verbs = Verbs(store, browser.DEFAULT_ENDPOINT, "in-process")
+    def __init__(self, store: Callable[[], SecretStore]) -> None:
+        self._open = store
+
+    @cached_property
+    def _verbs(self) -> Verbs:
+        return Verbs(self._open(), browser.DEFAULT_ENDPOINT, "in-process")
 
     def ask(self, request: Request) -> Reply:
-        return self._verbs.handle(request)
+        return through_serve(request) or self._verbs.handle(request)
 
 
 def _keyring_route() -> Route:
-    return InProcessRoute(KeyringStore(Catalogue.default(), open_door(), secret_service_accounts))
+    return InProcessRoute(lambda: KeyringStore(Catalogue.default(), open_door(), secret_service_accounts))
 
 
 def _daemon_answers(path: Path) -> bool:

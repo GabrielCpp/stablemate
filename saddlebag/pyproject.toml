@@ -19,6 +19,7 @@ classifiers = [
   "Topic :: Utilities",
 ]
 dependencies = [
+  "cryptography>=43",
   "hvac>=2.0",
   "keyring>=25",
   "platformdirs>=4.0",

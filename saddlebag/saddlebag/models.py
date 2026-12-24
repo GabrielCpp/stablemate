@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 FIELDS = ("username", "password", "totp")
 VALUE_FIELDS = ("password", "totp")
+SSH_KEY = "ssh-key"
+STORED_FIELDS = (*VALUE_FIELDS, SSH_KEY)
 
 Tag = tuple[str, str]
 

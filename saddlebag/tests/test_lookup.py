@@ -16,7 +16,7 @@ PASSWORD = "ghp_example-token-value"
 @pytest.fixture
 def vault(monkeypatch: pytest.MonkeyPatch) -> FakeVault:
     store = FakeVault()
-    monkeypatch.setattr(route, "choose", lambda: InProcessRoute(store))
+    monkeypatch.setattr(route, "choose", lambda: InProcessRoute(lambda: store))
     return store
 
 
