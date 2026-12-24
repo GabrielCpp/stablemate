@@ -78,6 +78,9 @@ holds the one POSIX branch of the process-group helper, which starts a program w
 "ostler/ostler/book/desktopsession/linux.py" = """
 opens the Linux session of a desktop play from the at-spi bus launcher, the registry and the system Python at their Debian paths. Windows and macOS have a session module of their own beside it."""
 
+"ostler/ostler/servicebook/gate.py" = """
+reads /proc/net/route for the address of its network's gateway. The gate runs only inside the Linux container of a local stack, whatever platform the play runs on."""
+
 "ostler/ostler/qa/drivers.py" = """
 starts each driver process in its own POSIX session through start_new_session and stops the group with os.getpgid, os.killpg and SIGKILL. Exit condition: replace with Windows Job Objects once a Windows CI runner exercises process supervision."""
 

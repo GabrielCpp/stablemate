@@ -27,14 +27,19 @@ SETTINGS = b"\x00\x00\x00\x04\x00\x00\x00\x00\x00"
 class Door:
     """What every address shares: the calls seen, the services cut off and the connections still open to each."""
 
-    def __init__(self) -> None:
+    def __init__(self, outside: str = "") -> None:
+        self.outside = outside
         self.lock = threading.Lock()
         self.calls: list[dict[str, Any]] = []
         self.cut: set[str] = set()
         self.open: dict[str, set[socket.socket]] = {}
-        self.names: dict[str, str] = {}
 
     def caller(self, host: str) -> str:
+        """The name of the calling container, or nothing for a call from outside the stack.
+
+        Such a call comes from the network's own address. No container answers to it, and asking its name waits on the machine's DNS server."""
+        if host == self.outside:
+            return ""
         try:
             return socket.gethostbyaddr(host)[0].split(".")[0]
         except OSError:
@@ -65,6 +70,13 @@ class Door:
     def let_back(self, service: str) -> None:
         with self.lock:
             self.cut.discard(service)
+
+
+def outside_address(routes: str) -> str:
+    """The address of the network's gateway in the kernel's table of routes, which holds each address in little-endian hexadecimal."""
+    rows = [line.split() for line in routes.splitlines()[1:]]
+    gateway = next((row[2] for row in rows if row[1] == "00000000"), "")
+    return socket.inet_ntoa(bytes.fromhex(gateway)[::-1]) if gateway else ""
 
 
 def drop(link: socket.socket) -> None:
@@ -277,7 +289,8 @@ def answers_http2(service: str, port: int) -> bool:
 def main(folder: str) -> None:
     with open(f"{folder}/routes.json", encoding="utf-8") as file:
         routes = json.load(file)
-    door = Door()
+    with open("/proc/net/route", encoding="ascii") as table:
+        door = Door(outside_address(table.read()))
     servers: list[socketserver.BaseServer] = [Address(route, door, folder) for route in routes]
     for server in servers:
         threading.Thread(target=server.serve_forever, daemon=True).start()
