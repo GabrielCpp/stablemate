@@ -60,26 +60,27 @@ Got = TypeVar("Got")
 @dataclass(frozen=True)
 class Accessible(Node):
     """A node of the window's accessibility tree: where it sits in the tree, its role, its states and its actions. `unread`
-    holds the states the app's system tells nothing of for it."""
+    holds the states the app's system tells nothing of for it. `hint` is the description it carries beside its name."""
 
     path: tuple[int, ...] = ()
     role: str = ""
     states: frozenset[str] = field(default_factory=frozenset)
     actions: tuple[str, ...] = ()
     unread: frozenset[str] = field(default_factory=frozenset)
+    hint: str = ""
 
 
 def accessible(raw: Mapping[str, Any]) -> Accessible:
     """The node the helper describes as `raw`."""
     text = str(raw.get("text") or "")
-    names = tuple(dict.fromkeys(name for name in (str(raw.get("name") or "").strip(), str(raw.get("description") or "").strip(),
-                                                   text.strip()) if name))
+    hint = str(raw.get("description") or "").strip()
+    names = tuple(dict.fromkeys(name for name in (str(raw.get("name") or "").strip(), hint, text.strip()) if name))
     states = frozenset(raw.get("states") or ())
     box = raw.get("box") or (0, 0, 0, 0)
     role = str(raw.get("role") or "")
     return Accessible(str(raw.get("id") or ""), names, role, (int(box[0]), int(box[1]), int(box[2]), int(box[3])),
                       "enabled" in states or "sensitive" in states, text, tuple(raw.get("path") or ()), role, states,
-                      tuple(raw.get("actions") or ()), frozenset(raw.get("unread") or ()))
+                      tuple(raw.get("actions") or ()), frozenset(raw.get("unread") or ()), hint)
 
 
 class Gone(BookError):

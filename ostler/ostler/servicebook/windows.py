@@ -47,7 +47,7 @@ def seen_of(nodes: list[Node], parts: list[words.Part], *, fields_read: bool = T
         if role == "text":
             role = next((part.role for part in heard if goes_by(part.called or "", name)), role)
         seen.append(Seen(role, name, value=node.text if role == "textbox" else "", states=states, unread=unread, box=node.box,
-                         path=path, id=node.id))
+                         path=path, id=node.id, hint=node.hint if isinstance(node, Accessible) else None))
     return seen
 
 

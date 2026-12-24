@@ -43,6 +43,7 @@ class Seen:
     path: tuple[int, ...] = ()
     reader: str | None = None
     id: str = ""
+    hint: str | None = None
 
     def all(self) -> Iterator[Seen]:
         yield self
@@ -74,6 +75,13 @@ class Sight:
     def value(self, role: str, name: str) -> str | None:
         """What a field holds now, or None when the page has no such field."""
         return next((each.value for each in self.items if each.role == role and each.name == name), None)
+
+    def hint(self, role: str, name: str) -> str | None:
+        """What a control says of itself beside its name, or None when the page has no such control."""
+        found = next((each for each in self.items if each.role == role and each.name == name), None)
+        if found is not None and found.hint is None:
+            raise BookError(f'the page tells no hint of the {role} "{name}": rest the pointer on it with Hover and name the tooltip')
+        return found.hint if found is not None else None
 
     def names(self, role: str) -> list[str]:
         """The name of every control of a role, in the order the page shows them."""
