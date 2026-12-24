@@ -131,6 +131,11 @@ class X:
         shift = ["shift"] if key in SHIFTED and key in KEYSYMS else []
         self.press([*dict.fromkeys(MODIFIERS.get(each.lower(), each) for each in held + shift), KEYSYMS.get(key, key)])
 
+    def hold(self, names: list[str], down: bool) -> None:
+        for name in names:
+            self.xtst.XTestFakeKeyEvent(self.display, self.keycode(MODIFIERS[name]), int(down), CURRENT_TIME)
+        self.x11.XSync(self.display, 0)
+
     def point(self, x: int, y: int, hold: bool | None) -> None:
         self.xtst.XTestFakeMotionEvent(self.display, -1, x, y, CURRENT_TIME)
         if hold is not None:

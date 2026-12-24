@@ -260,20 +260,20 @@ class Desktop(Filming, Hearing, Sizing, Scrolling, NodeDriver):
         kinds = KINDS.get(ROLES.get(component.kind) or "")
         return kinds is None or node.kind in kinds
 
-    def tap(self, node: Node) -> None:
+    def tap(self, node: Node, held: tuple[str, ...] = ()) -> None:
         """Runs the node's own action, or clicks it when it offers none or a control drawn in its middle would take the action."""
         self.ask("window", focus=True)
         taken = covered(node, self.nodes())
-        if isinstance(node, Accessible) and node.actions and not taken(node.centre) and self.ask("act", path=list(node.path), id=node.id).get("acted"):
+        if not held and isinstance(node, Accessible) and node.actions and not taken(node.centre) and self.ask("act", path=list(node.path), id=node.id).get("acted"):
             return
-        self.click(node)
+        self.click(node, held)
 
-    def click(self, node: Node) -> None:
+    def click(self, node: Node, held: tuple[str, ...] = ()) -> None:
         x, y = place_inside(node.box, covered(node, self.nodes()))
-        self.ask("click", x=x, y=y)
+        self.ask("click", x=x, y=y, held=held)
 
-    def press(self, component: Component, within: Component | None = None) -> None:
-        self.found_again(lambda: self.tap(self.in_view(component, within)))
+    def press(self, component: Component, within: Component | None = None, held: tuple[str, ...] = ()) -> None:
+        self.found_again(lambda: self.tap(self.in_view(component, within), held))
 
     def found_again(self, reach: Callable[[], None]) -> None:
         """Runs `reach` from a new read of the window each time the node it found left before the request got there."""
@@ -285,14 +285,14 @@ class Desktop(Filming, Hearing, Sizing, Scrolling, NodeDriver):
                 if time.monotonic() > deadline:
                     raise
 
-    def drag(self, component: Component, onto: Component) -> None:
-        """Holds the button from the middle of one control to the middle of another."""
+    def drag(self, component: Component, onto: Component, press: str = "") -> None:
+        """Holds the button from the middle of one control to the middle of another, and presses a key before letting go."""
         start, end = self.locate(component).centre, self.locate(onto).centre
         left, top, right, bottom = self.view()
         for named, (x, y) in ((component, start), (onto, end)):
             if not holds((left, top, right, bottom), (x, y)):
                 raise BookError(f"{named.found_by(self.lang)} is out of view, and a drag needs both ends in the window")
-        self.ask("drag", x=start[0], y=start[1], to_x=end[0], to_y=end[1])
+        self.ask("drag", x=start[0], y=start[1], to_x=end[0], to_y=end[1], press=press)
 
     def press_beside(self, component: Component) -> None:
         """Clicks beside a control, where nothing takes the click when the window has such a place."""

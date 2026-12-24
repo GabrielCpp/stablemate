@@ -110,10 +110,16 @@ class Apps(Pages):
         self.fit(window, of.viewport)
         for each in acts(of):
             if isinstance(each, words.Part):
-                around = named(each.inside, sends.get("email"), sends) if each.inside is not None and pattern(each.inside.called or "") else None
-                self._use(window, named(each, sends.get("email"), sends), sends, None if around is None else component(around))
+                self._use(window, named(each, sends.get("email"), sends), sends, self.standing_in(each, sends))
             else:
                 self.press(window, of, each, sends)
+
+    @staticmethod
+    def standing_in(part: words.Part, sends: Mapping[str, Any]) -> Component | None:
+        """The one of many rows or cards the part stands in, told apart by what the step sends."""
+        if part.inside is None or not pattern(part.inside.called or ""):
+            return None
+        return component(named(part.inside, sends.get("email"), sends))
 
     def _use(self, window: Open, part: words.Part, sends: Mapping[str, Any], within: Component | None) -> None:
         """Acts on one control, giving it the value the step sends under its name. A box already in the state sent is left as it is."""

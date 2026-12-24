@@ -10,7 +10,7 @@ from ostler.book.pointing import place_beside
 from ostler.servicebook import words
 from ostler.servicebook.clipboard import put
 from ostler.servicebook.framing import named
-from ostler.servicebook.gestures import Back, Box, Drag, Drop, Hover, Outside, Pull, Upload
+from ostler.servicebook.gestures import Back, Box, Drag, Drop, Holding, Hover, Outside, Pull, Upload
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import pattern
@@ -50,13 +50,15 @@ def act(page: Any, of: type[words.Interaction], email: Any, sends: Mapping[str, 
         part, *rest = [named(one, email, sends) for one in reached(each)]
         found = control(page, part, among)
         if isinstance(each, Drag):
-            drag(page, found, control(page, rest[0], among))
+            drag(page, found, control(page, rest[0], among), each.press)
         elif isinstance(each, Drop):
             let_go(page, found, sends[part.name])
         elif isinstance(each, Outside):
             click_beside(page, found, part)
         elif isinstance(each, Hover):
             found.hover()
+        elif isinstance(each, Holding):
+            found.click(modifiers=each.in_browser)
         elif isinstance(each, Paste):
             put(page, str(sends[part.name]), each.html)
             found.focus()
@@ -69,13 +71,15 @@ def act(page: Any, of: type[words.Interaction], email: Any, sends: Mapping[str, 
             found.click()
 
 
-def drag(page: Any, found: Any, onto: Any) -> None:
+def drag(page: Any, found: Any, onto: Any, press: Press | None) -> None:
     """Holds the button from the middle of one control to the middle of another. A page starts to carry on the first move and
     learns where it stands on the next, and what it carries may cover the target."""
     found.hover()
     page.mouse.down()
     onto.hover(force=True)
     onto.hover(force=True)
+    if press is not None:
+        page.keyboard.press(press.in_browser)
     page.mouse.up()
 
 

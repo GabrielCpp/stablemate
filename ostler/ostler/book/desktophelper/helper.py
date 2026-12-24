@@ -55,11 +55,10 @@ def handle(window: Any, request: dict[str, Any]) -> dict[str, Any]:
         strike(window, request["combo"])
         return {}
     if op == "click":
-        window.point(int(request["x"]), int(request["y"]), True)
-        window.point(int(request["x"]), int(request["y"]), False)
+        click(window, int(request["x"]), int(request["y"]), request.get("held") or [])
         return {}
     if op == "drag":
-        drag(window, *(int(request[each]) for each in ("x", "y", "to_x", "to_y")))
+        drag(window, *(int(request[each]) for each in ("x", "y", "to_x", "to_y")), press=request.get("press") or "")
         return {}
     if op == "wheel":
         window.wheel(*(int(request[each]) for each in ("x", "y", "notches")))
@@ -74,7 +73,17 @@ def strike(window: Any, combo: str) -> None:
     time.sleep(STROKE)
 
 
-def drag(window: Any, x: int, y: int, to_x: int, to_y: int) -> None:
+def click(window: Any, x: int, y: int, held: list[str]) -> None:
+    """Clicks with keys held down, and lets them go even when the click is refused, so no later key is read with them."""
+    window.hold(held, True)
+    try:
+        window.point(x, y, True)
+        window.point(x, y, False)
+    finally:
+        window.hold(held[::-1], False)
+
+
+def drag(window: Any, x: int, y: int, to_x: int, to_y: int, press: str) -> None:
     """Moves with the button held. An app starts to carry after a small move and finds what lies under the pointer when it next
     draws, so the moves are paced as a hand's are."""
     window.point(x, y, True)
@@ -82,6 +91,8 @@ def drag(window: Any, x: int, y: int, to_x: int, to_y: int) -> None:
         time.sleep(PACE)
         window.point(x + (to_x - x) * move // MOVES, y + (to_y - y) * move // MOVES, None)
     time.sleep(PACE)
+    if press:
+        strike(window, press)
     window.point(to_x, to_y, False)
 
 

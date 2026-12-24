@@ -273,6 +273,9 @@ class Window:
     def keys(self, combo: str) -> None:
         self.x.combo(combo)
 
+    def hold(self, names: list[str], down: bool) -> None:
+        self.x.hold(names, down)
+
     def point(self, x: int, y: int, hold: bool | None) -> None:
         self.x.point(x, y, hold)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -14,7 +15,7 @@ from ostler.book.desktophelper import helper as desktophelper
 from ostler.book.device import Device
 from ostler.book.nodes import Node
 from ostler.book.pointing import beside
-from ostler.servicebook import Accept, Back, Drag, Drop, Outside, Part, Pull, Screen, Upload, proving, words
+from ostler.servicebook import Accept, Back, Drag, Drop, Holding, Outside, Part, Pull, Screen, Upload, proving, words
 from ostler.servicebook.browsing import Lost, Open
 from ostler.servicebook.folders import Folder
 from ostler.servicebook.loading import BookError
@@ -48,6 +49,7 @@ document.getElementById("grip").onpointerdown = () => held = 1
 document.onpointermove = event => { if (held && by("Bin").contains(event.target)) held = 2 }
 document.onpointerup = () => { if (held === 2) tell("binned"); held = 0 }
 document.onpointerdown = event => { if (event.target.closest("button") || by("Filters")?.contains(event.target) === false) window.beside = event.target.tagName }
+by("Bin").addEventListener("click", event => tell(["held", event.shiftKey, event.ctrlKey].join(" ")))
 document.addEventListener("click", event => { if (by("Filters") && !by("Filters").contains(event.target)) { by("Filters").remove(); tell("closed") } })
 </script>"""
 
@@ -77,9 +79,20 @@ def do(window: Open, *touches: Any, **sends: Any) -> str:
 @pytest.mark.parametrize(("gesture", "after"), [
     (Drag(Board.card, onto=Board.done), "dropped ACME-1"),
     (Drag(Board.grip, onto=Board.bin), "binned"),
+    (Drag(Board.card, onto=Board.done, press="Escape"), ""),
 ])
 def test_a_page_takes_a_drag_whether_the_browser_or_the_page_itself_carries_it(window: Open, gesture: Drag, after: str) -> None:
     assert do(window, gesture, key="ACME-1") == after
+
+
+@pytest.mark.parametrize(("keys", "after"), [("shift", "held true false"), ("ctrl+shift", "held true true")])
+def test_a_page_reads_the_keys_a_click_is_made_with(window: Open, keys: str, after: str) -> None:
+    assert do(window, Holding(keys, Board.bin)) == after
+
+
+def test_only_a_key_that_is_held_down_is_held() -> None:
+    with pytest.raises(ValueError, match="holds ctrl, shift, alt, meta"):
+        Holding("Enter", Board.bin)
 
 
 def test_a_file_from_the_desktop_is_let_go_over_a_part(window: Open) -> None:
@@ -152,7 +165,13 @@ def pointed(helper: Helper) -> list[tuple[str, dict[str, Any]]]:
 def test_a_desktop_window_drags_from_the_middle_of_one_control_to_the_middle_of_the_other(helper: Helper) -> None:
     Desktop(("/bin/true",), lang="en", timeout=0.0).drag(SignIn.submit, SignIn.help)
 
-    assert pointed(helper) == [("drag", {"x": 150, "y": 215, "to_x": 350, "to_y": 215})]
+    assert pointed(helper) == [("drag", {"x": 150, "y": 215, "to_x": 350, "to_y": 215, "press": ""})]
+
+
+def test_a_desktop_control_clicked_with_a_key_held_is_never_run_by_its_own_action(helper: Helper) -> None:
+    Desktop(("/bin/true",), lang="en", timeout=0.0).press(SignIn.submit, held=("shift",))
+
+    assert pointed(helper) == [("click", {"x": 150, "y": 215, "held": ("shift",)})]
 
 
 def test_a_desktop_window_is_clicked_beside_a_control_where_nothing_takes_the_click(helper: Helper) -> None:
@@ -172,6 +191,33 @@ def test_a_desktop_drag_holds_the_button_through_small_moves(monkeypatch: pytest
     assert (moves[0], moves[-1]) == ((0, 0, True), (120, 60, False))
     assert [held for *_, held in moves[1:-1]] == [None] * (len(moves) - 2)
     assert len({place[:2] for place in moves}) > 5
+
+
+def test_a_desktop_drag_presses_its_key_before_it_lets_go(monkeypatch: pytest.MonkeyPatch) -> None:
+    done = list[object]()
+    monkeypatch.setattr(desktophelper, "PACE", 0)
+    monkeypatch.setattr(desktophelper, "STROKE", 0)
+
+    desktophelper.handle(SimpleNamespace(point=lambda *told: done.append(told), keys=done.append),
+                         {"op": "drag", "x": 0, "y": 0, "to_x": 12, "to_y": 12, "press": "Escape"})
+
+    assert done[-2:] == ["Escape", (12, 12, False)]
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_desktop_click_lets_its_held_keys_go_even_when_it_is_refused(refused: bool) -> None:
+    done = list[object]()
+
+    def point(x: int, y: int, hold: bool | None) -> None:
+        if refused:
+            raise LookupError
+        done.append(hold)
+
+    window = SimpleNamespace(point=point, hold=lambda names, down: done.append((names, down)))
+    with pytest.raises(LookupError) if refused else nullcontext():
+        desktophelper.handle(window, {"op": "click", "x": 1, "y": 2, "held": ["ctrl", "shift"]})
+
+    assert done == [(["ctrl", "shift"], True), *([] if refused else [True, False]), (["shift", "ctrl"], False)]
 
 
 def test_a_desktop_key_leaves_the_app_the_time_to_draw_before_the_next_one(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -197,8 +243,8 @@ def test_a_phone_is_tapped_beside_a_control(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 class Pointed(Window):
-    def drag(self, part: Any, onto: Any) -> None:
-        self.acted.append(f"dragged {part.label['']} onto {onto.label['']}")
+    def drag(self, part: Any, onto: Any, press: str = "") -> None:
+        self.acted.append(" ".join(filter(None, ("dragged", part.label[""], "onto", onto.label[""], press))))
 
     def press_beside(self, component: Any) -> None:
         self.acted.append(f"clicked beside {component.label['']}")
@@ -223,6 +269,16 @@ def test_a_desktop_play_drags_and_clicks_beside_the_parts_a_step_names(desk: tup
     played.touch(played.open_for[0], in_window(lambda on: (Drag(on.card, onto=on.column), Outside(on.card))), {"key": "ACME-1"})
 
     assert shown.acted == ["dragged ACME-1 onto Done", "clicked beside ACME-1"]
+
+
+def test_a_desktop_play_holds_keys_over_the_parts_a_step_names(desk: tuple[Any, Pointed], monkeypatch: pytest.MonkeyPatch) -> None:
+    played, shown = desk
+    monkeypatch.setattr(shown, "press", lambda part, within, held: shown.acted.append(f"clicked {part.label['']} with {held}"))
+
+    played.touch(played.open_for[0], in_window(lambda on: (Holding("meta+shift", on.card), Drag(on.card, onto=on.column, press="Escape"))),
+                 {"key": "ACME-1"})
+
+    assert shown.acted == ["clicked ACME-1 with ('super', 'shift')", "dragged ACME-1 onto Done Escape"]
 
 
 @pytest.mark.parametrize("gesture", [Back(), Pull(), Accept("Sure?")])

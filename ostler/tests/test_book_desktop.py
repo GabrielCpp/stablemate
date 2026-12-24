@@ -104,7 +104,7 @@ def test_pressing_runs_the_nodes_action_and_clicks_a_node_without_one(helper: He
     desktop.press(SignIn.help)
 
     acts = [(op, fields) for op, fields in helper.sent if op in ("act", "click")]
-    assert acts == [("act", {"path": [0, 2], "id": "sign-in-submit"}), ("click", {"x": 350, "y": 215})]
+    assert acts == [("act", {"path": [0, 2], "id": "sign-in-submit"}), ("click", {"x": 350, "y": 215, "held": ()})]
 
 
 def test_a_click_on_a_control_misses_the_control_drawn_in_its_middle(helper: Helper) -> None:
@@ -112,7 +112,7 @@ def test_a_click_on_a_control_misses_the_control_drawn_in_its_middle(helper: Hel
 
     window().press(SignIn.help)
 
-    assert [fields for op, fields in helper.sent if op == "click"] == [{"x": 325, "y": 215}]
+    assert [fields for op, fields in helper.sent if op == "click"] == [{"x": 325, "y": 215, "held": ()}]
 
 
 def test_a_control_with_an_action_and_a_chip_in_its_middle_is_clicked_beside_the_chip(helper: Helper) -> None:
@@ -120,7 +120,7 @@ def test_a_control_with_an_action_and_a_chip_in_its_middle_is_clicked_beside_the
 
     window().press(SignIn.submit)
 
-    assert [(op, fields) for op, fields in helper.sent if op in ("act", "click")] == [("click", {"x": 125, "y": 215})]
+    assert [(op, fields) for op, fields in helper.sent if op in ("act", "click")] == [("click", {"x": 125, "y": 215, "held": ()})]
 
 
 @pytest.mark.parametrize(("op", "does"), [("act", lambda desktop: desktop.press(SignIn.submit)),

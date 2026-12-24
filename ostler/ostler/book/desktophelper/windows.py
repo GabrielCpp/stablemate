@@ -179,6 +179,10 @@ class Screen:
         place = self.user.MapVirtualKeyW(code, PLACE_OF_CODE)
         return self.key(code, flags | (EXTENDED if place >> 8 else 0), place & 0xFF)
 
+    def hold(self, names: list[str], down: bool) -> None:
+        if names:
+            self.send([self.pressed(code_of(name), 0 if down else KEY_UP) for name in names])
+
     def point(self, x: int, y: int, hold: bool | None) -> None:
         self.user.SetCursorPos(x, y)
         if hold is not None:
@@ -333,6 +337,11 @@ class Window:
     def keys(self, combo: str) -> None:
         self.in_front()
         self.screen.combo(combo)
+
+    def hold(self, names: list[str], down: bool) -> None:
+        if down:
+            self.in_front()
+        self.screen.hold(names, down)
 
     def point(self, x: int, y: int, hold: bool | None) -> None:
         if hold:

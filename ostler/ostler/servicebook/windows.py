@@ -13,7 +13,7 @@ from ostler.book.phases import ASSERTIVE, POLITE
 from ostler.servicebook import words
 from ostler.servicebook.apps import Apps, component
 from ostler.servicebook.calls import Heard
-from ostler.servicebook.gestures import Drag, Outside
+from ostler.servicebook.gestures import Drag, Holding, Outside
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import Book, BookError
@@ -145,7 +145,9 @@ class Windows(Apps):
             return
         parts = [component(named(one, sends.get("email"), sends)) for one in reached(each)]
         if isinstance(each, Drag):
-            window.page.drag(*parts)
+            window.page.drag(*parts, press="" if each.press is None else each.press.on_desktop)
+        elif isinstance(each, Holding):
+            window.page.press(*parts, self.standing_in(each.part, sends), each.on_desktop)
         elif isinstance(each, Outside):
             window.page.press_beside(*parts)
         elif not isinstance(each, Paste):

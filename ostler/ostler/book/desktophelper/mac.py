@@ -59,6 +59,7 @@ class Window:
         self.objc: Any = importlib.import_module("objc")
         self.refusals: tuple[type[BaseException], ...] = (self.objc.error,)
         self.said: list[list[Any]] = []
+        self.held = 0
 
         @self.objc.callbackFor(self.ax.AXObserverCreateWithInfoCallback)
         def hears(observer: Any, element: Any, notification: str, info: Any, kept: Any) -> None:
@@ -205,15 +206,18 @@ class Window:
         *held, key = combo.lower().split("+")
         if key not in KEYS or not set(held) <= set(MODIFIERS):
             raise ValueError(f"the keyboard has no key for {combo!r}")
-        flags = 0
-        modifiers = sorted({MODIFIERS[name] for name in held})
-        for code, flag in modifiers:
-            flags |= flag
-            self.stroke(code, True, flags)
-        self.press(KEYS[key], flags)
-        for code, flag in reversed(modifiers):
-            flags &= ~flag
-            self.stroke(code, False, flags)
+        self.hold(held, True)
+        self.press(KEYS[key], self.held)
+        self.hold(held[::-1], False)
+
+    def hold(self, names: list[str], down: bool) -> None:
+        """Keeps what is held for the pointer too, because a mouse event says by itself which keys were down."""
+        if down:
+            self.in_front()
+        for name in names:
+            code, flag = MODIFIERS[name]
+            self.held = self.held | flag if down else self.held & ~flag
+            self.stroke(code, down, self.held)
 
     def point(self, x: int, y: int, hold: bool | None) -> None:
         if hold:
@@ -222,7 +226,9 @@ class Window:
         else:
             kinds = (self.quartz.kCGEventLeftMouseDragged if hold is None else self.quartz.kCGEventLeftMouseUp,)
         for kind in kinds:
-            self.quartz.CGEventPost(self.quartz.kCGHIDEventTap, self.quartz.CGEventCreateMouseEvent(None, kind, (x, y), 0))
+            event = self.quartz.CGEventCreateMouseEvent(None, kind, (x, y), 0)
+            self.quartz.CGEventSetFlags(event, self.held)
+            self.quartz.CGEventPost(self.quartz.kCGHIDEventTap, event)
 
     def wheel(self, x: int, y: int, notches: int) -> None:
         self.in_front()

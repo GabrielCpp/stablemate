@@ -10,6 +10,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from ostler.servicebook.keys import HELD, Press
+
 CONTROLS = frozenset({
     "button", "checkbox", "combobox", "link", "listbox", "menuitem", "menuitemcheckbox", "menuitemradio", "radio",
     "radiogroup", "searchbox", "slider", "spinbutton", "switch", "tab", "textbox",
@@ -27,10 +29,29 @@ class Hover:
 
 
 class Drag:
-    """Takes hold of one part and lets it go on the middle of another: `Drag(Page.card, onto=Page.column)`."""
+    """Takes hold of one part and lets it go on the middle of another: `Drag(Page.card, onto=Page.column)`. With
+    `press="Escape"` the key is pressed over the second part, before the button is let go."""
 
-    def __init__(self, part: Any, onto: Any) -> None:
+    def __init__(self, part: Any, onto: Any, *, press: str | None = None) -> None:
         self.part, self.onto = part, onto
+        self.press = None if press is None else Press(press)
+
+
+class Holding:
+    """Clicks a part with keys held down, which is how a person picks a range or one more: `Holding("shift", Page.row)`."""
+
+    def __init__(self, keys: str, part: Any) -> None:
+        self.keys, self.part = tuple(keys.split("+")), part
+        if not set(self.keys) <= set(HELD):
+            raise ValueError(f"Holding({keys!r}, ...) holds {', '.join(HELD)}, or several of them with a + between")
+
+    @property
+    def in_browser(self) -> list[str]:
+        return [HELD[each] for each in self.keys]
+
+    @property
+    def on_desktop(self) -> tuple[str, ...]:
+        return tuple("super" if each == "meta" else each for each in self.keys)
 
 
 class Drop:
