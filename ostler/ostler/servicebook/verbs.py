@@ -70,7 +70,7 @@ def cells_command(
 ) -> int:
     """List playable and unreached cases touched by a change in `ostler book cells` markdown format."""
     reader = Reader(library)
-    found = reach(reader, [book], [], since=since, story=story, app=app)
+    found = reach(reader, [book], [], since=since, story=story, app=app, once=True)
     routes = Routes(reader, library.siblings(book.repository))
     played: list[str] = []
     unreached: list[str] = []

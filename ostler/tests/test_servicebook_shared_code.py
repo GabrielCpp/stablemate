@@ -88,3 +88,13 @@ def test_a_change_of_where_data_is_kept_selects_every_reader(root: Path, tmp_pat
     report = selected(tmp_path / "out", notes=("return []", "return [1]"), lamps=SHOWN)
 
     assert {"ListNotes", "ShowNotebooks", "ShowLamps"} <= set(report["direct_only"])
+
+
+def test_the_cells_listing_names_only_what_the_selection_plays(root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    report = selected(tmp_path / "out", notes=DOOR, lamps=SHOWN)
+    capsys.readouterr()
+
+    assert main(["cells", "services.desk.notes", "--app", ".", "--since", "HEAD~1"]) == 0
+
+    listed = {line[2:].split(":")[0] for line in capsys.readouterr().out.splitlines() if line.startswith("- ")}
+    assert listed == set(report["direct_only"])
