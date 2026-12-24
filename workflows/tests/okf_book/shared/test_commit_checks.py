@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -19,20 +20,23 @@ SCRIPT = Path(__file__).resolve().parents[4] / "base-library/library/policies/re
 LINT = f"lint:\n\t@{sys.executable} -m ruff check --no-cache --output-format concise .\n"
 
 
-def _declares(monkeypatch: pytest.MonkeyPatch, listing: str, calls: list[list[str]]) -> None:
+def _declares(monkeypatch: pytest.MonkeyPatch, checks: list[str], calls: list[list[str]]) -> None:
+    """Stand in for farrier: run each command of *checks* over the paths and answer with those that failed."""
+
     def _run(
-        argv: list[str], cwd: str | Path | None = None, *, env: dict[str, str] | None = None, timeout: float | None = None
+        argv: list[str], cwd: str | Path | None = None, *, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
         calls.append(argv)
-        if argv[:2] == ["farrier", "checks"]:
-            return subprocess.CompletedProcess(argv, 0, stdout=listing, stderr="")
-        return run_tool(argv, cwd, env=env, timeout=timeout)
+        paths = argv[argv.index("--json") + 1 :]
+        ran = [(check, run_tool([*shlex.split(check), *paths], cwd, env=env)) for check in checks]
+        failed = [{"command": check, "output": (done.stderr or done.stdout).strip()} for check, done in ran if done.returncode]
+        return subprocess.CompletedProcess(argv, 1 if failed else 0, stdout=json.dumps(failed), stderr="")
 
     monkeypatch.setattr(commit_checks, "run_tool", _run)
 
 
-def _lint_listing() -> str:
-    return f"{sys.executable} {SCRIPT}\t5\n"
+def _lint_check() -> list[str]:
+    return [f"{sys.executable} {SCRIPT}"]
 
 
 def _head(root: Path) -> str:
@@ -50,7 +54,7 @@ def test_a_book_file_with_an_unused_import_is_refused_at_commit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_checks: None
 ) -> None:
     root = make_git_repo(tmp_path / "acme")
-    _declares(monkeypatch, _lint_listing(), [])
+    _declares(monkeypatch, _lint_check(), [])
     _ = (root / "Makefile").write_text(LINT, encoding="utf-8")
     journey = root / "services/x/journeys/read.py"
     journey.parent.mkdir(parents=True)
@@ -67,7 +71,7 @@ def test_a_book_file_that_passes_the_declared_checks_is_committed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_checks: None
 ) -> None:
     root = make_git_repo(tmp_path / "acme")
-    _declares(monkeypatch, _lint_listing(), [])
+    _declares(monkeypatch, _lint_check(), [])
     _ = (root / "Makefile").write_text(LINT, encoding="utf-8")
     journey = root / "services/x/journeys/read.py"
     journey.parent.mkdir(parents=True)
@@ -83,18 +87,22 @@ def test_a_repo_that_declares_no_checks_commits_as_before(
 ) -> None:
     root = make_git_repo(tmp_path / "acme")
     calls: list[list[str]] = []
-    _declares(monkeypatch, "", calls)
+    _declares(monkeypatch, [], calls)
     page = root / "docs/page.md"
     page.parent.mkdir(parents=True)
     _ = page.write_text("x\n", encoding="utf-8")
 
     refusal = book_flow.commit_book_paths(logging.getLogger("test"), root, "docs: page", ("docs",))
 
-    assert (refusal, _head(root), calls) == ("", "docs: page", [["farrier", "checks", "--repo", str(root)]])
+    assert (refusal, _head(root), calls) == (
+        "",
+        "docs: page",
+        [["farrier", "checks", "all", "--repo", str(root), "--since", "HEAD", "--json", "docs/page.md"]],
+    )
 
 
-def _check_listing(*checks: tuple[str, int]) -> str:
-    return "".join(f"{sys.executable} -c 'import sys; sys.stderr.write({json.dumps(said)}); sys.exit({code})'\t5\n" for said, code in checks)
+def _checks(*checks: tuple[str, int]) -> list[str]:
+    return [f"{sys.executable} -c 'import sys; sys.stderr.write({json.dumps(said)}); sys.exit({code})'" for said, code in checks]
 
 
 def _stage_a_page(root: Path) -> None:
@@ -105,7 +113,7 @@ def _stage_a_page(root: Path) -> None:
 
 def test_two_failing_checks_out_of_three_are_both_returned_in_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = make_git_repo(tmp_path / "acme")
-    _declares(monkeypatch, _check_listing(("first said no", 1), ("second is fine", 0), ("third said no", 2)), [])
+    _declares(monkeypatch, _checks(("first said no", 1), ("second is fine", 0), ("third said no", 2)), [])
     _stage_a_page(root)
 
     refusal = declared_checks_failure(root, "docs: page", ("docs",))
@@ -117,46 +125,48 @@ def test_two_failing_checks_out_of_three_are_both_returned_in_order(tmp_path: Pa
 
 def test_one_failing_check_returns_the_text_it_returned_before(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = make_git_repo(tmp_path / "acme")
-    listing = _check_listing(("first is fine", 0), ("second said no", 1))
+    listing = _checks(("first is fine", 0), ("second said no", 1))
     _declares(monkeypatch, listing, [])
     _stage_a_page(root)
 
     refusal = declared_checks_failure(root, "docs: page", ("docs",))
 
-    command = listing.splitlines()[1].partition("\t")[0]
+    command = listing[1]
     assert refusal == f"commit check `{command}` refused the commit:\nsecond said no"
 
 
 def test_checks_that_all_pass_return_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = make_git_repo(tmp_path / "acme")
-    _declares(monkeypatch, _check_listing(("one", 0), ("two", 0)), [])
+    _declares(monkeypatch, _checks(("one", 0), ("two", 0)), [])
     _stage_a_page(root)
 
     assert declared_checks_failure(root, "docs: page", ("docs",)) == ""
 
 
-def test_each_check_runs_through_run_tool_with_the_commit_variables_and_a_timeout(
+def test_farrier_gets_the_message_of_the_commit_that_is_not_made_yet(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = make_git_repo(tmp_path / "acme")
-    seen: list[dict[str, object]] = []
+    seen: list[dict[str, str] | None] = []
 
-    def _run(argv: list[str], cwd: str | Path | None = None, **kwargs: object) -> subprocess.CompletedProcess[str]:
-        if argv[:2] == ["farrier", "checks"]:
-            return subprocess.CompletedProcess(argv, 0, stdout="mycheck\t5\n", stderr="")
-        seen.append({"argv": argv, "cwd": cwd, **kwargs})
-        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+    def _run(argv: list[str], cwd: str | Path | None = None, *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        seen.append(env)
+        return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
 
     monkeypatch.setattr(commit_checks, "run_tool", _run)
     _stage_a_page(root)
 
     assert declared_checks_failure(root, "docs: page", ("docs",)) == ""
+    assert seen == [{commit_checks.COMMAND_ENV: "git commit -m 'docs: page'", commit_checks.CWD_ENV: str(root)}]
 
-    assert seen == [
-        {
-            "argv": ["mycheck", "docs"],
-            "cwd": root,
-            "env": {commit_checks.COMMAND_ENV: "git commit -m 'docs: page'", commit_checks.CWD_ENV: str(root)},
-            "timeout": 60.0,
-        }
-    ]
+
+def test_checks_that_give_no_verdict_refuse_the_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = make_git_repo(tmp_path / "acme")
+    monkeypatch.setattr(
+        commit_checks,
+        "run_tool",
+        lambda argv, cwd=None, env=None: subprocess.CompletedProcess(argv, 1, stdout="", stderr="agents.yml does not parse"),
+    )
+    _stage_a_page(root)
+
+    assert "agents.yml does not parse" in declared_checks_failure(root, "docs: page", ("docs",))

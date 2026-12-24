@@ -23,7 +23,7 @@ from workhorse_workflows.kit import commit_checks
 @pytest.fixture(autouse=True)
 def _no_commit_checks(monkeypatch: pytest.MonkeyPatch) -> None:
     """Skip the cold `farrier` checks a commit would run."""
-    monkeypatch.setattr(commit_checks, "_declared", lambda root: [])
+    monkeypatch.setattr(commit_checks, "failing_checks", lambda *args: [])
 
 
 @pytest.fixture
