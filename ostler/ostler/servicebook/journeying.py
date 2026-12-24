@@ -36,6 +36,7 @@ def journey(player: Player, of: type[words.Journey | words.Promise], kind: str) 
     if tried.due is not None:
         report.waits(f"{of.__name__}, step {len(player.quoted)}", tried.due)
     else:
+        report.passed += [] if tried.findings else [of.__name__]
         report.played("scenarios" if getattr(of, "manual", "") else kind, title, ok=not tried.findings)
 
 

@@ -36,6 +36,7 @@ class Report:
     counts: dict[str, list[int]] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
     due: list[tuple[str, str]] = field(default_factory=list)
+    passed: list[str] = field(default_factory=list)
     unseen: int = 0
 
     def played(self, kind: str, what: str, *, ok: bool = True) -> None:

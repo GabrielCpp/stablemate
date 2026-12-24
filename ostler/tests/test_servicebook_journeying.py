@@ -67,6 +67,7 @@ def test_a_journey_that_lost_a_file_is_played_again_and_judged_on_that_play(tmp_
 
     assert report.findings == [], report.text()
     assert report.counts == {"journeys": [1, 1]}
+    assert len(report.passed) == 1
     assert notes.calls == 2
     assert [LOST in each for each in report.notes] == [True]
 
@@ -78,6 +79,7 @@ def test_a_journey_that_keeps_losing_files_is_reported_once_after_the_last_play(
     assert notes.calls == REPLAYS + 1
     assert len(report.findings) == 1, report.text()
     assert report.counts == {"journeys": [0, 1]}
+    assert report.passed == []
 
 
 @pytest.mark.parametrize("earlier", [[], [LOST]])
@@ -180,6 +182,7 @@ def test_a_journey_goes_on_past_a_page_that_reads_otherwise_and_stops_where_the_
     assert pages.presses == presses
     assert len(report.findings) == 1, report.text()
     assert report.counts == {"journeys": [0, 1]}
+    assert report.passed == []
 
 
 def test_everything_a_page_shows_otherwise_is_told_at_once() -> None:

@@ -24,6 +24,8 @@ def write_play_report(report: Report, book: Book, out_dir: str | Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"{book.service.name}.md"
     lines = [f"# {book.module}", "", report.text()]
+    if report.passed:
+        lines += ["", "## Passed", "", *(f"- {name}" for name in report.passed)]
     journey_findings = [
         f for f in report.findings
         if f.kind == "journeys"

@@ -108,5 +108,6 @@ def test_format1_run_writes_markdown_report_and_reuses_leased_copy(
         md = out_dir / "notes.md"
         assert md.is_file()
         text = md.read_text(encoding="utf-8")
+        assert "\n## Passed\n\n- " in text
         assert "## Failures" in text
         assert "AddNote" in text
