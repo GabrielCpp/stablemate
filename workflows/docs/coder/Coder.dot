@@ -18,7 +18,7 @@ digraph Coder {
       f0__close__0 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
       f0__close__1 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
       f0__close__2 [label="stamp_story_passed\nRecord the story's passing outcome,\nand commit that one line.", shape=box, fillcolor=white];
-      f0__close__3 [label="squash_story\nFold the story's commits into one in\neach repository whose tip moved\nsince the story began.", shape=box, fillcolor=white];
+      f0__close__3 [label="squash_story\nFold the story's commits into one in\neach repository whose tip moved\nsince the story began, from its\nfirst commit where a rebase took the\nrecorded tip off the branch.", shape=box, fillcolor=white];
       f0__close__0 -> f0__close__1 [style=invis];
       f0__close__1 -> f0__close__2 [style=invis];
       f0__close__2 -> f0__close__3 [style=invis];
