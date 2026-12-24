@@ -179,6 +179,14 @@ def test_a_stranger_who_is_shown_the_page_is_a_failure(tmp_path: Path) -> None:
     assert stopped.value.mismatch.book == "shows SignInPage"
 
 
+def test_a_stranger_who_sees_the_page_flash_before_the_sign_in_lands_there(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    browser = Browser(tmp_path, NOTES, LOGIN)
+    monkeypatch.setattr(browser.tab, "wait_for_timeout", lambda _: browser.tab.click())
+    asks = browser.perform(browser.book["Notes"], None, {}).seen
+    assert asks is not None and asks.has("textbox", "Email")
+    assert any("SignInPage" in each for each in browser.credited("Notes"))
+
+
 def test_a_page_with_no_field_to_fill_is_no_sign_in(tmp_path: Path) -> None:
     browser = Browser(tmp_path, BLANK)
     assert signing.doors(browser.player, browser.book["Notes"]) == [browser.book["SignInPage"]]

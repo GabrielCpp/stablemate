@@ -34,7 +34,8 @@ def enter(pages: Pages, window: Open, of: type[words.Screen], account: Account) 
     """Signs a person in when the page sends them away to do so, and gives the screens they passed."""
     if carried(pages, window, of, account):
         return ()
-    met = arrives(pages, window, doors(pages.player, of), of)
+    own = next((part for part in of.parts().values() if part.when is None and not part.lists), None)
+    met = arrives(pages, window, doors(pages.player, of), of, own)
     if met is None:
         return ()
     _sign_in(pages, window, met, of, account)
@@ -71,7 +72,7 @@ def visit(pages: Pages, of: type[words.Element], sends: Mapping[str, Any]) -> Vi
 def stranger(pages: Pages, window: Open, of: type[words.Screen]) -> View:
     """Checks that a person with no account, who opened the screen, lands where the book says."""
     ways = doors(pages.player, of)
-    met = arrives(pages, window, ways, of)
+    met = arrives(pages, window, ways, of, None)
     if met is None:
         pages.glance(window)
         failed = Failed(of.__name__, "opened with no account", Mismatch(
@@ -83,15 +84,14 @@ def stranger(pages: Pages, window: Open, of: type[words.Screen]) -> View:
     return pages.glanced
 
 
-def arrives(pages: Pages, window: Open, ways: list[type[words.Screen]], of: type[words.Screen]) -> type[words.Screen] | None:
-    """The one of `ways` the person is sent to before the screen shows."""
-    first = next((part for part in of.parts().values() if part.when is None and not part.lists), None)
+def arrives(pages: Pages, window: Open, ways: list[type[words.Screen]], of: type[words.Screen], own: words.Part | None) -> type[words.Screen] | None:
+    """The one of `ways` the person is sent to, and none once the screen shows its `own` part. A page may flash that part to a person it sends away."""
     for _ in pages.tries(window, SHOWS_SECONDS) if ways else ():
         for each in ways:
             if pages.at(window, each):
                 _credit(pages.player, of, each)
                 return each
-        if first and any(part_shown(first, each) for item in pages.snapshot(window) for each in item.all()):
+        if own and any(part_shown(own, each) for item in pages.snapshot(window) for each in item.all()):
             return None
     return None
 
