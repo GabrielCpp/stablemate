@@ -119,10 +119,9 @@ The docs-only service is the root the repo's book is written under, with `type: 
   The levels are `unit`, `component`, `endpoint`, `integration` and `QA-only`. Use
   `QA-only` only for what a live walk alone can see, and say why. A story with no
   observable change (a rename, a bump) says so in one line instead.
-- **Verification Commands.** Copy them from each layer's instruction files, per layer: code
-  generation, tests, lint and format, build, and a Local run (smoke) with its success
-  signal. Do not invent a command the files define. Where one is missing, say so and pick
-  the narrowest standard one.
+- **Commands.** Copy from each layer's instruction files the command that generates its code and
+  the one that runs a single test file. Do not invent a command the files define. Leave out the
+  whole suites: the run knows them and runs them after the build.
 
 {% include "dev/prompts/_dev-rules.md" %}
 

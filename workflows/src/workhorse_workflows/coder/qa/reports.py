@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from workhorse_workflows.coder.qa.value import BookPlan, BookPlay, DependentPlays
+from workhorse_workflows.coder.role.turn_limit import COMMAND_CAP_S
 
 DISAGREES_EXIT = 1
 
@@ -28,7 +29,8 @@ def overran_text(titles: list[str], output: str) -> str:
         "A journey that was stopped neither passed nor failed, and the story does not pass until it ends. Find why it "
         "takes longer than planned, from the last step the output names. Then take one of these:\n\n"
         "- The journey needs more time than its limit: play it alone with more, "
-        "`--journey <title> --partial --journey-minutes <n>`. A pass sets its next limit.\n"
+        "`--journey <title> --partial --journey-minutes <n>`. A pass sets its next limit. "
+        f"In this turn a command may run {COMMAND_CAP_S // 60} minutes.\n"
         "- The journey is wrong, or waits on something that never comes: repair it in the book.\n"
         "- The app is slow or stuck: return a finding with the step and the time it took.\n"
         "- The cause is out of your reach: report `blocked` with what you saw.\n\n"

@@ -52,7 +52,7 @@ Before you started, the spec pass wrote the story's behaviour model to
 
 Build to them. Each claim states behaviour the story owes, and it is expected to fail until your
 build. Plan from the model's cells, use the names the book gives each endpoint and field, and
-make every claim pass before you hand off, except one the book itself has wrong. A red claim is
+build every claim before you hand off, except one the book itself has wrong. A red claim is
 the book's own mistake when no app could turn it green: another claim or a criterion requires
 what this one refuses, such as a part of the screen it leaves out, or it names no single expected
 answer. Name that claim in `plan.md`, under `## Claims the book has wrong`, with the finding and
@@ -62,14 +62,9 @@ block that names the claim, not a change you make silently. A tradeoff you settl
 of this story's own `decisions/` pages that a criterion contradicts. The book lane plays them after
 you and keeps their `source=` pointers and index current.
 
-To see a claim pass, play only the calls those paths state: `ostler book run {{ workhorse_var('service_package') }}.<name>
---only <call>`. Never play a whole book in this turn, whatever the repository's own instructions
-say of a finished story: the book lane plays it after you, and a whole play can outlast the turn.
-Start a play as a background command and wait on its exit, never on a sleep.
-Start it as your shell tool's own background command, which tells you when it exits. When you
-wait from a shell instead, keep the play's pid from `$!` in the same command and `wait` on it.
-Never find the play with `pgrep` on its command line: the pattern matches the shell that runs
-the search, and the wait then sits on itself until it times out.
+Play none of it in this turn, whatever the repository's own instructions say of a finished story.
+The book lane plays the claims after you and sends back each one the app does not meet. Until
+then, a test in the service's own suite shows that a claim holds.
 {% endif %}
 {% if note %}
 

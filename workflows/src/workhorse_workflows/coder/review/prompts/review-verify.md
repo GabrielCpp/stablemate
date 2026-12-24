@@ -57,6 +57,8 @@ For each candidate, open the code it names, read what the claim needs, and decid
 - Two candidates that name the same defect become one verdict, with the other's number in `merged`.
 - Rewrite each confirmed `target` to `repo/path:line`.
 
+{% include "role/prompts/_command-cap.md" %}
+
 ## Machine-Readable Result (required)
 
 Return the JSON document as the LAST thing in your final response, its keys at the top level, with no wrapper object around them. Any other shape fails to parse, and the turn is asked again.

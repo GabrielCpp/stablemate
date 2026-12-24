@@ -14,8 +14,9 @@ it again from `{{ workhorse_var('brief_path') }}` before you act.
 
 {{ workhorse_var('report') }}
 
-A red gate names its command and its directory: run it exactly as written, and find why your
-change caused it. Every case of the brief still holds when it is green. Do not weaken, skip or
+The report holds every check that failed. Repair all of them in this turn, and find why your
+change caused each. To see one failure again, run that one test or file alone. Every case of the
+brief still holds when they are green. Do not weaken, skip or
 delete a check.
 {% include "dev/prompts/_root-cause.md" %}
 {% endif %}
@@ -26,11 +27,13 @@ delete a check.
 {{ workhorse_var('note') }}
 {% endif %}
 
+{% include "role/prompts/_command-cap.md" %}
+
 {% include "role/prompts/_time-allowance.md" %}
 
 ## Result
 
 End your reply with the JSON result the brief's result section describes, as the last thing
 in your response, its keys at the top level. Every rule of the brief still holds: the story's
-status line, the commit footers, and every gate green before you claim `ready`.{% if phase == "plan" %}
+status line, and the commit footers.{% if phase == "plan" %}
 Re-state the plan's full structure, because it replaces what the last turn returned.{% endif %}

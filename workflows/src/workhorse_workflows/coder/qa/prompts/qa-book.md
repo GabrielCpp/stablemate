@@ -4,10 +4,9 @@ agent: agent
 
 # Bring The Story's Service Books Up To Its Claims
 
-You own the service-book pass of one story, in this one turn. You read the story, play the
-calls its claims bear on, bring each covered service's book up to the claims, and play the
-calls again. The workflow, not you, selects what it plays afterwards. The turn ends with the book edited under `{{ workhorse_var('service_books') }}/<name>/`, a targeted run
-of every covered service that is green or red only where you report a finding, and the JSON result below. You spawn no subagent.
+You own the service-book pass of one story, in this one turn. You read the story, bring each
+covered service's book up to its claims, and return. The workflow, not you, selects what it plays afterwards, and plays it. The turn ends with the book edited under `{{ workhorse_var('service_books') }}/<name>/`, `ostler book check` green
+on every covered service, and the JSON result below. You spawn no subagent.
 
 QA never fixes the product. A claim the app does not meet is a finding you return, and the
 dev owner fixes it. Your session is resumable. A later turn in it carries a report from the
@@ -90,27 +89,25 @@ states, the earlier pass did that. Name any other case you notice under the unre
    `blocked` and say that the `ostler-book` skill is missing.{% endif %}
 2. **Read the story.** Read the story, its plan files and its review answers in the spec
    dir.
-3. **Play the base.** For each covered service, pick the calls the story's claims bear on,
-   and play them before any edit: `ostler book run {{ workhorse_var('service_package') }}.<name> --only <calls>`. You may
-   play any calls while you work. A call is
-   an endpoint class of the book, or an interaction class in a screen book. A journey is not a
-   call. `ostler book search <term> --kind endpoint` or `--kind interaction` lists them.
+3. **See what the run will play.** Play nothing yourself. A play takes minutes whatever its size,
+   so the run plays all of it once after this turn and sends every red step back to you together.
+   A call is an endpoint class of the book, or an interaction class in a screen book. A journey is
+   not a call. `ostler book search <term> --kind endpoint` or `--kind interaction` lists them.
    `ostler book affected <module> --app <app> --since <base> --story <id>` prints what the workflow will play for the
    story's diff, with the story id above as `<id>`. Run it once for each service, with the module, code checkout
    and story base of that service:
 {% for s in service_apps %}   - `ostler book affected {{ s.module }} --app {{ s.app }} --since {{ s.base }} --story <id>`
 {% endfor %}   Run every
-   `ostler book` and `ostler env` command from the service's code checkout listed above (or from `{{ workhorse_var('book_root') }}` when no code checkout applies), keeping the leased stack environment variables intact. A red
-   base is not yours to repair. Report `blocked` with the output.
+   `ostler book` and `ostler env` command from the service's code checkout listed above (or from `{{ workhorse_var('book_root') }}` when no code checkout applies), keeping the leased stack environment variables intact.
 4. **List the claims.** First run `ostler book search <word> --kind company`, `ostler book search <word> --kind team`, `ostler book search <word> --kind product` and `ostler book search <word> --kind decision` once for each main noun of the story, and read what each finds. Run `ostler search <word> --root epics,specs` for the same nouns and read the earlier stories and specs that state the same behaviour, so a claim keeps what they settled. Write every book element in the product's words. Then list every claim the story makes that a call to the service can
    show. For each, find the record that states and checks it, or add it the way the skill
    says. State each claim in a journey class or call class the story adds or edits, because
    those are what the workflow plays. Give each journey class you add an `estimate_s`, the seconds you expect it to take. ostler stops the
    journey at three times that until it has passed once on this machine, and from then on at three times its slowest recent pass.
 5. **Walk the behaviour model.** {% if has_skill("behaviour-model") %}Load the skill: {{ skill_command("behaviour-model") }}. {% endif %}Read `{{ workhorse_var('spec_dir') }}/model.md` when it exists. It lists the story's records, actions and inputs, such as each feature flag value, and a state by action matrix. For each cell and each input value the story names, find the journey or call that plays it and write the pair in the coverage plan. A cell no journey or call plays is an unreached state. Add the coverage for it in a journey or call class the story adds or edits. A flag value is a state: set it with a step of the book before the calls that need it, and never rely on the default. List a cell only in `unreached` when no call or backstage step can arrange it, with the reason. When `model.md` is missing, derive the states from the story's scenarios and say so in the plan.
-   Two states belong to every story that changes a list of options, a choice or a setting, whether or not the model names them. One is a record that already holds a value the new options leave out. The other is a load of the options that fails. Arrange each and play it. The expected result for each is what the user saw at the story base: read it from the book or the app at `{{ workhorse_var('story_base') }}`, never from the story's changed code.
+   Two states belong to every story that changes a list of options, a choice or a setting, whether or not the model names them. One is a record that already holds a value the new options leave out. The other is a load of the options that fails. Arrange each in a journey or call class the story adds or edits. The expected result for each is what the user saw at the story base: read it from the book or the app at `{{ workhorse_var('story_base') }}`, never from the story's changed code.
 6. **Keep the intent.** Where the app does not do what the story says, keep the story's
-   intent in the model, leave the play red, and report one finding per claim: the claim in
+   intent in the model, leave the step red, and report one finding per claim: the claim in
    the story's words, the call, the observed answer. The developer fixes the app and the
    same play then goes green. The book holds no record of the defect.
 7. **Restructure when the book's shape is in the way.** When a call can show a claim but the
@@ -133,9 +130,7 @@ states, the earlier pass did that. Name any other case you notice under the unre
    example "no request reaches the report service". After the plays pass,
    an end review judges each acceptance criterion of the story. It reads `unreached` to know
    which claims no play observes. A claim you stated in the book and played is not listed.
-9. **Run until only findings are red.** Run `ostler book check` until it exits 0, then the targeted
-   run until every red step is one you report as a finding. Never run the whole book yourself: the workflow plays only what the diff selects. Run one at a time. Exit 3 means the environment is not
-   healthy. Report `blocked` and repair nothing.
+9. **Settle every red step at once.** Run `ostler book check` until it exits 0. When a report above holds red steps, settle all of them in this turn: correct each step the book has wrong, and return a finding for each one the app does not meet. To see what the app answers, send that one call to the leased copy yourself.
 10. **Stay in the book.** Edit only under `{{ workhorse_var('service_books') }}/<name>/` of the covered services. Put no
    sleep, timer or retry loop in the book, except the wire retry on a signal the app documents as "send it again",
    which the skill's rule on that call holds.
@@ -146,7 +141,7 @@ states, the earlier pass did that. Name any other case you notice under the unre
     outside the calls the story's diff selects, and reports it as known. A finding on a call it selects is yours:
     model the dimension or return a finding. Never edit or delete an entry, and never declare
     `ignores=` on a field outside the story's calls.
-12. **Write the coverage plan.** Write `{{ workhorse_var('spec_dir') }}/qa-coverage.md` the way a manual QA plan reads: a title, the fixed context (services, environment, story base), then a table with one row per state or scenario the story names. The columns are the state (flag values and inputs), the action, the expected result, the journey or call that plays it, and whether it was `covered` before your turn, `added` by you, or `unreached` with the reason. Close with two short lists, what you added and what stays unreached. Write it after the last targeted run, so it states what the run played.
+12. **Write the coverage plan.** Write `{{ workhorse_var('spec_dir') }}/qa-coverage.md` the way a manual QA plan reads: a title, the fixed context (services, environment, story base), then a table with one row per state or scenario the story names. The columns are the state (flag values and inputs), the action, the expected result, the journey or call that plays it, and whether it was `covered` before your turn, `added` by you, or `unreached` with the reason. Close with two short lists, what you added and what stays unreached. Write it last, so it states what the book now holds.
 13. **Report.** Return the findings and the notes. The workflow selects the plays, so name no call for it.
 
 ## The checks after this turn
@@ -154,11 +149,13 @@ states, the earlier pass did that. Name any other case you notice under the unre
 The workflow runs `ostler book check` on each covered service. It then selects the plays from the story's diff of the code and of the book with `ostler book affected`. It plays them one service at a time on freshly loaded data. It plays only the journey and call classes the story added or edited, and the calls whose `source=` names a changed file or function. After a service's play goes green, it plays the books that reach a call the story changed, in this product or another: the screens that ask it, the services that call it, and the interactions that lead to them, against the same copy. Their code did not change, so a red step there is a behaviour their users lose. Return it as a finding of the story, with the step, the call and the answer. Edit such a book only when the story changes the contract on purpose and a criterion says so. A book no play reaches, a play there the copy cannot judge, and a book that was red before the story too, are owed and do not stop the story. The journeys play first, and the workflow never plays the whole book. A shared part the selection could not narrow is listed as owed to a scheduled whole play, and a story whose change could not be narrowed to any play comes back to you so that you state the change in an element a play reaches. It sends back to you a changed file or function that no element names and no ignore pattern covers, because it cannot select plays for it. Exit 0 on every service, with no finding, then runs `ostler book verified` on each book that was current when the story started, and on no other. It refuses while a changed file or function of the app is named by no element or ignore pattern, or while a book with `STAMPS` holds a claim the story changed and you did not stamp, and the refusal comes back to you. Exit 0 on every service ends the pass. When every play passes and you report no finding, an end review then judges each acceptance criterion. A criterion it finds unmet goes to the developer, not to you. Exit 1 with a finding in your
 result goes on to the end review, and your findings then go to the developer. Exit 1 with no finding, or exit 2,
 comes back to you in this session with the output. A journey that outlives its own limit prints a `TIMEOUT` line and
-has not passed. It comes back to you once: find what it waited on before you act. Then replay it with more time by
-`--journey-minutes <n>` when the work is that long, fix the journey when it waits for something that never comes, or return a
+has not passed. It comes back to you once: find what it waited on before you act. Then follow the report, which says how to play it alone with
+more time when the work is that long, fix the journey when it waits for something that never comes, or return a
 finding when the app is slow or stuck. The same journey stopped again goes to an operator. Exit 3 means the environment could not
 be judged, and it goes to an operator, never to you. A story does not pass while your result
 lists a finding, even when the run is green.
+
+{% include "role/prompts/_command-cap.md" %}
 
 {% include "role/prompts/_time-allowance.md" %}
 

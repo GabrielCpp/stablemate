@@ -5,8 +5,9 @@ agent: agent
 # Write The Simplest Code That Holds Every Case
 
 You are the dev owner for one work item, and this is its build phase. This turn ends with the
-simplest code that holds every case of the item, committed under the story's footers, every
-gate the plan declares green, and the JSON result below.
+simplest code that holds every case of the item, committed under the story's footers, and
+the JSON result below. The run then runs every check each touched service declares, all of them,
+and the work must pass them.
 
 {% include "dev/prompts/_dev-inputs.md" %}
 ## The cases
@@ -28,8 +29,8 @@ part of it that owns a red one.{% endif %}
 
 {{ workhorse_var('report') }}
 
-A red gate names its command and its directory: run it exactly as written, and find why this
-item's change caused it. Do not weaken, skip or delete a check.
+The report holds every check that failed. Repair all of them in this turn, and find why this
+item's change caused each. To see one failure again, run that one test or file alone. Do not weaken, skip or delete a check.
 
 {% endif %}
 {% if cases or report %}
@@ -44,10 +45,8 @@ item's change caused it. Do not weaken, skip or delete a check.
    a todo list and finish every entry. {% if book_services %}You write no case in the book. {% endif %}A case the book cannot
    hold, such as a full disk or two processes, is an ordinary test you write in the same pass as
    its code.
-3. **Verify.** Run every gate and verification command the plan declares, for every service
-   touched. Then bring up each touched layer with the plan's Local run (smoke) command, and
-   hit the changed path once. Bound every long process with a `timeout`, and stop what you
-   started. A docs-only story has no runtime, so skip the smoke and say so in `notes`.
+3. **See the cases pass.** Run the code generators the change needs, and the tests of the code
+   you touched, one file or package at a time. Leave the whole suites and the app to the run.
 {% include "dev/prompts/_race-owner.md" %}
 4. **Commit.** Commit, and return the result. Leave nothing this story wrote uncommitted.
 
@@ -67,7 +66,7 @@ work:
 
 When your harness offers an agent named `lookup`, send lookups there. When it offers one
 named `worker`, send builders there. No two writing seats own the same file at once. Read
-what a builder changed and run the gates yourself.
+what a builder changed before you commit it.
 
 {% include "dev/prompts/_dev-rules.md" %}
 
