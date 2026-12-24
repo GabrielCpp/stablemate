@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from rich.text import Text
 
@@ -11,6 +11,7 @@ from groom.tui.link import Frame
 VIEWS = (("flow", "By flow"), ("node", "By node"), ("item", "By work item"))
 SORTS = (("time", "Time"), ("cost", "Cost"))
 CELL_WIDTH = 9
+ITEM_SHARE_NOTE = "a step's share is of its item"
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,7 @@ class Row:
     opened: bool | None = None
     current: bool = False
     warn: int = -1
+    own_line: bool = False
 
 
 def offered_views(data: Frame) -> tuple[tuple[str, str], ...]:
@@ -44,7 +46,7 @@ def headings(data: Frame, view: str, finished: bool) -> tuple[str, ...]:
         median = f"vs med {runs}" if runs >= 5 else "vs med"
         return ("Node", "Kind", "Visits", "Time", "Mean", median, "Longest", money, "Cost %", "Retries")
     if view == "item":
-        return ("Work item", "Passes", "Time", money, "Outcome")
+        return ("Work item › flow › state › node", "Passes", "Time", "Time %", money, "Cost %", "Retries", "Outcome")
     if not finished:
         return ("Flow › state › node", "Visits", "Time")
     return ("Flow › state › node", "Visits", "Time", "Time %", money, "Cost %", "Retries")
@@ -152,21 +154,38 @@ def _outcome(row: Frame, opened: bool) -> str:
     return {"done": "done", "uncounted": "uncounted"}.get(row["outcome"], NONE)
 
 
-def _item_rows(data: Frame, running: Frame | None) -> list[Row]:
+def _item_line(key: str, name: str, passes: str, time_s: float, row: Frame, data: Frame, outcome: str) -> Row:
+    steps = row.get("flows", data["flows"])
+    cells = (
+        passes, span(time_s), percent(time_s, data["items"]["total"]["time_s"]), _money(row, data), _share(row, data),
+        str(sum(step["retries"] for step in steps)), outcome,
+    )
+    return Row(key, name, cells, own_line=True)
+
+
+def _step_rows(key: str, time_s: float, row: Frame, data: Frame, flipped: frozenset[str], now: float) -> list[Row]:
+    own = {**data, "time_s": time_s, "cost": {**data["cost"], "usd": row["cost_usd"]}}
+    steps = _flow_rows(row["flows"], own, "time", None, flipped, now, 1, key)
+    return [replace(step, cells=(*step.cells, NONE)) for step in steps]
+
+
+def _item_rows(data: Frame, running: Frame | None, flipped: frozenset[str], now: float) -> list[Row]:
     items = data["items"]
-    rows = items["rows"]
+    rows, outside, total = items["rows"], items["outside"], items["total"]
     latest = max(rows, key=lambda row: row["last_ts"], default=None) if running else None
-    found = [
-        Row(
-            f"item:{row['work_id']}", clean(row["work_id"]),
-            (str(row["passes"]), span(row["seconds"]), _money(row, data), _outcome(row, row is latest)),
-            current=row is latest,
-        )
+    parts = [
+        (f"item:{row['work_id']}", clean(row["work_id"]), str(row["passes"]), row["seconds"], row, _outcome(row, row is latest))
         for row in rows
     ]
-    outside, total = items["outside"], items["total"]
-    found.append(Row("outside", "outside any work item", (NONE, span(outside["time_s"]), _money(outside, data), NONE)))
-    found.append(Row("total", "Total", (NONE, span(total["time_s"]), _money(total, data), NONE)))
+    parts.append(("outside", "outside any work item", NONE, outside["time_s"], outside, NONE))
+    found: list[Row] = []
+    for key, name, passes, time_s, row, outcome in parts:
+        opened = key in flipped
+        line = _item_line(key, name, passes, time_s, row, data, outcome)
+        found.append(replace(line, opened=opened if row["flows"] else None, current=row is latest))
+        if opened:
+            found += _step_rows(key, time_s, row, data, flipped, now)
+    found.append(_item_line("total", "Total", NONE, total["time_s"], total, data, NONE))
     return found
 
 
@@ -178,24 +197,36 @@ def breakdown_rows(
     if view == "node":
         return ([_running_row(running, 0, 2, 6, now)] if running else []) + _node_rows(data, sort)
     if view == "item":
-        return _item_rows(data, running)
+        return _item_rows(data, running, flipped, now)
     loose = running and not any(_holds(row, 0, running) for row in data["flows"])
     head = [_running_row(running, 0, 1, 4, now)] if running and loose else []
     return head + _flow_rows(data["flows"], data, sort, running, flipped, now)
 
 
+def _cell(value: str) -> str:
+    return f" {value:>{CELL_WIDTH - 1}}"
+
+
+def _room(cells: tuple[str, ...], width: int) -> int:
+    return max(12, width - sum(len(_cell(value)) for value in cells))
+
+
 def _fitted(name: str, cells: tuple[str, ...], width: int) -> Text:
-    room = max(12, width - CELL_WIDTH * len(cells))
+    room = _room(cells, width)
     text = Text(name, no_wrap=True, overflow="ellipsis")
     text.truncate(room, overflow="ellipsis", pad=True)
     for value in cells:
-        text.append(f"{value:>{CELL_WIDTH}}")
+        text.append(_cell(value))
     return text
 
 
 def row_line(row: Row, width: int) -> Text:
     mark = "" if row.opened is None else ("▾ " if row.opened else "▸ ")
-    text = _fitted("  " * row.depth + (mark or "  ") + row.name, row.cells, width)
+    name = "  " * row.depth + (mark or "  ") + row.name
+    if row.own_line and len(name) > _room(row.cells, width):
+        text = Text(name + "\n", no_wrap=True, overflow="ellipsis").append_text(_fitted("", row.cells, width))
+    else:
+        text = _fitted(name, row.cells, width)
     if row.current:
         text.stylize("green")
     if row.warn >= 0:

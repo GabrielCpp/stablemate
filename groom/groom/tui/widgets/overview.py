@@ -13,6 +13,7 @@ from textual.widgets import OptionList, Static
 from groom.tui import overview
 from groom.tui.breakdown import (
     SORTS,
+    ITEM_SHARE_NOTE,
     breakdown_rows,
     heading_line,
     headings,
@@ -158,7 +159,7 @@ class OverviewTab(RunTab):
         if not shown:
             return
         view = shown_view(data, self.view) if finished else "flow"
-        title = overview.section("Where the time and money went", median_note(data) if view == "node" else "")
+        title = overview.section("Where the time and money went", {"node": median_note(data), "item": ITEM_SHARE_NOTE}.get(view, ""))
         if finished:
             title.append("\n").append_text(choices(offered_views(data), view, "v"))
             if view != "item":

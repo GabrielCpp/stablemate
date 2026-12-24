@@ -7,7 +7,7 @@ import pytest
 
 from groom import state
 from groom.models import WorkflowState
-from groom.tui.breakdown import breakdown_rows
+from groom.tui.breakdown import breakdown_rows, headings, row_line
 from groom.tui.widgets.overview import OverviewTab
 
 RUNNING = {"flow": "dev", "state": "build", "node": "judge", "wait_kind": "", "since_ts": 70.0, "elapsed_s": 30.0}
@@ -124,6 +124,63 @@ def test_the_item_view_marks_the_open_item_and_adds_up():
     rows = breakdown_rows(ov.overview(), RUNNING, "item", "time", frozenset(), True, 100.0)
     assert names(rows) == ["first-item", "second-item", "outside any work item", "Total"]
     assert [row.cells[-1] for row in rows] == ["done", "open", "—", "—"]
+
+
+def test_an_item_unfolds_into_the_time_and_cost_of_its_own_steps():
+    data = ov.overview()
+    shut = breakdown_rows(data, None, "item", "time", frozenset(), True, 100.0)
+    assert [row.opened for row in shut] == [False, False, False, None]
+    assert shut[0].cells == ("2", "15m 0s", "60.0%", "$4.00", "32.0%", "0", "done")
+    first = breakdown_rows(data, None, "item", "time", frozenset({shut[0].key}), True, 100.0)
+    assert names(first) == ["first-item", "dev", "review", "second-item", "outside any work item", "Total"]
+    assert [row.depth for row in first] == [0, 1, 1, 0, 0, 0]
+    assert first[2].cells == ("2", "5m 0s", "33.3%", "$3.00", "75.0%", "0", "—")
+    deeper = breakdown_rows(data, None, "item", "time", frozenset({shut[0].key, first[1].key}), True, 100.0)
+    assert names(deeper)[:4] == ["first-item", "dev", "implement", "review"]
+    outside = breakdown_rows(data, None, "item", "time", frozenset({shut[2].key}), True, 100.0)
+    assert names(outside)[2:] == ["outside any work item", "resolve", "Total"]
+
+
+def test_every_row_of_the_item_view_has_a_cell_under_each_heading():
+    data = ov.overview()
+    shut = breakdown_rows(data, None, "item", "time", frozenset(), True, 100.0)
+    rows = breakdown_rows(data, None, "item", "time", frozenset(row.key for row in shut), True, 100.0)
+    assert {len(row.cells) for row in rows} == {len(headings(data, "item", True)) - 1}
+
+
+def test_an_item_whose_name_does_not_fit_keeps_it_whole_on_a_line_of_its_own():
+    data = ov.overview()
+    data["items"]["rows"][0]["work_id"] = "acme/checkout-refuses-an-expired-card"
+    row = breakdown_rows(data, None, "item", "time", frozenset(), True, 100.0)[0]
+    name, figures = str(row_line(row, 76)).split("\n")
+    assert name == "▸ acme/checkout-refuses-an-expired-card"
+    assert figures.split() == ["2", "15m", "0s", "60.0%", "$4.00", "32.0%", "0", "done"]
+    assert len(figures) == 76
+    assert "\n" not in str(row_line(row, 140))
+
+
+def test_an_uncounted_items_outcome_stands_apart_from_its_retries():
+    data = ov.overview()
+    data["items"]["rows"][0]["outcome"] = "uncounted"
+    line = str(row_line(breakdown_rows(data, None, "item", "time", frozenset(), True, 100.0)[0], 100))
+    assert line.split()[-2:] == ["0", "uncounted"] and len(line) == 100
+
+
+def test_enter_on_an_item_unfolds_its_steps():
+    async def scenario() -> None:
+        link = served()
+        async with ch.booted(link) as (app, pilot):
+            await ov.open_overview(app, pilot, link)
+            await support.until(lambda: ov.rows(app))
+            await pilot.press("v", "v")
+            await support.until(lambda: "second" in ov.rows(app)[1])
+            assert "a step's share is of its item" in str(app.screen.query_one("#overview-views").render())
+            app.screen.query_one("#overview-breakdown").focus()
+            await pilot.press("home", "enter")
+            await support.until(lambda: "review" in ov.rows(app)[2])
+            assert "dev" in ov.rows(app)[1] and "second" in ov.rows(app)[3]
+
+    ch.run(scenario)
 
 
 def test_the_node_view_compares_each_node_with_its_median():

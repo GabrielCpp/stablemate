@@ -45,11 +45,14 @@ def overview(**fields: Any) -> dict[str, Any]:
         "items": {
             "rows": [
                 {"work_id": "first-item", "last_ts": 10.0, "seconds": 900.0, "output_tokens": 10, "passes": 2,
-                 "cost_usd": 4.0, "outcome": "done"},
+                 "cost_usd": 4.0, "outcome": "done", "flows": [
+                     line("flow", "dev", 600.0, 1.0, [line("node", "implement", 600.0, 1.0)]),
+                     line("flow", "review", 300.0, 3.0),
+                 ]},
                 {"work_id": "second-item", "last_ts": 20.0, "seconds": 500.0, "output_tokens": 10, "passes": 1,
-                 "cost_usd": 3.0, "outcome": "unknown"},
+                 "cost_usd": 3.0, "outcome": "unknown", "flows": [line("flow", "dev", 500.0, 3.0)]},
             ],
-            "outside": {"time_s": 100.0, "cost_usd": 5.5, "output_tokens": 0},
+            "outside": {"time_s": 100.0, "cost_usd": 5.5, "output_tokens": 0, "flows": [line("flow", "resolve", 100.0, 5.5)]},
             "total": {"time_s": 1500.0, "cost_usd": 12.5, "output_tokens": 20},
         },
         "time_s": 3600.0,
