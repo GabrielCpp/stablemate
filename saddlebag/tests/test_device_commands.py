@@ -13,7 +13,7 @@ from saddlebag import cli
 from saddlebag.devices import commands, fleet, replacing
 from saddlebag.devices.link import Link, Logins, Unreachable
 from saddlebag.devices.network import Device, Network
-from saddlebag.devices.onepassword import REPLACED, Item
+from saddlebag.devices.onepassword import LOST, REPLACED, Item
 from saddlebag.devices.places import GITHUB, DeviceError
 from saddlebag.devices.wheel import Wheel
 
@@ -139,20 +139,25 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
         return MemoryLink(machine)
 
     def put(link: MemoryLink, wheel: Wheel, *, command: bool) -> bool:
-        fresh, link.machine.installed = not link.machine.installed, True
-        return fresh
+        return not link.machine.installed
+
+    def runs(link: MemoryLink, wheel: Wheel) -> None:
+        link.machine.installed = True
 
     def read() -> Network:
         record = here.record or {"me": "", "others": []}
         return Network(record["me"], tuple(map(Device.of, record["others"])))
 
-    def create_after(old: Item) -> Item:
-        made = Item(f"i{len(world.items) + 1}", old.title.removesuffix(REPLACED), old.vault)
+    def create_after(old: Item, lost: str) -> Item:
+        made = Item(f"i{len(world.items) + 1}", old.title.removesuffix(REPLACED), old.vault, (LOST + lost,))
         world.items.append(made)
         return made
 
     def mark(item: Item) -> None:
         world.items[world.items.index(item)] = replace(item, title=item.title + REPLACED)
+
+    def finish(item: Item) -> None:
+        world.items[world.items.index(item)] = replace(item, tags=())
 
     def archive(item: Item) -> None:
         world.items = [other for other in world.items if other.id != item.id]
@@ -164,7 +169,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
     replaced: dict[Any, dict[str, Callable[..., Any]]] = {
         Logins: {"to": to, "find": lambda _, host, known: world.machines[host].device},
         fleet: {"LocalLink": lambda: MemoryLink(here)},
-        fleet.install: {"put": put},
+        fleet.install: {"put": put, "runs": runs},
         fleet.wheel: {"build": lambda: Wheel("w.whl", b"")},
         fleet.host: {"name": lambda: "here", "account": lambda: "me", "identity": lambda: here.device.identity},
         fleet.network: {"read": read},
@@ -181,6 +186,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
             "read": lambda reference: f"private-{reference.rpartition('/')[2]}",
             "create_after": create_after,
             "mark_replaced": mark,
+            "finish": finish,
             "archive": archive,
         },
     }
@@ -380,6 +386,137 @@ def test_a_device_that_does_not_let_the_new_key_in_goes_on_accepting_the_old_one
         commands.remove("laptop", lost=True)
 
     assert "ssh-ed25519 i1" in desktop.accepts
+
+
+@pytest.fixture
+def grown(lost: World) -> World:
+    """A replacement for the lost laptop that desktop missed, and a tower that already holds the new key."""
+    lost.machines["laptop"].on = True
+    lost.machines["tower"] = Machine("tower", lost, {"ssh-ed25519 i1"})
+    commands.add("tower", None)
+    lost.machines["laptop"].on = lost.machines["desktop"].on = False
+    with pytest.raises(DeviceError, match="not finished: desktop"):
+        commands.remove("laptop", lost=True)
+    lost.machines["desktop"].on = True
+    return lost
+
+
+def test_a_second_lost_device_that_holds_the_new_key_is_shut_out_too(grown: World) -> None:
+    tower, desktop = grown.machines["tower"], grown.machines["desktop"]
+    tower.on = False
+
+    commands.remove("tower", lost=True)
+
+    assert not grown.lets_in(tower.key, GITHUB)
+    assert (desktop.key, desktop.accepts, desktop.others()) == ("private-i3", {"ssh-ed25519 i3"}, ["here"])
+    assert grown.items == [Item("i3", "My key", "v1")]
+
+
+def test_a_mistyped_name_replaces_no_key_while_a_replacement_is_unfinished(grown: World) -> None:
+    before = list(grown.items)
+
+    with pytest.raises(DeviceError, match="lptop is not one of your devices"):
+        commands.remove("lptop", lost=True)
+
+    assert grown.items == before
+
+
+def test_the_next_run_goes_on_with_the_key_it_made_and_not_with_a_namesake(lost: World) -> None:
+    lost.items.insert(0, Item("other", "My key", "v1"))
+    lost.machines["desktop"].on = False
+    with pytest.raises(DeviceError, match="not finished: desktop"):
+        commands.remove("laptop", lost=True)
+    made = lost.machines["here"].key
+    lost.machines["desktop"].on = True
+
+    commands.remove("laptop", lost=True)
+
+    assert (lost.machines["here"].key, lost.machines["desktop"].key) == (made, made)
+
+
+@pytest.mark.parametrize("first", ["nobody signed in", "the present machine alone"])
+def test_the_devices_a_new_one_knows_are_kept_after_a_first_run(world: World, first: str) -> None:
+    laptop, desktop = world.machines["laptop"], world.machines["desktop"]
+    laptop.record = {"me": "laptop", "others": [desktop.device.record()]}
+    if first == "nobody signed in":
+        laptop.signed_in = False
+        with pytest.raises(DeviceError, match="not finished: laptop"):
+            commands.add("laptop", None)
+        laptop.signed_in = True
+    else:
+        commands.add(None, None)
+
+    commands.add("laptop", None)
+
+    assert laptop.others() == ["desktop", "here"]
+
+
+def test_a_new_device_whose_list_cannot_be_read_keeps_it(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    laptop = world.machines["laptop"]
+    laptop.record = {"me": "laptop", "others": [world.machines["desktop"].device.record()]}
+
+    def cut(_: MemoryLink) -> dict[str, Any]:
+        raise Unreachable("Connection reset")
+
+    monkeypatch.setattr(MemoryLink, "_read", cut)
+    with pytest.raises(DeviceError, match="laptop: its list of devices is not read"):
+        commands.add("laptop", None)
+
+    assert laptop.others() == ["desktop"]
+
+
+def test_a_removal_that_one_device_missed_is_finished_by_the_next_run(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    commands.add("laptop", None)
+    commands.add("desktop", None)
+    write = MemoryLink._write
+
+    def cut(self: MemoryLink, record: dict[str, Any], github: list[str]) -> None:
+        if self.machine.name == "laptop":
+            raise Unreachable("Connection reset")
+        write(self, record, github)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(MemoryLink, "_write", cut)
+        with pytest.raises(DeviceError, match="not finished: laptop"):
+            commands.remove("desktop", lost=False)
+
+    commands.remove("desktop", lost=False)
+
+    assert (world.machines["laptop"].others(), world.machines["here"].others()) == (["here"], ["laptop"])
+
+
+def test_the_present_machine_stays_until_the_others_forgot_it(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    commands.add("laptop", None)
+
+    def away() -> list[str]:
+        raise DeviceError("GitHub did not give the keys of its SSH server")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(fleet.github, "server_keys", away)
+        with pytest.raises(DeviceError, match="GitHub did not give"):
+            commands.remove("here", lost=False)
+    assert world.machines["here"].key == "private-i1"
+
+    commands.remove("here", lost=False)
+
+    assert (world.machines["laptop"].others(), world.machines["here"].key) == ([], None)
+
+
+def test_an_upgrade_that_was_cut_short_starts_serve_again(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[bool] = []
+    monkeypatch.setattr(MemoryLink, "_start", lambda self, renewed: started.append(renewed) if self.machine.name == "laptop" else None)
+
+    def cut(_: MemoryLink) -> dict[str, Any]:
+        raise Unreachable("Connection reset")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(MemoryLink, "_about", cut)
+        with pytest.raises(DeviceError):
+            commands.add("laptop", None)
+
+    commands.add("laptop", None)
+
+    assert started == [True]
 
 
 def test_the_command_prints_why_it_failed_and_exits_1(world: World, capsys: pytest.CaptureFixture[str]) -> None:

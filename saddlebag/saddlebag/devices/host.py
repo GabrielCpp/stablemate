@@ -80,9 +80,10 @@ def logins(names: list[str]) -> dict[str, str | None]:
 
 
 def login_to_itself() -> str | None:
-    """Log in from this machine to itself with the kept key."""
+    """Why this machine refuses itself a login with the kept key, or None. With no SSH server here, no login can be lost."""
     here = ("-F", "none", "-o", f"IdentityAgent={address()}", "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={os.devnull}")
-    return _login("localhost", *here)
+    failed = _login("localhost", *here)
+    return None if failed and failed.endswith("Connection refused") else failed
 
 
 def _accepted() -> Path:

@@ -20,7 +20,6 @@ if ! command -v uv >/dev/null; then
 fi
 {bin}uv tool install --force --reinstall --python 3.12 --python-preference only-managed {tool}/{wheel} >&2
 rm {tool}/{wheel}
-echo {value} > {digest}
 """
 WINDOWS_PUT = """$tool = Join-Path $HOME '{tool}'
 $wheel = Join-Path $tool '{wheel}'
@@ -34,22 +33,26 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {{
 {bin}uv tool install --force --reinstall --quiet --python 3.12 --python-preference only-managed $wheel
 if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}
 Remove-Item $wheel
-Set-Content -Encoding ascii (Join-Path $HOME '{digest}') {value}
 """
 
 
 def put(link: Link, wheel: Wheel, *, command: bool) -> bool:
-    """Install ``wheel`` unless the device has it. ``command`` also gives the account the ``saddlebag`` command."""
+    """Install ``wheel`` unless the device runs it. ``command`` also gives the account the ``saddlebag`` command."""
     has = link.script(
         unix=UNIX_HAS.format(tool=TOOL, digest=DIGEST, python=PYTHON["unix"]),
         windows=WINDOWS_HAS.format(tool=TOOL, digest=DIGEST, python=PYTHON["windows"]),
     )
     if has == wheel.digest:
         return False
-    given = {"tool": TOOL, "wheel": wheel.name, "digest": DIGEST, "value": wheel.digest}
+    given = {"tool": TOOL, "wheel": wheel.name}
     link.copy(wheel.data, f"{TOOL}/{wheel.name}")
     link.script(
         unix=UNIX_PUT.format(bin="" if command else 'UV_TOOL_BIN_DIR="$HOME/.saddlebag/bin" ', **given),
         windows=end_on_windows() + WINDOWS_PUT.format(bin="" if command else '$env:UV_TOOL_BIN_DIR = "$HOME\\.saddlebag\\bin"; ', **given),
     )
     return True
+
+
+def runs(link: Link, wheel: Wheel) -> None:
+    """Note on the device that its ``serve`` runs ``wheel``. A run cut short before this installs it again."""
+    link.copy(wheel.digest.encode(), DIGEST)

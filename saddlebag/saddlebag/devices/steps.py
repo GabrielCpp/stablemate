@@ -10,6 +10,7 @@ from saddlebag.catalogue import Catalogue
 from saddlebag.devices import autostart, host, network
 from saddlebag.devices.network import Device, Network
 from saddlebag.devices.places import SECRET, DeviceError
+from saddlebag.keyring_store import holds_key
 from saddlebag.models import SSH_KEY, Secret
 from saddlebag.protocol import Request
 from saddlebag.ssh import client
@@ -41,7 +42,7 @@ def _kept() -> str | None:
 
 def _leave() -> None:
     record = Catalogue.default().get(SECRET)
-    if record is not None and SSH_KEY in record.fields:
+    if record is not None and holds_key(record):
         autostart.start(renewed=False)
         _change("unset")
         if len(record.fields) == 1:

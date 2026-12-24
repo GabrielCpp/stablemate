@@ -84,6 +84,8 @@ class Fleet:
         member.device = replace(member.device, user=about["user"], identity=tuple(about["identity"]))
         if trouble := member.link.step("start", renewed=renewed):
             raise DeviceError(trouble)
+        if renewed:
+            install.runs(member.link, self._wheel)
 
     def install(self, members: Iterable[Member]) -> None:
         """Put this saddlebag on each member and start its ``serve``."""
@@ -92,8 +94,8 @@ class Fleet:
     def keep(self, key: str) -> None:
         each(self.members, "keeps the key", lambda member: member.link.step("keep", value=key))
 
-    def write(self) -> None:
-        """Tell every member of all the others. The present machine is listed where it accepts a login."""
+    def write(self, members: Iterable[Member]) -> None:
+        """Tell each of ``members`` of all the other devices. The present machine is listed where it accepts a login."""
         keys = github.server_keys()
         here = self.here.device
 
@@ -104,7 +106,7 @@ class Fleet:
                 others.append(replace(here, address=member.way_back))
             member.link.step("write", record={"me": member.name, "others": [device.record() for device in others]}, github=keys)
 
-        each(self.members, "knows the other devices", one, troubled=True)
+        each(members, "knows the other devices", one, troubled=True)
 
     def check(self) -> None:
         """Log in from each member to GitHub and to every other member, with the kept key."""

@@ -59,6 +59,15 @@ def _block(name: str, options: dict[str, str]) -> str:
     return "\n".join([f"Host {name}", *(f"  {key} {value}" for key, value in {**options, **shared}.items() if value)])
 
 
+def hop_at(user: str, host: str, port: int) -> str:
+    """A jump host as ``ProxyJump`` takes it."""
+    return f"{user}@{f'[{host}]' if ':' in host else host}:{port}"
+
+
+def _hop_address(hop: str) -> str:
+    return hop.rpartition("@")[2].rpartition(":")[0].strip("[]")
+
+
 def _known() -> Path:
     return address.config().with_name("known-servers")
 
@@ -91,6 +100,8 @@ def write(network: Network, github: list[str]) -> None:
         port = "" if device.port == SSH_PORT else str(device.port)
         blocks.append(_block(device.name, {"HostName": device.address, "User": device.user, "Port": port, "ProxyJump": device.jump}))
         known.extend(f"{_known_name(device.address, device.port)} {key}" for key in device.identity)
+    hops = {_hop_address(hop) for device in network.others for hop in device.jump.split(",") if hop}
+    blocks.extend(_block(hop, {"StrictHostKeyChecking": "accept-new"}) for hop in sorted(hops))
     _write(address.config(), "\n\n".join([f"{HEADER}\n{MINE}{network.me}", *blocks, ""]).encode())
     _write(_known(), ("\n".join(known) + "\n").encode())
     _write(_operators(), INCLUDE + b"\n" + _without_include())
@@ -116,7 +127,7 @@ def read() -> Network:
             blocks[-1][key] = value
     others = []
     for block in blocks:
-        if block["Host"] == GITHUB:
+        if "HostName" not in block:
             continue
         port = int(block.get("Port", SSH_PORT))
         identity = tuple(known.get(_known_name(block["HostName"], port), ()))

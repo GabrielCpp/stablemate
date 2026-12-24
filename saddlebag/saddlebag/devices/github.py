@@ -17,7 +17,7 @@ PERMISSION = "admin:public_key"
 ADDRESS = "https://github.com/login/device"
 ANSWER_S = 60
 CODE_S = 30
-CODE = re.compile(r"\b[0-9A-F]{4}-[0-9A-F]{4}\b")
+CODE = re.compile(r"\b[0-9A-Z]{4}-[0-9A-Z]{4}\b")
 
 
 def server_keys() -> list[str]:

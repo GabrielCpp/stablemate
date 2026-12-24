@@ -12,22 +12,24 @@ from saddlebag.devices.onepassword import Item
 from saddlebag.devices.places import GITHUB, DeviceError
 
 
-def _both(fleet: Fleet) -> tuple[Item, Item]:
-    """The old key, marked as replaced, and the new one. A run that was cut short left them there."""
+def _keys(fleet: Fleet, name: str) -> tuple[list[Item], Item]:
+    """The keys to end, marked as replaced, and the new one. A run cut short left them there.
+
+    That run goes on for the same lost device. Another one may hold its new key, which then ends too."""
     items = onepassword.items()
-    marked = [item for item in items if item.replaced]
-    if marked:
-        old = marked[0]
-        title = old.title.removesuffix(onepassword.REPLACED)
-        made = [item for item in items if item.title == title and item.vault == old.vault]
-        return old, made[0] if made else onepassword.create_after(old)
-    kept = fleet.here.link.step("kept")
-    held = [item for item in items if kept and onepassword.public(item).split()[1] == kept.split()[1]]
-    if not held:
+    ended = [item for item in items if item.replaced]
+    current = [item for item in items if not item.replaced and item.lost]
+    if made := [item for item in current if item.lost == name]:
+        return ended, made[0]
+    if not current:
+        kept = fleet.here.link.step("kept")
+        current = [item for item in items if not item.replaced and kept and onepassword.public(item).split()[1] == kept.split()[1]]
+    if not current and not ended:
         raise DeviceError("1Password holds no key that this machine keeps. Run saddlebag device add --here first")
-    onepassword.mark_replaced(held[0])
-    say(f'1Password: "{held[0].title}" is renamed, and a new key takes its name')
-    return held[0], onepassword.create_after(held[0])
+    for item in current:
+        onepassword.mark_replaced(item)
+        say(f'1Password: "{item.title}" is renamed, and a new key takes its name')
+    return [*ended, *current], onepassword.create_after((current or ended)[0], name)
 
 
 def _accepts(fleet: Fleet, member: Member) -> Link | None:
@@ -48,22 +50,24 @@ def _login(fleet: Fleet, name: str) -> str | None:
 def replace_key(fleet: Fleet, name: str) -> None:
     """Shut ``name`` out: GitHub first, then each device takes the new key before it drops the old one."""
     known = [device.name for device in fleet.known.others]
-    if name not in known and not any(item.replaced for item in onepassword.items()):
+    if name not in known and not any(item.lost == name and not item.replaced for item in onepassword.items()):
         raise DeviceError(f"{name} is not one of your devices. They are: {', '.join(known) or 'none'}")
     github.need_permission()
-    old, new = _both(fleet)
-    was, public, private = onepassword.public(old), onepassword.public(new), onepassword.private(new)
+    ended, new = _keys(fleet, name)
+    old = [onepassword.public(item) for item in ended]
+    public, private = onepassword.public(new), onepassword.private(new)
 
     def take(member: Member) -> None:
         there = _accepts(fleet, member)
-        accepted = there is not None and there.step("accept", old=was, new=public)
+        accepted = there is not None and any([there.step("accept", old=was, new=public) for was in old])
         member.link.step("start", renewed=False)
         member.link.step("keep", value=private)
         if not accepted or there is None:
             return
         if failed := member.link.step("login_to_itself") if member is fleet.here else _login(fleet, member.name):
             raise DeviceError(f"it does not accept the new key, so it still accepts the old one: {failed}")
-        there.step("refuse", old=was)
+        for was in old:
+            there.step("refuse", old=was)
 
     fleet.reach(device for device in fleet.known.others if device.name != name)
     fleet.here.link.step("start", renewed=False)
@@ -71,14 +75,17 @@ def replace_key(fleet: Fleet, name: str) -> None:
     github.add(public, new.title)
     if failed := _login(fleet, GITHUB):
         raise DeviceError(f"GitHub does not accept the new key, so it still accepts the old one: {failed}")
-    github.delete(was)
+    for was in old:
+        github.delete(was)
     say("GitHub: accepts the new key, and the old one no more")
     each(fleet.members, "keeps the new key, and accepts the old one no more", take)
-    fleet.write()
+    fleet.write(fleet.members)
     fleet.check()
     fleet.need_all()
     if fleet.away:
         names = ", ".join(device.name for device in fleet.away)
         raise DeviceError(f"not finished: {names}. They cannot push until they are. Run the command again when they answer")
-    onepassword.archive(old)
+    for item in ended:
+        onepassword.archive(item)
+    onepassword.finish(new)
     say("Any other server that accepted the old key still does. saddlebag does not know those")

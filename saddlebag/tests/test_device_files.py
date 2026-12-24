@@ -14,12 +14,20 @@ import pytest
 from saddlebag.catalogue import Catalogue
 from saddlebag.devices import autostart, github, host, network, onepassword, steps
 from saddlebag.devices.network import Device, Network
+from saddlebag.devices.link import LocalLink, Logins
 from saddlebag.devices.places import DeviceError
+from saddlebag.keyring_store import KeyringStore
 from saddlebag.protocol import Reply, Request
+from saddlebag.ssh.address import address
+from saddlebag.ssh.agent import Agent
+from saddlebag.ssh.listener import listening
+
+from conftest import FakeBackend
+from ssh_keys import an_ed25519
 
 OLD = "ssh-ed25519 AAAAold"
 NEW = "ssh-ed25519 AAAAnew"
-LAPTOP = Device("laptop", "me", "192.0.2.10", 2222, "gate", ("ssh-ed25519 AAAAhost",))
+LAPTOP = Device("laptop", "me", "192.0.2.10", 2222, "me@203.0.113.5:22", ("ssh-ed25519 AAAAhost",))
 MINE = "Host work\n  IdentityAgent ~/.1password/agent.sock\n"
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-ins are shell programs")
@@ -125,6 +133,56 @@ def test_a_device_with_no_serve_says_that_somebody_must_sign_in(monkeypatch: pyt
     assert "Somebody must sign in" in ask(monkeypatch, capsys, "keep", value="private")["error"]
 
 
+def test_a_device_that_leaves_keeps_no_key_in_its_keyring(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(autostart, "start", lambda renewed: None)
+    monkeypatch.setattr(autostart, "stop", lambda: None)
+    keyring = FakeBackend()
+    with listening(Agent(KeyringStore(Catalogue.default(), keyring), trouble=lambda: None, changes=True), address()):
+        ask(monkeypatch, capsys, "keep", value=an_ed25519())
+        assert len(keyring.items) == 1
+
+        assert ask(monkeypatch, capsys, "leave") == {"result": None}
+
+    assert (keyring.items, Catalogue.default().names()) == ({}, [])
+
+
+def test_a_present_machine_with_no_saddlebag_of_its_own_is_told(home: Path) -> None:
+    with pytest.raises(DeviceError, match="saddlebag device add --here"):
+        LocalLink().step("kept")
+
+
+JUMP = """for last; do :; done
+case "$last" in
+  ssh://gate) printf 'hostname 203.0.113.5\\nuser me\\nport 22\\n' ;;
+  ssh://bob@far:9) printf 'hostname 2001:db8::5\\nuser bob\\nport 9\\n' ;;
+  *) printf 'hostname 192.0.2.10\\nuser me\\nport 22\\nproxyjump gate,bob@far:9\\n' ;;
+esac"""
+
+
+def test_a_jump_host_is_given_by_its_address_so_that_every_device_reaches_it(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    program(home, monkeypatch, "ssh", JUMP)
+
+    with Logins() as logins:
+        found = logins.find("laptop", [])
+
+    assert found.jump == "me@203.0.113.5:22,bob@[2001:db8::5]:9"
+    network.write(Network("here", (found,)), [])
+    config = (home / ".saddlebag" / "ssh" / "config").read_text(encoding="utf-8")
+    for host_name in ("203.0.113.5", "2001:db8::5"):
+        assert f"Host {host_name}\n  StrictHostKeyChecking accept-new\n  IdentityAgent ~/.saddlebag/ssh/agent.sock\n" in config
+    assert network.read().others == (found,)
+
+
+REFUSED = 'echo "ssh: connect to host localhost port 22: Connection refused" >&2; exit 255'
+
+
+@pytest.mark.parametrize(("body", "why"), [(REFUSED, None), ('echo "Permission denied (publickey)." >&2; exit 255', "Permission denied (publickey).")])
+def test_a_login_to_itself_fails_only_where_a_server_answers(home: Path, monkeypatch: pytest.MonkeyPatch, body: str, why: str | None) -> None:
+    program(home, monkeypatch, "ssh", body)
+
+    assert host.login_to_itself() == why
+
+
 def program(home: Path, monkeypatch: pytest.MonkeyPatch, name: str, body: str) -> Path:
     """Put a stand-in for ``name`` first on the path. It writes each call to the returned file."""
     folder = home / "bin"
@@ -177,7 +235,7 @@ def test_a_machine_without_op_is_told_what_to_install(home: Path, monkeypatch: p
 
 ACCOUNT = f"""case "$*" in
   "api --include user") printf 'HTTP/2.0 200 OK\\nX-Oauth-Scopes: repo%s\\n' "$SCOPE" ;;
-  "auth refresh"*) echo "! One-time code (AB12-CD34) copied to clipboard" >&2 ;;
+  "auth refresh"*) echo "! One-time code (WXYZ-CD34) copied to clipboard" >&2 ;;
   "api user/keys"*) echo '[{{"id": 7, "key": "{OLD}"}}, {{"id": 8, "key": "{OLD}er"}}]' ;;
 esac"""
 
@@ -186,7 +244,7 @@ esac"""
 def test_a_missing_permission_gives_the_address_and_the_code(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     program(home, monkeypatch, "gh", ACCOUNT)
 
-    with pytest.raises(DeviceError, match=r"nothing is changed yet.*https://github.com/login/device, type AB12-CD34"):
+    with pytest.raises(DeviceError, match=r"nothing is changed yet.*https://github.com/login/device, type WXYZ-CD34"):
         github.need_permission()
 
 

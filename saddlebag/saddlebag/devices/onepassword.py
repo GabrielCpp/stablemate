@@ -10,6 +10,7 @@ from saddlebag.devices.places import DeviceError
 
 APPROVE_S = 180
 REPLACED = " (replaced by saddlebag)"
+LOST = "saddlebag lost "
 AS_OPENSSH = "ssh-format=openssh"
 
 
@@ -20,10 +21,16 @@ class Item:
     id: str
     title: str
     vault: str
+    tags: tuple[str, ...] = ()
 
     @property
     def replaced(self) -> bool:
         return self.title.endswith(REPLACED)
+
+    @property
+    def lost(self) -> str:
+        """The lost device this key was made for, until every other device has it."""
+        return next((tag.removeprefix(LOST) for tag in self.tags if tag.startswith(LOST)), "")
 
 
 def _op(*args: str) -> str:
@@ -39,7 +46,7 @@ def _op(*args: str) -> str:
 
 
 def _item(record: dict) -> Item:
-    return Item(record["id"], record["title"], record["vault"]["id"])
+    return Item(record["id"], record["title"], record["vault"]["id"], tuple(record.get("tags") or ()))
 
 
 def items() -> list[Item]:
@@ -77,11 +84,17 @@ def mark_replaced(item: Item) -> None:
     _op("item", "edit", item.id, "--vault", item.vault, "--title", item.title + REPLACED)
 
 
-def create_after(old: Item) -> Item:
-    """A new key under the title the old one had."""
+def create_after(old: Item, lost: str) -> Item:
+    """A new key under the title the old one had, made because the device ``lost`` is gone."""
     title = old.title.removesuffix(REPLACED)
-    made = _op("item", "create", "--category", "ssh", "--title", title, "--vault", old.vault, "--ssh-generate-key", "Ed25519", "--format", "json")
+    kind = ("--category", "ssh", "--ssh-generate-key", "Ed25519")
+    made = _op("item", "create", *kind, "--title", title, "--vault", old.vault, "--tags", LOST + lost, "--format", "json")
     return _item(json.loads(made))
+
+
+def finish(item: Item) -> None:
+    """Take the tag off a new key that every device has."""
+    _op("item", "edit", item.id, "--vault", item.vault, "--tags", "")
 
 
 def archive(item: Item) -> None:

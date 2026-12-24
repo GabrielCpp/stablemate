@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from saddlebag.devices.host import ssh_program
-from saddlebag.devices.network import Device, operators_config
+from saddlebag.devices.network import Device, hop_at, operators_config
 from saddlebag.devices.places import PYTHON, DeviceError
 
 type System = Literal["unix", "windows"]
@@ -92,7 +92,12 @@ class LocalLink(Link):
 
     def run(self, command: Sequence[str], stdin: bytes, timeout: float) -> subprocess.CompletedProcess[bytes]:
         program = str(Path.home() / command[0]) if command[0] == PYTHON[self.system] else command[0]
-        return subprocess.run([program, *command[1:]], input=stdin, cwd=Path.home(), capture_output=True, timeout=timeout, check=False)
+        try:
+            return subprocess.run([program, *command[1:]], input=stdin, cwd=Path.home(), capture_output=True, timeout=timeout, check=False)
+        except FileNotFoundError as exc:
+            raise DeviceError("this machine is not set up. Run saddlebag device add --here first") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise DeviceError(f"{Path(program).name} gave no answer in {timeout:.0f} seconds") from exc
 
     def copy(self, data: bytes, to: str) -> None:
         (Path.home() / to).write_bytes(data)
@@ -167,25 +172,36 @@ class Logins:
                 link.close()
         self._folder.cleanup()
 
-    def find(self, host: str, known: Sequence[Device]) -> Device:
-        """How to log in to ``host``: as the operator's SSH config says, or as an earlier run did when it says nothing."""
+    def _said(self, host: str) -> dict[str, str]:
+        """The settings the operator's SSH config gives for ``host``."""
         done = subprocess.run([ssh_program(), "-F", str(self._config), "-G", host], capture_output=True, text=True, timeout=30, check=False)
         if done.returncode != 0:
             raise DeviceError(f"{host} is not a machine ssh can name: {done.stderr.strip()}")
-        said = {key: value for key, _, value in (line.partition(" ") for line in done.stdout.splitlines())}
+        return {key: value for key, _, value in (line.partition(" ") for line in done.stdout.splitlines())}
+
+    def _jump(self, said: dict[str, str]) -> str:
+        """The jump hosts of ``said`` by their addresses, because their names mean nothing on another device."""
+        jump = said.get("proxyjump", "none")
+        if jump == "none":
+            return ""
+        hops = [self._said(f"ssh://{hop.removeprefix('ssh://')}") for hop in jump.split(",")]
+        return ",".join(hop_at(hop["user"], hop["hostname"], int(hop["port"])) for hop in hops)
+
+    def find(self, host: str, known: Sequence[Device]) -> Device:
+        """How to log in to ``host``: as the operator's SSH config says, or as an earlier run did when it says nothing."""
+        said = self._said(host)
         name = host.rpartition("@")[2]
         earlier = [device for device in known if device.name == name and device.address]
         if earlier and said["hostname"] == name and "@" not in host:
             return earlier[0]
-        jump = said.get("proxyjump", "")
-        return Device(name, said["user"], said["hostname"], int(said["port"]), "" if jump == "none" else jump)
+        return Device(name, said["user"], said["hostname"], int(said["port"]), self._jump(said))
 
     def to(self, device: Device) -> Link:
         """Log in to ``device``, or Unreachable."""
         options = ["-F", str(self._config), "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=accept-new"]
         options += ["-o", f"HostName={device.address}", "-o", f"User={device.user}", "-o", f"Port={device.port}"]
         options += ["-o", "UserKnownHostsFile=~/.ssh/known_hosts ~/.saddlebag/ssh/known-servers"]
-        if device.jump:
+        if device.jump and self._said(device.name).get("proxyjump", "none") == "none":
             options += ["-o", f"ProxyJump={device.jump}"]
         agent = Path.home() / ONE_PASSWORD.get(sys.platform, "")
         if agent.is_socket():
