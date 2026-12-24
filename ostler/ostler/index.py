@@ -158,7 +158,7 @@ def _config_material(root: Path) -> str:
 
 
 def _shape_material() -> str:
-    """The stored dataclasses' field-name-and-annotation digest, as an epoch input."""
+    """The stored dataclasses' field-name-and-annotation digest, as an epoch input. `unitstore` keeps a `Unit` under a key that already hashes the text of the modules defining it."""
     from ostler import api, model
 
     return dataclass_shape_digest(model._DocProducts, api.Snapshot)
