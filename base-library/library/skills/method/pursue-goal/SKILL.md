@@ -52,8 +52,10 @@ Load the reference that matches your current branch:
   `express`, `find`, `judge`, and `foresee`, spent grounds, forked bets, three-bet audits,
   and reviving `TRIED.md` lines.
 - [references/mechanism-search.md](references/mechanism-search.md): choosing or replacing a
-  mechanism through framings, a two-control field, paper gates, an independent checker, a
-  thinnest prototype, and ideal-path judgment.
+  mechanism from known practice, a field of three candidates, paper gates, an independent
+  checker, a thinnest prototype, and ideal-path judgment.
+- [references/deciding-test.md](references/deciding-test.md): before any test judges a bet,
+  a prototype or a track, whether it can tell right from wrong and how many runs it needs.
 - [references/waste-and-tending.md](references/waste-and-tending.md): ideal-path profiling,
   eight waste kinds, two-unit tax pricing, fresh-judge checks, cheapest-instrument ladder,
   kaizen versus kaikaku, and tending a live process or feed.
@@ -113,8 +115,9 @@ what must not. When omitted, draft it in `GOAL.md`, log it under `## Decisions`,
 continue immediately. A use case met by a forbidden means is unmet, however it scores.
 
 Keep `## Operator's words` below the means. Copy every later remark about the goal or
-approach verbatim with its date before acting on it. Reread this section before every bet
-and on resume.
+approach verbatim with its date before acting on it. Under each remark that rules on the
+approach, write `Check: <yes-or-no question every bet must pass>`. Only the operator retires
+a check. Reread this section before every bet and on resume.
 
 Set `Mode: delivery` or `Mode: improve` in `GOAL.md`, and log the reason under
 `## Decisions`.
@@ -195,19 +198,26 @@ without a bet, or any bet after one ended), choose the mechanism through
 [references/mechanism-search.md](references/mechanism-search.md), passing `BETS.md` so any
 candidate keeping a spent ground or refuted lever stays out of `FIELD.md`. While
 `Design fault:` reads `suspected`, open the diagnosis bet from
-[references/design-pivot.md](references/design-pivot.md) first.
+[references/design-pivot.md](references/design-pivot.md) first. A bet that replaces something
+already built cites the run that removed the suspected cause and moved the result.
 
 Write the bet under `## Bet` in `TRACKS.md` before opening tracks:
 
 - **What it is.** The mechanism, its form, what it reads, and what its tracks leave alone.
 - `Ground: <one sentence true of the mechanism as built that a change of design makes false>`.
 - `Changes: <which clause of the ended bet's Ground becomes false in code or data, and which confirmed Design fault ability it supplies>` (required after any ended bet).
-- **The remark it answers.** Quote the line of `## Operator's words` this bet acts on.
+- **The remarks it passes.** Every `Check:` in `## Operator's words` with this bet's answer
+  and the part of the design that makes it true. One failed check drops the bet.
 - **Its reach.** Why this mechanism meets the first use case when its tracks succeed, citing
   the prototype or exemplar check.
 - **Its figures.** Ordered readings from today to the bar, each step larger than the spread
   in `PROFILE.md` (or read on a paired seam with smaller spread).
+- **Its test.** What reads those figures, with the proof that it can decide from
+  [references/deciding-test.md](references/deciding-test.md).
 - **Its end.** The reading that ends the bet, as a figure. Copy operator tripwires verbatim.
+- `Repairs: 0 of <allowed>`. Set it before the first result, 1 by default. Every change made
+  to the mechanism because of a result counts. Repairing a plain defect that kept the idea
+  from being tested does not. A different mechanism is a new bet.
 - `Tracks: 0 of <allowed>`. Set the allowed count before the first result.
 
 Follow the fork rule in [references/design-pivot.md](references/design-pivot.md) whenever a
@@ -270,14 +280,16 @@ readings in live files. Keep `BETS.md` intact.
 In **Delivery mode**, return to step 6 for the next open track until every use case reads
 `works`.
 
-In **Improve mode**, end the bet when its end reading shows, its track count is used up, or
-two consecutive `step-back` reviews name the approach. Record a post-mortem entry in
-`BETS.md` naming its `Ground:`, measured result, failure mode, and what survived or was
-refuted. Add a one-line pointer under `## Spent bets` and empty `## Open tracks`. Follow
+In **Improve mode**, end the bet when its end reading shows, its track or repair count is
+used up, or two consecutive `step-back` reviews name the approach. Record a post-mortem entry
+in `BETS.md` naming its `Ground:`, measured result, failure mode with its cause (or `cause
+unknown`), whether the build matched the bet, and what survived or was refuted. Add a
+one-line pointer under `## Spent bets` and empty `## Open tracks`. Follow
 [references/design-pivot.md](references/design-pivot.md) for the three-bet audit, ground
-changes, and reviving `TRIED.md` lines. While budget remains under `Worth:`, complete steps
-4 and 5 in the same turn, write the next non-fork bet under `## Bet`, log the pivot under
-`## Decisions`, and start Track 1 without waiting for operator approval.
+changes, and reviving `TRIED.md` lines. While budget remains under `Worth:`, complete step 4
+in the same turn. Then open the diagnosis bet while the cause is unconfirmed, or the next
+non-fork bet through step 5 once it is confirmed. Log the pivot under `## Decisions` and
+start Track 1 without waiting for operator approval.
 
 For live feed tending, keep ticking and rebuilding the tax table per
 [references/waste-and-tending.md](references/waste-and-tending.md) until the process
@@ -301,7 +313,8 @@ Checkable from the goal directory alone:
   and `Design fault:` when asked at design height.
 - Improve mode: `BETS.md` holds a post-mortem per ended bet. `TRACKS.md` holds one verified
   `## Bet` (`Ground:`, `Changes:` checked by a fresh reader after any ended bet, reach,
-  spread-cleared figures, end, and `Tracks:` matching `TRIED.md`), `## Spent bets`, and
+  spread-cleared figures, a test shown able to decide, end, `Repairs:`, and `Tracks:`
+  matching `TRIED.md`), `## Spent bets`, and
   ranked single-cause `## Open tracks`. `FIELD.md` holds the gated survivor for post-bet
   pivots.
 - `TRIED.md` logs every ended track, fix, or dead candidate with its gate or measure and

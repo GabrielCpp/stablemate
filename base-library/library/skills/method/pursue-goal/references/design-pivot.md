@@ -14,7 +14,9 @@ repairs parts of a design that cannot win. Name this height in the hand-over, so
 isolating-causes takes its design branch (`express`, `find`, `judge`, `foresee` in
 `isolating-causes/references/design-faults.md`). Push an exemplar through `express` first.
 Time-slice handovers only locate decisions and keep `Design fault:` at `suspected`. Only an
-`express` failure proof or an ability stand-in loan sets `Design fault:` to `confirmed`. Once
+`express` failure proof or an ability stand-in loan sets `Design fault:` to `confirmed`. A
+loan confirms only when supplying the missing ability moves the goal's own result past its spread
+in a test that can decide ([deciding-test.md](deciding-test.md)). The line cites that run. Once
 a ground is spent or fails `express`, no bet or track may repair stage bugs on that ground.
 Diagnosis serves only to confirm which ability replacement candidates in
 [mechanism-search.md](mechanism-search.md) must supply.
