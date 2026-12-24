@@ -18,12 +18,12 @@ from paddock.registry import Score
 from paddock.tasks import inputs
 
 QA_OUTPUTS = (
-    "qa-plan.yml", "qa-plan.md", "qa.md", "qa-evidence.json",
+    "qa-plan.yml", "qa-plan.md", "qa.md", "qa-evidence.json", "qa-base.json", "check.json",
     "qa",
     "qa-smoke-proof.txt",
 )
 
-KNOWN_FLOWS = ("spec", "qa", "dev", "story")
+KNOWN_FLOWS = ("qa", "dev", "story")
 
 QA_FLOWS = ("qa",)
 

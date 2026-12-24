@@ -16,33 +16,33 @@ from paddock.tasks.stablemate import TrialError
 FIXTURE = replay.Fixture(
     app="apps/x",
     pins=(
-        replay.Pin("S-1", {"qa": "c1", "spec": "c2"}),
+        replay.Pin("S-1", {"qa": "c1", "dev": "c2"}),
         replay.Pin("S-2", {"qa": "c3"}),
     ),
-    flows=("qa", "spec"),
+    flows=("qa", "dev"),
 )
 
 
 def test_the_plan_runs_every_pinned_story_on_every_flow_it_has(tmp_path: Path) -> None:
     plan = replay.plan_round(fake_run(tmp_path), FIXTURE)
-    assert [(pin.story, flow) for pin, flow in plan] == [("S-1", "qa"), ("S-1", "spec"), ("S-2", "qa")]
+    assert [(pin.story, flow) for pin, flow in plan] == [("S-1", "qa"), ("S-1", "dev"), ("S-2", "qa")]
 
 
 def test_the_stories_and_flows_inputs_narrow_the_plan(tmp_path: Path) -> None:
-    run = fake_run(tmp_path, inputs={"stories": ["S-1"], "flows": ["spec"]})
-    assert [(pin.story, flow) for pin, flow in replay.plan_round(run, FIXTURE)] == [("S-1", "spec")]
+    run = fake_run(tmp_path, inputs={"stories": ["S-1"], "flows": ["dev"]})
+    assert [(pin.story, flow) for pin, flow in replay.plan_round(run, FIXTURE)] == [("S-1", "dev")]
 
 
 def test_an_unpinned_story_or_unknown_flow_is_refused(tmp_path: Path) -> None:
     with pytest.raises(TrialError, match="no pin for: S-9"):
         replay.plan_round(fake_run(tmp_path, inputs={"stories": ["S-9"]}), FIXTURE)
     with pytest.raises(TrialError, match="this fixture replays"):
-        replay.plan_round(fake_run(tmp_path, inputs={"flows": ["dev"]}), FIXTURE)
+        replay.plan_round(fake_run(tmp_path, inputs={"flows": ["story"]}), FIXTURE)
 
 
 def test_a_pin_without_a_commit_for_the_flow_is_named() -> None:
-    with pytest.raises(TrialError, match="no dev commit pinned"):
-        FIXTURE.pins[0].commit("dev")
+    with pytest.raises(TrialError, match="no story commit pinned"):
+        FIXTURE.pins[0].commit("story")
     assert FIXTURE.pins[0].entry_ref("qa") == "c1~"
 
 
@@ -166,7 +166,7 @@ def launched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flow: str) -> tupl
     return argv
 
 
-@pytest.mark.parametrize("flow", ["spec", "qa", "dev"])
+@pytest.mark.parametrize("flow", ["qa", "dev"])
 def test_a_subflow_launch_hands_the_story_over_as_a_work_value(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flow: str
 ) -> None:

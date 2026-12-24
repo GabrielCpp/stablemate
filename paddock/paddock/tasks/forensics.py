@@ -19,7 +19,7 @@ WATCHED = ("qa-story", "document-story")
 DRIVING_NODE = "run_qa_plan"
 MAIN_FLOW = "main"
 STORY_NODE = "open"
-BUILD_NODE = "dev"
+BUILD_NODES = ("build", "fix")
 QUESTION_NODE = "operator"
 WAIT_NODE = "park"
 
@@ -58,7 +58,7 @@ def read_runs(runs_root: Path) -> list[dict[str, Any]]:
         for event in events:
             if event["node"] == STORY_NODE:
                 built = False
-            elif event["node"] == BUILD_NODE and event.get("phase") == "done":
+            elif event["node"] in BUILD_NODES and event.get("phase") == "done":
                 repairs += built
                 built = True
         last = events[-1] if events else {}

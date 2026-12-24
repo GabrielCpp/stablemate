@@ -41,7 +41,8 @@ def write_phases(directory: Path, *steps: tuple[str, str], error: str = "") -> P
     return directory
 
 
-BUILT = (("dev", "enter"), ("dev", "enter"), ("dev", "done"), ("review", "enter"))
+BUILT = (("build", "enter"), ("build", "enter"), ("build", "done"), ("check", "enter"))
+FIXED = (("fix", "enter"), ("fix", "done"), ("check", "enter"))
 
 
 def test_cap_wait_is_never_flagged_as_a_hang(tmp_path: Path) -> None:
@@ -86,7 +87,7 @@ def test_flow_containers_are_excluded(tmp_path: Path) -> None:
 
 def test_the_first_build_of_each_story_is_no_repair_and_every_later_one_is(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
-    write_phases(runs / "coder", ("open", "enter"), *BUILT, *BUILT, *BUILT, ("open", "enter"), *BUILT)
+    write_phases(runs / "coder", ("open", "enter"), *BUILT, *BUILT, *FIXED, ("open", "enter"), *BUILT)
 
     (row,) = fx.read_runs(runs)
     assert row["repairs"] == 2
@@ -117,7 +118,7 @@ def test_a_question_asked_inside_a_flow_that_waited_for_a_person_is_shown(tmp_pa
 def test_a_run_stopped_at_its_time_limit_is_not_clean(tmp_path: Path) -> None:
     """The coder was reported clean after three hours that delivered no story."""
     runs = tmp_path / "runs"
-    write_phases(runs / "coder", ("dev", "enter"), ("dev", "interrupted"), error="over its budget")
+    write_phases(runs / "coder", ("build", "enter"), ("build", "interrupted"), error="over its budget")
 
     rows = fx.read_runs(runs)
     text = "\n".join(fx.reliability_lines(rows))
@@ -129,7 +130,7 @@ def test_a_run_stopped_at_its_time_limit_is_not_clean(tmp_path: Path) -> None:
 def test_the_node_at_work_when_a_run_was_stopped_is_timed_up_to_the_stop(tmp_path: Path) -> None:
     run = tmp_path / "runs" / "coder"
     write_phases(run / "dev" / "_flow", ("prepare", "enter"), ("prepare", "done"), ("repair", "enter"))
-    write_phases(run, ("open", "enter"), *BUILT, ("dev", "interrupted"))
+    write_phases(run, ("open", "enter"), *BUILT, ("build", "interrupted"))
 
     total, count, _ = fx.node_totals(tmp_path / "runs")
     assert total["repair"] == 180.0
