@@ -117,7 +117,10 @@ class Came:
         return False
 
     def __hash__(self) -> int:
-        return hash(self._out)
+        """The hash of what `==` compares, so a set finds it too."""
+        self._mark()
+        here = self._out[0]
+        return hash(here.called if isinstance(here, Gives) else self._out)
 
     def __str__(self) -> str:
         self._mark()

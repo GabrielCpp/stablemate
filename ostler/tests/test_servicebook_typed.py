@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from ostler.servicebook.cases import Reader, listing
 from ostler.servicebook.checking import check
 from ostler.servicebook.commands import stack_of
@@ -250,8 +251,9 @@ def test_typed_event_viewer_passes_check_cases_and_live_hold(tmp_path: Path) -> 
     assert met.view.empty is False
 
 
-def test_a_folded_call_may_get_each_reply_the_states_below_it_allow(tmp_path: Path) -> None:
-    repo = "ev_typed_fold"
+@pytest.mark.parametrize("asked", ["self.viewer == 'lost'", "self.viewer in {'lost'}", "{self.viewer} & {'lost', 'late'}"])
+def test_a_folded_call_may_get_each_reply_the_states_below_it_allow(tmp_path: Path, asked: str) -> None:
+    repo = f"ev_typed_fold_{len(asked)}"
     root = _write(_typed_event_viewer(tmp_path, repo), {
         f"services/{repo}/viewer/any_events.py": (
             "from __future__ import annotations\n"
@@ -285,7 +287,7 @@ def test_a_folded_call_may_get_each_reply_the_states_below_it_allow(tmp_path: Pa
             "        'empty': (NoEvents,), 'listed': (SomeEvents,), 'lost': (StoreLost, Unreachable)})\n"
             "    source = 'web/routes/api/events.js::GET'\n\n"
             "    def result(self) -> ToldNone | ToldSome | ToldLost:\n"
-            "        if self.viewer == 'lost':\n"
+            f"        if {asked}:\n"
             "            return ToldLost()\n"
             "        return ToldNone() if self.viewer == 'empty' else ToldSome()\n"
         ),
@@ -294,6 +296,7 @@ def test_a_folded_call_may_get_each_reply_the_states_below_it_allow(tmp_path: Pa
     told = library.book(f"services.{repo}.web").elements["TellEvents"]
     rows = Outcomes(library).meant(told, Asked(None, {}))
     assert {row.out[0].case_name for row in rows} == {"ToldNone", "ToldSome"}
+    assert {row.out[0].case_name for row in Outcomes(library).rows(told)} == {"ToldNone", "ToldSome", "ToldLost"}
 
 
 def test_typed_event_viewer_passes_ty_and_basedpyright(tmp_path: Path) -> None:
