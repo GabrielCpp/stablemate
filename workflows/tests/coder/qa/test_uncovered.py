@@ -85,7 +85,7 @@ def test_a_story_with_no_commit_is_asked_of_a_person(unbooked: _Unbooked) -> Non
     assert "no commit carries the story's trailer" in asked.note, asked
 
 
-def test_a_story_that_changed_only_tool_output_passes_with_no_seat_and_no_stack(
+def test_a_story_that_changed_only_tool_output_passes_with_no_agent_turn_and_no_stack(
     unbooked: _Unbooked, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from workhorse_workflows.coder.qa import apps

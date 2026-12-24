@@ -31,8 +31,8 @@ from workhorse_workflows.coder.qa.value import (
     StoryBase,
 )
 from workhorse_workflows.coder.run_branch.value import StoryCommitted
-from workhorse_workflows.coder.run_branch.story_commit import uncommitted_paths
 from workhorse_workflows.coder.run_branch.leftover import untouched_since
+from workhorse_workflows.kit.agent_files import changed_paths
 from workhorse_workflows.kit.book_files import (
     BOOK_ENV,
     book_command,
@@ -324,7 +324,7 @@ SHARED_EXEMPT_FILES = frozenset({"index.tsv", "DISAGREEMENTS.md", "WALLS.md", "U
 
 
 def shared_book_paths(folder: str, changed: dict[str, bool], surfaces: frozenset[str] = frozenset()) -> list[str]:
-    """The changed paths under a service's book that other claims depend on, from `{path: added in this pass}`.
+    """The changed paths under a service's book that other claims depend on, from `{path: added by the story}`.
 
     A new journey file states one more claim and no other journey reads it, so a targeted play of
     the named calls judges it. An edit to an existing journey, to the model, the fixtures, the
@@ -351,10 +351,9 @@ def shared_book_paths(folder: str, changed: dict[str, bool], surfaces: frozenset
     return shared
 
 
-def _added_in_pass(root: Path, rel: str) -> bool:
+def _added_since(root: Path, base: str, rel: str) -> bool:
     try:
-        repo = open_repo(root)
-        _ = repo.head.commit.tree / rel
+        _ = open_repo(root).commit(base).tree / rel
     except KeyError:
         return True
     except (GitError, OSError, TypeError, ValueError, RuntimeError):
@@ -367,28 +366,31 @@ def book_scope(
     logger: logging.Logger,
     service: str,
     preexisting: list[str] | None = None,
+    story_slug: str = "",
+    story_id: str = "",
     repo_dir: str = "",
     workspace: str = "",
 ) -> BookScope:
-    """Decide whether the play of a service's book is the whole book: it is when this pass changed a shared part of it. Name the journeys this pass wrote or edited, because the story's selection misses one that reaches the story's code through another call."""
+    """Decide whether the play of a service's book is the whole book: it is when the story changed a shared part of it. Name the journeys the story wrote or edited, committed or not, because the story's selection misses one that reaches the story's code through another call."""
     root = find_book_root(repo_dir)
     excused = untouched_since(root, tuple(preexisting or ()))
     package = _package(repo_dir, workspace, service)
     folder = book_dir(package, service)
     prefix = folder + "/"
+    base = _story_base(logger, root, story_slug, story_id) or "HEAD"
     changed = {
-        rel: _added_in_pass(root, rel)
-        for rel in uncommitted_paths(root)
+        rel: _added_since(root, base, rel)
+        for rel in changed_paths(root, base)
         if rel.startswith(prefix) and rel not in excused
     }
-    base = module_name(package, service)
-    surfaces = frozenset(_surface(module, base) for module in book_modules(root, package, service)) - {""}
+    whole = module_name(package, service)
+    surfaces = frozenset(_surface(module, whole) for module in book_modules(root, package, service)) - {""}
     shared = shared_book_paths(folder, changed, surfaces)
     logger.info(
-        "the pass changed %d path(s) of %s, %d of them shared: %s book",
+        "the story changed %d path(s) of %s, %d of them shared: %s book",
         len(changed), service, len(shared), "whole" if shared else "named-call",
     )
-    return BookScope(whole=bool(shared), shared=shared, changed=len(changed), journeys=edited_journeys(root, changed))
+    return BookScope(whole=bool(shared), shared=shared, changed=len(changed), journeys=edited_journeys(root, changed, base))
 
 
 @blueprint.node
@@ -753,14 +755,14 @@ def commit_service_book(
     repo_dir: str = "",
     workspace: str = "",
 ) -> StoryCommitted:
-    """Commit the changed paths under each covered service's book. A product path the seat changed outside those folders is returned in `refused`, and nothing is committed."""
+    """Commit the changed paths under each covered service's book. A product path changed outside those folders is returned in `refused`, and nothing is committed."""
     slug = story_slug or "story"
     changes = qa_changes(services, preexisting, repo_dir, workspace)
     book, inside = changes.book, changes.inside
     if changes.refused:
         return StoryCommitted(refused=changes.refused)
     if not inside:
-        logger.info("the book pass left no uncommitted book path for %s", slug)
+        logger.info("the run left no uncommitted book path for %s", slug)
         return StoryCommitted()
     message = commits.message(
         "test",

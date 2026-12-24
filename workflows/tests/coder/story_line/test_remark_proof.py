@@ -1,4 +1,4 @@
-"""What the story line keeps of a review: remarks as debt and the proof."""
+"""What the story line keeps of a check: remarks as debt and the proof."""
 from __future__ import annotations
 
 import logging
@@ -13,11 +13,11 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse.worklist import WorkItem
 
 from coder.story_line.stubs import _Agent, _Sub
-from workhorse_workflows.coder.review.nodes import REPORT_JSON
-from workhorse_workflows.coder.review.value import ReviewOutcome
+from workhorse_workflows.coder.qa.check import CHECK_FILE
+from workhorse_workflows.coder.qa.value import CheckRecord, QaDefect, QaRemark
 from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.story_line.proof import run_proof
-from workhorse_workflows.coder.work_item import CASE
+from workhorse_workflows.coder.work_item import CASE, Outcome
 
 
 def _remark(target: str = "src/links.py:9") -> WorkItem:
@@ -29,10 +29,10 @@ def _remark(target: str = "src/links.py:9") -> WorkItem:
     )
 
 
-def _store(review: ReviewOutcome) -> Path:
+def _store(check: CheckRecord) -> Path:
     folder = spec_dir("STORY-1")
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / REPORT_JSON).write_text(review.model_dump_json(), encoding="utf-8")
+    (folder / CHECK_FILE).write_text(check.model_dump_json(), encoding="utf-8")
     return folder
 
 
@@ -49,7 +49,7 @@ def test_a_remark_is_filed_as_debt_and_sends_nobody_back(
 ) -> None:
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
-    sub.reports = [ReviewOutcome(status="clean", remarks=[_remark(target)])]
+    sub.checks = [Outcome(status="passed", remarks=[_remark(target)], checked=True)]
 
     drive_flow(Coder(), env(), _Agent())
 
@@ -59,11 +59,17 @@ def test_a_remark_is_filed_as_debt_and_sends_nobody_back(
     assert record.summary == f"{target}: a copy that agrees", record
 
 
-def test_the_proof_opens_on_who_read_the_change_and_names_what_nothing_proved(
+def test_the_proof_opens_on_who_checked_the_change_and_names_what_nothing_proved(
     epic: Callable[..., Path], logger: logging.Logger
 ) -> None:
     repo = epic()
-    folder = _store(ReviewOutcome(status="findings", cases=[_remark()], remarks=[_remark(), _remark()]))
+    folder = _store(
+        CheckRecord(
+            closed=True,
+            defects=[QaDefect(target="src/a.py:1", issue="wrong", breaks="criterion", number=1, repo="acme", test="t.py::t", command="t", failure="t")],
+            remarks=[QaRemark(target="src/a.py:2", issue="a copy", category="Reuse", cause="call it")] * 2,
+        )
+    )
     (folder / "qa-review.md").write_text(
         "# QA\n\n| criterion | verdict | evidence |\n| --- | --- | --- |\n"
         "| 1. the thing exists | played | run 1 |\n"
@@ -74,19 +80,19 @@ def test_the_proof_opens_on_who_read_the_change_and_names_what_nothing_proved(
     said = run_proof(logger, ["STORY-1"], repo_dir=str(repo))
 
     first = said.splitlines()[0]
-    assert first.startswith("Fresh agent sessions that did not write this change read 1 story(ies), and read again each part built after a reading."), said
-    assert "found 1 missing case(s) and filed 2 remark(s) as debt" in first, said
+    assert first.startswith("A fresh agent session that did not write the change checked each of 1 story(ies)."), said
+    assert "left 1 failing test(s) that the builder then made pass, and filed 2 remark(s) as debt" in first, said
     assert "- **STORY-1**: 2 acceptance criteria. 1 played." in said, said
     assert "  - Not proven: 2. the thing \\| is fast" in said, said
     assert "not a criterion" not in said, said
 
 
-def test_a_story_nothing_read_or_checked_is_said_to_be_so(epic: Callable[..., Path], logger: logging.Logger) -> None:
+def test_a_story_nobody_checked_is_said_to_be_so(epic: Callable[..., Path], logger: logging.Logger) -> None:
     repo = epic()
 
     said = run_proof(logger, ["STORY-1"], repo_dir=str(repo))
 
-    assert said.startswith("No recorded review read 1 of its 1 story(ies)."), said
+    assert said.startswith("No recorded check covers 1 of its 1 story(ies)."), said
     assert "- **STORY-1**: QA left no verdict." in said, said
 
 

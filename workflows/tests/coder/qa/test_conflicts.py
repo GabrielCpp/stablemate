@@ -1,4 +1,4 @@
-"""A conflict between two rules that the end review reports reaches the operator, and the story goes on."""
+"""A conflict between two rules that the checker reports reaches the operator, and the story goes on."""
 from __future__ import annotations
 
 import logging
@@ -10,7 +10,7 @@ from typing import Any
 from workhorse import inbox
 from workhorse.templates import render
 
-from coder.qa.test_flow import REVIEWED, STORY, _Agent, _Book, _flow, _Stack, book, lane, stack
+from coder.qa.test_flow import JUDGED, STORY, _Agent, _Book, _flow, _Stack, book, lane, stack
 from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.value import RuleConflict
 from workhorse_workflows.coder.role import role
@@ -29,11 +29,11 @@ def _messages(folder: Path) -> list[inbox.Message]:
     return [m for path in sorted(folder.rglob("inbox.jsonl")) for m in inbox.all_messages(path)]
 
 
-def test_a_conflict_the_review_reports_reaches_the_operator_and_the_story_passes(
+def test_a_conflict_the_checker_reports_reaches_the_operator_and_the_story_passes(
     lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., Any], drive_flow: Callable[..., Any], tmp_path: Path
 ) -> None:
     book()
-    result = drive_flow(_flow(), env(), _Agent(lane, reviews=({**REVIEWED, "conflicts": [CONFLICT]},)))
+    result = drive_flow(_flow(), env(), _Agent(lane, JUDGED | {"conflicts": [CONFLICT]}))
 
     assert result.status == "passed", result
     [message] = _messages(tmp_path)
@@ -62,7 +62,7 @@ def test_another_conflict_in_a_later_pass_is_told_too(tmp_path: Path) -> None:
     assert len(inbox.all_messages(run / "inbox.jsonl")) == 2
 
 
-def test_the_review_is_handed_the_decisions_the_story_wrote_and_no_other(
+def test_the_checker_is_handed_the_decisions_the_story_wrote_and_no_other(
     lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., Any], drive_flow: Callable[..., Any],
     git: Callable[..., subprocess.CompletedProcess[str]],
 ) -> None:
@@ -78,9 +78,9 @@ def test_the_review_is_handed_the_decisions_the_story_wrote_and_no_other(
 
     drive_flow(_flow(), env(), agent)
 
-    assert agent.review_args[0]["written_decisions"] == [str(mine)], agent.review_args[0]["written_decisions"]
+    assert agent.args[0]["written_decisions"] == [str(mine)], agent.args[0]["written_decisions"]
     coder = Path(role.__file__).resolve().parent.parent
-    asked = agent.review_args[0]
-    assert "approve nothing" in render("qa/prompts/qa-review.md", asked, coder)
-    assert "another planned story delivers" in render("qa/prompts/qa-review.md", asked, coder)
-    assert "approve nothing" not in render("qa/prompts/qa-review.md", asked | {"written_decisions": []}, coder)
+    asked = agent.args[0]
+    assert "approve nothing" in render("qa/prompts/qa-check.md", asked, coder)
+    assert "another planned story delivers" in render("qa/prompts/qa-check.md", asked, coder)
+    assert "approve nothing" not in render("qa/prompts/qa-check.md", asked | {"written_decisions": []}, coder)

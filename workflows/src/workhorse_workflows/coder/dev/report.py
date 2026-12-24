@@ -1,4 +1,4 @@
-"""What the dev owner's next turn reads: its plan and each gate's failure."""
+"""What the builder's next turn reads: its plan and each gate's failure."""
 from __future__ import annotations
 
 from typing import Any
@@ -7,7 +7,7 @@ from workhorse_workflows.coder.dev.value import FailureReport, PlanFields
 
 
 def plan_arg(result: PlanFields) -> dict[str, Any]:
-    """The structural half of the dev owner's reply, as `record_plan` takes it."""
+    """The structural half of the builder's reply, as `record_plan` takes it."""
     return result.model_dump(
         include={
             "services",
@@ -20,7 +20,7 @@ def plan_arg(result: PlanFields) -> dict[str, Any]:
 
 
 def report_text(report: FailureReport) -> str:
-    """A gate's failure as the markdown the dev owner's next turn reads."""
+    """A gate's failure as the markdown the builder's next turn reads."""
     lines = [f"Gate: {report.source}"]
     if report.command:
         lines.append(f"Command: `{report.command}`")

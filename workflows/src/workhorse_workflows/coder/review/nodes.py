@@ -15,7 +15,6 @@ from workhorse_workflows.coder.review.report import render
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.story_base import story_base, without_other_stories
 from workhorse_workflows.coder.review.value import CheckoutState, RepoRange, ReviewOutcome, ReviewTarget
-from workhorse_workflows.coder.work_item import Item
 from workhorse_workflows.kit import (
     branch_exists,
     current_branch,
@@ -23,7 +22,6 @@ from workhorse_workflows.kit import (
     head_sha,
     open_repo,
     resolve_workspace,
-    show_file,
 )
 from workhorse_workflows.kit.agent_files import changed_paths, generated_paths
 
@@ -34,7 +32,7 @@ REPORT_JSON = "review.json"
 def _stub_target(*_args: object, **_kwargs: object) -> ReviewTarget:
     """`resolve_review_target` under `--dry-run`: one repository with a change to read."""
     return ReviewTarget(
-        repos=[RepoRange(path="/dry-run/repo", base="main", story_start="main", head="0" * 40, dirty=False)],
+        repos=[RepoRange(path="/dry-run/repo", base="main", head="0" * 40, dirty=False)],
         workspace_paths=["/dry-run/repo"],
     )
 
@@ -67,9 +65,8 @@ def resolve_review_target(
     story_slug: str = "",
     repo_dir: str = "",
     workspace: str = "",
-    read: dict[str, str] | None = None,
 ) -> ReviewTarget:
-    """Resolve each workspace repo's base and head, the base being the commit an earlier reading of the story ended at when there is one, keeping the repos that hold a change to read and naming each one left out."""
+    """Resolve each workspace repo's base and head, keeping the repos that hold a change to read and naming each one left out."""
     repos: list[RepoRange] = []
     readable: list[str] = []
     skipped: list[str] = []
@@ -81,8 +78,7 @@ def resolve_review_target(
         if head_sha(path):
             readable.append(path)
         try:
-            start, mine = _story_start(path, refs)
-            ref = (read or {}).get(path, start)
+            ref, mine = _story_start(path, refs)
         except (GitError, ValueError) as exc:
             logger.info("%s could not be read for the story, so it is not reviewed: %s", name, exc)
             skipped.append(f"{name} was not reviewed: it could not be read for the story")
@@ -121,7 +117,6 @@ def resolve_review_target(
             RepoRange(
                 path=path,
                 base=ref,
-                story_start=start,
                 head=head_sha(path),
                 dirty=dirty,
                 commits=own if len(own) < among else [],
@@ -142,30 +137,12 @@ def resolve_review_target(
 
 
 @blueprint.node
-def written_decisions(
-    logger: logging.Logger, story_id: str, repo_dir: str = "", read: dict[str, str] | None = None
-) -> list[str]:
-    """The decision files of the service books whose `story:` line names this story, less the ones that stand as an earlier reading ended at them."""
+def written_decisions(logger: logging.Logger, story_id: str, repo_dir: str = "") -> list[str]:
+    """The decision files of the service books whose `story:` line names this story."""
     root = find_book_root(repo_dir)
     pages = [p for p in sorted(root.glob("services/**/decisions/*.md")) if story_id in parse(str(p)).story.split()]
-    home = book_repository(repo_dir)
-    ended = (read or {}).get(home, "")
-    fresh = [str(p) for p in pages if not ended or _changed_since(home, ended, p)]
-    logger.info("the story wrote %d decision(s), %d of them since the last reading", len(pages), len(fresh))
-    return fresh
-
-
-def book_repository(repo_dir: str = "") -> str:
-    """The checkout that holds the service books, or "" when no repository does."""
-    try:
-        return str(open_repo(find_book_root(repo_dir)).working_tree_dir or "")
-    except GitError:
-        return ""
-
-
-def _changed_since(repository: str, commit: str, page: Path) -> bool:
-    held = show_file(repository, commit, page.resolve().relative_to(Path(repository).resolve()).as_posix())
-    return held is None or held.strip() != page.read_text(encoding="utf-8").strip()
+    logger.info("the story wrote %d decision(s)", len(pages))
+    return [str(p) for p in pages]
 
 
 def _digest(path: str, porcelain: str | None = None) -> str:
@@ -214,43 +191,10 @@ def write_review_report(logger: logging.Logger, report: ReviewOutcome, run_dir: 
     return report
 
 
-@blueprint.node
-def record_review(logger: logging.Logger, report: ReviewOutcome, spec_dir: str, later: bool = False) -> ReviewOutcome:
-    """Keep what the story's readings found as `review.json` in its spec dir, for the proof its pull requests open on. A later reading adds to the ones before it."""
-    before = stored_review(spec_dir) if later else None
-    if before is not None:
-        report = report.model_copy(
-            update={
-                "cases": _joined(before.cases, report.cases),
-                "remarks": _joined(before.remarks, report.remarks),
-                "read": before.read | report.read,
-            }
-        )
-    logger.info("recorded the review of the story in %s", _save(spec_dir, report))
-    return report
-
-
-def _joined(before: list[Item], found: list[Item]) -> list[Item]:
-    """The items of both readings, each id once."""
-    return list({item.id: item for item in [*before, *found]}.values())
-
-
-def stored_review(spec_dir: str) -> ReviewOutcome | None:
-    """The review a story's spec dir holds, or None when it holds none that reads."""
-    path = Path(spec_dir) / REPORT_JSON
-    try:
-        return ReviewOutcome.model_validate_json(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
 __all__ = [
     "REPORT_JSON",
     "REPORT_MD",
-    "book_repository",
     "checkout_state",
-    "record_review",
     "resolve_review_target",
-    "stored_review",
     "write_review_report",
 ]

@@ -1,4 +1,4 @@
-"""The end review's criteria, verdict helpers, review file and record."""
+"""The checker's criteria, verdict helpers, review file and record."""
 from __future__ import annotations
 
 import logging

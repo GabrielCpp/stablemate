@@ -1,0 +1,236 @@
+"""What the checker left: its record, the tests it wrote, and the proof that each one fails on the builder's code."""
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from ostler.refs import is_test_source
+
+from workhorse_workflows.coder import blueprint
+from workhorse_workflows.coder.qa.apps import book_dir, service_app
+from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, TestsHeld
+from workhorse_workflows.coder.run_branch import commit as commits
+from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since
+from workhorse_workflows.coder.work_item import Item, Work, case, story_folder
+from workhorse_workflows.kit import commit_paths, find_book_package, find_book_root, open_repo, resolve_workspace
+from workhorse_workflows.kit.agent_files import changed_paths
+from workhorse_workflows.kit.book_files import is_compiled
+from workhorse_workflows.kit.git import head_sha
+from workhorse_workflows.kit.tools import run_tool
+
+CHECK_FILE = "check.json"
+PROVING = "proving"
+OUTPUT_TAIL = 4000
+NOTHING_RAN = ("no tests to run", "no tests ran", "No test files found", "No tests found", "collected 0 items")
+NEVER_STARTED = (
+    "[build failed]", "[setup failed]", "SyntaxError", "ImportError", "ModuleNotFoundError", "error TS",
+    "Cannot find module", "Failed to load url", "command not found",
+)
+
+
+def stored_check(spec_dir: str | Path) -> CheckRecord | None:
+    """The check a story's spec dir holds, or None when nobody checked it."""
+    path = Path(spec_dir) / CHECK_FILE
+    return CheckRecord.model_validate_json(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def _save(spec_dir: str, record: CheckRecord) -> CheckRecord:
+    (Path(spec_dir) / CHECK_FILE).write_text(record.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    return record
+
+
+@blueprint.node
+def read_check(logger: logging.Logger, spec_dir: str, criteria: list[str]) -> CheckRecord:
+    """The finished check of the story as its criteria stand today, or a blank record when it has none."""
+    held = stored_check(spec_dir)
+    if held is None or not held.closed or held.criteria != criteria:
+        return CheckRecord()
+    logger.info("a checker already judged this story and left %d defect(s)", len(held.defects))
+    return held
+
+
+@blueprint.node
+def open_check(logger: logging.Logger, spec_dir: str, criteria: list[str], repo_dir: str = "", workspace: str = "") -> CheckRecord:
+    """Record the commit every repository of the workspace stood at before the checker's first turn. An open check of the same criteria keeps its commits."""
+    held = stored_check(spec_dir)
+    if held is not None and not held.closed and held.criteria == criteria:
+        return held
+    members = [entry["path"] for entry in resolve_workspace(workspace, repo_dir).values()]
+    roots = dict.fromkeys(str(Path(root).resolve()) for root in [*members, find_book_root(repo_dir)])
+    logger.info("opening the check of %d repositories", len(roots))
+    return _save(spec_dir, CheckRecord(criteria=criteria, built={root: sha for root in roots if (sha := head_sha(root))}))
+
+
+def _sorted_changes(
+    built: dict[str, str], services: list[str], preexisting: list[str], repo_dir: str, workspace: str
+) -> tuple[dict[str, list[str]], list[str]]:
+    """What changed since the builder's commits: the tests of each repository, and every other path."""
+    book = str(find_book_root(repo_dir).resolve())
+    held = {name: service_app(repo_dir, workspace, name) for name in services}
+    books = tuple(f"{book_dir(sa.package if sa else find_book_package(repo_dir), name)}/" for name, sa in held.items())
+    excluded = not_product_roots(repo_dir)
+    tests: dict[str, list[str]] = {}
+    others: list[str] = []
+    for root, commit in built.items():
+        excused = untouched_since(Path(root), tuple(preexisting))
+        for rel in changed_paths(root, commit):
+            if rel in excused or story_folder.is_gate_context(rel) or story_folder.is_tool_output(rel) or is_compiled(rel):
+                continue
+            in_book = root == book and rel.startswith(books)
+            if not in_book and not is_product(Path(root), rel, excluded):
+                continue
+            if PROVING in Path(rel).parts if in_book else is_test_source(rel):
+                tests.setdefault(root, []).append(rel)
+            else:
+                others.append(f"{root}/{rel}")
+    return tests, others
+
+
+def _ran(command: str, root: str) -> tuple[int, str]:
+    done = run_tool(["bash", "-c", command], cwd=Path(root))
+    return done.returncode, f"{done.stdout}{done.stderr}"
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _unshown(defect: QaDefect, output: str) -> str:
+    """Why a red command does not show its defect, or empty when an assertion of its test failed."""
+    name = defect.test.partition("::")[2]
+    if marker := next((mark for mark in NEVER_STARTED if mark in output), ""):
+        return f"the test never reached an assertion (`{marker}`)"
+    if name not in output:
+        return f"the output does not name the test `{name}`"
+    if _flat(defect.failure) not in _flat(output):
+        return "the output does not hold the assertion line `failure` quotes"
+    return ""
+
+
+def _root_of(repo: str, built: dict[str, str]) -> str:
+    return next((root for root in built if repo in (root, Path(root).name) or str(Path(repo).resolve()) == root), "")
+
+
+def _judged(defect: QaDefect, built: dict[str, str], tests: dict[str, list[str]]) -> tuple[QaDefect, str, bool]:
+    """The defect with its repository settled, why its test is refused, and whether the test passes."""
+    root = _root_of(defect.repo, built)
+    path, _, name = defect.test.partition("::")
+    if not root:
+        return defect, f"`{defect.repo}` is none of the repositories of this check", False
+    if not (name and defect.command.strip() and defect.failure.strip()):
+        return defect, "it needs a `test` as `path::name`, a `command` and the `failure` line it printed", False
+    if path not in tests.get(root, []):
+        return defect, f"`{path}` is not a test file you wrote or changed in `{root}`", False
+    defect = defect.model_copy(update={"repo": root})
+    code, output = _ran(defect.command, root)
+    if any(mark in output for mark in NOTHING_RAN):
+        return defect, "the command ran no test", False
+    if code == 0:
+        return defect, "", True
+    refused = _unshown(defect, output)
+    return defect, f"{refused}. It printed:\n\n{output[-OUTPUT_TAIL:]}" if refused else "", False
+
+
+def _remark_of(defect: QaDefect) -> QaRemark:
+    return QaRemark(target=defect.target, category="Bug", issue=defect.issue, cause=f"The checker's test `{defect.test}` passes on the code it blames.")
+
+
+@blueprint.node
+def prove_tests(
+    logger: logging.Logger,
+    spec_dir: str,
+    result: QaCheckResult,
+    services: list[str],
+    story_slug: str = "",
+    story_id: str = "",
+    preexisting: list[str] | None = None,
+    repo_dir: str = "",
+    workspace: str = "",
+) -> CheckProof:
+    """Run each defect's test on the builder's code. A test that passes makes its defect a remark. A path that is no test, or a test that shows nothing, is refused and nothing is committed."""
+    record = stored_check(spec_dir)
+    if record is None:
+        raise RuntimeError(f"no check is open in {spec_dir}")
+    tests, others = _sorted_changes(record.built, services, preexisting or [], repo_dir, workspace)
+    refused = [f"`{path}` is not a test, and the checker changes only tests. Restore it." for path in others]
+    defects: list[QaDefect] = []
+    remarks = list(result.remarks)
+    for defect in result.defects:
+        settled, reason, passes = _judged(defect, record.built, tests)
+        if reason:
+            refused.append(f"The defect `{defect.issue}`: {reason}")
+        elif passes:
+            logger.info("the test %s passes, so its defect is a remark", defect.test)
+            remarks.append(_remark_of(settled))
+        else:
+            defects.append(settled)
+    if refused:
+        return CheckProof(refused="\n\n".join(f"- {line}" for line in refused))
+    for root, rels in tests.items():
+        message = commits.message("test", commits.scope_of(Path(root)), f"show what the check of {story_slug} found", story=story_id or story_slug)
+        commit_paths(root, message, *rels, verify=False)
+    logger.info("the check found %d defect(s) and %d remark(s)", len(defects), len(remarks))
+    return CheckProof(
+        record=_save(
+            spec_dir,
+            record.model_copy(
+                update={"checked": {root: head_sha(root) for root in tests}, "tests": tests, "defects": defects, "remarks": remarks}
+            ),
+        )
+    )
+
+
+@blueprint.node
+def close_check(logger: logging.Logger, spec_dir: str) -> CheckRecord:
+    """Mark the story checked, so no later pass checks it again."""
+    record = stored_check(spec_dir)
+    if record is None:
+        raise RuntimeError(f"no check is open in {spec_dir}")
+    logger.info("the story is checked")
+    return _save(spec_dir, record.model_copy(update={"closed": True}))
+
+
+@blueprint.node
+def hold_tests(logger: logging.Logger, record: CheckRecord) -> TestsHeld:
+    """Compare the checker's tests with the commit that wrote them, and run each one again."""
+    changed = [
+        f"{root}/{rel}"
+        for root, rels in record.tests.items()
+        for rel in open_repo(root).git.diff("--name-only", "--no-renames", "-z", record.checked[root], "--", *rels).split("\0")
+        if rel
+    ]
+    red: list[str] = []
+    for defect in record.defects:
+        code, output = _ran(defect.command, defect.repo)
+        if code or any(mark in output for mark in NOTHING_RAN):
+            red.append(f"`{defect.test}`, run by `{defect.command}` in `{defect.repo}`:\n\n{output[-OUTPUT_TAIL:]}")
+    logger.info("%d of the checker's %d test(s) are red, %d file(s) changed", len(red), len(record.defects), len(changed))
+    return TestsHeld(changed=changed, red=red)
+
+
+def defect_case(work: Work, defect: QaDefect) -> Item:
+    """The case the builder repairs: the defect, the test that shows it and what the test printed."""
+    broken = defect.rule or f"{defect.breaks} {defect.number}"
+    found = case(work, defect.target, defect.issue, rule=broken)
+    found.payload.update(test=f"`{defect.test}` in `{defect.repo}`, run by `{defect.command}`", failure=defect.failure)
+    return found
+
+
+def remark_item(work: Work, remark: QaRemark) -> Item:
+    """The remark as the debt register files it."""
+    found = case(work, remark.target, remark.issue)
+    found.payload.update(target=remark.target, category=remark.category, cause=remark.cause)
+    return found
+
+
+__all__ = [
+    "CHECK_FILE",
+    "close_check",
+    "defect_case",
+    "hold_tests",
+    "open_check",
+    "prove_tests",
+    "read_check",
+    "remark_item",
+    "stored_check",
+]

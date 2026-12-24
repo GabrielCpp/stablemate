@@ -75,7 +75,7 @@ MODEL_NAMES = sorted(_rendered_model_names())
 
 def test_every_lane_renders_at_least_one_contract() -> None:
     """The discovery is the test's own input, so an empty sweep would pass vacuously."""
-    assert len(MODEL_NAMES) >= 8
+    assert len(MODEL_NAMES) >= 7
 
 
 @pytest.mark.parametrize("name", MODEL_NAMES)

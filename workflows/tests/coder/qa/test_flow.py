@@ -1,4 +1,4 @@
-"""The book lane: coverage, the seat's turn, the plays of the book tool and where each verdict goes."""
+"""The book lane: coverage, the plays of the book tool, the checker's turn and where each verdict goes."""
 from __future__ import annotations
 
 import json
@@ -33,6 +33,10 @@ from coder.qa.parked import _Parked, _Resolve
 STORY = "STORY-1"
 EPIC = "EPIC-1"
 LEASE = "lease-1"
+FOOTER = f"Story: {STORY}"
+TEST_FILE = "tests/test_export.py"
+TEST_TEXT = "def test_export():\n    assert False\n"
+FAILURE = "FAILED test_export - the export is missing"
 
 EPIC_MD = "---\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n### STORY-1\n\n- title: Story One\n"
 
@@ -70,15 +74,8 @@ Users need a thing.
 - **Status**: Done
 """
 
-FINDING: dict[str, str] = {
-    "id": "list-drops-token",
-    "target": "acme/services/api:1",
-    "issue": "the list drops the share token: ListX answered 200 with no token",
-}
-
-CALLS = [{"service": "api", "calls": ["ListX", "BuildX"]}]
-
-REVIEWED: dict[str, Any] = {
+JUDGED: dict[str, Any] = {
+    "status": "judged",
     "verdicts": [
         {"criterion": 1, "verdict": "played", "evidence": "journey Share a list"},
         {"criterion": 2, "verdict": "tested", "evidence": "tests/test_speed.py::test_fast"},
@@ -183,7 +180,8 @@ class _Book:
         if verb == "affected":
             self._affected(argv, code)
         if verb == "verified" and code == 0:
-            self.stamped.add(argv[argv.index("verified") + 1])
+            self.stamped.add(module := argv[argv.index("verified") + 1])
+            (Path(cwd) / Path(*module.split(".")) / "STAMPS").write_text("verified\n", encoding="utf-8")
         return subprocess.CompletedProcess(argv, code, f"{verb} said exit {code}\n", "")
 
     def _affected(self, argv: list[str], code: int) -> None:
@@ -248,70 +246,56 @@ class _Stack:
 
 
 class _Agent:
-    """The book seat's turn, scripted: one reply per turn, and the files it leaves in the repo."""
+    """The checker's turn, scripted: one reply per turn, and the files it leaves. The builder's book edit is committed before it runs."""
 
     def __init__(
         self,
         repo: Path,
         *replies: dict[str, Any],
-        stray: str = "",
-        touch: str = "journeys/added.py",
+        leaves: dict[str, str] | None = None,
+        built: str = "journeys/added.py",
         cut: bool = False,
-        reviews: tuple[dict[str, Any], ...] = (REVIEWED,),
-        review_cut: bool = False,
-        on_review: Callable[[], None] | None = None,
+        on_turn: Callable[[], None] | None = None,
         folder: str = "services/api",
     ) -> None:
-        self.folder = folder
+        self.repo = repo
+        self.replies = replies or (JUDGED,)
+        self.leaves = leaves or {}
         self.cut = cut
-        self.reviews = reviews
-        self.review_cut = review_cut
-        self.on_review = on_review
-        self.review_args: list[dict[str, Any]] = []
-        self.review_nodes: list[Any] = []
-        self.review_kwargs: list[dict[str, Any]] = []
+        self.on_turn = on_turn
         self.nodes: list[Any] = []
         self.kwargs: list[dict[str, Any]] = []
-        self.repo = repo
-        self.touch = touch
-        self.replies = replies or ({"status": "passed", "calls": CALLS},)
-        self.stray = stray
         self.args: list[dict[str, Any]] = []
         self.calls: list[str] = []
+        if built:
+            self.build(f"{folder}/{built}")
 
-    def _review(self, node: Any, ctx: Any, kwargs: dict[str, Any]) -> Any:
-        self.review_args.append(ctx.as_dict())
-        self.review_nodes.append(node)
-        self.review_kwargs.append(kwargs)
-        if self.on_review:
-            self.on_review()
-        if self.review_cut:
-            self.review_cut = False
-            raise TurnDeadlineExceeded("qa-review", node.deadline, node.deadline + 1.0)
-        reply = self.reviews[min(len(self.review_args), len(self.reviews)) - 1]
-        return f"(scripted) {node.prompt}", {"notes": "reviewed", **reply}
+    def build(self, rel: str, text: str = "# built\n", footer: str = "") -> None:
+        """Commit one file as the builder does."""
+        path = self.repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        for argv in (["add", rel], ["commit", "-qm", f"feat: build {path.name}\n\n{footer}"]):
+            subprocess.run(["git", *argv], cwd=self.repo, check=True, capture_output=True)
 
     def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
         stem = Path(node.prompt).stem
-        if stem == "qa-review":
-            return self._review(node, ctx, kwargs)
-        self.args.append(ctx.as_dict())
-        assert stem == "qa-book", f"unexpected agent turn: {stem}"
+        assert stem == "qa-check", f"unexpected agent turn: {stem}"
         self.calls.append(stem)
+        self.args.append(ctx.as_dict())
         self.nodes.append(node)
         self.kwargs.append(kwargs)
+        if self.on_turn:
+            self.on_turn()
         if self.cut:
             self.cut = False
             raise TurnDeadlineExceeded(stem, node.deadline, node.deadline + 1.0)
-        nth = self.calls.count(stem)
-        reply = self.replies[min(nth, len(self.replies)) - 1]
-        book = self.repo / self.folder / self.touch
-        book.parent.mkdir(parents=True, exist_ok=True)
-        book.write_text(f"# turn {nth}\n", encoding="utf-8")
-        (_spec_dir() / "qa-coverage.md").write_text("# coverage\n", encoding="utf-8")
-        if self.stray:
-            (self.repo / self.stray).write_text("edited\n", encoding="utf-8")
-        return f"(scripted) {node.prompt}", {"notes": f"turn {nth}", **reply}
+        for rel, text in self.leaves.items():
+            path = self.repo / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        reply = self.replies[min(len(self.calls), len(self.replies)) - 1]
+        return f"(scripted) {node.prompt}", {"notes": f"turn {len(self.calls)}", **reply}
 
     def counts(self) -> Counter[str]:
         return Counter(self.calls)
@@ -361,11 +345,32 @@ def _flow(work: Work | None = None, **kwargs: Any) -> Qa:
     return Qa(work=work or _work(), operator_mode="human", **kwargs)
 
 
+def _defect(repo: Path, breaks: str = "criterion", number: int = 1, target: str = "acme/cli.py:10") -> dict[str, Any]:
+    """A defect whose test fails until `fixed.txt` exists."""
+    return {
+        "target": target,
+        "issue": f"the {breaks} {number} fails",
+        "breaks": breaks,
+        "number": number,
+        "repo": str(repo),
+        "test": f"{TEST_FILE}::test_export",
+        "command": f"test -e fixed.txt || {{ echo '{FAILURE}'; exit 1; }}",
+        "failure": FAILURE,
+    }
+
+
+def _unmet(repo: Path, *defects: dict[str, Any]) -> _Agent:
+    """A checker that judges the first criterion unmet and leaves the test of its defects."""
+    verdict = {"criterion": 1, "verdict": "unmet", "evidence": "no such option", "target": "acme/cli.py:10"}
+    reply = JUDGED | {"verdicts": [verdict, JUDGED["verdicts"][1]], "defects": list(defects) or [_defect(repo)]}
+    return _Agent(repo, reply, leaves={TEST_FILE: TEST_TEXT})
+
+
 def _commits(repo: Path, git: Callable[..., subprocess.CompletedProcess[str]]) -> list[str]:
     return git(repo, "log", "--format=%s%n%b%x00").stdout.split("\0")[:-1]
 
 
-def test_a_green_pass_plays_the_named_calls_and_lands_the_book(
+def test_a_green_pass_plays_the_named_calls_and_commits_no_book_when_nothing_is_stale(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     book: Callable[..., _Book],
@@ -373,20 +378,20 @@ def test_a_green_pass_plays_the_named_calls_and_lands_the_book(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """The judgement plays what the seat named against the run's copy, and the seat's edit is committed under the story's footer."""
+    """The selection is played against the run's copy, and a run with nothing stale leaves the builder's commit last."""
     scripted = book()
     agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)
 
     assert (result.status, result.cases) == ("passed", [])
-    assert agent.counts() == {"qa-book": 1}, agent.counts()
+    assert agent.counts() == {"qa-check": 1}, agent.counts()
     [argv] = scripted.argv["run"]
     assert argv[argv.index("--only") + 1] == "ListX,BuildX", argv
     assert argv[argv.index("--copy") + 1] == stack_lease(argv), argv
     assert argv[argv.index("services.api") - 1] == "run", argv
     landed = _commits(lane, git)[0]
-    assert landed.startswith("test(acme): play ") and "Story: STORY-1" in landed, landed
+    assert landed.startswith("feat: build added.py"), landed
     assert git(lane, "status", "--porcelain").stdout == ""
     assert stack.released == 1, stack.released
     assert stack.held == [stack_lease(argv)] * 2, stack.held
@@ -398,7 +403,6 @@ API_CHANGED = "## Changed files no element names\n- src/api.py (1 commits: abc12
 
 WEB_BEHIND = WEB_CHANGED + "\n## Changed files no element names\n- web/older.tsx (2 commits: 1111111, 2222222)\n"
 
-BOTH_CALLS = [*CALLS, {"service": "web", "calls": ["ShowHome"]}]
 
 
 def _add_web_book(lane: Path, git: Callable[..., subprocess.CompletedProcess[str]], write: Callable[[Path, str], Path]) -> None:
@@ -422,9 +426,9 @@ def test_a_story_that_declares_one_service_and_whose_diff_touches_another_books_
 ) -> None:
     """The story named `api`, its commits changed the source `web`'s book points at, and a book left behind is never verified."""
     _add_web_book(lane, git, write)
-    base = git(lane, "rev-parse", "HEAD").stdout.strip()
     scripted = book(changed={"services.web": WEB_CHANGED})
-    agent = _Agent(lane, {"status": "passed", "calls": BOTH_CALLS})
+    agent = _Agent(lane)
+    base = git(lane, "rev-parse", "HEAD").stdout.strip()
 
     result = drive_flow(_flow(), env(), agent)
 
@@ -481,7 +485,7 @@ def test_a_book_current_at_the_story_base_is_stamped_verified_after_a_pass(
     """The story's commits are all that the book awaited, so the judged commit is the one to record."""
     _add_web_book(lane, git, write)
     scripted = book(changed={"services.api": API_CHANGED, "services.web": WEB_CHANGED})
-    agent = _Agent(lane, {"status": "passed", "calls": BOTH_CALLS})
+    agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)
 
@@ -524,61 +528,46 @@ def test_the_stamp_reads_the_range_when_no_commit_carries_the_trailer(
     assert all("--story" not in argv for argv in scripted.argv["verified"]), scripted.argv["verified"]
 
 
-def test_the_book_lane_stamps_nothing_after_a_red_play(
+def test_a_red_play_ends_the_pass_with_its_output_and_neither_checks_nor_stamps(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    resolve: _Resolve,
 ) -> None:
-    """A stamp over a book that did not pass would hide the next catch-up from what is wrong."""
+    """A red play is the builder's to repair, so no checker is paid for it and no commit is recorded as verified."""
     scripted = book(run=(1,))
-
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), _Agent(lane))
-
-    assert scripted.argv["verified"] == []
-
-
-def test_the_book_lane_stamps_nothing_while_the_seat_reports_a_finding(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """The developer changes the app after a finding, so the commit judged now is not the one to record."""
-    scripted = book()
-    agent = _Agent(lane, {"status": "findings", "findings": [FINDING], "calls": CALLS})
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "refix", result
-    assert scripted.argv["verified"] == []
-
-
-def test_a_refusal_on_the_storys_own_unnamed_file_goes_back_to_the_seat(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """`verified` refuses while a changed file is named by no element, and the seat is the one who names it."""
-    scripted = book(verified=(1, 0), changed={"services.api": API_CHANGED})
     agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)
 
-    assert result.status == "passed", result
-    assert agent.counts() == {"qa-book": 2}, agent.counts()
-    assert "verified said exit 1" in agent.args[1]["report"], agent.args[1]["report"]
-    assert len(scripted.argv["verified"]) == 2
+    assert (result.status, result.cases, result.checked) == ("refix", [], False), result
+    [problem] = result.problems
+    assert "ostler book run services.api" in problem and "run said exit 1" in problem, problem
+    assert agent.calls == [] and len(scripted.argv["run"]) == 1, scripted.argv["run"]
+    assert scripted.argv["verified"] == []
+    assert stack.released == 1, stack.released
 
 
-def test_a_book_behind_before_the_story_is_not_stamped_and_sends_no_lap(
+def test_a_refused_stamp_ends_the_pass_with_the_refusal(
+    lane: Path,
+    book: Callable[..., _Book],
+    stack: _Stack,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    """`verified` refuses while a changed file is named by no element, and the builder is the one who names it."""
+    scripted = book(verified=(1,), changed={"services.api": API_CHANGED})
+
+    result = drive_flow(_flow(), env(), _Agent(lane))
+
+    assert (result.status, result.checked) == ("refix", True), result
+    [problem] = result.problems
+    assert "ostler book verified" in problem and "verified said exit 1" in problem, problem
+    assert len(scripted.argv["verified"]) == 1
+
+
+def test_a_book_behind_before_the_story_is_not_stamped_and_passes(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     write: Callable[[Path, str], Path],
@@ -593,12 +582,12 @@ def test_a_book_behind_before_the_story_is_not_stamped_and_sends_no_lap(
         changed={"services.api": API_CHANGED, "services.web": WEB_CHANGED},
         pending={"services.web": WEB_BEHIND},
     )
-    agent = _Agent(lane, {"status": "passed", "calls": BOTH_CALLS})
+    agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.counts() == {"qa-book": 1}, agent.counts()
+    assert agent.counts() == {"qa-check": 1}, agent.counts()
     assert [_module_of(argv) for argv in scripted.argv["verified"]] == ["services.api"]
 
 
@@ -617,7 +606,7 @@ def test_a_book_with_no_verified_commit_is_not_stamped(
         changed={"services.api": API_CHANGED, "services.web": WEB_CHANGED},
         unverified=("services.web",),
     )
-    agent = _Agent(lane, {"status": "passed", "calls": BOTH_CALLS})
+    agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)
 
@@ -629,83 +618,7 @@ def stack_lease(argv: list[str]) -> str:
     return argv[argv.index("--copy") + 1]
 
 
-@pytest.mark.parametrize("play_exit", [0, 1])
-def test_a_finding_goes_back_to_the_developer_whatever_the_play_and_the_book_still_lands(
-    play_exit: int, lane: Path,
-    git: Callable[..., subprocess.CompletedProcess[str]],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """The book keeps the intent, so a red play beside a finding is the developer's and never the seat's."""
-    book(run=(play_exit,))
-    agent = _Agent(lane, {"status": "findings", "findings": [FINDING], "calls": CALLS})
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert (result.status, agent.counts()["qa-book"]) == ("refix", 1), result
-    [filed] = result.cases
-    assert filed.payload["summary"].endswith(FINDING["issue"]), filed
-    assert "Story: STORY-1" in _commits(lane, git)[0] and stack.released == 1
-
-
-def test_a_findings_verdict_that_lists_no_finding_goes_back_to_the_seat(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """An empty list would pass the story over a defect the seat said it found."""
-    book()
-    agent = _Agent(lane, {"status": "findings", "calls": CALLS}, {"status": "passed", "calls": CALLS})
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    assert "listed none" in agent.args[1]["report"], agent.args[1]["report"]
-
-
-def test_a_red_run_with_no_finding_goes_back_to_the_seat_with_the_output(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A disagreement the seat did not turn into a finding is the seat's to repair, never a developer finding."""
-    scripted = book(run=(1, 0))
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.counts() == {"qa-book": 2}, agent.counts()
-    assert agent.args[0]["report"] == ""
-    assert "run said exit 1" in agent.args[1]["report"], agent.args[1]["report"]
-    assert len(scripted.argv["run"]) == 2
-
-
-def test_a_red_check_goes_back_to_the_seat_before_any_play(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A book that does not build cannot be played, so the run must not reach the stack with it."""
-    scripted = book(check=(2, 0))
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    assert "check said exit 2" in agent.args[1]["report"], agent.args[1]["report"]
-    assert len(scripted.argv["run"]) == 1
-
-
-def test_a_run_that_stays_red_asks_resolve_on_the_fourth_write(
+def test_an_unmet_verdict_that_no_test_shows_asks_a_person(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -713,20 +626,39 @@ def test_a_run_that_stays_red_asks_resolve_on_the_fourth_write(
     drive_flow: Callable[..., Any],
     resolve: _Resolve,
 ) -> None:
-    """A workflow never gives up: a spent repair budget is an `Await`, not a failure."""
-    book(run=(1,))
-    agent = _Agent(lane)
+    """An empty list of defects would pass the story over a criterion the checker said fails."""
+    scripted = book(changed={"services.api": API_CHANGED})
+    unmet = {"criterion": 1, "verdict": "unmet", "evidence": "no such option"}
     resolve.park = True
 
     with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), agent)
+        drive_flow(_flow(), env(), _Agent(lane, JUDGED | {"verdicts": [unmet, JUDGED["verdicts"][1]]}))
 
-    assert agent.counts() == {"qa-book": 3}, agent.counts()
     (asked,) = resolve.asked
-    assert "write was entered 3 times" in asked.note, asked
+    assert "no failing test of its own shows it" in asked.note and "no such option" in asked.note, asked
+    assert resolve.modes == ["operator"], resolve.modes
+    assert scripted.argv["verified"] == []
 
 
-def test_a_book_turn_cut_at_its_deadline_asks_resolve_and_resumes_on_the_same_session(
+def test_a_red_book_check_ends_the_pass_before_any_play(
+    lane: Path,
+    book: Callable[..., _Book],
+    stack: _Stack,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    """A book that does not build cannot be played, so the run must not reach the stack with it."""
+    scripted = book(check=(2,))
+    agent = _Agent(lane)
+
+    result = drive_flow(_flow(), env(), agent)
+
+    assert result.status == "refix", result
+    assert "check said exit 2" in result.problems[0], result.problems
+    assert scripted.argv["run"] == [] and agent.calls == []
+
+
+def test_a_check_cut_at_its_deadline_asks_resolve_and_resumes_on_the_same_session(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -740,7 +672,7 @@ def test_a_book_turn_cut_at_its_deadline_asks_resolve_and_resumes_on_the_same_se
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.counts() == {"qa-book": 2}, agent.counts()
+    assert agent.counts() == {"qa-check": 2}, agent.counts()
     (asked,) = resolve.asked
     assert "ran out of its 3 h" in asked.note, asked
     assert "Its session is kept" in asked.note, asked
@@ -748,7 +680,8 @@ def test_a_book_turn_cut_at_its_deadline_asks_resolve_and_resumes_on_the_same_se
     assert first["session_chain"] == second["session_chain"] != ""
     assert second["resume_session"] is True
     assert resolve.answer in str(agent.args[1]["operator_context"]), agent.args[1]
-    assert agent.nodes[0].deadline == agent.nodes[0].timeout == 10800.0
+    assert agent.nodes[0].deadline == 10800.0
+    assert agent.nodes[1].deadline == agent.nodes[1].timeout == 10800.0
 
 
 def test_turn_minutes_sets_the_owner_deadline(
@@ -766,7 +699,7 @@ def test_turn_minutes_sets_the_owner_deadline(
     assert agent.nodes[0].deadline == agent.nodes[0].timeout == 420.0
 
 
-def test_a_run_that_could_not_judge_asks_the_operator_and_spends_no_second_turn(
+def test_a_play_that_could_not_run_asks_the_operator_and_spends_no_turn(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -774,7 +707,7 @@ def test_a_run_that_could_not_judge_asks_the_operator_and_spends_no_second_turn(
     drive_flow: Callable[..., Any],
     resolve: _Resolve,
 ) -> None:
-    """Exit 3 says nothing about the story, so it is never a finding and never a lap."""
+    """Exit 3 says nothing about the story, so it is never a refix."""
     scripted = book(run=(3,))
     agent = _Agent(lane)
     resolve.park = True
@@ -782,13 +715,13 @@ def test_a_run_that_could_not_judge_asks_the_operator_and_spends_no_second_turn(
     with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
-    assert agent.counts() == {"qa-book": 1}, agent.counts()
+    assert agent.counts() == {}, agent.counts()
     assert len(scripted.argv["run"]) == 1
     (asked,) = resolve.asked
     assert "ostler book run" in asked.note and "run said exit 3" in asked.note, asked
 
 
-def test_a_stack_that_did_not_come_up_asks_the_operator_before_the_seat_starts(
+def test_a_stack_that_did_not_come_up_asks_the_operator_before_any_turn(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -796,7 +729,7 @@ def test_a_stack_that_did_not_come_up_asks_the_operator_before_the_seat_starts(
     drive_flow: Callable[..., Any],
     resolve: _Resolve,
 ) -> None:
-    """The seat cannot repair a stack, so it must not be paid for a turn on one."""
+    """No agent can repair a stack, so no turn is paid for one."""
     stack.ready = "no"
     book()
     agent = _Agent(lane)
@@ -825,7 +758,7 @@ def test_the_lane_passes_the_storys_services_to_the_stack_target(
     assert stack.services == ["api"], stack.services
 
 
-def test_a_product_edit_outside_the_book_is_refused_and_sent_back_unlanded(
+def test_a_product_edit_by_the_checker_is_refused_and_sent_back_uncommitted(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     book: Callable[..., _Book],
@@ -834,17 +767,16 @@ def test_a_product_edit_outside_the_book_is_refused_and_sent_back_unlanded(
     drive_flow: Callable[..., Any],
     resolve: _Resolve,
 ) -> None:
-    """The seat edits the book only, so a changed product path must not ride into the story's commit."""
-    scripted = book()
-    agent = _Agent(lane, stray="README.md")
+    """The checker changes only tests, so a changed product path must not ride into a commit."""
+    book()
+    agent = _Agent(lane, leaves={"README.md": "stray\n"})
     resolve.park = True
 
     with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
-    assert "`README.md`" in agent.args[1]["report"], agent.args[1]["report"]
-    assert not scripted.argv["run"], scripted.argv["run"]
-    assert not any("play " in c for c in _commits(lane, git)), _commits(lane, git)
+    assert "README.md` is not a test" in agent.args[1]["report"], agent.args[1]["report"]
+    assert _commits(lane, git)[0].startswith("feat: build added.py"), _commits(lane, git)
 
 
 WORKSPACE_BOOK = "services/api/api"
@@ -912,19 +844,20 @@ def test_in_a_workspace_the_book_change_commits_in_the_artifacts_repo(
     drive_flow: Callable[..., Any],
 ) -> None:
     api_head = git(workspace_lane.api, "rev-parse", "HEAD").stdout
-    book()
+    book(changed={"services.api.api": API_CHANGED})
 
     drive_flow(_flow(), env(), _Agent(workspace_lane.artifacts, folder=WORKSPACE_BOOK))
 
     landed = git(workspace_lane.artifacts, "show", "--name-only", "--format=%s", "HEAD").stdout
     assert landed.startswith("test("), landed
-    assert "services/api/api/journeys/added.py" in landed, landed
+    assert "services/api/api/STAMPS" in landed, landed
     assert git(workspace_lane.api, "rev-parse", "HEAD").stdout == api_head
 
 
-def test_in_a_workspace_a_code_edit_by_the_book_seat_is_refused(
+def test_in_a_workspace_a_code_edit_by_the_checker_is_refused(
     workspace_lane: Workspace,
     git: Callable[..., subprocess.CompletedProcess[str]],
+    write: Callable[[Path, str], Path],
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
@@ -932,14 +865,14 @@ def test_in_a_workspace_a_code_edit_by_the_book_seat_is_refused(
     resolve: _Resolve,
 ) -> None:
     book()
-    agent = _Agent(workspace_lane.artifacts, folder=WORKSPACE_BOOK, stray=str(workspace_lane.api / "app.py"))
+    agent = _Agent(workspace_lane.artifacts, folder=WORKSPACE_BOOK, leaves={str(workspace_lane.api / "app.py"): "x = 1\n"})
 
     resolve.park = True
     with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
-    assert "`app.py`" in agent.args[1]["report"], agent.args[1]["report"]
-    assert not any("play " in c for c in _commits(workspace_lane.artifacts, git))
+    assert "app.py` is not a test" in agent.args[1]["report"], agent.args[1]["report"]
+    assert _commits(workspace_lane.artifacts, git)[0].startswith("feat: build added.py")
 
 
 @pytest.fixture
@@ -983,14 +916,14 @@ def test_in_a_worktree_run_the_book_change_commits_on_the_run_branch_of_the_arti
     drive_flow: Callable[..., Any],
 ) -> None:
     main_head = git(workspace_lane.artifacts, "rev-parse", "HEAD").stdout
-    book()
+    book(changed={"services.api.api": API_CHANGED})
 
     drive_flow(_flow(), env(), _Agent(run_trees.artifacts, folder=WORKSPACE_BOOK))
 
     assert git(workspace_lane.artifacts, "rev-parse", "HEAD").stdout == main_head
     landed = git(run_trees.artifacts, "show", "--name-only", "--format=%s", "HEAD").stdout
     assert landed.startswith("test("), landed
-    assert "services/api/api/journeys/added.py" in landed, landed
+    assert "services/api/api/STAMPS" in landed, landed
 
 
 def test_in_a_worktree_run_a_book_path_outside_the_covered_services_is_not_a_stray_code_edit(
@@ -1064,25 +997,27 @@ def test_an_imported_file_the_commit_leaves_untracked_is_refused_with_its_path(
         assert f"- `{rel}`" in result.refused, result.refused
 
 
-def test_a_refused_book_commit_is_logged_with_each_path_and_sent_to_the_seat(
+def test_a_refused_book_commit_is_logged_with_each_path_and_ends_the_pass(
     lane: Path,
+    write: Callable[[Path, str], Path],
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     caplog: pytest.LogCaptureFixture,
-    resolve: _Resolve,
 ) -> None:
+    """A product file left changed by the time of the commit must reach the builder by name."""
     book()
-    agent = _Agent(lane, stray="README.md")
+    drive_flow(_flow(), env(), _Agent(lane))
+    book(on_run=lambda: write(lane / "README.md", "stray\n"))
 
-    resolve.park = True
-    with caplog.at_level(logging.WARNING), pytest.raises(_Parked):
-        drive_flow(_flow(), env(), agent)
+    with caplog.at_level(logging.WARNING):
+        result = drive_flow(_flow(), env(), _Agent(lane, built=""))
 
-    logged = [record.getMessage() for record in caplog.records if "the book commit would refuse" in record.getMessage()]
+    logged = [record.getMessage() for record in caplog.records if "the book commit was refused" in record.getMessage()]
     assert logged and all("`README.md`" in line for line in logged), caplog.text
-    assert "`README.md`" in agent.args[1]["report"], agent.args[1]["report"]
+    assert result.status == "refix", result
+    assert "the book commit" in result.problems[0] and "`README.md`" in result.problems[0], result.problems
 
 
 def test_a_book_root_with_no_git_lands_nothing_and_does_not_raise(
@@ -1133,7 +1068,7 @@ def test_a_pass_that_changed_only_a_new_journey_and_the_index_plays_the_named_ca
     write(lane / "services" / "api" / "decisions" / "why.md", "why\n")
     scripted = book()
 
-    drive_flow(_flow(), env(), _Agent(lane, touch="journeys/new.py"))
+    drive_flow(_flow(), env(), _Agent(lane, built="journeys/new.py"))
 
     [argv] = scripted.argv["run"]
     assert argv[argv.index("--only") + 1] == "ListX,BuildX", argv
@@ -1148,10 +1083,12 @@ def test_a_pass_that_changed_a_shared_part_plays_the_selection_and_owes_the_rest
     drive_flow: Callable[..., Any],
     touch: str,
 ) -> None:
-    """A model, fixture or existing journey edit can move a call the pass never named, and a story never plays the whole book."""
+    """A model, fixture or existing journey edit can move a call the selection never named, and a story never plays the whole book."""
     scripted = book()
+    agent = _Agent(lane, built="")
+    agent.build(f"services/api/{touch}", footer=FOOTER)
 
-    result = drive_flow(_flow(), env(), _Agent(lane, touch=touch))
+    result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
     [argv] = scripted.argv["run"]
@@ -1167,10 +1104,14 @@ def test_a_shared_edit_beside_a_new_journey_still_owes_the_shared_path(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """One shared path is owed, whatever else the pass added."""
+    """One shared path is owed, whatever else the story added."""
     scripted = book()
 
-    drive_flow(_flow(), env(), _Agent(lane, touch="journeys/new.py", stray="services/api/fixtures.py"))
+    agent = _Agent(lane, built="")
+    agent.build("services/api/journeys/new.py", footer=FOOTER)
+    agent.build("services/api/fixtures.py", footer=FOOTER)
+
+    drive_flow(_flow(), env(), agent)
 
     assert not _played_whole(scripted.argv["run"][0]), scripted.argv["run"]
     assert "- owed to the scheduled whole play: services/api/fixtures.py" in _plan_md()
@@ -1197,7 +1138,7 @@ def test_a_play_of_the_named_calls_registers_nothing(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """The story's own calls go back to the seat, and a targeted play reaches no others."""
+    """A targeted play reaches only the story's own calls, so it registers nothing outside them."""
     scripted = book()
 
     drive_flow(_flow(), env(), _Agent(lane))
@@ -1225,17 +1166,6 @@ def test_the_modules_of_a_namespaced_book_are_found_under_its_repository_folder(
 def test_a_book_reads_no_surface_from_its_own_module() -> None:
     assert book_nodes._surface("services.acme.api", "services.acme.api") == ""  # pyright: ignore[reportPrivateUsage]
     assert book_nodes._surface("services.acme.groom.http", "services.acme.groom") == "http"  # pyright: ignore[reportPrivateUsage]
-
-
-def test_the_seat_prompt_leaves_the_register_to_the_owner(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    (repo / ".git").mkdir(parents=True)
-    coder = Path(role.__file__).resolve().parent.parent
-
-    text = render("qa/prompts/qa-book.md", {"_node_cwd": str(repo), "services": ["api"]}, coder)
-
-    assert "UNDERSPECIFIED.md" in text
-    assert "owner's list" in text
 
 
 def test_the_shared_rule_names_what_a_play_reads() -> None:
@@ -1298,7 +1228,7 @@ def test_a_book_with_two_surfaces_checks_each_and_plays_each_its_own_calls(
     _two_surfaces(lane, git, write)
     scripted = book()
 
-    result = drive_flow(_flow(), env(), _Agent(lane, touch="web/journeys/added.py"))
+    result = drive_flow(_flow(), env(), _Agent(lane, built="web/journeys/added.py"))
 
     assert result.status == "passed", result
     checked = [argv[argv.index("check") + 1] for argv in scripted.argv["check"]]
@@ -1324,7 +1254,7 @@ def test_a_shared_model_edit_plays_every_surface_its_calls_and_never_the_whole_b
     _two_surfaces(lane, git, write)
     scripted = book()
 
-    drive_flow(_flow(), env(), _Agent(lane, touch="model/records.py"))
+    drive_flow(_flow(), env(), _Agent(lane, built="model/records.py"))
 
     played = {argv[argv.index("run") + 1]: argv for argv in scripted.argv["run"]}
     assert sorted(played) == ["services.api.http", "services.api.web"], played
@@ -1334,35 +1264,21 @@ def test_a_shared_model_edit_plays_every_surface_its_calls_and_never_the_whole_b
     assert all("--register-outside" not in argv for argv in played.values()), played
 
 
-def test_the_seat_prompt_renders_the_restructure_step_and_the_narrowed_unreached_rule(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    (repo / ".git").mkdir(parents=True)
-    coder = Path(role.__file__).resolve().parent.parent
-
-    text = render("qa/prompts/qa-book.md", {"_node_cwd": str(repo), "services": ["api"]}, coder)
-
-    assert "Restructure when the book's shape is in the way" in text
-    assert "not a contract" in text
-    assert "`unreached` is only for a claim no call or backstage step can" in text
-    assert "is not\n   `unreached`: restructure the book for it" in text
-
-
 def _plan_md() -> str:
     return (_spec_dir() / "qa-plan.md").read_text(encoding="utf-8")
 
 
-def test_the_plan_selects_the_calls_and_the_seats_own_are_not_played(
+def test_the_selection_picks_the_calls_that_are_played(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """The seat writes the book and the diff picks what is played."""
+    """The diff picks what is played."""
     scripted = book(plans={"services.api": affected_report(only=["Picked"])})
-    agent = _Agent(lane, {"status": "passed", "calls": [{"service": "api", "calls": ["Chosen"]}]})
 
-    result = drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(), env(), _Agent(lane))
 
     assert result.status == "passed", result
     [argv] = scripted.argv["run"]
@@ -1453,42 +1369,40 @@ def test_a_whole_plan_plays_what_it_selects_and_never_a_whole_book(
     assert "- owed to the scheduled whole play: the model changed" in _plan_md()
 
 
-def test_a_whole_plan_with_nothing_narrowed_plays_nothing_and_is_owed(
+def test_a_whole_plan_with_nothing_narrowed_plays_nothing_ends_the_pass_and_is_owed(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    resolve: _Resolve,
 ) -> None:
     scripted = book(plans={"services.api": affected_report("whole", reason="a fallback made the plan whole")})
     agent = _Agent(lane)
 
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(), env(), agent)
+
+    assert result.status == "refix" and agent.calls == [], result
 
     assert scripted.argv["run"] == []
     assert "- play exit: not played" in _plan_md()
     assert "- owed to the scheduled whole play: a fallback made the plan whole" in _plan_md()
 
 
-def test_a_story_that_plays_nothing_and_owes_something_goes_back_to_the_seat_with_the_owed_reasons(
+def test_a_story_that_plays_nothing_and_owes_something_ends_the_pass_with_the_owed_reasons(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    resolve: _Resolve,
 ) -> None:
     book(plans={"services.api": affected_report("whole", reason="a fallback made the plan whole")})
     agent = _Agent(lane)
 
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(), env(), agent)
 
-    report = agent.args[1]["report"]
+    assert result.status == "refix" and agent.calls == [], result
+
+    [report] = result.problems
     assert "the story's plays" in report, report
     assert "could not be narrowed to any play" in report, report
     assert "- `api`: a fallback made the plan whole" in report, report
@@ -1504,7 +1418,8 @@ def test_an_outside_system_book_whose_shared_paths_changed_owes_them_without_hol
 ) -> None:
     scripted = book(outside=("services.api",))
 
-    agent = _Agent(lane, touch="model/records.py")
+    agent = _Agent(lane, built="")
+    agent.build("services/api/model/records.py", footer=FOOTER)
 
     result = drive_flow(_flow(), env(), agent)
 
@@ -1537,65 +1452,63 @@ def test_what_a_play_will_cover_is_logged_as_activity_before_the_play(
     assert seen[0] == "playing 2 call(s) and 1 journey(s) of api", seen
 
 
-def test_a_changed_function_no_element_names_goes_back_to_the_seat_and_nothing_is_played(
+def test_a_changed_function_no_element_names_ends_the_pass_and_nothing_is_played(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    resolve: _Resolve,
 ) -> None:
     uncovered = [{"path": "src/api.py", "function": "build"}, {"path": "src/db.py", "function": ""}]
     scripted = book(plans={"services.api": affected_report(uncovered=uncovered)})
     agent = _Agent(lane)
 
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(), env(), agent)
+
+    assert result.status == "refix" and agent.calls == [], result
 
     assert scripted.argv["run"] == []
-    report = agent.args[1]["report"]
+    [report] = result.problems
     assert "`src/api.py::build`" in report and "`src/db.py`" in report, report
     assert "`source=`" in report and "ignore pattern" in report, report
     assert "cannot be selected" in report, report
 
 
-def test_a_selection_that_exits_2_goes_back_to_the_seat_with_its_output(
+def test_a_selection_that_exits_2_ends_the_pass_with_its_output(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    scripted = book(affected=(2, 0))
+    scripted = book(affected=(2,))
     agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)
 
-    assert result.status == "passed", result
-    assert "ostler book affected services.api" in agent.args[1]["report"], agent.args[1]["report"]
-    assert "affected said exit 2" in agent.args[1]["report"], agent.args[1]["report"]
-    assert len(scripted.argv["run"]) == 1
+    assert result.status == "refix", result
+    [report] = result.problems
+    assert "ostler book affected services.api" in report and "affected said exit 2" in report, report
+    assert scripted.argv["run"] == [] and agent.calls == []
 
 
-def test_a_story_whose_changes_select_no_play_goes_back_to_the_seat(
+def test_a_story_whose_changes_select_no_play_ends_the_pass(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    resolve: _Resolve,
 ) -> None:
     diff = {"app_files": 2, "book_files": 0, "not_computed": {"count": 1, "paths": ["docs/a.md"]}}
     scripted = book(plans={"services.api": affected_report("empty", diff=diff, reason="no element names them")})
     agent = _Agent(lane)
 
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(), env(), agent)
+
+    assert result.status == "refix" and agent.calls == [], result
 
     assert scripted.argv["run"] == []
-    report = agent.args[1]["report"]
+    [report] = result.problems
     assert "the story's plays" in report and "3 files" in report and "select no play" in report, report
     assert "ignore pattern" in report, report
 
@@ -1614,7 +1527,7 @@ def test_a_story_that_changed_nothing_passes_with_no_play(
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.counts() == {"qa-book": 1}, agent.counts()
+    assert agent.counts() == {"qa-check": 1}, agent.counts()
     assert scripted.argv["run"] == []
     assert "- plan: none" in _plan_md() and "- play exit: not played" in _plan_md()
 
@@ -1628,10 +1541,11 @@ def test_the_plan_is_written_from_code_with_the_calls_and_the_exit_of_each_play(
     drive_flow: Callable[..., Any],
 ) -> None:
     diff = {"app_files": 2, "book_files": 1, "not_computed": {"count": 4, "paths": []}}
+    agent = _Agent(lane)
     base = git(lane, "rev-parse", "HEAD").stdout.strip()
     book(plans={"services.api": affected_report(only=["ListX", "BuildX"], by_journey=["Share a list"], diff=diff)})
 
-    drive_flow(_flow(), env(), _Agent(lane))
+    drive_flow(_flow(), env(), agent)
 
     assert _plan_md() == "\n".join(
         [
@@ -1785,27 +1699,26 @@ def test_a_report_without_direct_fields_plays_only_then_by_journey_as_before(
     assert "reached beyond" not in _plan_md()
 
 
-def test_a_direct_plan_that_names_nothing_directly_goes_back_to_the_seat_with_what_it_reaches(
+def test_a_direct_plan_that_names_nothing_directly_ends_the_pass_with_what_it_reaches(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    resolve: _Resolve,
 ) -> None:
     scripted = book(plans={"services.api": _direct(direct_journeys=[], direct_only=[], reached={"calls": 3, "journeys": 2, "causes": []})})
     agent = _Agent(lane)
 
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(), env(), agent)
+
+    assert result.status == "refix" and agent.calls == [], result
 
     assert scripted.argv["run"] == []
-    report = agent.args[1]["report"]
+    [report] = result.problems
     assert "select no play" in report and "only through shared code" in report, report
 
 
-def test_the_end_review_runs_once_after_green_plays_and_before_the_stamp(
+def test_the_check_runs_once_after_green_plays_and_before_the_stamp(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -1814,36 +1727,18 @@ def test_the_end_review_runs_once_after_green_plays_and_before_the_stamp(
 ) -> None:
     scripted = book(changed={"services.api": API_CHANGED})
     seen: list[int] = []
-    agent = _Agent(lane, on_review=lambda: seen.append(len(scripted.argv["verified"])))
+    agent = _Agent(lane, on_turn=lambda: seen.append(len(scripted.argv["verified"])))
 
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
-    assert len(agent.review_args) == 1, agent.review_args
+    assert len(agent.args) == 1, agent.args
     assert seen == [0], seen
     assert len(scripted.argv["verified"]) == 1
     assert "| 1. the thing exists | played |" in (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
 
 
-def test_the_end_review_does_not_run_when_a_play_is_red(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    resolve: _Resolve,
-) -> None:
-    book(run=(1,))
-    agent = _Agent(lane)
-
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), agent)
-
-    assert agent.review_args == []
-
-
-def test_an_unmet_criterion_finishes_refix_with_a_finding_and_no_stamp(
+def test_each_proven_defect_finishes_refix_as_its_own_case_with_no_stamp(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     book: Callable[..., _Book],
@@ -1851,22 +1746,17 @@ def test_an_unmet_criterion_finishes_refix_with_a_finding_and_no_stamp(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
+    """The builder changes the app after a defect, so the commit judged now is not the one to record."""
     scripted = book(changed={"services.api": API_CHANGED})
-    unmet = {
-        "criterion": 1,
-        "verdict": "unmet",
-        "evidence": "`acme export --all` is no option of the command",
-        "target": "acme/cli.py:10",
-    }
-    agent = _Agent(lane, reviews=({"verdicts": [unmet, REVIEWED["verdicts"][1]]},))
+    agent = _unmet(lane, _defect(lane), _defect(lane, "rule", 0, "acme/api.py:3"))
 
     result = drive_flow(_flow(), env(), agent)
 
-    assert result.status == "refix", result
-    [filed] = result.cases
-    assert filed.payload["summary"].startswith("acme/cli.py:10: "), filed
+    assert (result.status, result.checked) == ("refix", True), result
+    first, second = result.cases
+    assert first.payload["summary"].startswith("acme/cli.py:10: "), first
+    assert second.payload["summary"].startswith("acme/api.py:3: "), second
     assert scripted.argv["verified"] == []
-    assert _commits(lane, git)[0].startswith("test(acme): play "), _commits(lane, git)[0]
 
 
 def test_an_unobserved_criterion_passes_and_is_written_to_the_review(
@@ -1878,7 +1768,7 @@ def test_an_unobserved_criterion_passes_and_is_written_to_the_review(
 ) -> None:
     book()
     seen = {"criterion": 2, "verdict": "unobserved", "evidence": "nothing shows it"}
-    agent = _Agent(lane, reviews=({"verdicts": [REVIEWED["verdicts"][0], seen]},))
+    agent = _Agent(lane, JUDGED | {"verdicts": [JUDGED["verdicts"][0], seen]})
 
     result = drive_flow(_flow(), env(), agent)
 
@@ -1886,7 +1776,7 @@ def test_an_unobserved_criterion_passes_and_is_written_to_the_review(
     assert "unobserved" in (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
 
 
-def test_a_cut_end_review_asks_the_operator_and_runs_again_on_its_session(
+def test_a_checker_that_leaves_a_criterion_out_runs_once_more_then_asks_resolve(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -1895,46 +1785,19 @@ def test_a_cut_end_review_asks_the_operator_and_runs_again_on_its_session(
     resolve: _Resolve,
 ) -> None:
     book()
-    agent = _Agent(lane, review_cut=True)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.counts() == {"qa-book": 1}, agent.counts()
-    assert len(agent.review_args) == 2
-    (asked,) = resolve.asked
-    assert "ran out of its 3 h" in asked.note, asked
-    first, second = agent.review_kwargs
-    assert first["session_chain"] == second["session_chain"] != ""
-    assert first["session_chain"] != agent.kwargs[0]["session_chain"]
-    assert second["resume_session"] is True
-    assert resolve.answer in str(agent.review_args[1]["operator_context"]), agent.review_args[1]
-    assert agent.review_nodes[0].deadline == 10800.0
-    assert agent.review_nodes[1].deadline == agent.review_nodes[1].timeout == 10800.0
-
-
-def test_a_judge_that_leaves_a_criterion_out_runs_once_more_then_asks_resolve(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    resolve: _Resolve,
-) -> None:
-    book()
-    agent = _Agent(lane, reviews=({"verdicts": [REVIEWED["verdicts"][0]]},))
+    agent = _Agent(lane, JUDGED | {"verdicts": [JUDGED["verdicts"][0]]})
     resolve.park = True
 
     with pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
-    assert len(agent.review_args) == 2
-    assert "no verdict for criterion 2" in agent.review_args[1]["report"]
+    assert len(agent.args) == 2
+    assert "no verdict for criterion 2" in agent.args[1]["report"]
     (asked,) = resolve.asked
-    assert "judge was entered 2 times" in asked.note, asked
+    assert "check was entered 2 times" in asked.note, asked
 
 
-def test_a_refix_commits_the_books_before_it_returns(
+def test_a_refix_commits_the_checkers_tests_before_it_returns(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     book: Callable[..., _Book],
@@ -1943,18 +1806,41 @@ def test_a_refix_commits_the_books_before_it_returns(
     drive_flow: Callable[..., Any],
 ) -> None:
     book()
-    unmet = {"criterion": 1, "verdict": "unmet", "evidence": "no such option", "target": "acme/cli.py:10"}
-    agent = _Agent(lane, reviews=({"verdicts": [unmet, REVIEWED["verdicts"][1]]},))
 
-    result = drive_flow(_flow(), env(), agent)
+    result = drive_flow(_flow(), env(), _unmet(lane))
 
     assert result.status == "refix", result
-    assert "Story: STORY-1" in _commits(lane, git)[0]
+    landed = _commits(lane, git)[0]
+    assert landed.startswith("test(") and "Story: STORY-1" in landed, landed
     assert git(lane, "status", "--porcelain").stdout == ""
     assert stack.released == 1, stack.released
 
 
-def test_a_review_that_answers_on_its_second_turn_passes(
+def test_a_repair_that_changes_the_checkers_test_asks_a_person_whose_answer_lets_it_stand(
+    lane: Path,
+    git: Callable[..., subprocess.CompletedProcess[str]],
+    book: Callable[..., _Book],
+    stack: _Stack,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    resolve: _Resolve,
+) -> None:
+    book()
+    agent = _unmet(lane)
+    assert drive_flow(_flow(), env(), agent).status == "refix"
+    (lane / TEST_FILE).write_text(TEST_TEXT + "\n# loosened\n", encoding="utf-8")
+    git(lane, "commit", "-qam", "test: loosen the checker's test")
+    (lane / "fixed.txt").write_text("", encoding="utf-8")
+
+    result = drive_flow(_flow(), env(), agent)
+
+    assert [TEST_FILE in str(asked) for asked in resolve.asked] == [True], resolve.asked
+    assert resolve.modes == ["operator"], resolve.modes
+    assert result.status == "passed", result
+    assert agent.calls == ["qa-check"], agent.calls
+
+
+def test_a_checker_that_answers_on_its_second_turn_passes(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -1962,15 +1848,15 @@ def test_a_review_that_answers_on_its_second_turn_passes(
     drive_flow: Callable[..., Any],
 ) -> None:
     book()
-    agent = _Agent(lane, reviews=({"verdicts": []}, REVIEWED))
+    agent = _Agent(lane, JUDGED | {"verdicts": []}, JUDGED)
 
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
-    assert len(agent.review_args) == 2
+    assert len(agent.args) == 2
 
 
-def test_the_review_deadline_is_the_turn_deadline(
+def test_the_criteria_the_plan_and_the_play_reports_reach_the_check(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -1981,33 +1867,14 @@ def test_the_review_deadline_is_the_turn_deadline(
     agent = _Agent(lane)
 
     drive_flow(_flow(), env(), agent)
-    drive_flow(_flow(turn_minutes=9), env(), agent)
 
-    assert agent.review_nodes[0].deadline == agent.review_nodes[0].timeout == 10800.0
-    assert agent.review_nodes[1].deadline == agent.review_nodes[1].timeout == 540.0
-
-
-def test_the_seats_unreached_claims_and_the_plan_reach_the_review(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    book()
-    claims = ["no request reaches the report service"]
-    agent = _Agent(lane, {"status": "passed", "calls": CALLS, "unreached": claims})
-
-    drive_flow(_flow(), env(), agent)
-
-    [args] = agent.review_args
-    assert args["unreached"] == claims
+    [args] = agent.args
     assert args["criteria"] == ["the thing exists", "the thing is fast"]
     assert args["qa_plan"] == str(_spec_dir() / "qa-plan.md")
     assert args["play_reports"] == str(_spec_dir() / "qa" / "book")
 
 
-def test_a_story_with_no_criterion_skips_the_review(
+def test_a_story_with_no_criterion_is_still_checked_for_its_change(
     lane: Path,
     write: Callable[[Path, str], Path],
     book: Callable[..., _Book],
@@ -2018,34 +1885,23 @@ def test_a_story_with_no_criterion_skips_the_review(
     emptied = STORY_MD.replace("- the thing exists", "(none)").replace("- the thing is fast", "(none)")
     write(epics_root() / EPIC / "stories" / STORY / "story.md", emptied)
     book()
-    agent = _Agent(lane)
+    agent = _Agent(lane, {"status": "judged"})
 
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.review_args == []
+    assert [args["criteria"] for args in agent.args] == [[]], agent.args
 
 
-def test_the_review_prompt_renders_the_numbered_criteria_and_the_six_verdicts(tmp_path: Path) -> None:
+def test_the_check_prompt_renders_the_numbered_criteria_and_the_six_verdicts(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     coder = Path(role.__file__).resolve().parent.parent
 
-    text = render("qa/prompts/qa-review.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a", "b"]}, coder)
+    text = render("qa/prompts/qa-check.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a", "b"]}, coder)
 
     assert "1. a" in text and "2. b" in text
     for verdict in ("played", "tested", "recorded", "checked", "unobserved", "unmet"):
         assert f"`{verdict}`" in text, verdict
     assert "Never play a whole book" in text
     assert "A local copy of production data that runs on this machine is local" in text
-
-
-def test_the_seat_prompt_hands_unreached_claims_to_the_end_review(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    (repo / ".git").mkdir(parents=True)
-    coder = Path(role.__file__).resolve().parent.parent
-
-    text = render("qa/prompts/qa-book.md", {"_node_cwd": str(repo), "services": ["api"]}, coder)
-
-    assert "an end review judges each acceptance criterion" in text
-    assert "The scenario QA skips" not in text

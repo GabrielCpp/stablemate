@@ -26,7 +26,6 @@ class RepoRange(Result):
 
     path: str = Field(description="The repository's root directory.")
     base: str = Field(description="The git ref the change is measured from.")
-    story_start: str = Field(description="The git ref the story's own work starts from.")
     head: str = Field(description="The full sha the change ends at.")
     dirty: bool = Field(description="Whether the working tree holds changes that no commit carries.")
     commits: list[str] = Field(
@@ -194,12 +193,11 @@ class CheckoutState(CoderResult):
 
 
 class ReviewOutcome(CoderResult):
-    """`review(work)`'s reply: the cases an approved rule asks for, the remarks nothing approved covers, and the commit each repo was read up to."""
+    """`review(work)`'s reply: the cases an approved rule asks for and the remarks nothing approved covers."""
 
     status: Literal["clean", "findings", "unread"] = "clean"
     cases: list[Item] = []
     remarks: list[Item] = []
-    read: dict[str, str] = {}
     summary: str = ""
 
 

@@ -73,7 +73,7 @@ def changed_paths(logger: logging.Logger, app: str, base: str, story: str) -> fr
 
 
 def gaps_text(held: BookDecisions) -> str:
-    """The report the seat's next turn reads about the inputs its changed screens decide on that no condition reads."""
+    """What the builder's next turn reads about the inputs its changed screens decide on that no condition reads."""
     listing = "\n".join(f"- {gap}" for gap in held.gaps)
     return (
         f"The story changed screens that decide on inputs the book does not model:\n\n{listing}\n\n"

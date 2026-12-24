@@ -232,7 +232,7 @@ def story_criteria(
     story_path: str = "",
     repo_dir: str = "",
 ) -> StoryCriteria:
-    """The story's acceptance criteria, as the end review numbers them."""
+    """The story's acceptance criteria, as the checker numbers them."""
     criteria = criteria_texts(_read(_story_file(story_path, repo_dir)))
     logger.info("the story lists %d acceptance criteria", len(criteria))
     return StoryCriteria(criteria=criteria)

@@ -19,7 +19,6 @@ class Work(BaseModel):
     item: Item
     note: str = ""
     problems: list[str] = []
-    read: dict[str, str] = {}
 
     def told(self, note: str) -> Work:
         """This work with `note` as its one text for the subflow."""
@@ -35,6 +34,9 @@ class Outcome(BaseModel):
 
     status: Literal["passed", "refix"]
     cases: list[Item] = []
+    problems: list[str] = []
+    remarks: list[Item] = []
+    checked: bool = False
 
 
 def story_of(item: Item) -> str:

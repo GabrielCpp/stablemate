@@ -1,15 +1,12 @@
-"""The paths a QA turn changed: the ones inside the covered services' books, and the product paths it may not touch."""
+"""The paths a QA run left uncommitted: the ones inside the covered services' books, and the product paths it may not touch."""
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.apps import book_dir, module_name, service_app
 from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since
 from workhorse_workflows.coder.run_branch.story_commit import uncommitted_paths
-from workhorse_workflows.coder.run_branch.value import StoryCommitted
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.kit import find_book_package, find_book_root, find_repo_root
 from workhorse_workflows.kit.book_files import is_compiled, outside_paths, uncommitted_book_files
@@ -17,7 +14,7 @@ from workhorse_workflows.kit.book_files import is_compiled, outside_paths, uncom
 
 @dataclass(frozen=True)
 class QaChanges:
-    """What the turns left uncommitted in the book root and in each covered service's code."""
+    """What the run left uncommitted in the book root and in each covered service's code."""
 
     book: Path
     inside: list[str]
@@ -49,26 +46,11 @@ def qa_changes(services: list[str], preexisting: list[str] | None = None, repo_d
     if stray:
         listing = "\n".join(f"- `{rel}`" for rel in stray)
         refused = (
-            "These paths changed outside the covered services' books, and the book pass may "
+            "These paths changed outside the covered services' books, and this run may "
             f"edit only under {', '.join(book_dir(packages[n], n) + '/' for n in services)}:\n\n{listing}\n\n"
             "Restore each one."
         )
     return QaChanges(book=book, inside=inside, imported={path for module in modules for path in outside_paths(book, module)}, refused=refused)
 
 
-@blueprint.node
-def stray_edits(
-    logger: logging.Logger,
-    services: list[str],
-    preexisting: list[str] | None = None,
-    repo_dir: str = "",
-    workspace: str = "",
-) -> StoryCommitted:
-    """Name each product path the turn changed outside the covered books, right after the turn, so no play runs on a tree the commit would refuse."""
-    refused = qa_changes(services, preexisting, repo_dir, workspace).refused
-    if refused:
-        logger.warning("the turn left paths the book commit would refuse: %s", refused)
-    return StoryCommitted(refused=refused)
-
-
-__all__ = ["QaChanges", "qa_changes", "stray_edits"]
+__all__ = ["QaChanges", "qa_changes"]

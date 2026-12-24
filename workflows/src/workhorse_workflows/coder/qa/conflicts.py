@@ -1,4 +1,4 @@
-"""The rule conflicts the end review reports, told to the run's operator."""
+"""The rule conflicts the checker reports, told to the run's operator."""
 from __future__ import annotations
 
 import hashlib

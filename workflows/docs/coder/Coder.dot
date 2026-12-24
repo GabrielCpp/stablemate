@@ -11,6 +11,26 @@ digraph Coder {
     style=dashed; color=gray50; fontsize=11;
 
     f0____start [label="START", shape=circle, fillcolor=lightgreen, width=0.4];
+    subgraph cluster_f0__build {
+      label="build"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__build__0 [label="handoff → Dev", shape=box, fillcolor=plum];
+      f0__build__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__build__0 -> f0__build__1 [style=invis];
+    }
+    subgraph cluster_f0__check {
+      label="check"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__check__0 [label="handoff → Qa", shape=box, fillcolor=plum];
+      f0__check__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__check__2 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
+      f0__check__3 [label="file_remarks\nFile each remark as debt under an id\nits place and issue fix, and say how\nmany are new.", shape=box, fillcolor=white];
+      f0__check__0 -> f0__check__1 [style=invis];
+      f0__check__1 -> f0__check__2 [style=invis];
+      f0__check__2 -> f0__check__3 [style=invis];
+    }
     subgraph cluster_f0__close {
       label="close"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
@@ -23,13 +43,13 @@ digraph Coder {
       f0__close__1 -> f0__close__2 [style=invis];
       f0__close__2 -> f0__close__3 [style=invis];
     }
-    subgraph cluster_f0__dev {
-      label="dev"; fontsize=12;
+    subgraph cluster_f0__fix {
+      label="fix"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__dev__0 [label="handoff → Dev", shape=box, fillcolor=plum];
-      f0__dev__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
-      f0__dev__0 -> f0__dev__1 [style=invis];
+      f0__fix__0 [label="handoff → Dev", shape=box, fillcolor=plum];
+      f0__fix__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__fix__0 -> f0__fix__1 [style=invis];
     }
     subgraph cluster_f0__join {
       label="join"; fontsize=12;
@@ -62,24 +82,6 @@ digraph Coder {
       f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
     }
     f0__pick [label="pick"];
-    subgraph cluster_f0__qa {
-      label="qa"; fontsize=12;
-      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
-      node [style="filled", fontsize=10];
-      f0__qa__0 [label="handoff → Qa", shape=box, fillcolor=plum];
-      f0__qa__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
-      f0__qa__2 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
-      f0__qa__0 -> f0__qa__1 [style=invis];
-      f0__qa__1 -> f0__qa__2 [style=invis];
-    }
-    subgraph cluster_f0__review {
-      label="review"; fontsize=12;
-      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
-      node [style="filled", fontsize=10];
-      f0__review__0 [label="handoff → Review", shape=box, fillcolor=plum];
-      f0__review__1 [label="file_remarks\nFile each remark as debt under an id\nits place and issue fix, and say how\nmany are new.", shape=box, fillcolor=white];
-      f0__review__0 -> f0__review__1 [style=invis];
-    }
     subgraph cluster_f0__ship {
       label="ship"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
@@ -87,14 +89,6 @@ digraph Coder {
       f0__ship__0 [label="run_proof\nThe proof of every story the run\nclosed, or nothing when it closed\nnone.", shape=box, fillcolor=white];
       f0__ship__1 [label="handoff → Ship", shape=box, fillcolor=plum];
       f0__ship__0 -> f0__ship__1 [style=invis];
-    }
-    subgraph cluster_f0__specify {
-      label="specify"; fontsize=12;
-      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
-      node [style="filled", fontsize=10];
-      f0__specify__0 [label="handoff → Spec", shape=box, fillcolor=plum];
-      f0__specify__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
-      f0__specify__0 -> f0__specify__1 [style=invis];
     }
     subgraph cluster_f0__start {
       label="start"; fontsize=12;
@@ -113,24 +107,22 @@ digraph Coder {
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
+    f0__build__1 -> f0__check__0 [tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__check];
+    f0__build__1 -> f0__operator__0 [ltail=cluster_f0__build, lhead=cluster_f0__operator];
+    f0__check__dyn [label="self.fix if outcome.checked else self.build", shape=note, fillcolor=lightgray]; f0__check__3 -> f0__check__dyn [ltail=cluster_f0__check];
+    f0__check__3 -> f0__close__0 [tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__close];
     f0__close__3 -> f0__pick [ltail=cluster_f0__close];
-    f0__dev__1 -> f0__qa__0 [tooltip="work", ltail=cluster_f0__dev, lhead=cluster_f0__qa];
-    f0__dev__1 -> f0__operator__0 [ltail=cluster_f0__dev, lhead=cluster_f0__operator];
-    f0__join__2 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__dev];
+    f0__fix__1 -> f0__check__0 [tooltip="work", ltail=cluster_f0__fix, lhead=cluster_f0__check];
+    f0__fix__1 -> f0__operator__0 [ltail=cluster_f0__fix, lhead=cluster_f0__operator];
+    f0__join__2 -> f0__fix__0 [tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__fix];
     f0__join__2 -> f0__ship__0 [ltail=cluster_f0__join, lhead=cluster_f0__ship];
-    f0__open__4 -> f0__specify__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__specify];
+    f0__open__4 -> f0__build__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__build];
     f0__open__4 -> f0__open__0 [tooltip="work", style=dashed, color=darkorange];
-    f0__operator__0 -> f0__dev__0 [ltail=cluster_f0__operator, lhead=cluster_f0__dev];
-    f0__operator__0 -> f0__review__0 [ltail=cluster_f0__operator, lhead=cluster_f0__review];
+    f0__operator__0 -> f0__build__0 [ltail=cluster_f0__operator, lhead=cluster_f0__build];
+    f0__operator__0 -> f0__fix__0 [ltail=cluster_f0__operator, lhead=cluster_f0__fix];
     f0__pick -> f0__join__0 [lhead=cluster_f0__join];
     f0__pick -> f0__open__0 [tooltip="work", lhead=cluster_f0__open];
-    f0__qa__2 -> f0__review__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__review];
-    f0__qa__2 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__qa, lhead=cluster_f0__dev];
-    f0__review__1 -> f0__close__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__close];
-    f0__review__1 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__review, lhead=cluster_f0__operator];
-    f0__review__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__dev];
     f0__ship__1 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__ship];
-    f0__specify__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__specify, lhead=cluster_f0__dev];
     f0__start__4 -> f0__pick [ltail=cluster_f0__start];
     f0__start__4 -> f0__start__0 [label="settle holds the branch", style=dashed, color=darkorange];
   }

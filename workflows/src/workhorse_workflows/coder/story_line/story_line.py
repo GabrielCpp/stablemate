@@ -11,8 +11,6 @@ from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.settle.flow import Settle
 from workhorse_workflows.coder.dev.dev import Dev
-from workhorse_workflows.coder.review.review import Review
-from workhorse_workflows.coder.review.value import ReviewOutcome
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.join.join import Join
@@ -184,43 +182,41 @@ class Coder(Workflow):
         story = self.call(prepare_story, listing.story_of(item), self._epic_of(item))
         self.call(record_tips, story.story_id, opened.story_branch, str(self.run_dir))
         self.logger.info("opening %s%s", item.id, self._progress(item), extra={"activity": True})
-        return Continue(story, self.dev, work=work)
+        return Continue(story, self.build, work=work)
 
-    @churn_detector(max=4, key=lambda work: work.item.id)
-    def dev(self, work: Work) -> Continue:
-        """Hand the item to its dev owner with every case found so far, for the simplest code that holds them all."""
-        item = work.item
-        self.logger.info("developing %s%s", item.id, self._progress(item), extra={"activity": True})
+    @churn_detector(max=3, key=lambda work: work.item.id)
+    def build(self, work: Work) -> Continue:
+        """Hand the story to its builder, with what a gate found red since the last build."""
+        self.logger.info("building %s%s", work.item.id, self._progress(work.item), extra={"activity": True})
+        return self._develop(work)
+
+    @churn_detector(max=3, key=lambda work: work.item.id)
+    def fix(self, work: Work) -> Continue:
+        """Hand the builder the checker's failing tests, or what a gate found red since it repaired them."""
+        self.logger.info("fixing %s%s", work.item.id, self._progress(work.item), extra={"activity": True})
+        return self._develop(work)
+
+    def _develop(self, work: Work) -> Continue:
+        """Run the builder's turns, then check what it left."""
         result: Outcome = self.handoff(Dev, work=self._facing(work))
         self._clean_after("dev")
-        return Continue(result, self.qa, work=work.told(""))
+        return Continue(result, self.check, work=work.told("").facing([]))
 
     def _facing(self, work: Work) -> Work:
-        """This work with every case found against it."""
-        return work.facing(cases_of(self._worklist, work.item.id))
+        """This work with every case found against it, then what is red now."""
+        return work.facing([*cases_of(self._worklist, work.item.id), *work.problems])
 
-    def qa(self, work: Work) -> Continue:
-        """Play the item's cases. A red one goes back to the dev owner. All green goes to a reading of the code nobody read yet."""
-        outcome = self.handoff(Qa, work=work)
-        if outcome.status == "refix":
-            self.logger.info("QA found red cases in %s, back to its dev owner", work.item.id)
-            file_cases(self._worklist, outcome.cases)
-            return Continue(outcome, self.dev, work=work.told(""))
+    def check(self, work: Work) -> Continue:
+        """Play the story's books and have it checked once. What is red goes back to the builder. All green closes the story."""
+        outcome: Outcome = self.handoff(Qa, work=work)
         self._commit_leftovers(work.item)
-        return Continue(outcome, self.review, work=work)
-
-    def review(self, work: Work) -> Continue:
-        """Read what was built since the last reading for the cases it misses. The ones a failing test shows go back to the dev owner, and the rest are filed as debt. No reading changes what the story asks for."""
-        report: ReviewOutcome = self.handoff(Review, work=work)
-        if report.status == "unread":
-            return Continue(report, self.operator, question=report.summary, state="review", value=work, mode=self.operator_mode)
-        if report.remarks:
-            self.call(file_remarks, report.remarks, self._story.story_id)
-        read = work.told("").model_copy(update={"read": work.read | report.read})
-        if report.cases:
-            file_cases(self._worklist, report.cases)
-            return Continue(report, self.dev, work=read)
-        return Continue(report, self.close, work=read)
+        if outcome.remarks:
+            self.call(file_remarks, outcome.remarks, self._story.story_id)
+        if outcome.status == "passed":
+            return Continue(outcome, self.close, work=work.told(""))
+        file_cases(self._worklist, outcome.cases)
+        self.logger.info("%s is red, back to its builder", work.item.id)
+        return Continue(outcome, self.fix if outcome.checked else self.build, work=work.told("").facing(outcome.problems))
 
     def _commit_leftovers(self, item: Item) -> None:
         """Commit what the proof or the reading of this item left in the tree."""
@@ -278,7 +274,7 @@ class Coder(Workflow):
         return Continue(None, self.pick)
 
     def join(self) -> Continue:
-        """Move the finished branch onto its base and prove it there. A journey the move broke is a case of the last story, which goes back to its dev owner."""
+        """Move the finished branch onto its base and prove it there. A journey the move broke is a case of the last story, which goes back to its builder."""
         opened = self._opened()
         if opened is None:
             return Continue(None, self.ship)
@@ -298,8 +294,8 @@ class Coder(Workflow):
         )
         file_cases(self._worklist, [moved_case(work, red) for red in joined.reds])
         listing.move(self._worklist, [last.id], listing.ACTIVE, kind=last.kind, by="standing")
-        self.logger.info("%d journey(s) are red on the new base, back to the dev owner of %s", len(joined.reds), last.id)
-        return Continue(joined, self.dev, work=work)
+        self.logger.info("%d journey(s) are red on the new base, back to the builder of %s", len(joined.reds), last.id)
+        return Continue(joined, self.fix, work=work)
 
     def ship(self) -> Done:
         """Hand the run branch to the ship subflow, which opens its pull requests and gets CI green."""

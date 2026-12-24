@@ -10,7 +10,7 @@ from workhorse_workflows.coder.role import role
 
 CODER = Path(role.__file__).resolve().parent.parent
 PROMPTS = (
-    "qa/prompts/qa-book.md",
+    "qa/prompts/qa-check.md",
     "dev/prompts/dev-build.md",
 )
 
@@ -62,7 +62,7 @@ def test_the_builder_corrects_a_page_of_its_story_that_a_criterion_contradicts(t
     assert "Correct a sentence there that a criterion contradicts" in text
 
 
-def test_the_book_seat_keeps_source_pointers_and_the_index_current(tmp_path: Path) -> None:
-    text = _rendered("qa/prompts/qa-book.md", tmp_path, True)
+def test_the_builder_points_the_book_at_the_code_it_wrote(tmp_path: Path) -> None:
+    text = _rendered("dev/prompts/dev-build.md", tmp_path, True)
 
-    assert "`source=` pointers current" in text
+    assert "its `source=` points at what you built" in text

@@ -1,4 +1,4 @@
-"""The book lane's models: the seat's verdict, and what each play of the book returns."""
+"""The book lane's models: the checker's verdict, and what each play of the book returns."""
 from __future__ import annotations
 
 from typing import Literal
@@ -6,13 +6,14 @@ from typing import Literal
 from pydantic import Field
 from workhorse.pyflow import dry_run
 
+from workhorse_workflows.coder.review.value import ReviewCategory
 from workhorse_workflows.coder.role.result import CoderResult, Finding
 from workhorse_workflows.kit.qa.schemas import StackStatus
 from workhorse_workflows.kit.result import Result
 
 
 class QaFinding(Finding):
-    """One product defect the QA owner proved and hands back for the story's dev owner to fix."""
+    """One product defect the checker proved and hands back for the builder to fix."""
 
     id: str = Field(
         default="",
@@ -42,57 +43,6 @@ class StackBuilds(CoderResult):
     problems: list[str] = Field(default_factory=list)
 
 
-class ServiceCalls(Result):
-    """The calls of one service the story's claims bear on."""
-
-    service: str = Field(description="The service's name, as the folder under `services/` spells it.")
-    calls: list[str] = Field(
-        default=[],
-        description="The calls of that service the story's claims bear on, by the name the book "
-        "gives them.",
-    )
-
-
-@dry_run(status="passed")
-class QaOwnerResult(CoderResult):
-    """`qa/prompts/qa-book.md`: the book seat's verdict on its story."""
-
-    status: Literal["passed", "findings", "blocked"] = Field(
-        description="`passed` when every claim a call can show is stated by the book and the "
-        "targeted run of the touched calls exits 0 with nothing for the developer to fix. "
-        "`findings` when the app does not do what a claim says, and each such claim is one entry "
-        "in `findings`. `blocked` only when the base run was red or the environment was not "
-        "healthy: repair nothing there and say what you saw.",
-    )
-    notes: str = Field(
-        default="",
-        description="What you played and edited, and the claims no call can show with the reason "
-        "for each. On `blocked`, the output that stopped you.",
-    )
-    findings: list[QaFinding] = Field(
-        default=[],
-        description="On `findings`, one entry per claim of the story the app does not meet: the "
-        "claim in the story's words, the call, and the answer the app gave. Empty otherwise.",
-    )
-    calls: list[ServiceCalls] = Field(
-        default=[],
-        description="The calls you played, per covered service. The workflow selects what it plays "
-        "from the story's diff, so this list is informative only.",
-    )
-    unreached: list[str] = Field(
-        default=[],
-        description="The story's claims you could not state in the book, one per entry, in the "
-        "story's words, for example `no request reaches the report service`. A claim you stated "
-        "and played is not listed. Empty when the book states every claim.",
-    )
-
-
-class BookPaths(CoderResult):
-    """`added_journeys`: the journeys the story added to the covered services' books."""
-
-    paths: list[str] = []
-
-
 class CoveredServices(CoderResult):
     """`covered_services`: the story's services that have an executable book."""
 
@@ -116,7 +66,7 @@ class BaseRed(Result):
 
 
 class BasePlay(CoderResult):
-    """`play_base`: the story's selection played on the books as they stood at story start, against the story's app, before the seat edits them."""
+    """`play_base`: the story's selection played on the books as they stood at story start, against the story's app, before anyone checks the story."""
 
     played: bool = False
     reds: list[BaseRed] = []
@@ -153,7 +103,7 @@ ReviewVerdictKind = Literal["played", "tested", "recorded", "checked", "unobserv
 
 
 class ReviewVerdict(Result):
-    """One acceptance criterion as the end review judged it."""
+    """One acceptance criterion as the checker judged it."""
 
     criterion: int = Field(description="The criterion's number in the list the prompt gives, from 1.")
     verdict: ReviewVerdictKind = Field(
@@ -178,7 +128,7 @@ BaseVerdictKind = Literal["claimed", "book", "repaired", "regression"]
 
 
 class BaseVerdict(Result):
-    """One red play of the book as it stood at story start, as the end review judged it."""
+    """One red play of the book as it stood at story start, as the checker judged it."""
 
     red: int = Field(description="The red play's number in the list the prompt gives, from 1.")
     verdict: BaseVerdictKind = Field(
@@ -207,7 +157,7 @@ class FlagDifference(Result):
 
 
 class FlagVerdict(Result):
-    """One declared flag difference as the end review judged it."""
+    """One declared flag difference as the checker judged it."""
 
     difference: int = Field(description="The flag difference's number in the list the prompt gives, from 1.")
     verdict: FlagVerdictKind = Field(
@@ -231,10 +181,34 @@ class RuleConflict(Result):
     app: str = Field(description="What a person meets in the app now, and which of the two rules that follows.")
 
 
-@dry_run(verdicts=[])
-class QaReviewResult(CoderResult):
-    """`qa/prompts/qa-review.md`: the end review's verdict on each acceptance criterion."""
+class QaDefect(Finding):
+    """One thing the app does wrong, with the test that shows it."""
 
+    breaks: Literal["criterion", "red play", "flag difference", "rule"] = Field(
+        description="What the defect breaks. `rule` is a decision, a page of the books or behaviour that worked before the story."
+    )
+    number: int = Field(default=0, description="The number of the criterion, red play or flag difference in its list. 0 for a `rule`.")
+    rule: str = Field(default="", description="For a `rule`: where it is stated and its words, quoted.")
+    repo: str = Field(description="The path of the repository the test is in, as the list of repositories gives it.")
+    test: str = Field(description="The failing test as `path::name`, the path relative to that repository.")
+    command: str = Field(description="The shell command that runs this test alone, from the root of that repository.")
+    failure: str = Field(description="The assertion line the command printed, copied word for word.")
+
+
+class QaRemark(Finding):
+    """One thing worth a person's look that no failing test shows."""
+
+    category: ReviewCategory = Field(description="The kind of remark.")
+    cause: str = Field(description="What in the code brings it about, and why no test shows it.")
+
+
+@dry_run(status="judged")
+class QaCheckResult(CoderResult):
+    """`qa/prompts/qa-check.md`: the checker's verdicts, defects and remarks on one finished story."""
+
+    status: Literal["judged", "blocked"] = Field(
+        description="`judged` when every entry of every list has its verdict. `blocked` only when the app could not be reached or read, with what you saw in `notes`."
+    )
     verdicts: list[ReviewVerdict] = Field(
         default=[], description="One entry per criterion of the list, each with its number."
     )
@@ -244,10 +218,46 @@ class QaReviewResult(CoderResult):
     flag_verdicts: list[FlagVerdict] = Field(
         default=[], description="One entry per declared flag difference the prompt lists, each with its number."
     )
+    defects: list[QaDefect] = Field(default=[], description="One entry per defect a failing test of yours shows.")
+    remarks: list[QaRemark] = Field(default=[], description="What you would tell the owner and no failing test shows. It sends nothing back.")
     conflicts: list[RuleConflict] = Field(
         default=[], description="One entry per pair of rules that contradict each other. The workflow tells the operator each one."
     )
     notes: str = Field(default="", description="What you read and ran, in a few lines.")
+
+
+class CheckRecord(CoderResult):
+    """`check.json` in the spec dir: the commits a checker judged, the tests it wrote and what they show."""
+
+    criteria: list[str] = []
+    built: dict[str, str] = {}
+    checked: dict[str, str] = {}
+    tests: dict[str, list[str]] = {}
+    defects: list[QaDefect] = []
+    remarks: list[QaRemark] = []
+    closed: bool = False
+
+
+class CheckProof(CoderResult):
+    """`prove_tests`: the record its tests made good, or what the run refused."""
+
+    record: CheckRecord = CheckRecord()
+    refused: str = ""
+
+
+class TestsHeld(CoderResult):
+    """`hold_tests`: the checker's files that no longer read as it wrote them, and its tests that fail."""
+
+    __test__ = False
+
+    changed: list[str] = []
+    red: list[str] = []
+
+
+class Overrun(CoderResult):
+    """`note_overrun`: the stopped scenarios an earlier pass also stopped."""
+
+    again: list[str] = []
 
 
 class StoryCriteria(CoderResult):
@@ -319,19 +329,22 @@ __all__ = [
     "BaseRed",
     "BaseVerdict",
     "BaseVerdictKind",
-    "BookPaths",
     "BookPlan",
     "DependentBook",
     "DependentPlays",
     "BookPlay",
     "QaFinding",
-    "QaOwnerResult",
     "BookScope",
     "CoveredServices",
-    "QaReviewResult",
+    "CheckProof",
+    "CheckRecord",
+    "Overrun",
+    "QaCheckResult",
+    "QaDefect",
+    "QaRemark",
+    "TestsHeld",
     "ReviewVerdict",
     "ReviewVerdictKind",
-    "ServiceCalls",
     "StackBuilds",
     "StackStatus",
     "StackTarget",

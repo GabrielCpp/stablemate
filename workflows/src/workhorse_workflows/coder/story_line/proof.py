@@ -1,4 +1,4 @@
-"""The text a run's pull requests open on: who read each story's change and what QA showed of it."""
+"""The text a run's pull requests open on: who checked each story and what QA showed of it."""
 from __future__ import annotations
 
 import logging
@@ -9,28 +9,27 @@ from ostler import Ostler
 
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.base import criterion_rows
-from workhorse_workflows.coder.review.nodes import stored_review
-from workhorse_workflows.coder.review.value import ReviewOutcome
+from workhorse_workflows.coder.qa.check import stored_check
+from workhorse_workflows.coder.qa.value import CheckRecord
 from workhorse_workflows.coder.work_item.story import resolve_story
 from workhorse_workflows.kit import find_docs_root
 
 _UNPROVEN = ("unobserved", "none")
 
 
-def _read(reviews: list[ReviewOutcome | None]) -> str:
-    """The first line: who read the change and what they found, with the stories no review read."""
-    held = [review for review in reviews if review is not None]
-    unread = len(reviews) - len(held)
+def _read(checks: list[CheckRecord | None]) -> str:
+    """The first line: who checked the stories and what they found, with the stories nobody checked."""
+    held = [check for check in checks if check is not None and check.closed]
+    unread = len(checks) - len(held)
     parts = []
     if held:
         parts.append(
-            f"Fresh agent sessions that did not write this change read {len(held)} story(ies), "
-            f"and read again each part built after a reading. "
-            f"They found {sum(len(r.cases) for r in held)} missing case(s) and filed "
-            f"{sum(len(r.remarks) for r in held)} remark(s) as debt."
+            f"A fresh agent session that did not write the change checked each of {len(held)} story(ies). "
+            f"They left {sum(len(c.defects) for c in held)} failing test(s) that the builder then made pass, and filed "
+            f"{sum(len(c.remarks) for c in held)} remark(s) as debt."
         )
     if unread:
-        parts.append(f"No recorded review read {unread} of its {len(reviews)} story(ies).")
+        parts.append(f"No recorded check covers {unread} of its {len(checks)} story(ies).")
     return " ".join(parts)
 
 
@@ -56,8 +55,8 @@ def run_proof(logger: logging.Logger, stories: list[str], repo_dir: str = "") ->
         return ""
     planning = Ostler(find_docs_root(repo_dir))
     folders = [Path(planning.spec_path(resolve_story(planning, story)[1].eid)) for story in stories]
-    reviews = [stored_review(str(folder)) for folder in folders]
-    lines = [_read(reviews), "", "What QA showed of each story:", ""]
+    checks = [stored_check(folder) for folder in folders]
+    lines = [_read(checks), "", "What QA showed of each story:", ""]
     for story, folder in zip(stories, folders, strict=True):
         lines += _shown(story, criterion_rows(folder))
     logger.info("wrote the proof of %d story(ies)", len(stories))

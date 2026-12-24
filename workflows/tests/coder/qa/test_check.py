@@ -1,0 +1,180 @@
+"""The run proves the checker's tests before it believes them, and holds them once the builder repairs."""
+from __future__ import annotations
+
+import logging
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from workhorse_workflows.coder.qa.check import close_check, hold_tests, open_check, prove_tests, stored_check
+from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark
+
+LOG = logging.getLogger("test")
+CRITERIA = ["A total adds its parts."]
+TEST = "tests/test_total.py"
+RED = "from app import total\n\n\ndef test_total_adds():\n    assert total(1, 2) == 3\n"
+
+
+def _git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def app(tmp_path: Path) -> Path:
+    """A committed app whose total is wrong, with its book in the same repository."""
+    root = tmp_path / "app"
+    (root / "tests").mkdir(parents=True)
+    (root / "agents.yml").write_text("repo:\n  name: app\nbook:\n  home: repo\n", encoding="utf-8")
+    (root / "app.py").write_text("def total(a, b):\n    return a\n", encoding="utf-8")
+    (root / "conftest.py").write_text("", encoding="utf-8")
+    (root / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n", encoding="utf-8")
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "dev@example.com")
+    _git(root, "config", "user.name", "dev")
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "feat: add totals")
+    return root
+
+
+@pytest.fixture
+def spec(tmp_path: Path) -> Path:
+    folder = tmp_path / "spec"
+    folder.mkdir()
+    return folder
+
+
+def _defect(app: Path, **changes: object) -> QaDefect:
+    name = "test_total_adds"
+    held = {
+        "id": "D1", "target": "app.py", "issue": "the total leaves a part out", "breaks": "criterion", "number": 1,
+        "repo": str(app), "test": f"{TEST}::{name}", "failure": "assert 1 == 3",
+        "command": f"{sys.executable} -m pytest -q -p no:cacheprovider {TEST}::{name}",
+    }
+    return QaDefect.model_validate(held | changes)
+
+
+def _result(*defects: QaDefect, remarks: list[QaRemark] | None = None) -> QaCheckResult:
+    return QaCheckResult(status="judged", defects=list(defects), remarks=remarks or [])
+
+
+def _open(app: Path, spec: Path, criteria: list[str] | None = None) -> CheckRecord:
+    return open_check(LOG, str(spec), criteria or CRITERIA, repo_dir=str(app))
+
+
+def _prove(app: Path, spec: Path, result: QaCheckResult) -> CheckProof:
+    return prove_tests(LOG, str(spec), result, [], story_slug="STORY-1", repo_dir=str(app))
+
+
+def _proven(app: Path, spec: Path) -> CheckRecord:
+    _open(app, spec)
+    (app / TEST).write_text(RED, encoding="utf-8")
+    proof = _prove(app, spec, _result(_defect(app)))
+    assert not proof.refused, proof.refused
+    return proof.record
+
+
+def test_a_failing_test_proves_its_defect_and_the_run_commits_it(app: Path, spec: Path) -> None:
+    record = _proven(app, spec)
+
+    assert [d.issue for d in record.defects] == ["the total leaves a part out"]
+    assert _git(app, "show", "--name-only", "--format=", "HEAD") == TEST
+    assert _git(app, "status", "--porcelain") == ""
+    assert record.checked == {str(app): _git(app, "rev-parse", "HEAD")}
+
+
+def test_a_change_to_the_product_is_refused_and_nothing_is_committed(app: Path, spec: Path) -> None:
+    before = _git(app, "rev-parse", "HEAD")
+    _open(app, spec)
+    (app / TEST).write_text(RED, encoding="utf-8")
+    (app / "app.py").write_text("def total(a, b):\n    return a + b\n", encoding="utf-8")
+
+    proof = _prove(app, spec, _result(_defect(app)))
+
+    assert "app.py` is not a test" in proof.refused
+    assert _git(app, "rev-parse", "HEAD") == before
+
+
+def test_a_product_change_the_checker_committed_itself_is_refused(app: Path, spec: Path) -> None:
+    _open(app, spec)
+    (app / "app.py").write_text("def total(a, b):\n    return a + b\n", encoding="utf-8")
+    _git(app, "commit", "-qam", "fix: add the parts")
+
+    assert "app.py` is not a test" in _prove(app, spec, _result()).refused
+
+
+def test_a_test_that_passes_makes_its_defect_a_remark(app: Path, spec: Path) -> None:
+    _open(app, spec)
+    (app / TEST).write_text(RED.replace("== 3", "== 1"), encoding="utf-8")
+
+    proof = _prove(app, spec, _result(_defect(app)))
+
+    assert not proof.refused, proof.refused
+    assert proof.record.defects == []
+    assert [r.issue for r in proof.record.remarks] == ["the total leaves a part out"]
+
+
+@pytest.mark.parametrize(
+    ("written", "changes", "reason"),
+    [
+        (RED.replace("import total", "import gone"), {}, "never reached an assertion"),
+        (RED, {"failure": "assert 9 == 3"}, "does not hold the assertion line"),
+        (RED, {"command": "echo no tests ran; exit 5"}, "ran no test"),
+        (RED, {"command": ""}, "it needs a `test`"),
+        (RED, {"test": "tests/test_other.py::test_total_adds"}, "is not a test file you wrote"),
+        (RED, {"repo": "/elsewhere"}, "none of the repositories"),
+    ],
+    ids=["never started", "another failure", "ran nothing", "no command", "a file it did not write", "another repository"],
+)
+def test_a_test_that_shows_nothing_is_refused(
+    app: Path, spec: Path, written: str, changes: dict[str, object], reason: str
+) -> None:
+    before = _git(app, "rev-parse", "HEAD")
+    _open(app, spec)
+    (app / TEST).write_text(written, encoding="utf-8")
+
+    proof = _prove(app, spec, _result(_defect(app, **changes)))
+
+    assert reason in proof.refused
+    assert _git(app, "rev-parse", "HEAD") == before
+
+
+def test_the_held_tests_are_red_until_the_builder_repairs_the_app(app: Path, spec: Path) -> None:
+    record = _proven(app, spec)
+
+    red = hold_tests(LOG, record)
+    (app / "app.py").write_text("def total(a, b):\n    return a + b\n", encoding="utf-8")
+    green = hold_tests(LOG, record)
+
+    assert red.changed == [] and len(red.red) == 1 and "assert 1 == 3" in red.red[0]
+    assert (green.changed, green.red) == ([], [])
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_a_test_the_builder_changed_or_deleted_is_named(app: Path, spec: Path, deleted: bool) -> None:
+    record = _proven(app, spec)
+    if deleted:
+        (app / TEST).unlink()
+    else:
+        (app / TEST).write_text(RED.replace("== 3", "== 1"), encoding="utf-8")
+    _git(app, "commit", "-qam", "test: change the total")
+
+    assert hold_tests(LOG, record).changed == [f"{app}/{TEST}"]
+
+
+def test_an_open_check_keeps_the_commits_it_started_from(app: Path, spec: Path) -> None:
+    first = _open(app, spec)
+    _git(app, "commit", "-q", "--allow-empty", "-m", "chore: move on")
+
+    assert _open(app, spec).built == first.built
+
+
+def test_a_closed_check_opens_again_for_other_criteria(app: Path, spec: Path) -> None:
+    _proven(app, spec)
+    assert close_check(LOG, str(spec)).closed
+
+    again = _open(app, spec, ["A total rounds up."])
+
+    assert not again.closed and again.defects == []
+    assert stored_check(spec) == again

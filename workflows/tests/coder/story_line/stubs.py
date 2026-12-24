@@ -18,8 +18,7 @@ from workhorse_workflows.kit import commit_all, commit_paths
 from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder.story_line import story_line as coder_main
 from workhorse_workflows.coder.ship.value import RunPrs
-from workhorse_workflows.coder.review.value import ReviewOutcome
-from workhorse_workflows.coder.work_item import Outcome, Work, story_of
+from workhorse_workflows.coder.work_item import Outcome, story_of
 
 OutcomeStatus = Literal["passed", "refix"]
 EPIC = "EPIC-1"
@@ -135,14 +134,12 @@ class _Sub:
         self.killed_at = killed_at
         self.calls: list[str] = []
         self.seen: list[_StubFlow] = []
-        self.reports: list[ReviewOutcome] = []
+        self.checks: list[Outcome] = []
         self.run_dir = Path()
-        self.reviewed: list[Work] = []
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> _Sub:
         for name, reply in (
             ("Dev", self._dev),
-            ("Review", self._review),
             ("Qa", self._qa),
             ("Resolve", lambda _child: self.resolve_text),
         ):
@@ -184,10 +181,6 @@ class _Sub:
         """Where the lane works: the story worktree it was handed, else the checkout."""
         return Path(child.repo_dir) if child.repo_dir else self.repo
 
-    def _review(self, child: _StubFlow) -> ReviewOutcome:
-        self.reviewed.append(child.work)
-        return self.reports.pop(0) if self.reports else ReviewOutcome(status="clean")
-
     def _dev(self, child: _StubFlow) -> Outcome:
         story = story_of(child.work.item)
         tree = self._tree(child)
@@ -217,7 +210,7 @@ class _Sub:
         self.dirty_at_qa = _dirty(tree).splitlines()
         status = self.qa_statuses.pop(0) if self.qa_statuses else self.qa_status
         self._leave_behind(tree, story_of(child.work.item))
-        return Outcome(status=status)
+        return self.checks.pop(0) if self.checks else Outcome(status=status)
 
     def _join(self, child: _StubFlow) -> Joined:
         return Joined(reds=self.join_reds.pop(0) if self.join_reds else [])

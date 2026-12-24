@@ -1,4 +1,4 @@
-"""One seat brings a story's service books up to its claims, and the run plays them against the story's code."""
+"""The run plays a story's service books against its code, then one fresh checker checks the story."""
 from __future__ import annotations
 
 import hashlib
@@ -9,7 +9,8 @@ from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFailed, dry_run
 
 from workhorse_workflows.coder.qa.apps import module_name, service_app, service_apps, unproven_changes
-from workhorse_workflows.coder.qa.base import REVIEW_FILE, added_journeys, criterion_label, judged_criteria, last_red_plays, play_base, read_base_play, write_qa_review
+from workhorse_workflows.coder.qa.base import play_base, read_base_play, write_qa_review
+from workhorse_workflows.coder.qa.check import close_check, defect_case, hold_tests, open_check, prove_tests, read_check, remark_item
 from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text, read_flag_differences
 from workhorse_workflows.coder.qa.dependents import play_dependents
@@ -29,26 +30,25 @@ from workhorse_workflows.coder.qa.nodes import (
     story_base_of,
     write_qa_plan,
 )
+from workhorse_workflows.coder.qa.overrun import note_overrun
 from workhorse_workflows.coder.qa.replay import replay
-from workhorse_workflows.coder.qa.reports import gate, left_red_text, overran_again_text, overran_text, reopened_text, reported_red, uncovered_text, unnarrowed_text, unproven_text, unselected_text
-from workhorse_workflows.coder.qa.review import judged_findings, review_gaps
-from workhorse_workflows.coder.qa.strays import stray_edits
+from workhorse_workflows.coder.qa.reports import changed_tests_text, gate, overran_again_text, overran_text, uncovered_text, unnarrowed_text, unproven_text, unselected_text
+from workhorse_workflows.coder.qa.review import judged_findings, review_gaps, unshown_text
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.review.nodes import written_decisions
+from workhorse_workflows.coder.review.nodes import resolve_review_target, written_decisions
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, cut_notes, owner_options, turn_seconds
 from workhorse_workflows.coder.dev.plan import resolve_impl_context
-from workhorse_workflows.coder.qa.value import BaseRed, BookDecisions, BookPlan, QaFinding, QaOwnerResult, QaReviewResult
+from workhorse_workflows.coder.qa.value import BaseRed, BookDecisions, BookPlan, CheckRecord, QaCheckResult
 from workhorse_workflows.coder.qa.stack import ensure_stack, hold_copy, release_copy, stack_target
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
-from workhorse_workflows.coder.work_item import Outcome, Work, case, epic_of, labels_of, story_folder, story_of
+from workhorse_workflows.coder.work_item import Item, Outcome, Work, epic_of, labels_of, story_folder, story_of
 from workhorse_workflows.coder.work_item.story import prepare_story, story_criteria
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.kit import book_args, find_book_package
 from workhorse_workflows.kit.leased_env import scoped_envs
 from workhorse_workflows.kit.qa.runner import copy_lease
-COVERAGE_FILE = "qa-coverage.md"
 
 
 @dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
@@ -77,7 +77,7 @@ class Qa(Workflow):
 
     @property
     def _session(self) -> str:
-        return f"qa:{self.ctx.story_slug}"
+        return f"qa-check:{self.ctx.story_slug}"
 
     def _lease(self) -> str:
         """The stack copy this run holds: one per run dir, the same across a resume."""
@@ -115,17 +115,13 @@ class Qa(Workflow):
             return Continue(stack, self.operator, question=question, state=state, value=work, carry=carry)
         return None
 
-    def _retire(self, status: Literal["passed", "refix"]) -> None:
-        """Release the stack copy, and end the owner's session unless the developer takes the cases."""
+    def _end(self, work: Work, status: Literal["passed", "refix"], problems: list[str] | None = None, cases: list[Item] | None = None) -> Done:
+        """End the pass: release the stack copy, and say what is red, what the operator answered and what the checker remarked."""
         self._release()
-        if status != "refix":
-            self.reset_session(self._session)
-
-    def _owner_options(self, session: str = "") -> dict[str, Any]:
-        return owner_options(session or self._session, turn_seconds(self.turn_minutes), self._dirs())
-
-    def _turn_kwargs(self, turn: Any, args: dict[str, Any]) -> dict[str, Any]:
-        return {"returns": turn.returns, **self._owner_options(), "args": turn.args | args}
+        record = self.call(read_check, self.ctx.spec_dir, self._criteria())
+        remarks = [remark_item(self.work, remark) for remark in record.remarks]
+        told = [gate("the operator's answer", work.note)] if status == "refix" and work.note else []
+        return Done(Outcome(status=status, problems=[*(problems or []), *told], cases=cases or [], remarks=remarks, checked=record.closed))
 
     def operator(
         self, question: str, state: str, value: Work, carry: dict[str, Any] | None = None,
@@ -136,7 +132,7 @@ class Qa(Workflow):
         return Continue(None, getattr(self, state), work=value.told(answer), **(carry or {}))
 
     def start(self, work: Work | None = None) -> Continue | Done:
-        """Find the story's covered services, bring a stack copy up for them, and play the old books once. A pass after a repair replays the cases the first pass wrote. A story that changed product files no book covers goes to the operator, never past the proof."""
+        """Find the story's covered services, bring a stack copy up for them, and play the old books once. A story that changed product files no book covers goes to the operator, never past the proof."""
         covered = self.call(
             covered_services, self.ctx.story_services, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id
         )
@@ -157,12 +153,10 @@ class Qa(Workflow):
             question = gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
             return Continue(stack, self.operator, question=question, state="start", value=work)
         self.call(play_base, list(covered.services), target.lease, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
-        if self._list_closed():
-            return Continue(stack, self.play, work=work, findings=[], unreached=[])
-        return Continue(stack, self.write, work=work)
+        return Continue(stack, self.play, work=work)
 
-    def _owner_args(self) -> dict[str, Any]:
-        """What the seat reads about its story and the services it brings up."""
+    def _check_args(self) -> dict[str, Any]:
+        """What the checker reads about the story and its services."""
         return {
             "story_path": self.ctx.story_path,
             "spec_dir": self.ctx.spec_dir,
@@ -176,51 +170,33 @@ class Qa(Workflow):
             "service_apps": service_apps(self.repo_dir, self.workspace, self.output(covered_services).services, self.output(story_base_of).bases),
             "base_reds": [red.model_dump() for red in self._base_reds()],
             "criteria": self._criteria(),
-            "list_closed": self._list_closed(),
         }
-
-    def _list_closed(self) -> bool:
-        judged = self.call(judged_criteria, self.ctx.spec_dir).criteria
-        return bool(judged) and judged == [criterion_label(n, text) for n, text in enumerate(self._criteria(), 1)]
 
     def _base_reds(self) -> list[BaseRed]:
         """The plays of the books as they stood at story start that the story's app failed."""
         return self.call(read_base_play, self.ctx.spec_dir).reds
 
-    @churn_detector(max=3)
-    def write(self, work: Work, overran: list[str] | None = None) -> Continue:
-        """Run the seat turn: it brings the books up to the story. `overran` holds the journeys already sent back to it for outliving their own limit."""
-        self.logger.info("bringing the book up to %s", self.ctx.story_slug, extra={"activity": True})
-        turn = role.turn(self, "qa-book", returns=QaOwnerResult)
-        try:
-            with scoped_envs(self.output(stack_target).env):
-                result: QaOwnerResult = self.agent(
-                    turn.prompt,
-                    **self._turn_kwargs(turn, self._owner_args() | {"report": "\n\n".join(work.problems), "operator_context": work.note}),
-                )
-        except AgentTimeout as exc:
-            return Continue(None, self.operator, question=cut_notes("The book turn", exc), state="write", value=work)
-        if result.status == "blocked":
-            return Continue(result, self.operator, question=result.notes, state="write", value=work)
-        if result.status == "findings" and not result.findings:
-            text = gate("the seat's findings", "The turn reported `findings` and listed none. List each claim the app does not meet.")
-            return Continue(result, self.write, work=work.facing([text]), overran=overran)
-        if not (Path(self.ctx.spec_dir) / COVERAGE_FILE).is_file():
-            text = gate("the coverage plan", f"`{COVERAGE_FILE}` is missing from the spec dir. Walk the behaviour model and write it.")
-            return Continue(result, self.write, work=work.facing([text]), overran=overran)
-        if strays := self._strays():
-            return Continue(result, self.write, work=work.facing([gate("the files the turn left", strays)]), overran=overran)
-        return Continue(
-            result,
-            self.play,
-            work=work.facing([]),
-            findings=[f.model_dump() for f in result.findings],
-            unreached=list(result.unreached),
-            overran=overran or [],
-        )
+    def _red(self, work: Work, name: str, output: str, stopped: list[str]) -> Continue | Done:
+        """Hand a red play to the builder, or to the operator when a journey outlived its own limit again after a repair."""
+        again = self.call(note_overrun, self.ctx.spec_dir, stopped, list(self.output(covered_services).services)).again if stopped else []
+        if again:
+            question = gate(name, overran_again_text(again, output))
+            return Continue(None, self.operator, question=question, state="play", value=work)
+        return self._end(work, "refix", [gate(name, overran_text(stopped, output))])
 
-    def play(self, work: Work, findings: list[dict[str, Any]], unreached: list[str], overran: list[str] | None = None) -> Continue:
-        """Check every covered service's book before any play, then for each let `ostler book affected` select what to play from the story's diff, play it, and send what failed to the seat or the operator, then hand a green pass, or a red one whose defect the seat reported, to the judge. A journey that outlives its own limit goes to the seat the first time and to the operator the next, and an operator's answer starts that count again."""
+    def _hold_tests(self, work: Work, record: CheckRecord, accepted: list[str]) -> Continue | Done | None:
+        """Run the checker's tests again. A changed test goes to the operator, whose answer accepts it as it stands, and a red one to the builder."""
+        with scoped_envs(self.output(stack_target).env):
+            held = self.call(hold_tests, record)
+        if set(held.changed) - set(accepted):
+            question = gate("the checker's tests", changed_tests_text(held.changed))
+            return Continue(held, self.operator, question=question, state="play", value=work, carry={"accepted": held.changed}, mode="operator")
+        if held.red:
+            return self._end(work, "refix", [gate("the checker's tests", text) for text in held.red])
+        return None
+
+    def play(self, work: Work, accepted: list[str] | None = None) -> Continue | Done:
+        """Check every covered service's book, then play what `ostler book affected` selects from the story's diff. Anything red ends the pass for the builder. All green goes to the checker, or to the stamp when the story was already checked and its tests hold."""
         services = self.output(covered_services).services
         target = self.output(stack_target)
         out_dir = str(Path(self.ctx.spec_dir) / BOOK_OUT)
@@ -228,35 +204,29 @@ class Qa(Workflow):
         decided: list[BookDecisions] = []
         exits: dict[str, int] = {}
         played = False
-        late = overran or []
-        carry = {"findings": findings, "unreached": unreached}
-        if parked := self._hold_or_ensure(work, "play", carry | {"overran": late}):
+        if parked := self._hold_or_ensure(work, "play"):
             return parked
-        if self._list_closed() and (new := self.call(added_journeys, list(services)).paths):
-            return Continue(None, self.write, work=work.facing([gate("the closed list", reopened_text(new))]), overran=late)
+        checked = self.call(read_check, self.ctx.spec_dir, self._criteria())
+        if checked.closed and (ended := self._hold_tests(work, checked, accepted or [])):
+            return ended
         packages = {name: sa.package if (sa := service_app(self.repo_dir, self.workspace, name)) else find_book_package(self.repo_dir) for name in services}
         labels = {name: module_name(package, name) for name, package in packages.items()}
-        checks = {name: self.call(book_check, name, story="" if findings else self.ctx.story_id or self.ctx.story_slug) for name in services}
-        if red := [gate(f"ostler book check {labels[name]}", checked.output) for name, checked in checks.items() if checked.exit_code]:
-            if self._list_closed() and (left := self.call(last_red_plays, self.ctx.spec_dir).reds):
-                red.append(gate("the last play of these books", left_red_text(left, str(Path(self.ctx.spec_dir) / REVIEW_FILE))))
-            return Continue(None, self.write, work=work.facing(red), overran=late)
+        checks = {name: self.call(book_check, name, story=self.ctx.story_id or self.ctx.story_slug) for name in services}
+        if red := [gate(f"ostler book check {labels[name]}", book.output) for name, book in checks.items() if book.exit_code]:
+            return self._end(work, "refix", red)
         for name, label in labels.items():
             held = self.call(book_decisions, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
             decided.append(held)
             if held.gaps:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
-                return Continue(held, self.write, work=work.facing([gate(f"ostler book missing {label}", gaps_text(held))]), overran=late)
+                return self._end(work, "refix", [gate(f"ostler book missing {label}", gaps_text(held))])
             plan = self.call(book_plan, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
             plans.append(plan)
-            if plan.exit_code == AFFECTED_USAGE_EXIT:
+            if plan.exit_code == AFFECTED_USAGE_EXIT or plan.uncovered:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
-                return Continue(plan, self.write, work=work.facing([gate(f"ostler book affected {label}", plan.output)]), overran=late)
-            if plan.uncovered:
-                self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
-                text = gate(f"ostler book affected {label}", uncovered_text(name, plan))
-                return Continue(plan, self.write, work=work.facing([text]), overran=late)
-            scope = self.call(book_scope, name, self._preexisting())
+                text = uncovered_text(name, plan) if plan.exit_code != AFFECTED_USAGE_EXIT else plan.output
+                return self._end(work, "refix", [gate(f"ostler book affected {label}", text)])
+            scope = self.call(book_scope, name, self._preexisting(), self.ctx.story_slug, self.ctx.story_id)
             owed = [*(plan.owed_reasons if plan.plan == "whole" else []), *([", ".join(scope.shared)] if scope.shared else [])]
             if plan.plan == "whole" and not owed:
                 owed = ["the selection could not narrow the story's change"]
@@ -279,91 +249,75 @@ class Qa(Workflow):
             self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
             if play.exit_code == ENVIRONMENT_EXIT:
                 question = gate(f"ostler book run {label}", play.output)
-                return Continue(play, self.operator, question=question, state="play", value=work, carry=carry)
-            if play.exit_code and not reported_red(play, findings):
-                stopped = [f"{name}: {title}" for title in play.timeouts]
-                again = [title for title in stopped if title in late]
-                if again:
-                    question = gate(f"ostler book run {label}", overran_again_text(again, play.output))
-                    return Continue(play, self.operator, question=question, state="write", value=work)
-                text = gate(f"ostler book run {label}", overran_text(stopped, play.output))
-                return Continue(play, self.write, work=work.facing([text]), overran=[*late, *stopped])
+                return Continue(play, self.operator, question=question, state="play", value=work)
+            if play.exit_code:
+                return self._red(work, f"ostler book run {label}", play.output, [f"{name}: {title}" for title in play.timeouts])
             calling = self.call(play_dependents, name, plan.dependents, target.lease, out_dir, list(services), self.ctx.spec_dir)
             if calling.owed:
                 plans[-1] = plan = plan.model_copy(update={"owed_reasons": [*plan.owed_reasons, *calling.owed], "owed": owed_summary([*plan.owed_reasons, *calling.owed])})
-            if calling.exit_code and not reported_red(calling, findings):
-                again = [title for title in calling.timeouts if title in late]
-                if again:
-                    question = gate(f"the books that reach {label}", overran_again_text(again, calling.output))
-                    return Continue(calling, self.operator, question=question, state="write", value=work)
-                text = gate(f"the books that reach {label}", overran_text(calling.timeouts, calling.output))
-                return Continue(calling, self.write, work=work.facing([text]), overran=[*late, *calling.timeouts])
+            if calling.exit_code:
+                return self._red(work, f"the books that reach {label}", calling.output, list(calling.timeouts))
         self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
         total = sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason)
         owed_reasons = [f"- `{plan.service}`: {plan.owed}" for plan in plans if plan.owed and OUTSIDE_SYSTEM not in plan.reason]
-        if not played and owed_reasons:
-            return Continue(None, self.write, work=work.facing([gate("the story's plays", unnarrowed_text(owed_reasons))]), overran=late)
-        if not played and total:
-            return Continue(None, self.write, work=work.facing([gate("the story's plays", unselected_text(total, plans))]), overran=late)
-        change_read = list(dict.fromkeys(plan.read for plan in plans if plan.read))
-        return Continue(
-            None, self.judge, work=work.facing([]), findings=findings, unreached=unreached, change_read=change_read
-        )
+        if not played and (owed_reasons or total):
+            text = unnarrowed_text(owed_reasons) if owed_reasons else unselected_text(total, plans)
+            return self._end(work, "refix", [gate("the story's plays", text)])
+        ready = work.facing([]).told("")
+        if checked.closed:
+            return Continue(None, self.stamp, work=ready)
+        return Continue(None, self.check, work=ready, change_read=list(dict.fromkeys(plan.read for plan in plans if plan.read)))
 
     @churn_detector(max=2)
-    def judge(
-        self, work: Work, findings: list[dict[str, Any]], unreached: list[str], change_read: list[str]
-    ) -> Continue | Done:
-        """Run one fresh turn that gives each acceptance criterion a verdict by the plays, the tests and the recorded evidence."""
+    def check(self, work: Work, change_read: list[str] | None = None) -> Continue | Done:
+        """Run one fresh turn that checks the story and leaves a failing test for each defect, then prove those tests on the builder's code."""
         criteria = self._criteria()
         reds = self._base_reds()
         flags = self.call(read_flag_differences, self.ctx.spec_dir).differences
-        seat = [QaFinding.model_validate(f) for f in findings]
-        unmet: list[QaFinding] = []
-        carry = {"findings": findings, "unreached": unreached, "change_read": change_read}
-        if criteria or reds or flags:
-            target = self.output(stack_target)
-            if parked := self._hold_or_ensure(work, "judge", carry):
-                return parked
-            review = f"qa-review:{self.ctx.story_slug}"
-            if not work.problems:
-                self.reset_session(review)
-            self.logger.info("reviewing %d criteria of %s", len(criteria), self.ctx.story_slug, extra={"activity": True})
-            turn = role.turn(self, "qa-review", returns=QaReviewResult)
-            spec = Path(self.ctx.spec_dir)
-            try:
-                with scoped_envs(target.env):
-                    result: QaReviewResult = self.agent(
-                        turn.prompt, returns=turn.returns, **self._owner_options(review),
-                        args=turn.args | self._owner_args() | {
-                            "flag_differences": [flag.model_dump() for flag in flags], "unreached": unreached,
-                            "written_decisions": self.call(written_decisions, self.ctx.story_id),
-                            "change_read": change_read, "qa_plan": str(spec / PLAN_FILE),
-                            "play_reports": str(spec / BOOK_OUT), "lease": target.lease,
-                            "report": "\n\n".join(work.problems), "operator_context": work.note,
-                        },
-                    )
-            except AgentTimeout as exc:
-                return Continue(
-                    None, self.operator, question=cut_notes("The end review", exc), state="judge", value=work, carry=carry
+        services = list(self.output(covered_services).services)
+        target = self.output(stack_target)
+        spec = Path(self.ctx.spec_dir)
+        carry = {"change_read": change_read}
+        if parked := self._hold_or_ensure(work, "check", carry):
+            return parked
+        change = self.call(resolve_review_target, self.ctx.story_id, self.ctx.story_path, self.ctx.spec_dir, self.ctx.story_slug)
+        self.call(open_check, self.ctx.spec_dir, criteria)
+        if not (work.problems or work.note):
+            self.reset_session(self._session)
+        self.logger.info("checking %d criteria of %s", len(criteria), self.ctx.story_slug, extra={"activity": True})
+        turn = role.turn(self, "qa-check", returns=QaCheckResult)
+        try:
+            with scoped_envs(target.env):
+                result: QaCheckResult = self.agent(
+                    turn.prompt, returns=turn.returns, **owner_options(self._session, turn_seconds(self.turn_minutes), self._dirs()),
+                    args=turn.args | self._check_args() | {
+                        "flag_differences": [flag.model_dump() for flag in flags],
+                        "written_decisions": self.call(written_decisions, self.ctx.story_id),
+                        "repos": [repo.model_dump() for repo in change.repos],
+                        "change_read": change_read or [], "qa_plan": str(spec / PLAN_FILE),
+                        "play_reports": str(spec / BOOK_OUT), "lease": target.lease,
+                        "report": "\n\n".join(work.problems), "operator_context": work.note,
+                    },
                 )
-            gaps = review_gaps(result, len(criteria), len(reds), len(flags)) or self._strays()
-            if gaps:
-                return Continue(result, self.judge, work=work.facing([gate("the end review", gaps)]), **carry)
-            unmet = judged_findings(result, criteria, reds, flags, self.ctx.story_path)
-            if result.conflicts:
-                self.call(tell_conflicts, str(self.run_dir), self.ctx.story_slug, result.conflicts)
-            self.call(
-                write_qa_review, self.ctx.spec_dir, criteria, result.verdicts, reds, result.base_verdicts, flags, result.flag_verdicts
-            )
-        found = [*seat, *unmet]
-        if not found:
-            return Continue(None, self.stamp, work=work.facing([]))
-        refused = self._commit()
-        if refused:
-            return Continue(None, self.write, work=work.facing([gate("the book commit", refused)]))
-        self._retire("refix")
-        return Done(Outcome(status="refix", cases=[case(work, f.target, f.issue) for f in found]))
+        except AgentTimeout as exc:
+            return Continue(None, self.operator, question=cut_notes("The check", exc), state="check", value=work, carry=carry)
+        if result.blocked:
+            return Continue(result, self.operator, question=result.notes, state="check", value=work, carry=carry)
+        if gaps := review_gaps(result, len(criteria), len(reds), len(flags)):
+            return Continue(result, self.check, work=work.facing([gate("the check", gaps)]), **carry)
+        with scoped_envs(target.env):
+            proof = self.call(prove_tests, self.ctx.spec_dir, result, services, self.ctx.story_slug, self.ctx.story_id, self._preexisting())
+        if proof.refused:
+            return Continue(result, self.check, work=work.facing([gate("the check", proof.refused)]), **carry)
+        if result.conflicts:
+            self.call(tell_conflicts, str(self.run_dir), self.ctx.story_slug, result.conflicts)
+        self.call(write_qa_review, self.ctx.spec_dir, criteria, result.verdicts, reds, result.base_verdicts, flags, result.flag_verdicts)
+        if unshown := unshown_text(judged_findings(result, criteria, reds, flags, self.ctx.story_path), proof.record.defects):
+            return Continue(result, self.operator, question=gate("the check", unshown), state="check", value=work.facing([]), carry=carry, mode="operator")
+        self.call(close_check, self.ctx.spec_dir)
+        if proof.record.defects:
+            return self._end(work, "refix", cases=[defect_case(work, defect) for defect in proof.record.defects])
+        return Continue(None, self.stamp, work=work.facing([]))
 
     def stamp(self, work: Work) -> Continue | Done:
         """Record the commit each book was judged at, commit the books, and pass."""
@@ -371,19 +325,13 @@ class Qa(Workflow):
             stamp_books_verified, self.output(covered_services).services, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id
         )
         if stamped.exit_code:
-            return Continue(stamped, self.write, work=work.facing([gate("ostler book verified", stamped.output)]))
-        refused = self._commit()
-        if refused:
-            return Continue(None, self.write, work=work.facing([gate("the book commit", refused)]))
-        self._retire("passed")
-        return Done(Outcome(status="passed"))
-
-    def _strays(self) -> str:
-        """The refusal the book commit would give for the paths the last turn left, or empty."""
-        return self.call(stray_edits, self.output(covered_services).services, self._preexisting()).refused
+            return self._end(work, "refix", [gate("ostler book verified", stamped.output)])
+        if refused := self._commit():
+            return self._end(work, "refix", [gate("the book commit", refused)])
+        return self._end(work, "passed")
 
     def _commit(self) -> str:
-        """Commit what the seat wrote to the books, and return the refusal, if any."""
+        """Commit what the run wrote to the books, and return the refusal, if any."""
         landed = self.call(
             commit_service_book,
             self.output(covered_services).services,

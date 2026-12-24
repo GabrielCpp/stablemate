@@ -72,7 +72,7 @@ def test_a_run_cuts_one_branch_named_for_its_mode(
 
     assert _head(repo) == "main"
     assert _run_branches(repo) == [branch]
-    assert sub.calls == ["Dev", "Qa", "Review"], sub.calls
+    assert sub.calls == ["Dev", "Qa"], sub.calls
 
 
 def test_the_cut_leaves_its_record_in_the_repository(
@@ -324,7 +324,7 @@ def test_a_leftover_qa_already_passed_over_commits_at_close(
 
     assert result.status == "skipped", result
     assert len(sub.calls_to("Qa")) == 1, sub.calls
-    assert sub.calls == ["Dev", "Qa", "Review"], sub.calls
+    assert sub.calls == ["Dev", "Qa"], sub.calls
     assert _output(run_env, commit_leftovers)["committed"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)

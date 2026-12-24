@@ -1,4 +1,4 @@
-"""The end review's verdicts, read against the story's criteria."""
+"""The checker's verdicts, read against the story's criteria."""
 from __future__ import annotations
 
 from workhorse_workflows.coder.qa.value import (
@@ -6,8 +6,9 @@ from workhorse_workflows.coder.qa.value import (
     BaseVerdict,
     FlagDifference,
     FlagVerdict,
+    QaDefect,
     QaFinding,
-    QaReviewResult,
+    QaCheckResult,
     ReviewVerdict,
 )
 
@@ -94,7 +95,7 @@ def missing_flags_text(missing: list[int]) -> str:
     )
 
 
-def review_gaps(result: QaReviewResult, criteria: int, reds: int, flags: int = 0) -> str:
+def review_gaps(result: QaCheckResult, criteria: int, reds: int, flags: int = 0) -> str:
     """The report the review's next turn reads about the criteria, red plays and flag differences it left without a verdict, or empty when it judged them all."""
     missing = missing_criteria(result.verdicts, criteria)
     unjudged = missing_reds(result.base_verdicts, reds)
@@ -123,14 +124,27 @@ def flag_findings(verdicts: list[FlagVerdict], differences: list[FlagDifference]
 
 
 def judged_findings(
-    result: QaReviewResult, criteria: list[str], reds: list[BaseRed], flags: list[FlagDifference], story_path: str
+    result: QaCheckResult, criteria: list[str], reds: list[BaseRed], flags: list[FlagDifference], story_path: str
 ) -> list[QaFinding]:
-    """Every finding the end review's verdicts hold for the developer."""
+    """Every finding the checker's verdicts hold for the builder."""
     return [
         *unmet_findings(result.verdicts, criteria, story_path),
         *regression_findings(result.base_verdicts, reds),
         *flag_findings(result.flag_verdicts, flags),
     ]
+
+
+def unshown_text(findings: list[QaFinding], defects: list[QaDefect]) -> str:
+    """The question the operator reads about each failed verdict no failing test shows, or empty when each has its test."""
+    prefix = {"criterion": "review-criterion", "red play": "review-base", "flag difference": "review-flag"}
+    shown = {f"{prefix[defect.breaks]}-{defect.number}" for defect in defects if defect.breaks in prefix}
+    left = [f"- {finding.issue}" for finding in findings if finding.id not in shown]
+    if not left:
+        return ""
+    return "\n".join(
+        ["The checker says these fail, and no failing test of its own shows it:", "", *left, "",
+         "Say whether each one fails and how a test can show it, or that the story passes without it. Your answer goes to the checker."]
+    )
 
 
 def red_label(red: BaseRed) -> str:
@@ -167,4 +181,5 @@ __all__ = [
     "regression_findings",
     "review_gaps",
     "unmet_findings",
+    "unshown_text",
 ]

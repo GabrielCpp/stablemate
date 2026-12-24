@@ -14,7 +14,7 @@ PROMPTS = (
     "dev/prompts/dev-follow-up.md",
     "review/prompts/review-read.md",
     "review/prompts/review-verify.md",
-    "qa/prompts/qa-book.md",
+    "qa/prompts/qa-check.md",
 )
 
 
@@ -49,10 +49,3 @@ def test_the_build_prompt_leaves_the_whole_suites_and_the_plays_to_the_run(tmp_p
     assert "The run then runs every check the touched services declare and plays the book" in text
     assert "smoke" not in text
     assert "ostler book run" not in text
-
-
-def test_the_book_prompt_leaves_the_plays_to_the_run(tmp_path: Path) -> None:
-    text = _rendered("qa/prompts/qa-book.md", tmp_path)
-
-    assert "`ostler book run" not in text
-    assert "Play nothing yourself" in text
