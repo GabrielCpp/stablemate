@@ -143,16 +143,16 @@ release: Any = Release
 class Counted:
     """Holds how often an endpoint was called since the last count of it, or since the journey began, and what each call carried."""
 
-    def __init__(self, of: Any, times: int, carried: Any, path: dict[str, Any]) -> None:
+    def __init__(self, of: Any, times: int, carried: Any, query: dict[str, str] | None, path: dict[str, Any]) -> None:
         if not isinstance(times, int) or isinstance(times, bool) or times < 0:
             raise ValueError(f"asked() takes times as a whole number, 0 or more, and got {times!r}")
-        if carried is not None and not times:
-            raise ValueError("asked() with times=0 states no call, and carried says what a call carried")
-        self.operation, self.times, self.carried, self.path = of, times, carried, path
+        if (carried is not None or query is not None) and not times:
+            raise ValueError("asked() with times=0 states no call, and carried and query say what a call carried")
+        self.operation, self.times, self.carried, self.query, self.path = of, times, carried, query or {}, path
 
 
-def asked(of: Any, *, times: int = 1, carried: Any = None, **path: Any) -> Any:
-    return Counted(of, times, carried, path)
+def asked(of: Any, *, times: int = 1, carried: Any = None, query: dict[str, str] | None = None, **path: Any) -> Any:
+    return Counted(of, times, carried, query, path)
 
 
 class Kept:

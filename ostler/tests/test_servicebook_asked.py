@@ -146,9 +146,36 @@ def test_a_call_that_carries_something_else_is_a_finding_that_shows_it(played: A
     assert failed.value.mismatch.service == told
 
 
-def test_no_call_carries_anything() -> None:
+def test_a_call_whose_query_holds_what_the_book_says_is_held(played: Any) -> None:
+    player, stack, book = played
+    player.entries.begin(empty=False)
+    stack.heard += [("store", "GET", "/kept/1?fields=a%2Cb&page=1"), ("store", "GET", "/kept/1?page=2&fields=a,b")]
+
+    player.perform(asked(book.ReadKept, times=2, query={"fields": "a,b"}))
+
+
+@pytest.mark.parametrize(("sent", "told"), [
+    ("?fields=a,b,c", "GET /kept/1 carried fields=a,b,c"),
+    ("?fields=a,b&fields=c", "GET /kept/1 carried fields=a,b and c"),
+    ("?page=1", "GET /kept/1 carried no fields"),
+    ("?fields=", "GET /kept/1 carried fields="),
+])
+def test_a_query_that_holds_something_else_is_a_finding_that_shows_it(played: Any, sent: str, told: str) -> None:
+    player, stack, book = played
+    player.entries.begin(empty=False)
+    stack.heard.append(("store", "GET", f"/kept/1{sent}"))
+
+    with pytest.raises(Failed) as failed:
+        player.perform(asked(book.ReadKept, query={"fields": "a,b"}))
+
+    assert failed.value.mismatch.book == "is asked with fields=a,b"
+    assert failed.value.mismatch.service == told
+
+
+@pytest.mark.parametrize("said", [{"carried": {}}, {"query": {"fields": "a"}}])
+def test_no_call_carries_anything(said: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match="carried"):
-        asked(object, times=0, carried={})
+        asked(object, times=0, **said)
 
 
 def test_a_path_parameter_the_route_has_not_is_refused(played: Any) -> None:

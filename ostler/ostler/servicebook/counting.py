@@ -6,6 +6,7 @@ import ast
 import json
 from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
+from urllib.parse import parse_qs, urlsplit
 
 from ostler.servicebook import proving, words
 from ostler.servicebook.forwarding import own_paths
@@ -58,11 +59,19 @@ class Counting:
         if len(made) != step.times:
             listed = ", ".join(f"{call['method']} {call['path']}" for call in made)
             self._missed(of, f"is asked {_times(step.times)}", f"was asked {_times(len(made))}" + (f": {listed}" if listed else ""))
-        elif step.carried is not None:
+        else:
             for call in made:
-                if (body := _body(call)) != step.carried:
-                    got = "no JSON that the gate kept" if body is None else short(json.dumps(body))
-                    self._missed(of, f"is asked with {short(json.dumps(step.carried))}", f"{call['method']} {call['path']} carried {got}")
+                self._holds(of, step, call)
+
+    def _holds(self, of: Any, step: proving.Counted, call: Mapping[str, Any]) -> None:
+        sent = parse_qs(urlsplit(call["path"]).query, keep_blank_values=True)
+        for name, value in step.query.items():
+            if sent.get(name) != [value]:
+                got = f"{name}={' and '.join(sent[name])}" if name in sent else f"no {name}"
+                self._missed(of, f"is asked with {name}={value}", f"{call['method']} {call['path'].split('?')[0]} carried {got}")
+        if step.carried is not None and (body := _body(call)) != step.carried:
+            got = "no JSON that the gate kept" if body is None else short(json.dumps(body))
+            self._missed(of, f"is asked with {short(json.dumps(step.carried))}", f"{call['method']} {call['path']} carried {got}")
 
     def _narrowed(self, of: Any, path: Mapping[str, Any]) -> dict[str, str]:
         places = PLACE.findall(of.route.split(" ", 1)[1].split("?")[0])
