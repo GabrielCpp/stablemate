@@ -13,7 +13,9 @@ from workhorse_workflows.coder.run_branch.branch import is_artifacts_repo, repo_
 from workhorse_workflows.coder.run_branch.record import read_record
 from workhorse_workflows.coder.run_branch.value import StorySquashed, StoryTips
 from workhorse_workflows.coder.run_branch.base_branch import rev
+from workhorse_workflows.coder.run_branch.story_base import rebased_story_base
 from workhorse_workflows.kit import find_docs_root
+from workhorse_workflows.kit.git import is_ancestor
 from workhorse_workflows.kit.worktrees import has_branch, holder
 
 TIPS_FILE = "story-tips.json"
@@ -87,7 +89,7 @@ def squash_story(
     repo_dir: str = "",
     workspace: str = "",
 ) -> StorySquashed:
-    """Fold the story's commits into one in each repository whose tip moved since the story began."""
+    """Fold the story's commits into one in each repository whose tip moved since the story began, from its first commit where a rebase took the recorded tip off the branch."""
     tips = _read(Path(run_dir) / TIPS_FILE)
     recorded = tips.get("tips") if tips.get("story") == story_id else None
     starts = {str(k): str(v) for k, v in recorded.items()} if isinstance(recorded, dict) else {}
@@ -99,6 +101,9 @@ def squash_story(
             continue
         record = read_record(folder, branch)
         base = starts.get(str(folder)) or (record.fork if record is not None else "")
+        if base and not is_ancestor(folder, base, branch):
+            base = rebased_story_base(folder, branch, story_id)
+            logger.info("%s: %s was rebased, so %s folds from its first commit", folder.name, branch, story_id)
         if not base:
             continue
         kind = "docs" if is_artifacts_repo(folder) else "feat"

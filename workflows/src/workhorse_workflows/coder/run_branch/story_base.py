@@ -49,6 +49,20 @@ def trunk_story_base(root: Path, base: str, refs: tuple[str, ...]) -> str:
     return base
 
 
+def rebased_story_base(root: Path, branch: str, story: str) -> str:
+    """The parent of the story's first commit after the last commit of another story on `branch`, or nothing when the story has none there."""
+    base = ""
+    log = open_repo(root).git.log("--first-parent", "--format=%x1e%P%x00%B", branch)
+    for record in log.split("\x1e")[1:]:
+        parents, _, message = record.partition("\x00")
+        trailers = _story_trailers(message)
+        if trailers and story not in trailers:
+            break
+        if trailers and parents.split():
+            base = parents.split()[0]
+    return base
+
+
 def story_base(root: Path, refs: tuple[str, ...]) -> str:
     """The commit a story's own work is measured from in `root`."""
     return trunk_story_base(root, trunk_base(root), refs)
@@ -153,4 +167,4 @@ def changed_files(
     return ChangedFiles(paths=sorted(set(change.files)))
 
 
-__all__ = ["StoryChange", "changed_files", "story_base", "story_change", "trunk_story_base", "without_other_stories"]
+__all__ = ["StoryChange", "changed_files", "rebased_story_base", "story_base", "story_change", "trunk_story_base", "without_other_stories"]
