@@ -33,17 +33,17 @@ DONE_STATUS = "QA passed"
 
 
 def _stamp_status(
-    logger: logging.Logger, root: Path, epic: str, slug: str, story_id: str, story_path: str
+    logger: logging.Logger, root: Path, epic: str, slug: str, story_id: str, story_path: str, status: str
 ) -> tuple[bool, bool]:
-    """Record `QA passed` on the story and commit just that change."""
+    """Record `status` on the story and commit just that change."""
     before = story_status.current(root, slug, epic=epic, story_path=story_path)
     written = story_status.mark(
-        root, story_id, DONE_STATUS, epic=epic, slug=slug, story_path=story_path, logger=logger
+        root, story_id, status, epic=epic, slug=slug, story_path=story_path, logger=logger
     )
     if not written:
         logger.warning(
             "status '%s' NOT recorded for %s — it will be re-selected on the next loop",
-            DONE_STATUS,
+            status,
             slug,
         )
         return False, False
@@ -65,11 +65,11 @@ def _stamp_status(
     stamp = commit.message(
         "docs",
         commit.scope_of(root),
-        f"mark {slug} {DONE_STATUS}",
+        f"mark {slug} {status}",
         story=story_id or slug,
     )
     if specs and commit_paths(root, stamp, *specs, verify=False):
-        logger.info("recorded %s for %s", DONE_STATUS, slug)
+        logger.info("recorded %s for %s", status, slug)
     return True, superseded
 
 
@@ -287,7 +287,25 @@ def stamp_story_passed(
     """Record the story's passing outcome, and commit that one line."""
     slug = story_slug or "story"
     root = find_docs_root(repo_dir)
-    stamped, superseded = _stamp_status(logger, root, epic, slug, story_id, story_path)
+    stamped, superseded = _stamp_status(logger, root, epic, slug, story_id, story_path, DONE_STATUS)
+    return StoryStamped(stamped=stamped, superseded_outcome=superseded)
+
+
+@blueprint.node
+def unstamp_story(
+    logger: logging.Logger,
+    epic: str = "",
+    story_slug: str = "",
+    story_path: str = "",
+    repo_dir: str = "",
+    story_id: str = "",
+) -> StoryStamped:
+    """Take the passing stamp off a story that goes back to dev, and commit that one line."""
+    slug = story_slug or "story"
+    root = find_docs_root(repo_dir)
+    stamped, superseded = _stamp_status(
+        logger, root, epic, slug, story_id, story_path, registry.DEFAULT_STORY_STATUS
+    )
     return StoryStamped(stamped=stamped, superseded_outcome=superseded)
 
 
@@ -328,4 +346,5 @@ __all__ = [
     "commit_plan_record",
     "stamp_story_passed",
     "uncommitted_paths",
+    "unstamp_story",
 ]

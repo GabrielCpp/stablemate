@@ -38,6 +38,7 @@ from workhorse_workflows.coder.run_branch.story_commit import (
     check_repos_clean,
     commit_leftovers,
     stamp_story_passed,
+    unstamp_story,
 )
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.settle.value import SettleReport
@@ -294,6 +295,14 @@ class Coder(Workflow):
         last = self._worklist.items(listing.STORY)[-1]
         work = Work(item=last)
         self.call(record_tips, self._story.story_id, opened.story_branch, str(self.run_dir), again=True)
+        story = self._story
+        self.call(
+            unstamp_story,
+            self._epic_of(last),
+            story.story_slug,
+            story.story_path,
+            story_id=story.story_id,
+        )
         file_cases(self._worklist, [moved_case(work, red) for red in joined.reds])
         listing.move(self._worklist, [last.id], listing.ACTIVE, kind=last.kind, by="standing")
         self.logger.info("%d journey(s) are red on the new base, back to the dev owner of %s", len(joined.reds), last.id)

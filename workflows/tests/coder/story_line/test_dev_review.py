@@ -20,6 +20,7 @@ from workhorse.worklist import WorkItem
 from workhorse_workflows.coder.work_item import CASE, Outcome, case, story_of
 from workhorse_workflows.coder.story_line import Coder
 from coder.story_line.stubs import EPIC, OutcomeStatus, _Agent, _StubFlow, _Sub, _booked_epic
+from _epics import epics_root
 
 
 def test_a_red_play_files_each_case_against_the_item_and_sends_the_story_back_to_its_dev_owner(
@@ -367,6 +368,17 @@ def test_a_journey_red_on_the_new_base_goes_back_to_the_last_story_and_the_branc
     """The run ships only once a join comes back green, and the repair is the last story's own work."""
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
+    finished: list[bool] = []
+    build = sub._dev
+
+    def dev(child: Any) -> Any:
+        slug = story_of(child.work.item)
+        story = epics_root() / EPIC / "stories" / slug / "story.md"
+        finished.append("QA passed" in story.read_text(encoding="utf-8"))
+        return build(child)
+
+    monkeypatch.setattr(sub, "_dev", dev)
+    sub.install(monkeypatch)
     sub.join_reds = [[BaseRed(service="acme.api", journey="Follow a link", report="/r/report.md")]]
     run_env = env()
 
@@ -378,4 +390,5 @@ def test_a_journey_red_on_the_new_base_goes_back_to_the_last_story_and_the_branc
     assert stories[-1] == stories[-2], stories
     (told,) = sub.calls_to("Dev")[-1].work.problems
     assert "acme.api Follow a link" in told and "/r/report.md" in told, told
+    assert not finished[-1], "the reopened story still read as finished when dev began"
     assert sub.join_seen[0].branch == sub.ship_seen[0].branch

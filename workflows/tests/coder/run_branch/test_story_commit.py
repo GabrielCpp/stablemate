@@ -379,3 +379,10 @@ def test_stamp_story_passed_in_mode_b_marks_the_story_in_the_docs_root(
 
     assert result.stamped
     assert "QA passed" in story.read_text()
+
+    taken_back = story_commit.unstamp_story(
+        logger, epic=EPIC, story_slug=SLUG, story_id=SLUG, repo_dir=str(trees.artifacts)
+    )
+
+    assert taken_back.stamped
+    assert "QA passed" not in story.read_text()
