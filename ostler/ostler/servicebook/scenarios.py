@@ -19,6 +19,7 @@ _CASE = re.compile(r"^(?P<level>#{2,6} )?(?:\*\*)?(?P<code>(?:[A-Z]+-)?U\d+)\.(?
 _STEP = re.compile(r"^\d+\.\s+(?P<text>\S.*)$")
 _RESULT = re.compile(r"^(?:\*\*)?Result:(?:\*\*)?\s*(?P<text>\S.*)?$")
 _POINTER = re.compile(r"\s*\(\[[^\]]*\]\([^)]*\)(?:,? (?:and )?\[[^\]]*\]\([^)]*\))*\)")
+_BULLET = re.compile(r"^\s*[-*]\s+")
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 FILE = "proving/scenarios.py"
 OVER = ("delivered", "superseded")
@@ -101,7 +102,7 @@ def _take(now: _Open, line: str) -> None:
         if not line[0].isspace() and now.into is not now.wants and now.into[0] != "Result:" and now.into[-1] == "":
             now.into = None
             return
-        now.into.append(line.strip())
+        now.into.append(_BULLET.sub("", line).strip())
         return
     if not line.strip() and now.into is not None:
         now.into.append("")

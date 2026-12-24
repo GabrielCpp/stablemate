@@ -88,6 +88,14 @@ def test_a_use_case_is_read_in_each_way_a_manual_writes_it(tmp_path: Path, openi
     assert found.steps == ("Open **News**. It loads.", "Read.", "Result: they know.")
 
 
+def test_a_step_broken_into_a_sublist_reads_as_the_same_words(tmp_path: Path) -> None:
+    text = "## Use cases\n\n### Read\n\n#### U1. Read news\n\nA reader wants news.\n\n1. Open it.\n   - It loads ([open](a.md#open)).\n   - Sort it.\n     - The newest - by date - is first.\n2. Read.\n\n**Result:** they know.\n- It stays.\n\n### Write\n\nMore.\n"
+
+    (found,) = read_manual(manual(tmp_path, text), "notes.md")
+
+    assert found.steps == ("Open it. It loads. Sort it. The newest - by date - is first.", "Read.", "Result: they know. It stays.")
+
+
 @pytest.mark.parametrize(("text", "part"), [
     ("## Use cases\n\nA reader opens the page.\n\n1. Open it.\n", "names none"),
     ("## Use cases\n\nU1. A reader opens the page.\n", "U1 has no numbered step"),
