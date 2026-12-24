@@ -10,7 +10,6 @@ from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.qa.value import CoveredServices
-from workhorse_workflows.coder.spec.spec import Spec
 from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.coder.work_item.story import prepare_story
 from workhorse_workflows.coder.work_item.value import StoryPaths
@@ -32,19 +31,11 @@ def _record(monkeypatch: pytest.MonkeyPatch, flow: type) -> list[tuple[tuple[Any
     return asked
 
 
-def test_specify_asks_for_the_services_of_its_own_story(monkeypatch: pytest.MonkeyPatch) -> None:
-    asked = _record(monkeypatch, Spec)
-    monkeypatch.setattr(Spec, "_refuse_unbooked", lambda _self, _story: None)
-    Spec(work=WORK).setup()
-    assert asked == [((["api"],), {"story_slug": "save-a-draft", "story_id": "S-7"})]
-
-
 def test_build_asks_for_the_services_of_its_own_story(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = _record(monkeypatch, Dev)
     monkeypatch.setattr(Dev, "_branch", "milestone/m-1")
     monkeypatch.setattr(dev_module, "product_dir", lambda _repo: "")
     monkeypatch.setattr(dev_module, "book_args", lambda _repo: {})
-    monkeypatch.setattr(dev_module.story_folder, "spec_book_paths", lambda _spec: [])
     flow = Dev(work=WORK)
     flow._ctx = STORY
     assert flow._story_args(WORK)["book_services"] == ["api"]

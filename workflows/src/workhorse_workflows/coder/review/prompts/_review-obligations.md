@@ -6,7 +6,7 @@ The change answers to a story. Read the story's `## Acceptance Criteria`. The st
 
 Report an Acceptance Criterion the code does not meet. Each candidate is a defect of the change against a criterion, with the criterion quoted in its `issue`.
 
-{% if written_decisions %}While this story was specified and built, its writers settled these decisions. They say what the writers chose, and they approve nothing. Open each one.
+{% if written_decisions %}While this story was built, its writers settled these decisions. They say what the writers chose, and they approve nothing. Open each one.
 
 {% for page in written_decisions %}- `{{ page }}`
 {% endfor %}

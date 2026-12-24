@@ -30,7 +30,7 @@ def git_head(repo: Path) -> str:
 
 
 class FakeAgent:
-    """The dev owner's turns, scripted by phase."""
+    """The builder's turns, scripted."""
 
     def __init__(
         self,
@@ -42,6 +42,8 @@ class FakeAgent:
         cut: tuple[str, ...] = (),
         silent: tuple[str, ...] = (),
         repo: str = "api",
+        misnamed: int = 0,
+        terse: bool = False,
     ) -> None:
         self.workspace = workspace
         self.blocked = dict(blocked or {})
@@ -50,6 +52,8 @@ class FakeAgent:
         self.cut = list(cut)
         self.silent = list(silent)
         self.repo = repo
+        self.misnamed = misnamed
+        self.terse = terse
         self.turns: list[str] = []
         self.args: list[dict[str, Any]] = []
         self.stems: list[str] = []
@@ -58,7 +62,7 @@ class FakeAgent:
     def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
         stem = Path(node.prompt).stem
         data = ctx.as_dict()
-        phase = str(data["phase"]) if stem == "dev-follow-up" else stem.removeprefix("dev-")
+        phase = "build"
         self.turns.append(phase)
         self.stems.append(stem)
         self.args.append(data)
@@ -71,10 +75,11 @@ class FakeAgent:
         nth = Counter(self.turns)[phase]
         if nth <= self.blocked.get(phase, 0):
             return f"(scripted) {node.prompt}", {"status": "blocked", "notes": BLOCK_NOTE}
-        if phase == "plan":
-            return f"(scripted) {node.prompt}", self._plan(data)
+        plan = self._plan(data, "services/nowhere" if nth <= self.misnamed else ".")
         self._code(data)
-        return f"(scripted) {node.prompt}", {"status": "ready", "notes": f"{phase} done"}
+        if self.terse and nth > 1:
+            plan = {}
+        return f"(scripted) {node.prompt}", {"status": "ready", "notes": "build done"} | plan
 
     def counts(self) -> Counter[str]:
         return Counter(self.turns)
@@ -82,7 +87,7 @@ class FakeAgent:
     def args_for(self, phase: str) -> list[dict[str, Any]]:
         return [a for p, a in zip(self.turns, self.args, strict=True) if p == phase]
 
-    def _plan(self, data: dict[str, Any]) -> dict[str, Any]:
+    def _plan(self, data: dict[str, Any], path: str) -> dict[str, Any]:
         spec = Path(str(data["spec_dir"]))
         spec.mkdir(parents=True, exist_ok=True)
         (spec / "plan.md").write_text("# Plan\n\nReject relative links in the api.\n", encoding="utf-8")
@@ -90,10 +95,8 @@ class FakeAgent:
             f"# Plan: {self.repo}\n\nValidate in links.go.\n", encoding="utf-8"
         )
         return {
-            "status": "ready",
-            "notes": "planned",
-            "services": [{"repo": self.repo, "path": ".", "type": "go", "plan_file": f"plan-{self.repo}.md"}],
-            "implementation_order": [f"{self.repo}::."],
+            "services": [{"repo": self.repo, "path": path, "type": "go", "plan_file": f"plan-{self.repo}.md"}],
+            "implementation_order": [f"{self.repo}::{path}"],
         }
 
     def _code(self, data: dict[str, Any]) -> None:

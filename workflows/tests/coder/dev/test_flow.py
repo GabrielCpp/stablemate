@@ -10,14 +10,15 @@ from typing import Any
 import pytest
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
+from workhorse.pyflow.errors import WorkflowFailed
 
+from _epics import epics_root
 from coder.dev import fake_agent
 from coder.dev.conftest import ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
 from coder.dev.story import STORY, make_dev
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.dev import story_check
-from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role.turn_limit import CUT_CONTINUE_NOTE
 from workhorse_workflows.coder.work_item import Outcome
 
@@ -27,7 +28,7 @@ CASES = (
 )
 
 
-def test_a_fresh_item_plans_builds_and_lints_clean(
+def test_a_fresh_item_takes_one_turn_and_lints_clean(
     docs: Path,
     workspace: dict[str, Path],
     env: Callable[..., RunEnv],
@@ -39,11 +40,59 @@ def test_a_fresh_item_plans_builds_and_lints_clean(
     result = drive_flow(make_dev(docs), env(), agent)
 
     assert result == Outcome(status="passed"), result
-    assert agent.turns == ["plan", "build"], agent.turns
+    assert agent.turns == ["build"], agent.turns
     assert git(workspace["api"], "status", "--porcelain").stdout == ""
 
 
-def test_found_cases_enter_the_build_and_no_plan(
+def test_a_story_naming_a_service_without_a_book_fails_before_any_turn(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    (docs / "services/web/service.py").unlink()
+    agent = FakeAgent(workspace)
+
+    with pytest.raises(WorkflowFailed) as refused:
+        drive_flow(make_dev(docs), env(), agent)
+
+    assert "`web` has no book" in str(refused.value) and "`api`" not in str(refused.value), refused.value
+    assert agent.turns == [], agent.turns
+
+
+def test_a_surface_book_under_a_service_is_a_book(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    write: Callable[[Path, str], Path],
+) -> None:
+    (docs / "services/web/service.py").unlink()
+    write(docs / "services/web/http/service.py", "SERVICE = 1\n")
+
+    assert drive_flow(make_dev(docs), env(), FakeAgent(workspace)).status == "passed"
+
+
+def test_a_story_that_never_said_its_services_fails_before_any_turn(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    story = next(epics_root().rglob("story.md"))
+    kept = [line for line in story.read_text(encoding="utf-8").splitlines(keepends=True) if not line.startswith("services:")]
+    story.write_text("".join(kept), encoding="utf-8")
+    agent = FakeAgent(workspace)
+    refused = env()
+
+    with pytest.raises(WorkflowFailed, match="no `services:` list"):
+        drive_flow(make_dev(docs), refused, agent)
+
+    assert agent.turns == [], agent.turns
+    assert not (refused.writer.run_dir / "checkpoint.json").exists(), "a resume would keep the refused story's old front matter"
+
+
+def test_a_returning_item_hands_the_build_what_is_red(
     docs: Path,
     workspace: dict[str, Path],
     env: Callable[..., RunEnv],
@@ -57,27 +106,54 @@ def test_found_cases_enter_the_build_and_no_plan(
     assert result.status == "passed", result
     assert agent.turns == ["build"], agent.turns
     handed = agent.args_for("build")[0]
-    assert handed["cases"].splitlines() == [f"- {case}" for case in CASES]
-    assert handed["report"] == ""
+    assert handed["report"] == "\n\n".join(CASES)
 
 
-def test_a_red_gate_leaves_every_case_in_the_brief(
+def test_a_repair_hears_only_what_is_red_now(
     docs: Path,
     workspace: dict[str, Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    resolve: ResolveStandIn,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    drive_flow(make_dev(docs), env(), FakeAgent(workspace))
+    monkeypatch.setattr(dev_module.Dev, "chain_session", lambda _self, key: key)
     agent = FakeAgent(workspace, red=1)
 
     drive_flow(make_dev(docs, problems=CASES), env(), agent)
 
+    assert agent.stems == ["dev-build", "dev-follow-up"]
+    first, again = (str(args["report"]) for args in agent.args)
+    assert CASES[0] in first and CASES[0] not in again
+    assert "undefined: allowList" in again
+
+
+def test_a_plan_that_names_no_real_service_goes_back_to_the_build(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    agent = FakeAgent(workspace, misnamed=1)
+
+    result = drive_flow(make_dev(docs), env(), agent)
+
+    assert result.status == "passed", result
     assert agent.turns == ["build", "build"], agent.turns
-    again = agent.args_for("build")[1]
-    brief = Path(str(again["brief_path"])).read_text(encoding="utf-8")
-    assert all(case in brief for case in CASES), brief
-    assert "undefined: allowList" in str(again["report"])
+    assert "services/nowhere" in str(agent.args_for("build")[1]["report"])
+
+
+def test_a_repair_that_names_no_service_keeps_the_recorded_plan(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    agent = FakeAgent(workspace, red=1, terse=True)
+
+    result = drive_flow(make_dev(docs), env(), agent)
+
+    assert result.status == "passed", result
+    assert agent.turns == ["build", "build"], agent.turns
 
 
 def test_every_red_check_goes_back_in_one_report(
@@ -95,7 +171,7 @@ def test_every_red_check_goes_back_in_one_report(
     result = drive_flow(make_dev(docs), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.turns == ["plan", "build", "build"], agent.turns
+    assert agent.turns == ["build", "build"], agent.turns
     report = str(agent.args_for("build")[1]["report"])
     assert "undefined: allowList" in report and "want 400" in report, report
 
@@ -121,7 +197,7 @@ def test_plan_record_committed(
 
     drive_flow(make_dev(docs), env(), agent)
 
-    assert seen == [["plan"]], seen
+    assert seen == [["build"]], seen
 
 
 def test_a_red_gate_goes_back_to_the_same_build(
@@ -135,7 +211,7 @@ def test_a_red_gate_goes_back_to_the_same_build(
     result = drive_flow(make_dev(docs), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.turns == ["plan", "build", "build"], agent.turns
+    assert agent.turns == ["build", "build"], agent.turns
     report = str(agent.args_for("build")[1]["report"])
     assert report.startswith("Gate: "), report
     assert "undefined: allowList" in report, report
@@ -179,7 +255,7 @@ def test_the_story_checks_judge_the_committed_build_and_send_it_back(
     result = drive_flow(make_dev(docs), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.turns == ["plan", "build", "build"], agent.turns
+    assert agent.turns == ["build", "build"], agent.turns
     assert dirty == ["", ""]
     assert "links.go names a client" in str(agent.args_for("build")[1]["report"])
 
@@ -191,15 +267,15 @@ def test_build_churn_parks_through_resolve(
     drive_flow: Callable[..., Any],
     resolve: ResolveStandIn,
 ) -> None:
-    agent = FakeAgent(workspace, red=4)
+    agent = FakeAgent(workspace, red=3)
 
     result = drive_flow(make_dev(docs), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.counts()["build"] == 5, agent.turns
+    assert agent.counts()["build"] == 4, agent.turns
     assert resolve.modes == ["operator"], resolve.modes
-    assert "build was entered 4 times" in resolve.asked[0].note, resolve.asked[0]
-    assert agent.args_for("build")[4]["note"] == resolve.answer
+    assert "build was entered 3 times" in resolve.asked[0].note, resolve.asked[0]
+    assert agent.args_for("build")[3]["note"] == resolve.answer
 
 
 def test_blocked_turn_reenters_same_state_with_answer(
@@ -214,7 +290,7 @@ def test_blocked_turn_reenters_same_state_with_answer(
     result = drive_flow(make_dev(docs), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.turns == ["plan", "build", "build"], agent.turns
+    assert agent.turns == ["build", "build"], agent.turns
     assert resolve.modes == ["auto"], resolve.modes
     assert BLOCK_NOTE in resolve.asked[0].note, resolve.asked[0]
     assert agent.args_for("build")[1]["note"] == resolve.answer
@@ -253,7 +329,7 @@ def test_first_cut_continues_and_second_cut_parks(
     result = drive_flow(make_dev(docs), env(), agent)
 
     assert result.status == "passed", result
-    assert agent.turns == ["plan", "build", "build", "build"], agent.turns
+    assert agent.turns == ["build", "build", "build"], agent.turns
     assert agent.args_for("build")[1]["note"] == CUT_CONTINUE_NOTE
     assert resolve.modes == ["operator"], resolve.modes
 
@@ -300,26 +376,6 @@ def test_dev_returns_with_repos_clean(
     assert result.status == "passed", result
     assert git(workspace["api"], "status", "--porcelain").stdout == ""
     assert git(docs, "status", "--porcelain").stdout == ""
-
-
-def test_the_build_is_handed_the_book_paths_the_spec_recorded(
-    docs: Path,
-    workspace: dict[str, Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    from workhorse_workflows.coder.work_item.story_folder import SPEC_BOOK_PATHS_FILE
-    from _epics import spec_dir
-
-    spec = spec_dir(STORY)
-    spec.mkdir(parents=True, exist_ok=True)
-    (spec / SPEC_BOOK_PATHS_FILE).write_text('["services/app/journeys/x.py"]', encoding="utf-8")
-    agent = FakeAgent(workspace)
-
-    drive_flow(make_dev(docs), env(), agent)
-
-    assert agent.args_for("build")[0]["spec_book_paths"] == ["services/app/journeys/x.py"]
-    assert story_folder.spec_book_paths(str(spec)) == ("services/app/journeys/x.py",)
 
 
 def test_a_file_dirty_before_dev_starts_is_not_in_its_commit(

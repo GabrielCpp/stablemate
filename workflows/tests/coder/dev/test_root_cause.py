@@ -37,9 +37,8 @@ def skilled(repo: Path) -> Path:
 @pytest.mark.parametrize(
     ("prompt", "args"),
     [
-        ("dev-build", {"cases": "- the total is wrong"}),
         ("dev-build", {"report": "make lint failed"}),
-        ("dev-follow-up", {"phase": "build", "report": "make lint failed"}),
+        ("dev-follow-up", {"report": "make lint failed"}),
     ],
 )
 def test_a_build_sent_back_reasons_to_the_cause_first(skilled: Path, prompt: str, args: dict[str, str]) -> None:
@@ -49,7 +48,7 @@ def test_a_build_sent_back_reasons_to_the_cause_first(skilled: Path, prompt: str
     assert "The cases still bound what you build" in text
 
 
-@pytest.mark.parametrize(("prompt", "args"), [("dev-build", {}), ("dev-follow-up", {"phase": "build"})])
+@pytest.mark.parametrize(("prompt", "args"), [("dev-build", {}), ("dev-follow-up", {})])
 def test_a_build_with_nothing_red_pays_for_no_chain(skilled: Path, prompt: str, args: dict[str, str]) -> None:
     assert ORDER not in _prompt(prompt, args, skilled)
 

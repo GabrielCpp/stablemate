@@ -9,7 +9,6 @@ from workhorse.pyflow.engine import Engine, RunEnv
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.review.review import Review
-from workhorse_workflows.coder.spec.spec import Spec
 from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.coder.work_item import work as listing
@@ -56,7 +55,7 @@ def test_an_empty_baseline_is_a_first_pass_not_a_reduction():
 WORK = Work(item=Item(id="04-tabs", kind="story", payload={"story_id": "ACME-4", "epic": "ACME-1"}))
 
 
-@pytest.mark.parametrize("flow", [Spec(work=WORK), Dev(work=WORK), Review(work=WORK), Qa(work=WORK)], ids=lambda flow: type(flow).__name__)
+@pytest.mark.parametrize("flow", [Dev(work=WORK), Review(work=WORK), Qa(work=WORK)], ids=lambda flow: type(flow).__name__)
 def test_a_story_flow_labels_its_run_with_the_item_the_story_and_the_epic(flow: Workflow):
     assert flow.labels() == {"work_id": "04-tabs", "story": "ACME-4", "epic": "ACME-1"}
 

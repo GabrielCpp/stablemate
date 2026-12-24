@@ -10,7 +10,6 @@ from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, W
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.settle.flow import Settle
-from workhorse_workflows.coder.spec.spec import Spec
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.review.value import ReviewOutcome
@@ -185,13 +184,7 @@ class Coder(Workflow):
         story = self.call(prepare_story, listing.story_of(item), self._epic_of(item))
         self.call(record_tips, story.story_id, opened.story_branch, str(self.run_dir))
         self.logger.info("opening %s%s", item.id, self._progress(item), extra={"activity": True})
-        return Continue(story, self.specify, work=work)
-
-    def specify(self, work: Work) -> Continue:
-        """Write the story's behaviour model and book delta before any code."""
-        outcome: Outcome = self.handoff(Spec, work=work)
-        self._clean_after("spec")
-        return Continue(outcome, self.dev, work=work)
+        return Continue(story, self.dev, work=work)
 
     @churn_detector(max=4, key=lambda work: work.item.id)
     def dev(self, work: Work) -> Continue:

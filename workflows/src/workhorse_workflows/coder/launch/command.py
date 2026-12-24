@@ -11,7 +11,6 @@ from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.settle.flow import Settle
 from workhorse_workflows.coder.ship.ship import Ship
-from workhorse_workflows.coder.spec.spec import Spec
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.kit.leased_env import holding_its_copies
 
@@ -26,7 +25,6 @@ workflow = (
         ship=Ship,
         resolve=Resolve,
         review=Review,
-        spec=Spec,
     )
 )
 main = holding_its_copies(console_script(workflow.entry_point(Coder)))

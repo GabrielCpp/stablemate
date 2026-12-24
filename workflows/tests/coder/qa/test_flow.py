@@ -1107,18 +1107,6 @@ def test_a_book_pointer_to_a_missing_file_fails_the_check(repo: Path) -> None:
     assert "does not exist under" in played.output
 
 
-def test_a_book_pointer_to_code_still_to_be_written_passes_the_spec_gate_and_fails_the_qa_check(repo: Path) -> None:
-    write_todo_book(repo)
-    logger = logging.getLogger("test")
-
-    gate = book_nodes.verify_book_spec(logger, ["api"], "documented", repo_dir=str(repo))
-    played = book_nodes.book_check(logger, "api", repo_dir=str(repo))
-
-    assert gate.status == "passed", gate.notes
-    assert played.exit_code != 0
-    assert "does not exist under" in played.output
-
-
 def test_a_book_whose_pointers_exist_passes_the_check(repo: Path) -> None:
     write_todo_book(repo)
     shutil.copy(TODO_BOOK / "app.py", repo / "app.py")

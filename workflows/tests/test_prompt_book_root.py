@@ -12,7 +12,6 @@ import workhorse_workflows
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.resolve.resolution import resolver_args
-from workhorse_workflows.coder.spec.spec import spec_brief
 from workhorse_workflows.kit import book_args
 
 SOURCE = Path(workhorse_workflows.__file__).parent
@@ -41,8 +40,8 @@ def test_no_prompt_names_a_service_book_under_a_fixed_services_folder() -> None:
 
 @pytest.mark.parametrize(
     "owner",
-    [spec_brief, book_args],
-    ids=["spec", "book_args"],
+    [book_args],
+    ids=["book_args"],
 )
 def test_every_flow_that_renders_book_root_passes_it(owner: Any) -> None:
     assert "book_root" in strings(owner)
@@ -51,8 +50,8 @@ def test_every_flow_that_renders_book_root_passes_it(owner: Any) -> None:
 
 @pytest.mark.parametrize(
     "owner",
-    [spec_brief, book_args, resolver_args],
-    ids=["spec", "book_args", "resolution"],
+    [book_args, resolver_args],
+    ids=["book_args", "resolution"],
 )
 def test_every_flow_that_renders_service_books_passes_it(owner: Any) -> None:
     assert {"service_package", "service_books"} <= strings(owner)

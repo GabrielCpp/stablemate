@@ -46,7 +46,7 @@ numbered from 1. Give exactly one verdict for each number.
 {% if written_decisions %}
 ## The decisions this story wrote
 
-While this story was specified and built, its own writers settled these decisions. They state what a writer chose, so
+While this story was built, its own writers settled these decisions. They state what a writer chose, so
 they approve nothing and nobody has read them for the product.
 
 {% for page in written_decisions %}- `{{ page }}`

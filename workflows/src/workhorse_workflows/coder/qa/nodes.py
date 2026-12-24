@@ -20,10 +20,9 @@ from workhorse_workflows.coder.qa.edited_journeys import edited_journeys
 from workhorse_workflows.coder.qa.strays import qa_changes
 from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.run_branch.story_base import committed_files, story_base
+from workhorse_workflows.coder.run_branch.story_base import story_base
 from workhorse_workflows.coder.qa.value import (
     BookDecisions,
-    BookPaths,
     BookPlan,
     BookPlay,
     BookScope,
@@ -31,7 +30,6 @@ from workhorse_workflows.coder.qa.value import (
     DependentBook,
     StoryBase,
 )
-from workhorse_workflows.coder.qa.value import DocumentationGate
 from workhorse_workflows.coder.run_branch.value import StoryCommitted
 from workhorse_workflows.coder.run_branch.story_commit import uncommitted_paths
 from workhorse_workflows.coder.run_branch.leftover import untouched_since
@@ -320,61 +318,6 @@ def stamp_books_verified(
             if play.exit_code:
                 return play.model_copy(update={"output": f"{module}:\n{play.output}"})
     return BookPlay(exit_code=0, output="")
-
-
-@blueprint.node
-def verify_book_spec(
-    logger: logging.Logger,
-    services: list[str],
-    author_status: str = "blocked",
-    repo_dir: str = "",
-    workspace: str = "",
-) -> DocumentationGate:
-    """Gate the spec pass of covered services: it ends when `ostler book check --before-build` exits 0 for each. Code nobody has built yet and a claim red against the app are expected here."""
-    root = find_book_root(repo_dir)
-    problems: list[str] = []
-    failures: list[str] = []
-    if author_status not in {"documented", "not_required"}:
-        problems.append(f"the spec turn's status is {author_status!r}")
-        failures.append("S:author-status")
-    for name in services:
-        sa = service_app(repo_dir, workspace, name)
-        if sa is None:
-            problems.append(NO_HOLDER.format(name=name))
-            failures.append(f"B:{name}")
-            continue
-        for module in book_modules(root, sa.package, name):
-            play = play_tool(_check_argv(module, str(sa.app), "--before-build"), sa.cwd)
-            logger.info("book check of %s exited %d", module, play.exit_code)
-            if play.exit_code != 0:
-                problems.append(f"`ostler book check {module} --before-build` exited {play.exit_code}:\n{play.output}")
-                failures.append(f"B:{name}")
-                break
-    return DocumentationGate(
-        status="invalid" if failures else "passed",
-        notes="\n\n".join(problems),
-        failures=failures,
-    )
-
-
-@blueprint.node
-def changed_book_paths(
-    logger: logging.Logger,
-    services: list[str],
-    preexisting: list[str] | None = None,
-    story_slug: str = "",
-    story_id: str = "",
-    repo_dir: str = "",
-    workspace: str = "",
-) -> BookPaths:
-    """The paths under each covered service's book folder the story committed or left uncommitted, less what was dirty before it."""
-    root = find_book_root(repo_dir)
-    excused = untouched_since(root, tuple(preexisting or ()))
-    prefixes = tuple(book_dir(_package(repo_dir, workspace, name), name) + "/" for name in services)
-    left = [rel for rel in uncommitted_paths(root) if rel not in excused]
-    found = [rel for rel in dict.fromkeys([*committed_files(root, (story_id, story_slug)), *left]) if rel.startswith(prefixes)]
-    logger.info("the spec pass changed %d book path(s)", len(found))
-    return BookPaths(paths=found)
 
 
 SHARED_EXEMPT_FILES = frozenset({"index.tsv", "DISAGREEMENTS.md", "WALLS.md", "UNDERSPECIFIED.md", "VERIFIED", "STAMPS"})
@@ -844,8 +787,6 @@ __all__ = [
     "book_check",
     "book_dir",
     "book_plan",
-    "changed_book_paths",
-    "verify_book_spec",
     "book_modules",
     "book_run",
     "book_scope",

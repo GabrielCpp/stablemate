@@ -17,8 +17,7 @@ SEARCHING = {
 }
 
 READING = {
-    "dev-plan": "dev/prompts/dev-plan.md",
-    "spec": "spec/prompts/specify-story.md",
+    "dev-build": "dev/prompts/dev-build.md",
 }
 
 

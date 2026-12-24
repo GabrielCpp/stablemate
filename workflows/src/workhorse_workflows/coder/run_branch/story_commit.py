@@ -17,12 +17,9 @@ from workhorse_workflows.coder.run_branch.value import (
     WorktreeCleanliness,
 )
 from workhorse_workflows.coder.run_branch.leftover import not_product_roots, untouched_since
-from workhorse_workflows.kit.book_files import left_behind, left_behind_refusal, outside_paths, uncommitted_book_files
 from workhorse_workflows.kit import (
     GitError,
     commit_paths,
-    find_book_package,
-    find_book_root,
     find_docs_root,
     find_repo_root,
     open_repo,
@@ -236,46 +233,6 @@ def commit_leftovers(
 
 
 @blueprint.node
-def commit_book_delta(
-    logger: logging.Logger,
-    epic: str = "",
-    story_slug: str = "",
-    spec_dir: str = "",
-    preexisting: list[str] | None = None,
-    repo_dir: str = "",
-    story_id: str = "",
-    book_services: list[str] | None = None,
-) -> StoryCommitted:
-    """Commit the book files the spec pass left uncommitted, so an owner's clean-repo check never counts the book as its leftovers. A service's book is committed by its book folder."""
-    slug = story_slug or "story"
-    root = find_book_root(repo_dir)
-    package = find_book_package(repo_dir)
-    modules = [f"{package}.{name}" for name in book_services or []]
-    imported = {path for module in modules for path in outside_paths(root, module)}
-    excused = untouched_since(root, tuple(preexisting or ()))
-    rels = [rel for rel in uncommitted_book_files(root, modules) if rel not in excused]
-    if not rels:
-        logger.info("the spec pass left no uncommitted book path for %s", slug)
-        return StoryCommitted(committed=False)
-    message = commit.message(
-        "docs",
-        commit.scope_of(find_docs_root(repo_dir)),
-        f"specify {slug} in the book",
-        story=story_id or slug,
-    )
-    try:
-        landed = commit_paths(root, message, *rels, verify=False)
-    except GitError as exc:
-        raise WorkflowFailed(f"git refused the commit for {slug} in {root}: {exc}") from exc
-    left = left_behind_refusal(left_behind(root, sorted(imported)))
-    if left:
-        raise WorkflowFailed(f"the spec pass book commit for {slug} in {root} is incomplete. {left}")
-    if landed:
-        logger.info("committed %d book path(s) the spec pass wrote in %s", len(rels), root.name)
-    return StoryCommitted(committed=landed)
-
-
-@blueprint.node
 def stamp_story_passed(
     logger: logging.Logger,
     epic: str = "",
@@ -341,7 +298,6 @@ def commit_plan_record(
 
 __all__ = [
     "check_repos_clean",
-    "commit_book_delta",
     "commit_leftovers",
     "commit_plan_record",
     "stamp_story_passed",

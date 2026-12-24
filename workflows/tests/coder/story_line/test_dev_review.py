@@ -98,7 +98,7 @@ def test_qa_is_handed_the_work(
     assert handed.work.item.kind == "story", handed
 
 
-def test_the_story_is_specified_before_dev_and_a_refix_does_not_specify_again(
+def test_a_refix_goes_back_to_dev_and_is_played_again(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
@@ -106,14 +106,12 @@ def test_the_story_is_specified_before_dev_and_a_refix_does_not_specify_again(
     git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The spec pass runs once, before the first dev turn."""
     repo = _booked_epic(epic, write, git)
     sub = _Sub(repo, qa_statuses=["refix", "passed"]).install(monkeypatch)
 
     drive_flow(Coder(), env(), _Agent())
 
-    assert sub.calls == ["Spec", "Dev", "Qa", "Dev", "Qa", "Review"], sub.calls
-    assert len(sub.calls_to("Spec")) == 1, sub.calls
+    assert sub.calls == ["Dev", "Qa", "Dev", "Qa", "Review"], sub.calls
 
 
 def test_an_item_with_no_open_finding_commits_without_a_second_dev_turn(
@@ -151,7 +149,7 @@ def _line(item: str, n: int) -> str:
     return f"{item}/case-{n}: src/links.py:{n}: case {n} is missed Rule: rule {n} Source: criterion {n}"
 
 
-FOUND = ["Spec", "Dev", "Qa", "Review", "Dev", "Qa", "Review"]
+FOUND = ["Dev", "Qa", "Review", "Dev", "Qa", "Review"]
 
 
 @pytest.mark.parametrize("step", range(1, len(FOUND) + 1), ids=[f"{n}-{name}" for n, name in enumerate(FOUND, 1)])
@@ -204,7 +202,7 @@ def test_the_cases_a_reading_found_are_built_and_the_next_reading_starts_where_i
 
     drive_flow(Coder(), run_env, _Agent())
 
-    assert sub.calls == ["Spec", *["Dev", "Qa", "Review"] * 3], sub.calls
+    assert sub.calls == [*["Dev", "Qa", "Review"] * 3], sub.calls
     assert [w.read for w in sub.reviewed] == [{}, {"/api": "a1", "/web": "b1"}, {"/api": "a2", "/web": "b1"}]
     lines = [_line("STORY-1", n) for n in (1, 2, 3)]
     assert sub.calls_to("Dev")[1].work.problems == lines[:2]
@@ -288,7 +286,7 @@ def test_an_unread_story_asks_in_the_mode_of_the_run_then_is_read_again(
 
     drive_flow(Coder(operator_mode=mode), env(), _Agent())
 
-    assert sub.calls == ["Spec", "Dev", "Qa", "Review", "Resolve", "Review"], sub.calls
+    assert sub.calls == ["Dev", "Qa", "Review", "Resolve", "Review"], sub.calls
     [asked] = sub.calls_to("Resolve")
     assert (asked.ask.note, asked.operator_mode) == ("no reader", mode)
 
@@ -334,28 +332,6 @@ def test_dirty_repo_after_dev_fails_naming_dev(
         drive_flow(Coder(), env(), _Agent())
 
     assert "Review" not in sub.calls, sub.calls
-
-
-def test_dirty_repo_after_spec_fails_naming_spec(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = epic()
-
-    class _Dirty(_Sub):
-        def _spec(self, child: _StubFlow) -> Outcome:
-            (self._tree(child) / "src" / "stray.py").parent.mkdir(parents=True, exist_ok=True)
-            (self._tree(child) / "src" / "stray.py").write_text("x = 1\n", encoding="utf-8")
-            return super()._spec(child)
-
-    sub = _Dirty(repo).install(monkeypatch)
-
-    with pytest.raises(WorkflowFailed, match="spec left uncommitted changes"):
-        drive_flow(Coder(), env(), _Agent())
-
-    assert "Dev" not in sub.calls, sub.calls
 
 
 def test_a_journey_red_on_the_new_base_goes_back_to_the_last_story_and_the_branch_joins_again(

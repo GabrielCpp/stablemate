@@ -10,10 +10,8 @@ from workhorse_workflows import coder
 from workhorse_workflows.coder.role.turn_limit import owner_profile
 
 PROMPTS = (
-    "dev/prompts/dev-plan.md",
     "dev/prompts/dev-build.md",
     "dev/prompts/dev-follow-up.md",
-    "spec/prompts/specify-story.md",
     "review/prompts/review-read.md",
     "review/prompts/review-verify.md",
     "qa/prompts/qa-book.md",
@@ -28,12 +26,11 @@ def _rendered(prompt: str, tmp_path: Path, **args: object) -> str:
         "book_services": ["api"],
         "service_books": "services",
         "service_package": "services",
-        "spec_book_paths": ["services/api/publish.py"],
     }
     return " ".join(render(prompt, base | args, Path(coder.__file__).parent).split())
 
 
-@pytest.mark.parametrize("lane_name", ["dev", "review", "spec", "qa", "ci", "author"])
+@pytest.mark.parametrize("lane_name", ["dev", "review", "qa", "ci", "author"])
 def test_every_lane_has_the_time_for_a_slow_build(lane_name: str) -> None:
     assert owner_profile(lane_name).command_timeout_s == 1500
 
@@ -49,7 +46,7 @@ def test_a_prompt_leaves_the_long_checks_to_the_run_and_allows_a_slow_build(prom
 def test_the_build_prompt_leaves_the_whole_suites_and_the_plays_to_the_run(tmp_path: Path) -> None:
     text = _rendered("dev/prompts/dev-build.md", tmp_path)
 
-    assert "The run then runs every check each touched service declares, all of them" in text
+    assert "The run then runs every check the touched services declare and plays the book" in text
     assert "smoke" not in text
     assert "ostler book run" not in text
 

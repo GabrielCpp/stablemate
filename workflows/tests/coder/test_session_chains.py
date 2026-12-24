@@ -10,8 +10,7 @@ import pytest
 
 from workhorse.pyflow import NodeNotRunError
 
-from workhorse_workflows.coder.dev.conversation import opening_phase, story_chain
-from workhorse_workflows.coder.spec.spec import Spec
+from workhorse_workflows.coder.dev.conversation import brief_path, holds_brief, record_brief, story_chain
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.qa import qa as qa_module
 from workhorse_workflows.coder.qa.qa import Qa
@@ -121,7 +120,7 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
 
 def test_no_lane_takes_a_session_id_as_a_parameter(spy: _Spy) -> None:
     """A `Workflow` field is settable from outside with `--params`, and a lane pointed at a conversation from outside answers out of that conversation's memory rather than from the tree in front of it."""
-    for flow_cls in (Spec, Qa, Dev):
+    for flow_cls in (Qa, Dev):
         assert "session_id" not in flow_cls.model_fields
 
 
@@ -153,21 +152,22 @@ def test_a_refix_keeps_the_owner_conversation_for_the_recheck(spy: _Spy) -> None
     assert spy.resets == []
 
 
-def test_an_empty_session_has_no_opening_phase() -> None:
-    assert opening_phase({"plan": ""}, "") == ""
+def _brief(folder: Path) -> Path:
+    brief = brief_path(folder, STORY)
+    brief.parent.mkdir(parents=True)
+    brief.write_text("the brief", encoding="utf-8")
+    return brief
 
 
-def test_a_session_no_phase_ran_on_has_no_opening_phase() -> None:
-    assert opening_phase({"plan": "sess-1", "build": "sess-1"}, "sess-2") == ""
+def test_no_conversation_holds_a_brief_before_one_was_given_it(tmp_path: Path) -> None:
+    assert not holds_brief(_brief(tmp_path), "sess-1")
 
 
-def test_the_first_phase_on_a_session_opens_it() -> None:
-    ledger = {"plan": "sess-1", "build": "sess-1", "review": "sess-1"}
+def test_only_the_conversation_that_was_given_the_brief_holds_it(tmp_path: Path) -> None:
+    brief = _brief(tmp_path)
 
-    assert opening_phase(ledger, "sess-1") == "plan"
+    record_brief(brief, "sess-1")
 
-
-def test_a_phase_moved_to_a_new_session_opens_that_session() -> None:
-    ledger = {"plan": "sess-1", "build": "sess-1", "review": "sess-2"}
-
-    assert opening_phase(ledger, "sess-2") == "review"
+    assert holds_brief(brief, "sess-1")
+    assert not holds_brief(brief, "sess-2")
+    assert not holds_brief(brief, "")

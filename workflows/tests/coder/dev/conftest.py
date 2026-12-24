@@ -99,13 +99,15 @@ def docs(
     write: Callable[[Path, str], Path],
     git: Callable[..., subprocess.CompletedProcess],
 ) -> Path:
-    """The docs repo, carrying one epic with one story, committed so the tree starts clean."""
+    """The docs repo, carrying one epic with one story and a book for each service it names, committed so the tree starts clean."""
     write(
         epics_root() / EPIC / "epic.md",
         f"---\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n"
         f"### {STORY}\n\n- title: Story {STORY}\n",
     )
     write(epics_root() / EPIC / "stories" / STORY / "story.md", STORY_MD)
+    for service in ("api", "web"):
+        write(repo / "services" / service / "service.py", "SERVICE = 1\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "Plan one epic", "--allow-empty")
     return repo

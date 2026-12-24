@@ -31,7 +31,7 @@ class _SingleRepoPlanAgent(FakeAgent):
                 self.build_start_branches[name] = self._git(path, "branch", "--show-current").stdout.strip()
                 self.build_start_heads[name] = self._git(path, "rev-parse", "HEAD").stdout.strip()
         text, data = super().__call__(node, ctx, *args, **kwargs)
-        if Path(node.prompt).stem == "dev-plan":
+        if Path(node.prompt).stem == "dev-build":
             data = {
                 **data,
                 "services": [{"repo": "api", "path": ".", "type": "go", "plan_file": "plan-api.md"}],
@@ -53,7 +53,7 @@ def test_dev_branches_no_repo_after_its_plan_names_one(
     """The owner opens the run branch before Dev starts, so a plan that names a repo makes Dev cut nothing."""
     story_file = epics_root() / EPIC / "stories" / STORY / "story.md"
     story_file.write_text(
-        STORY_MD.replace("services: [api, web]\n", ""), encoding="utf-8"
+        STORY_MD.replace("services: [api, web]\n", "services: []\n"), encoding="utf-8"
     )
 
     web = second_repo

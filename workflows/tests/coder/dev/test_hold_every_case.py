@@ -15,7 +15,4 @@ def test_the_skill_holds_the_text_the_build_turn_reads() -> None:
 
 
 def test_the_build_prompt_carries_the_method() -> None:
-    rules = (PROMPTS / "_dev-rules.md").read_text(encoding="utf-8")
-
-    assert '{% include "dev/prompts/_dev-rules.md" %}' in (PROMPTS / "dev-build.md").read_text(encoding="utf-8")
-    assert '{% include "dev/prompts/_hold-every-case.md" %}' in rules
+    assert '{% include "dev/prompts/_hold-every-case.md" %}' in (PROMPTS / "dev-build.md").read_text(encoding="utf-8")

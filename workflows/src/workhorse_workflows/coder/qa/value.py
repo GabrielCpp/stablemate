@@ -88,7 +88,7 @@ class QaOwnerResult(CoderResult):
 
 
 class BookPaths(CoderResult):
-    """`changed_book_paths`: the paths the story changed under the covered services' book folders."""
+    """`added_journeys`: the journeys the story added to the covered services' books."""
 
     paths: list[str] = []
 
@@ -309,15 +309,6 @@ class StoryBase(CoderResult):
     bases: dict[str, str] = {}
 
 
-@dry_run(status="passed")
-class DocumentationGate(CoderResult):
-    """`verify-story-documentation.py` — the fail-closed conformance and grounding gate."""
-
-    status: Literal["passed", "invalid"] = "invalid"
-    notes: str = ""
-    failures: list[str] = []
-
-
 __all__ = [
     "BookDecisions",
     "FlagDifference",
@@ -347,5 +338,4 @@ __all__ = [
     "StackTornDown",
     "StoryBase",
     "StoryCriteria",
-    "DocumentationGate",
 ]

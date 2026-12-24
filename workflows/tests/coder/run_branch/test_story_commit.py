@@ -2,18 +2,14 @@
 from __future__ import annotations
 
 import logging
-import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from _books import SHARED_FILES, import_shared
 from _epics import epics_root
 from _workspace import Workspace, cut_run_worktrees
-from workhorse.pyflow.errors import WorkflowFailed
 from workhorse_workflows.coder.run_branch import story_commit
-from workhorse_workflows.coder.run_branch.leftover import digest
 
 
 EPIC = "EPIC-1"
@@ -95,112 +91,6 @@ def test_the_leftovers_commit_has_nothing_to_land_when_nothing_is_dirty(
     assert not result.committed
 
 
-def test_the_book_delta_commit_lands_new_and_edited_book_files_and_leaves_the_rest(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    write(repo / "services" / "app" / "stale.py", "STALE = 1\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "stale file")
-    write(repo / "services" / "app" / "stale.py", "STALE = 2\n")
-    snapshot = [f"services/app/stale.py\0{digest(repo, 'services/app/stale.py')}"]
-    write(repo / "services" / "app" / "service.py", "SERVICE = 2\n")
-    write(repo / "services" / "app" / "journeys" / "fresh.py", "JOURNEY = 1\n")
-    write(repo / "src" / "server.py", "def run():\n    return 2\n")
-
-    result = story_commit.commit_book_delta(
-        logger,
-        epic=EPIC,
-        story_slug=SLUG,
-        spec_dir=spec,
-        preexisting=snapshot,
-        repo_dir=str(repo),
-        book_services=["app"],
-    )
-
-    assert result.committed
-    landed = git(repo, "show", "--name-only", "--format=%s", "HEAD").stdout.split("\n")
-    assert landed[0].startswith("docs(acme): specify STORY-1 in the book"), landed
-    assert sorted(line for line in landed[1:] if line) == [
-        "services/app/journeys/fresh.py",
-        "services/app/service.py",
-    ]
-    assert sorted(git(repo, "status", "--porcelain").stdout.splitlines()) == [
-        " M services/app/stale.py",
-        " M src/server.py",
-    ]
-
-
-def test_the_book_delta_commit_takes_the_files_the_book_imports_and_no_compiled_file(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    import_shared(repo, "app")
-
-    result = story_commit.commit_book_delta(
-        logger, epic=EPIC, story_slug=SLUG, spec_dir=spec, repo_dir=str(repo), book_services=["app"]
-    )
-
-    assert result.committed
-    landed = git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split()
-    assert sorted(landed) == sorted([*SHARED_FILES, "services/app/service.py"])
-    assert "pyc" not in git(repo, "ls-files").stdout
-
-
-def test_the_book_delta_commit_of_a_new_book_takes_its_shared_folder_and_its_stack(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    write(repo / "services" / "app" / "service.py", 'service = Service("app", about="Keeps notes.")\n')
-    beside = ["services/shared/actors.py", "services/stack/stack.yml"]
-    for rel in beside:
-        write(repo / rel, "one: 1\n")
-
-    result = story_commit.commit_book_delta(
-        logger, epic=EPIC, story_slug=SLUG, spec_dir=spec, repo_dir=str(repo), book_services=["app"]
-    )
-
-    assert result.committed
-    landed = git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split()
-    assert sorted(landed) == ["services/app/service.py", *beside]
-
-
-def test_the_book_delta_commit_that_leaves_an_imported_file_untracked_fails_naming_it(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    import_shared(repo, "app")
-    kept = [f"{rel}\0{digest(repo, rel)}" for rel in SHARED_FILES]
-
-    with pytest.raises(WorkflowFailed) as refused:
-        story_commit.commit_book_delta(
-            logger, epic=EPIC, story_slug=SLUG, spec_dir=spec, preexisting=kept, repo_dir=str(repo), book_services=["app"]
-        )
-
-    for rel in SHARED_FILES:
-        assert f"- `{rel}`" in str(refused.value)
-
-
 def test_the_clean_check_skips_the_artifacts_dir_only_when_asked(
     repo: Path,
     logger: logging.Logger,
@@ -226,126 +116,6 @@ def test_the_clean_check_skips_the_artifacts_dir_only_when_asked(
         f"{repo.name}:artifacts/backlogs/qa/record.json",
         f"{repo.name}:src/extra.py",
     ], counted
-
-
-def test_the_book_delta_commit_has_nothing_to_land_when_the_book_is_clean(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    write(repo / "src" / "server.py", "def run():\n    return 2\n")
-
-    result = story_commit.commit_book_delta(
-        logger, epic=EPIC, story_slug=SLUG, spec_dir=spec, repo_dir=str(repo)
-    )
-
-    assert not result.committed
-    assert git(repo, "status", "--porcelain").stdout.strip() == "M src/server.py"
-
-
-def test_a_covered_services_spec_delta_commit_holds_only_its_book_folder(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    write(repo / "services" / "api" / "service.py", "SERVICE = 1\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "the api book")
-    write(repo / "services" / "api" / "journeys" / "publish.py", "JOURNEY = 1\n")
-    write(repo / "services" / "api" / "service.py", "SERVICE = 2\n")
-    write(repo / "docs" / "notes" / "fresh.md", "# fresh\n")
-    write(repo / "src" / "server.py", "def run():\n    return 2\n")
-
-    result = story_commit.commit_book_delta(
-        logger,
-        epic=EPIC,
-        story_slug=SLUG,
-        spec_dir=spec,
-        repo_dir=str(repo),
-        book_services=["api"],
-    )
-
-    assert result.committed
-    landed = git(repo, "show", "--name-only", "--format=%s", "HEAD").stdout.split("\n")
-    assert sorted(line for line in landed[1:] if line) == [
-        "services/api/journeys/publish.py",
-        "services/api/service.py",
-    ]
-    assert sorted(git(repo, "status", "--porcelain").stdout.splitlines()) == [
-        " M src/server.py",
-        "?? docs/",
-    ]
-
-
-def test_in_a_workspace_the_spec_delta_commits_in_the_artifacts_repo(
-    workspace: Workspace,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-) -> None:
-    write(workspace.artifacts / "services" / "api" / "api" / "service.py", "SERVICE = 1\n")
-    git(workspace.artifacts, "add", "-A")
-    git(workspace.artifacts, "commit", "-qm", "the api book")
-    api_head = git(workspace.api, "rev-parse", "HEAD").stdout
-    write(workspace.artifacts / "services" / "api" / "api" / "journeys" / "fresh.py", "JOURNEY = 1\n")
-
-    result = story_commit.commit_book_delta(
-        logger, story_slug=SLUG, repo_dir=str(workspace.api), book_services=["api"]
-    )
-
-    assert result.committed
-    landed = git(workspace.artifacts, "show", "--name-only", "--format=%s", "HEAD").stdout.split("\n")
-    assert landed[0].startswith("docs("), landed
-    assert [line for line in landed[1:] if line] == ["services/api/api/journeys/fresh.py"]
-    assert git(workspace.api, "rev-parse", "HEAD").stdout == api_head
-
-
-def test_a_book_root_with_no_git_commits_nothing_and_does_not_raise(
-    workspace: Workspace,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-) -> None:
-    shutil.rmtree(workspace.artifacts / ".git")
-    write(workspace.artifacts / "services" / "api" / "service.py", "SERVICE = 1\n")
-
-    result = story_commit.commit_book_delta(
-        logger, story_slug=SLUG, repo_dir=str(workspace.api), book_services=["api"]
-    )
-
-    assert not result.committed
-
-
-def test_commit_book_delta_commits_in_the_artifacts_worktree_of_the_run(
-    workspace: Workspace,
-    tmp_path: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-) -> None:
-    write(workspace.artifacts / "services" / "api" / "api" / "service.py", "SERVICE = 1\n")
-    git(workspace.artifacts, "add", "-A")
-    git(workspace.artifacts, "commit", "-qm", "the api book")
-    trees = cut_run_worktrees(workspace, tmp_path / "trees", "run/coder-t", git)
-    main_head = git(workspace.artifacts, "rev-parse", "HEAD").stdout
-    write(trees.artifacts / "services" / "api" / "api" / "journeys" / "fresh.py", "JOURNEY = 1\n")
-
-    result = story_commit.commit_book_delta(
-        logger, story_slug=SLUG, repo_dir=str(trees.api), book_services=["api"]
-    )
-
-    assert result.committed
-    landed = git(trees.artifacts, "show", "--name-only", "--format=%s", "HEAD").stdout.split("\n")
-    assert landed[0].startswith("docs(") and "run-coder" not in landed[0], landed
-    assert [line for line in landed[1:] if line] == ["services/api/api/journeys/fresh.py"]
-    assert git(workspace.artifacts, "rev-parse", "HEAD").stdout == main_head
 
 
 STORY_FILE = """---

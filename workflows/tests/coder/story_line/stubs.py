@@ -143,7 +143,6 @@ class _Sub:
         for name, reply in (
             ("Dev", self._dev),
             ("Review", self._review),
-            ("Spec", self._spec),
             ("Qa", self._qa),
             ("Resolve", lambda _child: self.resolve_text),
         ):
@@ -212,9 +211,6 @@ class _Sub:
             extra = tree / self.leftover.format(story=story)
             extra.parent.mkdir(parents=True, exist_ok=True)
             extra.write_text("# left behind\n", encoding="utf-8")
-
-    def _spec(self, child: _StubFlow) -> Outcome:
-        return Outcome(status="passed")
 
     def _qa(self, child: _StubFlow) -> Outcome:
         tree = self._tree(child)

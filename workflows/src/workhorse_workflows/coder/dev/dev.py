@@ -1,28 +1,25 @@
-"""One dev owner plans and builds a work item on one conversation, and the run lints it."""
+"""One builder takes a work item to code, tests and a book on one conversation, and the run lints it."""
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
 from pydantic import PositiveInt
-from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, dry_run
+from workhorse.pyflow import AgentTimeout, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed, dry_run
 
+from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.dev.gates import failures
-from workhorse_workflows.coder.dev.report import cases_text, plan_arg, report_text
+from workhorse_workflows.coder.dev.report import plan_arg, report_text, unbooked_message
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.run_branch.branch import resolve_trunk
 from workhorse_workflows.coder.dev.conversation import (
-    brief_dir,
-    brief_holds,
-    brief_ledger,
-    needs_brief,
-    opening_phase,
+    brief_path,
+    holds_brief,
     record_brief,
-    reset_briefs,
     story_chain,
 )
 from workhorse_workflows.coder.role.turn_limit import (
@@ -35,7 +32,7 @@ from workhorse_workflows.coder.role.turn_limit import (
 )
 from workhorse_workflows.coder.dev.plan import record_plan, resolve_impl_context
 from workhorse_workflows.coder.resolve.resolution import product_dir
-from workhorse_workflows.coder.dev.result import BuildResult, PlanResult
+from workhorse_workflows.coder.dev.result import BuildResult
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.dev.service_check import declared_services
 from workhorse_workflows.coder.qa.stack import ensure_stack, release_copy, stack_builds
@@ -62,7 +59,7 @@ from workhorse_workflows.kit import (
 
 @dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
 class Dev(Workflow):
-    """Dev one work item: plan it, write the simplest code that holds its cases, and lint that code until its gates pass."""
+    """Dev one work item: one builder writes the simplest code that holds its cases, and the run lints that code until its gates pass."""
 
     ENGINE_WORKTREE: ClassVar[bool] = False
 
@@ -80,7 +77,19 @@ class Dev(Workflow):
         self.call(resolve_workspace_dirs)
         story = self.call(prepare_story, story_of(self.work.item), epic_of(self.work.item))
         self.call(guard_story_file, story)
+        self._refuse_unbooked(story)
         return story
+
+    def _refuse_unbooked(self, story: StoryPaths) -> None:
+        """Fail on services the story leaves out or no book covers. It runs in `setup`, so nothing of the refused story is saved and a resume reads the corrected file."""
+        covered = self.call(
+            covered_services, list(story.story_services), story_slug=story.story_slug, story_id=story.story_id
+        ).services
+        unbooked = [name for name in dict.fromkeys(story.story_services) if name not in covered]
+        if unbooked:
+            raise WorkflowFailed(unbooked_message(unbooked, str(book_args(self.repo_dir)["service_books"])))
+        if story.services_unsaid:
+            raise WorkflowFailed(f"{story.story_path}: {story.services_unsaid}. Then run the story again.")
 
     def labels(self) -> dict[str, str]:
         """Which work item this run is on: what the run's activity line shows."""
@@ -89,10 +98,6 @@ class Dev(Workflow):
     @property
     def _turn_s(self) -> float:
         return turn_seconds(self.turn_minutes)
-
-    @property
-    def _state_dir(self) -> Path:
-        return self.run_dir
 
     @property
     def _branch(self) -> str:
@@ -114,99 +119,62 @@ class Dev(Workflow):
             "story_services": self.ctx.story_services,
             "spec_dir": self.ctx.spec_dir,
             "branch": self._branch,
-            "spec_book_paths": list(story_folder.spec_book_paths(self.ctx.spec_dir)),
             "book_services": list(covered),
             "product_dir": str(product_dir(self.repo_dir)),
             **book_args(self.repo_dir),
         }
 
     def start(self) -> Continue:
-        """Plan the item, or build at once when it comes back with cases found since its plan."""
-        reset_briefs(self._state_dir, self.work.item.id)
+        """Record what was already dirty, then build with whatever is red in hand."""
         self.call(snapshot_worktree_state)
-        work = self.work.facing([])
-        if self.work.problems:
-            return Continue(None, self.build, work=work)
-        return Continue(None, self.plan, work=work)
+        return Continue(None, self.build, work=self.work)
 
-    def _power(self, phase: str) -> str:
-        """The plan runs on the profile's highest tier. The build runs cheaper only when an advisor can answer its design calls."""
-        if phase == "plan" or not self.has_delegate("advisor"):
-            return "max"
-        return "high"
-
-    def _turn(self, phase: str, work: Work) -> Any:
-        turn = (
-            role.turn(self, "dev-plan", returns=PlanResult)
-            if phase == "plan"
-            else role.turn(self, "dev-build", returns=BuildResult)
-        )
-        returns = turn.returns
-        report = "\n\n".join(work.problems)
+    def _turn(self, work: Work) -> BuildResult:
+        """Send the full brief to a conversation that never had it, else only what is red now."""
+        turn = role.turn(self, "dev-build", returns=BuildResult)
         chain = story_chain(self.ctx.story_slug)
-        session = self.chain_session(chain)
-        item_id = work.item.id
-        ledger = brief_ledger(self._state_dir, item_id)
-        folder = brief_dir(self._state_dir, item_id)
-        brief = folder / f"{phase}.md"
-        opener = opening_phase(ledger, session)
+        brief = brief_path(story_folder.launch_run_folder(self.run_dir), work.item.id)
         args = (
             turn.args
             | self._story_args(work)
             | {
                 "brief_path": str(brief),
                 "note": work.note,
-                "report": report,
-                "cases": cases_text(self.work.problems),
+                "report": "\n\n".join(work.problems),
                 "advisor": self.has_delegate("advisor"),
                 "services": self.call(declared_services).text,
-                "opening_brief": str(folder / f"{opener}.md") if opener else "",
             }
         )
 
-        known = bool(work.note) and brief_holds(brief, work.note)
-
-        def rebrief() -> str:
-            text = self.render_prompt(turn.prompt, args | {"opening_brief": ""})
+        def write_brief(**changed: str) -> str:
+            text = self.render_prompt(turn.prompt, args | changed)
+            brief.parent.mkdir(parents=True, exist_ok=True)
             brief.write_text(text, encoding="utf-8")
             return text
 
-        shared: dict[str, Any] = {
-            "returns": returns,
-            "power": self._power(phase),
+        fresh = not holds_brief(brief, self.chain_session(chain))
+        if fresh:
+            write_brief()
+        elif work.note not in ("", CUT_CONTINUE_NOTE):
+            write_brief(report="")
+        seat: dict[str, Any] = {
+            "args": args,
+            "returns": turn.returns,
+            "power": "max",
             "timeout": self._turn_s,
             "deadline": self._turn_s,
             "silence": SILENCE_S,
             "profile": owner_profile("dev"),
             "session": chain,
-            "rebrief": rebrief,
+            "rebrief": write_brief,
             "add_dirs": workspace_dirs(self),
         }
         try:
-            if needs_brief(ledger, phase, session):
-                folder.mkdir(parents=True, exist_ok=True)
-                brief.write_text(self.render_prompt(turn.prompt, args), encoding="utf-8")
-                result = self.agent(turn.prompt, args=args, **shared)
-            else:
-                result = self.agent(
-                    "dev/prompts/dev-follow-up.md",
-                    args={
-                        **self._story_args(work),
-                        "phase": phase,
-                        "brief_path": str(brief),
-                        "report": report,
-                        "note": "" if report and known else work.note,
-                    },
-                    **shared,
-                )
-                if work.note not in ("", CUT_CONTINUE_NOTE) and not known:
-                    text = self.render_prompt(turn.prompt, args | {"opening_brief": "", "report": ""})
-                    brief.write_text(text, encoding="utf-8")
-        except AgentTimeout:
-            record_brief(self._state_dir, item_id, phase, self.chain_session(chain))
-            raise
-        record_brief(self._state_dir, item_id, phase, self.chain_session(chain))
-        return result
+            if fresh:
+                return self.agent(turn.prompt, **seat)
+            return self.agent("dev/prompts/dev-follow-up.md", **seat)
+        finally:
+            record_brief(brief, self.chain_session(chain))
 
     def _cut(self, exc: AgentTimeout, work: Work, turn: str, state: str) -> Continue:
         """Continue a turn cut at its allowance once on its session, and ask the operator when the next one is cut too."""
@@ -222,20 +190,38 @@ class Dev(Workflow):
             mode="operator",
         )
 
-    def plan(self, work: Work) -> Continue | Done:
-        """Run the plan turn on the profile's highest tier, and record its plan before any product code."""
-        self.logger.info("planning %s", work.item.id, extra={"activity": True})
+    @churn_detector(max=3)
+    def build(self, work: Work) -> Continue:
+        """Run one builder turn that leaves the simplest code holding every case, and record its plan before any check reads it."""
+        self.logger.info("building %s", work.item.id, extra={"activity": True})
         try:
-            result = self._turn("plan", work)
+            result = self._turn(work)
         except AgentTimeout as exc:
-            return self._cut(exc, work, "The plan turn", "plan")
+            return self._cut(exc, work, "The build turn", "build")
         if result.status == "blocked":
-            return self._ask(result.notes, "plan", work)
+            return self._ask(result.notes, "build", work)
+        if result.conflicts:
+            self.call(tell_conflicts, str(self.run_dir), self.ctx.story_slug, result.conflicts)
+        errors = self._record_plan(result) if result.services or not self._planned() else []
+        if errors:
+            plan = "\n".join(["Gate: the plan's services", *(f"- {error}" for error in errors)])
+            return Continue(result, self.build, work=work.told("").facing([plan]))
+        return Continue(result, self.lint, work=work.told("").facing([]))
+
+    def _planned(self) -> bool:
+        """Whether a plan that validated is on record, from this visit or an earlier one."""
+        try:
+            return self.output(record_plan).status == "valid"
+        except NodeNotRunError:
+            return (Path(self.ctx.spec_dir) / "plan-context.json").is_file()
+
+    def _record_plan(self, result: BuildResult) -> list[str]:
+        """Commit the plan the builder returned and resolve it to repositories, or answer what it names wrong."""
         recorded = self.call(
             record_plan, plan_arg(result), self.ctx.spec_dir, story_services=list(self.ctx.story_services)
         )
         if recorded.status == "invalid":
-            return self._ask(f"The plan's service paths did not validate: {recorded.errors}", "plan", work)
+            return recorded.errors
         self.call(
             commit_plan_record,
             self.ctx.story_epic,
@@ -244,19 +230,7 @@ class Dev(Workflow):
             story_id=self.ctx.story_id,
         )
         self.call(resolve_impl_context, self.ctx.spec_dir, plan=recorded.document)
-        return Continue(result, self.build, work=work.told(""))
-
-    @churn_detector(max=4)
-    def build(self, work: Work) -> Continue:
-        """Run one turn that leaves the simplest code holding every case, with the red gates of the last lint in hand."""
-        self.logger.info("building %s", work.item.id, extra={"activity": True})
-        try:
-            result = self._turn("build", work)
-        except AgentTimeout as exc:
-            return self._cut(exc, work, "The build turn", "build")
-        if result.status == "blocked":
-            return self._ask(result.notes, "build", work)
-        return Continue(result, self.lint, work=work.facing([]))
+        return []
 
     def lint(self, work: Work) -> Continue | Done:
         """Commit the build and run every check over it. Send all that failed back to the build, or finish."""

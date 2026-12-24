@@ -1,7 +1,6 @@
-"""What the dev owner's next turn reads: its plan, a gate's failure, the cases found so far."""
+"""What the dev owner's next turn reads: its plan and each gate's failure."""
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any
 
 from workhorse_workflows.coder.dev.value import FailureReport, PlanFields
@@ -36,9 +35,16 @@ def report_text(report: FailureReport) -> str:
     return "\n".join(lines)
 
 
-def cases_text(cases: Sequence[str]) -> str:
-    """The cases a build turn is handed, one line each."""
-    return "\n".join(f"- {case}" for case in cases)
+def unbooked_message(names: list[str], service_books: str) -> str:
+    """The refusal for a story that names a service with no executable book."""
+    named = ", ".join(f"`{name}`" for name in names)
+    return (
+        f"{named} has no book: no `{service_books}/<name>/service.py` and no "
+        f"`{service_books}/<name>/*/service.py`. For an app that already has code, write it with "
+        "`workhorse-okf-book run python_book`. For an app with no behaviour yet, open the book with a "
+        "`service.py` that holds one docstring line, and this story writes its first claims. "
+        "Then run the story again."
+    )
 
 
-__all__ = ["cases_text", "plan_arg", "report_text"]
+__all__ = ["plan_arg", "report_text", "unbooked_message"]

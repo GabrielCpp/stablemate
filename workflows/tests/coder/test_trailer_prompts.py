@@ -16,7 +16,7 @@ _LIBRARY = Path(__file__).resolve().parents[3] / "base-library" / "library"
 Git = Callable[..., subprocess.CompletedProcess[str]]
 
 PROMPTS = [
-    "dev/prompts/_dev-rules.md",
+    "dev/prompts/dev-build.md",
     "ship/prompts/ship.md",
 ]
 

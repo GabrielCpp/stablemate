@@ -1,14 +1,13 @@
 # story_line
 
-The main workflow of the coder, and its only owner. It files the stories the launch names, then walks each work item through the subflows: `pick`, `open`, `specify`, `dev`, `qa`, `review`, `close`, `join` and `ship`. A failed subflow never lets the run move on.
+The main workflow of the coder, and its only owner. It files the stories the launch names, then walks each work item through the subflows: `pick`, `open`, `dev`, `qa`, `review`, `close`, `join` and `ship`. A failed subflow never lets the run move on.
 
 `pick` claims the next story. A story then goes round one loop:
 
-1. `specify` writes its cases in the book, once, before any code.
-2. `dev` gets every case found so far, the ones that hold today included, and leaves the code that holds them all.
-3. `qa` plays them. A red one is filed on the worklist as a case, and the item goes back to `dev`.
-4. `review` runs on every green play. The first reading covers the whole story, and a later one covers only the code built since. A finding is filed as a case, and the item goes back to `dev`, when a test fails for it and the test checks something the story or an approved page asked for. Any other finding is optional and goes to the debt register. No finding goes back to `specify`, so a reader never adds to what was asked.
-5. A reading that finds no missing case closes the story.
+1. `dev` writes the plan, the code, the tests and the book in one turn. Later it gets every case found so far.
+2. `qa` plays them. A red one is filed on the worklist as a case, and the item goes back to `dev`.
+3. `review` runs on every green play. The first reading covers the whole story, and a later one covers only the code built since. A finding is filed as a case, and the item goes back to `dev`, when a test fails for it and the test checks something the story or an approved page asked for. Any other finding is optional and goes to the debt register.
+4. A reading that finds no missing case closes the story.
 
 `dev` takes 4 entries per item. The next entry asks the operator, whatever the mode of the run. An unread review asks in the mode of the run and then reads again.
 

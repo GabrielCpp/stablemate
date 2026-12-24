@@ -23,11 +23,9 @@ PACKAGE = "workhorse_workflows.coder"
 LIBRARY_SUBDIR = Path("library") / "prompts" / "coder"
 
 ROLES: dict[str, str] = {
-    "dev-plan": "plan one story on the strong model: the approach, the order and the tests",
-    "dev-build": "write the simplest code that holds every case of one work item",
+    "dev-build": "build one story in one conversation: the plan, the code, its tests and the book",
     "qa-book": "bring a story's service books up to its claims in one turn",
     "qa-review": "judge each acceptance criterion of a story after its plays, in one capped turn",
-    "specify-story": "write the story's behaviour model and the book delta it implies, before any code",
     "ship": "repair a red CI run",
 }
 

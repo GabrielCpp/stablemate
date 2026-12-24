@@ -1,7 +1,6 @@
 """Where things are: repo-root resolution, and the derived artifact paths."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from ostler import path as okf_path
@@ -12,7 +11,6 @@ AMBIENT = ("repo_dir", "workspace", "library_dirs")
 
 RUN_SETTINGS = AMBIENT + ("operator_mode", "turn_minutes", "target_env")
 
-SPEC_BOOK_PATHS_FILE = "spec-book-paths.json"
 
 TOOL_OUTPUT_DIRS = frozenset(
     {
@@ -33,15 +31,6 @@ def launch_run_folder(run_dir: str | Path) -> Path:
     while folder.name == "_flow":
         folder = folder.parent.parent
     return folder
-
-
-def spec_book_paths(spec_dir: str) -> tuple[str, ...]:
-    """The executable-book paths the spec pass wrote for the story, or nothing when it never ran."""
-    try:
-        loaded = json.loads((Path(spec_dir) / SPEC_BOOK_PATHS_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ()
-    return tuple(str(path) for path in loaded) if isinstance(loaded, list) else ()
 
 
 def launch_repo_root(repo_dir: str | Path = "") -> Path:
@@ -82,14 +71,6 @@ def story_context_path(story_path: str, repo_dir: str | Path = "") -> Path:
     return launch_repo_root(repo_dir) / "context.md"
 
 
-def record_spec_book_paths(spec_dir: str, book_paths: list[str]) -> None:
-    if not spec_dir:
-        return
-    Path(spec_dir).mkdir(parents=True, exist_ok=True)
-    kept = list(dict.fromkeys(book_paths))
-    (Path(spec_dir) / SPEC_BOOK_PATHS_FILE).write_text(json.dumps(kept, indent=2), encoding="utf-8")
-
-
 def is_gate_context(path: str | Path) -> bool:
     """Is *path* a file an operator gate wrote, rather than work a story produced?"""
     name = Path(path).name
@@ -106,14 +87,11 @@ def is_tool_output(path: str | Path) -> bool:
 
 __all__ = [
     "AMBIENT",
-    "SPEC_BOOK_PATHS_FILE",
     "TOOL_OUTPUT_DIRS",
     "epic_dir_rel",
     "epics_dir",
     "is_gate_context",
     "is_tool_output",
     "launch_repo_root",
-    "record_spec_book_paths",
-    "spec_book_paths",
     "story_context_path",
 ]
