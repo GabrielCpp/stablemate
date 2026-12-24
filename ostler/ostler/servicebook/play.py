@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from ostler.servicebook import bugs, asking, keeping, proving, supplied, words
+from ostler.servicebook import bugs, asking, expecting, keeping, proving, supplied, words
 from ostler.servicebook.entries import Entries
 from ostler.servicebook.judging import Account, Failed, Judge, NeverShown
 from ostler.servicebook.loading import BookError, Library, NotSupplied
@@ -137,10 +137,13 @@ class Player:
         if isinstance(step, proving.Hold):
             return self.entries.keep_waiting(step)
         of = self.library.yielded(step)
-        if issubclass(of, (words.Screen, words.Interaction)):
-            return self.pages.perform(of, step.actor, step.sends)
-        strict = self.library.home(of).service.format >= 1
-        return self.ask(of, step.actor, step.sends, expect=getattr(step, "expect", None), strict=strict)
+        expect = getattr(step, "expect", None)
+        case = expecting.named(self.judge.outcomes, of, expect)
+        with expecting.arranging(self.judge.outcomes, case):
+            if issubclass(of, (words.Screen, words.Interaction)):
+                return self.pages.perform(of, step.actor, step.sends)
+            strict = self.library.home(of).service.format >= 1
+            return self.ask(of, step.actor, step.sends, expect=None if case else expect, strict=strict)
 
     def make(self, call: proving.FixtureCall) -> Any:
         fixture = self.library.find(call.of)

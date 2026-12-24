@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import secrets
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from ostler.servicebook import asking, carrying, proving, words
 from ostler.servicebook.cases import Key, Row, tested
 from ostler.servicebook.conditions import field_violation_specs
+from ostler.servicebook.expecting import arranging
 from ostler.servicebook.judging import Account
 from ostler.servicebook.loading import NotSupplied
 from ostler.servicebook.outcomes import REPLY
@@ -80,7 +80,7 @@ class CaseRequests:
             made = {self._record(each): self.player.make(each) for each in request.fixtures
                     if self._record(each) not in request.unmade or self._record(each) in request.carried}
             sends = carrying.supplied(self.probes.library, request.sends, made)
-            with self._arranged(request):
+            with arranging(self.outcomes, request.arranged):
                 answer = self.player.ask(self.op, None, self._ids_of(made) | sends, account=request.account)
         except Exception as error:
             self.probes.failed("boxes", self.op, self._label(row), error)
@@ -114,14 +114,6 @@ class CaseRequests:
                 request.fixtures.insert(0, makers[record]())
                 ready.add(record)
 
-    @contextmanager
-    def _arranged(self, request: Request) -> Iterator[None]:
-        self.outcomes.arranged = request.arranged
-        try:
-            yield
-        finally:
-            self.outcomes.arranged = {}
-
     def _fill_states(self) -> dict[type[words.Record], proving.Fixture]:
         """Makes one record of each state the cases tell apart, and gives the fixture that made each."""
         records = {id(state.each): state.each for group in self.cases.varied.values()
@@ -151,7 +143,7 @@ class CaseRequests:
         if request.account is not None or self.op.role is None:
             self._sign_in(request, people)
         asked = self.player.asked(self.op, request.account, self.player.filled(self.op, request.sends, request.account))
-        with self._arranged(request):
+        with arranging(self.outcomes, request.arranged):
             meant = {each.values for each in self.outcomes.meant(self.op, asked)}
         varied = [[*self.outcomes.reader.groups(self.op)].index(key) for key in self.cases.varied]
         if not any(all(one[at] & mine for at, mine in zip(varied, row.values, strict=True)) for one in meant):
