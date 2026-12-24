@@ -46,8 +46,10 @@ finding for the operator, and it goes in `notes`.
 
 The story's claims for {% for name in book_services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %} live in its executable book under `{{ workhorse_var('service_books') }}/<name>/`, written before you started. The book lane
 updates the book after you, so the plan lists no edit under `{{ workhorse_var('service_books') }}/<name>/`, and the build
-phase changes nothing there except one kind of file: a tradeoff you settle goes in that book's
-`decisions/`, in the form of the files already there, with this story's id on its `story:` line. A claim no app
+phase changes nothing there except files of that book's `decisions/` with this story's id on their `story:` line.
+A tradeoff you settle is a new one, in the form of the files already there. A sentence of an existing one that a
+criterion contradicts is yours to correct in place, once the build meets the criterion: no play reads that prose, so
+nothing after you would catch it. A claim no app
 could turn green is the book's own mistake: name it in `plan.md` under `## Claims the book has wrong` and hand off, for the book lane to correct.
 {% endif %}
 

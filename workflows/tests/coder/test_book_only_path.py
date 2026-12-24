@@ -71,6 +71,14 @@ def test_the_dev_scope_names_the_book_only_when_a_service_has_one(tmp_path: Path
     assert "## The book" not in unbooked
 
 
+def test_the_builder_corrects_a_page_of_its_story_that_a_criterion_contradicts(tmp_path: Path) -> None:
+    scope = " ".join(_rendered("dev/prompts/_dev-scope.md", tmp_path / "scope", True).split())
+    inputs = " ".join(_rendered("dev/prompts/_dev-inputs.md", tmp_path / "inputs", True).split())
+
+    assert "A sentence of an existing one that a criterion contradicts is yours to correct in place" in scope
+    assert "except a sentence of this story's own `decisions/` pages that a criterion contradicts" in inputs
+
+
 def test_the_dev_prompt_lists_the_book_paths_as_the_spec(tmp_path: Path) -> None:
     text = _rendered("dev/prompts/_dev-inputs.md", tmp_path, True)
 
