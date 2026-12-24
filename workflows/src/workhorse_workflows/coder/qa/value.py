@@ -223,7 +223,7 @@ class FlagVerdict(Result):
 
 
 class RuleConflict(Result):
-    """Two levels of the product's rules that contradict each other on one criterion. The operator settles it."""
+    """Two approved levels of the product's rules that contradict each other on one criterion. The operator settles it."""
 
     criterion: int = Field(description="The criterion's number in the list the prompt gives, from 1.")
     higher: str = Field(description="The rule of the higher level: its page or story, then its words, quoted.")

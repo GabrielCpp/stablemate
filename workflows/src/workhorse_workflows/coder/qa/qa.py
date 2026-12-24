@@ -34,6 +34,7 @@ from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overr
 from workhorse_workflows.coder.qa.review import judged_findings, review_gaps
 from workhorse_workflows.coder.qa.strays import stray_edits
 from workhorse_workflows.coder.churn_limit import churn_detector
+from workhorse_workflows.coder.review.nodes import written_decisions
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, cut_notes, owner_options, turn_seconds
@@ -334,6 +335,7 @@ class Qa(Workflow):
                         turn.prompt, returns=turn.returns, **self._owner_options(review),
                         args=turn.args | self._owner_args() | {
                             "flag_differences": [flag.model_dump() for flag in flags], "unreached": unreached,
+                            "written_decisions": self.call(written_decisions, self.ctx.story_id),
                             "change_read": change_read, "qa_plan": str(spec / PLAN_FILE),
                             "play_reports": str(spec / BOOK_OUT), "lease": target.lease,
                             "report": "\n\n".join(work.problems), "operator_context": work.note,

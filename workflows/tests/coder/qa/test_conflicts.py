@@ -2,15 +2,18 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from workhorse import inbox
+from workhorse.templates import render
 
 from coder.qa.test_flow import REVIEWED, STORY, _Agent, _Book, _flow, _Stack, book, lane, stack
 from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.value import RuleConflict
+from workhorse_workflows.coder.role import role
 
 __all__ = ["book", "lane", "stack"]
 
@@ -57,3 +60,26 @@ def test_another_conflict_in_a_later_pass_is_told_too(tmp_path: Path) -> None:
         tell_conflicts(logging.getLogger("test"), str(run), "a-story", [RuleConflict.model_validate({**CONFLICT, "lower": lower})])
 
     assert len(inbox.all_messages(run / "inbox.jsonl")) == 2
+
+
+def test_the_review_is_handed_the_decisions_the_story_wrote_and_no_other(
+    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., Any], drive_flow: Callable[..., Any],
+    git: Callable[..., subprocess.CompletedProcess[str]],
+) -> None:
+    book()
+    decisions = lane / "services" / "api" / "decisions"
+    decisions.mkdir(parents=True, exist_ok=True)
+    mine, older = decisions / "no-link.md", decisions / "older.md"
+    mine.write_text(f"story: {STORY}\nstatus: accepted\n\nA shared fault has no link.\n", encoding="utf-8")
+    older.write_text("story: none\nstatus: accepted\n\nKeys are short.\n", encoding="utf-8")
+    git(lane, "add", "-A")
+    git(lane, "commit", "-qm", "docs: decisions")
+    agent = _Agent(lane)
+
+    drive_flow(_flow(), env(), agent)
+
+    assert agent.review_args[0]["written_decisions"] == [str(mine)], agent.review_args[0]["written_decisions"]
+    coder = Path(role.__file__).resolve().parent.parent
+    asked = agent.review_args[0]
+    assert "approve nothing" in render("qa/prompts/qa-review.md", asked, coder)
+    assert "approve nothing" not in render("qa/prompts/qa-review.md", asked | {"written_decisions": []}, coder)
