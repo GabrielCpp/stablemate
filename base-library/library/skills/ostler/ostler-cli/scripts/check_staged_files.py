@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import tomllib
@@ -13,6 +14,7 @@ from pathlib import Path
 
 CONFIG = ".agent-checks.toml"
 TABLE = "check-staged-files"
+BASE_ENV = "AGENT_CHECKS_BASE"
 
 MAX_BYTES = 1_500_000
 
@@ -40,8 +42,9 @@ def declarations(root: Path) -> dict:
 
 
 def staged_paths(root: Path, pathspecs: Sequence[str] = ()) -> list[str]:
-    """Repo-relative POSIX paths the commit would add or change."""
-    out = _git(root, "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z", "--", *pathspecs)
+    """Repo-relative POSIX paths the index adds or changes since the base."""
+    base = [os.environ[BASE_ENV]] if os.environ.get(BASE_ENV) else []
+    out = _git(root, "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z", *base, "--", *pathspecs)
     return [entry for entry in out.split("\0") if entry]
 
 

@@ -553,7 +553,7 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run_detector) -> in
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repo to check (default: cwd)")
     scope = parser.add_mutually_exclusive_group()
-    scope.add_argument("--base", help="check every line changed since this ref instead of the staged paths")
+    scope.add_argument("--base", default=os.environ.get("AGENT_CHECKS_BASE") or None, help="check every line changed since this ref instead of the staged paths (default: $AGENT_CHECKS_BASE)")
     scope.add_argument(
         "--all",
         action="store_true",

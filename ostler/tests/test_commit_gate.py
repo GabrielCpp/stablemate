@@ -52,6 +52,19 @@ def test_an_oversized_blob_is_refused(repo: Path):
     assert "demo.webm" in problems[0] and "limit" in problems[0]
 
 
+def test_a_blob_committed_since_the_base_is_refused(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    commit = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm"]
+    _stage(repo, "a.md", b"a\n")
+    subprocess.run([*commit, "init"], cwd=repo, check=True)
+    _stage(repo, "assets/demo.webm", b"\0" * (gate.MAX_BYTES + 1))
+    subprocess.run([*commit, "media"], cwd=repo, check=True)
+    assert gate.check_staged_files(repo) == []
+
+    monkeypatch.setenv(gate.BASE_ENV, "HEAD~1")
+
+    assert len(gate.check_staged_files(repo)) == 1
+
+
 def test_ordinary_source_passes(repo: Path):
     _stage(repo, "src/app.py", b"print('hello')\n")
 
