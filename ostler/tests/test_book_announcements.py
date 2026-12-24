@@ -160,10 +160,12 @@ def test_a_text_not_heard_once_as_the_book_states_fails_the_step(window: Window,
 def test_a_text_that_comes_just_after_the_look_is_judged_with_the_next_step(
     window: Window, monkeypatch: pytest.MonkeyPatch, heard: tuple[int, ...], fault: str,
 ) -> None:
-    surface, ask, comes = played(window), window.ask, [shows(window, "saved", "Saved", *heard)]
+    surface, ask, comes, looks = played(window), window.ask, [shows(window, "saved", "Saved", *heard)], []
 
     def asked(op: str, **fields: Any) -> dict[str, Any]:
-        if op == "heard" and comes:
+        if op == "tree":
+            looks.append(op)
+        if op == "heard" and looks and comes:
             comes.pop()()
         return ask(op, **fields)
 
@@ -257,6 +259,14 @@ def test_a_text_raised_anew_and_gone_before_the_look_is_no_repeat(window: Window
 
     window.texts["saved"] = "Saved"
     assert note(played(window, swaps), Act()) == fault
+
+
+def test_a_text_that_came_and_went_before_the_look_is_not_counted_with_the_next_step(window: Window) -> None:
+    acts = [shows(window, "saved", "Saved", POLITELY), lambda: window.heard.append(["Saved", POLITELY])]
+    surface = played(window, lambda: acts.pop()())
+
+    assert note(surface, Act()) == ""
+    assert note(surface, Act()) == ""
 
 
 def test_what_the_app_says_before_the_play_listens_is_not_judged(window: Window) -> None:

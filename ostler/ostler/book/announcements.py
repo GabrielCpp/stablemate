@@ -102,6 +102,9 @@ class Hearing(NodeDriver):
         return {name: Stood(node.names, sum(each.names == node.names for each in screen))
                 for name, node in found.items() if node is not None and node.names}
 
+    def told(self) -> list[Said]:
+        return [(text, urgency) for text, urgency in self.ask("heard")["heard"]]
+
     def announcement_faults(self, again: Iterable[str] = ()) -> list[str]:
         """What a screen reader heard since the last judgement against the stated texts. A text that appeared and was not
         heard yet is waited for within the driver's limit, and so is one of `again`, which an act raised while it stood."""
@@ -112,8 +115,9 @@ class Hearing(NodeDriver):
         self.announcements.standing = {name: stood for name, stood in standing.items() if stood.names not in raised}
         deadline = time.monotonic() + self.timeout
         while True:
+            before = self.told()
             now = self.announced()
-            last = [(text, urgency) for text, urgency in self.ask("heard")["heard"]]
-            self.announcements.heard += last
+            last = self.told()
+            self.announcements.heard += before + last
             if not self.announcements.missing(now) or time.monotonic() > deadline:
                 return self.announcements.judge(now, last)
