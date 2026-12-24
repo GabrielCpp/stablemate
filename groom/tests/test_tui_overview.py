@@ -204,3 +204,27 @@ def test_an_ending_says_how_to_continue_the_run():
             assert app.screen.query_one(OverviewTab).data is not None
 
     ch.run(scenario)
+
+
+def test_a_server_from_before_the_steps_still_shows_its_items_and_says_to_restart_it():
+    data = ov.overview()
+    for row in (*data["items"]["rows"], data["items"]["outside"]):
+        del row["flows"]
+    data["flows"][0]["retries"] = 3
+
+    async def scenario() -> None:
+        link = support.FakeLink()
+        link.get_replies[ov.URL] = data
+        async with ch.booted(link) as (app, pilot):
+            await ov.open_overview(app, pilot, link)
+            await support.until(lambda: ov.rows(app))
+            await pilot.press("v", "v")
+            await support.until(lambda: "first-item" in ov.rows(app)[0])
+            assert "restart groom serve" in str(app.screen.query_one("#overview-views").render())
+            await pilot.press("enter")
+            await pilot.pause()
+            assert len(ov.rows(app)) == 4
+
+    ch.run(scenario)
+    first, *_, total = breakdown_rows(data, None, "item", "time", frozenset(), True, 100.0)
+    assert (first.opened, first.cells[-2], total.cells[-2]) == (None, "—", "3")

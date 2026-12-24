@@ -12,6 +12,7 @@ VIEWS = (("flow", "By flow"), ("node", "By node"), ("item", "By work item"))
 SORTS = (("time", "Time"), ("cost", "Cost"))
 CELL_WIDTH = 9
 ITEM_SHARE_NOTE = "a step's share is of its item"
+OLDER_SERVER_NOTE = "restart groom serve to see each item's steps"
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,10 @@ def median_note(data: Frame) -> str:
     if runs >= 5:
         return f"vs med compares the mean with the median of {runs} runs."
     return f"vs med is empty: {plural(runs, 'run', 'runs')}, under five."
+
+
+def item_note(data: Frame) -> str:
+    return ITEM_SHARE_NOTE if "flows" in data["items"]["outside"] else OLDER_SERVER_NOTE
 
 
 def _ranked(rows: list[Frame], data: Frame, sort: str) -> list[Frame]:
@@ -155,10 +160,10 @@ def _outcome(row: Frame, opened: bool) -> str:
 
 
 def _item_line(key: str, name: str, passes: str, time_s: float, row: Frame, data: Frame, outcome: str) -> Row:
-    steps = row.get("flows", data["flows"])
+    steps = row.get("flows")
     cells = (
         passes, span(time_s), percent(time_s, data["items"]["total"]["time_s"]), _money(row, data), _share(row, data),
-        str(sum(step["retries"] for step in steps)), outcome,
+        NONE if steps is None else str(sum(step["retries"] for step in steps)), outcome,
     )
     return Row(key, name, cells, own_line=True)
 
@@ -182,10 +187,10 @@ def _item_rows(data: Frame, running: Frame | None, flipped: frozenset[str], now:
     for key, name, passes, time_s, row, outcome in parts:
         opened = key in flipped
         line = _item_line(key, name, passes, time_s, row, data, outcome)
-        found.append(replace(line, opened=opened if row["flows"] else None, current=row is latest))
-        if opened:
+        found.append(replace(line, opened=opened if row.get("flows") else None, current=row is latest))
+        if opened and row.get("flows"):
             found += _step_rows(key, time_s, row, data, flipped, now)
-    found.append(_item_line("total", "Total", NONE, total["time_s"], total, data, NONE))
+    found.append(_item_line("total", "Total", NONE, total["time_s"], {**total, "flows": data["flows"]}, data, NONE))
     return found
 
 

@@ -13,10 +13,10 @@ from textual.widgets import OptionList, Static
 from groom.tui import overview
 from groom.tui.breakdown import (
     SORTS,
-    ITEM_SHARE_NOTE,
     breakdown_rows,
     heading_line,
     headings,
+    item_note,
     median_note,
     next_view,
     offered_views,
@@ -39,6 +39,12 @@ def choices(options: tuple[tuple[str, str], ...], active: str, key: str) -> Text
     for name, label in options:
         text.append(f"[{label}]" if name == active else f" {label} ", style="bold" if name == active else "dim")
     return text.append(f" ({key})", style="dim")
+
+
+def _note(data: Frame, view: str) -> str:
+    if view == "node":
+        return median_note(data)
+    return item_note(data) if view == "item" else ""
 
 
 class OverviewTab(RunTab):
@@ -159,7 +165,7 @@ class OverviewTab(RunTab):
         if not shown:
             return
         view = shown_view(data, self.view) if finished else "flow"
-        title = overview.section("Where the time and money went", {"node": median_note(data), "item": ITEM_SHARE_NOTE}.get(view, ""))
+        title = overview.section("Where the time and money went", _note(data, view))
         if finished:
             title.append("\n").append_text(choices(offered_views(data), view, "v"))
             if view != "item":
