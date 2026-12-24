@@ -74,8 +74,8 @@ signs with it over a socket that speaks the protocol of OpenSSH's agent.
 - **Nobody is asked per login.** That is the purpose: an agent pushes while you are away.
   Whoever reaches the socket can use every kept key, for as long as they reach it. Keep
   only the keys that agents may use.
-- **On a machine, only your account opens the socket.** `serve` closes `~/.saddlebag` to
-  other accounts. The Windows pipe admits the same account alone.
+- **On a machine, only your account and its administrators can ask.** `serve` closes
+  `~/.saddlebag` to other accounts. The Windows pipe takes no request from them.
 - **A Docker volume opens it to every container that mounts it**, whatever user runs inside.
   Mount it read-only, so a container cannot delete the socket the others use.
 - **No key file is written on a device.** `device add` reads the key from 1Password after you
