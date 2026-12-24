@@ -90,6 +90,31 @@ def test_a_listed_play_still_red_after_the_repair_goes_back_to_the_developer(rep
     assert agent.args[0]["list_closed"] is True
 
 
+def test_the_turn_a_failed_check_opens_reads_the_red_plays_the_last_pass_left(repaired: _BasedLane) -> None:
+    """A turn that hears only of the check returns with the book's old mistakes, and the whole play then finds each one again."""
+    left = _spec_dir() / "qa" / "book" / "journeys" / "api.md"
+    left.parent.mkdir(parents=True, exist_ok=True)
+    left.write_text("# api\n\n## FAIL Share a list\n\n- 500\n", encoding="utf-8")
+    repaired.book(check=(1, 0))
+    agent = _Agent(repaired.repo)
+
+    result = repaired.drive(agent)
+
+    assert result.status == "passed", result
+    assert agent.calls == ["qa-book"], agent.calls
+    report = agent.args[0]["report"]
+    assert "ostler book check" in report and str(left) in report and "qa-review.md" in report, report
+
+
+def test_a_last_pass_with_no_red_play_adds_nothing_to_the_failed_check(repaired: _BasedLane) -> None:
+    repaired.book(check=(1, 0))
+    agent = _Agent(repaired.repo)
+
+    repaired.drive(agent)
+
+    assert "the last play of these books" not in agent.args[0]["report"], agent.args[0]["report"]
+
+
 def test_a_journey_added_to_a_closed_list_is_sent_back_before_it_is_played(repaired: _BasedLane) -> None:
     scripted = repaired.book(check=(1, 0))
     agent = _Writer(repaired.repo, JOURNEY.format(name="OddHostIsRefused"), "# repaired\n")

@@ -9,7 +9,7 @@ from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFailed, dry_run
 
 from workhorse_workflows.coder.qa.apps import module_name, service_app, service_apps, unproven_changes
-from workhorse_workflows.coder.qa.base import added_journeys, criterion_label, judged_criteria, play_base, read_base_play, write_qa_review
+from workhorse_workflows.coder.qa.base import REVIEW_FILE, added_journeys, criterion_label, judged_criteria, last_red_plays, play_base, read_base_play, write_qa_review
 from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text, read_flag_differences
 from workhorse_workflows.coder.qa.dependents import play_dependents
@@ -30,7 +30,7 @@ from workhorse_workflows.coder.qa.nodes import (
     story_base_of,
     write_qa_plan,
 )
-from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overran_text, reopened_text, reported_red, uncovered_text, unnarrowed_text, unproven_text, unselected_text
+from workhorse_workflows.coder.qa.reports import gate, left_red_text, overran_again_text, overran_text, reopened_text, reported_red, uncovered_text, unnarrowed_text, unproven_text, unselected_text
 from workhorse_workflows.coder.qa.review import judged_findings, review_gaps
 from workhorse_workflows.coder.qa.strays import stray_edits
 from workhorse_workflows.coder.churn_limit import churn_detector
@@ -238,6 +238,8 @@ class Qa(Workflow):
         labels = {name: module_name(package, name) for name, package in packages.items()}
         checks = {name: self.call(book_check, name, story="" if findings else self.ctx.story_id or self.ctx.story_slug) for name in services}
         if red := [gate(f"ostler book check {labels[name]}", checked.output) for name, checked in checks.items() if checked.exit_code]:
+            if self._list_closed() and (left := self.call(last_red_plays, self.ctx.spec_dir).reds):
+                red.append(gate("the last play of these books", left_red_text(left, str(Path(self.ctx.spec_dir) / REVIEW_FILE))))
             return Continue(None, self.write, work=work.facing(red), overran=late)
         for name, label in labels.items():
             held = self.call(book_decisions, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)

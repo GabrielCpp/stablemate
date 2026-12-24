@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from workhorse_workflows.coder.qa.value import BookPlan, BookPlay, DependentPlays
+from workhorse_workflows.coder.qa.value import BaseRed, BookPlan, BookPlay, DependentPlays
 
 DISAGREES_EXIT = 1
 
@@ -75,6 +75,17 @@ def reopened_text(names: list[str]) -> str:
     )
 
 
+def left_red_text(reds: list[BaseRed], review: str) -> str:
+    """The red plays an earlier pass left, for the turn that opens before anything is played again."""
+    listing = "\n".join(f"- `{report}`" for report in dict.fromkeys(red.report for red in reds))
+    return (
+        f"The last pass ended with red plays, and nothing has played them since. Their reports:\n\n{listing}\n\n"
+        f"`{review}` holds what the end review made of them. The developer has since repaired what the app had wrong. "
+        "Settle every red step in this turn, before the play repeats them. Correct each step the book has wrong. "
+        "Leave a step that waited on the repair as it is, because the next play judges it."
+    )
+
+
 def unnarrowed_text(owed_reasons: list[str]) -> str:
     """Nothing was played because the change could not be narrowed to a play."""
     return (
@@ -101,4 +112,4 @@ def unselected_text(total: int, plans: list[BookPlan]) -> str:
     return text
 
 
-__all__ = ["gate", "overran_again_text", "overran_text", "reopened_text", "uncovered_text", "unnarrowed_text", "unselected_text"]
+__all__ = ["gate", "left_red_text", "overran_again_text", "overran_text", "reopened_text", "uncovered_text", "unnarrowed_text", "unselected_text"]

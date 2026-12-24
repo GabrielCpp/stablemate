@@ -9,7 +9,7 @@ from pathlib import Path
 from workhorse_workflows.coder.qa.apps import module_name, service_app
 from workhorse_workflows.coder.qa.decisions import book_decisions
 from workhorse_workflows.coder.qa.dependents import BASE_FILE, DEPENDENTS_OUT, play_dependents
-from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, CELLS_OUT, book_plan, book_run
+from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, BOOK_OUT, CELLS_OUT, book_plan, book_run
 from workhorse_workflows.coder.qa.reports import DISAGREES_EXIT
 from workhorse_workflows.coder.qa.review import by_criterion, by_flag, by_red, red_label
 from workhorse_workflows.coder import blueprint
@@ -140,6 +140,14 @@ def judged_criteria(logger: logging.Logger, spec_dir: str) -> StoryCriteria:
     judged = [text for text, _ in criterion_rows(Path(spec_dir))]
     logger.info("an earlier end review judged %d acceptance criteria", len(judged))
     return StoryCriteria(criteria=judged)
+
+
+@blueprint.node
+def last_red_plays(logger: logging.Logger, spec_dir: str) -> BasePlay:
+    """The red plays the story's last pass left in its reports, which no play has repeated since."""
+    reds = _red_plays("", Path(spec_dir) / BOOK_OUT)
+    logger.info("the last pass left %d red play(s)", len(reds))
+    return BasePlay(reds=reds)
 
 
 @blueprint.node
