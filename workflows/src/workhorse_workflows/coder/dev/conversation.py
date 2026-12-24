@@ -28,6 +28,11 @@ def brief_ledger(state_dir: Path, work_id: str) -> dict[str, str]:
     return {str(k): str(v) for k, v in loaded.items()}
 
 
+def brief_holds(brief: Path, note: str) -> bool:
+    """Whether the brief on disk already carries `note`, so a repair need not hear it again."""
+    return brief.is_file() and note.strip() in brief.read_text(encoding="utf-8")
+
+
 def record_brief(state_dir: Path, work_id: str, phase: str, session: str) -> None:
     """Note that `phase`'s last turn ran on conversation `session`."""
     ledger = brief_ledger(state_dir, work_id) | {phase: session}
@@ -55,6 +60,7 @@ def opening_phase(ledger: dict[str, str], session: str) -> str:
 
 __all__ = [
     "brief_dir",
+    "brief_holds",
     "brief_ledger",
     "needs_brief",
     "opening_phase",

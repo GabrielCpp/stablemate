@@ -17,6 +17,7 @@ from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.run_branch.branch import resolve_trunk
 from workhorse_workflows.coder.dev.conversation import (
     brief_dir,
+    brief_holds,
     brief_ledger,
     needs_brief,
     opening_phase,
@@ -163,6 +164,8 @@ class Dev(Workflow):
             }
         )
 
+        known = bool(work.note) and brief_holds(brief, work.note)
+
         def rebrief() -> str:
             text = self.render_prompt(turn.prompt, args | {"opening_brief": ""})
             brief.write_text(text, encoding="utf-8")
@@ -192,10 +195,13 @@ class Dev(Workflow):
                         "phase": phase,
                         "brief_path": str(brief),
                         "report": report,
-                        "note": work.note,
+                        "note": "" if report and known else work.note,
                     },
                     **shared,
                 )
+                if work.note not in ("", CUT_CONTINUE_NOTE) and not known:
+                    text = self.render_prompt(turn.prompt, args | {"opening_brief": "", "report": ""})
+                    brief.write_text(text, encoding="utf-8")
         except AgentTimeout:
             record_brief(self._state_dir, item_id, phase, self.chain_session(chain))
             raise

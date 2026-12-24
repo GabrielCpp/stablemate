@@ -220,6 +220,27 @@ def test_blocked_turn_reenters_same_state_with_answer(
     assert agent.args_for("build")[1]["note"] == resolve.answer
 
 
+def test_a_red_gate_after_an_answer_does_not_order_the_answer_again(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    resolve: ResolveStandIn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dev_module.Dev, "chain_session", lambda _self, key: key)
+    agent = FakeAgent(workspace, blocked={"build": 1}, red=1)
+
+    result = drive_flow(make_dev(docs), env(), agent)
+
+    assert result.status == "passed", result
+    _, answered, repair = agent.args_for("build")
+    assert answered["note"] == resolve.answer
+    assert "undefined: allowList" in str(repair["report"])
+    assert repair["note"] == ""
+    assert resolve.answer in Path(str(repair["brief_path"])).read_text(encoding="utf-8")
+
+
 def test_first_cut_continues_and_second_cut_parks(
     docs: Path,
     workspace: dict[str, Path],
