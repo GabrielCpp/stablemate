@@ -1101,6 +1101,7 @@ function FlowRows({ rows, depth, path, open, toggle, data, sort, running, cells 
         <td>${moneyCell(row, data)}</td>
         <td>${moneyShare(row, data)}</td>
         <td>${row.retries}</td>
+        ${cells.outcome ? html`<td></td>` : null}
       </tr>
       ${holds && expanded && !deeper
         ? html`<${RunningRow} key=${key + "/running"} running=${running} depth=${depth + 1} before=${cells.before} after=${cells.after} />`
@@ -1131,6 +1132,8 @@ function Segment({ id, label, value, options, onPick, marked }) {
   </span>`;
 }
 
+const ITEM_SHARE_NOTE = "a step's share is of its item";
+
 function BreakdownHead({ view, sort, hasItems, finished }) {
   const views = [["flow", "By flow"], ["node", "By node"]];
   if (hasItems) views.push(["item", "By work item"]);
@@ -1142,6 +1145,7 @@ function BreakdownHead({ view, sort, hasItems, finished }) {
     ${finished && view !== "item"
       ? html`<span class="aside"><${Segment} label="Sort by" value=${sort} options=${[["time", "Time"], ["cost", "Cost"]]} onPick=${(next) => setIn("breakdown", { sort: next })} /></span>`
       : null}
+    ${finished && view === "item" ? html`<span class="aside">${ITEM_SHARE_NOTE}</span>` : null}
   </div>`;
 }
 
@@ -1241,40 +1245,61 @@ function passMix(nodes) {
     .map(([node, count]) => node + " ×" + count);
 }
 
-function ItemTable({ data, running }) {
+function ItemRow({ name, dim, cls, passes, time_s, row, data, outcome, open, toggle }) {
+  const { total } = data.items;
+  const key = "item:" + name;
+  const steps = row.flows || [];
+  const expanded = open.has(key);
+  const own = { ...data, time_s, cost: { ...data.cost, usd: row.cost_usd } };
+  const label = dim ? html`<span class="dim">${name}</span>` : name;
+  return html`<tr class=${cls}>
+      <td>${steps.length
+        ? html`<button type="button" class="ch-btn" aria-expanded=${expanded ? "true" : "false"} aria-label=${(expanded ? "Collapse " : "Expand ") + name} onClick=${() => toggle(key)}>
+            <span class="ch" aria-hidden="true">${expanded ? "▾" : "▸"}</span>${label}
+          </button>`
+        : html`<span class="ch" aria-hidden="true"></span>${label}`}</td>
+      <td>${passes}</td>
+      <td class="barcell">${timeCell(time_s, total.time_s)}</td>
+      <td>${fmtPercent(time_s, total.time_s)}</td>
+      <td>${moneyCell(row, data)}</td>
+      <td>${moneyShare(row, data)}</td>
+      <td>${steps.reduce((sum, step) => sum + step.retries, 0)}</td>
+      <td>${outcome}</td>
+    </tr>
+    ${expanded
+      ? html`<${FlowRows} rows=${steps} depth=${1} path=${key} open=${open} toggle=${toggle} data=${own} sort="time" running=${null} cells=${{ outcome: true }} />`
+      : null}`;
+}
+
+function ItemTable({ data, running, open, toggle }) {
   const reports = data.cost.reports_cost;
   const { rows, outside, total } = data.items;
+  const none = html`<span class="none">—</span>`;
   const latest = running ? rows.reduce((best, row, i) => (row.last_ts > rows[best].last_ts ? i : best), 0) : -1;
-  const money = (usd, tokens) => (reports ? (usd !== null ? fmtUsd(usd) : "—") : fmtTokens(tokens));
   return html`<table class="tt" aria-label="Time and cost per work item">
     <thead><tr>
-      <th scope="col">Work item</th>
+      <th scope="col">Work item › flow › state › node</th>
       <th scope="col">Passes</th>
-      <th scope="col">Agent time</th>
+      <th scope="col">Time</th>
+      <th scope="col">Time %</th>
       <th scope="col">${reports ? "Cost" : "Output"}</th>
+      <th scope="col">Cost %</th>
+      <th scope="col">Retries</th>
       <th scope="col">Outcome</th>
     </tr></thead>
     <tbody>
-      ${rows.map((row, i) => html`<tr key=${row.work_id} class=${i === latest ? "flow cur" : "flow"}>
-        <td><span class="ch" aria-hidden="true"></span>${row.work_id}</td>
-        <td>${row.passes} <span class="dim" title=${passMix(row.nodes).join(", ")}>${passMix(row.nodes)[0].split(" ×")[0]}</span></td>
-        <td class="barcell">${timeCell(row.seconds, total.time_s)}</td>
-        <td>${money(row.cost_usd, row.output_tokens)}</td>
-        <td>${itemOutcome(row, i === latest)}</td>
-      </tr>`)}
-      <tr class="flow">
-        <td><span class="ch" aria-hidden="true"></span><span class="dim">outside any work item</span></td>
-        <td><span class="none">—</span></td>
-        <td class="barcell">${timeCell(outside.time_s, total.time_s)}</td>
-        <td>${money(outside.cost_usd, outside.output_tokens)}</td>
-        <td><span class="none">—</span></td>
-      </tr>
+      ${rows.map((row, i) => html`<${ItemRow} key=${row.work_id} name=${row.work_id} cls=${i === latest ? "flow cur" : "flow"} time_s=${row.seconds} row=${row} data=${data} open=${open} toggle=${toggle}
+        passes=${html`${row.passes} <span class="dim" title=${passMix(row.nodes).join(", ")}>${passMix(row.nodes)[0].split(" ×")[0]}</span>`} outcome=${itemOutcome(row, i === latest)} />`)}
+      <${ItemRow} name="outside any work item" dim=${true} cls="flow" time_s=${outside.time_s} row=${outside} data=${data} open=${open} toggle=${toggle} passes=${none} outcome=${none} />
       <tr class="workflow">
         <td><span class="ch" aria-hidden="true"></span>Total</td>
-        <td><span class="none">—</span></td>
+        <td>${none}</td>
         <td>${fmtSpan(total.time_s)}</td>
-        <td>${money(total.cost_usd, total.output_tokens)}</td>
-        <td><span class="none">—</span></td>
+        <td>${fmtPercent(total.time_s, total.time_s)}</td>
+        <td>${moneyCell(total, data)}</td>
+        <td>${moneyShare(total, data)}</td>
+        <td>${data.flows.reduce((sum, row) => sum + row.retries, 0)}</td>
+        <td>${none}</td>
       </tr>
     </tbody>
   </table>`;
@@ -1296,7 +1321,7 @@ function Breakdown({ data, running, finished }) {
     return html`<section>${head}<${NodeTable} data=${data} running=${running} sort=${breakdown.sort} /></section>`;
   }
   if (view === "item") {
-    return html`<section>${head}<${ItemTable} data=${data} running=${running} /></section>`;
+    return html`<section>${head}<${ItemTable} data=${data} running=${running} open=${open} toggle=${toggle} /></section>`;
   }
   return html`<${FlowTree} data=${data} running=${running} finished=${finished} sort=${breakdown.sort} open=${open} toggle=${toggle} head=${head} />`;
 }
@@ -2339,7 +2364,7 @@ function passIsOpen(item, pass, selected, folds) {
   return folds[key] !== undefined ? folds[key] : passOpenByDefault(pass) || groupHasKey(pass.entries, selected);
 }
 
-const ITEM_TIME_HINT = "Agent turns only. The passes below also count steps that ran no agent, so they can add up to more.";
+const ITEM_TIME_HINT = "Agent turns, steps that ran no agent, and infra. The passes below leave infra out, so they can add up to less.";
 
 function GroupHead({ cls, open, title, aside, label, toggle, hint }) {
   return html`<button type="button" class=${cls} aria-expanded=${open ? "true" : "false"} aria-label=${label} onClick=${toggle}>

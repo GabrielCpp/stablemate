@@ -69,12 +69,12 @@ def test_each_work_item_gets_a_heading_with_state_time_and_cost_and_only_the_one
         expect(heads).to_have_count(2)
         first, second = heads.nth(0), heads.nth(1)
         assert "sign-in" in first.inner_text() and "count unknown" in first.inner_text()
-        assert "2m 30s" in first.inner_text() and "$3.00" in first.inner_text()
+        assert "3m 1s" in first.inner_text() and "$3.00" in first.inner_text()
         assert "reset" in second.inner_text() and "in progress" in second.inner_text() and "$3.00" in second.inner_text()
         expect(first).to_have_attribute("aria-expanded", "false")
         expect(second).to_have_attribute("aria-expanded", "true")
         label = first.get_attribute("aria-label") or ""
-        assert label.startswith("Work item sign-in, count unknown, 2m 30s, $3.00"), label
+        assert label.startswith("Work item sign-in, count unknown, 3m 1s, $3.00"), label
     finally:
         page.close()
         context.__exit__(None, None, None)
@@ -329,7 +329,7 @@ def test_a_heading_adds_up_to_the_overview_figures_for_its_work_item(tmp_path: P
             _open_activity(page)
             heading = _heads(page, "tl-group").nth(1).inner_text()
             when, cost = _overview_row(page, "By work item", "Time and cost per work item", "reset")
-            assert when == "1m 10s" and cost == "$3.00"
+            assert when == "1m 15s" and cost == "$3.00"
             assert when in heading and cost in heading, heading
             passes = [one for item in activity.timeline(name)["items"] for one in item["passes"] if one["flow"] == "qa"]
             when, cost = _overview_row(page, "By flow", "Time and cost per flow", "qa")
@@ -371,7 +371,7 @@ def test_a_state_with_no_node_folds_opens_with_steps_and_reads_in_the_pane(tmp_p
         expect(pane.locator(".rd-head")).to_contain_text("bring_up_stack")
         expect(pane).to_contain_text("route ran next and passed.")
         expect(page.locator('#detail-panel .tl button[data-entry="failed:grp-states.vf"]')).to_have_count(1)
-        expect(page.locator("#detail-panel .tl-group .aside").first).to_have_attribute("title", re.compile("^Agent turns only"))
+        expect(page.locator("#detail-panel .tl-group .aside").first).to_have_attribute("title", re.compile("^Agent turns, steps that ran no agent, and infra"))
     finally:
         page.close()
         context.__exit__(None, None, None)

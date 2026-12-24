@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from typing import Any
 
 from groom.span_views import per_span_list
@@ -148,9 +149,13 @@ def _flow_above(chain: list[dict[str, Any]]) -> dict[str, Any] | None:
     return next((span for span in beyond if _is_node(span)), None)
 
 
-def _standin(turn: dict[str, Any], by_id: dict[str, dict[str, Any]], containers: set[str]) -> dict[str, Any]:
+def _host(turn: dict[str, Any], by_id: dict[str, dict[str, Any]], containers: set[str]) -> dict[str, Any] | None:
     parent = by_id.get(turn["parent_id"])
-    return parent if parent is not None and _is_node(parent) and parent["span_id"] not in containers else turn
+    return parent if parent is not None and _is_node(parent) and parent["span_id"] not in containers else None
+
+
+def _standin(turn: dict[str, Any], by_id: dict[str, dict[str, Any]], containers: set[str]) -> dict[str, Any]:
+    return _host(turn, by_id, containers) or turn
 
 
 def _represented(
@@ -164,37 +169,35 @@ def _represented(
     return None
 
 
-@per_span_list
-def build_flows(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    by_id = {span["span_id"]: span for span in spans}
-    containers = _containers(spans)
-    bare = {span["span_id"] for span in state_steps(spans)}
-    workflow = next((span["workflow"] for span in spans if span["workflow"]), "") or "run"
-    flows: dict[tuple[str, str], _Flow] = {}
+class _Tree:
+    def __init__(self, workflow: str, by_id: dict[str, dict[str, Any]]) -> None:
+        self.workflow = workflow
+        self.by_id = by_id
+        self.flows: dict[tuple[str, str], _Flow] = {}
 
-    def flow_for(kind: str, name: str, title: str = "") -> _Flow:
-        found = flows.get((kind, name))
+    def _flow_for(self, kind: str, name: str, title: str = "") -> _Flow:
+        found = self.flows.get((kind, name))
         if found is None:
-            found = flows[(kind, name)] = _Flow(kind, name, title)
+            found = self.flows[(kind, name)] = _Flow(kind, name, title)
         return found
 
-    def place(item: dict[str, Any]) -> tuple[_Flow, _State | None]:
-        chain = _ancestry(item, by_id)
+    def _place(self, item: dict[str, Any]) -> tuple[_Flow, _State | None]:
+        chain = _ancestry(item, self.by_id)
         state = next((span for span in chain if _is_state(span)), None)
         flow_span = _flow_above(chain)
         top = chain[-1]
         attrs = item["attrs"]
         named_flow = attrs.get("workhorse.flow")
-        stopped = bool(top["parent_id"]) and top["parent_id"] not in by_id and _depth(top) != 0
+        stopped = bool(top["parent_id"]) and top["parent_id"] not in self.by_id and _depth(top) != 0
         if flow_span is not None:
-            flow = flow_for("flow", flow_span["node"])
+            flow = self._flow_for("flow", flow_span["node"])
             flow.span_ids.add(flow_span["span_id"])
         elif stopped and isinstance(named_flow, str):
-            flow = flow_for("flow", named_flow) if named_flow else flow_for("workflow", workflow)
+            flow = self._flow_for("flow", named_flow) if named_flow else self._flow_for("workflow", self.workflow)
         elif stopped:
-            flow = flow_for("unfinished", top["parent_id"], top["parent_id"])
+            flow = self._flow_for("unfinished", top["parent_id"], top["parent_id"])
         else:
-            flow = flow_for("workflow", workflow)
+            flow = self._flow_for("workflow", self.workflow)
         if state is not None:
             found = flow.states[state["node"]]
             found.span_ids.add(state["span_id"])
@@ -204,36 +207,69 @@ def build_flows(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
             return flow, flow.states[named_state]
         return flow, None
 
+    def node_of(self, span: dict[str, Any]) -> _Node:
+        flow, state = self._place(span)
+        return (state.nodes if state is not None else flow.direct)[span["node"]]
+
+    def rows(self) -> list[dict[str, Any]]:
+        rows = [_flow_row(flow) for flow in self.flows.values()]
+        for row in rows:
+            row["name"] = UNFINISHED if row["kind"] == "unfinished" else row["name"]
+        return sorted(rows, key=lambda row: (-row["time_s"], row["name"], row["title"]))
+
+
+def _trees(spans: list[dict[str, Any]], item_of: Callable[[dict[str, Any]], str]) -> dict[str, list[dict[str, Any]]]:
+    by_id = {span["span_id"]: span for span in spans}
+    containers = _containers(spans)
+    bare = {span["span_id"] for span in state_steps(spans)}
+    workflow = next((span["workflow"] for span in spans if span["workflow"]), "") or "run"
+    trees: dict[str, _Tree] = {}
+    hosts = {span["span_id"]: _host(span, by_id, containers) for span in spans if _is_turn(span)}
+    hosted: dict[str, str] = {}
+    for span in spans:
+        host = hosts.get(span["span_id"])
+        if host is not None:
+            hosted[host["span_id"]] = hosted.get(host["span_id"]) or item_of(span) or item_of(host)
+
+    def tree_of(span: dict[str, Any]) -> _Tree:
+        item = hosted[span["span_id"]] if span["span_id"] in hosted else item_of(span)
+        return trees.setdefault(item, _Tree(workflow, by_id))
+
     for span in spans:
         if _is_turn(span):
-            parent = by_id.get(span["parent_id"])
-            if parent is not None and _is_node(parent) and parent["span_id"] not in containers:
-                continue
-            flow, state = place(span)
-            target = (state.nodes if state is not None else flow.direct)[span["node"]]
-            target.turns.append(span)
+            if hosts[span["span_id"]] is None:
+                tree_of(span).node_of(span).turns.append(span)
         elif (
             (_is_node(span) and span["span_id"] not in containers)
             or span["span_id"] in bare
             or (_is_infra(span) and span["parent_id"] not in bare)
         ):
-            flow, state = place(span)
-            target = (state.nodes if state is not None else flow.direct)[span["node"]]
+            target = tree_of(span).node_of(span)
             target.span_ids.add(span["span_id"])
             target.node_seconds += _seconds(span)
             target.step_seconds.append(_seconds(span))
     for span in spans:
-        if _is_turn(span):
-            parent = by_id.get(span["parent_id"])
-            if parent is not None and _is_node(parent) and parent["span_id"] not in containers:
-                flow, state = place(parent)
-                target = (state.nodes if state is not None else flow.direct)[parent["node"]]
-                target.turns.append(span)
+        host = hosts.get(span["span_id"])
+        if host is not None:
+            tree_of(host).node_of(host).turns.append(span)
+    return {item: tree.rows() for item, tree in trees.items()}
 
-    rows = [_flow_row(flow) for flow in flows.values()]
-    for row in rows:
-        row["name"] = UNFINISHED if row["kind"] == "unfinished" else row["name"]
-    return sorted(rows, key=lambda row: (-row["time_s"], row["name"], row["title"]))
+
+@per_span_list
+def build_flows(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return _trees(spans, lambda _: "").get("", [])
+
+
+@per_span_list
+def item_flows(spans: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """The flow tree split by work item, with what no item's agent turn names under the empty string. Every span sits in one tree, a node with the item of its turn."""
+    items = {str(span["attrs"]["work_id"]) for span in spans if _is_turn(span) and span["attrs"].get("work_id")}
+
+    def item_of(span: dict[str, Any]) -> str:
+        work = _work_of(span)
+        return work if work in items else ""
+
+    return _trees(spans, item_of)
 
 
 def node_breakdown(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from groom.store.connection import read_connection, reading
-from groom.store.costs import _charge, _charges, _cost, _duration, _output
+from groom.store.costs import _charge, _charges, _cost, _output
+from groom.flows import item_flows
 from groom.span_views import view
 from groom.store.progress import parse_progress
 from groom.store.run_cache import run_spans
@@ -30,7 +31,6 @@ class Lap:
     cost: float | None
     suspect_zero: bool
     est: float | None
-    seconds: float = 0.0
     output_tokens: int = 0
     start_ts: float = 0.0
     retry: bool = False
@@ -64,7 +64,6 @@ def _node_laps(
             f" {_charge} AS cost_usd, {_cost} = 0 AND COALESCE({_output}, 0) > 0 AS suspect_zero,"
             " est_cost_usd, start_ts,"
             " json_extract(attrs_json, '$.\"error.kind\"') IS NOT NULL AS retry,"
-            f" COALESCE({_duration} / 1000.0, end_ts - start_ts) AS seconds,"
             f" COALESCE({_output}, 0) AS output_tokens"
             f" FROM spans LEFT JOIN charges USING (span_id) WHERE {' AND '.join(clauses)}"
             " ORDER BY start_ts, end_ts, spans.rowid",
@@ -80,7 +79,6 @@ def _node_laps(
             row["cost_usd"],
             bool(row["suspect_zero"]),
             row["est_cost_usd"],
-            float(row["seconds"]),
             int(row["output_tokens"]),
             float(row["start_ts"]),
             bool(row["retry"]),
@@ -114,12 +112,14 @@ def loop_convergence(
 def run_work_items(run: str) -> list[dict[str, Any]]:
     """One run's work items in the order they started, from the same agent turns ``groom loops`` counts laps over.
 
+    ``flows`` is the item's own flow tree, and ``seconds`` is the tree's time: agent turns, steps that ran no agent, and infra.
     ``done`` is the highest item count the item's own spans reported, so a caller can tell whether the run's count moved past it.
     """
-    return view(run_spans(run), "run_work_items", lambda: _work_items(run))
+    spans = run_spans(run)
+    return view(spans, "run_work_items", lambda: _work_items(run, item_flows(spans)))
 
 
-def _work_items(run: str) -> list[dict[str, Any]]:
+def _work_items(run: str, trees: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
     items: dict[str, dict[str, Any]] = {}
     for node, by_item in _node_laps(run=run).items():
         for (_, work_id), laps in by_item.items():
@@ -130,7 +130,6 @@ def _work_items(run: str) -> list[dict[str, Any]]:
                     "first_ts": laps[0].start_ts,
                     "last_ts": laps[0].start_ts,
                     "turns": 0,
-                    "seconds": 0.0,
                     "output_tokens": 0,
                     "costs": [],
                     "nodes": {},
@@ -139,7 +138,6 @@ def _work_items(run: str) -> list[dict[str, Any]]:
             item["first_ts"] = min(item["first_ts"], laps[0].start_ts)
             item["last_ts"] = max(item["last_ts"], laps[-1].start_ts)
             item["turns"] += len(laps)
-            item["seconds"] += sum(lap.seconds for lap in laps)
             item["output_tokens"] += sum(lap.output_tokens for lap in laps)
             item["costs"] += [lap.cost for lap in laps if lap.cost is not None]
             item["nodes"][node] = len(laps)
@@ -160,9 +158,12 @@ def _work_items(run: str) -> list[dict[str, Any]]:
         items.values(), key=lambda row: (row["first_ts"], row["work_id"])
     ):
         costs = item.pop("costs")
+        steps = trees.get(item["work_id"], [])
         rows.append(
             {
                 **item,
+                "flows": steps,
+                "seconds": sum(row["time_s"] for row in steps),
                 "passes": max(item["nodes"].values()),
                 "cost_turns": len(costs),
                 "cost_usd": sum(costs) if costs else None,

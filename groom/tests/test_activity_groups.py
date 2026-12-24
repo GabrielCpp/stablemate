@@ -85,7 +85,7 @@ def test_rows_group_under_a_work_item_with_its_state_time_and_cost() -> None:
     assert list(items) == ["sign-in", "reset"]
     sign = items["sign-in"]
     assert sign["outcome"] == "unknown"
-    assert sign["time_s"] == 150 and sign["cost_usd"] == 3.0
+    assert sign["time_s"] == 126 + 55 and sign["cost_usd"] == 3.0
     assert items["reset"]["latest"] is True and sign["latest"] is False
 
 
@@ -393,7 +393,7 @@ def test_a_state_step_sits_in_its_flow_pass_and_its_time_counts_in_the_heading()
     flow = next(row for row in shown["flows"] if row["name"] == "qa")
     for item in timeline["items"]:
         assert item["time_s"] == rows[item["work_id"]]["seconds"]
-    assert {key: before[key] for key in before} == {item["work_id"]: item["time_s"] for item in timeline["items"]}
+    assert {item["work_id"]: item["time_s"] for item in timeline["items"]} == pytest.approx({**before, "sign-in": before["sign-in"] + 78 + 0.1 + 3 + 5})
     mine = timeline["items"][0]["passes"][0]
     assert mine["time_s"] == pytest.approx(126 + 78 + 0.1 + 3 + 5)
     assert sum(one["time_s"] for item in timeline["items"] for one in item["passes"] if one["flow"] == "qa") == pytest.approx(flow["time_s"])

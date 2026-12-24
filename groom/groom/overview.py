@@ -17,6 +17,7 @@ def _items(
     progress: tuple[int, int] | None,
     tree: list[dict[str, Any]],
     time_s: float,
+    unowned: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
     if not rows:
         return None
@@ -36,6 +37,7 @@ def _items(
             "time_s": max(0.0, time_s - item_time),
             "cost_usd": outside_cost,
             "output_tokens": max(0, tokens - item_tokens),
+            "flows": unowned,
         },
         "total": {"time_s": time_s, "cost_usd": cost_usd, "output_tokens": tokens},
     }
@@ -46,6 +48,7 @@ def run_overview(run_id: str) -> dict[str, Any]:
     with archive.run_source(run_id):
         result = store.run_flows(run_id)
         work = store.run_work_items(run_id)
+        unowned = flows.item_flows(store.run_turn_spans(run_id)).get("", [])
     tiles = figures.tile_figures(costs, profile, progress)
     nodes = flows.node_breakdown(result["flows"])
     workflow = profile["workflow"] if profile else ""
@@ -66,7 +69,7 @@ def run_overview(run_id: str) -> dict[str, Any]:
         "nodes": nodes,
         "compare": compare,
         "norm_runs": max((row["norm"]["runs"] for row in nodes if row["norm"]), default=0),
-        "items": _items(work, progress, result["flows"], result["time_s"]),
+        "items": _items(work, progress, result["flows"], result["time_s"], unowned),
         "time_s": result["time_s"],
         "clock": profile["time_s"] if profile else None,
         "models": profile["models"] if profile else [],

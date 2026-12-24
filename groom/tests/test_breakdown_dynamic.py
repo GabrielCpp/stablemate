@@ -312,17 +312,17 @@ def test_the_work_item_view_exists_only_for_a_run_with_items_and_marks_the_open_
             _view(page, "By work item").click()
             expect(page.get_by_role("table", name="Time and cost per work item")).to_be_visible()
             expect(_sort(page, "Time")).to_have_count(0)
-            rows = {row[0]: row for row in _rows(page, "Time and cost per work item")}
-            assert "OPEN" in rows["beta"][4].upper(), rows
-            assert "DONE" in rows["alpha"][4].upper(), rows
+            rows = {row[0].lstrip("▸ \n"): row for row in _rows(page, "Time and cost per work item")}
+            assert "OPEN" in rows["beta"][7].upper(), rows
+            assert "DONE" in rows["alpha"][7].upper(), rows
             payload = {row["work_id"]: row for row in _overview_payload(live, RUN)["items"]["rows"]}
             assert set(payload) == {"alpha", "beta"}, payload
             for work_id, row in payload.items():
                 cells = rows[work_id]
                 assert cells[1].startswith(f"{row['passes']} "), (work_id, cells)
                 assert abs(_seconds_in(cells[2]) - round(row["seconds"])) <= 1, (work_id, cells)
-                assert cells[3] == f"${row['cost_usd']:.2f}", (work_id, cells)
-            assert rows["Total"][3] == "$10.20", rows
+                assert cells[4] == f"${row['cost_usd']:.2f}", (work_id, cells)
+            assert rows["Total"][4] == "$10.20", rows
             _view(page, "By flow").click()
             flow = page.get_by_role("table", name="Time and cost per flow")
             expect(flow.get_by_role("row", name=re.compile(r"Collapse builder")).first).to_contain_text("$10.20")
