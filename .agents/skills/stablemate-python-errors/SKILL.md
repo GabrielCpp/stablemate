@@ -108,8 +108,4 @@ except* TaskStorageError as errors:
 
 ## Closing check
 
-```bash
-uv run ruff check --select B904,BLE,TRY400,S110,B012 .
-```
-
-Every `except` that remains names a type, and either decides or translates. Then run the closing commands in [stablemate-python](../stablemate-python/SKILL.md).
+Every `except` that remains names a type, and either decides or translates. The repository's lint selects ruff `B904`, `BLE`, `TRY400`, `S110` and `B012`, and it runs once with the other checks. Run the closing commands in [stablemate-python](../stablemate-python/SKILL.md).

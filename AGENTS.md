@@ -1,9 +1,20 @@
 # Commit
 
 Load [commit](~/.agents/skills/commit/SKILL.md) before you stage or commit anything. It holds the
-procedure: one concern per commit, the gate before the commit, staging by explicit
-path, and a subject release-please can read. The `commit-msg` hook rejects a subject
-that breaks it, and `--no-verify` only gets an unreleasable commit in.
+procedure: one concern per commit, staging by explicit path, and a subject
+release-please can read. The `commit-msg` hook rejects a subject that breaks it, and
+`--no-verify` only gets an unreleasable commit in.
+
+## The checks run once, when the work is finished
+
+`farrier checks all --since <the commit you started from>` runs every check this
+repository declares over all you committed, lint included, and reports every failure
+together. Who runs it depends on the session:
+
+- **With a person in the conversation:** they run it. Do not run it, and do not run lint.
+- **Inside a workflow:** the workflow runs it after your turn. Do not run it.
+- **Alone, with neither:** run it once, after your last commit. Repair everything it
+  reports, commit the repair, and run it again.
 
 ---
 
@@ -61,7 +72,8 @@ a commit message. Write a neutral placeholder instead: acme, globex, api-service
 web-app, mobile-app, example.com. The list lives in `$STABLEMATE_PRIVATE_NAMES` or
 `$GIT_DIR/private-names`. Never print it or copy it into a tracked file.
 
-A commit check refuses each staged line that carries a name. A name already in
+`farrier checks all` refuses each new line and each new commit message that carries a name.
+Run it before you push, because a pushed name is public. A name already in
 history needs `git filter-repo --replace-text`, not a removal commit.
 
 ---
@@ -72,7 +84,7 @@ Each folder under `[design-guard]` in `.agent-checks.toml` is built from one sys
 design pages. They live in the folder `ostler path systems` prints, beside the repository's service books. Read the system's pages
 before you change its code, and use its words for every file and public type.
 
-A commit check holds each commit to the design. It refuses a file or a public type
+`farrier checks all` holds the finished work to the design. It refuses a file or a public type
 named with a word the design does not hold. It refuses a new file under a folder or a
 module that starts with no name the system owns: a page, a term or a contract item. It
 refuses a contract item the commit stops matching. It refuses a state a page lists that
@@ -81,9 +93,9 @@ page lists no such state. It refuses a new flag or a new environment variable th
 states. It refuses new code under no mapped folder once the table lists `unmapped`.
 The check gives the same answer on every try.
 
-A second check holds a commit of the pages themselves. It refuses a page that breaks the page format,
-a link that reaches nothing, and a word no page defines. It reads the staged pages alone, and a
-defect that was there before the commit passes.
+A second check holds a change of the pages themselves. It refuses a page that breaks the page format,
+a link that reaches nothing, and a word no page defines. It reads the staged and committed pages alone, and a
+defect that was there before the work passes.
 
 Change the code to match the design. When the design itself is wrong, stop and
 bring the change to the operator before you edit a page.
@@ -112,10 +124,10 @@ deleted entry always passes. A ceiling that is not an integer is refused.
 Code that no production code calls is dead weight. A test that calls it proves the code
 runs. It does not prove anything needs it.
 
-The check refuses a commit that adds a function, a method or a class that only a test
-reaches. It refuses a commit that removes the last production caller of a definition and
+`farrier checks all` refuses work that adds a function, a method or a class that only a test
+reaches. It refuses work that removes the last production caller of a definition and
 leaves a test calling it. Delete the code, or wire it to its production caller in the
-same commit.
+same change.
 
 A reference is a name, an attribute, a keyword, an import, an identifier inside a string,
 an identifier in a `pyproject.toml`, or an identifier in a backtick span or a fenced

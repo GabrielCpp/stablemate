@@ -131,7 +131,13 @@ Fix the finding in the code:
 
 ## Closing commands
 
-Run these from the repo root before reporting a change done. Each must exit 0.
+Run the tests of what you changed before reporting it done:
+
+```bash
+uv run pytest <changed test files>
+```
+
+The repository's `make check` target holds the whole gate, and each command must exit 0:
 
 ```bash
 uv run ruff format --check .
@@ -142,4 +148,4 @@ uv run lint-imports
 uv run pytest
 ```
 
-`uv run ruff format .` rewrites the files when the first command fails. Wire the six into one `make check` target.
+`uv run ruff format .` rewrites the files when the first command fails.
