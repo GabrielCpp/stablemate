@@ -162,11 +162,11 @@ def test_farrier_gets_the_message_of_the_commit_that_is_not_made_yet(
 
 def test_checks_that_give_no_verdict_refuse_the_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = make_git_repo(tmp_path / "acme")
-    monkeypatch.setattr(
-        commit_checks,
-        "run_tool",
-        lambda argv, cwd=None, env=None: subprocess.CompletedProcess(argv, 1, stdout="", stderr="agents.yml does not parse"),
-    )
+
+    def _run(argv: list[str], cwd: str | Path | None = None, *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 1, stdout="", stderr="agents.yml does not parse")
+
+    monkeypatch.setattr(commit_checks, "run_tool", _run)
     _stage_a_page(root)
 
     assert "agents.yml does not parse" in declared_checks_failure(root, "docs: page", ("docs",))
