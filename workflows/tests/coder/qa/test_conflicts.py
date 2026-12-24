@@ -38,7 +38,7 @@ def test_a_conflict_the_review_reports_reaches_the_operator_and_the_story_passes
     assert result.status == "passed", result
     [message] = _messages(tmp_path)
     assert message.model_dump()["kind"] == "conflict"
-    assert all(CONFLICT[side] in message.body for side in ("higher", "lower", "app")), message.body
+    assert all(str(CONFLICT[side]) in message.body for side in ("higher", "lower", "app")), message.body
     assert STORY.lower() in message.body.lower(), message.body
 
 
