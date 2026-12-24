@@ -82,4 +82,5 @@ def test_the_review_is_handed_the_decisions_the_story_wrote_and_no_other(
     coder = Path(role.__file__).resolve().parent.parent
     asked = agent.review_args[0]
     assert "approve nothing" in render("qa/prompts/qa-review.md", asked, coder)
+    assert "another planned story delivers" in render("qa/prompts/qa-review.md", asked, coder)
     assert "approve nothing" not in render("qa/prompts/qa-review.md", asked | {"written_decisions": []}, coder)

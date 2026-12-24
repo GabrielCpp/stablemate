@@ -50,6 +50,7 @@ For each candidate, open the code it names, read what the claim needs, and decid
   - A published standard or a common practice that no page names asks for nothing.
   - What this story wrote in the book approves nothing. That holds for a claim, for a decision whose `story:` line names this story, and for a sentence the story added to an older page. `git log` on the file tells who wrote the sentence. Look for the page the sentence rests on, and use that page's words.
   - Leave both empty when two sources pull opposite ways.
+  - Leave both empty when what is missing needs a screen, a call or a file that another planned story delivers and that does not exist yet. Search with `ostler search <word> --root epics`, open that story, check that its status is not done, and quote its criterion in `evidence`. A decision this story wrote never shows that something comes later.
 - A tradeoff this story recorded is no reason to drop a candidate and no reason to keep one. The bar above decides alone whether what it gives up was asked for.
 - The workflow sends the story back for a verdict that has `rule`, `source`, `test` and `failure`. It files every other confirmed one as optional debt.
 - Every verdict carries `evidence`, a confirmed one too: it quotes or cites what you read.

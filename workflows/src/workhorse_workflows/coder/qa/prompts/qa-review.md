@@ -54,6 +54,11 @@ they approve nothing and nobody has read them for the product.
 Where one of them accepts less than a criterion or an older page asks for, hold the app to the criterion and the page.
 What the app then lacks is `unmet`, with the decision named in its evidence. It is not an entry in `conflicts`.
 
+One lack is not `unmet`: the criterion needs a screen, a call or a file that another planned story delivers and that does
+not exist yet. Search with `ostler search <word> --root epics`, open that story, and check that its status is not
+done. Quote its criterion in the evidence, and judge the rest of this story's criterion as usual. The decision's own
+word that something comes later is not enough. With no such story, the lack is `unmet`.
+
 {% endif %}
 {% if base_reds %}
 ## What the books held before the story
