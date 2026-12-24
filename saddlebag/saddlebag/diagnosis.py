@@ -32,14 +32,21 @@ class SshHealth:
     problems: list[str] = field(default_factory=list)
 
 
-def _expected() -> bool:
-    if config().exists():
-        return True
+def _with_a_key() -> list[str]:
+    """The secrets whose SSH key belongs in the keyring."""
     try:
         catalogue = Catalogue.default()
-        return any(holds_key(secret) for name in catalogue.names() if (secret := catalogue.get(name)))
+        return [name for name in catalogue.names() if (secret := catalogue.get(name)) and holds_key(secret)]
     except StoreUnavailable:
-        return False
+        return []
+
+
+def _lost(health: SshHealth) -> list[str]:
+    shown = {key["name"] for key in health.keys}
+    lost = [f"the keyring no longer holds the SSH key of {name}" for name in _with_a_key() if name not in shown]
+    if not shown and not lost and config().exists():
+        lost.append("this device keeps no SSH key")
+    return lost
 
 
 def ssh_health() -> SshHealth:
@@ -51,12 +58,14 @@ def ssh_health() -> SshHealth:
         health.problems.append(str(exc))
         return health
     if reply is None:
-        if _expected():
+        if config().exists() or _with_a_key():
             health.problems.append(f"no serve answers SSH here. {AGAIN}")
         return health
     health.store, health.version, health.keys = reply.result["store"], reply.result["version"], reply.result["keys"]
     if reply.result["trouble"]:
         health.problems.append(reply.result["trouble"])
+    elif health.store == "keyring":
+        health.problems.extend(f"{lost}. {AGAIN}" for lost in _lost(health))
     health.problems.extend(f"the SSH key of {key['name']} cannot be read: {key['reason']}. {AGAIN}" for key in health.keys if key["reason"])
     return health
 
