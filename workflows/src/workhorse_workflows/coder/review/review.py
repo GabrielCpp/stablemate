@@ -43,6 +43,7 @@ from workhorse_workflows.coder.work_item.value import WorkspaceDirs
 from workhorse_workflows.coder.work_item.story import prepare_story, resolve_workspace_dirs
 from workhorse_workflows.coder.work_item import Work, case, epic_of, labels_of, story_of
 from workhorse_workflows.kit import head_sha
+from workhorse_workflows.kit.agent_files import is_generated_target
 from workhorse_workflows.kit.paths import book_args
 from workhorse_workflows.kit.schema import schema_block
 
@@ -100,10 +101,15 @@ class Review(Workflow):
             return self._done("unread", ranges, summary=f"the reading failed: {reason(ended)}")
         if reading.status == "unavailable":
             return self._done("unread", ranges, summary="the reader replied unavailable")
-        actionable = [c for c in reading.candidates if c.category not in _IGNORED_CATEGORIES]
+        actionable = [
+            c
+            for c in reading.candidates
+            if c.category not in _IGNORED_CATEGORIES
+            and not any(is_generated_target(c.target, r.path, r.generated) for r in ranges)
+        ]
         ignored = len(reading.candidates) - len(actionable)
         if ignored:
-            self.logger.info("ignored %d candidate(s) in filtered categories", ignored)
+            self.logger.info("ignored %d candidate(s) in filtered categories or generated files", ignored)
         if not actionable:
             return self._done("clean", ranges)
         return Continue(reading, self.verify, ranges=ranges, candidates=actionable).because(

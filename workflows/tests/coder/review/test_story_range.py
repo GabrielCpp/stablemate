@@ -121,3 +121,51 @@ def test_a_range_with_no_other_story_is_read_whole(
 
     [args] = agent.args_for(READ)
     assert [r["commits"] for r in args["repos"]] == [[]], args
+
+
+SKILL = "---\nname: demo\nmetadata:\n  generated_by: farrier\n---\n\nFollow the library.\n"
+AGENT_CONFIG = "agents:\n  claude: true\nlocalInstructions:\n  - text: Aggregated.\n    paths: [.]\n"
+
+
+def test_the_agent_files_farrier_wrote_are_named_as_not_the_change(
+    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+) -> None:
+    api = workspace["api"]
+    git(api, "reset", "-q", "--hard", "main")
+    write(api / "agents.yml", AGENT_CONFIG)
+    write(api / "docs/AGENTS.md", "Written by hand.\n")
+    write(api / "AGENTS.md", "Aggregated from the library.\n")
+    write(api / ".agents/skills/demo/SKILL.md", SKILL)
+    write(api / ".agents/skills/demo/rules/lint.yml", "id: demo\n")
+    (api / ".claude/skills").mkdir(parents=True)
+    (api / ".claude/skills/demo").symlink_to("../../.agents/skills/demo")
+    git(api, "add", "-A")
+    commit(git, write, api, "mine", story)
+    flagged = candidate() | {"target": f"{api}/.agents/skills/demo/SKILL.md:7"}
+    agent = ScriptedAgent({READ: [read(flagged)]})
+
+    report = drive_as(Review(work=story_work(story)), env(), agent)
+
+    [first] = agent.args_for(READ)
+    assert first["repos"][0]["generated"] == [
+        ".agents/skills/demo/SKILL.md",
+        ".agents/skills/demo/rules/lint.yml",
+        ".claude/skills/demo",
+        "AGENTS.md",
+    ]
+    assert (report.status, report.cases, report.remarks) == ("clean", [], [])
+
+
+def test_a_repo_that_changed_only_agent_files_is_not_reviewed(
+    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+) -> None:
+    api = workspace["api"]
+    git(api, "reset", "-q", "--hard", "main")
+    write(api / ".agents/skills/demo/SKILL.md", SKILL)
+    git(api, "add", "-A")
+    git(api, "commit", "-qm", f"chore(api): refresh the agent files\n\nStory: {story}")
+    agent = ScriptedAgent({})
+
+    report = drive_as(Review(work=story_work(story)), env(), agent)
+
+    assert report.status == "clean" and not agent.args_for(READ)

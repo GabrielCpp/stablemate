@@ -25,6 +25,7 @@ from workhorse_workflows.kit import (
     resolve_workspace,
     show_file,
 )
+from workhorse_workflows.kit.agent_files import changed_paths, generated_paths
 
 REPORT_MD = "review.md"
 REPORT_JSON = "review.json"
@@ -96,6 +97,7 @@ def resolve_review_target(
             ahead = _ahead(path, ref)
             dirty = bool(_porcelain(path).strip())
             own, among = without_other_stories(Path(path), ref, refs) if refs else ([], 0)
+            generated, changed = generated_paths(path, ref), changed_paths(path, ref)
         except (GitError, ValueError) as exc:
             logger.info("%s could not be read against %s, so it is not reviewed: %s", name, ref, exc)
             skipped.append(f"{name} was not reviewed: it could not be read against {ref}")
@@ -110,6 +112,9 @@ def resolve_review_target(
         if among and not own and not dirty:
             logger.info("%s holds only other stories' commits past %s", name, ref)
             continue
+        if changed and len(generated) == len(changed):
+            logger.info("%s changed only files farrier wrote", name)
+            continue
         if len(own) < among:
             logger.info("%s: reading %d of the %d commits past %s, the rest belong to other stories", name, len(own), among, ref)
         repos.append(
@@ -120,6 +125,7 @@ def resolve_review_target(
                 head=head_sha(path),
                 dirty=dirty,
                 commits=own if len(own) < among else [],
+                generated=generated,
             )
         )
     if not found:

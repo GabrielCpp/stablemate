@@ -32,6 +32,9 @@ class RepoRange(Result):
     commits: list[str] = Field(
         default=[], description="The commits to read, when the range also holds other stories' commits. Empty reads the whole range."
     )
+    generated: list[str] = Field(
+        default=[], description="The changed paths farrier wrote, which nobody reviews."
+    )
 
 
 class ReviewTarget(CoderResult):
