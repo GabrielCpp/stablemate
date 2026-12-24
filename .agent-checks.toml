@@ -60,9 +60,6 @@ holds the one POSIX branch that leaves gh waiting for the operator's approval, w
 "saddlebag/saddlebag/devices/host.py" = """
 reads the public host keys of OpenSSH from /etc/ssh on Linux and macOS, while Windows reads them from ProgramData. Exit condition: none, OpenSSH keeps them there."""
 
-"saddlebag/saddlebag/devices/link.py" = """
-reads the public host keys of a Linux or macOS device from /etc/ssh over SSH, while a Windows device takes a PowerShell script. Exit condition: none, OpenSSH keeps them there."""
-
 "saddlebag/saddlebag/ssh/listener.py" = """
 holds the lock of the Unix socket with fcntl, on Linux and macOS alone, while Windows listens on a named pipe that only one process can own. Exit condition: none."""
 
