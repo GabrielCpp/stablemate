@@ -266,3 +266,19 @@ def test_the_check_refuses_an_act_on_what_is_no_control() -> None:
     found = list(touched_controls(cast(Any, SimpleNamespace(elements={"Reading": Reading, "Order": Order}))))
 
     assert found == ["Reading touches told, a status, and a person acts on a control: name the control it stands on"]
+
+
+def test_the_check_takes_a_heading_that_opens_for_editing() -> None:
+    class Note(Screen):
+        """A note whose title a person presses to rename it."""
+
+        path = "/"
+        shown = Part("heading", "{title}")
+
+    class Rename(Interaction):
+        """Presses the title."""
+
+        on = Note
+        touches = (Note.shown,)
+
+    assert list(touched_controls(cast(Any, SimpleNamespace(elements={"Rename": Rename, "Note": Note})))) == []

@@ -14,7 +14,7 @@ CONTROLS = frozenset({
     "button", "checkbox", "combobox", "link", "listbox", "menuitem", "menuitemcheckbox", "menuitemradio", "radio",
     "radiogroup", "searchbox", "slider", "spinbutton", "switch", "tab", "textbox",
 })
-ACTED_ON = CONTROLS | {"cell", "gridcell", "img", "listitem", "option", "row", "rowheader", "treeitem"}
+ACTED_ON = CONTROLS | {"cell", "gridcell", "heading", "img", "listitem", "option", "row", "rowheader", "treeitem"}
 
 MOST_BYTES = 40_000_000
 

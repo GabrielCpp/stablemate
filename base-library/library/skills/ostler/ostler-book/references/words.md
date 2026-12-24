@@ -177,7 +177,7 @@ Every declaration sits on the class with its static type (`name: Type = Decl(...
 - Orphan `Action`, unread declared attribute in `result(self)`, a server `Action` calling an `Endpoint` of its own book (an `Action` only a page reaches may), surface reading a `State` directly, or non-UI operation reaching an `InBrowser` state.
 - Mutating non-refusal outcome with zero side effects and no `Nothing(why)`.
 - `Screen` mutating persistent state on load, missing `self.actor` when `by=` is set, missing `frame=` when multiple `Frame`s exist, or rendering `{actor.email}` on an anonymous branch.
-- Disconnected `Interaction` without `result(self)`, or one that touches a part a person only reads, such as a `heading`.
+- Disconnected `Interaction` without `result(self)`, or one that touches a part a person only reads, such as a `status`. A `heading` is touched where pressing it opens it for editing.
 - `State` with zero writers/fixtures/`Unseen`, duplicate `Record` or storage `Resource` owners across sibling books, or `Record` with no non-mutating reader.
 - Multi-outcome `Call(Op)`, incomplete `From(Op, sends=, collapse=)`, missing or ungranted `Operation.needs` against `Resource.allows`.
 - Invalid `Unseen.kind`, missing `proven_in` pointer (with `--app`), or whole-operation `Unseen` hiding playable cases.
