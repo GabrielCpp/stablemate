@@ -20,7 +20,7 @@ digraph Review {
       f0__read__2 [label="checkout_state\nA digest of each repository's head,\nbranch and working tree, read and\nnever changed.", shape=box, fillcolor=white];
       f0__read__3 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
       f0__read__4 [label="record_review\nKeep what the story's readings found\nas `review.json` in its spec dir,\nfor the proof its pull requests open\non. A later reading adds to the ones\nbefore it.", shape=box, fillcolor=white];
-      f0__read__5 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory: what its own spec and build\nsettled.", shape=box, fillcolor=white];
+      f0__read__5 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory, less the ones that stand as\nan earlier reading ended at them.", shape=box, fillcolor=white];
       f0__read__0 -> f0__read__1 [style=invis];
       f0__read__1 -> f0__read__2 [style=invis];
       f0__read__2 -> f0__read__3 [style=invis];
@@ -50,7 +50,7 @@ digraph Review {
       f0__verify__2 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
       f0__verify__3 [label="record_review\nKeep what the story's readings found\nas `review.json` in its spec dir,\nfor the proof its pull requests open\non. A later reading adds to the ones\nbefore it.", shape=box, fillcolor=white];
       f0__verify__4 [label="review-verify.md\nverify each candidate defect against\nthe code", shape=note, fillcolor=lightyellow];
-      f0__verify__5 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory: what its own spec and build\nsettled.", shape=box, fillcolor=white];
+      f0__verify__5 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory, less the ones that stand as\nan earlier reading ended at them.", shape=box, fillcolor=white];
       f0__verify__0 -> f0__verify__1 [style=invis];
       f0__verify__1 -> f0__verify__2 [style=invis];
       f0__verify__2 -> f0__verify__3 [style=invis];

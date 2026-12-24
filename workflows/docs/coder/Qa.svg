@@ -215,8 +215,8 @@
 <text text-anchor="middle" x="225" y="-2596.36" font-family="Times,serif" font-size="10.00">written_decisions</text>
 <text text-anchor="middle" x="225" y="-2585.36" font-family="Times,serif" font-size="10.00">The decision files of the service</text>
 <text text-anchor="middle" x="225" y="-2574.36" font-family="Times,serif" font-size="10.00">books whose `story:` line names this</text>
-<text text-anchor="middle" x="225" y="-2563.36" font-family="Times,serif" font-size="10.00">story: what its own spec and build</text>
-<text text-anchor="middle" x="225" y="-2552.36" font-family="Times,serif" font-size="10.00">settled.</text>
+<text text-anchor="middle" x="225" y="-2563.36" font-family="Times,serif" font-size="10.00">story, less the ones that stand as</text>
+<text text-anchor="middle" x="225" y="-2552.36" font-family="Times,serif" font-size="10.00">an earlier reading ended at them.</text>
 </g>
 <!-- f0__judge__11&#45;&gt;f0__judge__12 -->
 <!-- f0__judge__12&#45;&gt;f0__judge__0 -->

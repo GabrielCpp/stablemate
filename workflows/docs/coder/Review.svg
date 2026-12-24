@@ -118,8 +118,8 @@
 <text text-anchor="middle" x="198.2" y="-766.71" font-family="Times,serif" font-size="10.00">written_decisions</text>
 <text text-anchor="middle" x="198.2" y="-755.71" font-family="Times,serif" font-size="10.00">The decision files of the service</text>
 <text text-anchor="middle" x="198.2" y="-744.71" font-family="Times,serif" font-size="10.00">books whose `story:` line names this</text>
-<text text-anchor="middle" x="198.2" y="-733.71" font-family="Times,serif" font-size="10.00">story: what its own spec and build</text>
-<text text-anchor="middle" x="198.2" y="-722.71" font-family="Times,serif" font-size="10.00">settled.</text>
+<text text-anchor="middle" x="198.2" y="-733.71" font-family="Times,serif" font-size="10.00">story, less the ones that stand as</text>
+<text text-anchor="middle" x="198.2" y="-722.71" font-family="Times,serif" font-size="10.00">an earlier reading ended at them.</text>
 </g>
 <!-- f0__read__4&#45;&gt;f0__read__5 -->
 <!-- f0__verify__0 -->
@@ -263,8 +263,8 @@
 <text text-anchor="middle" x="192.2" y="-182.71" font-family="Times,serif" font-size="10.00">written_decisions</text>
 <text text-anchor="middle" x="192.2" y="-171.71" font-family="Times,serif" font-size="10.00">The decision files of the service</text>
 <text text-anchor="middle" x="192.2" y="-160.71" font-family="Times,serif" font-size="10.00">books whose `story:` line names this</text>
-<text text-anchor="middle" x="192.2" y="-149.71" font-family="Times,serif" font-size="10.00">story: what its own spec and build</text>
-<text text-anchor="middle" x="192.2" y="-138.71" font-family="Times,serif" font-size="10.00">settled.</text>
+<text text-anchor="middle" x="192.2" y="-149.71" font-family="Times,serif" font-size="10.00">story, less the ones that stand as</text>
+<text text-anchor="middle" x="192.2" y="-138.71" font-family="Times,serif" font-size="10.00">an earlier reading ended at them.</text>
 </g>
 <!-- f0__verify__4&#45;&gt;f0__verify__5 -->
 <!-- f0__verify__5&#45;&gt;f0__verify__0 -->

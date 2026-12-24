@@ -37,7 +37,9 @@ digraph Coder {
       node [style="filled", fontsize=10];
       f0__join__0 [label="handoff → Join", shape=box, fillcolor=plum];
       f0__join__1 [label="record_tips\nRecord the run branch's tip in each\nrepository that has it, unless this\nstory's tips are already on file.\nWith `again` they are recorded\nafresh, because the branch moved\nunder a story that is reopened.", shape=box, fillcolor=white];
+      f0__join__2 [label="unstamp_story\nTake the passing stamp off a story\nthat goes back to dev, and commit\nthat one line.", shape=box, fillcolor=white];
       f0__join__0 -> f0__join__1 [style=invis];
+      f0__join__1 -> f0__join__2 [style=invis];
     }
     subgraph cluster_f0__open {
       label="open"; fontsize=12;
@@ -114,8 +116,8 @@ digraph Coder {
     f0__close__3 -> f0__pick [ltail=cluster_f0__close];
     f0__dev__1 -> f0__qa__0 [tooltip="work", ltail=cluster_f0__dev, lhead=cluster_f0__qa];
     f0__dev__1 -> f0__operator__0 [ltail=cluster_f0__dev, lhead=cluster_f0__operator];
-    f0__join__1 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__dev];
-    f0__join__1 -> f0__ship__0 [ltail=cluster_f0__join, lhead=cluster_f0__ship];
+    f0__join__2 -> f0__dev__0 [tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__dev];
+    f0__join__2 -> f0__ship__0 [ltail=cluster_f0__join, lhead=cluster_f0__ship];
     f0__open__4 -> f0__specify__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__specify];
     f0__open__4 -> f0__open__0 [tooltip="work", style=dashed, color=darkorange];
     f0__operator__0 -> f0__dev__0 [ltail=cluster_f0__operator, lhead=cluster_f0__dev];

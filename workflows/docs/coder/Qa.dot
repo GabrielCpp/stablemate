@@ -27,7 +27,7 @@ digraph Qa {
       f0__judge__9 [label="tell_conflicts\nLeave the operator one message in\nthe launch's inbox for each\nconflict, once, and hold nothing\nback for an answer.", shape=box, fillcolor=white];
       f0__judge__10 [label="qa-review.md\nReview Each Acceptance Criterion\nAfter The Plays", shape=note, fillcolor=lightyellow];
       f0__judge__11 [label="judged_criteria\nThe acceptance criteria an earlier\nend review judged, as the review\nfile names them. None were judged\nwhen no pass got that far.", shape=box, fillcolor=white];
-      f0__judge__12 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory: what its own spec and build\nsettled.", shape=box, fillcolor=white];
+      f0__judge__12 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory, less the ones that stand as\nan earlier reading ended at them.", shape=box, fillcolor=white];
       f0__judge__0 -> f0__judge__1 [style=invis];
       f0__judge__1 -> f0__judge__2 [style=invis];
       f0__judge__2 -> f0__judge__3 [style=invis];
