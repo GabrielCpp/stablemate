@@ -56,6 +56,7 @@ class Open:
     losses: list[str] = field(default_factory=list)
     opening: bool = False
     beside: list[str] | None = None
+    coming: int = 0
 
     def visit(self, address: str) -> None:
         """Opens an address. A browser drops what it is loading when the machine's network changes, so that load is made again."""
@@ -165,13 +166,18 @@ class Open:
             return False
         if request.redirected_from is None:
             beside.append(request.url)
+            self.coming += frame is None
         if frame is not None:
             frame.page.close()
         return True
 
     def follow(self, tab: Any) -> None:
         """Turns to a tab the page opened, as a person does, and back to the one before when it closes. A tab the book
-        states by its address alone is closed."""
+        states by its address alone is closed, even one that arrives after the next act began."""
+        if self.coming:
+            self.coming -= 1
+            tab.close()
+            return
         if self.beside is not None:
             if tab.url != BLANK_TAB:
                 tab.close()

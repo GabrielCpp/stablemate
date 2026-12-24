@@ -20,6 +20,7 @@ from ostler.servicebook.loading import BookError
 from ostler.servicebook.values import Mismatch
 
 HOME = "http://localhost/"
+SITE = "https://acme.test"
 PAGE = """<!doctype html><title>(2) Desk</title><main><button>Do nothing</button>
 <button onclick="window.open('https://acme.test/ACME-2')">Open</button>
 <a href="https://acme.test/ACME-2" target="_blank" rel="noopener">Follow</a>
@@ -107,6 +108,24 @@ def test_an_address_opened_in_another_tab_is_read_and_the_page_stays(window: Ope
     pressed(window, role, name)
     settled(around, window, case)
     assert window.page.url == HOME
+
+
+@pytest.mark.parametrize("kind", ["text/html", "application/zip"])
+@pytest.mark.parametrize(("role", "name"), [("button", "Open"), ("link", "Follow"), ("button", "Open late")])
+def test_a_tab_that_arrives_after_the_next_act_began_is_never_turned_to(window: Open, role: str, name: str, kind: str) -> None:
+    window.context.route(f"{SITE}/**", lambda route: route.fulfill(body=PAGE, content_type=kind))
+    around, (case, rows), home = AroundPage(), opening(f"{SITE}/ACME-2"), window.page
+    around.ready(window, rows, {})
+    pressed(window, role, name)
+    settled(around, window, case)
+    around.ready(window, [], {})
+    for _ in range(20):
+        home.evaluate("() => new Promise(requestAnimationFrame)")
+    assert window.page is home and window.context.pages == [home]
+    window.context.unroute(f"{SITE}/**")
+    with window.context.expect_page():
+        pressed(window, "button", "Open")
+    assert window.page is not home
 
 
 def test_a_site_opened_without_a_path_is_the_site(window: Open) -> None:
