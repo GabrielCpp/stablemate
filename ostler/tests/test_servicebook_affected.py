@@ -165,10 +165,9 @@ def test_a_change_no_declaration_names_asks_for_the_whole_book(root: Path, tmp_p
 
 
 def test_changed_symbols_batch_matches_single_and_batches_git_blobs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index_home: Path) -> None:
     import subprocess
-    from ostler.book import codereach
+    from ostler.book import codereach, unitstore
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -224,14 +223,14 @@ def test_changed_symbols_batch_matches_single_and_batches_git_blobs(
     assert blob_calls == 2
 
     unit_calls = 0
-    orig_read_unit = codereach.read_unit
+    orig_read_unit = unitstore.read_unit
 
     def spy_read_unit(path: str, source: str):
         nonlocal unit_calls
         unit_calls += 1
         return orig_read_unit(path, source)
 
-    monkeypatch.setattr(codereach, "read_unit", spy_read_unit)
+    monkeypatch.setattr(unitstore, "read_unit", spy_read_unit)
     codereach.changed_symbols_batch(str(repo), ["a.py", "b.py"], c2, c3, unit_cache=unit_cache)
     assert unit_calls == 1
 

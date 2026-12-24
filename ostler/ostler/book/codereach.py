@@ -10,10 +10,10 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
-from ostler.book.codeunits import BUILDERS, DART, GO, PYTHON, Imported, Symbol, Unit, language_of, meaning, read_unit
-from ostler.book.dartunits import dart_unit
+from ostler.book.codeunits import BUILDERS, DART, GO, PYTHON, Imported, Symbol, Unit, language_of, meaning
 from ostler.book.mentions import TESTS
 from ostler.book.sources import git, ignored
+from ostler.book.unitstore import unit_of
 
 
 @dataclass
@@ -62,10 +62,6 @@ def blobs(root: str, rev: str, paths: list[str]) -> dict[str, bytes]:
         found[path] = out[at : at + size]
         at += size + 1
     return found
-
-
-def unit_of(path: str, source: str) -> Unit:
-    return dart_unit(path, source) if language_of(path) == DART else read_unit(path, source)
 
 
 def changed_symbols_batch(
