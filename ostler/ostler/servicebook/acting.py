@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from base64 import b64encode
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -23,9 +22,10 @@ NATIVE = "each => each.tagName"
 HELD_BY = "(each, boxes) => boxes.some(box => box.contains(each))"
 TAKES_A_CLICK = """([x, y]) => !!document.elementFromPoint(x, y)?.closest(
     "a, button, input, select, textarea, label, summary, [role=button], [role=link], [role=option], [role^=menuitem], [tabindex]")"""
-CARRIED = """([name, type, held]) => {
+PICKER = "() => Object.assign(document.createElement('input'), { type: 'file' })"
+CARRIED = """picker => {
     const carried = new DataTransfer()
-    carried.items.add(new File([Uint8Array.from(atob(held), each => each.charCodeAt(0))], name, { type }))
+    carried.items.add(picker.files[0])
     return carried
 }"""
 TAKES_FILES = "each => each.tagName === 'INPUT' && each.type === 'file'"
@@ -154,7 +154,9 @@ def hand_over(page: Any, found: Any, file: Upload) -> None:
 
 def let_go(page: Any, found: Any, file: Upload) -> None:
     """Carries a file from outside the page over a part and lets it go there."""
-    given = file.in_browser
-    carried = page.evaluate_handle(CARRIED, [given["name"], given["mimeType"], b64encode(given["buffer"]).decode()])
-    for each in ("dragenter", "dragover", "drop"):
-        found.dispatch_event(each, {"dataTransfer": carried})
+    picker = page.evaluate_handle(PICKER)
+    with file.handed() as given:
+        picker.set_input_files(given)
+        carried = page.evaluate_handle(CARRIED, picker)
+        for each in ("dragenter", "dragover", "drop"):
+            found.dispatch_event(each, {"dataTransfer": carried})

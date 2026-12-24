@@ -18,6 +18,7 @@ from ostler.book.pointing import beside
 from ostler.servicebook import Accept, Back, Drag, Drop, Holding, Outside, Part, Pull, Screen, Upload, proving, words
 from ostler.servicebook.browsing import Lost, Open
 from ostler.servicebook.folders import Folder
+from ostler.servicebook.gestures import MOST_BYTES
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.play import Player
 from ostler.servicebook.seen import touched
@@ -101,6 +102,18 @@ def test_a_file_from_the_desktop_is_let_go_over_a_part(window: Open) -> None:
     do(window, Drop(Board.bin), bin=Upload("plan.txt", "d\u00e9j\u00e0"))
 
     expect(window.page.locator("#told")).to_have_text("true plan.txt text/plain d\u00e9j\u00e0")
+
+
+def test_a_file_too_large_for_one_message_is_let_go_over_a_part(window: Open) -> None:
+    window.page.evaluate("""document.addEventListener("drop", each => {
+        const file = each.dataTransfer.files[0]
+        window.landed = [file.name, file.type, file.size]
+        each.stopPropagation()
+    }, true)""")
+
+    do(window, Drop(Board.bin), bin=Upload("film.mp4", bytes(MOST_BYTES + 1)))
+
+    assert window.page.evaluate("window.landed") == ["film.mp4", "video/mp4", MOST_BYTES + 1]
 
 
 def test_a_drop_with_no_file_says_what_to_send(window: Open) -> None:
