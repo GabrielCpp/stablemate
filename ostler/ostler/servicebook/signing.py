@@ -11,6 +11,7 @@ from ostler.servicebook.asking import layered
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.seen import part_shown, touched
+from ostler.servicebook.states import GoesTo
 from ostler.servicebook.values import Mismatch, View
 
 if TYPE_CHECKING:
@@ -31,11 +32,28 @@ def doors(player: Player, of: type[words.Screen]) -> list[type[words.Screen]]:
 
 def enter(pages: Pages, window: Open, of: type[words.Screen], account: Account) -> tuple[type[words.Screen], ...]:
     """Signs a person in when the page sends them away to do so, and gives the screens they passed."""
+    if carried(pages, window, of, account):
+        return ()
     met = arrives(pages, window, doors(pages.player, of), of)
     if met is None:
         return ()
     _sign_in(pages, window, met, of, account)
     return (met,)
+
+
+def carried(pages: Pages, window: Open, of: type[words.Screen], account: Account) -> bool:
+    """Whether every case left sends this person on from the screen they open, and the page did. They stand on that one then."""
+    outcomes = pages.player.judge.outcomes
+    left = outcomes.meant(of, pages.player.asked(of, account, {})) if layered(of) else []
+    if not left or not all(isinstance(row.out[0], GoesTo) for row in left):
+        return False
+    for _ in pages.tries(window, SHOWS_SECONDS):
+        for row in left:
+            if pages.at(window, to := pages.player.library.find(row.out[0].given[0])):
+                outcomes.see(of, row)
+                pages.stay(window, to)
+                return True
+    return False
 
 
 def visit(pages: Pages, of: type[words.Element], sends: Mapping[str, Any]) -> View:
@@ -71,10 +89,18 @@ def arrives(pages: Pages, window: Open, ways: list[type[words.Screen]], of: type
     for _ in pages.tries(window, SHOWS_SECONDS) if ways else ():
         for each in ways:
             if pages.at(window, each):
+                _credit(pages.player, of, each)
                 return each
         if first and any(part_shown(first, each) for item in pages.snapshot(window) for each in item.all()):
             return None
     return None
+
+
+def _credit(player: Player, of: type[words.Screen], met: type[words.Screen]) -> None:
+    for row in player.judge.outcomes.rows(of) if layered(of) else ():
+        if isinstance(out := row.out[0], GoesTo) and player.library.find(out.given[0]) is met:
+            player.judge.outcomes.see(of, row)
+            return
 
 
 def way_in(player: Player, door: type[words.Screen], of: type[words.Screen]) -> list[type[words.Interaction]]:

@@ -107,6 +107,14 @@ def test_a_file_is_handed_over_with_its_name_and_what_it_holds(window: Open, par
     told(window, 'proof.json {"ok": true}')
 
 
+@pytest.mark.parametrize("part", [Order.evidence, Order.attach], ids=["the browser's own field", "a button that opens it"])
+def test_a_file_too_large_to_send_whole_is_handed_over_all_the_same(window: Open, part: Part) -> None:
+    window.page.evaluate("() => { by('file').onchange = by('hidden').onchange = event => tell(`${event.target.files[0].name} ${event.target.files[0].size}`) }")
+    play(window, Order, part, **{part.name: Upload("long.mp4", bytes(52_000_000))})
+
+    told(window, "long.mp4 52000000")
+
+
 @pytest.mark.parametrize(("answer", "after"), [(Accept, "deleted"), (Dismiss, "kept")])
 def test_a_box_the_browser_draws_is_answered_as_the_book_says(window: Open, answer: type, after: str) -> None:
     play(window, Order, Order.delete, answer("Delete order {number}?"), number=12)

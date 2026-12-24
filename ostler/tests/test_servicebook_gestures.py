@@ -14,7 +14,7 @@ from ostler.book.desktophelper import helper as desktophelper
 from ostler.book.device import Device
 from ostler.book.nodes import Node
 from ostler.book.pointing import beside
-from ostler.servicebook import Accept, Back, Drag, Outside, Part, Pull, Screen, proving, words
+from ostler.servicebook import Accept, Back, Drag, Drop, Outside, Part, Pull, Screen, Upload, proving, words
 from ostler.servicebook.browsing import Lost, Open
 from ostler.servicebook.folders import Folder
 from ostler.servicebook.loading import BookError
@@ -40,6 +40,9 @@ const by = name => document.querySelector(`[aria-label="${name}"]`), tell = text
 by("ACME-1").ondragstart = event => event.dataTransfer.setData("text", "ACME-1")
 by("Done").ondragover = event => event.preventDefault()
 by("Done").ondrop = event => { event.preventDefault(); tell("dropped " + event.dataTransfer.getData("text")) }
+by("Bin").ondragenter = () => window.entered = true
+by("Bin").ondragover = event => event.preventDefault()
+by("Bin").ondrop = async event => { event.preventDefault(); const file = event.dataTransfer.files[0]; tell(`${window.entered} ${file.name} ${file.type} ${await file.text()}`) }
 let held = 0
 document.getElementById("grip").onpointerdown = () => held = 1
 document.onpointermove = event => { if (held && by("Bin").contains(event.target)) held = 2 }
@@ -77,6 +80,19 @@ def do(window: Open, *touches: Any, **sends: Any) -> str:
 ])
 def test_a_page_takes_a_drag_whether_the_browser_or_the_page_itself_carries_it(window: Open, gesture: Drag, after: str) -> None:
     assert do(window, gesture, key="ACME-1") == after
+
+
+def test_a_file_from_the_desktop_is_let_go_over_a_part(window: Open) -> None:
+    from playwright.sync_api import expect
+
+    do(window, Drop(Board.bin), bin=Upload("plan.txt", "d\u00e9j\u00e0"))
+
+    expect(window.page.locator("#told")).to_have_text("true plan.txt text/plain d\u00e9j\u00e0")
+
+
+def test_a_drop_with_no_file_says_what_to_send(window: Open) -> None:
+    with pytest.raises(BookError, match=r"sends no bin=Upload"):
+        do(window, Drop(Board.bin))
 
 
 def test_a_click_beside_a_dialog_lands_outside_it_and_on_no_control(window: Open) -> None:

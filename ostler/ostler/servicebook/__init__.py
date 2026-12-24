@@ -20,6 +20,7 @@ from ostler.servicebook.words import (
     Dependency,
     Dismiss,
     Drag,
+    Drop,
     Endpoint,
     Entry,
     Environment,
@@ -155,7 +156,7 @@ else:
 
 __all__ = [
     "Above", "Accept", "Action", "Actor", "Answer", "Back", "Basic", "CURRENT_FORMAT", "Call", "Carries", "Command",
-    "Condition", "Dependency", "Dismiss", "Drag", "Endpoint", "Entry", "Environment", "Field", "File", "Flag", "Frame", "From",
+    "Condition", "Dependency", "Dismiss", "Drag", "Drop", "Endpoint", "Entry", "Environment", "Field", "File", "Flag", "Frame", "From",
     "Gives", "GoesTo", "Grant", "Group", "Heard", "Hover", "Image", "Impossible", "InBrowser", "InMemory",
     "Interaction", "Journey", "LeftOf", "Legible", "Listed", "Logs", "Matches", "Newest", "Nothing", "OnDark", "OnLight", "OneOf", "Opaque", "Option",
     "Outside", "Over", "Part", "Paste", "Press", "Promise", "Pull", "Record", "Resource", "Rpc", "Rule", "Screen", "Sends",

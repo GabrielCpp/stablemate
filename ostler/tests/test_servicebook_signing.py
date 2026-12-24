@@ -10,13 +10,13 @@ from typing import Any
 import pytest
 
 from ostler.servicebook.browsing import Open
-from ostler.servicebook import signing
+from ostler.servicebook import expecting, signing
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.outcomes import Outcomes
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.seen import Seen, read_snapshot
-from ostler.servicebook.values import View
+from ostler.servicebook.values import Asked, View
 
 FILES = {
     "shared/__init__.py": "format = 1\n",
@@ -28,7 +28,8 @@ FILES = {
     ),
     "web/pages.py": (
         "from __future__ import annotations\n"
-        "from ostler.servicebook import GoesTo, Interaction, Part, Screen, Shows\n"
+        "from typing import Literal\n"
+        "from ostler.servicebook import Condition, GoesTo, Interaction, Part, Screen, Shows\n"
         "from .service import reader\n\n"
         "class SignInPage(Screen):\n"
         "    path = '/login'\n"
@@ -64,6 +65,15 @@ FILES = {
         "    title = Part('heading', 'Kept')\n\n"
         "    def result(self) -> GoesTo | Shows:\n"
         "        if self.actor != reader:\n            return GoesTo(NoCopy)\n"
+        "        return Shows(self.title)\n\n"
+        "class Plan(Screen):\n"
+        "    path = '/plan'\n"
+        "    by = reader\n"
+        "    title = Part('heading', 'Plan')\n"
+        "    account: Literal['complete', 'incomplete'] = Condition({'complete': reader, 'incomplete': reader}, code='a.tsx::A')\n\n"
+        "    def result(self) -> GoesTo | Shows:\n"
+        "        if self.actor != reader:\n            return GoesTo(SignInPage)\n"
+        "        if self.account == 'incomplete':\n            return GoesTo(Help)\n"
         "        return Shows(self.title)\n"
     ),
 }
@@ -111,9 +121,19 @@ class Browser(Pages):
         self.reader = import_module("services.signed.web.service").reader
         account = Account(self.reader, None, told={"email": "ann@example.com"})
         player: Any = SimpleNamespace(
-            library=library, past=lambda failed: failed.view, stack=SimpleNamespace(at=lambda _: "https://notes.test", addresses=lambda: {"web": "https://notes.test"}), judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account)
+            library=library, past=lambda failed: failed.view, stack=SimpleNamespace(at=lambda _: "https://notes.test", addresses=lambda: {"web": "https://notes.test"}), judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account,
+            asked=lambda _, who, sent: Asked(who, sent, {}))
         super().__init__(player)
         self.tab = Tab(first, then)
+        self.judged = list[Any]()
+
+    def credited(self, name: str) -> set[str]:
+        return self.player.judge.outcomes.seen.get(id(self.book[name]), set())
+
+    def opens(self, name: str, **case: str) -> View:
+        of, outcomes = self.book[name], self.player.judge.outcomes
+        with expecting.arranging(outcomes, expecting.named(outcomes, of, of.case(**case) if case else None)):
+            return self.show(of, self.reader)
 
     def _new_window(self) -> Any:
         return Open(SimpleNamespace(close=lambda: None), self.tab)
@@ -122,6 +142,7 @@ class Browser(Pages):
         return read_snapshot(window.page.at[1])
 
     def read(self, window: Any, of: Any, actor: Any) -> View:
+        self.judged.append(of)
         return View(None, "")
 
 
@@ -185,3 +206,38 @@ def test_a_journey_that_asks_with_no_account_where_none_is_missed_says_so(tmp_pa
     browser = Browser(tmp_path, NOTES)
     with pytest.raises(BookError, match=said):
         browser.perform(browser.book[name], None, {})
+
+
+HELP = ("/help", '- heading "Help"')
+PLAN = ("/plan", '- heading "Plan"')
+
+
+@pytest.mark.parametrize("open_it", [
+    lambda browser: browser.perform(browser.book["Notes"], None, {}),
+    lambda browser: browser.show(browser.book["Notes"], browser.reader),
+], ids=["with no account", "signing in on the way"])
+def test_the_sign_in_a_screen_sends_a_person_to_counts_as_seen(tmp_path: Path, open_it: Any) -> None:
+    browser = Browser(tmp_path, LOGIN)
+    open_it(browser)
+    assert any("SignInPage" in each for each in browser.credited("Notes"))
+
+
+def test_a_person_sent_on_as_the_step_expects_stands_on_the_screen_they_reach(tmp_path: Path) -> None:
+    browser = Browser(tmp_path, HELP)
+    browser.opens("Plan", account="incomplete")
+    assert browser.judged == [browser.book["Help"]]
+    assert any("Help" in each for each in browser.credited("Plan"))
+
+
+def test_a_person_who_is_not_sent_on_as_the_step_expects_is_judged_on_the_screen_they_asked_for(tmp_path: Path) -> None:
+    browser = Browser(tmp_path, PLAN)
+    browser.opens("Plan", account="incomplete")
+    assert browser.judged == [browser.book["Plan"]]
+    assert browser.credited("Plan") == set()
+
+
+def test_a_redirect_the_step_does_not_expect_is_not_followed(tmp_path: Path) -> None:
+    browser = Browser(tmp_path, HELP)
+    browser.opens("Plan")
+    assert browser.judged == [browser.book["Plan"]]
+    assert browser.credited("Plan") == set()

@@ -190,7 +190,8 @@ def phone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server: str, port: in
         stack = SimpleNamespace(file="stack.yml", at=lambda _: server, addresses=lambda: {"api": server},
                                 behind=lambda _: SimpleNamespace(name="app"), launch=lambda _: told)
         player: Any = SimpleNamespace(library=library, entries=SimpleNamespace(offline=False), past=lambda failed: failed.view, stack=stack,
-                                      judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account)
+                                      judge=SimpleNamespace(outcomes=Outcomes(library)), account=lambda _: account,
+                                      asked=lambda _, who, sent: Asked(who, sent, {}))
         pages: Any = surfaces(player, book)
         yield SimpleNamespace(pages=pages, book=book.elements, reader=reader, account=account, told=told)
         pages.close()

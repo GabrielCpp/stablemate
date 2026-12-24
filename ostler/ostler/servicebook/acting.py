@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from base64 import b64encode
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -9,7 +10,7 @@ from ostler.book.pointing import place_beside
 from ostler.servicebook import words
 from ostler.servicebook.clipboard import put
 from ostler.servicebook.framing import named
-from ostler.servicebook.gestures import Back, Box, Drag, Hover, Outside, Pull, Upload
+from ostler.servicebook.gestures import Back, Box, Drag, Drop, Hover, Outside, Pull, Upload
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import pattern
@@ -22,6 +23,11 @@ NATIVE = "each => each.tagName"
 HELD_BY = "(each, boxes) => boxes.some(box => box.contains(each))"
 TAKES_A_CLICK = """([x, y]) => !!document.elementFromPoint(x, y)?.closest(
     "a, button, input, select, textarea, label, summary, [role=button], [role=link], [role=option], [role^=menuitem], [tabindex]")"""
+CARRIED = """([name, type, held]) => {
+    const carried = new DataTransfer()
+    carried.items.add(new File([Uint8Array.from(atob(held), each => each.charCodeAt(0))], name, { type }))
+    return carried
+}"""
 TAKES_FILES = "each => each.tagName === 'INPUT' && each.type === 'file'"
 
 
@@ -39,10 +45,14 @@ def act(page: Any, of: type[words.Interaction], email: Any, sends: Mapping[str, 
         if isinstance(each, Pull):
             raise BookError(f"{of.__name__} pulls the screen down, which only a phone takes")
         among = [named(other, email, sends) for other in of.on.parts().values()] if of.on else []
+        if isinstance(each, Drop) and not isinstance(sends.get(each.part.name), Upload):
+            raise BookError(f"{of.__name__} drops a file on {each.part.name}, and the step sends no {each.part.name}=Upload(...)")
         part, *rest = [named(one, email, sends) for one in reached(each)]
         found = control(page, part, among)
         if isinstance(each, Drag):
             drag(page, found, control(page, rest[0], among))
+        elif isinstance(each, Drop):
+            let_go(page, found, sends[part.name])
         elif isinstance(each, Outside):
             click_beside(page, found, part)
         elif isinstance(each, Hover):
@@ -129,8 +139,18 @@ def pick(page: Any, found: Any, role: str, value: str) -> None:
 def hand_over(page: Any, found: Any, file: Upload) -> None:
     """Hands a file to the field that takes it, or to the one a button opens."""
     if found.evaluate(TAKES_FILES):
-        found.set_input_files(file.in_browser)
+        with file.handed() as given:
+            found.set_input_files(given)
         return
     with page.expect_file_chooser() as chooser:
         found.click()
-    chooser.value.set_files(file.in_browser)
+    with file.handed() as given:
+        chooser.value.set_files(given)
+
+
+def let_go(page: Any, found: Any, file: Upload) -> None:
+    """Carries a file from outside the page over a part and lets it go there."""
+    given = file.in_browser
+    carried = page.evaluate_handle(CARRIED, [given["name"], given["mimeType"], b64encode(given["buffer"]).decode()])
+    for each in ("dragenter", "dragover", "drop"):
+        found.dispatch_event(each, {"dataTransfer": carried})

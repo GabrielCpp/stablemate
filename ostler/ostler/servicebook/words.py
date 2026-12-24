@@ -11,6 +11,7 @@ from ostler.servicebook.gestures import (
     Back as Back,
     Dismiss as Dismiss,
     Drag as Drag,
+    Drop as Drop,
     Hover as Hover,
     Outside as Outside,
     Pull as Pull,

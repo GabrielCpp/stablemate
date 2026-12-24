@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import json
 import mimetypes
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 CONTROLS = frozenset({
@@ -11,6 +15,8 @@ CONTROLS = frozenset({
     "radiogroup", "searchbox", "slider", "spinbutton", "switch", "tab", "textbox",
 })
 ACTED_ON = CONTROLS | {"cell", "gridcell", "img", "listitem", "option", "row", "rowheader", "treeitem"}
+
+MOST_BYTES = 40_000_000
 
 
 class Hover:
@@ -25,6 +31,13 @@ class Drag:
 
     def __init__(self, part: Any, onto: Any) -> None:
         self.part, self.onto = part, onto
+
+
+class Drop:
+    """Lets go of a file from the person's own folders over a part: `Drop(Dialog.hint)`. The step sends the file under the part's name."""
+
+    def __init__(self, part: Any) -> None:
+        self.part = part
 
 
 class Outside:
@@ -68,3 +81,15 @@ class Upload:
         held = self.holds if isinstance(self.holds, (str, bytes)) else json.dumps(self.holds)
         return {"name": self.name, "mimeType": mimetypes.guess_type(self.name)[0] or "application/octet-stream",
                 "buffer": held.encode() if isinstance(held, str) else held}
+
+    @contextmanager
+    def handed(self) -> Iterator[Any]:
+        """What a browser takes it as: the bytes themselves, or the path of a file for as long as it reads one that is too large."""
+        given = self.in_browser
+        if len(given["buffer"]) <= MOST_BYTES:
+            yield given
+            return
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / self.name
+            path.write_bytes(given["buffer"])
+            yield path

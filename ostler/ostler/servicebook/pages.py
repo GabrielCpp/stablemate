@@ -169,7 +169,7 @@ class Pages:
     def show(self, of: type[words.Screen], actor: words.Actor, sends: Mapping[str, Any] | None = None) -> View:
         """Opens a screen the way a person does, signing in on the way, and judges what it shows."""
         window = self.opened(of, actor, sends)
-        answer = self.read(window, of, actor)
+        answer = self.read(window, window.screen or of, actor)
         answer.passed = window.passed
         return answer
 
