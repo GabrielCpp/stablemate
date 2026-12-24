@@ -14,7 +14,7 @@ from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows.coder.join.value import Joined
 from workhorse_workflows.coder.qa.value import BaseRed
-from workhorse_workflows.kit import commit_all, commit_paths
+from workhorse_workflows.kit import commit_paths
 from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder.story_line import story_line as coder_main
 from workhorse_workflows.coder.ship.value import RunPrs
@@ -219,42 +219,11 @@ class _Sub:
         return self.prs
 
 
-
-
-
 class _Agent:
-    """The graph's own prompts."""
-
-    def __init__(self, *, services: list[dict[str, Any]] | None = None) -> None:
-        self.services = services if services is not None else []
-        self.calls: list[str] = []
+    """The story line's own agent, which has no turn to take."""
 
     def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
-        stem = Path(node.prompt).stem
-        data = ctx.as_dict()
-        self.calls.append(stem)
-        handler = getattr(self, f"_{stem.replace('-', '_')}", None)
-        assert handler is not None, f"unexpected agent turn: {stem}"
-        return f"(scripted) {node.prompt}", handler(data)
-
-    def _plan_story(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Write the plan the drain's `resolve_impl_context` then decodes for real."""
-        spec = Path(data["spec_dir"])
-        spec.mkdir(parents=True, exist_ok=True)
-        (spec / "plan-context.json").write_text(
-            json.dumps({"services": self.services, "implementation_order": []}, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        root = Path.cwd()
-        commit_all(root, commit.message("docs", commit.scope(root.name), "plan a drained item"))
-        return {"status": "done", "summary": "one AC, one fix"}
-
-    def _qa_fix_item(self, data: dict[str, Any]) -> dict[str, Any]:
-        return {"status": "passed", "notes": ""}
-
-
-
-
+        raise AssertionError(f"unexpected agent turn: {Path(node.prompt).stem}")
 
 
 def _output(run_env: RunEnv, node: Any) -> Any:
