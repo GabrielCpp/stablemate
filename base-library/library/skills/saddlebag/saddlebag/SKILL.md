@@ -1,6 +1,6 @@
 ---
 name: saddlebag
-description: "saddlebag holds test logins, tokens and TOTP. Load before typing a password, hunting test credentials, asking for a login, reading or changing a `.env`, when a command needs a secret, or when its guard denied a call."
+description: "saddlebag holds test logins, tokens, TOTP and SSH keys. Load before typing a password, hunting test credentials, asking for a login, reading or changing a `.env`, when a command needs a secret, when `git push` or `ssh` says permission denied, when adding or removing a machine, or when its guard denied a call."
 tags: [cli, tests, qa]
 ---
 
@@ -42,6 +42,9 @@ printf '%s' "$TOKEN" | saddlebag serve --keep-token   # store it in the OS keyri
 saddlebag serve                                       # later runs read the kept token
 ```
 
+`serve --store keyring` is another process: it answers SSH from the keyring and serves no
+command. `device add` starts it at sign-in, so leave it running.
+
 Keep your hands off the token and anything that holds it: `VAULT_TOKEN`,
 `~/.vault-token`, the kept keyring item, the socket protocol. `serve` refuses to start
 with `VAULT_TOKEN` set, and `doctor` warns when `~/.vault-token` exists or the token
@@ -52,8 +55,8 @@ absent is running headless or over SSH, and its line says what the operator does
 unlock it, or start a daemon. Unlocking takes their login password, which is theirs to
 type, so hand them the line and wait.
 
-`saddlebag doctor` is the health check. It exits 0 when the store is reachable and
-every secret has a stored value. Otherwise it exits 1 and names what is missing.
+`saddlebag doctor` is the health check. It exits 0 when the store is reachable, every
+secret has a stored value and `serve` offers any SSH key kept. Otherwise it exits 1 and names what is missing.
 
 ## Find the secret by its tags
 
@@ -73,7 +76,7 @@ saddlebag list --tag environment=staging --json       # name, username, descript
 
 `list` matches secrets that carry **every** tag you pass. Choose between candidates by
 their `description`, which exists for exactly this. The username is metadata and may
-print. `fields` says which values are stored (`password`, `totp`), never what they are.
+print. `fields` says which values are stored (`password`, `totp`, `ssh-key`), never what they are.
 
 ## Sign in to a page: `fill`
 
@@ -154,6 +157,41 @@ saddlebag exec --tag environment=local --env OTP=admin_login.totp -- ./scripts/e
   migration, `docker compose`. The mask catches a mistake, not every path out: a
   command that encodes the value or writes it to a file still leaks it, so a command
   whose job is to show its environment stays out of `exec`.
+
+## Log in with SSH: `device`
+
+`git push` and `ssh` need no saddlebag command around them. On a machine set up with
+`device add`, SSH asks `saddlebag serve` for the signature, and no person is asked.
+
+When a login says permission denied:
+
+1. Run `saddlebag doctor` on that machine. For containers, run
+   `docker exec saddlebag saddlebag doctor`.
+2. Do what its warning says. A key or a `serve` that is missing asks for
+   `saddlebag device add HOST` again. A locked keyring asks the operator to sign in at the
+   machine.
+3. Run the login again.
+
+The operator asks for a machine to be added or removed, and you run the command, from a
+machine where 1Password is open. They approve the 1Password prompt and do nothing else.
+
+```bash
+saddlebag device add HOST             # an SSH name or user@address that accepts their 1Password key
+saddlebag device add --here           # the machine you run on
+saddlebag device remove HOST          # they still have it
+saddlebag device remove HOST --lost   # it is gone: replaces the key on GitHub and everywhere else
+```
+
+- `add` ends with real logins and exits 0 only when they pass. Running it again is safe.
+- `add` stops when 1Password holds several SSH keys, and names them. Pass the one the
+  operator means with `--from op://VAULT/ITEM`.
+- Run `--lost` only when the operator says the machine is lost. GitHub asks them once in the
+  browser. Report every machine and server the command names, because the old key still
+  works there.
+- The private key stays between 1Password and the store. When you pipe it, pipe it straight:
+  `op read "KEY?ssh-format=openssh" | saddlebag secret set NAME --field ssh-key`.
+
+saddlebag's README holds the setup for agents in containers, under "SSH for containers".
 
 ## Read or change a dotenv without reading its secrets: `env`
 
@@ -323,6 +361,9 @@ permanent, so ask the operator before you run it.
 | `no Vault token: pipe one to saddlebag serve, ...` | `serve` found no token. Operator-only: hand them the line as printed. |
 | `warning: the catalogue lists a value for <name>/<field> that the keyring no longer holds` | The item was deleted in the keyring UI. Hand the operator the `secret set` line for that field. |
 | `<name> has no <field>. Store one with: ...` | Hand the operator the quoted `secret set` line. |
+| `<name> has another SSH key. Pass --replace ...` | The operator decides whether the new key takes its place. |
+| `1Password refused: ...` | 1Password is closed, its command line is off, or nobody approved. Ask the operator to approve, then run the command again. |
+| `no serve answers SSH here. ...` | Run `saddlebag device add` for that machine again, or have the operator sign in at it. |
 | `no such secret: <name>` | `saddlebag list` with the environment's tags, and pick by description. |
 | `no secret carries all of those tags` | `saddlebag tags` shows the pairs in use. Drop or correct a tag. |
 | `<name> matches the tags but has no var to fill` | Bind it with `--env VAR=<name>`, or narrow the tags so it does not match. |
