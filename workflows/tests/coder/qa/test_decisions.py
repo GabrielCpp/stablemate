@@ -222,6 +222,20 @@ def test_the_base_play_plays_the_cells_so_an_old_fault_in_one_reaches_the_seat_f
     assert agent.args[0]["base_reds"] == [{"service": "api", "journey": "", "report": str(out / "report.md")}], agent.args[0]
 
 
+def test_a_three_layer_book_does_not_play_its_selected_calls_a_second_time(decided: _DecidedLane) -> None:
+    """Its cells are the cases of the calls the selection plays, so a run over them loads the data and plays every journey again."""
+    front = decided.repo / "services" / "api" / "service.py"
+    front.write_text(front.read_text(encoding="utf-8") + "\nTOLD = dict(about='the api')\n", encoding="utf-8")
+    scripted = decided.book(cells=CELLS, missing=("",))
+
+    result = decided.drive(_Agent(decided.repo))
+
+    assert result.status == "passed", result
+    assert scripted.argv["run"] and not [argv for argv in scripted.argv["run"] if "--cells" in argv], scripted.argv["run"]
+    plan = (_spec_dir() / "qa-plan.md").read_text(encoding="utf-8")
+    assert "- cells: Todo:open <- flag:show-done=on" in plan, plan
+
+
 def test_a_check_with_no_cells_drops_the_reports_of_an_earlier_one(decided: _DecidedLane, logger: logging.Logger) -> None:
     stale = _spec_dir() / "qa" / "book" / "cells" / "services.api"
     stale.mkdir(parents=True)
