@@ -11,6 +11,7 @@ import pytest
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
 
+from coder.dev import fake_agent
 from coder.dev.conftest import ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
 from coder.dev.story import STORY, make_dev
@@ -76,6 +77,26 @@ def test_a_red_gate_leaves_every_case_in_the_brief(
     brief = Path(str(again["brief_path"])).read_text(encoding="utf-8")
     assert all(case in brief for case in CASES), brief
     assert "undefined: allowList" in str(again["report"])
+
+
+def test_every_red_check_goes_back_in_one_report(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A build that hears of its red test only after it repaired the lint spends a second lap on it."""
+    both = "lint:\n\t@echo 'links.go:1: undefined: allowList'; exit 1\ntest:\n\t@echo 'links_test.go:9: want 400'; exit 1\n"
+    monkeypatch.setattr(fake_agent, "RED_MAKEFILE", both)
+    agent = FakeAgent(workspace, red=1)
+
+    result = drive_flow(make_dev(docs), env(), agent)
+
+    assert result.status == "passed", result
+    assert agent.turns == ["plan", "build", "build"], agent.turns
+    report = str(agent.args_for("build")[1]["report"])
+    assert "undefined: allowList" in report and "want 400" in report, report
 
 
 def test_plan_record_committed(

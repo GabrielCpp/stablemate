@@ -9,7 +9,7 @@ from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, dry_run
 
 from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.dev.gates import first_failure
+from workhorse_workflows.coder.dev.gates import failures
 from workhorse_workflows.coder.dev.report import cases_text, plan_arg, report_text
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import story_folder
@@ -253,11 +253,9 @@ class Dev(Workflow):
         return Continue(result, self.lint, work=work.facing([]))
 
     def lint(self, work: Work) -> Continue | Done:
-        """Run every gate. Send what failed back to the build, or commit and finish."""
+        """Run every gate. Send all that failed back to the build, or commit and finish."""
         problems = [f"Stack build: {problem}" for problem in self.call(stack_builds).problems]
-        failure = first_failure(self, 0)
-        if failure is not None:
-            problems.append(report_text(failure))
+        problems += [report_text(failure) for failure in failures(self, 0)]
         if problems:
             return Continue(None, self.build, work=work.facing(problems))
         state = self.call(

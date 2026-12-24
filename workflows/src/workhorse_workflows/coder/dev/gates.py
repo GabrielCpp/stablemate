@@ -1,4 +1,4 @@
-"""The first failing check of a dev lap: the story's status line, a copy the story added, then each service gate."""
+"""Every failing check of a dev lap: the story's status line, a copy the story added, and each service gate."""
 from __future__ import annotations
 
 from workhorse.pyflow import NodeNotRunError, Workflow
@@ -9,11 +9,13 @@ from workhorse_workflows.coder.dev.problem import from_findings, from_gate
 from workhorse_workflows.coder.dev.plan import resolve_impl_context
 from workhorse_workflows.coder.dev.service import resolve_check_set
 from workhorse_workflows.coder.role.result import GateFinding
-from workhorse_workflows.coder.dev.value import FailureReport, GateOutcome
+from workhorse_workflows.coder.dev.value import FailureReport
 from workhorse_workflows.coder.dev.service_check import GATE_ORDER, run_gate
 
 
-def first_failure(flow: Workflow, lap: int) -> FailureReport | None:
+def failures(flow: Workflow, lap: int) -> list[FailureReport]:
+    """Run every check of the lap to its end, so one build turn hears of all that is red."""
+    found: list[FailureReport] = []
     stamped = flow.call(
         check_story_status,
         flow.ctx.story_slug,
@@ -25,26 +27,28 @@ def first_failure(flow: Workflow, lap: int) -> FailureReport | None:
     except NodeNotRunError:
         impl = flow.call(resolve_impl_context, flow.ctx.spec_dir)
     if stamped.status == "dirty":
-        return from_findings(
-            "story status",
-            [
-                GateFinding(
-                    target=flow.ctx.story_path,
-                    issue=(
-                        f"the story's Status reads '{stamped.written}', which marks it "
-                        "finished. The run reads that line to pick work, so the story "
-                        "drops out of every later pass and out of QA."
-                    ),
-                    repair=(
-                        "put the Status line back to the value it held before this "
-                        "story's work. `git diff` on the story file shows it. Record "
-                        "what you ran as prose under `## Implementation Status` instead. "
-                        "The run stamps the outcome itself, from a QA run it performed."
-                    ),
-                )
-            ],
-            flow.ctx.story_path,
-            lap,
+        found.append(
+            from_findings(
+                "story status",
+                [
+                    GateFinding(
+                        target=flow.ctx.story_path,
+                        issue=(
+                            f"the story's Status reads '{stamped.written}', which marks it "
+                            "finished. The run reads that line to pick work, so the story "
+                            "drops out of every later pass and out of QA."
+                        ),
+                        repair=(
+                            "put the Status line back to the value it held before this "
+                            "story's work. `git diff` on the story file shows it. Record "
+                            "what you ran as prose under `## Implementation Status` instead. "
+                            "The run stamps the outcome itself, from a QA run it performed."
+                        ),
+                    )
+                ],
+                flow.ctx.story_path,
+                lap,
+            )
         )
     copies = flow.call(
         check_copies,
@@ -53,7 +57,7 @@ def first_failure(flow: Workflow, lap: int) -> FailureReport | None:
         story_id=flow.ctx.story_id,
     )
     if copies.findings:
-        return from_findings("copies", copies.findings, copies.cwd, lap)
+        found.append(from_findings("copies", copies.findings, copies.cwd, lap))
     checks = flow.call(
         resolve_check_set,
         tuple(impl.dispatch_list),
@@ -61,11 +65,10 @@ def first_failure(flow: Workflow, lap: int) -> FailureReport | None:
         flow.ctx.story_id,
     )
     for entry in checks.checks:
-        outcome = GateOutcome()
         for gate in GATE_ORDER:
             outcome = flow.call(
                 run_gate, entry.cwd, entry.service, gate, service_type=entry.type
             )
             if outcome.status == "dirty":
-                return from_gate(outcome, entry.cwd, lap)
-    return None
+                found.append(from_gate(outcome, entry.cwd, lap))
+    return found
