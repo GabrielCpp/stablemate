@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import socket
 from pathlib import Path
 
 import pytest
@@ -129,6 +130,38 @@ def test_a_stack_that_started_is_used_as_it_stands(tmp_path: Path, monkeypatch: 
 
     assert docker.told == ["notes answers"]
     assert not again.ours
+
+
+def reloaded(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ostler.servicebook.stack.run", lambda *_, **__: Ran(0, "", ""))
+    stack.down()
+    stack.up()
+
+
+def test_a_copy_loaded_again_answers_where_it_did(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stack = the_stack(tmp_path, monkeypatch, Docker())
+    stack.up()
+    before = dict(stack.state["ports"])
+
+    reloaded(stack, monkeypatch)
+
+    assert stack.state["ports"] == before
+    assert stack.ours
+
+
+def test_a_copy_loaded_again_leaves_a_port_something_else_took(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stack = the_stack(tmp_path, monkeypatch, Docker())
+    stack.up()
+    before = dict(stack.state["ports"])
+
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", before["notes"]))
+        other.listen()
+        reloaded(stack, monkeypatch)
+
+    after = dict(stack.state["ports"])
+    assert after.pop("notes") != before.pop("notes")
+    assert after == before
 
 
 def test_a_play_takes_down_the_stack_that_failed_to_start(

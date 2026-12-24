@@ -17,7 +17,7 @@ import yaml
 
 from ostler.servicebook.certificate import certify
 from ostler.servicebook.folders import Folders, folders_told
-from ostler.servicebook.fresh import free_ports, new_secret
+from ostler.servicebook.fresh import free_ports, new_secret, still_free
 from ostler.servicebook.shell import Ran, run
 from ostler.servicebook.waiting import patience, patiently
 from ostler.servicebook.templates import StackError, Told, filled
@@ -62,6 +62,7 @@ class Stack:
     accounts: dict[str, Any] = field(default_factory=dict)
     seeds: dict[str, Seed] = field(default_factory=dict)
     state: dict[str, Any] = field(default_factory=dict)
+    left: dict[str, int] = field(default_factory=dict)
     ours: bool = False
     copy_dir: Path | None = None
     project_name: str | None = None
@@ -157,6 +158,7 @@ class Stack:
             self.wait(part, wait_seconds=wait_seconds)
 
     def down(self) -> None:
+        """Takes the copy and its data away. Started again, it answers on the ports it had, so an image that holds an address is not built again."""
         if not self.state:
             file = self.copy / "state.json"
             if not file.is_file():
@@ -173,7 +175,7 @@ class Stack:
                 self._compose("down", "--volumes", "--remove-orphans", "--timeout", "1")
         run(["docker", "run", "--rm", "-v", f"{self.copy}:/copy", IMAGE, "sh", "-c", "rm -rf /copy/*"])
         shutil.rmtree(self.copy, ignore_errors=True)
-        self.state = {}
+        self.left, self.state = self.state.get("ports", {}), {}
 
     def restart(self, part: Part) -> None:
         self._compose("restart", "--timeout", "5", part.name)
@@ -260,11 +262,12 @@ class Stack:
     def _prepare(self) -> None:
         for made in (*(self.copy / name for name in ("outputs", "data", "gate")), *self.folders.inside(self.copy)):
             made.mkdir(parents=True, exist_ok=True)
-        kept, taken = self.state, free_ports(len(self.parts) + 1)
+        kept, left = self.state, still_free(self.left)
+        taken = free_ports(len(self.parts) + 1, besides=left.values())
         self.state = {
             "project": kept.get("project") or self.project_name or f"{self.repository}-{secrets.token_hex(3)}",
             "secrets": {name: new_secret() for name in self.generates} | kept.get("secrets", {}),
-            "ports": {name: taken.pop() for name in (*self.parts, "gate")} | kept.get("ports", {}),
+            "ports": {name: taken.pop() for name in (*self.parts, "gate")} | left | kept.get("ports", {}),
             "ready": kept.get("ready", False),
         }
         (self.copy / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
