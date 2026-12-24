@@ -57,7 +57,7 @@ For each candidate, open the code it names, read what the claim needs, and decid
 - Two candidates that name the same defect become one verdict, with the other's number in `merged`.
 - Rewrite each confirmed `target` to `repo/path:line`.
 
-{% include "role/prompts/_command-cap.md" %}
+{% include "role/prompts/_long-commands.md" %}
 
 ## Machine-Readable Result (required)
 

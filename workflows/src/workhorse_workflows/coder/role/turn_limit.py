@@ -12,10 +12,6 @@ SILENCE_S = 1800.0
 
 COMMAND_CAP_S = 1500
 
-SHORT_COMMAND_CAP_S = 120
-
-SHORT_COMMAND_LANES = frozenset({"dev", "review", "spec", "qa"})
-
 HUMAN_MODES = frozenset({"human", "operator"})
 
 CUT_CONTINUE_NOTE = (
@@ -50,30 +46,28 @@ def cut_notes(turn: str, exc: AgentTimeout) -> str:
     )
 
 
-def owner_options(session: str, turn_s: float, dirs: list[str], lane: str = "qa") -> dict[str, Any]:
+def owner_options(session: str, turn_s: float, dirs: list[str]) -> dict[str, Any]:
     """What every owner turn is given besides its prompt, contract and arguments."""
     return {
         "power": "high",
         "timeout": turn_s,
         "deadline": turn_s,
         "silence": SILENCE_S,
-        "profile": owner_profile(lane),
+        "profile": owner_profile("qa"),
         "session": session,
         "add_dirs": dirs,
     }
 
 
 def owner_profile(lane: str) -> AgentProfile:
-    """The agent profile of one lane's owner, with the short command cap where the run does the long checks after the turn."""
-    cap = SHORT_COMMAND_CAP_S if lane in SHORT_COMMAND_LANES else COMMAND_CAP_S
-    return AgentProfile(name=f"coder-{lane}", command_timeout_s=cap)
+    """The agent profile of one lane's owner, with the command cap every lane shares."""
+    return AgentProfile(name=f"coder-{lane}", command_timeout_s=COMMAND_CAP_S)
 
 
 __all__ = [
     "CUT_CONTINUE_NOTE",
     "COMMAND_CAP_S",
     "HUMAN_MODES",
-    "SHORT_COMMAND_CAP_S",
     "SILENCE_S",
     "TURN_MINUTES",
     "cut_notes",

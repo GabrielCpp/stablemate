@@ -121,11 +121,11 @@ class Qa(Workflow):
         if status != "refix":
             self.reset_session(self._session)
 
-    def _owner_options(self, session: str = "", lane: str = "qa") -> dict[str, Any]:
-        return owner_options(session or self._session, turn_seconds(self.turn_minutes), self._dirs(), lane)
+    def _owner_options(self, session: str = "") -> dict[str, Any]:
+        return owner_options(session or self._session, turn_seconds(self.turn_minutes), self._dirs())
 
-    def _turn_kwargs(self, turn: Any, args: dict[str, Any], lane: str) -> dict[str, Any]:
-        return {"returns": turn.returns, **self._owner_options(lane=lane), "args": turn.args | args}
+    def _turn_kwargs(self, turn: Any, args: dict[str, Any]) -> dict[str, Any]:
+        return {"returns": turn.returns, **self._owner_options(), "args": turn.args | args}
 
     def operator(
         self, question: str, state: str, value: Work, carry: dict[str, Any] | None = None,
@@ -196,7 +196,7 @@ class Qa(Workflow):
             with scoped_envs(self.output(stack_target).env):
                 result: QaOwnerResult = self.agent(
                     turn.prompt,
-                    **self._turn_kwargs(turn, self._owner_args() | {"report": "\n\n".join(work.problems), "operator_context": work.note}, "qa-overrun" if overran else "qa"),
+                    **self._turn_kwargs(turn, self._owner_args() | {"report": "\n\n".join(work.problems), "operator_context": work.note}),
                 )
         except AgentTimeout as exc:
             return Continue(None, self.operator, question=cut_notes("The book turn", exc), state="write", value=work)
@@ -332,7 +332,7 @@ class Qa(Workflow):
             try:
                 with scoped_envs(target.env):
                     result: QaReviewResult = self.agent(
-                        turn.prompt, returns=turn.returns, **self._owner_options(review, "qa-review"),
+                        turn.prompt, returns=turn.returns, **self._owner_options(review),
                         args=turn.args | self._owner_args() | {
                             "flag_differences": [flag.model_dump() for flag in flags], "unreached": unreached,
                             "written_decisions": self.call(written_decisions, self.ctx.story_id),

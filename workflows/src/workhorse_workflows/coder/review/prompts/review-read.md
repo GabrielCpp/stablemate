@@ -14,7 +14,7 @@ You are a fresh reader of one change. Your reply is the list of candidate defect
 
 {% include "review/prompts/_review-obligations.md" %}
 
-{% include "role/prompts/_command-cap.md" %}
+{% include "role/prompts/_long-commands.md" %}
 
 ## Machine-Readable Result (required)
 

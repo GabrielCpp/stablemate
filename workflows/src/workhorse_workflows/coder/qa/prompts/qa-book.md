@@ -89,7 +89,8 @@ states, the earlier pass did that. Name any other case you notice under the unre
    `blocked` and say that the `ostler-book` skill is missing.{% endif %}
 2. **Read the story.** Read the story, its plan files and its review answers in the spec
    dir.
-3. **See what the run will play.** Play nothing yourself. A play takes minutes whatever its size,
+3. **See what the run will play.** Play nothing yourself, except a journey that a report
+   below asks you to play alone. A play takes minutes whatever its size,
    so the run plays all of it once after this turn and sends every red step back to you together.
    A call is an endpoint class of the book, or an interaction class in a screen book. A journey is
    not a call. `ostler book search <term> --kind endpoint` or `--kind interaction` lists them.
@@ -155,7 +156,7 @@ finding when the app is slow or stuck. The same journey stopped again goes to an
 be judged, and it goes to an operator, never to you. A story does not pass while your result
 lists a finding, even when the run is green.
 
-{% include "role/prompts/_command-cap.md" %}
+{% include "role/prompts/_long-commands.md" %}
 
 {% include "role/prompts/_time-allowance.md" %}
 

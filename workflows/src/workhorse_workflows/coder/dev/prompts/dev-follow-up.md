@@ -27,7 +27,7 @@ delete a check.
 {{ workhorse_var('note') }}
 {% endif %}
 
-{% include "role/prompts/_command-cap.md" %}
+{% include "role/prompts/_long-commands.md" %}
 
 {% include "role/prompts/_time-allowance.md" %}
 

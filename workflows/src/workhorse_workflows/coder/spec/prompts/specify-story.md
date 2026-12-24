@@ -128,7 +128,7 @@ workflow reads the changed book paths from the tree.
 
 {% include "role/prompts/_step-cost.md" %}
 
-{% include "role/prompts/_command-cap.md" %}
+{% include "role/prompts/_long-commands.md" %}
 
 {% include "role/prompts/_time-allowance.md" %}
 
