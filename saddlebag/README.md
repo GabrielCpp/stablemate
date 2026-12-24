@@ -7,8 +7,8 @@ that an agent driving a `workhorse` workflow never holds a secret in its context
 secret leaves the store in exactly three ways. `fill` types it into a field of a browser
 over the Chrome DevTools Protocol. `type` types it into the focused field of an Android
 device over adb. `exec` runs a command with it set in that command's process
-environment. None of them hands the value back to whoever ran it. An SSH key never
-leaves at all: `serve` signs a login with it, the way 1Password does, and asks nobody
+environment. None of them hands the value back to whoever ran it. An SSH key takes none
+of the three. `serve` signs a login with it, the way 1Password does, and asks nobody
 ([SSH keys](#ssh-keys)). Around the store, `env` reads a dotenv file with its secret lines masked, and `guard` is the
 Claude Code hook that refuses the tool call which would have read a dotenv, key or
 credentials file.
