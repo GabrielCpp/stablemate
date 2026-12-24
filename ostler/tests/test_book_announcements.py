@@ -291,7 +291,7 @@ def test_a_step_plays_at_its_viewport_and_the_next_at_the_windows_own_size(windo
 
 
 def test_a_size_the_display_cannot_hold_is_refused_naming_both(window: Window) -> None:
-    with pytest.raises(BookError, match=r"wall is 2560x1440, and the session's display is 1280x800"):
+    with pytest.raises(BookError, match=r"wall is 2560x1440, and the session's display is 1920x1080"):
         played(window).fit(Viewport("wall", 2560, 1440))
     assert window.resized == []
 

@@ -13,7 +13,7 @@ from typing import Mapping
 from ostler.book.desktopsession.session import HELPER, Session
 from ostler.book.errors import BookError
 
-SIZE = "1280x800"
+SIZE = "1920x1080"
 ADDRESSES = "addresses"
 NO_SECRETS = Path(__file__).parent / "nosecrets.py"
 BINDING = "import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi"
