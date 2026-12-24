@@ -1,6 +1,6 @@
 #!/bin/sh
-# The private-name sweep no longer runs here. It is an agent commit check in the
-# private-names policy, so only an agent's commit pays for it, and `make
+# The private-name sweep no longer runs here. It is a check in the
+# private-names policy, which `farrier checks all` runs, and `make
 # check-public` still sweeps the whole tree and history.
 #
 # Farrier appends its own fenced region below and `farrier install` rewrites it,

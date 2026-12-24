@@ -195,7 +195,7 @@ outcome.
    Unit identity.
 4. **A coincidence names two reasons.** A coincidence claim that names one reason, or the
    same reason twice, is refused. Owner: Coincidence claim.
-5. **One rule at both moments.** The commit check and the coder's lap check run the same
+5. **One rule at both moments.** `farrier checks all` and the coder's lap check run the same
    script, with the same detector version, threshold, ignore list and markers. Only the
    base ref differs. Owner: Clone threshold, read from one place in the repo. Upheld by
    Detector, which refuses a binary whose hash differs from its pin.

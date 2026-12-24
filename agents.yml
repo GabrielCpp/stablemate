@@ -39,14 +39,13 @@ template:
   private_names_install: "make install"
   check_public_command: "make check-public    # from the repo root, on its own"
 
-  # lint / commit-and-push: the one gate command.
+  # lint: the one gate command.
   lint_command: "make lint"
-  commit_gate: "make lint-fast     # ruff + ty, from the root; `make lint` adds basedpyright and runs before a branch lands"
 
   # implement-plan-*: the gate a plan is measured against, and the bootstrap a
   # fresh checkout needs before any of it runs.
-  repo_gate: "`make lint` from the root, plus the affected test package"
-  repo_gate_command: "make lint   # ruff + ty + basedpyright from the root; then the affected test package"
+  repo_gate: "`farrier checks all` from the root, plus the affected test package"
+  repo_gate_command: "farrier checks all   # every declared check over the work; then the affected test package"
   repo_bootstrap: "make install   # venv + hooks; see the root README"
 
   # commit-and-push: the scope vocabulary its commit-msg check accepts. The

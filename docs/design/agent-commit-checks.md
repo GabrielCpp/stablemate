@@ -1,6 +1,8 @@
 # Agent commit checks
 
-Status: settled by a grill with the operator, 2026-11-11. Not built.
+Status: replaced on 2026-12-24. The guard paid every check at every agent commit, which made
+an agent slow. It is gone. `farrier checks all` runs the same checks once over finished
+work. Items 11 to 22 below are history, and no check carries a budget any more.
 
 ## 1. Problem
 
