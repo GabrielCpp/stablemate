@@ -19,7 +19,7 @@ def test_a_green_first_book_is_stamped_before_it_is_committed(tmp_path: Path, mo
     accounted = flow.account(lap=1)
     stamped = flow.stamp(lap=1)
 
-    assert isinstance(accounted, Continue) and accounted.state == "audit"
+    assert isinstance(accounted, Continue) and accounted.state == "stamp"
     assert isinstance(stamped, Continue) and stamped.state == "render"
     assert [argv[3:] for argv in seen if argv[3] == "verified"] == [["verified", "services.ledger", "--app", str(flow.code_root)]]
     assert [argv[3] for argv in seen][-1] == "verified"

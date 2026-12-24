@@ -50,6 +50,13 @@ def book_exits(
     return seen
 
 
+def read_and_clean(flow: WritePythonBook) -> None:
+    """The findings of one reader who found no hole in the book."""
+    folder = flow.run_dir / "audits"
+    folder.mkdir(parents=True)
+    (folder / "1.json").write_text('{"holes": []}', encoding="utf-8")
+
+
 def written_book(flow: WritePythonBook) -> Path:
     """The flow's repo with one commit, the ledger book's service file and a scratch file beside it, both uncommitted."""
     repo = flow.root

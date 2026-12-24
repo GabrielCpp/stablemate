@@ -5,9 +5,7 @@ A file that holds a page, a route, a handler or a command is never ignored. It g
 
 The book also answers for every behaviour inside those files. A file with one element is not
 covered by it. State each command, flag, route, parameter and refusal, and each screen, control,
-dialog, message and empty, loading or failed state. Every interaction is taken by a journey. After
-the gates pass, a reader who never saw this session compares the code with the book, tests the
-reason of each `Unseen`, and sends you each hole.
+dialog, message and empty, loading or failed state. Every interaction is taken by a journey.
 
 A fixture that depends on something else gets it the way a user of the app gets it:
 
@@ -21,7 +19,7 @@ A fixture that depends on something else gets it the way a user of the app gets 
 
 {% include "shared/prompts/_scenarios.md" %}
 
-You are done when every `scenarios`, `check` and `missing` below exits 0, and each element this turn added or
+Before the book is read, every `scenarios`, `check` and `missing` below exits 0, and each element this turn added or
 changed has passed a run `--only` it since its last edit. A scenario has passed when its play
 ends green or on a `Bug` finding you checked against the manual. After the turn the flow plays the
 whole book once, and a failure comes back to you as the next lap's gate. Play nothing wider
@@ -49,8 +47,10 @@ A scenario is the exception, as said above.
 A play that passes on one run and fails on the next is a race. Play the book three times before
 you finish and apply the skill's rule on a call the app asks to send again.
 
-Write the book yourself. A subagent may answer a narrow question about the app's source, and
-never writes or plays a part of the book.
+{% include "main/prompts/_audit.md" %}
+
+Write and play the book yourself. A subagent only reads and reports: it answers a narrow question
+about the app's source, or audits the book. It never writes or plays a part of the book.
 
 Do not commit. Reply with one JSON object and nothing else. `done` says what the book now
 covers. `blocked` says, only when you could not finish, what an operator must decide or fix. Any

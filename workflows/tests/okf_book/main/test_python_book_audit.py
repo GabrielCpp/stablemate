@@ -1,94 +1,103 @@
-"""A fresh reader compares a green book with the app's code, and each hole it proves goes back to the owner before the book is stamped."""
+"""The owner has a subagent compare the book with the app's code, and the flow holds it to what each reader wrote before the book is played."""
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import cast
 
 import pytest
 from okf_book.main.flows import book_exits, build_flow, missing_printed, written_book
-from okf_book.support import ScriptedRunner, install_book_skill
+from okf_book.support import install_book_skill
 from workhorse import templates
-from workhorse.pyflow import Continue, Done
+from workhorse.pyflow import Await, Continue, Done
 
 from workhorse_workflows import okf_book
 from workhorse_workflows.okf_book.main import python_book_flow
+from workhorse_workflows.okf_book.main.book_audits import AUDITS
+from workhorse_workflows.okf_book.main.models import Findings
 from workhorse_workflows.okf_book.main.python_book_flow import WritePythonBook
 
-AUDIT = "audit-python-book"
+WRITE = "write-python-book"
+SKILL = Path(__file__).parents[4] / "base-library/library/skills/ostler/ostler-book-audit/SKILL.md"
 EXPORT = {"kind": "absent", "what": "The reader saves the ledger as a file.", "source": "ledger/export.py::save", "element": ""}
 GONE = {"kind": "absent", "what": "The reader prints the ledger.", "source": "ledger/print.py", "element": ""}
 
 
-def audited(tmp_path: Path, *holes: dict[str, str]) -> tuple[WritePythonBook, ScriptedRunner]:
-    flow, runner = build_flow(tmp_path, {AUDIT: lambda _args: {"holes": list(holes)}})
+def read_by(tmp_path: Path, *readers: list[dict[str, str]]) -> WritePythonBook:
+    flow, _runner = build_flow(tmp_path)
     (flow.code_root / "ledger").mkdir()
     (flow.code_root / "ledger/export.py").write_text("def save(): ...\n", encoding="utf-8")
-    return flow, runner
+    folder = flow.run_dir / "audits"
+    folder.mkdir(parents=True)
+    for number, holes in enumerate(readers, start=1):
+        (folder / f"{number}.json").write_text(json.dumps({"holes": holes}), encoding="utf-8")
+    return flow
 
 
-def test_an_audit_with_no_hole_stamps_the_book(tmp_path: Path) -> None:
-    flow, runner = audited(tmp_path)
+def test_a_book_nobody_read_goes_back_to_its_owner(tmp_path: Path) -> None:
+    step = read_by(tmp_path).audit(lap=1)
 
-    step = flow.audit(lap=1, unpressed=[])
-
-    assert isinstance(step, Continue) and step.state == "stamp"
-    assert runner.turns[AUDIT] == 1
+    assert isinstance(step, Continue) and (step.state, step.params["lap"]) == ("write", 2)
+    assert "No reader has compared the book" in cast("str", step.params["gate"])
 
 
-def test_a_hole_goes_back_to_the_owner_with_its_source_and_the_laps_start_again(tmp_path: Path) -> None:
-    flow, _runner = audited(tmp_path, EXPORT)
+def test_a_book_its_owner_never_has_read_waits_for_the_operator(tmp_path: Path) -> None:
+    step = read_by(tmp_path).audit(lap=python_book_flow.MAX_LAPS)
 
-    step = flow.audit(lap=2, unpressed=[])
+    assert isinstance(step, Await) and step.path.name == python_book_flow.RED_GATE
+
+
+def test_a_reader_who_found_nothing_sends_the_book_on(tmp_path: Path) -> None:
+    step = read_by(tmp_path, [EXPORT], []).audit(lap=1)
+
+    assert isinstance(step, Continue) and step.state == "checks"
+
+
+def test_a_hole_nobody_looked_at_again_goes_back_to_the_owner_with_its_source(tmp_path: Path) -> None:
+    step = read_by(tmp_path, [], [EXPORT]).audit(lap=1)
 
     assert isinstance(step, Continue) and step.state == "write"
-    assert step.params["lap"] == 1
-    gate = cast("str", step.params["gate"])
-    assert "The reader saves the ledger as a file." in gate
-    assert "ledger/export.py::save" in gate
+    assert "absent: The reader saves the ledger as a file. (ledger/export.py::save)" in cast("str", step.params["gate"])
 
 
 def test_a_hole_whose_source_is_not_in_the_app_is_dropped(tmp_path: Path) -> None:
-    flow, _runner = audited(tmp_path, GONE)
+    step = read_by(tmp_path, [GONE]).audit(lap=1)
 
-    step = flow.audit(lap=1, unpressed=[])
-
-    assert isinstance(step, Continue) and step.state == "stamp"
+    assert isinstance(step, Continue) and step.state == "checks"
 
 
-def test_the_auditor_never_continues_the_owner_s_session_and_reads_what_the_last_audit_found(tmp_path: Path) -> None:
-    flow, runner = audited(tmp_path, EXPORT)
+@pytest.mark.parametrize("said", ["", "[]", "{}", '{"holes": [{"kind": "odd", "what": "x", "source": "y"}]}'])
+def test_findings_in_another_form_go_back_to_the_owner(tmp_path: Path, said: str) -> None:
+    flow = read_by(tmp_path, [EXPORT])
+    (flow.run_dir / "audits/2.json").write_text(said, encoding="utf-8")
 
-    flow.audit(lap=1, unpressed=['Home.export: button "Export"'])
-    flow.audit(lap=1, unpressed=[])
+    step = flow.audit(lap=1)
 
-    first, second = runner.args_of(AUDIT)
-    assert first["unpressed"] == ['Home.export: button "Export"']
-    assert first["earlier"] == []
-    assert second["earlier"] == ["absent: The reader saves the ledger as a file. (ledger/export.py::save)"]
-    assert "pybook:ledger" not in [chain for _node, chain in runner.chains]
+    assert isinstance(step, Continue) and step.state == "write"
+    assert "audits/2.json" in cast("str", step.params["gate"])
 
 
-def test_the_holes_of_the_last_audit_end_the_run_named_instead_of_blocking_it(tmp_path: Path) -> None:
-    flow, runner = audited(tmp_path, EXPORT)
+def test_the_tenth_reader_is_later_than_the_ninth(tmp_path: Path) -> None:
+    step = read_by(tmp_path, *[[EXPORT]] * 9, []).audit(lap=1)
 
-    steps = [flow.audit(lap=1, unpressed=[]) for _ in range(python_book_flow.AUDITS)]
-    again = flow.audit(lap=1, unpressed=[])
-
-    assert [step.state for step in steps if isinstance(step, Continue)] == ["write"] * (python_book_flow.AUDITS - 1) + ["stamp"]
-    assert isinstance(again, Continue) and again.state == "stamp"
-    assert runner.turns[AUDIT] == python_book_flow.AUDITS
-    assert flow._holes() == ("absent: The reader saves the ledger as a file. (ledger/export.py::save)",)  # pyright: ignore[reportPrivateUsage]
+    assert isinstance(step, Continue) and step.state == "checks"
 
 
-def test_the_list_of_files_hands_the_auditor_the_controls_nothing_presses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    said = missing_printed([]) + '\n## Interactions no journey takes\n\n## Controls no interaction presses\n- Home.export: button "Export"\n'
-    book_exits(monkeypatch, printed=said)
-    flow, _runner = build_flow(tmp_path)
+def test_the_holes_of_the_last_reader_end_the_run_named_instead_of_blocking_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    book_exits(monkeypatch)
+    flow = read_by(tmp_path, *[[EXPORT]] * AUDITS)
+    _ = written_book(flow)
 
-    step = flow.account(lap=1)
+    step = flow.audit(lap=1)
+    with caplog.at_level("WARNING"):
+        end = flow.commit(lap=1)
 
-    assert isinstance(step, Continue) and step.state == "audit"
-    assert step.params["unpressed"] == ['Home.export: button "Export"']
+    assert isinstance(step, Continue) and step.state == "checks"
+    assert isinstance(end, Done)
+    assert "no reader looked again: absent: The reader saves the ledger as a file. (ledger/export.py::save)" in caplog.text
 
 
 def test_an_interaction_no_journey_takes_reaches_the_owner_and_the_controls_do_not(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -104,31 +113,22 @@ def test_an_interaction_no_journey_takes_reaches_the_owner_and_the_controls_do_n
     assert "Home.export" not in gate
 
 
-def test_the_audit_prompt_names_the_code_the_book_the_play_and_the_contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    flow, runner = audited(tmp_path)
-    flow.audit(lap=1, unpressed=['Home.export: button "Export"'])
+def test_the_owner_is_told_whom_to_send_and_where_the_findings_go(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    flow, runner = build_flow(tmp_path, {WRITE: lambda _args: {"done": "the ledger book", "blocked": ""}})
+    flow.write(gate="", lap=1)
     install_book_skill(tmp_path / "home", monkeypatch)
 
-    rendered = templates.render(python_book_flow.AUDIT_PROMPT, runner.args_of(AUDIT)[0], Path(okf_book.__file__).parent)
+    rendered = templates.render(python_book_flow.WRITE_PROMPT, runner.args_of(WRITE)[0], Path(okf_book.__file__).parent)
 
-    assert f"{flow.source_root}/" in rendered
-    assert f"{flow.root}/services/ledger/" in rendered
-    assert str(flow.run_dir / "book-run") in rendered
-    assert 'Home.export: button "Export"' in rendered
-    assert '"holes"' in rendered
+    assert "ostler-book-audit" in rendered
+    assert f"`{flow.code_root}/`" in rendered
+    assert f"`{flow.run_dir}/audits/<n>.json`" in rendered
+    assert f"when {AUDITS} have read the book" in rendered
 
 
-def test_the_end_of_the_run_tells_its_launcher_each_hole_the_last_audit_left(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    book_exits(monkeypatch)
-    flow, _runner = audited(tmp_path, EXPORT)
-    _ = written_book(flow)
-    for _ in range(python_book_flow.AUDITS):
-        flow.audit(lap=1, unpressed=[])
+def test_the_skill_shows_findings_the_flow_can_read() -> None:
+    shown = re.search(r"```json\n(.*?)\n```", SKILL.read_text(encoding="utf-8"), re.DOTALL)
 
-    with caplog.at_level("WARNING"):
-        end = flow.commit(lap=1)
-
-    assert isinstance(end, Done)
-    assert "the book has a hole: absent: The reader saves the ledger as a file. (ledger/export.py::save)" in caplog.text
+    assert shown is not None
+    [hole] = Findings.model_validate_json(shown[1]).holes
+    assert hole.file == "viewer/export.go"

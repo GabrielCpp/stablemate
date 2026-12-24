@@ -10,10 +10,11 @@ from workhorse.pyflow import Await
 
 from workhorse_workflows.okf_book.main.python_book_flow import WritePythonBook
 from workhorse_workflows.okf_book.shared import book_flow
+from workhorse_workflows.okf_book.shared.book_commits import BookCommit
 
 
 def _commit(flow: WritePythonBook) -> object:
-    return flow._commit_or_await("docs(ledger): write the book", ("services/ledger",), lambda: None, flow.commit, lap=1)  # pyright: ignore[reportPrivateUsage]
+    return flow._commit_or_await(BookCommit("docs(ledger): write the book", ("services/ledger",), "pybook:ledger"), lambda: None, flow.commit, lap=1)  # pyright: ignore[reportPrivateUsage]
 
 
 def test_a_different_refusal_after_a_fix_turn_gets_its_own_turn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -24,6 +25,7 @@ def test_a_different_refusal_after_a_fix_turn_gets_its_own_turn(tmp_path: Path, 
 
     assert (waiting, left, runner.turns[FIX_COMMIT_NODE]) == (None, [], 2)
     assert [str(sent["refusal"]) for sent in runner.args_of(FIX_COMMIT_NODE)] == ["ruff said F401", "ty said bad type"]
+    assert {chain for node, chain in runner.chains if node == FIX_COMMIT_NODE} == {"pybook:ledger"}
 
 
 def test_the_same_refusal_twice_gets_one_turn_then_the_operator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

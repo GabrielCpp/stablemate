@@ -54,10 +54,9 @@ class PlaySaid(BookGate):
 
 
 class MissingList(BookGate):
-    """What the book's missing said, with the files no element names and the controls no interaction presses, which its output leaves out."""
+    """What the book's missing said, with the files no element names. Its output leaves out the controls no interaction presses, which the reader of the book judges."""
 
     unnamed: tuple[str, ...] = ()
-    unpressed: tuple[str, ...] = ()
 
 
 class CheckSaid(BookGate):
@@ -121,12 +120,12 @@ def python_book_check(logger: logging.Logger, root: Path, module: str, app: Path
 
 @blueprint.node(stub=_missing_green)
 def python_book_missing(logger: logging.Logger, root: Path, module: str, app: Path, under: str) -> MissingList:
-    """List the tracked source files of the app, under the folder the run names, that no element of one of the book's modules names, and the controls no interaction presses, and keep the tail of the rest."""
+    """List the tracked source files of the app, under the folder the run names, that no element of one of the book's modules names, and keep the tail of the rest."""
     where = ("--under", under) if under else ()
     done = run_tool(book_command("missing", module, "--app", str(app), *where), cwd=root, logger=logger, env=BOOK_ENV)
-    controls, others = _section(done.stdout, UNPRESSED_HEADING)
+    _, others = _section(done.stdout, UNPRESSED_HEADING)
     said = "\n".join((*others, done.stderr)).strip()
-    return MissingList(exit_code=done.returncode, output=tail(said), unnamed=_listed(_section(done.stdout, UNNAMED_HEADING)[0]), unpressed=_listed(controls))
+    return MissingList(exit_code=done.returncode, output=tail(said), unnamed=_listed(_section(done.stdout, UNNAMED_HEADING)[0]))
 
 
 def run_flags(stack_copy: str = "", only: tuple[str, ...] = (), fresh: bool = False, journeys: tuple[str, ...] = ()) -> tuple[str, ...]:

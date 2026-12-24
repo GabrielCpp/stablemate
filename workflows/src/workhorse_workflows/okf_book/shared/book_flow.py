@@ -19,6 +19,7 @@ from workhorse_workflows.kit.paths import find_book_root
 from workhorse_workflows.kit.book_files import book_pathspecs, left_behind, left_behind_refusal, stageable
 from workhorse_workflows.kit.agent_files import render_agent_files_returning_failure
 from workhorse_workflows.kit.commit_checks import declared_checks_failure, unstage_paths
+from workhorse_workflows.okf_book.shared.book_commits import BookCommit
 from workhorse_workflows.okf_book.shared.blockers import Phase
 from workhorse_workflows.okf_book.shared.blueprint import blueprint
 from workhorse_workflows.kit.leased_env import scoped_envs
@@ -231,31 +232,31 @@ class BookFlow(Workflow):
         return tuple(self.call(book_paths, self.root, books.service_module(self.code_root, service)))
 
     def _commit_or_await[**P, T: Transition](
-        self, message: str, pathspecs: tuple[str, ...], replay: Callable[[], T | None], retry: Callable[P, Transition], *args: P.args, **kwargs: P.kwargs
+        self, book: BookCommit, replay: Callable[[], T | None], retry: Callable[P, Transition], *args: P.args, **kwargs: P.kwargs
     ) -> Await[P] | T | None:
-        """Commit exactly *pathspecs*. Each new refusal goes to its own turn that fixes what it names, up to four turns, and the commit is tried again after each. A turn that changed the book's Python sends the book through *replay* first, and a transition it returns ends the commit. A refusal that repeats one already sent, or one after the last turn, waits for the operator, whose answer commits again."""
-        refusal = self.call(commit_book_paths, self.root, message, pathspecs)
+        """Commit exactly the *book*'s paths. Each new refusal goes to its owner's session, which fixes what it names, up to four turns, and the commit is tried again after each. A turn that changed the book's Python sends the book through *replay* first, and a transition it returns ends the commit. A refusal that repeats one already sent, or one after the last turn, waits for the operator, whose answer commits again."""
+        refusal = self.call(commit_book_paths, self.root, book.message, book.pathspecs)
         seen: list[str] = []
         said = ""
         while refusal and refusal not in seen and len(seen) < FIX_COMMIT_TURNS:
             seen.append(refusal)
-            before = self.call(book_digest, self.root, pathspecs)
-            said = self._fix_refused_commit(refusal, pathspecs)
-            if self.call(book_digest, self.root, pathspecs) != before:
+            before = self.call(book_digest, self.root, book.pathspecs)
+            said = self._fix_refused_commit(refusal, book)
+            if self.call(book_digest, self.root, book.pathspecs) != before:
                 red = replay()
                 if red is not None:
                     return red
-            refusal = self.call(commit_book_paths, self.root, message, pathspecs)
+            refusal = self.call(commit_book_paths, self.root, book.message, book.pathspecs)
         if not refusal:
             return None
         return self._await_operator_on_refused_commit(f"{refusal}\n\n{said}" if said else refusal, retry, *args, **kwargs)
 
     def _checks_or_fix(
-        self, message: str, pathspecs: tuple[str, ...], seen: list[str], check: Callable[..., Transition], checks: Callable[..., Transition], **params: object
+        self, book: BookCommit, seen: list[str], check: Callable[..., Transition], checks: Callable[..., Transition], **params: object
     ) -> Await[...] | Continue[...] | None:
-        """Run the commit checks before the book is played. Each new refusal goes to its own fix turn, up to four in all, and the book goes back through *check* because the turn changed it. A refusal that repeats one already sent, or one after the last turn, waits for the operator, whose answer runs *checks* again with the count cleared."""
+        """Run the commit checks before the book is played. Each new refusal goes to the *book*'s owner session, up to four in all, and the book goes back through *check* because the turn changed it. A refusal that repeats one already sent, or one after the last turn, waits for the operator, whose answer runs *checks* again with the count cleared."""
         _ = self.call(render_book_agent_files, self.root)
-        refusal = self.call(book_commit_checks, self.root, message, pathspecs)
+        refusal = self.call(book_commit_checks, self.root, book.message, book.pathspecs)
         if not refusal:
             return None
         if refusal in seen or len(seen) >= FIX_COMMIT_TURNS:
@@ -266,21 +267,25 @@ class BookFlow(Workflow):
                 **params,
                 seen=[],
             ).because("the repo refused the commit checks")
-        said = self._fix_refused_commit(refusal, pathspecs)
+        said = self._fix_refused_commit(refusal, book)
         return Continue(f"{refusal}\n\n{said}" if said else refusal, check, **params, seen=[*seen, refusal]).because("the commit checks refused")
 
-    def _fix_refused_commit(self, refusal: str, pathspecs: tuple[str, ...]) -> str:
-        """One turn at the repo's root reads the refusal and fixes its cause. Returns what the turn said of it, for the operator a second refusal reaches."""
+    def _fix_refused_commit(self, refusal: str, book: BookCommit) -> str:
+        """The owner of the *book* reads the refusal in the session that wrote it and fixes its cause. Returns what the turn said of it, for the operator a second refusal reaches."""
         try:
             fix = self.agent(
                 "shared/prompts/fix-refused-commit.md",
                 returns=CommitFix,
+                power="high",
                 timeout=FIX_COMMIT_TIMEOUT,
-                args={"refusal": refusal, "paths": list(pathspecs)},
+                args={"refusal": refusal, "paths": list(book.pathspecs)},
                 cwd=self.root,
+                add_dirs=self._add_dirs(),
+                session=book.owner,
             )
         except (AgentTurnFailed, AgentTimeout, OutputParseError) as ended:
             self.logger.warning("the turn sent to a refused commit ended without a reply: %s", ended)
+            self.reset_session(book.owner)
             return ""
         if fix.blocked:
             return f"A turn sent to fix it changed nothing: {fix.blocked}"

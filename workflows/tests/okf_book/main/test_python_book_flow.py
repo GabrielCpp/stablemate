@@ -94,14 +94,14 @@ def test_a_run_that_could_not_judge_waits_and_runs_again_without_a_lap(tmp_path:
     assert runner.total == 0
 
 
-def test_a_green_check_sends_the_book_to_the_commit_checks_and_play_runs_it_into_the_run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_green_check_sends_the_book_to_its_readers_findings_and_play_runs_it_into_the_run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen = book_exits(monkeypatch)
     flow, _runner = build_flow(tmp_path)
 
     checked = flow.check(lap=1)
     played = flow.play(lap=1)
 
-    assert isinstance(checked, Continue) and checked.state == "checks"
+    assert isinstance(checked, Continue) and checked.state == "audit"
     assert isinstance(played, Continue) and played.state == "account"
     assert [each[3] for each in seen] == ["scenarios", "check", "run"]
     assert seen[2][3:] == ["run", "services.ledger", "--out", str(flow.run_dir / "book-run" / "services.ledger"), "--fresh-data"]
@@ -120,13 +120,13 @@ def test_a_missing_list_that_is_not_empty_sends_the_owner_another_lap_with_the_l
     assert seen[0][3:] == ["missing", "services.ledger", "--app", str(flow.code_root), "--under", "ledger"]
 
 
-def test_an_empty_missing_list_sends_the_book_to_its_audit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_empty_missing_list_stamps_the_book(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     book_exits(monkeypatch)
     flow, _runner = build_flow(tmp_path)
 
     step = flow.account(lap=1)
 
-    assert isinstance(step, Continue) and step.state == "audit"
+    assert isinstance(step, Continue) and step.state == "stamp"
 
 
 def test_a_missing_list_still_full_after_the_last_lap_waits_for_the_operator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

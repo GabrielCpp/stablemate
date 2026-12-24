@@ -17,7 +17,7 @@ from workhorse_workflows.okf_book.catch_up.models import STALE, BatchLog, BatchP
 from workhorse_workflows.okf_book.catch_up.nodes import BOOK, book_modules, catch_up_batch, catch_up_declined, catch_up_diff, catch_up_fill, catch_up_format_notes, catch_up_move, catch_up_outcomes, catch_up_record
 from workhorse_workflows.okf_book.catch_up.register import undeclined
 from workhorse_workflows.okf_book.catch_up.report import kind_moves, note_kinds, note_listing, read_check
-from workhorse_workflows.okf_book.shared.book_commits import caught_up_book_commit_subject, format_book_commit_subject
+from workhorse_workflows.okf_book.shared.book_commits import BookCommit, caught_up_book_commit_subject, format_book_commit_subject
 from workhorse_workflows.okf_book.shared.book_flow import BLOCKED_GATE, COULD_NOT_JUDGE, ENVIRONMENT_GATE, MAX_LAPS, RED_GATE, BookFlow, blocked_question, environment_question, owed_question, red_question
 from workhorse_workflows.okf_book.shared.book_format import mark_book_format
 from workhorse_workflows.okf_book.shared.metrics import read_metrics
@@ -206,8 +206,8 @@ class CatchUpBooks(BookFlow):
         return red or Continue(gate, self.checks, service=service, lap=lap, added=added, ignored=ignored, seen=seen or []).because("the check passes")
 
     def checks(self, service: str, lap: int, added: list[str], ignored: list[str], seen: list[str] | None = None) -> Continue[...] | Await[...]:
-        """Meet the repo's commit checks over the book's package before the targeted run, so a refusal costs no replay. Each refusal goes to a fix turn and back to the check, and a pass plays the targeted run."""
-        waiting = self._checks_or_fix(self._message(service, lap), self._paths(service), seen or [], self.check, self.checks, service=service, lap=lap, added=added, ignored=ignored)
+        """Meet the repo's commit checks over the book's package before the targeted run, so a refusal costs no replay. Each refusal goes to the owner's session and back to the check, and a pass plays the targeted run."""
+        waiting = self._checks_or_fix(BookCommit(self._message(service, lap), self._paths(service), owner_chain(service)), seen or [], self.check, self.checks, service=service, lap=lap, added=added, ignored=ignored)
         return waiting or Continue(None, self.play, service=service, lap=lap, added=added, ignored=ignored).because("the commit checks pass")
 
     def play(self, service: str, lap: int, added: list[str], ignored: list[str]) -> Continue[...] | Await[...]:
@@ -318,7 +318,7 @@ class CatchUpBooks(BookFlow):
     def commit(self, service: str, lap: int, added: list[str], ignored: list[str]) -> Continue[...] | Await[...]:
         """Commit the book's package and its stamp as one batch, and record the batch. A book with notes left and fewer than `batches` batches done goes on to the next batch, and any other book is recorded as caught up. A retry after the commit landed finds nothing to commit."""
         report = self._report(service)
-        waiting = self._commit_or_await(self._message(service, lap), self._paths(service), lambda: self._replayed(service, lap, added, ignored), self.commit, service=service, lap=lap, added=added, ignored=ignored)
+        waiting = self._commit_or_await(BookCommit(self._message(service, lap), self._paths(service), owner_chain(service)), lambda: self._replayed(service, lap, added, ignored), self.commit, service=service, lap=lap, added=added, ignored=ignored)
         if waiting:
             return waiting
         notes = self.call(catch_up_format_notes, self.run_dir, service, ())

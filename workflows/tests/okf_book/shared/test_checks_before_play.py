@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from okf_book.catch_up import flows as catch_up
-from okf_book.main.flows import book_exits, fixing_flow
+from okf_book.main.flows import book_exits, fixing_flow, read_and_clean
 from okf_book.support import FIX_COMMIT_NODE, advance, git, refused_with
 from workhorse.pyflow import Await, Continue
 
@@ -68,9 +68,10 @@ def test_a_resumed_state_keeps_its_count_through_the_check(tmp_path: Path, monke
     _ = refused_with(monkeypatch, ["third said no"])
     _ = book_exits(monkeypatch)
     flow, _runner = fixing_flow(tmp_path)
+    read_and_clean(flow)
 
     back = flow.checks(lap=1, seen=["first said no", "second said no"])
-    again = advance(flow, back)
+    again = advance(flow, advance(flow, back))
 
     assert isinstance(back, Continue) and back.params["seen"] == ["first said no", "second said no", "third said no"]
     assert isinstance(again, Continue) and again.state == "checks" and again.params["seen"] == back.params["seen"]
@@ -79,11 +80,12 @@ def test_a_resumed_state_keeps_its_count_through_the_check(tmp_path: Path, monke
 def test_the_python_book_checks_between_check_and_play_and_a_refusal_plays_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ran = book_exits(monkeypatch)
     flow, _runner = fixing_flow(tmp_path)
+    read_and_clean(flow)
     _ = refused_with(monkeypatch, ["", "ruff said F401"])
 
-    checked = flow.check(lap=1)
+    checked = advance(flow, flow.check(lap=1))
     passed = advance(flow, checked)
-    refused = advance(flow, flow.check(lap=1))
+    refused = advance(flow, checked)
 
     assert (checked.state, passed.state, refused.state) == ("checks", "play", "check")
     assert not [argv for argv in ran if argv[3] == "run"]

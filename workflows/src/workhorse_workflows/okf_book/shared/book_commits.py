@@ -1,6 +1,17 @@
 """The messages a book is committed under, which tell a rerun whether this workflow finished it."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class BookCommit:
+    """One commit of a book: its message, the paths it takes, and the session that owns the book and repairs a refusal."""
+
+    message: str
+    pathspecs: tuple[str, ...]
+    owner: str
+
 
 
 def book_commit_subject(service: str) -> str:

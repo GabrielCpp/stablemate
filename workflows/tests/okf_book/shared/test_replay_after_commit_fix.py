@@ -13,6 +13,7 @@ from workhorse.pyflow import Continue
 
 from workhorse_workflows.okf_book.main.python_book_flow import WritePythonBook
 from workhorse_workflows.okf_book.shared import book_flow
+from workhorse_workflows.okf_book.shared.book_commits import BookCommit
 from workhorse_workflows.okf_book.shared.book_flow import book_digest
 
 LOG = logging.getLogger("test")
@@ -43,7 +44,7 @@ def _editing_flow(tmp_path: Path, edits: bool) -> WritePythonBook:
 
 
 def _commit(flow: WritePythonBook, replay: Callable[[], Continue[...] | None]) -> object:
-    return flow._commit_or_await("docs(ledger): write the book", ("services/ledger",), replay, flow.commit, lap=1)  # pyright: ignore[reportPrivateUsage]
+    return flow._commit_or_await(BookCommit("docs(ledger): write the book", ("services/ledger",), "pybook:ledger"), replay, flow.commit, lap=1)  # pyright: ignore[reportPrivateUsage]
 
 
 def test_a_fix_turn_that_leaves_the_book_alone_retries_the_commit_without_a_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
