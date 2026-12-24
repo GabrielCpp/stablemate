@@ -67,6 +67,15 @@ def seed_database(logger: logging.Logger, environment: str) -> Seeded:
 value, and `check=True` fails the node rather than letting a silent non-zero exit
 hand the next state a half-seeded stack.
 
+## Pushing from an agent turn
+
+A node or an agent that runs `git push` or `ssh` needs no saddlebag command around it. On a
+machine set up with `saddlebag device add`, SSH asks saddlebag for the signature by itself.
+In a container, mount the volume of `saddlebag serve --store vault` and set `SSH_AUTH_SOCK`,
+as the README's
+[SSH for containers](https://github.com/GabrielCpp/stablemate/blob/main/saddlebag/README.md#ssh-for-containers)
+shows. When a login is refused, `saddlebag doctor` names the cause.
+
 ## Signing in from an agent turn
 
 An agent driving a browser does not receive a password. It lists the candidates for

@@ -41,8 +41,8 @@ A repository's non-secret configuration lives in its `stack.yml`, not in saddleb
 
 ## The OS keyring
 
-The keyring store accepts two backends of the `keyring` library, by name: the Secret
-Service (gnome-keyring, KDE Wallet) and the macOS Keychain. Any other backend,
+The keyring store accepts three backends of the `keyring` library, by name: the Secret
+Service (gnome-keyring, KDE Wallet), the macOS Keychain and the Windows Credential Manager. Any other backend,
 including the plaintext ones in `keyrings.alt`, is refused as "no OS keyring on this
 session". Nothing degrades to a file.
 
@@ -62,6 +62,34 @@ of the Vault store, not a lesser one.
   with no prompt. A reinstalled interpreter prompts once per item, and "Always Allow"
   or `security add-generic-password -T <interpreter>` extends the trust to it.
   `doctor` prints the interpreter path on macOS for that purpose.
+
+## SSH keys sign and stay
+
+An SSH key is one more value of a secret. `serve --store keyring` or `serve --store vault`
+signs with it over a socket that speaks the protocol of OpenSSH's agent.
+
+- **The socket never gives a private key back.** It lists public keys and signs. It refuses
+  to add, remove or lock a key through `ssh-add`. Among saddlebag's commands only `export`
+  writes a private key out, and it asks a person at a terminal first.
+- **Nobody is asked per login.** That is the purpose: an agent pushes while you are away.
+  Whoever reaches the socket can use every kept key, for as long as they reach it. Keep
+  only the keys that agents may use.
+- **On a machine, only your account opens the socket.** `serve` closes `~/.saddlebag` to
+  other accounts. The Windows pipe admits the same account alone.
+- **A Docker volume opens it to every container that mounts it**, whatever user runs inside.
+  Mount it read-only, so a container cannot delete the socket the others use.
+- **No key file is written on a device.** `device add` reads the key from 1Password after you
+  approve it, sends it over the SSH login on stdin, and the machine's own keyring keeps it.
+  The key never reaches a command line or a log.
+- **`serve` keeps no copy.** It reads the store for each signature, so a removed key stops
+  signing at once. When the store is locked, or would ask a person first, it refuses.
+- **One key serves all your machines.** A machine you lose can sign until its key is
+  replaced. `device remove HOST --lost` puts a new key on GitHub and on the machines you
+  kept, and deletes the old one there. It names each machine and server where the old key
+  still works.
+
+An SSH agent that you forward to a server with `ssh -A` lets that server use your keys while
+you are connected. Saddlebag turns no forwarding on.
 
 ## The daemon holds the token
 

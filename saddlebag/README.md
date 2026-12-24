@@ -7,13 +7,14 @@ that an agent driving a `workhorse` workflow never holds a secret in its context
 secret leaves the store in exactly three ways. `fill` types it into a field of a browser
 over the Chrome DevTools Protocol. `type` types it into the focused field of an Android
 device over adb. `exec` runs a command with it set in that command's process
-environment. None of them hands the value back to whoever ran it. Around the
-store, `env` reads a dotenv file with its secret lines masked, and `guard` is the
+environment. None of them hands the value back to whoever ran it. An SSH key never
+leaves at all: `serve` signs a login with it, the way 1Password does, and asks nobody
+([SSH keys](#ssh-keys)). Around the store, `env` reads a dotenv file with its secret lines masked, and `guard` is the
 Claude Code hook that refuses the tool call which would have read a dotenv, key or
 credentials file.
 
-One daemon holds the HashiCorp Vault token, and every other command is a thin client
-over a unix socket. That is what lets the same tool serve a run on the host and a run
+With a Vault, one daemon holds the HashiCorp Vault token, and every other command is a thin
+client over a unix socket. That is what lets the same tool serve a run on the host and a run
 in a container: the container sees the socket and nothing else.
 
 ---
@@ -128,14 +129,87 @@ docker run \
 
 ---
 
+## SSH keys
+
+An agent that runs `git push` while you are away stops at the prompt of your SSH agent.
+Saddlebag keeps an SSH key in the store and signs with it, so the push goes through. No
+private key file is written.
+
+```bash
+saddlebag device add HOST            # a machine that accepts your 1Password key over SSH
+saddlebag device add --here          # this machine
+saddlebag device remove HOST         # you still have it
+saddlebag device remove HOST --lost  # it is gone: a new key replaces the old one everywhere else
+```
+
+`device add` runs on a machine where 1Password is open and its command line is turned on.
+You approve the prompt. The command copies the key into the machine's OS keyring, installs
+saddlebag for that account, starts `serve` at each sign-in, and points SSH at it for
+`github.com` and for your other machines. It works on Linux, macOS and Windows, and Git
+inside WSL uses the key kept in Windows. It ends with real logins and fails when one of
+them does. Run it again after it stops, after an upgrade of saddlebag, or when a machine
+has a new address. `--from op://VAULT/ITEM` names the key when 1Password holds
+several.
+
+`serve` answers SSH only when `--store` names the store it reads:
+
+| | |
+|---|---|
+| `serve --store keyring` | a desktop: signs with the keys in the OS keyring. `device add` starts it |
+| `serve --store vault` | a container or a server: signs with the keys in Vault, and serves saddlebag's commands |
+| `serve` | Vault for saddlebag's commands, and no SSH |
+
+The socket is `~/.saddlebag/ssh/agent.sock`, and `//./pipe/saddlebag-ssh` on Windows. It
+speaks the protocol of OpenSSH's agent, so `SSH_AUTH_SOCK` set to that address serves
+`ssh-add -L` and Git commit signing too. It lists keys and signs. It never gives a private
+key back, and it refuses to add or remove one through `ssh-add`. Whoever reaches the
+socket can use every key kept there, so keep only the keys that agents may use.
+
+`saddlebag doctor` says whether `serve` answers, which keys it offers, and what to do about
+each one it cannot read. After a restart, sign in at the machine once: the keyring opens
+at sign-in.
+
+### SSH for containers
+
+Agents in containers get their keys from Vault. Run `serve` in a container of its own, with
+its socket in a Docker volume. `saddlebag` here is an image with `stablemate-saddlebag`
+installed, and `TOKEN` is the 1Password reference of a Vault token.
+
+```bash
+op read TOKEN | docker run --rm -i --name saddlebag -e VAULT_ADDR=ADDRESS \
+  -v saddlebag-ssh:/root/.saddlebag/ssh saddlebag saddlebag serve --store vault
+```
+
+Keep the key once, from another shell. `KEY` is the 1Password reference of the private key.
+
+```bash
+docker exec saddlebag saddlebag secret create agents --description "SSH for agents"
+op read "KEY?ssh-format=openssh" | docker exec -i saddlebag saddlebag secret set agents --field ssh-key
+```
+
+Then mount the socket and the known servers in each agent's container:
+
+```bash
+docker run -v saddlebag-ssh:/run/saddlebag-ssh:ro \
+  -e SSH_AUTH_SOCK=/run/saddlebag-ssh/agent.sock \
+  -v "$HOME/.saddlebag/ssh/known-servers:/etc/ssh/ssh_known_hosts:ro" IMAGE
+```
+
+`device add` writes the known servers file on the machine that runs the containers.
+`serve` renews the token for as long as Vault allows, and says at start when Vault will end
+it.
+
+---
+
 ## Secrets and tags
 
 A **secret** has a name, an optional username, a description an agent reads to choose
 between candidates, an optional `var` naming the environment variable `exec` fills it
 into, a set of `key=value` tags, and a map of printable metadata such as a phone number
 or a role, given with `--meta key=value` and changed later with `secret meta` and `secret
-unmeta`. It holds up to two values: a `password` and a `totp` enrolment seed. The
-username and the metadata may print. The two values never do.
+unmeta`. It holds up to three values: a `password`, a `totp` enrolment seed and an
+`ssh-key`. The username and the metadata may print. The values never do. Of an SSH key,
+saddlebag prints the public line.
 
 ```jsonc
 {
@@ -160,9 +234,10 @@ carries `environment=<slug>`, the tag the stack root's `secrets: saddlebag:` nam
 
 | | |
 |---|---|
-| `serve` | run the daemon; token from stdin, the OS keyring or a 0600 file; `--keep-token` stores one |
+| `serve` | run the daemon; token from stdin, the OS keyring or a 0600 file; `--keep-token` stores one; `--store keyring` or `--store vault` answers SSH from that store |
+| `device add` `remove` | set up a machine so its agents log in to GitHub and to your other machines, or take it out |
 | `list` `tags` | query by tag; neither can emit a value |
-| `secret create` `edit` `set` `unset` `remove` `tag` `untag` `meta` `unmeta` | manage a secret; `edit` changes its username, description or var, and an empty value clears one; `set` reads its value from stdin; `meta K=V` adds or overwrites printable metadata, `unmeta KEY` drops it |
+| `secret create` `edit` `set` `unset` `remove` `tag` `untag` `meta` `unmeta` | manage a secret; `edit` changes its username, description or var, and an empty value clears one; `set` reads its value from stdin, and `--field ssh-key` keeps a private key; `meta K=V` adds or overwrites printable metadata, `unmeta KEY` drops it |
 | `fill` | type a secret's username, password or current TOTP code into a browser field |
 | `type` | type a secret's username, password, current TOTP code or metadata value into the focused field of an Android device |
 | `exec` | run a command with matching secrets in its environment |
@@ -171,12 +246,16 @@ carries `environment=<slug>`, the tag the stack root's `secrets: saddlebag:` nam
 | `env set` | assign a value to a key in a dotenv when neither the line nor the value is secret |
 | `export` `import` | write the whole store with its values to a plaintext JSON file, from a terminal only, and load such a file back |
 | `guard --hook` `guard install` | the Claude Code PreToolUse hook that denies a read of a dotenv, key, credentials or export file, and its installer |
-| `doctor` | backend and route in use, store reachable, secrets with no value, orphan keyring items, stray token file, and on the daemon route where its token came from |
+| `doctor` | backend and route in use, store reachable, secrets with no value, orphan keyring items, stray token file, whether `serve` answers SSH and with which keys, and on the daemon route where its token came from |
 
 ```bash
 saddlebag fill NAME --field username|password|totp --selector S [--url-contains X]
 saddlebag type NAME [--field username|password|totp|meta.KEY] [--device SERIAL]
 saddlebag exec [--tag k=v]... [--env VAR=NAME[.field|.meta.KEY]]... -- cmd args...
+saddlebag secret set NAME [--field password|totp|ssh-key] [--replace]
+saddlebag serve [--store keyring|vault]
+saddlebag device add HOST|--here [--from op://VAULT/ITEM]
+saddlebag device remove HOST [--lost]
 saddlebag env show|keys|classify FILE [--json]
 saddlebag env import FILE --keys KEY[,KEY...] [--tag k=v]... [--prefix TEXT] [--json]
 saddlebag env set FILE KEY VALUE
@@ -189,6 +268,10 @@ saddlebag guard install --user|--project
 `--env VAR=NAME.field` binding may name any field, including the username, the
 current TOTP code and a metadata key as `NAME.meta.KEY`. A secret matched by tag that has no `var` is an error naming it,
 not a silent skip.
+
+`secret set --field ssh-key` takes an Ed25519 key, or an RSA key of 2048 to 4096 bits, with
+no passphrase. A secret that already holds another key refuses it unless `--replace` is
+given. `fill`, `type` and `exec` cannot name the `ssh-key` field.
 
 **What each verb guarantees.** `fill` reports a character count, a selector and a URL.
 The value is typed through `Input.insertText` and never interpolated into an evaluated
@@ -276,7 +359,8 @@ owner-only (0600), never over an existing file, and its name must end in
 ```
 
 Each secret has the shape `list --json` prints, with `values` in place of `fields`.
-`values` always carries `password` and `totp`, and `""` means no value. A value the
+`values` always carries `password` and `totp`, and `""` means no value. It carries `ssh-key`
+for a secret that holds one. A value the
 catalogue lists and the keyring no longer holds exports as `""` too. Secrets are in
 name order, so export, import into an empty store and export again gives the same bytes.
 
@@ -285,8 +369,9 @@ kind than the one it came from: export from the macOS Keychain, import into Vaul
 behind the daemon. It checks every secret first, with the same rules `secret create`
 and `secret set` apply, and a name already in the store is refused unless `--replace`
 is given. Every problem is reported at once and nothing is written. With `--replace`
-the file's version of a secret wins whole: a value the file leaves `""` is dropped. It
-prints `imported NAME` per secret and never a value. If the store fails partway, the
+the file's version of a secret wins whole: a value the file leaves `""` is dropped. A kept
+SSH key stays when the file has none for it. `import` prints `imported NAME` per secret and
+never a value, then tells you to delete the file. If the store fails partway, the
 error names the secrets imported before the failure.
 
 ---
@@ -412,8 +497,13 @@ saddlebag/
 ├── transfer.py   # export and import: the whole store as one plaintext JSON document, and the import plan
 ├── lookup.py     # `secret_value`: a secret's value for Python code, and SecretUnavailable
 ├── store.py      # the SecretStore contract every verb talks to, and StoreUnavailable
+├── ssh/          # kept SSH keys: the key, the agent protocol, and the socket that signs
+├── devices/      # `device add` and `device remove`: 1Password, SSH, GitHub and the start at sign-in
+├── serving.py    # `serve`: which store, the Vault daemon and the SSH socket
+├── diagnosis.py  # `doctor`
+├── console.py    # what every command shares: print a result or an error, ask the store
 ├── custody.py    # the Vault token's three sources and the refusal
-├── daemon.py     # `serve`: the socket accept loop over the verbs
+├── daemon.py     # the socket accept loop over the verbs
 ├── protocol.py   # the socket path, newline-JSON framing and the client's send()
 ├── vault.py      # Vault KV v2: values in the secret's data, metadata in its custom metadata
 ├── keyring_store.py  # the OS keyring door and the shelf: values in the keyring, records in the catalogue
