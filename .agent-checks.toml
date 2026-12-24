@@ -51,6 +51,21 @@ reads /proc/<pid>/stat behind a sys.platform == linux guard as the Linux fast pa
 "ostler/ostler/qa/phone_kit.py" = """
 holds the one POSIX branch of the emulator launch, which starts the emulator with start_new_session so it outlives the stack bring-up, while the Windows branch uses CREATE_NEW_PROCESS_GROUP and DETACHED_PROCESS. Exit condition: none, a booted emulator is meant to outlive its launcher on every platform."""
 
+"saddlebag/saddlebag/devices/autostart.py" = """
+names the operator's session by os.getuid, for systemd on Linux and launchd on macOS, while the Windows branch registers a scheduled task. Exit condition: none, each system starts a program at sign-in its own way."""
+
+"saddlebag/saddlebag/devices/github.py" = """
+holds the one POSIX branch that leaves gh waiting for the operator's approval, with start_new_session, while the Windows branch uses CREATE_NEW_PROCESS_GROUP and DETACHED_PROCESS. Exit condition: none, gh outlives the command on every system."""
+
+"saddlebag/saddlebag/devices/host.py" = """
+reads the public host keys of OpenSSH from /etc/ssh on Linux and macOS, while Windows reads them from ProgramData. Exit condition: none, OpenSSH keeps them there."""
+
+"saddlebag/saddlebag/devices/link.py" = """
+reads the public host keys of a Linux or macOS device from /etc/ssh over SSH, while a Windows device takes a PowerShell script. Exit condition: none, OpenSSH keeps them there."""
+
+"saddlebag/saddlebag/ssh/listener.py" = """
+holds the lock of the Unix socket with fcntl, on Linux and macOS alone, while Windows listens on a named pipe that only one process can own. Exit condition: none."""
+
 "workflows/src/workhorse_workflows/kit/tools.py" = """
 holds the one POSIX branch of the process-group helper, which starts a child with start_new_session and kills its group with os.killpg and SIGKILL, while the Windows branch uses CREATE_NEW_PROCESS_GROUP and process.kill. Exit condition: replace with Windows Job Objects once a Windows CI runner exercises process supervision."""
 

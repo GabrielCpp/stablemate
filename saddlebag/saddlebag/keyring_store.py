@@ -63,9 +63,9 @@ def _windows_errors() -> tuple[type[Exception], ...]:
     """What the Credential Manager raises, which is no KeyringError."""
     if sys.platform != "win32":
         return ()
-    from win32ctypes.pywin32 import pywintypes
+    import importlib
 
-    return (pywintypes.error,)
+    return (importlib.import_module("win32ctypes.pywin32.pywintypes").error,)
 
 
 def _no_session(exc: BaseException | None) -> bool:

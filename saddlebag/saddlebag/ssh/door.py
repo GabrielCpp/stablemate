@@ -5,11 +5,13 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import keyring
 import keyring.errors
 from keyring.backend import KeyringBackend
 from keyring.backends import SecretService, macOS
+from keyring.compat import properties
 
 from saddlebag.keyring_store import ABSENT, MACOS_NO_DIALOG, SERVICE, open_door
 from saddlebag.store import StoreUnavailable
@@ -24,10 +26,16 @@ DEFAULT_COLLECTION = "/org/freedesktop/secrets/aliases/default"
 KEYCHAIN_UNLOCKED = 1
 
 
-class QuietSecretService(SecretService.Keyring):
-    """The Secret Service without its unlock dialog and without creating a keyring."""
+class OpenedByName:
+    """Keeps a backend out of the ones keyring picks from. It picks among every subclass of its own backends."""
 
-    priority = 0.1
+    @properties.classproperty
+    def priority(cls) -> Any:
+        raise RuntimeError("only serve opens this keyring")
+
+
+class QuietSecretService(OpenedByName, SecretService.Keyring):
+    """The Secret Service without its unlock dialog and without creating a keyring."""
 
     def get_preferred_collection(self) -> secretstorage.Collection:
         import secretstorage
@@ -36,7 +44,7 @@ class QuietSecretService(SecretService.Keyring):
         try:
             collection = secretstorage.Collection(bus, DEFAULT_COLLECTION)
             locked = collection.is_locked()
-        except secretstorage.exceptions.SecretStorageException as exc:
+        except secretstorage.SecretStorageException as exc:
             bus.close()
             raise StoreUnavailable(LOCKED) from exc
         if locked:
@@ -49,10 +57,8 @@ class QuietSecretService(SecretService.Keyring):
             raise StoreUnavailable(LOCKED)
 
 
-class QuietKeychain(macOS.Keyring):
+class QuietKeychain(OpenedByName, macOS.Keyring):
     """The Keychain without its dialogs."""
-
-    priority = 0.1
 
     def __init__(self) -> None:
         import ctypes

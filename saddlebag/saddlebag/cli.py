@@ -466,6 +466,20 @@ def _tag_option(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--tag", action="append", default=[], metavar="K=V", help="match secrets carrying this tag; repeatable")
 
 
+def cmd_device(args: argparse.Namespace) -> int:
+    from saddlebag.devices import commands
+    from saddlebag.devices.places import DeviceError
+
+    try:
+        if args.device_command == "add":
+            commands.add(args.host, args.source)
+        else:
+            commands.remove(args.host, lost=args.lost)
+    except DeviceError as exc:
+        return error(str(exc), 1)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     import argparse
     from importlib.metadata import version as _pkg_version
@@ -608,6 +622,18 @@ def build_parser() -> argparse.ArgumentParser:
     scope.add_argument("--user", action="store_true", help="edit ~/.claude/settings.json")
     scope.add_argument("--project", action="store_true", help="edit ./.claude/settings.json")
     g.set_defaults(func=cmd_guard)
+
+    dv = sub.add_parser("device", help="set up your machines so agents on them log in to GitHub and to each other")
+    dsub = dv.add_subparsers(dest="device_command", required=True)
+    da = dsub.add_parser("add", help="set up a machine over SSH, or repair it: saddlebag, serve, the key from 1Password")
+    which = da.add_mutually_exclusive_group(required=True)
+    which.add_argument("host", nargs="?", metavar="HOST", help="a name from your SSH config, or user@address")
+    which.add_argument("--here", action="store_true", help="set up this machine")
+    da.add_argument("--from", dest="source", metavar="OP", help="op:// reference of the SSH key to use when 1Password holds several")
+    dr = dsub.add_parser("remove", help="take the key off a machine and forget it")
+    dr.add_argument("host", metavar="HOST")
+    dr.add_argument("--lost", action="store_true", help="HOST is gone: put a new key everywhere else")
+    dv.set_defaults(func=cmd_device)
 
     d = sub.add_parser("doctor", help="check the daemon, Vault and the stored values")
     d.add_argument("--json", action="store_true")
