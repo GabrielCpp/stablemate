@@ -129,7 +129,9 @@ class Player:
             self.lent.append((step.flag, account, self.flags.get((step.flag.name, account.person), False)))
             return self.turn(step.flag, account, on=step.on)
         if isinstance(step, proving.Until):
-            return self._until(step)
+            of = self.library.find(step.request.of)
+            with expecting.arranging(self.judge.outcomes, expecting.named(self.judge.outcomes, of, step.request.expect)):
+                return self._until(step, of)
         if isinstance(step, proving.Counted):
             return self.entries.counting.count(step)
         if isinstance(step, proving.Kept):
@@ -349,8 +351,8 @@ class Player:
             raise NotSupplied(f"nothing in the stack gives {name}, which {of.__name__} needs")
         return None
 
-    def _until(self, step: proving.Until) -> Any:
-        of, limit = self.library.find(step.request.of), seconds(step.within)
+    def _until(self, step: proving.Until, of: Any) -> Any:
+        limit = seconds(step.within)
         if issubclass(of, words.Screen):
             return self.pages.watch(of, step.request.actor, step.shows, limit, step.within)
         answer: Any = None

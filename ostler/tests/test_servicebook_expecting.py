@@ -9,10 +9,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from ostler.servicebook import pages, until
 from ostler.servicebook.judging import Failed
 from ostler.servicebook.loading import BookError
+from ostler.servicebook.pages import Open, Pages
 from ostler.servicebook.play import Player
 from ostler.servicebook.report import Report
+from ostler.servicebook.seen import read_snapshot
 from ostler.servicebook.stack import Stack
 from ostler.servicebook.values import Asked
 from ostler.servicebook.wire import Said
@@ -86,6 +89,18 @@ class House(Screen):
     notice = Part("alert", "Failed")
 
 
+class Shelf(Screen):
+    """The shelf of orders."""
+    path = "/shelf"
+    title = Part("heading", "Orders")
+    notice = Part("alert", "Failed")
+    loaded: Literal["read", "lost"] = OneOf("read", "lost", code="a.tsx::A")
+    source = "a.tsx::A"
+
+    def result(self) -> Shows:
+        return Shows(Shelf.title) if self.loaded == "read" else Shows(Shelf.notice)
+
+
 class PressRemove(Interaction):
     """Removes the room on the screen."""
     on = House
@@ -133,6 +148,35 @@ def test_the_case_holds_for_its_step_alone(played: Any, monkeypatch: pytest.Monk
 
     with pytest.raises(Failed):
         player.perform(book.ListOrders.by(None))
+
+
+def test_a_wait_holds_the_answer_to_the_case_it_expects(played: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    player, book = played
+    answers(player, monkeypatch, 200, {"quotaReached": False})
+
+    with pytest.raises(Failed):
+        player.perform(until(book.ListOrders.by(None, expect=book.ListOrders.case(allowance="full")), lambda _: True, within="1 second"))
+
+
+@pytest.mark.parametrize(("loaded", "page"), [("read", '- heading "Orders"'), ("lost", '- alert "Failed"')])
+def test_a_wait_holds_the_page_to_the_case_it_expects(
+    played: Any, monkeypatch: pytest.MonkeyPatch, loaded: str, page: str
+) -> None:
+    player, book = played
+    monkeypatch.setattr(pages, "SHOWS_SECONDS", 0.2)
+    monkeypatch.setattr(player, "account", lambda _: SimpleNamespace(known=dict, proof=None))
+    monkeypatch.setattr(player, "asked", lambda *_: Asked(None, {}))
+    monkeypatch.setattr(player, "pages", Pages(player))
+    monkeypatch.setattr(player.pages, "window", lambda _: Open(None, SimpleNamespace(wait_for_timeout=lambda _: None), book.Shelf))
+    monkeypatch.setattr(player.pages, "snapshot", lambda _: read_snapshot(page))
+    other = "lost" if loaded == "read" else "read"
+
+    def waited(case: str) -> Any:
+        return player.perform(until(book.Shelf.by(book.supplier, expect=book.Shelf.case(loaded=case)), lambda _: True, within="1 second"))
+
+    assert waited(loaded).seen is not None
+    with pytest.raises(Failed):
+        waited(other)
 
 
 def test_the_step_says_what_a_sent_value_stands_for(played: Any, monkeypatch: pytest.MonkeyPatch) -> None:
