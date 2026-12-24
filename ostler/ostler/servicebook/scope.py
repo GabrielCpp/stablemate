@@ -14,6 +14,7 @@ from ostler.servicebook.changes import Changes, changed_for_story, changed_since
 from ostler.servicebook.followers import elsewhere, followers, journeys_over, stepped
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.routes import Routes
+from ostler.servicebook.shared_code import Landing, prove_once
 from ostler.servicebook.stamping import code_of, marks_kept, pointers
 from ostler.servicebook.states import From, Sends, declared, held_in
 from ostler.servicebook.trust import collapse_notes, collapse_value_buckets, row_bucket
@@ -29,6 +30,7 @@ class Reach:
     changed: list[str] = field(default_factory=list)
     resources: list[type[words.Resource]] = field(default_factory=list)
     commits: list[str] = field(default_factory=list)
+    proved_once: list[str] = field(default_factory=list)
 
 
 def reach(
@@ -39,8 +41,9 @@ def reach(
     since: str | None,
     app: str | None,
     story: str | None = None,
+    once: bool = False,
 ) -> Reach:
-    """Every surface of the books, or the ones a change of the code or of named elements reaches."""
+    """Every surface of the books, or the ones a change of the code or of named elements reaches. With `once`, code that many features share selects the few that prove it."""
     if (since or story) and not app:
         raise BookError("--since/--story reads the code: give its root with --app")
     interfaces = [each for book in opened for each in reader.interfaces(book)]
@@ -61,20 +64,21 @@ def reach(
     found = Reach(changed=changed, commits=commits)
     all_resources = [res for book in opened for res in book.of(words.Resource)]
     hit_resources: dict[int, type[words.Resource]] = {}
-    ptr_set, things = set[str](), set[int]()
+    landings: list[Landing] = []
     for one in changed:
         landed, named = (changes.landing(one), set[int]()) if "::" in one else (set[str](), changes.things(one))
-        for res in all_resources:
-            if any(same(p, one) for p in pointers(res)) or res.__name__ == one:
-                hit_resources[id(res)] = res
-        ptr_set, things = ptr_set | landed, things | named
-        if not landed and not named and not any(same(p, one) for res in all_resources for p in pointers(res)):
+        kept = [res for res in all_resources if res.__name__ == one or any(same(p, one) for p in pointers(res))]
+        hit_resources.update((id(res), res) for res in kept)
+        landings.append(Landing(one, landed, named, stored=bool(kept)))
+        if not landed and not named and not kept:
             found.lost.append(one)
     found.resources = list(hit_resources.values())
     found.lost = [one for one in found.lost if not one.endswith("::") or not any(
         each.startswith(one) and each not in found.lost for each in changed)]
+    proofs = _proofs(reader, opened, changes, landings, found) if once else {id(each): landings for each in interfaces}
     for each in interfaces:
-        vary = changes.vary(each, ptr_set, things)
+        held = proofs.get(id(each), [])
+        vary = changes.vary(each, {ptr for one in held for ptr in one.pointers}, {of for one in held for of in one.things})
         if vary is None:
             continue
         shown = reader.showing(each, vary)
@@ -83,6 +87,19 @@ def reach(
         else:
             found.surfaces.append((each, shown))
     return found
+
+
+def _proofs(reader: Reader, opened: list[Book], changes: Changes, landings: list[Landing], found: Reach) -> dict[int, list[Landing]]:
+    """The changes each interface has to prove, noting on *found* those that fewer prove than they reach."""
+    known: dict[tuple[frozenset[str], frozenset[int]], list[Any]] = {}
+    for one in landings:
+        key = (frozenset(one.pointers), frozenset(one.things))
+        if key not in known:
+            known[key] = [each for each in changes.interfaces if changes.vary(each, one.pointers, one.things) is not None]
+        one.hits = known[key]
+    proofs, found.proved_once = prove_once(
+        reader.library, changes, landings, lambda each: any(journeys_over(book, {id(each)}) for book in opened))
+    return proofs
 
 
 def promote_one_hop(
@@ -181,7 +198,7 @@ def affected(
     reader = Reader(library)
     repo = books_list[0].repository
     all_siblings = [library.book(m) for m in library.siblings(repo)]
-    found = reach(reader, books_list, [], since=resolved_since, story=story, app=resolved_app)
+    found = reach(reader, books_list, [], since=resolved_since, story=story, app=resolved_app, once=True)
     seed_surfaces = {id(s) for s, _ in found.surfaces}
     seed_resources = {id(r) for r in found.resources}
     promoted = promote_one_hop(library, reader, seed_surfaces, seed_resources, all_siblings)
@@ -219,6 +236,7 @@ def affected(
             print(*listings, sep="\n\n")
         print(f"journeys to play: {', '.join(report['by_journey']) or 'none'}")
         print(f"written: {written}")
+    print(*(f"proved once: {one}" for one in found.proved_once), sep="\n", end="\n" if found.proved_once else "")
     print(*unread, sep="\n", end="\n" if unread else "")
     if single_book is None or len(per_book) > 1:
         idx = folder / "affected.json"
@@ -274,6 +292,7 @@ def _book_affected_report(
         "owed": [reason] if reason else [],
         "reached": {"calls": len(items), "journeys": len(journeys), "causes": causes},
         "uncovered": [],
+        "proved_once": found.proved_once,
         "untested": only,
         "unseen_proven": unseen_proven,
         "unseen_unproven": unseen_unproven,

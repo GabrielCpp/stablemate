@@ -63,6 +63,8 @@ Every command accepts a book module such as `services.event_viewer.viewer`. `--a
 
 A change of one call selects cases one call away from it, and journeys however many calls away they are. A change of an API so selects the scenarios of the page that reaches it through a gateway. Books of another repository are read when they name this one, and their file is `<repo>-<service>-affected.json`. A book that does not load prints `not read:` and the rest are still selected.
 
+Code that several features of a book share is proved once. Its change selects the feature most of the change is about, or one element when it touches no feature of its own, and the report lists it under `proved_once` with a `proved once:` line. A change of a stored record, a state or its table still selects every reader.
+
 ## explain, search, and pages
 
 - `ostler book explain <module> <Name>`: prints everything every sibling book and decision says about one element (or `Screen.part`).
