@@ -19,7 +19,7 @@ def declared_command(run: str) -> str:
 
 
 def repo_checks(repo: Path) -> list[CommitCheck]:
-    """The valid ``[[commit-checks]]`` entries of *repo*, each a ``run`` command line and a ``budget``."""
+    """The valid ``[[commit-checks]]`` entries of *repo*, each with a ``run`` command line."""
     path = repo / CONFIG
     if not path.is_file():
         return []
@@ -29,19 +29,8 @@ def repo_checks(repo: Path) -> list[CommitCheck]:
     checks = checks_for(CONFIG, {"commit_checks": entries})
     if not isinstance(entries, list) or len(checks) != len(entries):
         print(
-            f"{CONFIG}: each [[{TABLE}]] entry needs `run`, a command line, and `budget`, "
-            "its usual cost in seconds as a positive number. An entry without both is not listed.",
+            f"{CONFIG}: each [[{TABLE}]] entry needs `run`, a command line. "
+            "An entry without one is not run.",
             file=sys.stderr,
         )
     return checks
-
-
-def print_repo_checks(repo: Path) -> None:
-    """Print one ``<command>\t<budget>`` line per check *repo* declares, after the library's."""
-    try:
-        checks = repo_checks(repo)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
-        print(f"Listed no repository commit checks: {CONFIG}: {exc}", file=sys.stderr)
-        return
-    for check in checks:
-        print(f"{declared_command(check.run)}\t{check.budget:g}")

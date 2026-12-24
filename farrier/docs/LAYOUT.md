@@ -158,8 +158,8 @@ layer that holds the policy, which `farrier policies path <name>` prints. A flat
 
 A commit check that belongs to one repository, such as a target its CI runs, is no
 policy. The repository lists it under `[[commit-checks]]` in its own
-`.agent-checks.toml`, with `run`, a command line, and `budget`, its usual cost in
-seconds. `farrier checks` prints it after the library's checks.
+`.agent-checks.toml`, with `run`, a command line. `farrier checks` prints it after the
+library's checks, and `farrier checks all` runs them all.
 
 The reason the kind exists is the double charge. A skill folded into an always-loaded
 `AGENTS.md` pays twice: its whole body is resident every turn *and* its `name` plus

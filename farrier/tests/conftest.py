@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from farrier import cli, commit_lint, layers
+from farrier import check_commands, cli, commit_lint, layers
 from farrier import sync as sync_module
 from farrier._vendor.stablemate_core import base_cache, config
 from farrier._vendor.stablemate_core.schema import HomeConfig
@@ -49,8 +49,10 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def wired_library(monkeypatch: pytest.MonkeyPatch, library: Path, tmp_path: Path) -> Path:
     monkeypatch.setattr(cli, "resolve_library_dir", lambda _cli: library)
+    monkeypatch.setattr(check_commands, "resolve_library_dir", lambda _cli: library)
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     monkeypatch.setattr(cli, "load_home_config", lambda: HomeConfig())
+    monkeypatch.setattr(check_commands, "load_home_config", lambda: HomeConfig())
     monkeypatch.setattr(sync_module, "farrier_executable", lambda: "/bin/farrier")
     monkeypatch.setattr(commit_lint, "farrier_executable", lambda: "/bin/farrier")
     return library

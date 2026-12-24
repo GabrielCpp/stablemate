@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shlex
 import subprocess
@@ -19,7 +20,7 @@ from farrier.sources import public_name
 from farrier.sync import farrier_executable
 
 TABLE = "commit-lint"
-BUDGET = 3.0
+BASE_ENV = "AGENT_CHECKS_BASE"
 BATCH = 200
 REFUSED, COULD_NOT_JUDGE = 1, 2
 HUNK = re.compile(r"^@@ -\S+ \+(?P<start>\d+)(?:,(?P<count>\d+))? @@")
@@ -44,15 +45,16 @@ def lint_check(repo: Path, sources: list[CheckSource]) -> ListedCheck | None:
     if not rules:
         return None
     named = [part for rule in dict.fromkeys(rules) for part in ("--rules", rule)]
-    return ListedCheck("farrier", shlex.join([farrier_executable(), "lint", "--repo", str(repo), *named]), BUDGET)
+    return ListedCheck("farrier", shlex.join([farrier_executable(), "lint", "--repo", str(repo), *named]))
 
 
 def changed_lines(repo: Path, pathspecs: list[str]) -> dict[str, list[range]]:
-    """Per file still on disk, the lines the commit adds or changes, narrowed to *pathspecs* when given."""
+    """Per file still on disk, the lines the work since the base adds or changes, narrowed to *pathspecs* when given."""
+    base = [os.environ[BASE_ENV]] if os.environ.get(BASE_ENV) else []
     patch = subprocess.run(
         [
             "git", "-C", str(repo), "-c", "core.quotePath=false", "diff", "--cached", "--unified=0",
-            "--diff-filter=ACMR", "--no-color", "--no-ext-diff", "--", *pathspecs,
+            "--diff-filter=ACMR", "--no-color", "--no-ext-diff", *base, "--", *pathspecs,
         ],
         capture_output=True, text=True, check=False, timeout=DEADLINE,
     )

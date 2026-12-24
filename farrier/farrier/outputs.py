@@ -582,7 +582,6 @@ class ListedCheck:
 
     owner: str
     command: str
-    budget: float
 
 
 def check_command(script: Path) -> str:
@@ -647,7 +646,7 @@ def commit_checks(sources: list[CheckSource]) -> list[ListedCheck]:
     for prefix, source, folders in sources:
         for check in _source_checks(prefix, source):
             script = installed_file(check.owner, check.run, folders, source)
-            listed.setdefault((check.owner, check.run), ListedCheck(check.owner, check_command(script), check.budget))
+            listed.setdefault((check.owner, check.run), ListedCheck(check.owner, check_command(script)))
     return list(listed.values())
 
 

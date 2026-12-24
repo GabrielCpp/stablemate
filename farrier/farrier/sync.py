@@ -18,8 +18,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-SYNC_BUDGET = 3.0
-
 State = bytes | str | None
 
 

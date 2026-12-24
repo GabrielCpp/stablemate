@@ -79,8 +79,6 @@ from farrier.managed_scopes import USER_MANAGED, repo_managed_with_claude_pointe
 from farrier.outputs import (
     check_outputs,
     check_selection,
-    check_sources,
-    commit_checks,
     install_outputs,
     normalize_agents,
     policy_hooks,
@@ -91,8 +89,8 @@ from farrier.outputs import (
     write_text,
 )
 from farrier.renderer import LOCAL_TEXT_SOURCE, Renderer
-from farrier.commit_lint import add_lint_parser, lint_check, run_lint
-from farrier.repo_checks import print_repo_checks
+from farrier.check_commands import add_checks_parser, run_checks
+from farrier.commit_lint import add_lint_parser, run_lint
 from farrier.scaffolds import (
     available_scaffold_ids,
     fetch_scaffold_url,
@@ -103,7 +101,7 @@ from farrier.scaffolds import (
     substitute_scaffold_path,
 )
 from farrier.lookup_cli import LOOKUP_COMMANDS, add_lookup_parsers, run_lookup
-from farrier.sync import SYNC_BUDGET, add_sync_parser, in_work_tree, sync, sync_command
+from farrier.sync import add_sync_parser, in_work_tree, sync
 from farrier.sources import (
     collect_selection,
     library_source_path,
@@ -918,18 +916,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Repository root to list hooks for (default: cwd)",
     )
 
-
-    checks_p = sub.add_parser(
-        "checks",
-        help="List the commit checks an agent's commit runs in this repo, with their budgets",
-    )
-    checks_p.add_argument(
-        "--repo",
-        type=Path,
-        default=Path.cwd(),
-        help="Repository root the commit lands in (default: cwd)",
-    )
-
+    add_checks_parser(sub)
     add_sync_parser(sub)
     add_lint_parser(sub)
 
@@ -998,31 +985,6 @@ def _run_hooks_install(args: argparse.Namespace) -> int:
     for line in messages:
         print(line)
     print(f"hooks wired through: {manager}")
-    return 0
-
-
-def _run_checks(args: argparse.Namespace) -> int:
-    """`farrier checks` — one `<command>\t<budget>` line per commit check.
-
-    A repo farrier cannot read lists only the checks its own `.agent-checks.toml` declares.
-    """
-    repo = args.repo.resolve()
-    try:
-        config_file = locate_manifest(repo)
-        config = read_manifest(config_file) if config_file else Manifest()
-        set_layers(resolve_library_dir(None))
-        if not LAYERS:
-            return 0
-        prefix = repo_prefix(repo, config.repo)
-        sources = check_sources(repo, config, load_home_config(), Path.home(), prefix)
-        checks = [*commit_checks(sources), *filter(None, [lint_check(repo, sources)])]
-    except SystemExit as exc:
-        print(f"Listed no commit checks: {exc}", file=sys.stderr)
-        return 0
-    if config_file is not None:
-        print(f"{sync_command(repo)}\t{SYNC_BUDGET:g}")
-    for check in checks:
-        print(f"{check.command}\t{check.budget:g}")
     return 0
 
 
@@ -1298,9 +1260,7 @@ def _main(argv: list[str] | None) -> int:
         return 2
 
     if args.command == "checks":
-        status = _run_checks(args)
-        print_repo_checks(args.repo.resolve())
-        return status
+        return run_checks(args)
 
     if args.command == "sync":
         return _run_sync(args)

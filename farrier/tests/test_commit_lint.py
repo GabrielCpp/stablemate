@@ -87,7 +87,7 @@ def test_checks_list_one_lint_line_naming_each_rule_file(library: Path, tmp_path
 
     rules = library / "library" / "skills" / "demo" / "checked" / "rules" / "lint.yml"
     assert capsys.readouterr().out.splitlines()[1] == (
-        f"/bin/farrier lint --repo {repo.resolve()} --rules demo-checked={rules}\t3"
+        f"/bin/farrier lint --repo {repo.resolve()} --rules demo-checked={rules}"
     )
 
 
@@ -100,7 +100,7 @@ def test_checks_name_the_installed_rule_file_when_there_is_one(library: Path, tm
 
     assert cli.main(["checks", "--repo", str(repo)]) == 0
 
-    assert f"--rules demo-checked={installed}\t" in capsys.readouterr().out
+    assert f"--rules demo-checked={installed}" in capsys.readouterr().out
 
 
 def test_a_rule_file_ships_with_its_skill(library: Path):

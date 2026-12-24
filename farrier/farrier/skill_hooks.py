@@ -30,7 +30,6 @@ class CommitCheck:
 
     owner: str
     run: str
-    budget: float
 
 
 def declared(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -64,16 +63,9 @@ def checks_for(owner: str, data: dict[str, Any]) -> list[CommitCheck]:
         if not isinstance(entry, dict):
             continue
         run = str(entry.get("run") or "").strip()
-        budget = _budget(entry.get("budget"))
-        if run and budget is not None:
-            out.append(CommitCheck(owner=owner, run=run, budget=budget))
+        if run:
+            out.append(CommitCheck(owner=owner, run=run))
     return out
-
-
-def _budget(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
-        return None
-    return float(value)
 
 
 def _run_findings(where: str, run: str, source_dir: Path) -> list[tuple[str, str, str]]:
@@ -102,7 +94,7 @@ def check_findings(data: dict[str, Any], source_dir: Path) -> list[tuple[str, st
     if not isinstance(raw, list):
         return [(
             "error", "commit-checks-not-a-list",
-            "`commit_checks:` must be a list of `- run: ... budget: ...` entries; farrier "
+            "`commit_checks:` must be a list of `- run: ...` entries; farrier "
             "reads any other shape as no checks at all, so the script silently never runs.",
         )]
     out: list[tuple[str, str, str]] = []
@@ -111,16 +103,9 @@ def check_findings(data: dict[str, Any], source_dir: Path) -> list[tuple[str, st
         if not isinstance(entry, dict):
             out.append((
                 "error", "commit-check-not-a-mapping",
-                f"{where} is not a mapping — each entry needs `run:` and `budget:`.",
+                f"{where} is not a mapping — each entry needs `run:`.",
             ))
             continue
-        if _budget(entry.get("budget")) is None:
-            out.append((
-                "error", "commit-check-bad-budget",
-                f"{where} needs `budget:`, the check's average run time in seconds, as a "
-                "positive number. The commit guard adds it to the shell call's timeout, "
-                "so without it the commit can time out halfway through its checks.",
-            ))
         run = str(entry.get("run") or "").strip()
         if not run:
             out.append((

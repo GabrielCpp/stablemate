@@ -221,7 +221,7 @@ def test_mapping_policy_names_reads_both_spellings():
 
 CHECKED_POLICY = (
     "---\nname: guarded\ndescription: A policy with a commit check.\n"
-    "commit_checks:\n  - run: scripts/check.py\n    budget: 2\n---\n\n"
+    "commit_checks:\n  - run: scripts/check.py\n---\n\n"
     "# Guarded\n\nRun the check.\n"
 )
 
@@ -261,8 +261,8 @@ def test_a_policy_commit_check_runs_from_its_library_folder(tmp_path):
     listed = commit_checks(check_sources(repo, config, HomeConfig(), tmp_path / "home", ""))
 
     source = root / "library/policies/git/guarded/scripts/check.py"
-    assert [(c.owner, c.command, c.budget) for c in listed] == [
-        ("guarded", f"python3 {source}", 2.0)
+    assert [(c.owner, c.command) for c in listed] == [
+        ("guarded", f"python3 {source}")
     ]
     assert not (repo / ".agents/policies").exists()
 
