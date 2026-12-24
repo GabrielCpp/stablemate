@@ -149,6 +149,19 @@ def test_a_copy_loaded_again_answers_where_it_did(tmp_path: Path, monkeypatch: p
     assert stack.ours
 
 
+def test_a_copy_started_by_a_later_command_answers_where_it_did(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    first = the_stack(tmp_path, monkeypatch, Docker())
+    first.up()
+    before = dict(first.state["ports"])
+    monkeypatch.setattr("ostler.servicebook.stack.run", lambda *_, **__: Ran(0, "", ""))
+    first.down()
+
+    later = the_stack(tmp_path, monkeypatch, Docker())
+    later.up()
+
+    assert later.state["ports"] == before
+
+
 def test_a_copy_loaded_again_leaves_a_port_something_else_took(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     stack = the_stack(tmp_path, monkeypatch, Docker())
     stack.up()

@@ -9,7 +9,7 @@ import pytest
 
 from ostler.environments.runtime import free_port
 from ostler.servicebook import stack
-from ostler.servicebook.fresh import free_ports
+from ostler.servicebook.fresh import free_ports, ports_of
 
 FIRST_PORT_OF_OUTGOING_CONNECTIONS = 32768
 
@@ -19,6 +19,24 @@ def test_a_stack_takes_each_port_once_and_none_an_outgoing_connection_can_take()
 
     assert len(set(ports)) == 40
     assert max(ports) < FIRST_PORT_OF_OUTGOING_CONNECTIONS
+
+
+def test_two_copies_take_ports_of_their_own() -> None:
+    services = [f"service-{number}" for number in range(20)]
+
+    one, other = ports_of("/copies/one", services, {}), ports_of("/copies/other", services, {})
+
+    assert len(set(one.values())) == 20
+    assert max(one.values()) < FIRST_PORT_OF_OUTGOING_CONNECTIONS
+    assert one != other
+
+
+def test_a_service_added_to_a_copy_leaves_the_ports_it_kept() -> None:
+    first = ports_of("/copies/one", ["notes"], {})
+    taken = {"gate": first["notes"]}
+
+    assert ports_of("/copies/one", ["notes", "gate"], taken)["gate"] == taken["gate"]
+    assert ports_of("/copies/one", ["notes", "gate"], taken)["notes"] != taken["gate"]
 
 
 def test_a_copy_takes_a_port_no_outgoing_connection_can_take() -> None:

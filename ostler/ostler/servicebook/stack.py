@@ -17,7 +17,7 @@ import yaml
 
 from ostler.servicebook.certificate import certify
 from ostler.servicebook.folders import Folders, folders_told
-from ostler.servicebook.fresh import free_ports, new_secret, still_free
+from ostler.servicebook.fresh import new_secret, ports_of
 from ostler.servicebook.shell import Ran, run
 from ostler.servicebook.waiting import patience, patiently
 from ostler.servicebook.templates import StackError, Told, filled
@@ -62,7 +62,6 @@ class Stack:
     accounts: dict[str, Any] = field(default_factory=dict)
     seeds: dict[str, Seed] = field(default_factory=dict)
     state: dict[str, Any] = field(default_factory=dict)
-    left: dict[str, int] = field(default_factory=dict)
     ours: bool = False
     copy_dir: Path | None = None
     project_name: str | None = None
@@ -175,7 +174,7 @@ class Stack:
                 self._compose("down", "--volumes", "--remove-orphans", "--timeout", "1")
         run(["docker", "run", "--rm", "-v", f"{self.copy}:/copy", IMAGE, "sh", "-c", "rm -rf /copy/*"])
         shutil.rmtree(self.copy, ignore_errors=True)
-        self.left, self.state = self.state.get("ports", {}), {}
+        self.state = {}
 
     def restart(self, part: Part) -> None:
         self._compose("restart", "--timeout", "5", part.name)
@@ -262,12 +261,11 @@ class Stack:
     def _prepare(self) -> None:
         for made in (*(self.copy / name for name in ("outputs", "data", "gate")), *self.folders.inside(self.copy)):
             made.mkdir(parents=True, exist_ok=True)
-        kept, left = self.state, still_free(self.left)
-        taken = free_ports(len(self.parts) + 1, besides=left.values())
+        kept = self.state
         self.state = {
             "project": kept.get("project") or self.project_name or f"{self.repository}-{secrets.token_hex(3)}",
             "secrets": {name: new_secret() for name in self.generates} | kept.get("secrets", {}),
-            "ports": {name: taken.pop() for name in (*self.parts, "gate")} | left | kept.get("ports", {}),
+            "ports": ports_of(str(self.copy), (*self.parts, "gate"), kept.get("ports", {})),
             "ready": kept.get("ready", False),
         }
         (self.copy / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
