@@ -169,8 +169,8 @@ target is coral, since the same walk already found it as a defect. The graph is 
 the states' source, so both arms of an `if` appear (it over-approximates) and it cannot
 drift from the code. A state that factors a repeated turn into a private helper keeps
 its annotations: `self._helper(...)` is followed into the class's own underscore
-methods, and what it finds is attributed to the state that called it — the helper is
-not a node. Aliases are never drawn as a second state.
+methods, and `helper(self, ...)` into a plain function that takes the workflow. What
+either finds is attributed to the state that called it, so the helper is not a node. Aliases are never drawn as a second state.
 
 What the diagram reads is what the author already wrote, so a legible diagram is a
 matter of three habits, spelled out in

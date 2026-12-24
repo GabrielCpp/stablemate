@@ -135,6 +135,27 @@ class Factored(Workflow):
         self.call(measure, "globex")
 
 
+def _checks(flow: Workflow, state: str) -> Transition:
+    flow.call(measure, "acme")
+    _more_checks(flow)
+    return Continue(None, getattr(flow, state))
+
+
+def _more_checks(run: Workflow) -> None:
+    run.agent("prompts/checks.md", returns=Report)
+    _checks(run, "start")
+
+
+class Shared(Workflow):
+    """A machine whose steps live in functions that take the workflow."""
+
+    def start(self) -> Transition:
+        return _checks(self, "finish")
+
+    def finish(self) -> Transition:
+        return Done(None)
+
+
 class Child(Workflow):
     """A flow a drain hands its rows to."""
 
@@ -291,6 +312,12 @@ def test_a_seam_inside_a_private_helper_is_attributed_to_the_state():
     assert _state(Factored, "start").prompts == ("prompts/record.md",)
     assert {node.name for node in graph.states} == {"start", "finish"}
     assert graph.prompts() == (("start", "prompts/record.md"),)
+
+
+def test_a_step_in_a_function_that_takes_the_workflow_belongs_to_the_state():
+    assert _state(Shared, "start").calls == ("measure",)
+    assert _state(Shared, "start").prompts == ("prompts/checks.md",)
+    assert _edges(Shared, "start") == {("finish", "continue")}
 
 
 def test_a_pipeline_shows_both_the_another_chunk_edge_and_its_state_target():

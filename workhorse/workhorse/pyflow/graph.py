@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import ast
 import inspect
-import sys
 import textwrap
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -133,8 +132,6 @@ class FlowGraph:
         )
 
 
-
-
 def state_graph(
     cls: type[Workflow], names: Iterable[str] = (), workflow_dir: Path | None = None
 ) -> FlowGraph:
@@ -206,7 +203,7 @@ def _read_state(cls: type[Workflow], spec: StateSpec, workflow_dir: Path | None)
         return StateNode(name=spec.name, opaque=True)
 
     found = _Found()
-    _scan(cls, tree, found, {spec.name}, workflow_dir, owner=spec.name)
+    _scan(cls, tree, found, {spec.name}, _names(spec.fn), workflow_dir, owner=spec.name)
     gate = getattr(spec.fn, "churn_gate", "")
     if gate:
         found.edges.append(
@@ -229,11 +226,12 @@ def _scan(
     tree: ast.AST,
     found: _Found,
     seen: set[str],
+    names: Mapping[str, object],
     workflow_dir: Path | None = None,
     owner: str = "",
     bound: dict[str, str] | None = None,
 ) -> None:
-    """Record every seam this body reaches, following its own private helpers.
+    """Record every seam this body reaches, following its private helpers and the functions it passes `self` to.
 
     `bound` holds the string literals the caller passed to the helper this body belongs to.
     """
@@ -256,7 +254,7 @@ def _scan(
         elif dotted == "self.call":
             ident = _first_ident(node)
             if ident:
-                found.steps.append(Step("call", ident, _doc_summary(cls, node.args[0])))
+                found.steps.append(Step("call", ident, _doc_summary(names, node.args[0])))
         elif dotted == "self.agent":
             label = _keyword_literal(node, "label")
             if label is not None:
@@ -282,13 +280,39 @@ def _scan(
             child = _first_ident(node)
             if child:
                 found.steps.append(Step("handoff", child))
-        elif dotted == f"self.{tail}" and tail.startswith("_") and tail not in seen:
-            seen.add(tail)
-            fn = getattr(cls, tail, None)
-            helper = _source_tree(fn)
+        else:
+            fn, me = _helper(cls, node, dotted, names)
+            helper = _source_tree(fn, me) if tail not in seen else None
             if helper is not None:
-                passed = _literal_args(fn, node, 0, bound)
-                _scan(cls, helper, found, seen, workflow_dir, owner=owner, bound=passed)
+                seen.add(tail)
+                passed = _literal_args(fn, node, 0 if dotted.startswith("self.") else 1, bound)
+                _scan(cls, helper, found, seen, _names(fn), workflow_dir, owner=owner, bound=passed)
+
+
+def _helper(
+    cls: type[Workflow], call: ast.Call, dotted: str, names: Mapping[str, object]
+) -> tuple[object, str]:
+    """The function `call` hands the workflow to as its first argument, and the name that function gives it. None when there is no such function."""
+    if dotted.startswith("self._"):
+        return getattr(cls, dotted.removeprefix("self."), None), "self"
+    fn = _resolve(names, dotted)
+    if not (call.args and dotted_name(call.args[0]) == "self" and inspect.isfunction(fn)):
+        return None, "self"
+    return fn, next(iter(inspect.signature(fn).parameters), "self")
+
+
+def _names(fn: object) -> Mapping[str, object]:
+    """The module names the body of `fn` can use."""
+    return getattr(inspect.unwrap(fn), "__globals__", {}) if callable(fn) else {}
+
+
+def _resolve(names: Mapping[str, object], dotted: str) -> object:
+    """What a dotted name stands for among `names`, else None."""
+    head, *rest = dotted.split(".")
+    target = names.get(head)
+    for attr in rest:
+        target = getattr(target, attr, None)
+    return target
 
 
 _PIPELINE_OWN = frozenset({"to", "n", "work", "laps", "strict"})
@@ -397,21 +421,18 @@ def _param_names(
     return tuple(positional + keywords)
 
 
-
-
-def _source_tree(fn: object) -> ast.AST | None:
-    """Parse a state method's own source, or None when it cannot be read."""
+def _source_tree(fn: object, me: str = "self") -> ast.AST | None:
+    """Parse a function's own source with the workflow it takes as `me` read as `self`, or None when it cannot be read."""
     if not callable(fn):
         return None
     try:
-        source = textwrap.dedent(inspect.getsource(fn))
-    except (OSError, TypeError):
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError, SyntaxError):
         return None
-    try:
-        return ast.parse(source)
-    except SyntaxError:
-        return None
-
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == me:
+            node.id = "self"
+    return tree
 
 
 def _first_ident(call: ast.Call) -> str | None:
@@ -424,21 +445,12 @@ def _first_ident(call: ast.Call) -> str | None:
 
 def _first_literal(call: ast.Call) -> str | None:
     """The first positional argument when it is a string constant."""
-    if call.args and isinstance(call.args[0], ast.Constant):
-        value = call.args[0].value
-        if isinstance(value, str):
-            return value
-    return None
+    return _literal(call.args[0], {}) if call.args else None
 
 
 def _keyword_literal(call: ast.Call, name: str) -> str | None:
     """The string constant passed as keyword `name`, or `None` when it is absent or not a constant."""
-    for keyword in call.keywords:
-        if keyword.arg == name and isinstance(keyword.value, ast.Constant):
-            value = keyword.value.value
-            if isinstance(value, str):
-                return value
-    return None
+    return next((_literal(kw.value, {}) for kw in call.keywords if kw.arg == name), None)
 
 
 def _text_title(text: str) -> str:
@@ -459,20 +471,11 @@ def _unparse(expr: ast.expr | None) -> str:
         return "?"
 
 
-def _doc_summary(cls: type[Workflow], ref: ast.expr) -> str:
+def _doc_summary(names: Mapping[str, object], ref: ast.expr) -> str:
     """The first line of the docstring of the node `ref` names, else empty."""
-    dotted = dotted_name(ref)
-    if not dotted:
-        return ""
-    head, *rest = dotted.split(".")
-    module = sys.modules.get(cls.__module__)
-    target: object = getattr(module, head, None) if module is not None else None
-    for attr in rest:
-        target = getattr(target, attr, None)
-    if target is None:
-        return ""
-    doc = inspect.getdoc(target) or ""
-    return doc.strip().splitlines()[0].strip() if doc.strip() else ""
+    target = _resolve(names, dotted_name(ref) or "")
+    doc = (inspect.getdoc(target) or "").strip() if target is not None else ""
+    return doc.splitlines()[0].strip() if doc else ""
 
 
 def _prompt_title(prompt: str, workflow_dir: Path | None) -> str:
@@ -482,13 +485,7 @@ def _prompt_title(prompt: str, workflow_dir: Path | None) -> str:
         if workflow_dir is None:
             return ""
         path = workflow_dir / path
-    if not path.is_file():
-        return ""
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("#"):
-            title = line.lstrip("#").strip()
-            return title.split(" — ", 1)[-1] if " — " in title else title
-    return ""
+    return _text_title(path.read_text(encoding="utf-8")) if path.is_file() else ""
 
 
 __all__ = [
