@@ -220,7 +220,7 @@ class Qa(Workflow):
         )
 
     def play(self, work: Work, findings: list[dict[str, Any]], unreached: list[str], overran: list[str] | None = None) -> Continue:
-        """Check each covered service's book, let `ostler book affected` select what to play from the story's diff, play it, and send what failed to the seat or the operator, then hand a green pass, or a red one whose defect the seat reported, to the judge. A journey that outlives its own limit goes to the seat the first time and to the operator the next, and an operator's answer starts that count again."""
+        """Check every covered service's book before any play, then for each let `ostler book affected` select what to play from the story's diff, play it, and send what failed to the seat or the operator, then hand a green pass, or a red one whose defect the seat reported, to the judge. A journey that outlives its own limit goes to the seat the first time and to the operator the next, and an operator's answer starts that count again."""
         services = self.output(covered_services).services
         target = self.output(stack_target)
         out_dir = str(Path(self.ctx.spec_dir) / BOOK_OUT)
@@ -234,12 +234,12 @@ class Qa(Workflow):
             return parked
         if self._list_closed() and (new := self.call(added_journeys, list(services)).paths):
             return Continue(None, self.write, work=work.facing([gate("the closed list", reopened_text(new))]), overran=late)
-        for name in services:
-            sa = service_app(self.repo_dir, self.workspace, name)
-            label = module_name(sa.package if sa is not None else find_book_package(self.repo_dir), name)
-            checked = self.call(book_check, name, story="" if findings else self.ctx.story_id or self.ctx.story_slug)
-            if checked.exit_code:
-                return Continue(checked, self.write, work=work.facing([gate(f"ostler book check {label}", checked.output)]), overran=late)
+        packages = {name: sa.package if (sa := service_app(self.repo_dir, self.workspace, name)) else find_book_package(self.repo_dir) for name in services}
+        labels = {name: module_name(package, name) for name, package in packages.items()}
+        checks = {name: self.call(book_check, name, story="" if findings else self.ctx.story_id or self.ctx.story_slug) for name in services}
+        if red := [gate(f"ostler book check {labels[name]}", checked.output) for name, checked in checks.items() if checked.exit_code]:
+            return Continue(None, self.write, work=work.facing(red), overran=late)
+        for name, label in labels.items():
             held = self.call(book_decisions, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
             decided.append(held)
             if held.gaps:

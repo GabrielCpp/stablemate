@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from subprocess import CompletedProcess
 from typing import Any
 
 import pytest
 from workhorse.templates import render
 
 from coder.qa.test_base_play import _BasedLane, based
-from coder.qa.test_flow import REVIEWED, _Agent, _spec_dir, book, lane, stack
+from coder.qa.test_flow import REVIEWED, _add_web_book, _Agent, _module_of, _spec_dir, book, lane, stack
 from workhorse_workflows.coder.role import role
 
 __all__ = ["based", "book", "lane", "stack"]
@@ -58,6 +59,22 @@ def test_the_pass_after_a_repair_replays_the_list_with_no_writing_turn(repaired:
     assert agent.calls == [], agent.calls
     assert len(scripted.argv["run"]) == 1, scripted.argv["run"]
     assert agent.review_args[0]["list_closed"] is True, agent.review_args[0]
+
+
+def test_every_book_is_checked_before_any_is_played(
+    repaired: _BasedLane, git: Callable[..., CompletedProcess[str]], write: Callable[[Path, str], Path]
+) -> None:
+    """A red second book found after the first book's plays throws those plays away, because the pass after the turn plays them again."""
+    _add_web_book(repaired.repo, git, write)
+    scripted = repaired.book(changed={"services.web": "## Stale elements\n- Home: web/page.tsx (1 commits: abc1234)\n"}, check=(0, 1, 0))
+    agent = _Agent(repaired.repo)
+
+    repaired.drive(agent)
+
+    assert agent.calls == ["qa-book"], agent.calls
+    assert "ostler book check services.web" in agent.args[0]["report"], agent.args[0]["report"]
+    played = [_module_of(argv) for argv in scripted.argv["run"]]
+    assert played.count("services.api") == 1, played
 
 
 def test_a_listed_play_still_red_after_the_repair_goes_back_to_the_developer(repaired: _BasedLane) -> None:
