@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 from _answering import Operator
 from _epics import epics_root
+from workhorse import gates
 from workhorse.pyflow import Continue, Done, Workflow
 from workhorse.pyflow import park as pyflow_park
 from workhorse.pyflow.engine import RunEnv
@@ -124,6 +125,25 @@ def test_every_case_of_the_work_is_in_the_question(
     assert all(case in human.gates[0] for case in cases), human.gates[0]
     assert all(case in str(told) for told in resolver.args for case in cases), resolver.args
     assert cases[0] not in (story.parent / "decisions.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("earlier", ["", "STATUS: CONSUMED\n\n## Decision\n\nan older answer\n"])
+def test_an_answer_below_the_question_comes_back_without_the_question(
+    earlier: str, story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    if earlier:
+        (story.parent / "context.md").write_text(earlier, encoding="utf-8")
+
+    def below(path: Path, **kwargs: Any) -> None:
+        path.write_text(gates.apply_answer(path.read_text(encoding="utf-8"), OPERATOR), encoding="utf-8")
+
+    case = "STORY-1/case-1: a relative url is saved"
+    with patch.object(pyflow_park, "wait_for_answer", below):
+        ask = Work(item=item, note=QUESTION, problems=[case])
+        result = drive_flow(Resolve(ask=ask, operator_mode="operator"), env(), Resolver())
+
+    assert result == OPERATOR
+    assert case not in (story.parent / "decisions.md").read_text(encoding="utf-8")
 
 
 def test_operator_answer_is_kept_and_read_next_time(

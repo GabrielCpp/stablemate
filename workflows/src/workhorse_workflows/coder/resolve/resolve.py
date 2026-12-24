@@ -10,7 +10,7 @@ from pydantic import PositiveInt
 from workhorse.pyflow import Await, Continue, Done
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.resolve.resolution import read_gate
-from workhorse_workflows.coder.resolve.escalation import escalation
+from workhorse_workflows.coder.resolve.escalation import compose_escalation, escalation
 from workhorse_workflows.coder.role.turn_limit import HUMAN_MODES, TURN_MINUTES, turn_seconds
 from workhorse_workflows.coder.resolve.resolution import ResolverCut, Resolving, answered
 from workhorse_workflows.coder.resolve.value import OperatorResolution
@@ -33,6 +33,14 @@ def _decision_text(context: Path, fallback: str) -> str:
         return fallback
     found = _DECISION.findall(context.read_text(encoding="utf-8"))
     return found[-1].strip() if found else fallback
+
+
+def _answer_text(content: str, asked: str) -> str:
+    """What the operator wrote below the question `asked`, else the whole file, which an operator may have rewritten."""
+    question = asked.partition("\n")[2].strip()
+    if not question:
+        return content.strip()
+    return content.rpartition(question)[2].strip() or content.strip()
 
 
 class Resolve(Resolving):
@@ -112,12 +120,13 @@ class Resolve(Resolving):
     def answer(self) -> Done:
         """Keep the operator's answer as a decision of the story, and give it back."""
         said = read_gate(self.logger, story_folder.story_context_path(self.ctx.story_path))
+        answer = _answer_text(said.content, self.output(compose_escalation).body)
         record = self._decisions
         head = self._question.strip().splitlines()[0] if self._question.strip() else ""
-        entry = f"## {date.today().isoformat()}: {head}\n\n{self._question.strip()}\n\n{said.content.strip()}\n"
+        entry = f"## {date.today().isoformat()}: {head}\n\n{self._question.strip()}\n\n{answer}\n"
         held = record.read_text(encoding="utf-8") if record.exists() else ""
         record.write_text(f"{held}\n{entry}" if held else entry, encoding="utf-8")
-        return Done(said.content)
+        return Done(answer)
 
 
 __all__ = ["Resolve"]
