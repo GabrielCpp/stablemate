@@ -1,6 +1,6 @@
 ---
 name: commit
-description: "Load before you stage, commit or push anything. The procedure every finished change lands under: look at the tree first, one concern per commit, the gate before the commit, staging by explicit path and never `-A`, a Conventional Commits subject release-please can read with the scope vocabulary and the story-id footer, and the commit kept local on the current branch."
+description: "Load before you stage, commit or push anything. The procedure every finished change lands under: look at the tree first, one concern per commit, staging by explicit path and never `-A`, a Conventional Commits subject release-please can read with the scope vocabulary and the story-id footer, and the commit kept local on the current branch."
 tags: [git, process]
 ---
 
@@ -30,21 +30,13 @@ at all.
 
 Split first, then label.
 
-## 3. Run the gate, before the commit
+## 3. Run no gate before the commit
 
-Run the repo's gate, not just the test you were staring at:
+A commit waits for no lint and no suite. While you work, run the tests of the code you
+changed. The repository's checks run once, when the work is finished, through
+`farrier checks all`. The repository's instructions say who runs it.
 
-```bash
-{{ template.commit_gate | default("make lint") }}
-```
-
-plus the affected test package.
-
-Run `ruff format` only when the repo's gate runs it. On a tree that is not formatted
-with it, the formatter rewraps unrelated lines. Use `ruff check --fix` instead.
-
-A change that touches only comments, docstrings or markdown runs `make lint` and no test
-suite, because a prose edit cannot change behaviour.
+A revert, a comment or a markdown edit needs no test, because it brings no new behaviour.
 
 ## 4. Stage by explicit path
 
@@ -124,7 +116,7 @@ an unreleasable commit in.
 Do not create a branch, switch branches, or open a PR unless you were asked to.
 The work goes onto whatever branch is checked out.
 
-When you land a branch onto main, rebase it onto main's tip, run the gate on the rebased
+When you land a branch onto main, rebase it onto main's tip, run the checks on the rebased
 tip and fast-forward with `git merge --ff-only`. Make no merge commit, because many
 agents land work concurrently and merge commits braid the history. If main moves again,
 rebase again. Rebase stacked branches in dependency order.

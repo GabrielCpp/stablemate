@@ -170,26 +170,24 @@ front matter at all, which silently strips *every* tag on that skill rather than
 erroring. After a bulk retag, check that each source still opens with a
 well-formed `---` … `---` block before trusting a query that comes back empty.
 
-## Git hooks and commit checks: who pays for the check
+## Git hooks and commit checks: when the check runs
 
-A skill or a policy can attach a script to a commit in two ways. The choice decides
-who waits for it.
+A skill or a policy can attach a script to a change in two ways. The choice decides when
+it runs and who waits for it.
 
-| | `hooks:` (git hook) | `commit_checks:` (agent commit check) |
+| | `hooks:` (git hook) | `commit_checks:` (commit check) |
 | --- | --- | --- |
-| Runs on | every commit, human or agent | an agent's `git commit` only |
-| Fires from | git, through the repo's hook manager | the `commit-checks` home guard, before the shell runs |
-| Entry keys | `stage` (`pre-commit` or `commit-msg`) and `run` | `run` and `budget` |
+| Runs on | every commit, human or agent | finished work, once |
+| Fires from | git, through the repo's hook manager | `farrier checks all`, run by a workflow after its build, or by a person |
+| Entry keys | `stage` (`pre-commit` or `commit-msg`) and `run` | `run` |
 | Listed by | `farrier hooks list` | `farrier checks --repo <repo>` |
-| Wired by | `farrier install` or `farrier hooks install` in the repo | `hooks = ["commit-checks"]` in each harness profile of the home config |
-| Bypassed by | `--no-verify` | a harness without the guard |
+| Wired by | `farrier install` or `farrier hooks install` in the repo | nothing |
 
-Pick `hooks:` when the rule must hold whoever commits. The commit-message format is
-the example: release-please reads every subject, so a human's bad subject breaks a
-release as surely as an agent's. Pick `commit_checks:` for everything an agent's
-commit needs and a human's does not, such as lint, type checks or the private-names
-scan. A git hook pays its cost on every human commit. Before the split, a human waited
-about seventeen seconds on checks only an agent's commit needed.
+Pick `hooks:` when the rule must hold at every commit and costs nothing to check. The
+commit-message format is the example: release-please reads every subject. Pick
+`commit_checks:` for everything else, such as lint, type checks or the private-names
+scan. A check that runs at each commit is paid once per commit, and an agent commits many
+times before its work is finished.
 
 The two keys are separate on purpose. A marker under `hooks:` was rejected, because
 that key names a git-hook stage.
@@ -228,26 +226,23 @@ A skill or a policy declares its checks in front matter:
 ```yaml
 commit_checks:
   - run: scripts/check_staged_files.py
-    budget: 2
 ```
 
 - `run` is a path under the source's own `scripts/` folder. A `.py` script runs
   through `python3`. Any other script must be executable.
-- `budget` is the check's usual cost in seconds. The guard adds it to the agent's
-  command timeout.
 
 A check honours one contract:
 
-1. It runs from the repository root and reads the index, never the working tree. The
-   `lint` policy is the one exception: it runs the repository's `make lint`, which reads
-   the working tree.
-2. It takes the commit's pathspecs as arguments when the commit names paths, and
-   checks only those.
-3. It exits 0 to pass. Any other exit stops the commit, and stderr tells the agent
+1. It runs from the repository root and compares the index with the commit
+   `AGENT_CHECKS_BASE` names, or with `HEAD` when that is unset. It never reads the
+   working tree. The `lint` policy is the one exception: it runs the repository's
+   `make lint`, which reads the working tree.
+2. It takes pathspecs as arguments when the run names paths, and checks only those.
+3. It exits 0 to pass. Any other exit is a failure, and its output tells the reader
    what to fix.
-4. It may read `AGENT_COMMIT_COMMAND`, the agent's whole command, and
-   `AGENT_COMMIT_CWD`, the directory the agent ran it from. The private-names check
-   reads the commit message from them.
+4. A check of commit messages reads those between `AGENT_CHECKS_BASE` and `HEAD`. A
+   workflow that judges a commit before it makes it sets `AGENT_COMMIT_COMMAND`, the whole
+   command, and `AGENT_COMMIT_CWD`, its directory. The private-names check reads both.
 
 A repository declares the checks only it knows, such as the targets its CI runs, in
 its own `.agent-checks.toml`:
@@ -255,15 +250,13 @@ its own `.agent-checks.toml`:
 ```toml
 [[commit-checks]]
 run = "uv run python scripts/check_file_length.py"
-budget = 2
 ```
 
 - `run` is a whole command line, run through `sh -c` from the repository root.
-- The commit's pathspecs reach it only when it writes `"$@"`. A command without
+- The run's pathspecs reach it only when it writes `"$@"`. A command without
   `"$@"` judges the tree it finds, so point it at a script that reads the index when
   the working tree may differ from the commit.
-- An entry without `run` or a positive `budget` is not listed, and `farrier checks`
-  says so on stderr.
+- An entry without `run` is not listed, and `farrier checks` says so on stderr.
 
 A library check with a knob reads it from the same file, in a table named after the
 check.
@@ -313,12 +306,12 @@ metadata:
   and its samples once per language, so a rule is written once.
 - A `files:` or `ignores:` glob starts with `**/`. A rule with `files:` also sets
   `metadata.path`, the path its samples are written to.
-- Every match refuses the commit, whatever its `severity`. Write a rule only for code
+- Every match is a failure, whatever its `severity`. Write a rule only for code
   the skill calls wrong everywhere the pattern can match.
 
 `farrier checks` lists one `farrier lint` line that names the rule file of every
-selected skill. It reads the files the commit stages, as they sit on disk, and refuses a
-match only on a line the commit adds or changes. A repository
+selected skill. It reads the files changed since the base, as they sit on disk, and refuses a
+match only on a line the change adds. A repository
 waives one file from one rule in its `.agent-checks.toml`, with a reason:
 
 ```toml
@@ -326,22 +319,18 @@ waives one file from one rule in its `.agent-checks.toml`, with a reason:
 "tools/probe.py" = "the probe has no caller to tell"
 ```
 
-`farrier checks --repo <repo>` prints one `command<TAB>budget` line per check. The
-first line is `farrier sync`, which reinstalls drifted agent files and stages them
-when `agents.yml` exists. The library's checks follow, then `farrier lint`, then the repository's own. The `commit-checks` home guard reads that listing and
-rewrites the agent's `git commit` command so the checks run first. In Codex and in
-Claude's auto mode, a rewrite needs an approval the harness review never gave. There
-the guard approves a plain commit itself: `cd`, `git add`, `git commit`, `git log` and
-`git status` joined by `&&`, with no environment prefix, no git option but `-C`, no
-`--output`, no command substitution beyond a quoted heredoc message, and no redirect
-but to `/dev/null`. Any other commit
-comes back refused, with the rewritten command for the agent to run. Enable it by
-naming `commit-checks` in the `hooks` list of each harness profile in the farrier
-config.
+`farrier checks --repo <repo>` prints one command per line. The first is `farrier sync`,
+which reinstalls drifted agent files and stages them when `agents.yml` exists. The
+library's checks follow, then `farrier lint`, then the repository's own.
+
+`farrier checks all` runs that whole list and reports every failure together. `--since <ref>`
+judges everything committed or staged since that commit. Without it, the base is where the
+branch left the default branch. `--json` prints the failures for a program. It exits 0 when
+all pass, 1 when a check fails and 2 when it does not know the ref.
 
 Three things in farrier carry the word "hooks". The `hooks:` front-matter key is a
 git-hook stage. `library/hooks/<name>/` is a home guard, a harness hook such as
-`commit-checks` itself. `hooks.manager` in `agents.yml` names the git hook manager.
+`require-timeout`. `hooks.manager` in `agents.yml` names the git hook manager.
 
 A home guard's `command` may carry a `{harness}` placeholder. Farrier replaces it
 with the harness it installs into, so one guard can answer each harness in its own

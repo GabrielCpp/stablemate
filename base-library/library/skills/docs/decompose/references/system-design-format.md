@@ -345,8 +345,8 @@ are judged by their own names and not by the folder's.
 
 ## What the commit checks refuse
 
-The `system-design` policy refuses an agent's commit that adds any of these, on every try.
-Tests stay free. A gap or a defect that was there before the commit passes.
+The `system-design` policy refuses a change that adds any of these. `farrier checks all` runs it.
+Tests stay free. A gap or a defect that was there before the change passes.
 
 1. Under a folder mapped to a page, a new source file whose folders or name use a
    word the vocabulary lacks. `__init__.py` and other dunder names pass.
@@ -368,5 +368,4 @@ Tests stay free. A gap or a defect that was there before the commit passes.
    ```toml
    [[commit-checks]]
    run = 'python3 "$(farrier policies path system-design)/scripts/check_pages.py" "$@"'
-   budget = 2
    ```

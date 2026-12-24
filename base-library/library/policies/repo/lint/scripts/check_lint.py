@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Refuse a commit while the repository's ``make lint`` fails.
+"""Fail while the repository's ``make lint`` fails.
 
-It runs the target from the repository root over the working tree, whatever paths the
-commit names. The target's output goes to stderr when it fails.
+It runs the target from the repository root over the working tree, whatever paths it is
+given. The target's output goes to stderr when it fails.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ def main() -> int:
     if ran.returncode == 0:
         return 0
     print(ran.stdout.decode("utf-8", errors="replace").strip(), file=sys.stderr)
-    print("`make lint` fails. Fix the finding, restage, and commit again.", file=sys.stderr)
+    print("`make lint` fails. Fix the finding and commit the fix.", file=sys.stderr)
     return 1
 
 

@@ -6,7 +6,6 @@ applyTo: "**/*.go,**/*.dart,**/*.kt,**/*.ts,**/*.tsx,**/*.py"
 tags: [standards]
 commit_checks:
   - run: scripts/check_clones.py
-    budget: 3
 ---
 
 # Code Structure — Rules That Can Fire
@@ -73,7 +72,7 @@ reason the rule exists. Each carries a quarter of the rule set:
 Rules 2.5 to 2.13 in modules.md cover where shared code lives: below every feature that uses it,
 in a module whose name predicts it, in a directory of its kind, with one owner per decoding,
 constant and domain fact, and no module that only tests import. Rules 2.11 and 2.12 keep it
-shared: search the tree before adding a name, and extract on the second copy. An agent commit check
+shared: search the tree before adding a name, and extract on the second copy. `farrier checks all`
 enforces 2.12 by running [scripts/check_clones.py](scripts/check_clones.py) over the lines a
 change adds. Its `--all` flag lists every copy the repository already holds, for a refactoring
 that removes them. Rule 2.13 covers two copies in separately built services: the owner is a library

@@ -4,7 +4,7 @@ A **policy** is library text that reaches a repository only by being aggregated 
 generated `AGENTS.md`, through a `localInstructions` mapping in that repo's `agents.yml`.
 It is never installed as a skill, never gets a slash command, is never an
 `skill_link()` target, and never answers a tag query. Its only assets are
-scripts: the commit checks its text promises.
+scripts: the checks its text promises.
 
 ## Why the kind exists
 
@@ -44,9 +44,8 @@ library/policies/<group>/<name>/scripts/
 A folder under a group, like a skill. Front matter carries `name` and `description`
 for humans and for farrier's error messages; both are stripped before aggregation, so
 neither is emitted anywhere. A policy may also declare `commit_checks:`, each a `run:`
-path under its `scripts/` and a `budget:` in seconds. The scripts stay in the
-library, and the commit guard runs each check from there before an
-agent's `git commit`. No `applyTo` and no `tags` — a policy is not auto-loaded by
+path under its `scripts/`. The scripts stay in the library, and `farrier checks all`
+runs each check from there. No `applyTo` and no `tags` — a policy is not auto-loaded by
 glob and is not discoverable by query. The body renders through Jinja2 like any other
 library source.
 

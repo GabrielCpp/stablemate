@@ -1,14 +1,13 @@
 ---
 name: lint
-description: "The rule for a repository whose Makefile has a `lint` target: a commit lands only when `make lint` passes. An agent commit check runs the target, and a workflow's commit meets the same check."
+description: "The rule for a repository whose Makefile has a `lint` target: finished work passes `make lint`. `farrier checks all` runs the target with the repository's other checks."
 commit_checks:
   - run: scripts/check_lint.py
-    budget: 120
 ---
 
-## A commit passes `make lint`
+## Finished work passes `make lint`
 
-Every agent commit runs `make lint` from the repository root, and a failure refuses the
-commit with the target's output. Fix the finding, restage, and commit again.
+`farrier checks all` runs `make lint` from the repository root with the repository's other
+checks. Do not run the target yourself. Fix what the checks report and commit the fix.
 
-The target reads the working tree, so an unstaged edit can refuse the commit too.
+The target reads the working tree, so an unstaged edit can fail it too.

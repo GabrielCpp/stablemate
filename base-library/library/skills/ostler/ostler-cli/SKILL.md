@@ -4,7 +4,6 @@ description: "Driving ostler: the planning graph of epics and stories, QA plans,
 tags: [cli, python, docs]
 commit_checks:
   - run: scripts/check_staged_files.py
-    budget: 0.5
 ---
 
 # Ostler
@@ -135,7 +134,7 @@ that format: a run writes traces, videos and a ledger under `<spec>/qa/`, and th
 commit them — any staged blob over 1.5 MB, and anything staged from a directory a run wrote.
 The repo that motivated it had committed 2,167 such files and 297 MB before anyone noticed. An
 exception is a path glob in `[check-staged-files] allow` of `.agent-checks.toml`, tracked so a
-reviewer sees it; an agent's commit runs the check, and farrier installs the `.gitignore` line.
+reviewer sees it; `farrier checks all` runs the check, and farrier installs the `.gitignore` line.
 
 **Short handles.** An id is `<PREFIX>-<26-char ULID>`; ostler abbreviates it git-style to the
 shortest unambiguous `<PREFIX>-<6+ chars>`. Human output prints handles, `--json` prints full
