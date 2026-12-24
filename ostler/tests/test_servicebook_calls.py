@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -12,6 +13,7 @@ from ostler.servicebook import Actor, Call, Endpoint, Field, Frame, From, Intera
 from ostler.servicebook.calls import Calls
 from ostler.servicebook.invariants_links import cross_book_calls
 from ostler.servicebook.judging import Account
+from ostler.servicebook.stack import Stack
 from ostler.servicebook.values import Mismatch, View
 from ostler.servicebook.wire import Said
 
@@ -229,3 +231,12 @@ def test_a_request_belongs_to_the_route_that_spells_it_out() -> None:
     assert desk.reached(ReadStory, "GET", "http://api.test/news/7") == "/news/7"
     assert desk.reached(ListWriters, "GET", "http://api.test/news/writers") == "/news/writers"
     assert desk.reached(ReadStory, "GET", "http://api.test/news/writers") is None
+
+
+def test_a_call_to_a_vendor_nobody_starts_is_stated_by_the_address_it_has_on_the_web() -> None:
+    desk = Desk()
+    desk.book.entry = lambda _: SimpleNamespace(address="https://ads.example.com")
+    desk.player.stack = Stack(Path("stack.yml"), {}, Path("copies"))
+    asked = [("GET", "https://ads.example.com/news"), ("GET", "https://ads.example.com/ads"), ("GET", "http://api.test/news")]
+
+    assert [url for _, _, url in desk.undeclared(asked, [Notes], desk.book)] == ["https://ads.example.com/ads", "http://api.test/news"]

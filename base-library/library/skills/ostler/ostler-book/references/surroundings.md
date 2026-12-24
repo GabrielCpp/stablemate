@@ -41,6 +41,8 @@ operator = Actor("operator", about="Somebody with a terminal who runs the servic
 
 A vendor book lives at `services/third_party/<vendor>/` (using a valid Python identifier for `<vendor>`), sets `format=1` and `documentation=(...)` instead of `app=`, and defines typed `Answer` subclasses and `def result(self)` on its operations.
 
+The `address` of its entry names the stack service that stands in for the vendor. When no service does and a page calls the vendor on the web, the address is the vendor's own, such as `Entry("api", "http", address="https://maps.example.com")`. The page's book then names the call in `reads`, and a play no longer reports it as a call the book does not name.
+
 Calling books import vendor operations directly:
 
 ```python

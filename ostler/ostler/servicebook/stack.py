@@ -99,6 +99,9 @@ class Stack:
         return {p.address: f"{p.scheme}://{p.address}.localhost:{self.port(p)}" for p in self.parts.values() if p.address and p.address not in self.queues}
 
     def at(self, address: str) -> str:
+        """Where an address of the stack answers. A vendor nobody starts has its own address on the web."""
+        if "://" in address:
+            return address
         return self.folders.placed(address, self.copy) if address in self.folders else self.addresses()[address]
 
     def port(self, part: Part) -> int:
